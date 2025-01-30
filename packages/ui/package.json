@@ -79,5 +79,8 @@
     "vaul-svelte": "^0.3.2",
     "vite": "^6.0.0",
     "zod": "^3.24.1"
+  },
+  "dependencies": {
+    "prettier": "^3.4.2"
   }
 }
