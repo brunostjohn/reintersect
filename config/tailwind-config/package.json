@@ -1,0 +1,23 @@
+{
+  "name": "@unnamed-startup-thing/tailwind-config",
+  "module": "index.ts",
+  "type": "module",
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "tailwindcss": "^4.0.1",
+    "tailwindcss-animate": "^1.0.7"
+  },
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "require": "./index.js"
+    },
+    "./styles.css": "./styles.css"
+  },
+  "files": [
+    "index.js",
+    "styles.css"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "@unnamed-startup-thing/typescript-config",
+  "module": "index.ts",
+  "type": "module"
+}

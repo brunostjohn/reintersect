@@ -1,0 +1,10 @@
+{
+  "*.ts?(x)": ["eslint --fix", "prettier --write"],
+  "*.js?(x)": ["eslint --fix", "prettier --write"],
+  "*.svelte": ["eslint --fix", "prettier --write"],
+  "*.?(s)css": "prettier --write",
+  "*.html": "prettier --write",
+  "*.md": "prettier --write",
+  "*.json": "prettier --write",
+  "*.yaml": "prettier --write"
+}

@@ -1,0 +1,43 @@
+{
+  "name": "unnamed-startup-thing",
+  "type": "module",
+  "workspaces": [
+    "config/*",
+    "apps/*",
+    "packages/*"
+  ],
+  "devDependencies": {
+    "@commitlint/cli": "^19.6.1",
+    "@commitlint/config-conventional": "^19.6.0",
+    "@commitlint/cz-commitlint": "^19.6.1",
+    "@commitlint/types": "^19.5.0",
+    "@types/bun": "latest",
+    "@unnamed-startup-thing/eslint-config": "workspace:*",
+    "@unnamed-startup-thing/prettier-config": "workspace:*",
+    "commitizen": "^4.3.1",
+    "eslint": "8",
+    "husky": "^9.1.7",
+    "inquirer": "^12.3.3",
+    "lint-staged": "^15.4.3",
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.4"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "scripts": {
+    "commit": "git-cz",
+    "dev": "docker compose up -d && turbo run dev",
+    "format": "prettier --write . || true",
+    "format:check": "prettier --check .",
+    "lint": "eslint --fix .",
+    "lint:check": "eslint .",
+    "prepare": "husky"
+  },
+  "config": {
+    "commitizen": {
+      "path": "@commitlint/cz-commitlint"
+    }
+  },
+  "prettier": "@unnamed-startup-thing/prettier-config"
+}

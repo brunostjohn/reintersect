@@ -1,0 +1,12 @@
+node_modules
+.svelte-kit
+dist
+bin
+build
+.pnpm-store
+*.hbs
+storybook-static
+packages/database/docker/data/**/*
+pnpm-lock.yaml
+infra
+generatedClient
