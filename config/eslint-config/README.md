@@ -1,4 +1,4 @@
-# @unnamed-startup-thing/eslint-config
+# @reintersect/eslint-config
 
 To install dependencies:
 

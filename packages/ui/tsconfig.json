@@ -1,5 +1,5 @@
 {
-  "extends": ["./.svelte-kit/tsconfig.json", "@unnamed-startup-thing/typescript-config/base.json"],
+  "extends": ["./.svelte-kit/tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,

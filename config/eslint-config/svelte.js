@@ -1,6 +1,6 @@
 /** @type {import("eslint").Linter.Config} */
 module.exports = {
-  extends: ["plugin:svelte/recommended", "@unnamed-startup-thing/eslint-config/base"],
+  extends: ["plugin:svelte/recommended", "@reintersect/eslint-config/base"],
   parser: "@typescript-eslint/parser",
   plugins: ["@typescript-eslint", "import"],
   parserOptions: {

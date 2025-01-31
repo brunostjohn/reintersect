@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/prettier-config",
+  "name": "@reintersect/prettier-config",
   "type": "module",
   "main": "index.js",
   "peerDependencies": {

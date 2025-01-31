@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/eslint-config",
+  "name": "@reintersect/eslint-config",
   "main": "index.js",
   "type": "commonjs",
   "exports": {

@@ -1,5 +1,5 @@
 import type { Config } from "tailwindcss";
-import config from "@unnamed-startup-thing/tailwind-config";
+import config from "@reintersect/tailwind-config";
 
 export default {
   presets: [config as Partial<Config>],

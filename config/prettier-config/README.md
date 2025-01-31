@@ -1,4 +1,4 @@
-# @unnamed-startup-thing/prettier-config
+# @reintersect/prettier-config
 
 To install dependencies:
 

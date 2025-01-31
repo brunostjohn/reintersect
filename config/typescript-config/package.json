@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/typescript-config",
+  "name": "@reintersect/typescript-config",
   "module": "index.ts",
   "type": "module"
 }

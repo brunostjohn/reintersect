@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/landing",
+  "name": "@reintersect/landing",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -14,13 +14,13 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@reintersect/eslint-config": "workspace:*",
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/tailwind-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
     "@sveltejs/adapter-auto": "^4.0.0",
     "@sveltejs/kit": "^2.16.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
-    "@unnamed-startup-thing/eslint-config": "workspace:*",
-    "@unnamed-startup-thing/prettier-config": "workspace:*",
-    "@unnamed-startup-thing/tailwind-config": "workspace:*",
-    "@unnamed-startup-thing/typescript-config": "workspace:*",
     "autoprefixer": "^10.4.20",
     "eslint": "8",
     "mode-watcher": "^0.5.1",
@@ -31,7 +31,7 @@
     "typescript": "^5.0.0",
     "vite": "^6.0.0"
   },
-  "prettier": "@unnamed-startup-thing/prettier-config",
+  "prettier": "@reintersect/prettier-config",
   "dependencies": {
     "prettier": "^3.4.2"
   }

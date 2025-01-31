@@ -1,4 +1,4 @@
-# @unnamed-startup-thing/typescript-config
+# @reintersect/typescript-config
 
 To install dependencies:
 

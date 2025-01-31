@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/ui",
+  "name": "@reintersect/ui",
   "version": "0.0.1",
   "scripts": {
     "build": "vite build && npm run prepack",
@@ -45,17 +45,17 @@
   "peerDependencies": {
     "svelte": "^5.0.0"
   },
-  "prettier": "@unnamed-startup-thing/prettier-config",
+  "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@internationalized/date": "^3.7.0",
+    "@reintersect/eslint-config": "workspace:*",
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/tailwind-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
     "@sveltejs/adapter-auto": "^4.0.0",
     "@sveltejs/kit": "^2.16.0",
     "@sveltejs/package": "^2.0.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
-    "@unnamed-startup-thing/eslint-config": "workspace:*",
-    "@unnamed-startup-thing/prettier-config": "workspace:*",
-    "@unnamed-startup-thing/tailwind-config": "workspace:*",
-    "@unnamed-startup-thing/typescript-config": "workspace:*",
     "autoprefixer": "^10.4.20",
     "bits-ui": "^0.22.0",
     "clsx": "^2.1.1",

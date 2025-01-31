@@ -1,5 +1,5 @@
 {
-  "name": "@unnamed-startup-thing/tailwind-config",
+  "name": "@reintersect/tailwind-config",
   "module": "index.ts",
   "type": "module",
   "peerDependencies": {

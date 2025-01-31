@@ -1,5 +1,5 @@
 <script lang="ts">
-  import "@unnamed-startup-thing/tailwind-config/styles.css";
+  import "@reintersect/tailwind-config/styles.css";
 
   const { children } = $props();
 </script>

@@ -1,5 +1,5 @@
 {
-  "name": "unnamed-startup-thing",
+  "name": "reintersect",
   "type": "module",
   "workspaces": [
     "config/*",
@@ -11,9 +11,9 @@
     "@commitlint/config-conventional": "^19.6.0",
     "@commitlint/cz-commitlint": "^19.6.1",
     "@commitlint/types": "^19.5.0",
+    "@reintersect/eslint-config": "workspace:*",
+    "@reintersect/prettier-config": "workspace:*",
     "@types/bun": "latest",
-    "@unnamed-startup-thing/eslint-config": "workspace:*",
-    "@unnamed-startup-thing/prettier-config": "workspace:*",
     "commitizen": "^4.3.1",
     "eslint": "8",
     "husky": "^9.1.7",
@@ -39,5 +39,5 @@
       "path": "@commitlint/cz-commitlint"
     }
   },
-  "prettier": "@unnamed-startup-thing/prettier-config"
+  "prettier": "@reintersect/prettier-config"
 }
