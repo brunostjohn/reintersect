@@ -1,5 +1,4 @@
-import { Elysia } from "elysia";
+import { app } from "./app";
+import { log } from "./log";
 
-const app = new Elysia().get("/", () => "Hello Elysia").listen(3000);
-
-console.log(`🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`);
+app.listen(3000, () => log.info("Server is running on port 3000"));

@@ -1,0 +1,8 @@
+{
+  "extends": "@reintersect/typescript-config/base.json",
+  "exclude": ["./generatedClient/**/*"],
+  "compilerOptions": {
+    "module": "ES2022",
+    "types": ["bun-types"],
+  }
+}

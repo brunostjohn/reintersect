@@ -1,0 +1,40 @@
+{
+  "name": "@reintersect/database",
+  "module": "src/index.ts",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "generatedClient/**"
+  ],
+  "scripts": {
+    "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
+    "db:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:push": "prisma db push --skip-generate --accept-data-loss --force-reset",
+    "db:pushseed": "bun db:push && bun db:seed",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "format": "prettier --write .",
+    "lint": "eslint . --ext .ts"
+  },
+  "prettier": "@reintersect/prettier-config",
+  "devDependencies": {
+    "@better-auth/cli": "^1.1.15",
+    "@reintersect/eslint-config": "workspace:*",
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "@types/bun": "latest",
+    "eslint": "8",
+    "prettier": "^3.4.2",
+    "prisma": "^6.3.0"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.3.0"
+  }
+}

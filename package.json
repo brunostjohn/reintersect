@@ -39,5 +39,10 @@
       "path": "@commitlint/cz-commitlint"
     }
   },
-  "prettier": "@reintersect/prettier-config"
+  "prettier": "@reintersect/prettier-config",
+  "dependencies": {
+    "@elysiajs/cors": "^1.2.0",
+    "@elysiajs/swagger": "^1.2.0",
+    "elysia": "^1.2.11"
+  }
 }

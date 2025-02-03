@@ -1,0 +1,9 @@
+node_modules
+.turbo
+.svelte-kit
+build
+dist
+package
+storybook-static
+coverage
+generatedClient
