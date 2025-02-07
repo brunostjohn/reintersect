@@ -26,8 +26,6 @@ export const app = new Elysia()
       process.exit(1);
     }
   })
-  .decorate("db", db)
-  .decorate("redis", redis)
   .all("/auth/*", betterAuthView)
   .get("/", () => "Hello Elysia");
 

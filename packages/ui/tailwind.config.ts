@@ -1,9 +1,11 @@
 import type { Config } from "tailwindcss";
-import config from "@reintersect/tailwind-config";
+import reConfig from "@reintersect/tailwind-config";
 
-export default {
-  presets: [config as Partial<Config>],
-  darkMode: ["class"],
-  safelist: ["dark"],
-  content: ["./src/**/*.{html,js,svelte,ts}"],
-} satisfies Config;
+const config: Config = {
+	darkMode: ["class"],
+	content: ["./src/**/*.{html,js,svelte,ts}"],
+	safelist: ["dark"],
+	presets: [reConfig]
+};
+
+export default config;

@@ -4,7 +4,11 @@ import tailwindcssAnimate from "tailwindcss-animate";
 /** @type {import('tailwindcss').Config} */
 const config = {
   darkMode: "class",
-  content: ["./src/**/*.{html,js,svelte,ts}"],
+  content: [
+    "./src/**/*.{html,js,svelte,ts}",
+    "../../apps/dashboard/src/**/*.{html,js,svelte,ts}",
+    "../../packages/ui/src/**/*.{html,js,svelte,ts}",
+  ],
   safelist: ["dark"],
   theme: {
     container: {

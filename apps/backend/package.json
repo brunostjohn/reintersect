@@ -1,6 +1,7 @@
 {
   "name": "@reintersect/backend",
   "version": "1.0.50",
+  "types": "src/app.ts",
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "email": "email dev --dir src/emails",

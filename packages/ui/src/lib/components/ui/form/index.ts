@@ -8,26 +8,26 @@ import Legend from "./form-legend.svelte";
 import ElementField from "./form-element-field.svelte";
 import Button from "./form-button.svelte";
 
-const { Control } = FormPrimitive;
+const Control = FormPrimitive.Control;
 
 export {
-  Field,
-  Control,
-  Label,
-  Button,
-  FieldErrors,
-  Description,
-  Fieldset,
-  Legend,
-  ElementField,
-  //
-  Field as FormField,
-  Control as FormControl,
-  Description as FormDescription,
-  Label as FormLabel,
-  FieldErrors as FormFieldErrors,
-  Fieldset as FormFieldset,
-  Legend as FormLegend,
-  ElementField as FormElementField,
-  Button as FormButton,
+	Field,
+	Control,
+	Label,
+	Button,
+	FieldErrors,
+	Description,
+	Fieldset,
+	Legend,
+	ElementField,
+	//
+	Field as FormField,
+	Control as FormControl,
+	Description as FormDescription,
+	Label as FormLabel,
+	FieldErrors as FormFieldErrors,
+	Fieldset as FormFieldset,
+	Legend as FormLegend,
+	ElementField as FormElementField,
+	Button as FormButton,
 };
