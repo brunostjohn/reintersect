@@ -28,6 +28,7 @@ import * as Table from "./table";
 import * as Tabs from "./tabs";
 import * as ToggleGroup from "./toggle-group";
 import * as Tooltip from "./tooltip";
+import * as Sidebar from "./sidebar";
 
 export { Badge, badgeVariants } from "./badge";
 export { Button, type ButtonProps, buttonVariants } from "./button";
@@ -41,10 +42,7 @@ export { Slider } from "./slider";
 export { Toaster } from "./sonner";
 export { Switch } from "./switch";
 export { type FormTextareaEvent, Textarea, type TextareaEvents } from "./textarea";
-export {
-  Toggle,
-  toggleVariants,
-} from "./toggle";
+export { Toggle, toggleVariants } from "./toggle";
 export {
   Accordion,
   Alert,
@@ -76,4 +74,5 @@ export {
   Tabs,
   ToggleGroup,
   Tooltip,
+  Sidebar,
 };

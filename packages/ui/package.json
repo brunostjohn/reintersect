@@ -37,9 +37,9 @@
       "svelte": "./dist/components/index.js"
     },
     "./utils": {
-      "types": "./dist/utils/index.d.ts",
-      "svelte": "./dist/utils/index.js",
-      "import": "./dist/utils/index.js"
+      "types": "./dist/utils.d.ts",
+      "svelte": "./dist/utils.js",
+      "import": "./dist/utils.js"
     }
   },
   "peerDependencies": {
@@ -58,12 +58,13 @@
     "@sveltejs/package": "^2.0.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "autoprefixer": "^10.4.20",
-    "bits-ui": "^1.0.0-next.87",
+    "bits-ui": "1.0.0-next.91",
     "clsx": "^2.1.1",
     "cmdk-sv": "^0.0.18",
     "embla-carousel-svelte": "^8.5.2",
     "eslint": "8",
     "formsnap": "1.0.1",
+    "lucide-svelte": "^0.474.0",
     "mode-watcher": "^0.5.1",
     "paneforge": "^0.0.6",
     "prettier": "^3.4.2",
@@ -79,8 +80,5 @@
     "vaul-svelte": "^0.3.2",
     "vite": "^6.1.0",
     "zod": "^3.24.1"
-  },
-  "dependencies": {
-    "lucide-svelte": "^0.474.0"
   }
 }

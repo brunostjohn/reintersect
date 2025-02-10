@@ -11,14 +11,19 @@ if (started) {
 
 const createWindow = () => {
   const mainWindow = new BrowserWindow({
-    width: 800,
-    height: 600,
+    width: 1200,
+    height: 870,
+    backgroundColor: "#00000000",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
     },
+    trafficLightPosition: { x: 15, y: 20 },
+    ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
+    titleBarStyle: "hidden",
   });
 
-  mainWindow.loadFile(path.join(__dirname, "index.html"));
+  mainWindow.setVibrancy("sidebar");
+  mainWindow.loadURL("http://localhost:5173");
 };
 
 app.whenReady().then(() => {

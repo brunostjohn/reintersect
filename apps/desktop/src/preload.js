@@ -1,2 +1,4 @@
-// See the Electron documentation for details on how to use preload scripts:
-// https://www.electronjs.org/docs/latest/tutorial/process-model#preload-scripts
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { contextBridge } = require("electron");
+
+contextBridge.exposeInMainWorld("RE_IN_DESKTOP_ENV", true);
