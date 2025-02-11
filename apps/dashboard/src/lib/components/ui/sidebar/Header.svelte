@@ -7,6 +7,10 @@
   const sessionStore = auth.useSession();
   const { data: session } = $derived($sessionStore);
 
+  const initials = $derived(
+    (session?.user?.firstName?.charAt(0) ?? "") + (session?.user?.lastName?.charAt(0) ?? "")
+  );
+
   const handleSignOut = async () => {
     auth.signOut({
       fetchOptions: {
@@ -35,11 +39,9 @@
               class="align-center flex aspect-square h-10 w-fit items-center justify-center rounded-full p-0"
             >
               <Avatar.Root>
-                <Avatar.Image
-                  src="https://media.licdn.com/dms/image/v2/D4E03AQEM7WrKhRVXFg/profile-displayphoto-shrink_800_800/B4EZSxQhIAHMAc-/0/1738140699325?e=1744848000&v=beta&t=KyoGvcC1P8EfAXMLYu7LuOCRiuQDMeOPNy2WLUllZJo"
-                />
+                <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
                 <Avatar.Fallback>
-                  <User />
+                  {initials}
                 </Avatar.Fallback>
               </Avatar.Root>
             </Sidebar.MenuButton>
@@ -56,8 +58,8 @@
           <Dropdown.Label class="p-0 font-normal">
             <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
               <Avatar.Root class="h-8 w-8 rounded-lg">
-                <!-- <Avatar.Image src={user.avatar} alt={user.name} /> -->
-                <Avatar.Fallback class="rounded-lg">CN</Avatar.Fallback>
+                <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
+                <Avatar.Fallback class="rounded-lg">{initials}</Avatar.Fallback>
               </Avatar.Root>
               <div class="grid flex-1 text-left text-sm leading-tight">
                 {#if session?.user?.firstName && session?.user?.lastName}
