@@ -29,6 +29,7 @@ import * as Tabs from "./tabs";
 import * as ToggleGroup from "./toggle-group";
 import * as Tooltip from "./tooltip";
 import * as Sidebar from "./sidebar";
+import * as InputOTP from "./input-otp";
 
 export { Badge, badgeVariants } from "./badge";
 export { Button, type ButtonProps, buttonVariants } from "./button";
@@ -65,6 +66,7 @@ export {
   Pagination,
   Popover,
   RadioGroup,
+  InputOTP,
   RangeCalendar,
   Resizable,
   ScrollArea,

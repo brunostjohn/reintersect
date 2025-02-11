@@ -1,31 +1,97 @@
 <script lang="ts">
-  import { Card, Label, Input, Button } from "@reintersect/ui";
+  import { Card, Label, Input, Button, cn } from "@reintersect/ui";
+  import { toast } from "svelte-sonner";
+  import { Google, Microsoft } from "$lib/components/icons";
+  import { auth } from "$lib/authClient";
+  import { goto } from "$app/navigation";
+  import { dev } from "$app/environment";
+  import { LoaderCircle } from "@reintersect/ui/icons";
+
+  interface Props {
+    class?: string;
+  }
+
+  const { class: className, ...props }: Props = $props();
+
+  let emailField = $state("");
+  let loading = $state(false);
+  const handleContinue = async () => {
+    loading = true;
+    const { error } = await auth.emailOtp.sendVerificationOtp({
+      email: emailField,
+      type: "sign-in",
+    });
+    if (error) {
+      toast.error("Failed to send OTP.", {
+        description: dev
+          ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
+          : "Please try again later.",
+      });
+      loading = false;
+      return;
+    }
+    await goto("/auth/otp", {
+      state: { email: emailField },
+    });
+    loading = false;
+  };
 </script>
 
-<Card.Root class="mx-auto max-w-sm">
-  <Card.Header>
-    <Card.Title class="text-2xl">Login</Card.Title>
-    <Card.Description>Enter your email below to login to your account</Card.Description>
-  </Card.Header>
-  <Card.Content>
-    <div class="grid gap-4">
-      <div class="grid gap-2">
-        <Label for="email">Email</Label>
-        <Input id="email" type="email" placeholder="m@example.com" required />
-      </div>
-      <div class="grid gap-2">
-        <div class="flex items-center">
-          <Label for="password">Password</Label>
-          <a href="##" class="ml-auto inline-block text-sm underline"> Forgot your password? </a>
+<div class={cn("flex flex-col gap-6", className)} {...props}>
+  <Card.Root>
+    <Card.Header class="text-center">
+      <Card.Title class="text-xl">Welcome back</Card.Title>
+      <Card.Description>Sign in with your Microsoft or Google account</Card.Description>
+    </Card.Header>
+    <Card.Content>
+      <form>
+        <div class="grid gap-6">
+          <div class="flex flex-col gap-4">
+            <Button variant="outline" class="w-full">
+              <Microsoft />
+              Sign in with Microsoft
+            </Button>
+            <Button variant="outline" class="w-full">
+              <Google class="dark:fill-white" />
+              Sign in with Google
+            </Button>
+          </div>
+          <div
+            class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
+          >
+            <span
+              class="bg-background text-muted-foreground relative z-10 px-2 font-semibold uppercase"
+            >
+              Or
+            </span>
+          </div>
+          <div class="grid gap-6">
+            <div class="grid gap-2">
+              <Label for="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="john@company.com"
+                bind:value={emailField}
+                required
+              />
+            </div>
+            <Button type="submit" class="w-full" onclick={handleContinue} disabled={loading}>
+              {#if loading}
+                <LoaderCircle class="animate-spin" /> Please wait...
+              {:else}
+                Continue
+              {/if}
+            </Button>
+          </div>
         </div>
-        <Input id="password" type="password" required />
-      </div>
-      <Button type="submit" class="w-full">Login</Button>
-      <Button variant="outline" class="w-full">Login with Google</Button>
-    </div>
-    <div class="mt-4 text-center text-sm">
-      Don't have an account?
-      <a href="##" class="underline"> Sign up </a>
-    </div>
-  </Card.Content>
-</Card.Root>
+      </form>
+    </Card.Content>
+  </Card.Root>
+  <div
+    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
+  >
+    By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
+    and <a href="#">Privacy Policy</a>.
+  </div>
+</div>
