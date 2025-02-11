@@ -4,13 +4,31 @@ import {
   emailOTPClient,
   organizationClient,
   adminClient,
+  magicLinkClient,
+  twoFactorClient,
+  oneTapClient,
   inferAdditionalFields,
+  passkeyClient,
+  ssoClient,
 } from "better-auth/client/plugins";
 import { dev } from "$app/environment";
 
 export const auth = createAuthClient({
   baseURL: dev ? "http://localhost:3000" : "https://elysia.vercel.app",
-  plugins: [emailOTPClient(), organizationClient(), adminClient(), inferAdditionalFields<Auth>()],
+  plugins: [
+    emailOTPClient(),
+    organizationClient(),
+    adminClient(),
+    magicLinkClient(),
+    twoFactorClient(),
+    oneTapClient({
+      // SORT THIS
+      clientId: "abcd",
+    }),
+    passkeyClient(),
+    ssoClient(),
+    inferAdditionalFields<Auth>(),
+  ],
   user: {
     additionalFields: {
       firstName: {

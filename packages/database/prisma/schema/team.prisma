@@ -1,0 +1,22 @@
+model Team {
+  id      String       @id @default(cuid())
+  name    String
+  emoji   String
+  slug    String
+  members TeamMember[]
+}
+
+model TeamMember {
+  id       String   @id @default(cuid())
+  teamId   String
+  team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  memberId String
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role     TeamRole
+}
+
+enum TeamRole {
+  Owner
+  Admin
+  Member
+}
