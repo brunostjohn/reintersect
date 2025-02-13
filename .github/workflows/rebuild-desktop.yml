@@ -1,0 +1,59 @@
+name: Build and Publish Desktop App
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+        include:
+          - os: windows-latest
+            platform: win32
+          - os: macos-latest
+            platform: darwin
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      #   - name: Install corepack
+      #     run: |
+      #       npm install -g corepack
+      #       corepack enable
+
+      #   - name: Build dashboard
+      #     run: |
+      #       cd apps/dashboard
+      #       pnpm build
+
+      - name: Install dependencies
+        run: |
+          cd apps/desktop
+          rm -rf node_modules
+          npm install
+
+      - name: Build Electron app
+        run: |
+          cd apps/desktop
+          npm run make
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-build
+          path: apps/desktop/out/make/**/*
+
+      - name: Publish to S3
+        run: npm run publish
+        env:
+          INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}

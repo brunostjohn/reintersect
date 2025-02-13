@@ -10,16 +10,14 @@ import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-nati
 const config: ForgeConfig = {
   packagerConfig: {
     prune: false,
+    asar: true,
   },
   makers: [
-    new MakerSquirrel(
-      {
-        authors: "Reintersect",
-      },
-      ["win32"]
-    ),
-    new MakerDMG({}, ["darwin"]),
-    new MakerZIP({}, ["darwin"]),
+    new MakerSquirrel({
+      authors: "Reintersect",
+    }),
+    new MakerDMG({}),
+    new MakerZIP({}),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
