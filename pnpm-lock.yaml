@@ -460,9 +460,6 @@ importers:
 
   apps/desktop:
     dependencies:
-      '@electron/fuses':
-        specifier: 'catalog:'
-        version: 1.8.0
       electron-squirrel-startup:
         specifier: 'catalog:'
         version: 1.0.1
@@ -497,6 +494,9 @@ importers:
       '@electron-forge/shared-types':
         specifier: 'catalog:'
         version: 7.6.1
+      '@electron/fuses':
+        specifier: 'catalog:'
+        version: 1.8.0
       '@infisical/cli':
         specifier: 'catalog:'
         version: 0.34.2
