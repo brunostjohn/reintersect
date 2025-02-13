@@ -6,12 +6,12 @@
   "main": "src/index.js",
   "type": "module",
   "scripts": {
-    "dev": "tsx node_modules/@electron-forge/cli/src/electron-forge-start",
+    "dev": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-start",
     "format": "prettier --write .",
     "lint": "eslint .",
-    "make": "tsx node_modules/@electron-forge/cli/src/electron-forge-make",
-    "package": "tsx node_modules/@electron-forge/cli/src/electron-forge-package",
-    "publish": "infisical run --env=prod -- tsx node_modules/@electron-forge/cli/src/electron-forge-publish"
+    "make": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-make",
+    "package": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-package",
+    "publish": "infisical run --env=prod -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish"
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
@@ -23,7 +23,6 @@
     "@electron-forge/plugin-fuses": "catalog:",
     "@electron-forge/publisher-s3": "^7.6.1",
     "@electron-forge/shared-types": "catalog:",
-    "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
@@ -40,6 +39,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@electron/fuses": "catalog:",
     "electron-squirrel-startup": "catalog:"
   }
 }

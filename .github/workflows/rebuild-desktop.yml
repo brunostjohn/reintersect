@@ -2,6 +2,9 @@ name: Build and Publish Desktop App
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build-desktop:
@@ -9,11 +12,11 @@ jobs:
 
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-x64, macos-arm64]
         include:
-          - os: windows-latest
+          - os: windows-x64
             platform: win32
-          - os: macos-latest
+          - os: macos-arm64
             platform: darwin
 
     steps:
@@ -27,19 +30,21 @@ jobs:
           node-version: "20"
           cache: "pnpm"
 
-      - name: Replace .npmrc
-        run: |
-          rm .npmrc
-          echo "engine-strict=true\nnode-linker=hoisted\nshamefully-hoist=true" > .npmrc
-
       - name: Install dependencies
         run: |
           pnpm i
 
-      - name: Build Electron app
+      - name: Build Electron app - Windows
+        if: ${{ matrix.platform == 'windows-x64' }}
         run: |
           cd apps/desktop
           pnpm run make
+
+      - name: Build Electron app - MacOS
+        if: ${{ matrix.platform == 'macos-arm64' || matrix.platform == 'macos-x64' }}
+        run: |
+          cd apps/desktop
+          pnpm run make -- --arch=universal --platform=darwin
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4

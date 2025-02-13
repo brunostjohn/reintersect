@@ -1,0 +1,6 @@
+{
+  "name": "@reintersect/desktop",
+  "productName": "Reintersect",
+  "main": "src/index.js",
+  "type": "module"
+}

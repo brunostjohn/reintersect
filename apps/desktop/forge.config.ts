@@ -6,11 +6,18 @@ import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerZIP } from "@electron-forge/maker-zip";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
+import { rm, rename } from "fs/promises";
+import { join } from "path";
 
 const config: ForgeConfig = {
   packagerConfig: {
     prune: false,
     asar: true,
+    derefSymlinks: true,
+    ignore: [
+      // this is a bullshit fix and if we fail to find packages we know why
+      /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json).*/,
+    ],
   },
   makers: [
     new MakerSquirrel({
@@ -45,6 +52,15 @@ const config: ForgeConfig = {
       s3ForcePathStyle: true,
     }),
   ],
+  hooks: {
+    packageAfterCopy: async (forgeConfig, buildPath, electronVersion, platform, arch) => {
+      const packageJsonPath = join(buildPath, "package.json");
+      await rm(packageJsonPath);
+
+      const packageJsonProdPath = join(buildPath, "package.prod.json");
+      await rename(packageJsonProdPath, packageJsonPath);
+    },
+  },
 };
 
 export default config;
