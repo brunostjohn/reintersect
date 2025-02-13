@@ -31,7 +31,7 @@ const config: ForgeConfig = {
       (arch) =>
         ({
           authors: "Reintersect",
-          remoteReleases: `https://desktop-updates.reintersect.com/win32/${arch}`,
+          // remoteReleases: `https://desktop-updates.reintersect.com/win32/${arch}`,
           description: "Reintersect",
         }) satisfies MakerSquirrelConfig
     ),
