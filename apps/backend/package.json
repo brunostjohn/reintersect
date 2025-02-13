@@ -2,6 +2,9 @@
   "name": "@reintersect/backend",
   "version": "1.0.50",
   "types": "src/app.ts",
+  "trustedDependencies": [
+    "@infisical/cli"
+  ],
   "scripts": {
     "dev": "infisical run --env=dev -- bun run --watch src/index.ts",
     "email": "email dev --dir src/emails",
