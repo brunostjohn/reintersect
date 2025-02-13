@@ -13,6 +13,7 @@
   "dependencies": {
     "@elysiajs/cors": "catalog:",
     "@elysiajs/swagger": "catalog:",
+    "@infisical/cli": "catalog:",
     "@react-email/components": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/redis": "workspace:*",
@@ -24,7 +25,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

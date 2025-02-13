@@ -20,5 +20,5 @@ COPY apps/backend/src src
 COPY apps/backend/tsconfig.json .
 RUN bun install -g @infisical/cli
 ENV NODE_ENV=production
-CMD ["bunx", "infisical", "run", "--env=prod", "--", "bun src/index.ts"]
+CMD ["sh", "-c", "bunx infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun src/index.ts"]
 EXPOSE 3000
