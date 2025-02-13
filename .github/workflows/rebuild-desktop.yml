@@ -24,11 +24,6 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install corepack
-        run: |
-          npm install -g corepack --force
-          corepack enable
-
       - name: Replace .npmrc
         run: |
           rm .npmrc
