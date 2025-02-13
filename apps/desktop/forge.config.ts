@@ -70,6 +70,8 @@ const config: ForgeConfig = {
       // eslint-disable-next-line turbo/no-undeclared-env-vars
       endpoint: process.env.AWS_S3_ENDPOINT,
       s3ForcePathStyle: true,
+      // eslint-disable-next-line turbo/no-undeclared-env-vars
+      region: process.env.AWS_REGION,
     }),
   ],
   hooks: {
