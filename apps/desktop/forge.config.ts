@@ -1,9 +1,9 @@
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig } from "@electron-forge/shared-types";
-import { MakerSquirrel } from "@electron-forge/maker-squirrel";
+import { MakerSquirrel, type MakerSquirrelConfig } from "@electron-forge/maker-squirrel";
 import { MakerDMG } from "@electron-forge/maker-dmg";
-import { MakerZIP } from "@electron-forge/maker-zip";
+import { MakerZIP, type MakerZIPConfig } from "@electron-forge/maker-zip";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
@@ -27,11 +27,20 @@ const config: ForgeConfig = {
     ],
   },
   makers: [
-    new MakerSquirrel({
-      authors: "Reintersect",
-    }),
+    new MakerSquirrel(
+      (arch) =>
+        ({
+          authors: "Reintersect",
+          remoteReleases: `https://desktop-updates.reintersect.com/win32/${arch}`,
+        }) satisfies MakerSquirrelConfig
+    ),
     new MakerDMG({}),
-    new MakerZIP({}),
+    new MakerZIP(
+      (arch) =>
+        ({
+          macUpdateManifestBaseUrl: `https://desktop-updates.reintersect.com/darwin/${arch}`,
+        }) satisfies MakerZIPConfig
+    ),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
