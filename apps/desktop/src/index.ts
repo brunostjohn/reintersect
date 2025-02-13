@@ -4,11 +4,12 @@ import started from "electron-squirrel-startup";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import { updateElectronApp, UpdateSourceType } from "update-electron-app";
+import { UPDATE_BASE_URL } from "./constants";
 
 updateElectronApp({
   updateSource: {
     type: UpdateSourceType.StaticStorage,
-    baseUrl: `https://desktop-updates.reintersect.com/${process.platform}/${process.arch}`,
+    baseUrl: `${UPDATE_BASE_URL}/${process.platform}/${process.arch}`,
   },
 });
 

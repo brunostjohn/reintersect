@@ -10,6 +10,7 @@ import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-nati
 import { rm, cp, readFile, glob } from "fs/promises";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+import { UPDATE_BASE_URL } from "./src/constants";
 
 // eslint-disable-next-line no-underscore-dangle
 const __filename = fileURLToPath(import.meta.url);
@@ -31,7 +32,7 @@ const config: ForgeConfig = {
       (arch) =>
         ({
           authors: "Reintersect",
-          // remoteReleases: `https://desktop-updates.reintersect.com/win32/${arch}`,
+          remoteReleases: `${UPDATE_BASE_URL}/win32/${arch}`,
           description: "Reintersect",
         }) satisfies MakerSquirrelConfig
     ),
@@ -39,7 +40,7 @@ const config: ForgeConfig = {
     new MakerZIP(
       (arch) =>
         ({
-          macUpdateManifestBaseUrl: `https://desktop-updates.reintersect.com/darwin/${arch}`,
+          macUpdateManifestBaseUrl: `${UPDATE_BASE_URL}/darwin/${arch}`,
         }) satisfies MakerZIPConfig
     ),
   ],
