@@ -24,26 +24,24 @@ jobs:
         with:
           node-version: "20"
 
-      #   - name: Install corepack
-      #     run: |
-      #       npm install -g corepack
-      #       corepack enable
+      - name: Install corepack
+        run: |
+          npm install -g corepack
+          corepack enable
 
-      #   - name: Build dashboard
-      #     run: |
-      #       cd apps/dashboard
-      #       pnpm build
+      - name: Replace .npmrc
+        run: |
+          rm .npmrc
+          echo "engine-strict=true\nnode-linker=hoisted\nshamefully-hoist=true" > .npmrc
 
       - name: Install dependencies
         run: |
-          cd apps/desktop
-          rm -rf node_modules
-          npm install
+          pnpm i
 
       - name: Build Electron app
         run: |
           cd apps/desktop
-          npm run make
+          pnpm run make
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -52,7 +50,7 @@ jobs:
           path: apps/desktop/out/make/**/*
 
       - name: Publish to S3
-        run: npm run publish
+        run: pnpm run publish
         env:
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
