@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": []
+      "outputs": [".svelte-kit/**", "dist/**", "build/**"]
     },
     "dev": {
       "persistent": true,
