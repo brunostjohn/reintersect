@@ -60,6 +60,9 @@ catalogs:
     '@prisma/client':
       specifier: ^6.3.0
       version: 6.3.1
+    '@prisma/extension-accelerate':
+      specifier: ^1.2.2
+      version: 1.2.2
     '@react-email/components':
       specifier: ^0.0.32
       version: 0.0.32
@@ -658,6 +661,9 @@ importers:
       '@prisma/client':
         specifier: 'catalog:'
         version: 6.3.1(prisma@6.3.1(typescript@5.7.3))(typescript@5.7.3)
+      '@prisma/extension-accelerate':
+        specifier: 'catalog:'
+        version: 1.2.2(@prisma/client@6.3.1(prisma@6.3.1(typescript@5.7.3))(typescript@5.7.3))
       typescript:
         specifier: ^5.0.0
         version: 5.7.3
@@ -668,9 +674,6 @@ importers:
       '@infisical/cli':
         specifier: 'catalog:'
         version: 0.34.2
-      '@prisma/extension-accelerate':
-        specifier: ^1.2.2
-        version: 1.2.2(@prisma/client@6.3.1(prisma@6.3.1(typescript@5.7.3))(typescript@5.7.3))
       '@reintersect/eslint-config':
         specifier: workspace:*
         version: link:../../config/eslint-config

@@ -34,22 +34,6 @@ jobs:
         run: |
           pnpm i
 
-      - name: Build Electron app - Windows
-        if: ${{ matrix.os == 'windows-latest' }}
-        run: |
-          pnpm turbo run make --filter=@reintersect/desktop
-
-      - name: Build Electron app - MacOS
-        if: ${{ matrix.os == 'macos-latest' }}
-        run: |
-          pnpm turbo run make:macos --filter=@reintersect/desktop
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.os }}-build
-          path: apps/desktop/out/make/**/*
-
       - name: Publish to S3
         run: pnpm turbo run publish --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
