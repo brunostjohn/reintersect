@@ -12,11 +12,11 @@ jobs:
 
     strategy:
       matrix:
-        os: [windows-x64, macos-arm64]
+        os: [windows-latest, macos-latest]
         include:
-          - os: windows-x64
+          - os: windows-latest
             platform: win32
-          - os: macos-arm64
+          - os: macos-latest
             platform: darwin
 
     steps:
