@@ -10,15 +10,16 @@ import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-nati
 import { rm, cp, readFile, glob } from "fs/promises";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { exec } from "child_process";
 
+// eslint-disable-next-line no-underscore-dangle
 const __filename = fileURLToPath(import.meta.url);
+// eslint-disable-next-line no-underscore-dangle
 const __dirname = dirname(__filename);
 
 const config: ForgeConfig = {
   packagerConfig: {
     prune: false,
-    asar: false,
+    asar: true,
     derefSymlinks: true,
     ignore: [
       // this is a bullshit fix and if we fail to find packages we know why
@@ -33,7 +34,7 @@ const config: ForgeConfig = {
     new MakerZIP({}),
   ],
   plugins: [
-    // new AutoUnpackNativesPlugin({}),
+    new AutoUnpackNativesPlugin({}),
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
