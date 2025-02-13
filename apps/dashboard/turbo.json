@@ -1,9 +1,11 @@
 {
+  "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
     "build": {
       "dependsOn": ["@reintersect/ui#build"],
-      "outputs": [".svelte-kit/**", "build/**"]
+      "outputs": [".svelte-kit/**", "build/**"],
+      "env": ["VERCEL"]
     }
   }
 }
