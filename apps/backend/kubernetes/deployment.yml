@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reintersect-backend
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: reintersect-backend
+  template:
+    metadata:
+      labels:
+        app: reintersect-backend
+    spec:
+      containers:
+        - name: reintersect-backend
+          image: ghcr.io/brunostjohn/reintersect/backend:latest
+          imagePullPolicy: Always
+          resources:
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+          ports:
+            - containerPort: 3000
+              name: http
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 3000

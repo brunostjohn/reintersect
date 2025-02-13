@@ -37,7 +37,7 @@ export const app = new Elysia()
     log.error(error, "An error occurred");
   })
   .all("/api/auth/*", betterAuthView)
-  .get("/", () => "Hello Elysia");
+  .get("/healthz", () => "OK");
 
 export type App = typeof app;
 export { type Auth } from "./auth";
