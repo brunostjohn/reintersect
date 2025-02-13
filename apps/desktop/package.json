@@ -10,19 +10,20 @@
     "lint": "eslint .",
     "make": "electron-forge make",
     "package": "electron-forge package",
-    "publish": "electron-forge publish"
+    "publish": "infisical run --env=prod -- electron-forge publish"
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@electron-forge/cli": "catalog:",
-    "@electron-forge/maker-deb": "catalog:",
-    "@electron-forge/maker-rpm": "catalog:",
+    "@electron-forge/maker-dmg": "^7.6.1",
     "@electron-forge/maker-squirrel": "catalog:",
     "@electron-forge/maker-zip": "catalog:",
     "@electron-forge/plugin-auto-unpack-natives": "catalog:",
     "@electron-forge/plugin-fuses": "catalog:",
+    "@electron-forge/publisher-s3": "^7.6.1",
     "@electron-forge/shared-types": "catalog:",
     "@electron/fuses": "catalog:",
+    "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
