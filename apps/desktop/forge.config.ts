@@ -73,7 +73,7 @@ const config: ForgeConfig = {
     }),
   ],
   hooks: {
-    packageAfterCopy: async (forgeConfig, buildPath, electronVersion, platform, arch) => {
+    packageAfterCopy: async (_, buildPath) => {
       const dashboardBuildPath = resolve(__dirname, "..", "dashboard", "build");
       await cp(dashboardBuildPath, join(buildPath, "resources"), { recursive: true });
 
@@ -83,6 +83,7 @@ const config: ForgeConfig = {
 
       const maps = await glob(join(buildPath, "dist", "**/*.map"));
 
+      // eslint-disable-next-line no-restricted-syntax
       for await (const map of maps) {
         await rm(map);
       }
@@ -90,7 +91,7 @@ const config: ForgeConfig = {
       await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
       await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
     },
-    readPackageJson: async (config) => {
+    readPackageJson: async () => {
       const packageJsonPath = join(__dirname, "package.prod.json");
       const packageJson = await readFile(packageJsonPath, "utf8");
       return JSON.parse(packageJson);

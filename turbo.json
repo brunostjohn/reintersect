@@ -5,6 +5,10 @@
       "dependsOn": ["^build"],
       "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**"]
     },
+    "trigger:deploy": {
+      "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
     "make": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
@@ -23,11 +27,13 @@
     },
     "publish": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "publish:macos": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "dev": {
       "persistent": true,

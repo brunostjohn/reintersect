@@ -3,6 +3,5 @@
   "exclude": ["./generatedClient/**/*"],
   "compilerOptions": {
     "module": "ES2022",
-    "types": ["bun-types"],
   }
 }

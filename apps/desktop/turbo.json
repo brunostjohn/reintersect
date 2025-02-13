@@ -12,7 +12,8 @@
     },
     "publish": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "make:macos": {
       "dependsOn": ["@reintersect/dashboard#build"],
@@ -24,7 +25,8 @@
     },
     "publish:macos": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     }
   }
 }
