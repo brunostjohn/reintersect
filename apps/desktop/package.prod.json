@@ -1,6 +1,7 @@
 {
   "name": "reintersect-desktop",
   "productName": "Reintersect",
+  "description": "Reintersect",
   "main": "dist/index.js",
   "type": "module",
   "version": "1.0.0",
