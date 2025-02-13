@@ -16,7 +16,11 @@
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
     },
-    "make:macos": {
+    "make:macos:arm64": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "make:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
     },
@@ -24,7 +28,11 @@
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
     },
-    "package:macos": {
+    "package:macos:arm64": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "package:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
     },
@@ -33,7 +41,12 @@
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
-    "publish:macos": {
+    "publish:macos:arm64": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+    },
+    "publish:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]

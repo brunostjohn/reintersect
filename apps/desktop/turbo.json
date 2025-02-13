@@ -15,15 +15,28 @@
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
-    "make:macos": {
+    "make:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"]
     },
-    "package:macos": {
+    "package:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"]
     },
-    "publish:macos": {
+    "publish:macos:arm64": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+    },
+    "make:macos:x64": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "package:macos:x64": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "publish:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
