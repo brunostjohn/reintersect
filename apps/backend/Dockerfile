@@ -18,6 +18,7 @@ COPY --from=build /app/backend /app/backend
 COPY apps/backend/package.json .
 COPY apps/backend/src src
 COPY apps/backend/tsconfig.json .
+RUN bun install -g @infisical/cli
 ENV NODE_ENV=production
-CMD ["bun", "src/index.ts"]
+CMD ["infisical", "run", "--env=prod", "--", "bun", "src/index.ts"]
 EXPOSE 3000

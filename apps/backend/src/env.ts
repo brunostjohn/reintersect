@@ -2,8 +2,7 @@ import { z } from "zod";
 
 const envSchema = z.object({
   DATABASE_URL: z.string(),
-  REDIS_HOST: z.string(),
-  REDIS_PORT: z.string(),
+  REDIS_URL: z.string(),
   NODE_ENV: z.string().optional().default("development"),
 });
 
@@ -15,11 +14,4 @@ const getEnv = () => {
   return parsedEnv;
 };
 
-const getDebugEnv = () => ({
-  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres",
-  REDIS_HOST: "localhost",
-  REDIS_PORT: "6379",
-  NODE_ENV: "development",
-});
-
-export const env = process.env.DEV_NOVALIDATE_ENV === "1" ? getDebugEnv() : getEnv();
+export const env = getEnv();

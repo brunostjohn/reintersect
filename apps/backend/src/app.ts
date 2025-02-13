@@ -14,7 +14,6 @@ export const app = new Elysia()
   .use(swagger())
   .on("start", async () => {
     try {
-      await redis.connect();
       await db.$connect();
 
       redis.on("error", redisErrorHandler);

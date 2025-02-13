@@ -36,3 +36,6 @@ spec:
             httpGet:
               path: /healthz
               port: 3000
+          envFrom:
+            - secretRef:
+                name: reintersect-backend
