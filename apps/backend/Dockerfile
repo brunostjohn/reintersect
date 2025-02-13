@@ -1,0 +1,22 @@
+FROM node:22.14.0-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+COPY . /app
+WORKDIR /app
+
+FROM base AS build
+COPY . /usr/src/app
+WORKDIR /usr/src/app
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+RUN pnpm deploy --filter=backend --prod /app/backend
+
+FROM oven/bun
+WORKDIR /app/backend
+COPY --from=build /app/backend /app/backend
+COPY apps/backend/package.json .
+COPY apps/backend/src src
+COPY apps/backend/tsconfig.json .
+ENV NODE_ENV=production
+CMD ["bun", "src/index.ts"]
+EXPOSE 3000
