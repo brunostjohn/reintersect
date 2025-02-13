@@ -30,6 +30,7 @@ test-results.xml
 playwright-junit.xml
 dist
 node_modules
+.turbo
 .svelte-kit
 dist
 bin

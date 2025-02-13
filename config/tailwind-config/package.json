@@ -6,8 +6,8 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "tailwindcss": "^4.0.1",
-    "tailwindcss-animate": "^1.0.7"
+    "tailwindcss": "catalog:",
+    "tailwindcss-animate": "catalog:"
   },
   "exports": {
     ".": {

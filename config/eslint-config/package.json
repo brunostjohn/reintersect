@@ -16,15 +16,15 @@
   "scripts": {},
   "keywords": [],
   "dependencies": {
-    "@tanstack/eslint-plugin-query": "^5.65.0",
-    "@typescript-eslint/eslint-plugin": "^8.22.0",
-    "@typescript-eslint/parser": "^8.22.0",
-    "eslint-config-airbnb-base": "^15.0.0",
-    "eslint-config-prettier": "^10.0.1",
-    "eslint-config-turbo": "^2.3.4",
-    "eslint-plugin-import": "^2.31.0",
-    "eslint-plugin-svelte": "^2.46.1",
-    "svelte-eslint-parser": "^0.43.0"
+    "@tanstack/eslint-plugin-query": "catalog:",
+    "@typescript-eslint/eslint-plugin": "catalog:",
+    "@typescript-eslint/parser": "catalog:",
+    "eslint-config-airbnb-base": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-config-turbo": "catalog:",
+    "eslint-plugin-import": "catalog:",
+    "eslint-plugin-svelte": "catalog:",
+    "svelte-eslint-parser": "catalog:"
   },
   "peerDependencies": {
     "eslint": "^8.54.0"

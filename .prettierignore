@@ -10,3 +10,4 @@ packages/database/docker/data/**/*
 pnpm-lock.yaml
 infra
 generatedClient
+.turbo

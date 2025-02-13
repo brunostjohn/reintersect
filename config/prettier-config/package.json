@@ -6,9 +6,9 @@
     "prettier": "^3.2.5"
   },
   "dependencies": {
-    "prettier-plugin-eslint": "^1.0.2",
-    "prettier-plugin-package": "^1.4.0",
-    "prettier-plugin-svelte": "^3.2.3",
-    "prettier-plugin-tailwindcss": "^0.6.2"
+    "prettier-plugin-eslint": "catalog:",
+    "prettier-plugin-package": "catalog:",
+    "prettier-plugin-svelte": "catalog:",
+    "prettier-plugin-tailwindcss": "catalog:"
   }
 }

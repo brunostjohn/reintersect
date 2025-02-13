@@ -4,34 +4,277 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@better-auth/cli':
+      specifier: ^1.1.15
+      version: 1.1.16
+    '@commitlint/cli':
+      specifier: ^19.6.1
+      version: 19.7.1
+    '@commitlint/config-conventional':
+      specifier: ^19.6.0
+      version: 19.7.1
+    '@commitlint/cz-commitlint':
+      specifier: ^19.6.1
+      version: 19.6.1
+    '@commitlint/types':
+      specifier: ^19.5.0
+      version: 19.5.0
+    '@electron-forge/cli':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/maker-deb':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/maker-rpm':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/maker-squirrel':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/maker-zip':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/plugin-auto-unpack-natives':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/plugin-fuses':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron-forge/shared-types':
+      specifier: ^7.6.1
+      version: 7.6.1
+    '@electron/fuses':
+      specifier: ^1.8.0
+      version: 1.8.0
+    '@elysiajs/cors':
+      specifier: ^1.2.0
+      version: 1.2.0
+    '@elysiajs/eden':
+      specifier: ^1.2.0
+      version: 1.2.0
+    '@elysiajs/swagger':
+      specifier: ^1.2.0
+      version: 1.2.0
+    '@infisical/cli':
+      specifier: ^0.34.2
+      version: 0.34.2
+    '@internationalized/date':
+      specifier: ^3.7.0
+      version: 3.7.0
+    '@prisma/client':
+      specifier: ^6.3.0
+      version: 6.3.1
+    '@react-email/components':
+      specifier: ^0.0.32
+      version: 0.0.32
+    '@sveltejs/adapter-auto':
+      specifier: ^4.0.0
+      version: 4.0.0
+    '@sveltejs/adapter-static':
+      specifier: ^3.0.8
+      version: 3.0.8
+    '@sveltejs/adapter-vercel':
+      specifier: ^5.6.1
+      version: 5.6.1
+    '@sveltejs/kit':
+      specifier: ^2.16.0
+      version: 2.17.1
+    '@sveltejs/package':
+      specifier: ^2.0.0
+      version: 2.3.10
+    '@sveltejs/vite-plugin-svelte':
+      specifier: ^5.0.0
+      version: 5.0.3
+    '@tanstack/eslint-plugin-query':
+      specifier: ^5.65.0
+      version: 5.66.0
+    '@tanstack/svelte-query':
+      specifier: ^5.66.0
+      version: 5.66.0
+    '@typescript-eslint/eslint-plugin':
+      specifier: ^8.22.0
+      version: 8.23.0
+    '@typescript-eslint/parser':
+      specifier: ^8.22.0
+      version: 8.23.0
+    autoprefixer:
+      specifier: ^10.4.20
+      version: 10.4.20
+    better-auth:
+      specifier: ^1.1.17
+      version: 1.1.17
+    bits-ui:
+      specifier: 1.0.0-next.94
+      version: 1.0.0-next.94
+    clsx:
+      specifier: ^2.1.1
+      version: 2.1.1
+    cmdk-sv:
+      specifier: ^0.0.18
+      version: 0.0.18
+    commitizen:
+      specifier: ^4.3.1
+      version: 4.3.1
+    electron:
+      specifier: ^34.0.2
+      version: 34.1.1
+    electron-squirrel-startup:
+      specifier: ^1.0.1
+      version: 1.0.1
+    elysia:
+      specifier: ^1.2.10
+      version: 1.2.12
+    embla-carousel-svelte:
+      specifier: ^8.5.2
+      version: 8.5.2
+    eslint:
+      specifier: ^8.0.0
+      version: 8.57.1
+    eslint-config-airbnb-base:
+      specifier: ^15.0.0
+      version: 15.0.0
+    eslint-config-prettier:
+      specifier: ^10.0.1
+      version: 10.0.1
+    eslint-config-turbo:
+      specifier: ^2.3.4
+      version: 2.4.0
+    eslint-plugin-import:
+      specifier: ^2.31.0
+      version: 2.31.0
+    eslint-plugin-svelte:
+      specifier: ^2.46.1
+      version: 2.46.1
+    formsnap:
+      specifier: 2.0.0
+      version: 2.0.0
+    husky:
+      specifier: ^9.1.7
+      version: 9.1.7
+    inquirer:
+      specifier: ^12.3.3
+      version: 12.4.1
+    ioredis:
+      specifier: ^5.4.2
+      version: 5.5.0
+    lint-staged:
+      specifier: ^15.4.3
+      version: 15.4.3
+    lucide-svelte:
+      specifier: ^0.474.0
+      version: 0.474.0
+    mode-watcher:
+      specifier: ^0.5.1
+      version: 0.5.1
+    paneforge:
+      specifier: ^0.0.6
+      version: 0.0.6
+    pino:
+      specifier: ^9.6.0
+      version: 9.6.0
+    pino-pretty:
+      specifier: ^13.0.0
+      version: 13.0.0
+    prettier:
+      specifier: ^3.4.2
+      version: 3.4.2
+    prettier-plugin-eslint:
+      specifier: ^1.0.2
+      version: 1.0.2
+    prettier-plugin-package:
+      specifier: ^1.4.0
+      version: 1.4.0
+    prettier-plugin-svelte:
+      specifier: ^3.2.3
+      version: 3.3.3
+    prettier-plugin-tailwindcss:
+      specifier: ^0.6.2
+      version: 0.6.11
+    prisma:
+      specifier: ^6.3.0
+      version: 6.3.1
+    publint:
+      specifier: ^0.3.2
+      version: 0.3.4
+    react:
+      specifier: ^19.0.0
+      version: 19.0.0
+    react-dom:
+      specifier: ^19.0.0
+      version: 19.0.0
+    react-email:
+      specifier: ^3.0.6
+      version: 3.0.6
+    svelte:
+      specifier: ^5.0.0
+      version: 5.19.9
+    svelte-adapter-bun:
+      specifier: ^0.5.2
+      version: 0.5.2
+    svelte-check:
+      specifier: ^4.0.0
+      version: 4.1.4
+    svelte-eslint-parser:
+      specifier: ^0.43.0
+      version: 0.43.0
+    svelte-sonner:
+      specifier: ^0.3.28
+      version: 0.3.28
+    sveltekit-superforms:
+      specifier: ^2.23.1
+      version: 2.23.1
+    tailwind-merge:
+      specifier: ^2.6.0
+      version: 2.6.0
+    tailwind-variants:
+      specifier: ^0.3.1
+      version: 0.3.1
+    tailwindcss:
+      specifier: ^3.4.17
+      version: 3.4.17
+    tailwindcss-animate:
+      specifier: ^1.0.7
+      version: 1.0.7
+    ts-node:
+      specifier: ^10.9.2
+      version: 10.9.2
+    turbo:
+      specifier: ^2.3.4
+      version: 2.4.0
+    typescript:
+      specifier: ^5.0.0
+      version: 5.7.3
+    vaul-svelte:
+      specifier: ^0.3.2
+      version: 0.3.2
+    vite:
+      specifier: ^6.1.0
+      version: 6.1.0
+    zod:
+      specifier: ^3.24.1
+      version: 3.24.1
+
 importers:
 
   .:
     dependencies:
-      '@elysiajs/cors':
-        specifier: ^1.2.0
-        version: 1.2.0(elysia@1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
-      '@elysiajs/swagger':
-        specifier: ^1.2.0
-        version: 1.2.0(elysia@1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
-      elysia:
-        specifier: ^1.2.11
-        version: 1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3)
       typescript:
         specifier: ^5.0.0
         version: 5.7.3
     devDependencies:
       '@commitlint/cli':
-        specifier: ^19.6.1
+        specifier: 'catalog:'
         version: 19.7.1(@types/node@22.13.1)(typescript@5.7.3)
       '@commitlint/config-conventional':
-        specifier: ^19.6.0
+        specifier: 'catalog:'
         version: 19.7.1
       '@commitlint/cz-commitlint':
-        specifier: ^19.6.1
+        specifier: 'catalog:'
         version: 19.6.1(@types/node@22.13.1)(commitizen@4.3.1(@types/node@22.13.1)(typescript@5.7.3))(inquirer@12.4.1(@types/node@22.13.1))(typescript@5.7.3)
       '@commitlint/types':
-        specifier: ^19.5.0
+        specifier: 'catalog:'
         version: 19.5.0
       '@reintersect/eslint-config':
         specifier: workspace:*
@@ -43,37 +286,37 @@ importers:
         specifier: latest
         version: 1.2.2
       commitizen:
-        specifier: ^4.3.1
+        specifier: 'catalog:'
         version: 4.3.1(@types/node@22.13.1)(typescript@5.7.3)
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       husky:
-        specifier: ^9.1.7
+        specifier: 'catalog:'
         version: 9.1.7
       inquirer:
-        specifier: ^12.3.3
+        specifier: 'catalog:'
         version: 12.4.1(@types/node@22.13.1)
       lint-staged:
-        specifier: ^15.4.3
+        specifier: 'catalog:'
         version: 15.4.3
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       turbo:
-        specifier: ^2.3.4
+        specifier: 'catalog:'
         version: 2.4.0
 
   apps/backend:
     dependencies:
       '@elysiajs/cors':
-        specifier: ^1.2.0
+        specifier: 'catalog:'
         version: 1.2.0(elysia@1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
       '@elysiajs/swagger':
-        specifier: ^1.2.0
+        specifier: 'catalog:'
         version: 1.2.0(elysia@1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
       '@react-email/components':
-        specifier: ^0.0.32
+        specifier: 'catalog:'
         version: 0.0.32(react-dom@19.0.0(react@19.0.0))(react@19.0.0)
       '@reintersect/database':
         specifier: workspace:*
@@ -82,26 +325,26 @@ importers:
         specifier: workspace:*
         version: link:../../packages/redis
       better-auth:
-        specifier: ^1.1.15
-        version: 1.1.16
+        specifier: 'catalog:'
+        version: 1.1.17
       elysia:
-        specifier: ^1.2.10
+        specifier: 'catalog:'
         version: 1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3)
       pino:
-        specifier: ^9.6.0
+        specifier: 'catalog:'
         version: 9.6.0
       react:
-        specifier: ^19.0.0
+        specifier: 'catalog:'
         version: 19.0.0
       react-dom:
-        specifier: ^19.0.0
+        specifier: 'catalog:'
         version: 19.0.0(react@19.0.0)
       zod:
-        specifier: ^3.24.1
+        specifier: 'catalog:'
         version: 3.24.1
     devDependencies:
       '@infisical/cli':
-        specifier: ^0.34.2
+        specifier: 'catalog:'
         version: 0.34.2
       '@reintersect/eslint-config':
         specifier: workspace:*
@@ -116,26 +359,22 @@ importers:
         specifier: latest
         version: 1.2.2
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       pino-pretty:
-        specifier: ^13.0.0
+        specifier: 'catalog:'
         version: 13.0.0
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       react-email:
-        specifier: ^3.0.6
+        specifier: 'catalog:'
         version: 3.0.6(react-dom@19.0.0(react@19.0.0))(react@19.0.0)
 
   apps/dashboard:
-    dependencies:
-      better-auth:
-        specifier: ^1.1.16
-        version: 1.1.16
     devDependencies:
       '@elysiajs/eden':
-        specifier: ^1.2.0
+        specifier: 'catalog:'
         version: 1.2.0(elysia@1.2.12(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
       '@reintersect/backend':
         specifier: workspace:*
@@ -156,95 +395,98 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@sveltejs/adapter-auto':
-        specifier: ^4.0.0
+        specifier: 'catalog:'
         version: 4.0.0(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))
       '@sveltejs/adapter-static':
-        specifier: ^3.0.8
+        specifier: 'catalog:'
         version: 3.0.8(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))
       '@sveltejs/adapter-vercel':
-        specifier: ^5.6.1
+        specifier: 'catalog:'
         version: 5.6.1(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(encoding@0.1.13)(rollup@4.34.5)
       '@sveltejs/kit':
-        specifier: ^2.17.1
+        specifier: 'catalog:'
         version: 2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       '@sveltejs/vite-plugin-svelte':
-        specifier: ^5.0.3
+        specifier: 'catalog:'
         version: 5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       '@tanstack/svelte-query':
-        specifier: ^5.66.0
+        specifier: 'catalog:'
         version: 5.66.0(svelte@5.19.9)
       autoprefixer:
-        specifier: ^10.4.20
+        specifier: 'catalog:'
         version: 10.4.20(postcss@8.5.1)
+      better-auth:
+        specifier: 'catalog:'
+        version: 1.1.17
       eslint:
-        specifier: ^8.57.1
+        specifier: 'catalog:'
         version: 8.57.1
       mode-watcher:
-        specifier: ^0.5.1
+        specifier: 'catalog:'
         version: 0.5.1(svelte@5.19.9)
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       svelte:
-        specifier: ^5.19.9
+        specifier: 'catalog:'
         version: 5.19.9
       svelte-adapter-bun:
-        specifier: ^0.5.2
+        specifier: 'catalog:'
         version: 0.5.2
       svelte-check:
-        specifier: ^4.1.4
+        specifier: 'catalog:'
         version: 4.1.4(picomatch@4.0.2)(svelte@5.19.9)(typescript@5.7.3)
       svelte-sonner:
-        specifier: ^0.3.28
+        specifier: 'catalog:'
         version: 0.3.28(svelte@5.19.9)
       sveltekit-superforms:
-        specifier: ^2.23.1
+        specifier: 'catalog:'
         version: 2.23.1(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(@types/json-schema@7.0.15)(svelte@5.19.9)(typescript@5.7.3)
       tailwindcss:
-        specifier: ^3.4.17
+        specifier: 'catalog:'
         version: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
       typescript:
-        specifier: ^5.7.3
+        specifier: 'catalog:'
         version: 5.7.3
       vite:
-        specifier: ^6.1.0
+        specifier: 'catalog:'
         version: 6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)
       zod:
-        specifier: ^3.24.1
+        specifier: 'catalog:'
         version: 3.24.1
 
   apps/desktop:
     dependencies:
       electron-squirrel-startup:
-        specifier: ^1.0.1
+        specifier: 'catalog:'
         version: 1.0.1
     devDependencies:
       '@electron-forge/cli':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1(encoding@0.1.13)
       '@electron-forge/maker-deb':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron-forge/maker-rpm':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron-forge/maker-squirrel':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron-forge/maker-zip':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron-forge/plugin-auto-unpack-natives':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron-forge/plugin-fuses':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1(@electron/fuses@1.8.0)
       '@electron-forge/shared-types':
-        specifier: ^7.6.1
+        specifier: 'catalog:'
         version: 7.6.1
       '@electron/fuses':
-        specifier: ^1.8.0
+        specifier: 'catalog:'
         version: 1.8.0
       '@reintersect/eslint-config':
         specifier: workspace:*
@@ -256,16 +498,16 @@ importers:
         specifier: workspace:*
         version: link:../../config/typescript-config
       electron:
-        specifier: ^34.0.2
+        specifier: 'catalog:'
         version: 34.1.1
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       ts-node:
-        specifier: ^10.9.2
+        specifier: 'catalog:'
         version: 10.9.2(@types/node@22.13.1)(typescript@5.7.3)
 
   apps/landing:
@@ -283,79 +525,79 @@ importers:
         specifier: workspace:*
         version: link:../../config/typescript-config
       '@sveltejs/adapter-auto':
-        specifier: ^4.0.0
+        specifier: 'catalog:'
         version: 4.0.0(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))
       '@sveltejs/adapter-vercel':
-        specifier: ^5.5.3
+        specifier: 'catalog:'
         version: 5.6.1(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(encoding@0.1.13)(rollup@4.34.5)
       '@sveltejs/kit':
-        specifier: ^2.16.0
+        specifier: 'catalog:'
         version: 2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       '@sveltejs/vite-plugin-svelte':
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       autoprefixer:
-        specifier: ^10.4.20
+        specifier: 'catalog:'
         version: 10.4.20(postcss@8.5.1)
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       mode-watcher:
-        specifier: ^0.5.1
+        specifier: 'catalog:'
         version: 0.5.1(svelte@5.19.9)
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       svelte:
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.19.9
       svelte-adapter-bun:
-        specifier: ^0.5.2
+        specifier: 'catalog:'
         version: 0.5.2
       svelte-check:
-        specifier: ^4.0.0
+        specifier: 'catalog:'
         version: 4.1.4(picomatch@4.0.2)(svelte@5.19.9)(typescript@5.7.3)
       tailwindcss:
-        specifier: ^3.4.17
+        specifier: 'catalog:'
         version: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
       typescript:
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.7.3
       vite:
-        specifier: ^6.1.0
+        specifier: 'catalog:'
         version: 6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)
 
   config/eslint-config:
     dependencies:
       '@tanstack/eslint-plugin-query':
-        specifier: ^5.65.0
+        specifier: 'catalog:'
         version: 5.66.0(eslint@8.57.1)(typescript@5.7.3)
       '@typescript-eslint/eslint-plugin':
-        specifier: ^8.22.0
+        specifier: 'catalog:'
         version: 8.23.0(@typescript-eslint/parser@8.23.0(eslint@8.57.1)(typescript@5.7.3))(eslint@8.57.1)(typescript@5.7.3)
       '@typescript-eslint/parser':
-        specifier: ^8.22.0
+        specifier: 'catalog:'
         version: 8.23.0(eslint@8.57.1)(typescript@5.7.3)
       eslint:
         specifier: ^8.54.0
         version: 8.57.1
       eslint-config-airbnb-base:
-        specifier: ^15.0.0
+        specifier: 'catalog:'
         version: 15.0.0(eslint-plugin-import@2.31.0(@typescript-eslint/parser@8.23.0(eslint@8.57.1)(typescript@5.7.3))(eslint@8.57.1))(eslint@8.57.1)
       eslint-config-prettier:
-        specifier: ^10.0.1
+        specifier: 'catalog:'
         version: 10.0.1(eslint@8.57.1)
       eslint-config-turbo:
-        specifier: ^2.3.4
+        specifier: 'catalog:'
         version: 2.4.0(eslint@8.57.1)(turbo@2.4.0)
       eslint-plugin-import:
-        specifier: ^2.31.0
+        specifier: 'catalog:'
         version: 2.31.0(@typescript-eslint/parser@8.23.0(eslint@8.57.1)(typescript@5.7.3))(eslint@8.57.1)
       eslint-plugin-svelte:
-        specifier: ^2.46.1
+        specifier: 'catalog:'
         version: 2.46.1(eslint@8.57.1)(svelte@5.19.9)(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
       svelte-eslint-parser:
-        specifier: ^0.43.0
+        specifier: 'catalog:'
         version: 0.43.0(svelte@5.19.9)
 
   config/prettier-config:
@@ -364,26 +606,26 @@ importers:
         specifier: ^3.2.5
         version: 3.4.2
       prettier-plugin-eslint:
-        specifier: ^1.0.2
+        specifier: 'catalog:'
         version: 1.0.2
       prettier-plugin-package:
-        specifier: ^1.4.0
+        specifier: 'catalog:'
         version: 1.4.0(prettier@3.4.2)
       prettier-plugin-svelte:
-        specifier: ^3.2.3
+        specifier: 'catalog:'
         version: 3.3.3(prettier@3.4.2)(svelte@5.19.9)
       prettier-plugin-tailwindcss:
-        specifier: ^0.6.2
+        specifier: 'catalog:'
         version: 0.6.11(prettier-plugin-svelte@3.3.3(prettier@3.4.2)(svelte@5.19.9))(prettier@3.4.2)
 
   config/tailwind-config:
     dependencies:
       tailwindcss:
-        specifier: ^4.0.1
-        version: 4.0.4
+        specifier: 'catalog:'
+        version: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
       tailwindcss-animate:
-        specifier: ^1.0.7
-        version: 1.0.7(tailwindcss@4.0.4)
+        specifier: 'catalog:'
+        version: 1.0.7(tailwindcss@3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3)))
       typescript:
         specifier: ^5.0.0
         version: 5.7.3
@@ -393,14 +635,14 @@ importers:
   packages/database:
     dependencies:
       '@prisma/client':
-        specifier: ^6.3.0
+        specifier: 'catalog:'
         version: 6.3.1(prisma@6.3.1(typescript@5.7.3))(typescript@5.7.3)
       typescript:
         specifier: ^5.0.0
         version: 5.7.3
     devDependencies:
       '@better-auth/cli':
-        specifier: ^1.1.15
+        specifier: 'catalog:'
         version: 1.1.16(@babel/core@7.24.5)(bun-types@1.2.2)(kysely@0.27.5)(react@19.0.0)
       '@reintersect/eslint-config':
         specifier: workspace:*
@@ -415,19 +657,19 @@ importers:
         specifier: latest
         version: 1.2.2
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       prisma:
-        specifier: ^6.3.0
+        specifier: 'catalog:'
         version: 6.3.1(typescript@5.7.3)
 
   packages/redis:
     dependencies:
       ioredis:
-        specifier: ^5.4.2
+        specifier: 'catalog:'
         version: 5.5.0
       typescript:
         specifier: ^5.0.0
@@ -446,16 +688,16 @@ importers:
         specifier: latest
         version: 1.2.2
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
 
   packages/ui:
     devDependencies:
       '@internationalized/date':
-        specifier: ^3.7.0
+        specifier: 'catalog:'
         version: 3.7.0
       '@reintersect/eslint-config':
         specifier: workspace:*
@@ -470,88 +712,88 @@ importers:
         specifier: workspace:*
         version: link:../../config/typescript-config
       '@sveltejs/adapter-auto':
-        specifier: ^4.0.0
+        specifier: 'catalog:'
         version: 4.0.0(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))
       '@sveltejs/adapter-static':
-        specifier: ^3.0.8
+        specifier: 'catalog:'
         version: 3.0.8(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))
       '@sveltejs/kit':
-        specifier: ^2.16.0
+        specifier: 'catalog:'
         version: 2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       '@sveltejs/package':
-        specifier: ^2.0.0
+        specifier: 'catalog:'
         version: 2.3.10(svelte@5.19.9)(typescript@5.7.3)
       '@sveltejs/vite-plugin-svelte':
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0))
       autoprefixer:
-        specifier: ^10.4.20
+        specifier: 'catalog:'
         version: 10.4.20(postcss@8.5.1)
       bits-ui:
-        specifier: 1.0.0-next.94
+        specifier: 'catalog:'
         version: 1.0.0-next.94(svelte@5.19.9)
       clsx:
-        specifier: ^2.1.1
+        specifier: 'catalog:'
         version: 2.1.1
       cmdk-sv:
-        specifier: ^0.0.18
+        specifier: 'catalog:'
         version: 0.0.18(svelte@5.19.9)
       embla-carousel-svelte:
-        specifier: ^8.5.2
+        specifier: 'catalog:'
         version: 8.5.2(svelte@5.19.9)
       eslint:
-        specifier: '8'
+        specifier: 'catalog:'
         version: 8.57.1
       formsnap:
-        specifier: 2.0.0
+        specifier: 'catalog:'
         version: 2.0.0(svelte@5.19.9)(sveltekit-superforms@2.23.1(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(@types/json-schema@7.0.15)(svelte@5.19.9)(typescript@5.7.3))
       lucide-svelte:
-        specifier: ^0.474.0
+        specifier: 'catalog:'
         version: 0.474.0(svelte@5.19.9)
       mode-watcher:
-        specifier: ^0.5.1
+        specifier: 'catalog:'
         version: 0.5.1(svelte@5.19.9)
       paneforge:
-        specifier: ^0.0.6
+        specifier: 'catalog:'
         version: 0.0.6(svelte@5.19.9)
       prettier:
-        specifier: ^3.4.2
+        specifier: 'catalog:'
         version: 3.4.2
       publint:
-        specifier: ^0.3.2
+        specifier: 'catalog:'
         version: 0.3.4
       svelte:
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.19.9
       svelte-check:
-        specifier: ^4.0.0
+        specifier: 'catalog:'
         version: 4.1.4(picomatch@4.0.2)(svelte@5.19.9)(typescript@5.7.3)
       svelte-sonner:
-        specifier: ^0.3.28
+        specifier: 'catalog:'
         version: 0.3.28(svelte@5.19.9)
       sveltekit-superforms:
-        specifier: ^2.23.1
+        specifier: 'catalog:'
         version: 2.23.1(@sveltejs/kit@2.17.1(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(svelte@5.19.9)(vite@6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)))(@types/json-schema@7.0.15)(svelte@5.19.9)(typescript@5.7.3)
       tailwind-merge:
-        specifier: ^2.6.0
+        specifier: 'catalog:'
         version: 2.6.0
       tailwind-variants:
-        specifier: ^0.3.1
+        specifier: 'catalog:'
         version: 0.3.1(tailwindcss@3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3)))
       tailwindcss:
-        specifier: ^3.4.17
+        specifier: 'catalog:'
         version: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
       typescript:
-        specifier: ^5.0.0
+        specifier: 'catalog:'
         version: 5.7.3
       vaul-svelte:
-        specifier: ^0.3.2
+        specifier: 'catalog:'
         version: 0.3.2(svelte@5.19.9)
       vite:
-        specifier: ^6.1.0
+        specifier: 'catalog:'
         version: 6.1.0(@types/node@22.13.1)(jiti@2.4.2)(yaml@2.7.0)
       zod:
-        specifier: ^3.24.1
+        specifier: 'catalog:'
         version: 3.24.1
 
 packages:
@@ -2499,6 +2741,9 @@ packages:
 
   better-auth@1.1.16:
     resolution: {integrity: sha512-Xc5pxafKZw4QVU8WYfkV2z4Hd8KCXXbphrgOpe2gA/EfanysLBhE1G/F7cEi5e0bW2pGR+vw6gf0ARHA7VFihg==}
+
+  better-auth@1.1.17:
+    resolution: {integrity: sha512-BCBPnhUCRvdM/BF8xDyion6uDJxXSjRbZKS56/VcnU5X30NdbJ4tYiH11c51Z1yYFcQD1e+bfPoKYEekUH/zeQ==}
 
   better-call@0.3.3:
     resolution: {integrity: sha512-N4lDVm0NGmFfDJ0XMQ4O83Zm/3dPlvIQdxvwvgSLSkjFX5PM4GUYSVAuxNzXN27QZMHDkrJTWUqxBrm4tPC3eA==}
@@ -5891,9 +6136,6 @@ packages:
     engines: {node: '>=14.0.0'}
     hasBin: true
 
-  tailwindcss@4.0.4:
-    resolution: {integrity: sha512-/ezDLEkOLf1lXkr9F2iI5BHJbexJpty5zkV2B8bGHCqAdbc9vk85Jgdkq+ZOvNkNPa3yAaqJ8DjRt584Bc84kw==}
-
   tar-fs@2.1.2:
     resolution: {integrity: sha512-EsaAXwxmx8UB7FRKqeozqEPop69DXcmYwTQwXvyAPF352HJsPdkVhvTaDPYqfNgruveJIJy3TA2l+2zj8LJIJA==}
 
@@ -6436,7 +6678,7 @@ snapshots:
       '@babel/helper-compilation-targets': 7.26.5
       '@babel/helper-module-transforms': 7.26.0(@babel/core@7.24.5)
       '@babel/helpers': 7.26.7
-      '@babel/parser': 7.24.5
+      '@babel/parser': 7.26.7
       '@babel/template': 7.25.9
       '@babel/traverse': 7.26.7
       '@babel/types': 7.26.7
@@ -8271,7 +8513,7 @@ snapshots:
 
   '@types/yauzl@2.10.3':
     dependencies:
-      '@types/node': 20.17.17
+      '@types/node': 22.13.1
     optional: true
 
   '@typeschema/class-validator@0.3.0(@types/json-schema@7.0.15)(class-validator@0.14.1)':
@@ -8620,6 +8862,21 @@ snapshots:
   base64id@2.0.0: {}
 
   better-auth@1.1.16:
+    dependencies:
+      '@better-auth/utils': 0.2.3
+      '@better-fetch/fetch': 1.1.12
+      '@noble/ciphers': 0.6.0
+      '@noble/hashes': 1.7.1
+      '@simplewebauthn/browser': 13.1.0
+      '@simplewebauthn/server': 13.1.1
+      better-call: 0.3.3
+      defu: 6.1.4
+      jose: 5.9.6
+      kysely: 0.27.5
+      nanostores: 0.11.3
+      zod: 3.24.1
+
+  better-auth@1.1.17:
     dependencies:
       '@better-auth/utils': 0.2.3
       '@better-fetch/fetch': 1.1.12
@@ -12329,9 +12586,9 @@ snapshots:
       tailwind-merge: 2.5.4
       tailwindcss: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
 
-  tailwindcss-animate@1.0.7(tailwindcss@4.0.4):
+  tailwindcss-animate@1.0.7(tailwindcss@3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))):
     dependencies:
-      tailwindcss: 4.0.4
+      tailwindcss: 3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3))
 
   tailwindcss@3.4.17(ts-node@10.9.2(@types/node@22.13.1)(typescript@5.7.3)):
     dependencies:
@@ -12359,8 +12616,6 @@ snapshots:
       sucrase: 3.35.0
     transitivePeerDependencies:
       - ts-node
-
-  tailwindcss@4.0.4: {}
 
   tar-fs@2.1.2:
     dependencies:

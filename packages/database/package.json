@@ -23,19 +23,19 @@
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@better-auth/cli": "^1.1.15",
+    "@better-auth/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
-    "eslint": "8",
-    "prettier": "^3.4.2",
-    "prisma": "^6.3.0"
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "prisma": "catalog:"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "@prisma/client": "^6.3.0"
+    "@prisma/client": "catalog:"
   }
 }
