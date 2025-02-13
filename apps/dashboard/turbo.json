@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["@reintersect/ui#build"],
-      "outputs": [".svelte-kit/**", "build/**"],
+      "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": ["VERCEL"]
     }
   }
