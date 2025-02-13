@@ -1,0 +1,30 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "make": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "package": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "publish": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "make:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "package:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    },
+    "publish:macos": {
+      "dependsOn": ["@reintersect/dashboard#build"],
+      "outputs": ["out/**"]
+    }
+  }
+}

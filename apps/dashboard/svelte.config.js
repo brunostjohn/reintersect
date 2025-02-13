@@ -9,7 +9,7 @@ const config = {
   preprocess: vitePreprocess(),
 
   kit: {
-    adapter: process.env.VERCEL ? adapterVercel() : adapterStatic({ fallback: "200.html" }),
+    adapter: process.env.VERCEL ? adapterVercel() : adapterStatic({ fallback: "index.html" }),
   },
 };
 

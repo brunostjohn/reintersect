@@ -1,9 +1,21 @@
 import { app, BrowserWindow } from "electron";
 import path from "node:path";
 import started from "electron-squirrel-startup";
+import { dirname } from "path";
+import { fileURLToPath } from "url";
+import { updateElectronApp, UpdateSourceType } from "update-electron-app";
+
+updateElectronApp({
+  updateSource: {
+    type: UpdateSourceType.StaticStorage,
+    baseUrl: `https://desktop-updates.reintersect.com/${process.platform}/${process.arch}`,
+  },
+});
 
 // eslint-disable-next-line no-underscore-dangle
-const __dirname = import.meta.dirname;
+const __filename = fileURLToPath(import.meta.url);
+// eslint-disable-next-line no-underscore-dangle
+const __dirname = dirname(__filename);
 
 if (started) {
   app.quit();
@@ -23,7 +35,14 @@ const createWindow = () => {
   });
 
   mainWindow.setVibrancy("sidebar");
-  mainWindow.loadURL("http://localhost:5173");
+
+  if (!app.isPackaged) {
+    mainWindow.loadURL("http://localhost:5173");
+  }
+
+  if (app.isPackaged) {
+    mainWindow.loadFile(path.join(__dirname, "index.html"));
+  }
 };
 
 app.whenReady().then(() => {

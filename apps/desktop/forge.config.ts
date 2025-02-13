@@ -5,18 +5,24 @@ import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerZIP } from "@electron-forge/maker-zip";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
+import { VitePlugin } from "@electron-forge/plugin-vite";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
-import { rm, rename } from "fs/promises";
-import { join } from "path";
+import { rm, cp, readFile, glob } from "fs/promises";
+import { join, resolve, dirname } from "path";
+import { fileURLToPath } from "url";
+import { exec } from "child_process";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const config: ForgeConfig = {
   packagerConfig: {
     prune: false,
-    asar: true,
+    asar: false,
     derefSymlinks: true,
     ignore: [
       // this is a bullshit fix and if we fail to find packages we know why
-      /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json).*/,
+      /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json).*/,
     ],
   },
   makers: [
@@ -27,7 +33,7 @@ const config: ForgeConfig = {
     new MakerZIP({}),
   ],
   plugins: [
-    new AutoUnpackNativesPlugin({}),
+    // new AutoUnpackNativesPlugin({}),
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
@@ -36,6 +42,19 @@ const config: ForgeConfig = {
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
       [FuseV1Options.OnlyLoadAppFromAsar]: true,
+    }),
+    new VitePlugin({
+      build: [
+        {
+          entry: "src/index.js",
+          config: "vite.config.ts",
+        },
+        {
+          entry: "src/preload.js",
+          config: "vite.config.ts",
+        },
+      ],
+      renderer: [],
     }),
   ],
   publishers: [
@@ -54,11 +73,26 @@ const config: ForgeConfig = {
   ],
   hooks: {
     packageAfterCopy: async (forgeConfig, buildPath, electronVersion, platform, arch) => {
-      const packageJsonPath = join(buildPath, "package.json");
-      await rm(packageJsonPath);
+      const dashboardBuildPath = resolve(__dirname, "..", "dashboard", "build");
+      await cp(dashboardBuildPath, join(buildPath, "resources"), { recursive: true });
 
-      const packageJsonProdPath = join(buildPath, "package.prod.json");
-      await rename(packageJsonProdPath, packageJsonPath);
+      await rm(join(buildPath, "src"), { recursive: true, force: true });
+
+      await cp(join(__dirname, ".vite", "build"), join(buildPath, "dist"), { recursive: true });
+
+      const maps = await glob(join(buildPath, "dist", "**/*.map"));
+
+      for await (const map of maps) {
+        await rm(map);
+      }
+
+      await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
+      await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
+    },
+    readPackageJson: async (config) => {
+      const packageJsonPath = join(__dirname, "package.prod.json");
+      const packageJson = await readFile(packageJsonPath, "utf8");
+      return JSON.parse(packageJson);
     },
   },
 };

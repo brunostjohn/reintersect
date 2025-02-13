@@ -5,6 +5,30 @@
       "dependsOn": ["^build"],
       "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**"]
     },
+    "make": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "make:macos": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "package": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "package:macos": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "publish": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
+    "publish:macos": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"]
+    },
     "dev": {
       "persistent": true,
       "cache": false
