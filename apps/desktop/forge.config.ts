@@ -8,7 +8,7 @@ import { MakerZIP, type MakerZIPConfig } from "@electron-forge/maker-zip";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
-import { rm, cp, readFile, glob } from "fs/promises";
+import { rm, cp, readFile, glob, writeFile } from "fs/promises";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { UPDATE_BASE_URL } from "./src/constants";
@@ -110,6 +110,11 @@ const config: ForgeConfig = {
 
       await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
       await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
+
+      const indexHtmlPath = join(buildPath, "resources", "index.html");
+      const indexHtml = await readFile(indexHtmlPath, "utf8");
+      const updatedIndexHtml = indexHtml.replaceAll("/_app", "./_app");
+      await writeFile(indexHtmlPath, updatedIndexHtml);
     },
     // replace the package.json with the prod one
     readPackageJson: async () => {

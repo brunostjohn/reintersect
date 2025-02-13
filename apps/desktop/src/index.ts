@@ -1,5 +1,5 @@
 import { app, BrowserWindow } from "electron";
-import path from "node:path";
+import { join, resolve } from "node:path";
 import started from "electron-squirrel-startup";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
@@ -28,7 +28,7 @@ const createWindow = () => {
     height: 870,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: join(__dirname, "preload.js"),
     },
     trafficLightPosition: { x: 15, y: 20 },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
@@ -42,7 +42,7 @@ const createWindow = () => {
   }
 
   if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, "index.html"));
+    mainWindow.loadFile(resolve(__dirname, "..", "resources", "index.html"));
   }
 };
 
