@@ -1,3 +1,4 @@
+import { withAccelerate } from "@prisma/extension-accelerate";
 // eslint-disable-next-line import/no-relative-packages
 import { PrismaClient } from "../generatedClient";
 
@@ -14,7 +15,5 @@ export const getPrismaClient = (
     },
   });
 
-  // const cache = createPrismaCache(redis, options.redisOpts);
-
-  return prisma;
+  return prisma.$extends(withAccelerate());
 };

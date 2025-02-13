@@ -10,7 +10,9 @@
     "email": "email dev --dir src/emails",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "trigger:deploy": "npx trigger.dev deploy",
+    "trigger:dev": "infisical run --env=dev -- npx trigger.dev dev"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
@@ -20,6 +22,7 @@
     "@react-email/components": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/redis": "workspace:*",
+    "@trigger.dev/sdk": "^3.3.16",
     "better-auth": "catalog:",
     "elysia": "catalog:",
     "pino": "catalog:",
@@ -28,14 +31,17 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@infisical/sdk": "^3.0.5",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@trigger.dev/build": "^3.3.16",
     "bun-types": "latest",
     "eslint": "catalog:",
     "pino-pretty": "catalog:",
     "prettier": "catalog:",
-    "react-email": "catalog:"
+    "react-email": "catalog:",
+    "trigger.dev": "^3.3.16"
   },
   "module": "src/index.js"
 }

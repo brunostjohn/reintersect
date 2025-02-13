@@ -28,6 +28,7 @@
   "devDependencies": {
     "@better-auth/cli": "catalog:",
     "@infisical/cli": "catalog:",
+    "@prisma/extension-accelerate": "^1.2.2",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
