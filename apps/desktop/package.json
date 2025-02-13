@@ -10,11 +10,14 @@
     "format": "prettier --write .",
     "lint": "eslint .",
     "make": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-make",
-    "make:macos": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-make -- --arch=x64 --platform=darwin && tsx ./node_modules/@electron-forge/cli/src/electron-forge-make -- --arch=arm64 --platform=darwin",
+    "make:macos:arm64": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-make -- --arch=arm64 --platform=darwin",
+    "make:macos:x64": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-make -- --arch=x64 --platform=darwin",
     "package": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-package",
-    "package:macos": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-package -- --arch=x64 --platform=darwin && tsx ./node_modules/@electron-forge/cli/src/electron-forge-package -- --arch=arm64 --platform=darwin",
+    "package:macos:arm64": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-package -- --arch=arm64 --platform=darwin",
+    "package:macos:x64": "tsx ./node_modules/@electron-forge/cli/src/electron-forge-package -- --arch=x64 --platform=darwin",
     "publish": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish",
-    "publish:macos": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish -- --arch=x64 --platform=darwin && infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish -- --arch=arm64 --platform=darwin"
+    "publish:macos:arm64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish -- --arch=arm64 --platform=darwin",
+    "publish:macos:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 -- tsx ./node_modules/@electron-forge/cli/src/electron-forge-publish -- --arch=x64 --platform=darwin"
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
