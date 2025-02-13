@@ -1,3 +1,4 @@
+/* eslint-disable turbo/no-undeclared-env-vars */
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import type { ForgeConfig } from "@electron-forge/shared-types";
@@ -17,17 +18,24 @@ const __filename = fileURLToPath(import.meta.url);
 // eslint-disable-next-line no-underscore-dangle
 const __dirname = dirname(__filename);
 
+const ignoreRegexpFromHell =
+  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json).*/;
+
 const config: ForgeConfig = {
   packagerConfig: {
+    // we don't prune because this fuck ass piece of software
+    // does not understand pnpm's node_modules
     prune: false,
     asar: true,
+    // fix so it follows pnpm hardlinks
     derefSymlinks: true,
     ignore: [
       // this is a bullshit fix and if we fail to find packages we know why
-      /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json).*/,
+      ignoreRegexpFromHell,
     ],
   },
   makers: [
+    // WINDOWS
     new MakerSquirrel(
       (arch) =>
         ({
@@ -36,6 +44,8 @@ const config: ForgeConfig = {
           description: "Reintersect",
         }) satisfies MakerSquirrelConfig
     ),
+
+    // MACOS
     new MakerDMG({}),
     new MakerZIP(
       (arch) =>
@@ -72,20 +82,17 @@ const config: ForgeConfig = {
   publishers: [
     new PublisherS3({
       bucket: "reintersect-updates",
-      // eslint-disable-next-line turbo/no-undeclared-env-vars
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      // eslint-disable-next-line turbo/no-undeclared-env-vars
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       public: true,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      // eslint-disable-next-line turbo/no-undeclared-env-vars
       endpoint: process.env.AWS_S3_ENDPOINT,
       s3ForcePathStyle: true,
-      // eslint-disable-next-line turbo/no-undeclared-env-vars
       region: process.env.AWS_REGION,
     }),
   ],
   hooks: {
+    // clean up the final build, copy the dashboard build, and remove the src folder
     packageAfterCopy: async (_, buildPath) => {
       const dashboardBuildPath = resolve(__dirname, "..", "dashboard", "build");
       await cp(dashboardBuildPath, join(buildPath, "resources"), { recursive: true });
@@ -104,6 +111,7 @@ const config: ForgeConfig = {
       await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
       await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
     },
+    // replace the package.json with the prod one
     readPackageJson: async () => {
       const packageJsonPath = join(__dirname, "package.prod.json");
       const packageJson = await readFile(packageJsonPath, "utf8");
