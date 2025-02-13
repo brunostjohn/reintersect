@@ -12,7 +12,7 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN cd packages/database && pnpm db:generate
 RUN pnpm deploy --filter=backend --prod /app/backend
 
-FROM oven/bun
+FROM oven/bun:alpine
 RUN apk add openssl
 WORKDIR /app/backend
 COPY --from=build /app/backend /app/backend
