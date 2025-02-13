@@ -11,16 +11,14 @@
 
   const queryClient = new QueryClient();
 
-  const UNPROTECTED_PATHS = ["/auth"];
-  const inUnprotectedPath = $derived(
-    UNPROTECTED_PATHS.some((path) => page.url.pathname.startsWith(path))
-  );
   const sessionStore = auth.useSession();
   const { data: session, error: sessionError } = $derived($sessionStore);
   const orgStore = auth.useListOrganizations();
   const { data: orgs, error: orgsError } = $derived($orgStore);
 
+  const UNPROTECTED_PATHS = ["/auth"];
   $effect(() => {
+    const inUnprotectedPath = UNPROTECTED_PATHS.some((path) => page.url.pathname.startsWith(path));
     if (inUnprotectedPath && session) {
       goto("/");
     }
@@ -31,12 +29,11 @@
 
     if (
       session &&
+      session.user &&
       !sessionError &&
       orgs &&
       !orgsError &&
       (orgs.length === 0 ||
-        !session?.user?.firstName ||
-        !session?.user?.lastName ||
         session?.user?.firstName?.length === 0 ||
         session?.user?.lastName?.length === 0)
     ) {

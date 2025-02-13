@@ -11,10 +11,10 @@ import {
   passkeyClient,
   ssoClient,
 } from "better-auth/client/plugins";
-import { dev } from "$app/environment";
+import { API_URL } from "./constants";
 
 export const auth = createAuthClient({
-  baseURL: dev ? "http://localhost:3000" : "https://elysia.vercel.app",
+  baseURL: API_URL,
   plugins: [
     emailOTPClient(),
     organizationClient(),
