@@ -42,6 +42,10 @@
   });
 </script>
 
+<svelte:head>
+  <title>Reintersect</title>
+</svelte:head>
+
 <ModeWatcher />
 <Toaster />
 <QueryClientProvider client={queryClient}>
