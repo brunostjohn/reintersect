@@ -9,6 +9,9 @@
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
       "dependsOn": ["@reintersect/database#db:generate"]
     },
+    "db:generate": {
+      "outputs": ["generatedClient/**"]
+    },
     "make": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"]
