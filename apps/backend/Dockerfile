@@ -13,6 +13,7 @@ RUN cd packages/database && pnpm db:generate
 RUN pnpm deploy --filter=backend --prod /app/backend
 
 FROM oven/bun
+RUN apk add openssl
 WORKDIR /app/backend
 COPY --from=build /app/backend /app/backend
 COPY apps/backend/package.json .
