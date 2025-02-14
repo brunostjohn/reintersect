@@ -4,13 +4,18 @@ import cors from "@elysiajs/cors";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
+import { env } from "@/env";
 
 const redisErrorHandler = (error: Error) => {
   log.error(error, "Redis error");
 };
 
 export const app = new Elysia()
-  .use(cors())
+  .use(
+    cors({
+      origin: env.NODE_ENV === "production" ? /.*\.reintersect\.com$/ : "*",
+    })
+  )
   .use(swagger())
   .on("start", async () => {
     try {
