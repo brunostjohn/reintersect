@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { auth } from "$lib";
+  import { auth, posthog } from "$lib";
   import "@reintersect/tailwind-config/styles.css";
   import { Toaster } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -40,6 +40,9 @@
       goto("/onboarding");
     }
   });
+
+  beforeNavigate(() => posthog.capture("$pageleave"));
+  afterNavigate(() => posthog.capture("$pageview"));
 </script>
 
 <svelte:head>
