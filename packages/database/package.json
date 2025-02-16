@@ -20,6 +20,7 @@
     "db:push:prod": "infisical run --env=prod -- prisma db push --skip-generate --accept-data-loss --force-reset",
     "db:pushseed": "bun db:push && bun db:seed",
     "db:seed": "infisical run --env=dev -- prisma db seed",
+    "db:seed:prod": "infisical run --env=prod -- prisma db seed",
     "db:studio": "infisical run --env=dev -- prisma studio",
     "format": "prettier --write .",
     "lint": "eslint . --ext .ts"
@@ -42,5 +43,8 @@
   "dependencies": {
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:"
+  },
+  "prisma": {
+    "seed": "bun ./seed/index.ts"
   }
 }
