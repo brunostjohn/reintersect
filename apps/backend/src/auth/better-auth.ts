@@ -29,6 +29,7 @@ export const auth = betterAuth({
     organization(),
     admin(),
     magicLink({
+      disableSignUp: true,
       sendMagicLink: async ({ email, url, token }) => {
         addBreadcrumb({
           message: "Sending magic link",
@@ -52,6 +53,7 @@ export const auth = betterAuth({
     passkey(),
     sso(),
     emailOTP({
+      disableSignUp: true,
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",
@@ -73,6 +75,7 @@ export const auth = betterAuth({
   ],
   emailAndPassword: {
     enabled: false,
+    disableSignUp: true,
   },
   basePath: "/auth",
   trustedOrigins: ["http://localhost:5173", "https://api.reintersect.com"],
