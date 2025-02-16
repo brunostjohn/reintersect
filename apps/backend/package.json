@@ -40,6 +40,7 @@
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@trigger.dev/build": "^3.3.16",
+    "@types/react": "^19.0.9",
     "bun-types": "latest",
     "eslint": "catalog:",
     "pino-pretty": "catalog:",

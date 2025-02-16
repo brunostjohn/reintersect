@@ -1,18 +1,18 @@
-import { APIError, betterAuth } from "better-auth";
+import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import type { Context } from "elysia";
 import { organization, admin, emailOTP, magicLink, twoFactor, oneTap } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
 import { addBreadcrumb, captureException } from "@sentry/bun";
+import * as React from "react";
 import { db } from "../db";
 import { log } from "../log";
 import { env } from "../env";
 import { secondaryStorage } from "./redisStorage";
+import { resend, MagicLinkEmail, LoginCodeEmail } from "../emails";
 
 export type Auth = typeof auth;
-
-const ALLOWED_EMAILS = ["brunost.john@icloud.com"];
 
 export const auth = betterAuth({
   database: prismaAdapter(db, {
@@ -41,11 +41,12 @@ export const auth = betterAuth({
           return;
         }
 
-        if (!ALLOWED_EMAILS.includes(email)) {
-          throw new APIError("BAD_REQUEST", {
-            message: "You are not authorized to sign in to this application",
-          });
-        }
+        await resend.emails.send({
+          from: "Reintersect <hello@reintersect.com>",
+          to: email,
+          subject: "Login to Reintersect",
+          react: <MagicLinkEmail url={url} />,
+        });
       },
     }),
     twoFactor(),
@@ -65,11 +66,12 @@ export const auth = betterAuth({
           return;
         }
 
-        if (!ALLOWED_EMAILS.includes(email)) {
-          throw new APIError("BAD_REQUEST", {
-            message: "You are not authorized to sign in to this application",
-          });
-        }
+        await resend.emails.send({
+          from: "Reintersect <hello@reintersect.com>",
+          to: email,
+          subject: "Login to Reintersect",
+          react: <LoginCodeEmail validationCode={otp} />,
+        });
       },
     }),
   ],
