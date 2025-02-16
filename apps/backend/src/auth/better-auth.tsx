@@ -41,12 +41,17 @@ export const auth = betterAuth({
           return;
         }
 
-        await resend.emails.send({
-          from: "Reintersect <hello@reintersect.com>",
-          to: email,
-          subject: "Login to Reintersect",
-          react: <MagicLinkEmail url={url} />,
-        });
+        try {
+          await resend.emails.send({
+            from: "Reintersect <hello@reintersect.com>",
+            to: email,
+            subject: "Login to Reintersect",
+            react: <MagicLinkEmail url={url} />,
+          });
+        } catch (error) {
+          captureException(error);
+          log.error({ error, email, url, token }, "Failed to send magic link");
+        }
       },
     }),
     twoFactor(),
@@ -66,12 +71,17 @@ export const auth = betterAuth({
           return;
         }
 
-        await resend.emails.send({
-          from: "Reintersect <hello@reintersect.com>",
-          to: email,
-          subject: "Login to Reintersect",
-          react: <LoginCodeEmail validationCode={otp} />,
-        });
+        try {
+          await resend.emails.send({
+            from: "Reintersect <hello@reintersect.com>",
+            to: email,
+            subject: "Login to Reintersect",
+            react: <LoginCodeEmail validationCode={otp} />,
+          });
+        } catch (error) {
+          captureException(error);
+          log.error({ error, email, otp, type }, "Failed to send verification OTP");
+        }
       },
     }),
   ],
