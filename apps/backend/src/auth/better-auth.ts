@@ -12,9 +12,10 @@ import {
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
-import { db, redis } from "../db";
+import { db } from "../db";
 import { log } from "../log";
 import { env } from "../env";
+import { secondaryStorage } from "./redisStorage";
 
 export type Auth = typeof auth;
 
@@ -24,17 +25,11 @@ export const auth = betterAuth({
   database: prismaAdapter(db, {
     provider: "postgresql",
   }),
-  secondaryStorage: {
-    get: async (key) => {
-      const value = await redis.get(key);
-      return value || null;
-    },
-    set: async (key, value, ttl) => {
-      if (ttl) await redis.set(key, value, "EX", ttl);
-      else await redis.set(key, value);
-    },
-    delete: async (key) => {
-      await redis.del(key);
+  secondaryStorage,
+  socialProviders: {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
     },
   },
   plugins: [
@@ -45,6 +40,12 @@ export const auth = betterAuth({
         if (env.NODE_ENV !== "production") {
           log.debug({ email, url, token });
           return;
+        }
+
+        if (!ALLOWED_EMAILS.includes(email)) {
+          throw new APIError("BAD_REQUEST", {
+            message: "You are not authorized to sign in to this application",
+          });
         }
       },
     }),
@@ -57,6 +58,12 @@ export const auth = betterAuth({
         if (env.NODE_ENV !== "production") {
           log.debug({ email, otp, type });
           return;
+        }
+
+        if (!ALLOWED_EMAILS.includes(email)) {
+          throw new APIError("BAD_REQUEST", {
+            message: "You are not authorized to sign in to this application",
+          });
         }
       },
     }),
