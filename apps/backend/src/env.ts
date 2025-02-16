@@ -9,6 +9,8 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string(),
   SENTRY_DSN: z.string(),
   POSTHOG_API_TOKEN: z.string(),
+  SENTRY_ORG: z.string(),
+  SENTRY_PROJECT_ID: z.string(),
 });
 
 const getEnv = () => {

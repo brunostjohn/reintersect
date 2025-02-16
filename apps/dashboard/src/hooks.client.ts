@@ -9,11 +9,7 @@ import {
   replayIntegration,
 } from "@sentry/sveltekit";
 import hog from "posthog-js";
-import {
-  PUBLIC_SENTRY_DSN,
-  PUBLIC_SENTRY_ORGANIZATION,
-  PUBLIC_SENTRY_PROJECT_ID,
-} from "$env/static/public";
+import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 import { dev } from "$app/environment";
 
 init({
@@ -29,7 +25,7 @@ init({
     captureConsoleIntegration(),
     featureFlagsIntegration(),
     hog.sentryIntegration({
-      organization: PUBLIC_SENTRY_ORGANIZATION,
+      organization: PUBLIC_SENTRY_ORG,
       projectId: parseInt(PUBLIC_SENTRY_PROJECT_ID, 10),
     }),
   ],
