@@ -7,7 +7,15 @@ const commitHash =
   process.env.VERCEL === "1" ? execSync("git rev-parse --short HEAD").toString() : "";
 
 export default defineConfig({
-  plugins: [sentrySvelteKit(), sveltekit()],
+  plugins: [
+    sentrySvelteKit({
+      sourceMapsUploadOptions: {
+        project: "dashboard",
+        telemetry: false,
+      },
+    }),
+    sveltekit(),
+  ],
   optimizeDeps: {
     include: ["@reintersect/ui"],
   },
