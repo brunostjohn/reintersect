@@ -6,6 +6,7 @@ const envSchema = z.object({
   NODE_ENV: z.string().optional().default("development"),
   GOOGLE_CLIENT_ID: z.string(),
   GOOGLE_CLIENT_SECRET: z.string(),
+  RESEND_API_KEY: z.string(),
 });
 
 const getEnv = () => {

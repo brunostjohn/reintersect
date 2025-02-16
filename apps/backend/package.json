@@ -28,6 +28,7 @@
     "pino": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "resend": "^4.1.2",
     "zod": "catalog:"
   },
   "devDependencies": {
