@@ -34,7 +34,7 @@ init({
 
   environment: dev ? "development" : "production",
 
-  release: `reintersect-dashboard@${import.meta.env.VITE_APP_VERSION}`,
+  release: import.meta.env.VITE_APP_VERSION,
 });
 
 export const handleError = handleErrorWithSentry();

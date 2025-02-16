@@ -44,7 +44,9 @@
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
+    "@ap0nia/eden-svelte-query": "^1.6.0",
     "@sentry/sveltekit": "^9.1.0",
-    "posthog-js": "^1.218.2"
+    "posthog-js": "^1.218.2",
+    "superjson": "^2.2.2"
   }
 }

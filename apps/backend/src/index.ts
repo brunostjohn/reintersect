@@ -3,7 +3,6 @@ import { sentryIntegration } from "posthog-node";
 import { app } from "./app";
 import { log } from "./log";
 import { env } from "./env";
-import packageJson from "../package.json";
 import { posthog } from "./posthog";
 
 init({
@@ -19,7 +18,7 @@ init({
     }),
   ],
   environment: env.NODE_ENV === "production" ? "production" : "development",
-  release: `reintersect-backend@${packageJson.version}-${env.NODE_ENV}`,
+  release: env.GIT_VERSION_HASH,
 });
 
 app.listen(3000, () => log.info("Server is running on port 3000"));

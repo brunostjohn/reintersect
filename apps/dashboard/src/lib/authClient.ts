@@ -11,10 +11,12 @@ import {
   passkeyClient,
   ssoClient,
 } from "better-auth/client/plugins";
+import { captureException } from "@sentry/sveltekit";
 import { API_URL } from "./constants";
+import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
 
 export const auth = createAuthClient({
-  baseURL: API_URL,
+  baseURL: `${API_URL}/auth`,
   plugins: [
     emailOTPClient(),
     organizationClient(),
@@ -22,8 +24,7 @@ export const auth = createAuthClient({
     magicLinkClient(),
     twoFactorClient(),
     oneTapClient({
-      // SORT THIS
-      clientId: "abcd",
+      clientId: PUBLIC_GOOGLE_ONETAP_CLIENT_ID,
     }),
     passkeyClient(),
     ssoClient(),
@@ -39,6 +40,11 @@ export const auth = createAuthClient({
         type: "string",
         required: false,
       },
+    },
+  },
+  fetchOptions: {
+    onError: (error) => {
+      captureException(error);
     },
   },
 });

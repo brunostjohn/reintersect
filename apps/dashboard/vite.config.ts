@@ -12,6 +12,7 @@ export default defineConfig({
       sourceMapsUploadOptions: {
         project: "dashboard",
         telemetry: false,
+        release: { name: commitHash, inject: true },
       },
     }),
     sveltekit(),

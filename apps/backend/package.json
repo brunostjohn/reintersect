@@ -16,6 +16,7 @@
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
+    "@ap0nia/eden-svelte-query": "^1.6.0",
     "@elysiajs/cors": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@infisical/cli": "catalog:",
@@ -32,6 +33,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "resend": "^4.1.2",
+    "superjson": "^2.2.2",
     "zod": "catalog:"
   },
   "devDependencies": {

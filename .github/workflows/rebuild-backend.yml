@@ -27,3 +27,5 @@ jobs:
           file: apps/backend/Dockerfile
           push: true
           tags: ghcr.io/brunostjohn/reintersect/backend:latest
+          build-args: |
+            GIT_VERSION_HASH: ${{ github.sha }}

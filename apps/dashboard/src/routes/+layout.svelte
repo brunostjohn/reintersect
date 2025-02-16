@@ -1,15 +1,14 @@
 <script lang="ts">
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { auth, posthog } from "$lib";
+  import { auth, posthog, eden } from "$lib";
   import "@reintersect/tailwind-config/styles.css";
   import { Toaster } from "@reintersect/ui";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
+  import type { LayoutProps } from "./$types";
 
-  const { children } = $props();
-
-  const queryClient = new QueryClient();
+  const { children, data }: LayoutProps = $props();
 
   const sessionStore = auth.useSession();
   const { data: session, error: sessionError } = $derived($sessionStore);
@@ -43,6 +42,8 @@
 
   beforeNavigate(() => posthog.capture("$pageleave"));
   afterNavigate(() => posthog.capture("$pageview"));
+
+  $effect(() => void eden.setContext(data));
 </script>
 
 <svelte:head>
@@ -51,6 +52,6 @@
 
 <ModeWatcher />
 <Toaster />
-<QueryClientProvider client={queryClient}>
+<QueryClientProvider client={data.queryClient}>
   {@render children()}
 </QueryClientProvider>

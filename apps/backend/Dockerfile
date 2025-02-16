@@ -20,6 +20,9 @@ COPY apps/backend/package.json .
 COPY apps/backend/src src
 COPY apps/backend/tsconfig.json .
 RUN bun install -g @infisical/cli
-ENV NODE_ENV=production
+ARG NODE_ENV=production
+ENV NODE_ENV=${NODE_ENV}
+ARG GIT_VERSION_HASH=unspecified
+ENV GIT_VERSION_HASH=${GIT_VERSION_HASH}
 CMD ["sh", "-c", "bunx infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun src/index.ts"]
 EXPOSE 3000

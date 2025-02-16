@@ -11,6 +11,7 @@ const envSchema = z.object({
   POSTHOG_API_TOKEN: z.string(),
   SENTRY_ORG: z.string(),
   SENTRY_PROJECT_ID: z.string(),
+  GIT_VERSION_HASH: z.string().optional().default("unspecified"),
 });
 
 const getEnv = () => {
