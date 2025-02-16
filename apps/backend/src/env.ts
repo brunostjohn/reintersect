@@ -7,6 +7,8 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string(),
   GOOGLE_CLIENT_SECRET: z.string(),
   RESEND_API_KEY: z.string(),
+  SENTRY_DSN: z.string(),
+  POSTHOG_API_TOKEN: z.string(),
 });
 
 const getEnv = () => {
