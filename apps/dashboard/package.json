@@ -43,5 +43,8 @@
     "zod": "catalog:"
   },
   "prettier": "@reintersect/prettier-config",
-  "dependencies": {}
+  "dependencies": {
+    "@sentry/sveltekit": "^9.1.0",
+    "posthog-js": "^1.218.2"
+  }
 }

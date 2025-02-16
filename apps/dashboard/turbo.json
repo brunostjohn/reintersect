@@ -5,7 +5,7 @@
     "build": {
       "dependsOn": ["@reintersect/ui#build"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["VERCEL"]
+      "env": ["VERCEL", "SENTRY_AUTH_TOKEN"]
     }
   }
 }
