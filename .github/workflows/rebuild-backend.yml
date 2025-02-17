@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - main
+    paths:
+      - apps/backend/**
+      - packages/database/**
+      - packages/redis/**
+      - pnpm-workspace.yaml
+      - pnpm-lock.yaml
+      - .github/workflows/rebuild-backend.yml
 
 jobs:
   rebuild:
