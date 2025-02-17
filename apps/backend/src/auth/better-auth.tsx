@@ -92,8 +92,8 @@ export const auth = betterAuth({
   basePath: "/auth",
   trustedOrigins:
     env.NODE_ENV === "production"
-      ? ["https://api.reintersect.com"]
-      : ["http://localhost:5173", "https://api.reintersect.com"],
+      ? ["https://app.reintersect.com"]
+      : ["http://localhost:5173", "https://app.reintersect.com"],
   user: {
     additionalFields: {
       firstName: {
