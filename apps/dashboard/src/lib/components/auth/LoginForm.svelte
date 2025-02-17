@@ -6,6 +6,7 @@
   import { goto } from "$app/navigation";
   import { dev } from "$app/environment";
   import { LoaderCircle } from "@reintersect/ui/icons";
+  import { captureException } from "@sentry/sveltekit";
 
   interface Props {
     class?: string;
@@ -22,6 +23,7 @@
       type: "sign-in",
     });
     if (error) {
+      captureException(error);
       toast.error("Failed to send OTP.", {
         description: dev
           ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`

@@ -1,10 +1,17 @@
 import { Elysia } from "elysia";
 import { sentry } from "elysiajs-sentry";
 import swagger from "@elysiajs/swagger";
-import { captureException, close } from "@sentry/bun";
 import cors from "@elysiajs/cors";
 import { edenPlugin } from "@ap0nia/eden-svelte-query/server";
 import SuperJSON from "superjson";
+import {
+  extraErrorDataIntegration,
+  prismaIntegration,
+  redisIntegration,
+  captureException,
+  close,
+} from "@sentry/bun";
+import { sentryIntegration } from "posthog-node";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
@@ -21,13 +28,35 @@ const redisErrorHandler = (error: Error) => {
 };
 
 export const app = new Elysia()
-  .use(sentry())
-  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
   .use(
     cors({
-      origin: env.NODE_ENV === "production" ? /.*\.reintersect\.com$/ : "*",
+      origin:
+        env.NODE_ENV === "production" ? /.*\.reintersect\.com$/ : /http:\/\/localhost:(5|4)173/,
+      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     })
   )
+  .all("/auth/*", betterAuthView)
+  .use(
+    sentry({
+      dsn: env.SENTRY_DSN,
+      tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 0.5,
+      integrations: [
+        prismaIntegration(),
+        redisIntegration(),
+        extraErrorDataIntegration(),
+        sentryIntegration(posthog, {
+          organization: env.SENTRY_ORG,
+          projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
+        }),
+      ],
+      environment: env.NODE_ENV === "production" ? "production" : "development",
+      release: env.GIT_VERSION_HASH,
+      onFatalError: (error) => {
+        log.error(error, "A Sentry error occurred");
+      },
+    })
+  )
+  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
   .use(swagger())
   .on("start", async () => {
     try {
@@ -56,7 +85,6 @@ export const app = new Elysia()
     captureException(error);
     log.error(error, "An error occurred");
   })
-  .all("/auth/*", betterAuthView)
   .get("/healthz", () => "OK");
 
 export type App = typeof app;
