@@ -10,7 +10,6 @@ import {
   redisIntegration,
   captureException,
   close,
-  BunClient,
 } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
 import { db, redis } from "@/db";
