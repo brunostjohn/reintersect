@@ -12,6 +12,9 @@ const envSchema = z.object({
   SENTRY_ORG: z.string(),
   SENTRY_PROJECT_ID: z.string(),
   GIT_VERSION_HASH: z.string().optional().default("unspecified"),
+  AWS_ACCESS_KEY_ID: z.string(),
+  AWS_SECRET_ACCESS_KEY: z.string(),
+  AWS_SIGN_KEY: z.string(),
 });
 
 const getEnv = () => {
