@@ -13,7 +13,7 @@
     "@commitlint/types": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
-    "@types/bun": "latest",
+    "@types/bun": "catalog:",
     "commitizen": "catalog:",
     "eslint": "catalog:",
     "husky": "catalog:",
@@ -24,6 +24,12 @@
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "elysia": "catalog:",
+      "@elysiajs/eden": "catalog:"
+    }
   },
   "scripts": {
     "commit": "git-cz",
@@ -40,6 +46,5 @@
     }
   },
   "prettier": "@reintersect/prettier-config",
-  "dependencies": {},
   "packageManager": "pnpm@9.12.1+sha512.e5a7e52a4183a02d5931057f7a0dbff9d5e9ce3161e33fa68ae392125b79282a8a8a470a51dfc8a0ed86221442eb2fb57019b0990ed24fab519bf0e1bc5ccfc4"
 }

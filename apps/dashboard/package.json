@@ -29,6 +29,7 @@
     "@tanstack/svelte-query": "catalog:",
     "autoprefixer": "catalog:",
     "better-auth": "catalog:",
+    "bun-types": "catalog:",
     "eslint": "catalog:",
     "mode-watcher": "catalog:",
     "prettier": "catalog:",
@@ -39,6 +40,7 @@
     "sveltekit-superforms": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "undici-types": "^7.3.0",
     "vite": "catalog:",
     "zod": "catalog:"
   },

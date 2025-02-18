@@ -5,10 +5,10 @@
   interface Props {
     name: string;
     emoji: string;
-    id: string;
+    slug: string;
   }
 
-  const { name, emoji, id }: Props = $props();
+  const { name, emoji, slug }: Props = $props();
 </script>
 
 <Sidebar.MenuItem>
@@ -17,7 +17,7 @@
       {#snippet child({ props })}
         <Sidebar.MenuButton {...props}>
           {#snippet child({ props })}
-            <a href="/teams/{id}" {...props}>
+            <a href="/teams/{slug}" {...props}>
               <p>{emoji}</p>
               <span>{name}</span>
             </a>
@@ -30,25 +30,25 @@
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton>
             <Home />
-            <a href="/teams/{id}">Home</a>
+            <a href="/teams/{slug}">Home</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton>
             <Mail />
-            <a href="/teams/{id}/messageboard">Message Board</a>
+            <a href="/teams/{slug}/messageboard">Message Board</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton>
             <MessageCircleQuestion />
-            <a href="/teams/{id}/qna">Questions & Answers</a>
+            <a href="/teams/{slug}/qna">Questions & Answers</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton>
             <BookText />
-            <a href="/teams/{id}/docs">Docs</a>
+            <a href="/teams/{slug}/docs">Docs</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
       </Sidebar.MenuSub>

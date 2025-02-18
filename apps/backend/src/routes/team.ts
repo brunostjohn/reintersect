@@ -18,21 +18,37 @@ export const teamHandle = createElysia({
   guardOrg: true,
   guardUser: true,
 })
-  .get("/team", async ({ org, user }) => {
-    const teams = await db.team.findMany({
-      where: {
-        ...userBelongingToOrg(user, org),
-      },
-    });
-
-    return teams;
-  })
   .get(
-    "/team/:id",
-    async ({ params: { id }, org, user }) => {
+    "/team",
+    async ({ org, user }) => {
+      const teams = await db.team.findMany({
+        where: {
+          ...userBelongingToOrg(user, org),
+        },
+      });
+
+      return teams;
+    },
+    {
+      response: {
+        200: t.Array(
+          t.Object({
+            id: t.String(),
+            slug: t.String(),
+          })
+        ),
+      },
+      detail: {
+        description: "Get all teams",
+      },
+    }
+  )
+  .get(
+    "/team/:slug",
+    async ({ params: { slug }, org, user }) => {
       const team = await db.team.findFirst({
         where: {
-          id,
+          slug,
           ...userBelongingToOrg(user, org),
         },
       });
@@ -43,18 +59,18 @@ export const teamHandle = createElysia({
     },
     {
       params: t.Object({
-        id: t.String(),
+        slug: t.String(),
       }),
-      response: {
-        200: t.Object({
-          id: t.String({ examples: ["cm7atnjnm00003b6wpthvip5u"] }),
-          slug: t.String({ examples: ["acme-corp"] }),
-          name: t.String({ examples: ["Acme Corp"] }),
-          emoji: t.String({ examples: ["👥"] }),
-        }),
-        400: t.String(),
-        404: t.String(),
-      },
+      // response: {
+      //   200: t.Object({
+      //     id: t.String({ examples: ["cm7atnjnm00003b6wpthvip5u"] }),
+      //     slug: t.String({ examples: ["acme-corp"] }),
+      //     name: t.String({ examples: ["Acme Corp"] }),
+      //     emoji: t.String({ examples: ["👥"] }),
+      //   }),
+      //   400: t.String(),
+      //   404: t.String(),
+      // },
       detail: {
         description: "Get a team by ID",
       },

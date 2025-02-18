@@ -39,7 +39,7 @@ export async function main() {
     },
   });
 
-  await db.member.create({
+  const brunoReMember = await db.member.create({
     data: {
       organizationId: reintersect.id,
       userId: brunoRe.id,
@@ -47,7 +47,7 @@ export async function main() {
     },
   });
 
-  await db.member.create({
+  const fabiaMember = await db.member.create({
     data: {
       organizationId: reintersect.id,
       userId: fabia.id,
@@ -55,11 +55,64 @@ export async function main() {
     },
   });
 
-  await db.member.create({
+  const brunoMember = await db.member.create({
     data: {
       organizationId: reintersect.id,
       userId: bruno.id,
       role: "admin",
+    },
+  });
+
+  await db.team.create({
+    data: {
+      name: "Bruno Only",
+      slug: "bruno-only",
+      emoji: "👨‍💻",
+      orgId: reintersect.id,
+      members: {
+        create: {
+          memberId: brunoMember.id,
+          role: "Owner",
+        },
+      },
+    },
+  });
+
+  await db.team.create({
+    data: {
+      name: "Fabia Only",
+      slug: "fabia-only",
+      emoji: "👩‍💻",
+      orgId: reintersect.id,
+      members: {
+        create: {
+          memberId: fabiaMember.id,
+          role: "Owner",
+        },
+      },
+    },
+  });
+
+  await db.team.create({
+    data: {
+      name: "Bruno and Fabia",
+      slug: "bruno-and-fabia",
+      emoji: "👩‍💻",
+      orgId: reintersect.id,
+      members: {
+        createMany: {
+          data: [
+            {
+              memberId: brunoMember.id,
+              role: "Owner",
+            },
+            {
+              memberId: fabiaMember.id,
+              role: "Admin",
+            },
+          ],
+        },
+      },
     },
   });
 }

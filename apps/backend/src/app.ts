@@ -1,4 +1,4 @@
-import { Elysia, redirect } from "elysia";
+import { Elysia } from "elysia";
 import { sentry } from "elysiajs-sentry";
 import swagger from "@elysiajs/swagger";
 import cors from "@elysiajs/cors";
@@ -29,7 +29,6 @@ const redisErrorHandler = (error: Error) => {
 };
 
 export const app = new Elysia()
-  .use(swagger())
   .use(
     cors({
       origin:
@@ -38,27 +37,7 @@ export const app = new Elysia()
     })
   )
   .all("/auth/*", betterAuthView)
-  .use(
-    sentry({
-      dsn: env.SENTRY_DSN,
-      tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 0.5,
-      integrations: [
-        prismaIntegration(),
-        redisIntegration(),
-        extraErrorDataIntegration(),
-        sentryIntegration(posthog, {
-          organization: env.SENTRY_ORG,
-          projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
-        }),
-      ],
-      environment: env.NODE_ENV === "production" ? "production" : "development",
-      release: env.GIT_VERSION_HASH,
-      onFatalError: (error) => {
-        log.error(error, "A Sentry error occurred");
-      },
-    })
-  )
-  .use(edenPlugin({ batch: { endpoint: "/batch" } }))
+  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
   .on("start", async () => {
     try {
       await db.$connect();
@@ -87,8 +66,8 @@ export const app = new Elysia()
     log.error(error, "An error occurred");
   })
   .get("/healthz", () => "OK")
-  .get("/", () => redirect("https://app.reintersect.com"))
+  // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
   .use(teamHandle);
 
-export type App = typeof app;
 export { type Auth } from "./auth";
+export type App = typeof app;

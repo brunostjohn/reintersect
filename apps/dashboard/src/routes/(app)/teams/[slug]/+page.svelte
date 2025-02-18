@@ -1,24 +1,24 @@
-<script>
-  import { Separator } from "@reintersect/ui";
+<script lang="ts">
   import { Book, ChevronRight } from "@reintersect/ui/icons";
+  import { Separator } from "@reintersect/ui";
+  import { eden } from "$lib";
+  import type { PageProps } from "./$types";
+
+  const { data }: PageProps = $props();
+
+  const teamQuery = eden.team({ slug: data.slug }).get.createQuery();
 </script>
 
-<img
-  src="https://media.licdn.com/dms/image/v2/D4D3DAQFiNL2SThE7DA/image-scale_191_1128/image-scale_191_1128/0/1738131517635/earlybird_venture_capital_cover?e=1739804400&v=beta&t=W8RJafqT5afeMc6DX4Fq1-9AHgdFhQLu2fmoBj2VLuM"
-  alt="blah"
-/>
-<div class="-mt-10">
-  <div
-    class="relative -top-10 z-[8] h-32 w-full bg-gradient-to-t from-[#1e1e1e] from-[60%] to-[#1e1e1e00]"
-  ></div>
-  <div class="relative -top-40 z-[9] h-full w-full px-8">
-    <p class="-ml-3 mb-2 text-7xl">🧑‍✈️</p>
-    <p class="text-4xl font-bold">Leadership</p>
+{#if $teamQuery.data}
+  {@const { emoji, name } = $teamQuery.data}
+  <div class="relative mt-16 h-full w-full px-8">
+    <p class="mb-2 text-7xl">{emoji}</p>
+    <p class="text-4xl font-bold">{name}</p>
     <div class="flex w-full gap-4">
       <div class="w-[70%]"></div>
       <Separator orientation="vertical" class="bg-muted-foreground/30" />
       <div class="w-[30%]">
-        <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Pinned</p>
+        <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Pinned</p>
         <ul class="mb-8 flex w-full flex-col gap-2">
           <li class="align-center flex flex-row items-center gap-2">
             <img
@@ -27,12 +27,12 @@
               class="h-4 w-4"
             />
             <p class="text-sm">Slack Channel</p>
-            <ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
+            <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
           </li>
           <li class="align-center flex flex-row items-center gap-2">
             <Book class="h-4 w-4 text-pink-300" />
             <p class="text-sm">Team Wiki</p>
-            <ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
+            <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
           </li>
           <li class="align-center flex flex-row items-center gap-2">
             <img
@@ -41,10 +41,10 @@
               class="h-4 w-4"
             />
             <p class="text-sm">Jira Board</p>
-            <ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
+            <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
           </li>
         </ul>
-        <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
+        <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Members</p>
         <ul class="mb-6 flex w-full flex-col gap-2">
           <li class="align-center flex flex-row items-center gap-2">
             <img
@@ -58,4 +58,4 @@
       </div>
     </div>
   </div>
-</div>
+{/if}

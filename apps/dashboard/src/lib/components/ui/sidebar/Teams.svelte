@@ -1,30 +1,10 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { Plus, PlusCircle } from "@reintersect/ui/icons";
+  import { Plus } from "@reintersect/ui/icons";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
+  import { eden } from "$lib/backendClient";
 
-  const items = [
-    {
-      title: "Leadership",
-      id: "1",
-      icon: "🧑‍✈️",
-    },
-    {
-      title: "Design",
-      id: "2",
-      icon: "🖥️",
-    },
-    {
-      title: "Marketing",
-      id: "3",
-      icon: "✨",
-    },
-    {
-      title: "Dealflow",
-      id: "4",
-      icon: "💰",
-    },
-  ];
+  const teamsQuery = eden.team.get.createQuery();
 </script>
 
 <Sidebar.Group>
@@ -34,9 +14,11 @@
   </Sidebar.GroupAction>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#each items as item (item.title)}
-        <TeamsCollapsible name={item.title} emoji={item.icon} id={item.id} />
-      {/each}
+      {#if $teamsQuery.data}
+        {#each $teamsQuery.data as team}
+          <TeamsCollapsible name={team.name} emoji={team.emoji} slug={team.slug} />
+        {/each}
+      {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>
 </Sidebar.Group>

@@ -1,7 +1,7 @@
 {
   "name": "@reintersect/backend",
   "version": "1.0.50",
-  "types": "src/app.ts",
+  "types": "src/index.ts",
   "trustedDependencies": [
     "@infisical/cli"
   ],
@@ -52,5 +52,5 @@
     "react-email": "catalog:",
     "trigger.dev": "^3.3.16"
   },
-  "module": "src/index.js"
+  "module": "src/index.ts"
 }
