@@ -1,7 +1,5 @@
 import { Elysia, ElysiaConfig, InferContext } from "elysia";
 import { auth } from "@/auth";
-import { db, redis } from "@/db";
-import { posthog } from "@/posthog";
 import { guardOrg, guardUser } from "./guards";
 
 export interface CreateElysiaConfig<
@@ -27,11 +25,7 @@ export const createElysia = <
   }
 ) =>
   new Elysia(config)
-    .decorate("db", db)
-    .decorate("redis", redis)
-    .decorate("auth", auth)
-    .decorate("posthog", posthog)
-    .derive(async ({ request: { headers }, auth }) => {
+    .derive(async ({ request: { headers } }) => {
       const { session, user } = (await auth.api.getSession({ headers })) ?? {
         session: null,
         user: null,

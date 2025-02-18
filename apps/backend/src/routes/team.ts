@@ -2,25 +2,38 @@ import { t, error } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 
+const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
+  orgId: org?.id,
+  members: {
+    some: {
+      member: {
+        userId: user.id,
+      },
+    },
+  },
+});
+
 export const teamHandle = createElysia({
   detail: { tags: ["Team"] },
-  guardUser: true,
   guardOrg: true,
+  guardUser: true,
 })
+  .get("/team", async ({ org, user }) => {
+    const teams = await db.team.findMany({
+      where: {
+        ...userBelongingToOrg(user, org),
+      },
+    });
+
+    return teams;
+  })
   .get(
     "/team/:id",
     async ({ params: { id }, org, user }) => {
       const team = await db.team.findFirst({
         where: {
-          orgId: org.id,
           id,
-          members: {
-            some: {
-              member: {
-                userId: user.id,
-              },
-            },
-          },
+          ...userBelongingToOrg(user, org),
         },
       });
 
