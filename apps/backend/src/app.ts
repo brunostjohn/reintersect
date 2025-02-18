@@ -1,4 +1,4 @@
-import { Elysia } from "elysia";
+import { Elysia, redirect } from "elysia";
 import { sentry } from "elysiajs-sentry";
 import swagger from "@elysiajs/swagger";
 import cors from "@elysiajs/cors";
@@ -17,6 +17,7 @@ import { log } from "@/log";
 import { betterAuthView } from "@/auth";
 import { env } from "@/env";
 import { posthog } from "./posthog";
+import { teamHandle } from "./routes";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -28,11 +29,12 @@ const redisErrorHandler = (error: Error) => {
 };
 
 export const app = new Elysia()
+  .use(swagger())
   .use(
     cors({
       origin:
         env.NODE_ENV === "production" ? /.*\.reintersect\.com$/ : /http:\/\/localhost:(5|4)173/,
-      methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     })
   )
   .all("/auth/*", betterAuthView)
@@ -56,8 +58,7 @@ export const app = new Elysia()
       },
     })
   )
-  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
-  .use(swagger())
+  .use(edenPlugin({ batch: { endpoint: "/batch" } }))
   .on("start", async () => {
     try {
       await db.$connect();
@@ -85,7 +86,9 @@ export const app = new Elysia()
     captureException(error);
     log.error(error, "An error occurred");
   })
-  .get("/healthz", () => "OK");
+  .get("/healthz", () => "OK")
+  .get("/", () => redirect("https://app.reintersect.com"))
+  .use(teamHandle);
 
 export type App = typeof app;
 export { type Auth } from "./auth";

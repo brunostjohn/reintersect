@@ -12,7 +12,7 @@
     <Sidebar.Trigger
       style="app-region: no-drag;"
       class={cn(
-        "hover:bg-muted-foreground/30 -ml-1 transition-all",
+        "-ml-1 transition-all hover:bg-muted-foreground/30",
         !sidebar.open && globalThis.RE_IN_DESKTOP_ENV ? "ml-16" : ""
       )}
     />

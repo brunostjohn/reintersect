@@ -23,7 +23,7 @@
     Welcome to Reintersect, {session?.user?.firstName}! 🎉
   </h1>
 
-  <p class="text-muted-foreground max-w-md text-lg">
+  <p class="max-w-md text-lg text-muted-foreground">
     Your workspace is all set up and ready to go. We're excited to help you build something amazing!
   </p>
 

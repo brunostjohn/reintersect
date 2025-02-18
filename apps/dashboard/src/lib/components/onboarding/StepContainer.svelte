@@ -31,7 +31,7 @@
 <Card.Root>
   <div class="relative h-2 w-full overflow-hidden rounded-t-md">
     <div
-      class="bg-primary absolute left-0 top-0 h-full transition-all"
+      class="absolute left-0 top-0 h-full bg-primary transition-all"
       style="width: {progress}%;"
     ></div>
   </div>

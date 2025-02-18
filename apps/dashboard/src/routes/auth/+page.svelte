@@ -13,7 +13,7 @@
   <div class="flex w-full max-w-sm flex-col gap-6">
     <div class="flex items-center gap-2 self-center font-medium">
       <div
-        class="bg-primary text-primary-foreground flex h-6 w-6 items-center justify-center rounded-md"
+        class="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-primary-foreground"
       >
         <GalleryVerticalEnd class="size-4" />
       </div>

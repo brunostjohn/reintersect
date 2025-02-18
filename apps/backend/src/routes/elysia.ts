@@ -1,19 +1,78 @@
-import { Elysia, ElysiaConfig } from "elysia";
+import { Elysia, ElysiaConfig, InferContext } from "elysia";
 import { auth } from "@/auth";
 import { db, redis } from "@/db";
 import { posthog } from "@/posthog";
+import { guardOrg, guardUser } from "./guards";
 
-export const createElysia = <BasePath extends string = "">(config: ElysiaConfig<BasePath>) =>
+export interface CreateElysiaConfig<
+  GuardOrg extends boolean | undefined,
+  GuardUser extends boolean | undefined,
+> {
+  guardUser?: GuardUser;
+  guardOrg?: GuardOrg;
+}
+
+// this is fine because we specifically mean an empty object type
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+type WithoutEmpty<T> = T extends T ? ({} extends T ? never : T) : never;
+
+export const createElysia = <
+  BasePath extends string = "",
+  GuardOrg extends boolean | undefined = false,
+  GuardUser extends boolean | undefined = false,
+>(
+  config: ElysiaConfig<BasePath> & CreateElysiaConfig<GuardOrg, GuardUser> = {
+    guardOrg: false as GuardOrg,
+    guardUser: false as GuardUser,
+  }
+) =>
   new Elysia(config)
     .decorate("db", db)
     .decorate("redis", redis)
     .decorate("auth", auth)
     .decorate("posthog", posthog)
-    .resolve(async ({ request: { headers }, auth }) => {
+    .derive(async ({ request: { headers }, auth }) => {
       const { session, user } = (await auth.api.getSession({ headers })) ?? {
         session: null,
         user: null,
       };
 
-      return { session, user };
+      // ignoring unused vars because we need to destructure the org
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { invitations, members, ...org } = (await auth.api.getFullOrganization({
+        headers,
+      })) ?? {
+        invitations: [],
+        members: [],
+      };
+
+      // this assortment of magic type bullshit essentially ensures that when a guard is false, the value is null
+      // and when a guard is true, the value is actually its correct type
+      //
+      // this is safe to do assuming the guards actually do their job
+      return {
+        session: session as NonNullable<(typeof config)["guardUser"]> extends true
+          ? NonNullable<typeof session>
+          : null,
+        user: user as NonNullable<(typeof config)["guardUser"]> extends true
+          ? NonNullable<typeof user>
+          : null,
+        org: (Object.keys(org).length > 0 ? org : null) as NonNullable<
+          (typeof config)["guardOrg"]
+        > extends true
+          ? WithoutEmpty<typeof org>
+          : null,
+      };
+    })
+    .onBeforeHandle(async (context) => {
+      if (config?.guardUser && !(await guardUser(context)))
+        return context.error(401, "Unauthorized");
+
+      if (config?.guardOrg && !(await guardOrg(context))) return context.error(401, "Unauthorized");
     });
+
+export type Context<
+  BasePath extends string = "",
+  GuardOrg extends boolean | undefined = false,
+  GuardUser extends boolean | undefined = false,
+> = InferContext<ReturnType<typeof createElysia<BasePath, GuardOrg, GuardUser>>>;
