@@ -1,6 +1,7 @@
 import { Elysia, ElysiaConfig, InferContext } from "elysia";
 import { auth } from "@/auth";
 import { guardOrg, guardUser } from "./guards";
+import { db } from "@/db";
 
 export interface CreateElysiaConfig<
   GuardOrg extends boolean | undefined,
@@ -40,6 +41,13 @@ export const createElysia = <
         members: [],
       };
 
+      const member = await db.member.findFirst({
+        where: {
+          userId: user?.id,
+          organizationId: "id" in org ? org.id : undefined,
+        },
+      });
+
       // this assortment of magic type bullshit essentially ensures that when a guard is false, the value is null
       // and when a guard is true, the value is actually its correct type
       //
@@ -55,6 +63,9 @@ export const createElysia = <
           (typeof config)["guardOrg"]
         > extends true
           ? WithoutEmpty<typeof org>
+          : null,
+        member: member as NonNullable<(typeof config)["guardOrg"]> extends true
+          ? NonNullable<typeof member>
           : null,
       };
     })

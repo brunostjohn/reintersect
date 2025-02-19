@@ -1,17 +1,8 @@
 import { Elysia } from "elysia";
-import { sentry } from "elysiajs-sentry";
-import swagger from "@elysiajs/swagger";
 import cors from "@elysiajs/cors";
 import { edenPlugin } from "@ap0nia/eden-svelte-query/server";
 import SuperJSON from "superjson";
-import {
-  extraErrorDataIntegration,
-  prismaIntegration,
-  redisIntegration,
-  captureException,
-  close,
-} from "@sentry/bun";
-import { sentryIntegration } from "posthog-node";
+import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";

@@ -19,6 +19,22 @@ export const teamHandle = createElysia({
   guardUser: true,
 })
   .get(
+    "/team/checkSlug/:slug",
+    async ({ params: { slug }, org }) => {
+      const slugCount = await db.team.count({
+        where: {
+          slug,
+          orgId: org.id,
+        },
+      });
+
+      return slugCount < 1;
+    },
+    {
+      params: t.Object({ slug: t.String() }),
+    }
+  )
+  .get(
     "/team",
     async ({ org, user }) => {
       const teams = await db.team.findMany({
@@ -78,7 +94,7 @@ export const teamHandle = createElysia({
   )
   .post(
     "/team",
-    async ({ body: { slug, name, emoji }, org }) => {
+    async ({ body: { slug, name, emoji }, org, member }) => {
       // check if slug is available
       const slugCount = await db.team.count({
         where: {
@@ -96,6 +112,16 @@ export const teamHandle = createElysia({
           name,
           emoji,
           orgId: org.id,
+          members: {
+            create: {
+              role: "Owner",
+              member: {
+                connect: {
+                  id: member.id,
+                },
+              },
+            },
+          },
         },
       });
 
@@ -105,18 +131,16 @@ export const teamHandle = createElysia({
       body: t.Object({
         slug: t.String({
           minLength: 1,
-          maxLength: 30,
           examples: ["acme-corp"],
         }),
         emoji: t.String({
           minLength: 1,
-          maxLength: 1,
+          maxLength: 2,
           default: "👥",
           examples: ["👥", "👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦", "👨‍👩‍👧‍👦"],
         }),
         name: t.String({
           minLength: 1,
-          maxLength: 50,
           examples: ["Acme Corp"],
         }),
       }),

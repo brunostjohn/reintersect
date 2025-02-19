@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { auth, posthog, eden } from "$lib";
   import "@reintersect/tailwind-config/styles.css";
   import { Toaster } from "@reintersect/ui";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { dehydrate, hydrate, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
   import type { LayoutProps } from "./$types";
   import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import { dev } from "$app/environment";
   import SuperJSON from "superjson";
+  import { API_URL } from "$lib/constants";
+  import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
+  import { onMount, setContext } from "svelte";
 
   const { children, data }: LayoutProps = $props();
 
@@ -23,6 +25,7 @@
     defaultOptions: {
       queries: {
         refetchOnMount: false,
+        gcTime: 1000 * 60 * 60 * 24,
       },
     },
   });
@@ -44,7 +47,7 @@
         },
       }),
       httpBatchLink({
-        endpoint: "/batch",
+        endpoint: `${API_URL}/batch`,
         transformer: SuperJSON,
         fetcher: (url, options) => fetch(url, { ...options, credentials: "include" }),
       }),
@@ -53,44 +56,62 @@
 
   const edenUtils = eden.createUtils({ client, queryClient });
 
-  const UNPROTECTED_PATHS = ["/auth"];
-  $effect(() => {
-    const inUnprotectedPath = UNPROTECTED_PATHS.some((path) => page.url.pathname.startsWith(path));
-    if (inUnprotectedPath && session) {
-      goto("/");
-    }
-
-    if (!inUnprotectedPath && !session && !sessionError) {
-      goto("/auth");
-    }
-
-    // if (
-    //   session &&
-    //   session.user &&
-    //   !sessionError &&
-    //   orgs &&
-    //   !orgsError &&
-    //   (orgs.length === 0 ||
-    //     session?.user?.firstName?.length === 0 ||
-    //     session?.user?.lastName?.length === 0)
-    // ) {
-    //   goto("/onboarding");
-    // }
-  });
-
   beforeNavigate(() => posthog.capture("$pageleave"));
   afterNavigate(() => posthog.capture("$pageview"));
 
-  // $effect(() => void eden.setContext(data));
   eden.setContext({ queryClient, client });
+
+  setContext("$$_queryClient", queryClient);
+
+  const hydrateClient = () => {
+    try {
+      const storeValue = localStorage.getItem("QUERY_CLIENT");
+      if (!storeValue) return;
+
+      const persistedValue = JSON.parse(storeValue);
+
+      if (persistedValue?.timestamp) {
+        const MAX_AGE = 1000 * 60 * 60 * 24;
+        const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
+        if (!expired) hydrate(queryClient, persistedValue.clientState);
+      } else {
+        localStorage.removeItem("QUERY_CLIENT");
+      }
+    } catch {
+      // remove persisted client on any error
+      localStorage.removeItem("QUERY_CLIENT");
+    }
+  };
+  const saveClient = () => {
+    localStorage.setItem(
+      "QUERY_CLIENT",
+      JSON.stringify({
+        timestamp: Date.now(),
+        clientState: dehydrate(queryClient, {}),
+      })
+    );
+  };
+
+  const unload = () => {
+    saveClient();
+  };
+
+  onMount(() => {
+    hydrateClient();
+    queryClient.mount();
+    return () => {
+      queryClient.unmount();
+    };
+  });
 </script>
 
 <svelte:head>
   <title>Reintersect</title>
 </svelte:head>
-
+<svelte:window onbeforeunload={unload} />
 <ModeWatcher />
 <Toaster />
-<QueryClientProvider client={data.queryClient}>
+<QueryClientProvider client={queryClient}>
   {@render children()}
+  <SvelteQueryDevtools buttonPosition="bottom-right" />
 </QueryClientProvider>

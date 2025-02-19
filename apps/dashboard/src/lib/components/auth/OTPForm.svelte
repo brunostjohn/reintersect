@@ -4,6 +4,7 @@
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { LoaderCircle } from "@reintersect/ui/icons";
 
   interface Props {
     class?: string;
@@ -12,11 +13,14 @@
   const { class: className, ...props }: Props = $props();
 
   let otp = $state("");
+  let loading = $state(false);
   const handleContinue = async () => {
+    loading = true;
     await auth.signIn.emailOtp({
       email: page.state.email ?? "",
       otp,
     });
+    loading = false;
   };
 
   onMount(() => {
@@ -58,15 +62,21 @@
                 {/snippet}
               </InputOTP.Root>
             </div>
-            <Button type="submit" class="w-full" onclick={handleContinue}>Continue</Button>
+            <Button type="submit" class="w-full" onclick={handleContinue} disabled={loading}>
+              {#if loading}
+                <LoaderCircle class="animate-spin" /> Please wait...
+              {:else}
+                Continue
+              {/if}</Button
+            >
           </div>
         </div>
-        <Button variant="ghost" class="mt-2 w-full" href="../">Go back</Button>
+        <Button variant="ghost" class="mt-2 w-full" href="../" disabled={loading}>Go back</Button>
       </form>
     </Card.Content>
   </Card.Root>
   <div
-    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
+    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
   >
     By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
     and <a href="#">Privacy Policy</a>.

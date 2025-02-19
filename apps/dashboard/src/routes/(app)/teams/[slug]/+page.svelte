@@ -1,12 +1,12 @@
 <script lang="ts">
   import { Book, ChevronRight } from "@reintersect/ui/icons";
-  import { Separator } from "@reintersect/ui";
-  import { eden } from "$lib";
+  import { Separator, Skeleton } from "@reintersect/ui";
+  import { eden, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
 
   const { data }: PageProps = $props();
 
-  const teamQuery = eden.team({ slug: data.slug }).get.createQuery();
+  const teamQuery = eden.team(reactiveQueryArgs(() => ({ slug: data.slug }))).get.createQuery();
 </script>
 
 {#if $teamQuery.data}
@@ -57,5 +57,10 @@
         </ul>
       </div>
     </div>
+  </div>
+{:else}
+  <div class="relative mt-16 h-full w-full px-8">
+    <Skeleton class="mb-2 h-20 w-20" />
+    <Skeleton class="h-10 w-64" />
   </div>
 {/if}

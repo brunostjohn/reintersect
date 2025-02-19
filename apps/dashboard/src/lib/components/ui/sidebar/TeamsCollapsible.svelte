@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from "$app/state";
   import { Sidebar, Collapsible } from "@reintersect/ui";
   import { BookText, Home, Mail, MessageCircleQuestion } from "@reintersect/ui/icons";
 
@@ -12,10 +13,10 @@
 </script>
 
 <Sidebar.MenuItem>
-  <Collapsible.Root>
+  <Collapsible.Root open={!!slug && page.url.pathname.startsWith(`/teams/${slug}`)}>
     <Collapsible.Trigger>
-      {#snippet child({ props })}
-        <Sidebar.MenuButton {...props}>
+      {#snippet child()}
+        <Sidebar.MenuButton>
           {#snippet child({ props })}
             <a href="/teams/{slug}" {...props}>
               <p>{emoji}</p>
