@@ -14,18 +14,19 @@
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
 
-  const { children, data }: LayoutProps = $props();
+  const { children }: LayoutProps = $props();
 
   const sessionStore = auth.useSession();
   const { data: session, error: sessionError } = $derived($sessionStore);
   const orgStore = auth.useListOrganizations();
   const { data: orgs, error: orgsError } = $derived($orgStore);
+  const MAX_AGE = 1000 * 60 * 60 * 24;
 
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
         refetchOnMount: false,
-        gcTime: 1000 * 60 * 60 * 24,
+        gcTime: MAX_AGE,
       },
     },
   });
@@ -62,29 +63,29 @@
   eden.setContext({ queryClient, client });
 
   setContext("$$_queryClient", queryClient);
-
+  const LOCALSTORAGE_CACHE_KEY = "reintersect::queries";
   const hydrateClient = () => {
     try {
-      const storeValue = localStorage.getItem("QUERY_CLIENT");
+      const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
       if (!storeValue) return;
 
       const persistedValue = JSON.parse(storeValue);
 
       if (persistedValue?.timestamp) {
-        const MAX_AGE = 1000 * 60 * 60 * 24;
         const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
         if (!expired) hydrate(queryClient, persistedValue.clientState);
       } else {
-        localStorage.removeItem("QUERY_CLIENT");
+        localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
       }
-    } catch {
+    } catch (error) {
+      captureException(error);
       // remove persisted client on any error
-      localStorage.removeItem("QUERY_CLIENT");
+      localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
     }
   };
   const saveClient = () => {
     localStorage.setItem(
-      "QUERY_CLIENT",
+      LOCALSTORAGE_CACHE_KEY,
       JSON.stringify({
         timestamp: Date.now(),
         clientState: dehydrate(queryClient, {}),
@@ -113,5 +114,7 @@
 <Toaster />
 <QueryClientProvider client={queryClient}>
   {@render children()}
-  <SvelteQueryDevtools buttonPosition="bottom-right" />
+  {#if dev}
+    <SvelteQueryDevtools buttonPosition="bottom-right" />
+  {/if}
 </QueryClientProvider>
