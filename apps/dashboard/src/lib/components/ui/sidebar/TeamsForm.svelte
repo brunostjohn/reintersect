@@ -57,7 +57,10 @@
     .checkSlug(reactiveQueryArgs(() => ({ slug: $formData.slug })))
     .get.createQuery(
       undefined,
-      reactiveQueryArgs(() => ({ enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed }))
+      reactiveQueryArgs(() => ({
+        enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed,
+        gcTime: 0,
+      }))
     );
 
   const handleEnterName = (e: KeyboardEvent) => {
@@ -88,8 +91,8 @@
               placeholder="My Team"
               class="w-full"
               oninput={handleNameInput}
-              bind:value={$formData.name}
               onkeydown={handleEnterName}
+              bind:value={$formData.name}
             />
           {/snippet}
         </Form.Control>
@@ -103,7 +106,7 @@
         {#snippet children({ props })}
           <div
             id="slug"
-            class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring group col-span-3 flex h-10 w-full w-full rounded-md border px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+            class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring group col-span-3 flex h-10 w-full rounded-md border px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           >
             <p>/</p>
             <input

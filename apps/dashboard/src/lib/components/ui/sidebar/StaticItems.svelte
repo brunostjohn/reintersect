@@ -1,12 +1,18 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { House, Inbox, Calendar, Search, Settings } from "@reintersect/ui/icons";
+  import { House, Inbox, Search, Settings, MessageCircle } from "@reintersect/ui/icons";
 
   const items = [
     {
       title: "Home",
       url: "#",
       icon: House,
+    },
+    {
+      title: "Messages",
+      url: "/messages",
+      icon: MessageCircle,
+      notificationCount: 2,
     },
     {
       title: "Notifications",

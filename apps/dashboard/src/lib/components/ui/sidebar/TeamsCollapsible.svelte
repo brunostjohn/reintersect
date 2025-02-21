@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { Sidebar, Collapsible } from "@reintersect/ui";
-  import { BookText, Home, Mail, MessageCircleQuestion } from "@reintersect/ui/icons";
+  import { BookText, Home, Link, Mail, MessageCircleQuestion } from "@reintersect/ui/icons";
 
   interface Props {
     name: string;
@@ -38,6 +38,12 @@
           <Sidebar.MenuSubButton>
             <Mail />
             <a href="/teams/{slug}/messageboard">Message Board</a>
+          </Sidebar.MenuSubButton>
+        </Sidebar.MenuSubItem>
+        <Sidebar.MenuSubItem>
+          <Sidebar.MenuSubButton>
+            <Link />
+            <a href="/teams/{slug}/bookmarks">Bookmarks</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>

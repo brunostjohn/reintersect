@@ -99,6 +99,21 @@ export async function main() {
       slug: "bruno-and-fabia",
       emoji: "👩‍💻",
       orgId: reintersect.id,
+      pinned: {
+        createMany: {
+          data: [
+            {
+              name: "Reintersect",
+              href: "https://reintersect.com",
+              emoji: "👺",
+            },
+            {
+              name: "Google",
+              href: "https://google.com",
+            },
+          ],
+        },
+      },
       members: {
         createMany: {
           data: [

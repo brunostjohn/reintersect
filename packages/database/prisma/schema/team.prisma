@@ -6,6 +6,17 @@ model Team {
   members TeamMember[]
   orgId   String
   org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pinned  TeamPin[]
+}
+
+model TeamPin {
+  id      String  @id @default(cuid())
+  name    String
+  favicon String?
+  emoji   String?
+  href    String
+  teamId  String
+  team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
 }
 
 model TeamMember {
