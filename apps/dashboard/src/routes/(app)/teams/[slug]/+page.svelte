@@ -11,7 +11,7 @@
 
 {#if $teamQuery.data}
   {@const { emoji, name } = $teamQuery.data}
-  <div class="relative mt-16 h-full w-full px-8">
+  <div class="relative mt-16 w-full px-8">
     <p class="mb-2 text-7xl">{emoji}</p>
     <p class="text-4xl font-bold">{name}</p>
     <div class="mt-6 flex w-full gap-4">
@@ -23,7 +23,7 @@
     </div>
   </div>
 {:else}
-  <div class="relative mt-16 h-full w-full px-8">
+  <div class="relative mt-16 w-full px-8">
     <Skeleton class="mb-2 h-20 w-20" />
     <Skeleton class="h-10 w-64" />
   </div>
