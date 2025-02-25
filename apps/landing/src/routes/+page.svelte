@@ -1,1 +1,7 @@
-<h1>Reintersect</h1>
+<script>
+  import { Hero } from "$lib/components/hero";
+</script>
+
+<main>
+  <Hero />
+</main>

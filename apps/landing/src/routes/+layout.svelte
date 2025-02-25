@@ -1,6 +1,7 @@
 <script lang="ts">
-  import "@reintersect/tailwind-config/styles.css";
   import { ModeWatcher } from "mode-watcher";
+  import { Header } from "$lib/components/ui";
+  import "@reintersect/tailwind-config/styles.css";
 
   const { children } = $props();
 </script>
@@ -9,4 +10,6 @@
   <title>Reintersect</title>
 </svelte:head>
 <ModeWatcher />
+
+<Header />
 {@render children()}
