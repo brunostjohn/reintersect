@@ -28,6 +28,7 @@
     "@sentry/bun": "^9.1.0",
     "@trigger.dev/sdk": "^3.3.16",
     "better-auth": "catalog:",
+    "better-auth-harmony": "^1.2.3",
     "elysia": "catalog:",
     "elysiajs-sentry": "^1.1.1",
     "pino": "catalog:",
@@ -35,6 +36,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "resend": "^4.1.2",
+    "stripe": "^17.6.0",
     "superjson": "^2.2.2",
     "zod": "catalog:"
   },
