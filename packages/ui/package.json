@@ -64,7 +64,6 @@
     "embla-carousel-svelte": "catalog:",
     "eslint": "catalog:",
     "formsnap": "catalog:",
-    "lucide-svelte": "catalog:",
     "mode-watcher": "catalog:",
     "paneforge": "catalog:",
     "prettier": "catalog:",
@@ -80,5 +79,8 @@
     "vaul-svelte": "catalog:",
     "vite": "catalog:",
     "zod": "catalog:"
+  },
+  "dependencies": {
+    "lucide-svelte": "catalog:"
   }
 }
