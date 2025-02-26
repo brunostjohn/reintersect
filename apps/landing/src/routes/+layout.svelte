@@ -6,9 +6,6 @@
   const { children } = $props();
 </script>
 
-<svelte:head>
-  <title>Reintersect</title>
-</svelte:head>
 <ModeWatcher />
 
 <Header />

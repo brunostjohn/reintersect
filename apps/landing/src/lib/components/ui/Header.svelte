@@ -24,7 +24,7 @@
             Reintersect
           </a>
 
-          <button
+          <!-- <button
             onclick={() => (menuState = !menuState)}
             aria-label={menuState === true ? "Close Menu" : "Open Menu"}
             class="relative z-20 -m-2.5 -mr-4 block cursor-pointer p-2.5 lg:hidden"
@@ -35,7 +35,7 @@
             <X
               class="in-data-[state=active]:rotate-0 in-data-[state=active]:scale-100 in-data-[state=active]:opacity-100 absolute inset-0 m-auto size-6 -rotate-180 scale-0 opacity-0 duration-200"
             />
-          </button>
+          </button> -->
         </div>
 
         <div
@@ -56,8 +56,11 @@
             </ul>
           </div>
 
-          <div
+          <!-- <div
             class="flex w-full flex-col space-y-3 sm:flex-row sm:gap-3 sm:space-y-0 md:w-fit lg:border-l lg:pl-6"
+          > -->
+          <div
+            class="flex w-full flex-col space-y-3 sm:flex-row sm:gap-3 sm:space-y-0 md:w-fit lg:pl-6"
           >
             <!-- <Button variant="outline" size="sm" href="#">
               <span>Login</span>

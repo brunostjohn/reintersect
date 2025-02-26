@@ -16,12 +16,12 @@
         <p>of businesses are misaligned on their goals</p>
       </div>
 
-      <div class="space-y-4 px-2">
+      <div class="space-y-4 px-2 pt-10 md:pt-0">
         <div class="text-5xl font-bold">88%</div>
         <p>of the average employee's work week is spent communicating</p>
       </div>
 
-      <div class="space-y-4 px-2">
+      <div class="space-y-4 px-2 pt-10 md:pt-0">
         <div class="text-5xl font-bold">$12,506</div>
         <p>per employee per year on average lost due to ineffective communication</p>
       </div>
