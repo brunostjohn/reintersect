@@ -1,42 +1,51 @@
 <script lang="ts">
-  import { Zap, Cpu } from "@reintersect/ui/icons";
+  import { Files, WandSparkles } from "@reintersect/ui/icons";
   import windowImage from "$lib/assets/charts.webp";
 </script>
 
 <section class="py-16 md:py-32">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
     <h2 class="relative z-10 max-w-xl text-4xl font-medium lg:text-5xl">
-      The Lyra ecosystem brings together our models.
+      <!-- Prevent creeping creeping scaling challenges by having your sctructures grow as fast as your organisation. -->
+      <!-- Documents that live with you. -->
+      Living documents that are actually alive.
     </h2>
     <div class="relative">
       <div class="relative z-10 space-y-4 md:w-1/2">
-        <p class="text-body">
-          Lyra is evolving to be more than just the models. <span class="text-title font-medium"
-            >It supports an entire ecosystem</span
-          > — from products innovate.
+        <p class="text-muted-foreground">
+          <!-- Documents that create, update in the background so you have the most latest accurate information at your fingertips -->
+          We understand how important documents are to not lose or silo your teams' knowledge. Reintersect
+          Documents
+          <span class="font-medium text-primary"
+            >update themselves in the background so everyone in your teams can move fast with
+            confidence</span
+          >.
         </p>
-        <p>
-          It supports an entire ecosystem — from products to the APIs and platforms helping
-          developers and businesses innovate
+
+        <p class="text-muted-foreground">
+          We keep you in the driver's seat. Your documents can be updated by our advanced Machine
+          Learning models or by you. Full transparency. Full control.
         </p>
 
         <div class="grid grid-cols-2 gap-3 pt-6 sm:gap-4">
           <div class="space-y-3">
             <div class="flex items-center gap-2">
-              <Zap class="size-4" />
-              <h3 class="text-sm font-medium">Faaast</h3>
+              <Files class="size-4" />
+              <h3 class="text-sm font-medium">Versioned</h3>
             </div>
             <p class="text-sm text-muted-foreground">
-              It supports an entire helping developers and innovate.
+              We keep track of all changes and allow you to revert to any previous version without
+              endless duplicates.
             </p>
           </div>
           <div class="space-y-2">
             <div class="flex items-center gap-2">
-              <Cpu class="size-4" />
+              <WandSparkles class="size-4" />
               <h3 class="text-sm font-medium">Powerful</h3>
             </div>
             <p class="text-sm text-muted-foreground">
-              It supports an entire helping developers and businesses.
+              By connecting to the tools you love, your docs contain rich, interactive blocks and
+              intelligent sections.
             </p>
           </div>
         </div>

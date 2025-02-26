@@ -6,9 +6,12 @@
 <section class="bg-gray-50 py-16 dark:bg-transparent md:py-32">
   <div class="@container mx-auto max-w-5xl px-6">
     <div class="text-center">
-      <h2 class="text-balance text-4xl font-semibold lg:text-5xl">Built to cover your needs</h2>
+      <h2 class="text-balance text-4xl font-semibold lg:text-5xl">
+        Optimised for focus. Not noise.
+      </h2>
       <p class="mt-4">
-        Libero sapiente aliquam quibusdam aspernatur, praesentium iusto repellendus.
+        Designed and engineered with relentless precision, Reintersect is the only place where
+        collaboration feels like telepathy.
       </p>
     </div>
     <div class="mx-auto mt-12 max-w-5xl px-6">
@@ -274,8 +277,10 @@
                   <Users class="m-auto size-6" stroke-width={1} />
                 </div>
                 <div class="space-y-2">
-                  <h2 class="text-lg font-medium transition">Keep your loved ones safe</h2>
-                  <p class="text-foreground">
+                  <h2 class="text-lg font-medium transition">
+                    Knowledge sharing - a team building experience.
+                  </h2>
+                  <p class="text-muted-foreground">
                     Voluptate. magnam magni doloribus dolores voluptates a sapiente inventore nisi.
                   </p>
                 </div>

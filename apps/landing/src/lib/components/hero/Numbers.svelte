@@ -1,7 +1,7 @@
 <section class="bg-zinc-50 py-12 dark:bg-zinc-900/50 md:py-20">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
     <div class="relative z-10 mx-auto max-w-xl space-y-6 text-center">
-      <h2 class="text-4xl font-medium lg:text-5xl">Tailus UI in numbers</h2>
+      <h2 class="text-4xl font-medium lg:text-5xl">Reintersect in numbers.</h2>
       <p>
         Gemini is evolving to be more than just the models. It supports an entire to the APIs and
         platforms helping developers and businesses innovate.

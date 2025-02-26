@@ -1,42 +1,46 @@
 <script lang="ts">
-  import { Zap, Cpu } from "@reintersect/ui/icons";
+  import { Goal, HeartHandshake } from "@reintersect/ui/icons";
   import windowImage from "$lib/assets/exercice-dark.webp";
 </script>
 
 <section class="py-16 md:py-32">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
     <h2 class="relative z-10 max-w-xl text-4xl font-medium lg:text-5xl">
-      The Lyra ecosystem brings together our models.
+      Stop the mess before it happens.
     </h2>
     <div class="grid gap-6 sm:grid-cols-2 md:gap-12 lg:gap-24">
       <div class="relative space-y-4">
         <p class="text-muted-foreground">
-          Gemini is evolving to be more than just the models. <span
-            class="font-bold text-accent-foreground">It supports an entire ecosystem</span
-          > — from products innovate.
+          <!-- Prevent creeping challenges by having your structures grow as fast as your organisation. -->
+          Reintersect changes the foundation of how your teams work together.
+          <span class="font-bold text-accent-foreground"
+            >By making purposeful communication easy</span
+          >, we ensure alignment without you trying harder.
         </p>
         <p class="text-muted-foreground">
-          It supports an entire ecosystem — from products to the APIs and platforms helping
-          developers and businesses innovate
+          From the earliest stages to global scale, we keep everyone in the loop, without
+          desensitising them to urgency. <span class="font-bold text-accent-foreground"
+            >Scaling is hard, but it doesn't have to be messy.</span
+          >
         </p>
 
         <div class="grid grid-cols-2 gap-3 pt-6 sm:gap-4">
           <div class="space-y-3">
             <div class="flex items-center gap-2">
-              <Zap class="size-4" />
-              <h3 class="text-sm font-medium">Faaast</h3>
+              <Goal class="size-4" />
+              <h3 class="text-sm font-medium">Focused</h3>
             </div>
             <p class="text-sm text-muted-foreground">
-              It supports an entire helping developers and innovate.
+              Quality of interaction is more important than quantity.
             </p>
           </div>
           <div class="space-y-2">
             <div class="flex items-center gap-2">
-              <Cpu class="size-4" />
-              <h3 class="text-sm font-medium">Powerful</h3>
+              <HeartHandshake class="size-4" />
+              <h3 class="text-sm font-medium">Purposeful</h3>
             </div>
             <p class="text-sm text-muted-foreground">
-              It supports an entire helping developers and businesses.
+              Help people understand the why, not just the what.
             </p>
           </div>
         </div>

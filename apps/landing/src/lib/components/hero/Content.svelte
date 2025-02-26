@@ -4,14 +4,11 @@
 
 <section class="py-16 md:py-32">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-12">
-    <div class="mx-auto max-w-xl space-y-6 text-center md:space-y-12">
+    <div class="mx-auto max-w-xl space-y-6 text-center md:space-y-6">
       <h2 class="text-balance text-4xl font-medium lg:text-5xl">
-        The Lyra ecosystem brings together our models, products and platforms.
+        We intersect your teams, tools, and information.
       </h2>
-      <p>
-        Lyra is evolving to be more than just the models. It supports an entire ecosystem — from
-        products to the APIs and platforms helping developers and businesses innovate.
-      </p>
+      <p>So that everyone in your teams knows what they need to know, when they need to know it.</p>
     </div>
     <img
       class="rounded-(--radius) grayscale"

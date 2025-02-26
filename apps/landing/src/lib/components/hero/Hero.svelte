@@ -2,6 +2,8 @@
   import { Button } from "@reintersect/ui";
   import { ArrowRight, Rocket } from "@reintersect/ui/icons";
   import windowImage from "$lib/assets/window.png";
+  import DogpatchLogo from "./DogpatchLogo.svelte";
+  import FoundersLogo from "./FoundersLogo.svelte";
 </script>
 
 <div
@@ -33,18 +35,18 @@
       <h1
         class="mt-8 text-balance text-4xl font-semibold md:text-5xl xl:text-6xl xl:[line-height:1.125]"
       >
-        Because your shit fucking sucks.
+        Stay connected. Without feeling overwhelmed.
       </h1>
       <p class="mx-auto mt-8 hidden max-w-2xl text-wrap text-lg sm:block">
-        Slack can genuinely eat our dicks. This thing is actually so dogshit it's insane. Absolute
-        fucking war crime and nightmare.
+        Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
+        processes.
       </p>
       <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">Shorter thingey</p>
 
       <div class="mt-8">
         <Button size="lg" href="#">
           <Rocket class="relative size-4" />
-          <span class="text-nowrap">Sign up to the waitlist</span>
+          Sign up to the waitlist
         </Button>
       </div>
     </div>
@@ -71,11 +73,17 @@
 </section>
 <section class="relative z-10 bg-background py-16">
   <div class="m-auto max-w-5xl px-6">
-    <h2 class="text-center text-lg font-medium">Your favorite companies are our partners.</h2>
+    <h2 class="text-center text-lg font-medium">Supported by the best.</h2>
     <div
       class="mx-auto mt-20 flex max-w-4xl flex-wrap items-center justify-center gap-x-12 gap-y-8 sm:gap-x-16 sm:gap-y-12"
     >
-      <img
+      <a href="https://dogpatchlabs.com" class="contents">
+        <DogpatchLogo class="h-12 w-fit text-primary" />
+      </a>
+      <a href="https://joinfounders.co" class="contents">
+        <FoundersLogo class="h-12 w-fit text-primary" />
+      </a>
+      <!-- <img
         class="h-5 w-fit dark:invert"
         src="https://html.tailus.io/blocks/customers/nvidia.svg"
         alt="Nvidia Logo"
@@ -151,7 +159,7 @@
         alt="Zapier Logo"
         height="20"
         width="auto"
-      />
+      /> -->
     </div>
   </div>
 </section>

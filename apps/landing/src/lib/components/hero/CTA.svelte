@@ -22,7 +22,7 @@
           />
 
           <div class="md:pr-1.5 lg:pr-0">
-            <Button aria-label="submit" class="rounded-(--radius)">
+            <Button aria-label="submit" class="rounded-[var(--radius)]">
               <span class="hidden md:block">Get Started</span>
               <SendHorizonal class="relative mx-auto size-5 md:hidden" strokeWidth={2} />
             </Button>
