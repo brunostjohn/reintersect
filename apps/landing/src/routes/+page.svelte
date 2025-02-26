@@ -19,7 +19,7 @@
   <Numbers />
   <OneMoreContent />
   <BigAssTestimonial />
-  <RubItIn />
-  <Testimonials />
+  <!-- <RubItIn /> -->
+  <!-- <Testimonials /> -->
   <CTA />
 </main>

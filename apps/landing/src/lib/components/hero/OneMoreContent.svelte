@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Goal, HeartHandshake } from "@reintersect/ui/icons";
-  import windowImage from "$lib/assets/exercice-dark.webp";
 </script>
 
 <section class="py-16 md:py-32">
@@ -49,19 +48,21 @@
         <div
           class="relative aspect-[67/34] rounded-2xl bg-gradient-to-b from-zinc-300 to-transparent p-px dark:from-zinc-700"
         >
-          <img
-            src={windowImage}
-            class="hidden rounded-[15px] dark:block"
-            alt="payments illustration dark"
-            width={1206}
-            height={612}
+          <div
+            aria-hidden="true"
+            class="absolute left-0 top-0 z-[1] h-full w-full bg-gradient-to-t from-[#ffffffff] to-[#ffffff00] dark:from-[hsl(240_10%_3.9%)] dark:to-[#00000000]"
+          ></div>
+          <enhanced:img
+            src="$lib/assets/postExampleDark.png"
+            class="z-0 hidden rounded-[15px] dark:block"
+            alt="post example dark"
+            sizes="(min-width:1920px) 1206px, (min-width:1080px) 603px, (min-width:768px) 301px"
           />
-          <img
-            src={windowImage}
-            class="rounded-[15px] shadow dark:hidden"
-            alt="payments illustration light"
-            width={1206}
-            height={612}
+          <enhanced:img
+            src="$lib/assets/postExampleLight.png"
+            class="z-0 rounded-[15px] shadow dark:hidden"
+            alt="post example light"
+            sizes="(min-width:1920px) 1206px, (min-width:1080px) 603px, (min-width:768px) 301px"
           />
         </div>
       </div>

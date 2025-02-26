@@ -5,10 +5,10 @@
   let menuState = $state(false);
 
   const menuItems = [
-    { name: "Features", href: "#" },
-    { name: "Solution", href: "#" },
-    { name: "Pricing", href: "#" },
-    { name: "About", href: "#" },
+    // { name: "Features", href: "#" },
+    // { name: "Solution", href: "#" },
+    // { name: "Pricing", href: "#" },
+    // { name: "About", href: "#" },
   ];
 </script>
 
@@ -62,7 +62,7 @@
             <!-- <Button variant="outline" size="sm" href="#">
               <span>Login</span>
             </Button> -->
-            <Button size="sm" href="#">Sign up to the waitlist</Button>
+            <Button size="sm" href="/#waitlist">Sign up to the waitlist</Button>
           </div>
         </div>
       </div>

@@ -26,10 +26,8 @@
         <Card.Content>
           <blockquote class="grid h-full grid-rows-[1fr_auto] gap-6">
             <p class="text-xl font-medium">
-              Tailus has transformed the way I develop web applications. Their extensive collection
-              of UI components, blocks, and templates has significantly accelerated my workflow. The
-              flexibility to customize every aspect allows me to create unique user experiences.
-              Tailus is a game-changer for modern web development
+              If you don’t set standards for lines of communication early, you can never get it
+              back. If you lose the room, it’s very hard to get it back.
             </p>
 
             <div class="grid grid-cols-[auto_1fr] items-center gap-3">
@@ -56,8 +54,9 @@
         <Card.Content class="h-full pt-6">
           <blockquote class="grid h-full grid-rows-[1fr_auto] gap-6">
             <p class="text-xl font-medium">
-              Tailus is really extraordinary and very practical, no need to break your head. A real
-              gold mine.
+              Implementing features that foster transparency, such as shared project boards and
+              real-time updates, will be key to preserving our team’s alignment on priorities and
+              goals.
             </p>
 
             <div class="grid grid-cols-[auto_1fr] items-center gap-3">
@@ -83,8 +82,8 @@
         <Card.Content class="h-full pt-6">
           <blockquote class="grid h-full grid-rows-[1fr_auto] gap-6">
             <p>
-              Great work on tailfolio template. This is one of the best personal website that I have
-              seen so far!
+              With scale, we needed to pivot away from the “everyone knows everything” model towards
+              a more targeted, “just-in-time” approach to communication.
             </p>
 
             <div class="grid items-center gap-3 [grid-template-columns:auto_1fr]">
@@ -110,8 +109,8 @@
         <Card.Content class="h-full pt-6">
           <blockquote class="grid h-full grid-rows-[1fr_auto] gap-6">
             <p>
-              Great work on tailfolio template. This is one of the best personal website that I have
-              seen so far!
+              The team needed a clear, laser-focused lens on the value they were delivering to avoid
+              pressure and dysfunction.
             </p>
 
             <div class="grid grid-cols-[auto_1fr] gap-3">

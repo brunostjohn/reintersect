@@ -1,117 +1,117 @@
 <script lang="ts">
   const links = [
     {
-      group: "Product",
+      group: "",
       items: [
-        {
-          title: "Features",
-          href: "#",
-        },
-        {
-          title: "Solution",
-          href: "#",
-        },
-        {
-          title: "Customers",
-          href: "#",
-        },
-        {
-          title: "Pricing",
-          href: "#",
-        },
-        {
-          title: "Help",
-          href: "#",
-        },
-        {
-          title: "About",
-          href: "#",
-        },
+        // {
+        //   title: "Features",
+        //   href: "#",
+        // },
+        // {
+        //   title: "Solution",
+        //   href: "#",
+        // },
+        // {
+        //   title: "Customers",
+        //   href: "#",
+        // },
+        // {
+        //   title: "Pricing",
+        //   href: "#",
+        // },
+        // {
+        //   title: "Help",
+        //   href: "#",
+        // },
+        // {
+        //   title: "About",
+        //   href: "#",
+        // },
       ],
     },
-    {
-      group: "Solution",
-      items: [
-        {
-          title: "Startup",
-          href: "#",
-        },
-        {
-          title: "Freelancers",
-          href: "#",
-        },
-        {
-          title: "Organizations",
-          href: "#",
-        },
-        {
-          title: "Students",
-          href: "#",
-        },
-        {
-          title: "Collaboration",
-          href: "#",
-        },
-        {
-          title: "Design",
-          href: "#",
-        },
-        {
-          title: "Management",
-          href: "#",
-        },
-      ],
-    },
-    {
-      group: "Company",
-      items: [
-        {
-          title: "About",
-          href: "#",
-        },
-        {
-          title: "Careers",
-          href: "#",
-        },
-        {
-          title: "Blog",
-          href: "#",
-        },
-        {
-          title: "Press",
-          href: "#",
-        },
-        {
-          title: "Contact",
-          href: "#",
-        },
-        {
-          title: "Help",
-          href: "#",
-        },
-      ],
-    },
-    {
-      group: "Legal",
-      items: [
-        {
-          title: "Licence",
-          href: "#",
-        },
-        {
-          title: "Privacy",
-          href: "#",
-        },
-        {
-          title: "Cookies",
-          href: "#",
-        },
-        {
-          title: "Security",
-          href: "#",
-        },
-      ],
-    },
+    // {
+    //   group: "Solution",
+    //   items: [
+    //     {
+    //       title: "Startup",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Freelancers",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Organizations",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Students",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Collaboration",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Design",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Management",
+    //       href: "#",
+    //     },
+    //   ],
+    // },
+    // {
+    //   group: "Company",
+    //   items: [
+    //     {
+    //       title: "About",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Careers",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Blog",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Press",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Contact",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Help",
+    //       href: "#",
+    //     },
+    //   ],
+    // },
+    // {
+    //   group: "Legal",
+    //   items: [
+    //     {
+    //       title: "Licence",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Privacy",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Cookies",
+    //       href: "#",
+    //     },
+    //     {
+    //       title: "Security",
+    //       href: "#",
+    //     },
+    //   ],
+    // },
   ];
 </script>
 
@@ -144,7 +144,7 @@
       <span class="order-last block text-center text-sm text-muted-foreground md:order-first"
         >© {new Date().getFullYear()} Reintersect, All rights reserved</span
       >
-      <div class="order-first flex flex-wrap justify-center gap-6 text-sm md:order-last">
+      <!-- <div class="order-first flex flex-wrap justify-center gap-6 text-sm md:order-last">
         <a
           href="#"
           target="_blank"
@@ -270,7 +270,7 @@
             ></path>
           </svg>
         </a>
-      </div>
+      </div> -->
     </div>
   </div>
 </footer>

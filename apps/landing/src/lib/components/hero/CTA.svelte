@@ -38,13 +38,12 @@
   };
 </script>
 
-<section class="py-16 md:py-32">
+<section class="py-16 md:py-32" id="waitlist">
   <div class="mx-auto max-w-5xl px-6">
     <div class="text-center">
       <h2 class="text-balance text-4xl font-semibold lg:text-5xl">Reintersect your business.</h2>
       <p class="mt-4">
-        You will be able to use our platform very soon. Sign up to get notified when we launch and
-        get 20% off your first month.
+        You will be able to use our platform very soon. Sign up to get notified when we launch.
       </p>
 
       <form action="" class="mx-auto mt-10 max-w-md lg:mt-12">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Card } from "@reintersect/ui";
-  import { Shield, Users } from "@reintersect/ui/icons";
+  import { Cable, Shield, Users } from "@reintersect/ui/icons";
+  import CirclesCard from "./CirclesCard.svelte";
 </script>
 
 <section class="bg-gray-50 py-16 dark:bg-transparent md:py-32">
@@ -33,7 +34,7 @@
                 </svg>
                 <span class="mx-auto block w-fit text-5xl font-semibold">100%</span>
               </div>
-              <h2 class="mt-6 text-center text-3xl font-semibold">Customizable</h2>
+              <h2 class="mt-6 text-center text-3xl font-semibold">Customizable & hackable</h2>
             </Card.Content>
           </Card.Root>
           <Card.Root class="relative col-span-full overflow-hidden sm:col-span-3 lg:col-span-2">
@@ -93,9 +94,9 @@
                 >
                   Secure by default
                 </h2>
-                <p class="text-foreground">
-                  Provident fugit and vero voluptate. magnam magni doloribus dolores voluptates a
-                  sapiente nisi.
+                <p class="text-muted-foreground">
+                  Using robust access control and modern encryption, we ensure that your data is
+                  secure, private, and visible only to you.
                 </p>
               </div>
             </Card.Content>
@@ -181,9 +182,9 @@
               </div>
               <div class="relative z-10 mt-14 space-y-2 text-center">
                 <h2 class="text-lg font-medium transition">Faster than light</h2>
-                <p class="text-foreground">
-                  Provident fugit vero voluptate. magnam magni doloribus dolores voluptates
-                  inventore nisi.
+                <p class="text-muted-foreground">
+                  We know how important it is to move fast. That's why we've built an app that
+                  doesn't make your laptop's fans spin up.
                 </p>
               </div>
             </Card.Content>
@@ -192,6 +193,26 @@
             class="Card.Root variant-outlined relative col-span-full overflow-hidden lg:col-span-3"
           >
             <Card.Content class="grid pt-6 sm:grid-cols-2">
+              <div class="relative z-10 flex flex-col justify-between space-y-12 lg:space-y-6">
+                <div
+                  class="relative flex aspect-square size-12 rounded-full border before:absolute before:-inset-2 before:rounded-full before:border dark:border-white/10 dark:before:border-white/5"
+                >
+                  <Cable class="m-auto size-5" stroke-width={1} />
+                </div>
+                <div class="space-y-2">
+                  <h2
+                    class="group-hover:text-secondary-950 text-lg font-medium text-zinc-800 transition dark:text-white"
+                  >
+                    Connected to your business.
+                  </h2>
+                  <p class="text-muted-foreground">
+                    Have access to your data from anywhere, anytime.
+                  </p>
+                </div>
+              </div>
+              <CirclesCard />
+            </Card.Content>
+            <!-- <Card.Content class="grid pt-6 sm:grid-cols-2">
               <div class="relative z-10 flex flex-col justify-between space-y-12 lg:space-y-6">
                 <div
                   class="relative flex aspect-square size-12 rounded-full border before:absolute before:-inset-2 before:rounded-full before:border dark:border-white/10 dark:before:border-white/5"
@@ -264,7 +285,7 @@
                   </defs>
                 </svg>
               </div>
-            </Card.Content>
+            </Card.Content> -->
           </Card.Root>
           <Card.Root
             class="Card.Root variant-outlined relative col-span-full overflow-hidden lg:col-span-3"
@@ -277,11 +298,9 @@
                   <Users class="m-auto size-6" stroke-width={1} />
                 </div>
                 <div class="space-y-2">
-                  <h2 class="text-lg font-medium transition">
-                    Knowledge sharing - a team building experience.
-                  </h2>
+                  <h2 class="text-lg font-medium transition">Build your library with ease.</h2>
                   <p class="text-muted-foreground">
-                    Voluptate. magnam magni doloribus dolores voluptates a sapiente inventore nisi.
+                    Make knowledge sharing a team building experience.
                   </p>
                 </div>
               </div>
@@ -290,37 +309,34 @@
               >
                 <div class="relative flex h-full flex-col justify-center space-y-6 py-6">
                   <div class="relative flex w-[calc(50%+0.875rem)] items-center justify-end gap-2">
-                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm"
-                      >Likeur</span
+                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">Fabia</span
                     >
                     <div class="size-7 ring-4 ring-background">
-                      <img
+                      <enhanced:img
                         class="size-full rounded-full"
-                        src="https://avatars.githubusercontent.com/u/102558960?v=4"
-                        alt=""
+                        src="$lib/assets/fabia.jpeg"
+                        alt="Fabia"
                       />
                     </div>
                   </div>
                   <div class="relative ml-[calc(50%-1rem)] flex items-center gap-2">
                     <div class="size-8 ring-4 ring-background">
-                      <img
+                      <enhanced:img
                         class="size-full rounded-full"
-                        src="https://avatars.githubusercontent.com/u/47919550?v=4"
-                        alt=""
+                        src="$lib/assets/jack.jpeg"
+                        alt="Jack"
                       />
                     </div>
-                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm"
-                      >M. Irung</span
-                    >
+                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">Jack</span>
                   </div>
                   <div class="relative flex w-[calc(50%+0.875rem)] items-center justify-end gap-2">
-                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">B. Ng</span
+                    <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">Bruno</span
                     >
                     <div class="size-7 ring-4 ring-background">
-                      <img
+                      <enhanced:img
                         class="size-full rounded-full"
-                        src="https://avatars.githubusercontent.com/u/31113941?v=4"
-                        alt=""
+                        src="$lib/assets/bruno.jpeg"
+                        alt="Bruno"
                       />
                     </div>
                   </div>

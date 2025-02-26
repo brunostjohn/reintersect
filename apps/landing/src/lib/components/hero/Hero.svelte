@@ -1,14 +1,13 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
   import { ArrowRight, Rocket } from "@reintersect/ui/icons";
-  import windowImage from "$lib/assets/window.png";
   import DogpatchLogo from "./DogpatchLogo.svelte";
   import FoundersLogo from "./FoundersLogo.svelte";
 </script>
 
 <div
   aria-hidden="true"
-  class="z-2 absolute inset-0 isolate hidden opacity-50 contain-strict lg:block"
+  class="absolute inset-0 isolate z-[-1] hidden opacity-50 contain-strict lg:block"
 >
   <div
     class="absolute left-0 top-0 h-[80rem] w-[35rem] -translate-y-[21.875rem] -rotate-45 rounded-full bg-[radial-gradient(68.54%_68.72%_at_55.02%_31.46%,hsla(0,0%,85%,.08)_0,hsla(0,0%,55%,.02)_50%,hsla(0,0%,45%,0)_80%)]"
@@ -24,13 +23,13 @@
 <section class="overflow-hidden bg-white dark:bg-transparent">
   <div class="mx-auto max-w-7xl px-6 pt-24">
     <div class="max-w-3xl text-center sm:mx-auto lg:mr-auto lg:mt-0 lg:w-4/5">
-      <a href="/" class="rounded-(--radius) mx-auto flex w-fit items-center gap-2 border p-1 pr-3">
+      <!-- <a href="/" class="rounded-(--radius) mx-auto flex w-fit items-center gap-2 border p-1 pr-3">
         <span class="rounded-[calc(var(--radius)-0.25rem)] bg-muted px-2 py-1 text-xs">New</span>
         <span class="text-sm">Now accepting waitlist signups</span>
         <span class="bg-(--color-border) block h-4 w-px"></span>
 
         <ArrowRight class="size-4" />
-      </a>
+      </a> -->
 
       <h1
         class="mt-8 text-balance text-4xl font-semibold md:text-5xl xl:text-6xl xl:[line-height:1.125]"
@@ -44,7 +43,7 @@
       <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">Shorter thingey</p>
 
       <div class="mt-8">
-        <Button size="lg" href="#">
+        <Button size="lg" href="/#waitlist">
           <Rocket class="relative size-4" />
           Sign up to the waitlist
         </Button>
@@ -58,15 +57,11 @@
       class="absolute inset-0 left-0 top-0 z-10 h-full w-full bg-gradient-to-b from-transparent from-35% to-background"
     ></div>
     <div class="relative mx-auto max-w-6xl overflow-hidden px-4">
-      <img
-        class="z-2 relative hidden rounded-2xl border border-border/25 p-2 dark:block"
-        src={windowImage}
+      <enhanced:img
+        class="z-2 relative rounded-2xl border border-border/25 p-2"
+        src="$lib/assets/window.png"
         alt="app screen"
-      />
-      <img
-        class="z-2 relative rounded-2xl border border-border/25 dark:hidden"
-        src={windowImage}
-        alt="app screen"
+        sizes="(min-width:1920px) 2557px, (min-width:1080px) 1278px, (min-width:768px) 639px"
       />
     </div>
   </div>
