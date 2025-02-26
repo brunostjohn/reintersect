@@ -4,7 +4,7 @@
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**"],
-      "env": ["SENTRY_AUTH_TOKEN"]
+      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY"]
     },
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
