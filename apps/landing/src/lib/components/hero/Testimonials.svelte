@@ -5,12 +5,10 @@
 <section class="py-16 md:py-32">
   <div class="mx-auto max-w-6xl space-y-8 px-6 md:space-y-16">
     <div class="relative z-10 mx-auto max-w-xl space-y-6 text-center md:space-y-12">
-      <h2 class="text-4xl font-medium lg:text-5xl">
-        Build by makers, loved by thousand developers
-      </h2>
+      <h2 class="text-4xl font-medium lg:text-5xl">We've worked with people just like you.</h2>
       <p>
-        Gemini is evolving to be more than just the models. It supports an entire to the APIs and
-        platforms helping developers and businesses innovate.
+        To make sure we're always on the same page and building a product that you'll love, we've
+        spent hours talking to people at startups, scale-ups, and enterprises.
       </p>
     </div>
 

@@ -20,7 +20,9 @@
     <div class="m-auto max-w-5xl px-6">
       <div class="flex flex-wrap items-center justify-between gap-6 py-3 lg:gap-0 lg:py-4">
         <div class="flex w-full justify-between lg:w-auto">
-          <a href="/" aria-label="home" class="flex items-center space-x-2"> LOGO </a>
+          <a href="/" aria-label="home" class="flex items-center space-x-2 text-2xl font-semibold">
+            Reintersect
+          </a>
 
           <button
             onclick={() => (menuState = !menuState)}
@@ -57,12 +59,10 @@
           <div
             class="flex w-full flex-col space-y-3 sm:flex-row sm:gap-3 sm:space-y-0 md:w-fit lg:border-l lg:pl-6"
           >
-            <Button variant="outline" size="sm" href="#">
+            <!-- <Button variant="outline" size="sm" href="#">
               <span>Login</span>
-            </Button>
-            <Button size="sm" href="#">
-              <span>Login</span>
-            </Button>
+            </Button> -->
+            <Button size="sm" href="#">Sign up to the waitlist</Button>
           </div>
         </div>
       </div>

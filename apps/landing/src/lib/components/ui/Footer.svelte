@@ -119,7 +119,9 @@
   <div class="mx-auto max-w-5xl px-6">
     <div class="grid gap-12 md:grid-cols-5">
       <div class="md:col-span-2">
-        <a href="/" aria-label="go home" class="block size-fit"> LOGO </a>
+        <a href="/" aria-label="go home" class="flex items-center space-x-2 text-2xl font-semibold">
+          Reintersect
+        </a>
       </div>
 
       <div class="grid grid-cols-2 gap-6 sm:grid-cols-4 md:col-span-3">

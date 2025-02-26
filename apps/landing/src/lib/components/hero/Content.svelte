@@ -6,7 +6,7 @@
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-12">
     <div class="mx-auto max-w-xl space-y-6 text-center md:space-y-6">
       <h2 class="text-balance text-4xl font-medium lg:text-5xl">
-        We intersect your teams, tools, and information.
+        We Reintersect your teams, tools, and information.
       </h2>
       <p>So that everyone in your teams knows what they need to know, when they need to know it.</p>
     </div>
