@@ -40,7 +40,10 @@
         Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
         processes.
       </p>
-      <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">Shorter thingey</p>
+      <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">
+        Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
+        processes.
+      </p>
 
       <div class="mt-8">
         <Button size="lg" href="/#waitlist">
