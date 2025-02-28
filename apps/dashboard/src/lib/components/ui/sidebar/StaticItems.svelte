@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
   import { House, Inbox, Search, Settings, MessageCircle } from "@reintersect/ui/icons";
+  import { SettingsDialog } from "../settings";
 
   const items = [
     {
@@ -25,11 +26,6 @@
       url: "#",
       icon: Search,
     },
-    {
-      title: "Settings",
-      url: "#",
-      icon: Settings,
-    },
   ];
 </script>
 
@@ -51,6 +47,7 @@
           {/if}
         </Sidebar.MenuItem>
       {/each}
+      <SettingsDialog />
     </Sidebar.Menu>
   </Sidebar.GroupContent>
 </Sidebar.Group>

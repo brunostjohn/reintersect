@@ -1,12 +1,37 @@
 model Team {
-  id      String       @id @default(cuid())
+  id      String                 @id @default(cuid())
   name    String
   emoji   String
   slug    String
   members TeamMember[]
   orgId   String
-  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org     Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   pinned  TeamPin[]
+  posts   TeamMessageBoardPost[]
+}
+
+model TeamMessageBoardPost {
+  id        String                        @id @default(cuid())
+  title     String
+  content   Json
+  teamId    String
+  team      Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime                      @default(now())
+  updatedAt DateTime                      @updatedAt
+  authorId  String
+  author    Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments  TeamMessageBoardPostComment[]
+}
+
+model TeamMessageBoardPostComment {
+  id        String               @id @default(cuid())
+  content   Json
+  postId    String
+  post      TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  authorId  String
+  author    Member               @relation(fields: [authorId], references: [id], onDelete: Cascade)
 }
 
 model TeamPin {

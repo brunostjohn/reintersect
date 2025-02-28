@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Editor } from "@tiptap/core";
+  import { Editor, type JSONContent } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import Placeholder from "@tiptap/extension-placeholder";
   import BubbleMenuExt from "@tiptap/extension-bubble-menu";
@@ -17,14 +17,16 @@
     editable?: boolean;
     placeholder?: string;
     smallerHeadings?: boolean;
+    json?: JSONContent | null;
   }
 
-  const {
+  let {
     className,
     autofocus = true,
     editable = true,
     smallerHeadings = true,
     placeholder = "Press '/' for commands...",
+    json = $bindable<JSONContent | null>(null),
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
@@ -58,11 +60,13 @@
           dragHandleWidth: 20,
         }),
       ],
-      content: "",
       autofocus,
       editable,
       onTransaction: () => {
         editor = editor;
+      },
+      onUpdate: ({ editor }) => {
+        json = editor.getJSON();
       },
     });
 

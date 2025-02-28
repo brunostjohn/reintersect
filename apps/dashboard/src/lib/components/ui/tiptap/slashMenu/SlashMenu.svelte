@@ -2,7 +2,7 @@
   import type { Editor } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { Writable } from "svelte/store";
-  import type { Component } from "svelte";
+  import { onMount, type Component } from "svelte";
   import type { Range } from "@tiptap/core";
 
   interface Props {
@@ -25,6 +25,12 @@
   const query = $derived($queryStore);
 
   let activeIndex = $state<number | null>(null);
+
+  onMount(() => {
+    if (items.length > 0) {
+      activeIndex = 0;
+    }
+  });
 
   export const onKeyDown = (props: SuggestionKeyDownProps) => {
     if (props.event.key === "Escape") {
@@ -83,20 +89,20 @@
 </script>
 
 <div
-  class="bg-primary-foreground text-primary border-card-foreground/15 group rounded-xl border bg-opacity-100 p-2 backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  class="group rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
   {#each items as item, index (item.title)}
     <button
-      class="hover:bg-muted/50 data-[active=true]:bg-muted/50 flex w-full items-center gap-3 rounded-md p-2"
+      class="flex w-full items-center gap-3 rounded-md p-2 hover:bg-muted/50 data-[active=true]:bg-muted/50"
       onclick={createCommand(item)}
       data-active={activeIndex === index}
     >
-      <div class="align-center bg-muted flex aspect-square items-center rounded-md p-2">
+      <div class="align-center flex aspect-square items-center rounded-md bg-muted p-2">
         <item.icon class="size-6" />
       </div>
       <div class="flex flex-col text-left">
         <p class="text-base font-semibold">{item.title}</p>
-        <p class="text-muted-foreground text-xs">{item.description}</p>
+        <p class="text-xs text-muted-foreground">{item.description}</p>
       </div>
     </button>
   {/each}

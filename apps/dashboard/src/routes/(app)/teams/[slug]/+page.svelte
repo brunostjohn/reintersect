@@ -7,6 +7,11 @@
   const { data }: PageProps = $props();
 
   const teamQuery = eden.team(reactiveQueryArgs(() => ({ slug: data.slug }))).get.createQuery();
+  const teamMessageBoardPostQuery = eden
+    .team(reactiveQueryArgs(() => ({ slug: data.slug })))
+    .messageBoardPost.get.createQuery();
+
+  $inspect($teamMessageBoardPostQuery);
 </script>
 
 {#if $teamQuery.data}
@@ -16,7 +21,7 @@
     <p class="text-4xl font-bold">{name}</p>
     <div class="mt-6 flex w-full gap-4">
       <div class="w-[70%]">
-        <NewPost teamName={name} />
+        <NewPost teamName={name} teamSlug={data.slug} />
       </div>
       <Separator orientation="vertical" class="bg-muted-foreground/30" />
       <TeamSidebar />

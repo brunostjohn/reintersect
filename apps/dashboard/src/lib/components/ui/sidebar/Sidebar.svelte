@@ -16,9 +16,9 @@
   <Header />
   <Sidebar.Content style="app-region: no-drag;">
     <StaticItems />
-    <Lists />
+    <!-- <Lists /> -->
     <Teams />
-    <Projects />
+    <!-- <Projects /> -->
   </Sidebar.Content>
   <Footer />
 </Sidebar.Root>

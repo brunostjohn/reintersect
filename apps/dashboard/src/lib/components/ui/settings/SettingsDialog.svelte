@@ -1,0 +1,29 @@
+<script lang="ts">
+  import { Sidebar, Dialog, mergeProps } from "@reintersect/ui";
+  import { Settings } from "@reintersect/ui/icons";
+  import SettingsDialogContent from "./SettingsDialogContent.svelte";
+</script>
+
+<Sidebar.MenuItem>
+  <Sidebar.MenuButton>
+    {#snippet child({ props: sidebarProps })}
+      <Dialog.Root>
+        <Dialog.Trigger>
+          {#snippet child({ props: dialogProps })}
+            <button {...mergeProps(dialogProps, sidebarProps)}>
+              <Settings />
+              <span>Settings</span>
+            </button>
+          {/snippet}
+        </Dialog.Trigger>
+        <Dialog.Content
+          class="overflow-hidden p-0 md:max-h-[500px] md:max-w-[700px] lg:max-h-[700px] lg:max-w-[900px] xl:max-w-[1100px] 2xl:max-w-[1300px]"
+        >
+          <Dialog.Title class="sr-only">Settings</Dialog.Title>
+          <Dialog.Description class="sr-only">Customize your settings here.</Dialog.Description>
+          <SettingsDialogContent />
+        </Dialog.Content>
+      </Dialog.Root>
+    {/snippet}
+  </Sidebar.MenuButton>
+</Sidebar.MenuItem>

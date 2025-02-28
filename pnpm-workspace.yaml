@@ -89,3 +89,4 @@ catalog:
   "@sveltejs/adapter-vercel": ^5.6.3
   better-auth: ^1.1.17
   elysia: ^1.1.19
+  "@ap0nia/eden-svelte-query": ^1.6.1
