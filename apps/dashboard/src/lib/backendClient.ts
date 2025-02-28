@@ -4,11 +4,25 @@ import {
   type InferTreatyQueryInput,
   type InferTreatyQueryOutput,
 } from "@ap0nia/eden-svelte-query";
+import { treaty } from "@elysiajs/eden";
+import SuperJSON from "superjson";
 import { API_URL } from "./constants";
 
 export const eden = createEdenTreatySvelteQuery<App>({
   domain: API_URL,
   abortOnUnmount: true,
+});
+export const edenMutate = treaty<App>(API_URL, {
+  fetcher: (url, options) => {
+    if (options && options?.body) {
+      const bodyRead = JSON.parse(options.body);
+      options.body = SuperJSON.stringify(bodyRead);
+    }
+
+    if (options) options.credentials = "include";
+
+    return fetch(url, options);
+  },
 });
 
 export type InferInput = InferTreatyQueryInput<App>;

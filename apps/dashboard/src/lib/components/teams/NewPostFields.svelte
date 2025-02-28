@@ -3,18 +3,20 @@
   import { Button, Tooltip } from "@reintersect/ui";
   import { Tiptap } from "$lib/components/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { eden } from "$lib/backendClient";
+  import { eden, edenMutate } from "$lib/backendClient";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
   import { reactiveQueryArgs } from "$lib/hooks.svelte";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     onclick?: () => void;
+    onsubmit?: () => void;
     teamSlug: string;
   }
 
-  const { onclick = () => {}, teamSlug }: Props = $props();
+  const { onclick = () => {}, onsubmit = () => {}, teamSlug }: Props = $props();
 
   let title = $state("");
   let content = $state<JSONContent | null>(null);
@@ -22,20 +24,101 @@
     title.trim().length > 0 && content !== null && "content" in (content?.content?.[0] ?? {})
   );
 
-  const postMutation = eden
-    .team(reactiveQueryArgs(() => ({ slug: teamSlug })))
-    .messageBoardPost.post.createMutation();
+  const utils = eden.getUtils();
+
+  const postMutation = createMutation(
+    reactiveQueryArgs(() => ({
+      mutationKey: ["messageBoardPost", "post", "create", teamSlug],
+      mutationFn: async ({ title, content }: { title: string; content: JSONContent }) => {
+        const { data, error } = await edenMutate.team({ slug: teamSlug }).messageBoardPost.post({
+          title,
+          content,
+        });
+
+        if (error) {
+          throw error;
+        }
+
+        return data;
+      },
+      onSuccess: async () => {
+        title = "";
+        content = null;
+        await utils.team({ slug: teamSlug }).infiniteMessageBoardPost.get.invalidate();
+        await utils.team({ slug: teamSlug }).infiniteMessageBoardPost.get.refetch();
+        onsubmit();
+      },
+      onError: (error) => {
+        console.error(error);
+        captureException(error);
+        toast.error("Failed to create post", {
+          description: dev ? (error as Error).message : "Please try again later",
+        });
+        utils.team({ slug: teamSlug }).infiniteMessageBoardPost.get.invalidate();
+        utils
+          .team({ slug: teamSlug })
+          .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+            if (!data) return data;
+            const post = data.posts.find((post) => post.pending);
+            if (!post) return data;
+
+            return {
+              ...data,
+              pages: [
+                {
+                  posts: data.posts.filter((post) => !post.pending),
+                  nextCursor: data.nextCursor,
+                },
+                {
+                  posts: data.posts.filter((post) => post.pending),
+                  nextCursor: data.nextCursor,
+                },
+              ],
+            };
+          });
+      },
+      onMutate: ({ title, content }: { title: string; content: JSONContent }) => {
+        utils.team({ slug: teamSlug }).infiniteMessageBoardPost.get.cancel();
+        utils
+          .team({ slug: teamSlug })
+          .infiniteMessageBoardPost.get.setInfiniteData({ limit: 10 }, (data) => {
+            if (!data) return data;
+            const newPost = {
+              id: crypto.randomUUID(),
+              title,
+              content,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+              pending: true,
+              author: {
+                user: {
+                  id: crypto.randomUUID(),
+                  name: "Anonymous",
+                },
+              },
+            };
+
+            console.log(data);
+
+            return {
+              ...data,
+              pages: [
+                {
+                  posts: [newPost],
+                  nextCursor: newPost.id,
+                },
+                ...data.pages,
+              ],
+            };
+          });
+      },
+    }))
+  );
 
   const handleSubmit = async () => {
-    try {
-      await $postMutation.mutateAsync({ title, content });
-    } catch (error) {
-      console.error(error);
-      captureException(error);
-      toast.error("Failed to create post", {
-        description: dev ? (error as Error).message : "Please try again later",
-      });
-    }
+    if (!isSubmittable || !content) return;
+
+    await $postMutation.mutateAsync({ title, content });
   };
 </script>
 

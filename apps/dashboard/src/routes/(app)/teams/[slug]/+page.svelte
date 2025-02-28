@@ -2,14 +2,21 @@
   import { Separator, Skeleton } from "@reintersect/ui";
   import { eden, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
-  import { TeamSidebar, NewPost } from "$lib/components/teams";
+  import { TeamSidebar, NewPost, MessageBoardPost } from "$lib/components/teams";
 
   const { data }: PageProps = $props();
 
   const teamQuery = eden.team(reactiveQueryArgs(() => ({ slug: data.slug }))).get.createQuery();
   const teamMessageBoardPostQuery = eden
     .team(reactiveQueryArgs(() => ({ slug: data.slug })))
-    .messageBoardPost.get.createQuery();
+    .infiniteMessageBoardPost.get.createInfiniteQuery(
+      {
+        limit: 10,
+      },
+      {
+        getNextPageParam: (lastPage) => lastPage.nextCursor,
+      }
+    );
 
   $inspect($teamMessageBoardPostQuery);
 </script>
@@ -22,6 +29,13 @@
     <div class="mt-6 flex w-full gap-4">
       <div class="w-[70%]">
         <NewPost teamName={name} teamSlug={data.slug} />
+        <div class="mt-4 flex flex-col gap-4">
+          {#each $teamMessageBoardPostQuery.data?.pages ?? [] as { posts }}
+            {#each posts as post}
+              <MessageBoardPost {post} />
+            {/each}
+          {/each}
+        </div>
       </div>
       <Separator orientation="vertical" class="bg-muted-foreground/30" />
       <TeamSidebar />

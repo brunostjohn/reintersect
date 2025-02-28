@@ -40,6 +40,10 @@
       <UnderPostButton title="More" icon={Ellipsis} iconClass="text-red-300" />
     </div>
   {:else}
-    <NewPostFields onclick={() => (composerMode = false)} {teamSlug} />
+    <NewPostFields
+      onclick={() => (composerMode = false)}
+      {teamSlug}
+      onsubmit={() => (composerMode = false)}
+    />
   {/if}
 </div>

@@ -70,6 +70,10 @@
       },
     });
 
+    if (json) {
+      editor?.commands.setContent(json);
+    }
+
     return () => {
       editor?.destroy();
     };
@@ -82,7 +86,7 @@
   </div>
   <div
     bind:this={editorContainer}
-    class={cn("w-full border-none pl-4 focus:ring-0", className)}
+    class={cn("w-full border-none focus:ring-0", className, { "pl-4": editable })}
     class:smallerHeadings
   ></div>
 </div>
