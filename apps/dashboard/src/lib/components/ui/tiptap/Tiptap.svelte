@@ -56,14 +56,19 @@
         Typography.configure({}),
         Underline.configure({}),
         SlashCommandExtension.configure({}),
-        GlobalDragHandle.configure({
-          dragHandleWidth: 20,
-        }),
+        ...(editable
+          ? [
+              GlobalDragHandle.configure({
+                dragHandleWidth: 20,
+              }),
+            ]
+          : []),
       ],
       autofocus,
       editable,
       onTransaction: () => {
         editor = editor;
+        json = editor?.getJSON() ?? null;
       },
       onUpdate: ({ editor }) => {
         json = editor.getJSON();
