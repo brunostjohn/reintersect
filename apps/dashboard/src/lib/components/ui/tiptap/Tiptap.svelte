@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { Editor, type JSONContent } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import Placeholder from "@tiptap/extension-placeholder";
@@ -10,6 +10,7 @@
   import Underline from "@tiptap/extension-underline";
   import { SlashCommandExtension } from "./slashMenu";
   import GlobalDragHandle from "tiptap-extension-global-drag-handle";
+  import { writable } from "svelte/store";
 
   interface Props {
     className?: string;
@@ -32,6 +33,16 @@
   let editor: Editor | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
+
+  let updatedByEffect = $state(false);
+
+  const jsonStore = writable<{
+    jsonContent: JSONContent | null;
+    updatedByEditor: boolean;
+  }>({
+    jsonContent: null,
+    updatedByEditor: false,
+  });
 
   onMount(() => {
     if (!editorContainer) return;
@@ -68,10 +79,13 @@
       editable,
       onTransaction: () => {
         editor = editor;
-        json = editor?.getJSON() ?? null;
       },
       onUpdate: ({ editor }) => {
-        json = editor.getJSON();
+        jsonStore.set({
+          jsonContent: editor?.getJSON() ?? null,
+          updatedByEditor: true,
+        });
+        updatedByEffect = false;
       },
     });
 
@@ -79,9 +93,25 @@
       editor?.commands.setContent(json);
     }
 
+    const unsubscribe = jsonStore.subscribe((newJson) => {
+      if (newJson.updatedByEditor) {
+        json = newJson.jsonContent;
+      }
+
+      if (!newJson.updatedByEditor) {
+        editor?.commands.setContent(newJson.jsonContent);
+      }
+    });
+
     return () => {
+      unsubscribe();
       editor?.destroy();
     };
+  });
+
+  $effect(() => {
+    if (!json) return;
+    untrack(() => jsonStore.set({ jsonContent: json, updatedByEditor: false }));
   });
 </script>
 

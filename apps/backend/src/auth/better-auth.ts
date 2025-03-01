@@ -6,12 +6,11 @@ import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
 import { emailHarmony } from "better-auth-harmony";
 import { addBreadcrumb, captureException } from "@sentry/bun";
-import * as React from "react";
 import { db } from "../db";
 import { log } from "../log";
 import { env } from "../env";
 import { secondaryStorage } from "./redisStorage";
-import { resend, MagicLinkEmail, LoginCodeEmail, OrgInviteEmail } from "../emails";
+import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl } from "../utils";
 
 export type Auth = typeof auth;
@@ -42,18 +41,7 @@ export const auth = betterAuth({
       }) => {
         const inviteLink = `${appUrl}/acceptInvitation?id=${encodeURIComponent(id)}`;
 
-        await resend.emails.send({
-          from: "Reintersect <hello@reintersect.com>",
-          to: email,
-          subject: `${name} has invited you to join ${organization.name} on Reintersect`,
-          react: (
-            <OrgInviteEmail
-              url={inviteLink}
-              inviterName={name}
-              organizationName={organization.name}
-            />
-          ),
-        });
+        await sendOrgInviteEmail(email, inviteLink, name, organization.name);
       },
     }),
     admin(),
@@ -71,12 +59,7 @@ export const auth = betterAuth({
         }
 
         try {
-          await resend.emails.send({
-            from: "Reintersect <hello@reintersect.com>",
-            to: email,
-            subject: "Login to Reintersect",
-            react: <MagicLinkEmail url={url} />,
-          });
+          await sendMagicLinkEmail(email, url);
         } catch (error) {
           captureException(error);
           log.error({ error, email, url, token }, "Failed to send magic link");
@@ -101,12 +84,7 @@ export const auth = betterAuth({
         }
 
         try {
-          await resend.emails.send({
-            from: "Reintersect <hello@reintersect.com>",
-            to: email,
-            subject: "Login to Reintersect",
-            react: <LoginCodeEmail validationCode={otp} />,
-          });
+          await sendLoginCodeEmail(email, otp);
         } catch (error) {
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");

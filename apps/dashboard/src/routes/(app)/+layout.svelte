@@ -16,7 +16,7 @@
     <AppSidebar />
     <Sidebar.Inset class="dark:bg-[#1e1e1e]">
       <AppHeader />
-      <main class="relative -top-14 h-full w-full dark:bg-[#1e1e1e]">
+      <main class="full relative -top-14 w-full dark:bg-[#1e1e1e]">
         {@render children()}
       </main>
     </Sidebar.Inset>

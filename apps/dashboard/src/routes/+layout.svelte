@@ -63,7 +63,7 @@
   eden.setContext({ queryClient, client });
 
   setContext("$$_queryClient", queryClient);
-  const LOCALSTORAGE_CACHE_KEY = "reintersect::queries";
+  const LOCALSTORAGE_CACHE_KEY = "reintersect::queriessss";
   const hydrateClient = () => {
     try {
       const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);

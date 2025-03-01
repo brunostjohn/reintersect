@@ -13,7 +13,7 @@ export const eden = createEdenTreatySvelteQuery<App>({
   abortOnUnmount: true,
 });
 export const edenMutate = treaty<App>(API_URL, {
-  fetcher: (url, options) => {
+  fetcher: async (url, options) => {
     if (options && options?.body) {
       const bodyRead = JSON.parse(options.body);
       options.body = SuperJSON.stringify(bodyRead);
@@ -22,6 +22,10 @@ export const edenMutate = treaty<App>(API_URL, {
     if (options) options.credentials = "include";
 
     return fetch(url, options);
+  },
+  onResponse: async (response) => {
+    const text = await response.text();
+    return SuperJSON.parse(text);
   },
 });
 

@@ -6,7 +6,7 @@
   import { teamsFormSchema } from "./teamsForm";
   import { CheckCircle, LoaderCircle } from "@reintersect/ui/icons";
   import { eden } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks.svelte";
+  import { reactiveQueryArgs } from "$lib/hooks";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
@@ -56,7 +56,6 @@
   const slugAvailableQuery = eden.team
     .checkSlug(reactiveQueryArgs(() => ({ slug: $formData.slug })))
     .get.createQuery(
-      undefined,
       reactiveQueryArgs(() => ({
         enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed,
         gcTime: 0,
@@ -106,7 +105,7 @@
         {#snippet children({ props })}
           <div
             id="slug"
-            class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring group col-span-3 flex h-10 w-full rounded-md border px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+            class="group col-span-3 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           >
             <p>/</p>
             <input

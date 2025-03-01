@@ -12,13 +12,27 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import { resend } from "./resend";
 
 interface OrgInviteEmailProps {
   url?: string;
   inviterName: string;
   organizationName: string;
 }
-
+export const sendOrgInviteEmail = async (
+  email: string,
+  url: string,
+  inviterName: string,
+  organizationName: string
+) =>
+  resend.emails.send({
+    from: "Reintersect <hello@reintersect.com>",
+    to: email,
+    subject: `${inviterName} has invited you to join ${organizationName} on Reintersect`,
+    react: (
+      <OrgInviteEmail url={url} inviterName={inviterName} organizationName={organizationName} />
+    ),
+  });
 export const OrgInviteEmail = ({ url, inviterName, organizationName }: OrgInviteEmailProps) => (
   <Html>
     <Head />

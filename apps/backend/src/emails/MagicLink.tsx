@@ -12,10 +12,19 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import { resend } from "./resend";
 
 interface MagicLinkEmailProps {
   url?: string;
 }
+
+export const sendMagicLinkEmail = async (email: string, url: string) =>
+  resend.emails.send({
+    from: "Reintersect <hello@reintersect.com>",
+    to: email,
+    subject: "Login to Reintersect",
+    react: <MagicLinkEmail url={url} />,
+  });
 
 export const MagicLinkEmail = ({ url }: MagicLinkEmailProps) => (
   <Html>

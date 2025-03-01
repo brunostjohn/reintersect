@@ -10,11 +10,18 @@ import {
   Text,
 } from "@react-email/components";
 import * as React from "react";
+import { resend } from "./resend";
 
 interface LoginCodeEmailProps {
   validationCode?: string;
 }
-
+export const sendLoginCodeEmail = async (email: string, validationCode: string) =>
+  resend.emails.send({
+    from: "Reintersect <hello@reintersect.com>",
+    to: email,
+    subject: "Login to Reintersect",
+    react: <LoginCodeEmail validationCode={validationCode} />,
+  });
 export const LoginCodeEmail = ({ validationCode }: LoginCodeEmailProps) => (
   <Html>
     <Head />

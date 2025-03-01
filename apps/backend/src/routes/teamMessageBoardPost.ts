@@ -61,7 +61,7 @@ export const teamMessageBoardPostHandle = createElysia({
       }),
       query: t.Object({
         limit: t.Optional(t.Number({ min: 1, max: 100 })),
-        cursor: t.Optional(t.String()),
+        cursor: t.Optional(t.String({})),
         // direction: t.Union([t.Const("forward"), t.Const("backward")]),
       }),
     }
@@ -97,6 +97,13 @@ export const teamMessageBoardPostHandle = createElysia({
           author: {
             connect: {
               id: member.id,
+            },
+          },
+        },
+        include: {
+          author: {
+            include: {
+              user: true,
             },
           },
         },

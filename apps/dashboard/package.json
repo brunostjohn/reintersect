@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@ap0nia/eden-svelte-query": "catalog:",
+    "@better-auth/stripe": "catalog:",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
     "@reintersect/backend": "workspace:*",
@@ -29,6 +30,7 @@
     "@sveltejs/adapter-vercel": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@tanstack/query-core": "catalog:",
     "@tanstack/svelte-query": "catalog:",
     "@tanstack/svelte-query-devtools": "catalog:",
     "@tiptap/core": "catalog:",

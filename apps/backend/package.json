@@ -19,6 +19,7 @@
     "@ap0nia/eden-svelte-query": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/cloudfront-signer": "catalog:",
+    "@better-auth/stripe": "catalog:",
     "@elysiajs/cors": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@infisical/cli": "catalog:",

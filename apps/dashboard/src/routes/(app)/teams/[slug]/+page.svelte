@@ -17,13 +17,11 @@
         getNextPageParam: (lastPage) => lastPage.nextCursor,
       }
     );
-
-  $inspect($teamMessageBoardPostQuery);
 </script>
 
 {#if $teamQuery.data}
   {@const { emoji, name } = $teamQuery.data}
-  <div class="relative mt-16 w-full px-8">
+  <div class="relative mt-16 w-full px-8 pb-4">
     <p class="mb-2 text-7xl">{emoji}</p>
     <p class="text-4xl font-bold">{name}</p>
     <div class="mt-6 flex w-full gap-4">
