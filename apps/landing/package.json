@@ -39,11 +39,11 @@
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
-    "@sveltejs/enhanced-img": "^0.4.4",
-    "@vercel/analytics": "^1.5.0",
-    "@vercel/speed-insights": "^1.2.0",
-    "resend": "^4.1.2",
-    "svelte-meta-tags": "^4.1.1",
-    "zod": "^3.24.2"
+    "@sveltejs/enhanced-img": "catalog:",
+    "@vercel/analytics": "catalog:",
+    "@vercel/speed-insights": "catalog:",
+    "resend": "catalog:",
+    "svelte-meta-tags": "catalog:",
+    "zod": "catalog:"
   }
 }

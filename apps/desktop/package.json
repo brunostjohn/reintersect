@@ -22,26 +22,26 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@electron-forge/cli": "catalog:",
-    "@electron-forge/maker-dmg": "^7.6.1",
+    "@electron-forge/maker-dmg": "catalog:",
     "@electron-forge/maker-squirrel": "catalog:",
     "@electron-forge/maker-zip": "catalog:",
     "@electron-forge/plugin-auto-unpack-natives": "catalog:",
     "@electron-forge/plugin-fuses": "catalog:",
-    "@electron-forge/plugin-vite": "^7.6.1",
-    "@electron-forge/publisher-s3": "^7.6.1",
+    "@electron-forge/plugin-vite": "catalog:",
+    "@electron-forge/publisher-s3": "catalog:",
     "@electron-forge/shared-types": "catalog:",
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
-    "@types/electron-squirrel-startup": "^1.0.2",
+    "@types/electron-squirrel-startup": "catalog:",
     "electron": "catalog:",
     "eslint": "catalog:",
-    "glob": "^11.0.1",
+    "glob": "catalog:",
     "prettier": "catalog:",
-    "tsx": "^4.19.2",
-    "vite": "^6.1.0"
+    "tsx": "catalog:",
+    "vite": "catalog:"
   },
   "keywords": [],
   "author": {
@@ -51,6 +51,6 @@
   "license": "MIT",
   "dependencies": {
     "electron-squirrel-startup": "catalog:",
-    "update-electron-app": "^3.1.1"
+    "update-electron-app": "catalog:"
   }
 }
