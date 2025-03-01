@@ -5,7 +5,6 @@ import {
   createQuery,
   useQueryClient,
 } from "@tanstack/svelte-query";
-import { createAuthClient } from "better-auth/svelte";
 import { get } from "svelte/store";
 import { auth } from "$lib/authClient";
 
