@@ -35,9 +35,19 @@ export const auth = betterAuth({
       clientId: env.GOOGLE_CLIENT_ID,
       clientSecret: env.GOOGLE_CLIENT_SECRET,
     },
+    microsoft: {
+      clientId: env.MICROSOFT_CLIENT_ID,
+      clientSecret: env.MICROSOFT_CLIENT_SECRET,
+    },
   },
   plugins: [
     organization({
+      organizationCreation: {
+        disabled: false,
+        afterCreate: async ({ organization, member, user }, request) => {
+          // create a stripe customer
+        },
+      },
       organizationDeletion: {
         beforeDelete: async ({ organization }) => {
           // handle delete
