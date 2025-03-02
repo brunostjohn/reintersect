@@ -17,6 +17,7 @@ const envSchema = z.object({
   AWS_SIGN_KEY: z.string(),
   CLOUDFRONT_KEYPAIR_ID: z.string(),
   STRIPE_SECRET_KEY: z.string(),
+  STRIPE_WEBHOOK_SECRET: z.string(),
 });
 
 const getEnv = () => {
@@ -27,4 +28,13 @@ const getEnv = () => {
   return parsedEnv;
 };
 
-export const env = getEnv();
+export const env = process.env.DEV_NOVALIDATE_ENV
+  ? {
+      ...process.env,
+      RESEND_API_KEY: "re_22222222222222222222222222222222",
+      STRIPE_SECRET_KEY: "sk_test_51QyDlFAmTcK8pAON2TTKQbXe",
+      STRIPE_WEBHOOK_SECRET: "whsec_22222222222222222222222222222222",
+      REDIS_URL: "redis://localhost:6379",
+      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/postgres",
+    }
+  : getEnv();

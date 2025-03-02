@@ -25,6 +25,8 @@ export const app = new Elysia()
       origin:
         env.NODE_ENV === "production" ? /.*\.reintersect\.com$/ : /http:\/\/localhost:(5|4)173/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      credentials: true,
+      allowedHeaders: ["Content-Type", "Authorization", "x-api-key"],
     })
   )
   .all("/auth/*", betterAuthView)

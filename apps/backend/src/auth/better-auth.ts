@@ -1,17 +1,27 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import type { Context } from "elysia";
-import { organization, admin, emailOTP, magicLink, twoFactor, oneTap } from "better-auth/plugins";
+import {
+  organization,
+  admin,
+  emailOTP,
+  magicLink,
+  twoFactor,
+  oneTap,
+  apiKey,
+} from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
 import { emailHarmony } from "better-auth-harmony";
 import { addBreadcrumb, captureException } from "@sentry/bun";
+import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db } from "../db";
 import { log } from "../log";
 import { env } from "../env";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl } from "../utils";
+import { stripe } from "../stripe";
 
 export type Auth = typeof auth;
 
@@ -29,7 +39,9 @@ export const auth = betterAuth({
   plugins: [
     organization({
       organizationDeletion: {
-        beforeDelete: async ({ organization }) => {},
+        beforeDelete: async ({ organization }) => {
+          // handle delete
+        },
       },
       sendInvitationEmail: async ({
         id,
@@ -42,6 +54,35 @@ export const auth = betterAuth({
         const inviteLink = `${appUrl}/acceptInvitation?id=${encodeURIComponent(id)}`;
 
         await sendOrgInviteEmail(email, inviteLink, name, organization.name);
+      },
+    }),
+    stripePlugin({
+      stripeClient: stripe,
+      stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+      createCustomerOnSignUp: false,
+      // @ts-expect-error - for some reason types aren't inferred here
+      authorizeReference: async ({ user, referenceId, action }) => {
+        // Check if the user has permission to manage subscriptions for this reference
+        if (action === "upgrade-subscription" || action === "cancel-subscription") {
+          const org = await db.member.findFirst({
+            where: {
+              organizationId: referenceId,
+              userId: user.id,
+            },
+          });
+          return org?.role === "owner";
+        }
+        return true;
+      },
+      subscription: {
+        enabled: true,
+        plans: [
+          {
+            name: "Pro",
+            priceId: "price_1QyDlFAmTcK8pAON2TTKQbXe",
+            annualDiscountPriceId: "price_1QyDtMAmTcK8pAON0cmzziEl",
+          },
+        ],
       },
     }),
     admin(),
@@ -70,6 +111,7 @@ export const auth = betterAuth({
     oneTap(),
     passkey(),
     sso(),
+    apiKey(),
     emailOTP({
       disableSignUp: true,
       sendVerificationOTP: async ({ email, otp, type }) => {
@@ -100,8 +142,8 @@ export const auth = betterAuth({
   basePath: "/auth",
   trustedOrigins:
     env.NODE_ENV === "production"
-      ? ["https://app.reintersect.com"]
-      : ["http://localhost:5173", "https://app.reintersect.com"],
+      ? ["https://app.reintersect.com", "reintersect://"]
+      : ["http://localhost:5173", "https://app.reintersect.com", "reintersect://"],
   user: {
     additionalFields: {
       firstName: {

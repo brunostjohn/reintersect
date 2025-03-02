@@ -1,19 +1,21 @@
-import { createAuthClient } from "better-auth/svelte";
+import { stripeClient } from "@better-auth/stripe/client";
+import { captureException } from "@sentry/sveltekit";
 import {
-  emailOTPClient,
-  organizationClient,
   adminClient,
-  magicLinkClient,
-  twoFactorClient,
-  oneTapClient,
+  emailOTPClient,
   inferAdditionalFields,
+  magicLinkClient,
+  oneTapClient,
+  organizationClient,
   passkeyClient,
   ssoClient,
+  twoFactorClient,
+  apiKeyClient,
 } from "better-auth/client/plugins";
-import { captureException } from "@sentry/sveltekit";
+import { createAuthClient } from "better-auth/svelte";
 import type { auth as authEx } from "@/auth/better-auth";
-import { API_URL } from "./constants";
 import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
+import { API_URL } from "./constants";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
@@ -23,11 +25,15 @@ export const auth = createAuthClient({
     adminClient(),
     magicLinkClient(),
     twoFactorClient(),
+    apiKeyClient(),
     oneTapClient({
       clientId: PUBLIC_GOOGLE_ONETAP_CLIENT_ID,
     }),
     passkeyClient(),
     ssoClient(),
+    stripeClient({
+      subscription: true,
+    }),
     inferAdditionalFields<typeof authEx>(),
   ],
   fetchOptions: {

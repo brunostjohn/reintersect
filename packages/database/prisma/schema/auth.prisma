@@ -1,53 +1,35 @@
 model User {
-  id            String    @id @default(cuid())
-  name          String
-  email         String
-  emailVerified Boolean
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-
-  role        String?
-  banned      Boolean?
-  banReason   String?
-  banExpires  DateTime?
-  members     Member[]
-  invitations Invitation[]
-
-  firstName String?
-  lastName  String?
-
+  id               String        @id @default(cuid())
+  name             String
+  email            String
+  emailVerified    Boolean
+  image            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  stripeCustomerId String?
+  role             String?
+  banned           Boolean?
+  banReason        String?
+  banExpires       DateTime?
   twoFactorEnabled Boolean?
+  normalizedEmail  String?
+  firstName        String?
+  lastName         String?
+  accounts         Account[]
+  members          Member[]
+  invitations      Invitation[]
   twofactors       TwoFactor[]
   passkeys         Passkey[]
   ssoproviders     SsoProvider[]
+  apikeys          Apikey[]
 
   @@unique([email])
+  @@unique([normalizedEmail])
   @@map("user")
 }
 
-model Session {
-  id        String   @id @default(cuid())
-  expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  activeOrganizationId String?
-  impersonatedBy       String?
-
-  @@unique([token])
-  @@map("session")
-}
-
 model Account {
-  id                    String    @id
+  id                    String    @id @default(cuid())
   accountId             String
   providerId            String
   userId                String
@@ -66,28 +48,29 @@ model Account {
 }
 
 model Verification {
-  id         String    @id @default(cuid())
+  id         String   @id @default(cuid())
   identifier String
   value      String
   expiresAt  DateTime
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime? @updatedAt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@map("verification")
 }
 
 model Organization {
-  id               String       @id @default(cuid())
+  id               String         @id @default(cuid())
   name             String
   slug             String?
   logo             String?
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
   stripeCustomerId String?
   metadata         String?
   members          Member[]
   invitations      Invitation[]
   Team             Team[]
+  subscriptions    Subscription[]
 
   @@unique([slug])
   @@map("organization")
@@ -100,11 +83,12 @@ model Member {
   userId                      String
   user                        User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   role                        String
+  teamId                      String?
   createdAt                   DateTime                      @default(now())
   updatedAt                   DateTime                      @updatedAt
-  TeamMember                  TeamMember[]
   TeamMessageBoardPost        TeamMessageBoardPost[]
   TeamMessageBoardPostComment TeamMessageBoardPostComment[]
+  TeamMember                  TeamMember[]
 
   @@map("member")
 }
@@ -115,12 +99,29 @@ model Invitation {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   email          String
   role           String?
+  teamId         String?
   status         String
   expiresAt      DateTime
   inviterId      String
   user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
 
   @@map("invitation")
+}
+
+model Subscription {
+  id                   String       @id @default(cuid())
+  plan                 String
+  referenceId          String
+  organization         Organization @relation(fields: [referenceId], references: [id], onDelete: Cascade)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  status               String?
+  periodStart          DateTime?
+  periodEnd            DateTime?
+  cancelAtPeriodEnd    Boolean?
+  seats                Int?
+
+  @@map("subscription")
 }
 
 model TwoFactor {
@@ -134,18 +135,18 @@ model TwoFactor {
 }
 
 model Passkey {
-  id           String    @id @default(cuid())
+  id           String   @id @default(cuid())
   name         String?
   publicKey    String
   userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   credentialID String
   counter      Int
   deviceType   String
   backedUp     Boolean
   transports   String?
-  createdAt    DateTime? @default(now())
-  updatedAt    DateTime? @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@map("passkey")
 }
@@ -163,4 +164,31 @@ model SsoProvider {
 
   @@unique([providerId])
   @@map("ssoProvider")
+}
+
+model Apikey {
+  id                  String    @id @default(cuid())
+  name                String?
+  start               String?
+  prefix              String?
+  key                 String
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refillInterval      Int?
+  refillAmount        Int?
+  lastRefillAt        DateTime?
+  enabled             Boolean?
+  rateLimitEnabled    Boolean?
+  rateLimitTimeWindow Int?
+  rateLimitMax        Int?
+  requestCount        Int?
+  remaining           Int?
+  lastRequest         DateTime?
+  expiresAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  permissions         String?
+  metadata            String?
+
+  @@map("apikey")
 }
