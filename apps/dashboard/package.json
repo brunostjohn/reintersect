@@ -16,7 +16,6 @@
   "devDependencies": {
     "@ap0nia/eden-svelte-query": "catalog:",
     "@better-auth/stripe": "catalog:",
-    "@better-auth/stripe": "catalog:",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
     "@reintersect/backend": "workspace:*",

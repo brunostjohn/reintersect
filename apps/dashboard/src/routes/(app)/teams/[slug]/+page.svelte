@@ -3,6 +3,7 @@
   import { eden, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
   import { TeamSidebar, NewPost, MessageBoardPost } from "$lib/components/teams";
+  import { useNewTeamPost, useSession } from "$lib/hooks";
 
   const { data }: PageProps = $props();
 
@@ -17,6 +18,11 @@
         getNextPageParam: (lastPage) => lastPage.nextCursor,
       }
     );
+
+  const utils = eden.getUtils();
+  const { user } = useSession();
+
+  useNewTeamPost(() => ({ slug: data.slug, utils, userId: user?.id }));
 </script>
 
 {#if $teamQuery.data}
@@ -28,11 +34,13 @@
       <div class="w-[70%]">
         <NewPost teamName={name} teamSlug={data.slug} />
         <div class="mt-4 flex flex-col gap-4">
-          {#each $teamMessageBoardPostQuery.data?.pages ?? [] as { posts }}
-            {#each posts as post}
-              <MessageBoardPost {post} />
+          {#if $teamMessageBoardPostQuery.data}
+            {#each $teamMessageBoardPostQuery.data.pages as { posts }}
+              {#each posts as post}
+                <MessageBoardPost {post} />
+              {/each}
             {/each}
-          {/each}
+          {/if}
         </div>
       </div>
       <Separator orientation="vertical" class="bg-muted-foreground/30" />

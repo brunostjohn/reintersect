@@ -29,31 +29,35 @@
     <Collapsible.Content>
       <Sidebar.MenuSub class="border-muted-foreground/30">
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton isActive={page.url.pathname === `/teams/${slug}`}>
             <Home />
             <a href="/teams/{slug}">Home</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton
+            isActive={page.url.pathname.startsWith(`/teams/${slug}/messageboard`)}
+          >
             <Mail />
             <a href="/teams/{slug}/messageboard">Message Board</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton
+            isActive={page.url.pathname.startsWith(`/teams/${slug}/bookmarks`)}
+          >
             <Link />
             <a href="/teams/{slug}/bookmarks">Bookmarks</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/teams/${slug}/qna`)}>
             <MessageCircleQuestion />
             <a href="/teams/{slug}/qna">Questions & Answers</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/teams/${slug}/docs`)}>
             <BookText />
             <a href="/teams/{slug}/docs">Docs</a>
           </Sidebar.MenuSubButton>
