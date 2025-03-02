@@ -87,7 +87,7 @@ catalog:
   ## CLIS ##
   "@electron-forge/cli": ^7.6.1
   "@commitlint/cli": ^19.6.1
-  "@better-auth/cli": ^1.2.0
+  "@better-auth/cli": ^1.2.1
   "@infisical/cli": ^0.34.2
   ## ELECTRON PACKAGES ##
   "@electron-forge/maker-deb": ^7.6.1
@@ -134,9 +134,9 @@ catalog:
   ioredis: ^5.4.2
   prisma: ^6.3.0
   ## AUTH PACKAGES ##
-  better-auth: ^1.2.0
+  better-auth: ^1.2.1
   better-auth-harmony: ^1.2.3
-  "@better-auth/stripe": ^1.2.0
+  "@better-auth/stripe": ^1.2.1
   ## OTHER PACKAGES ##
   "@types/bun": ^1.2.2
   bun-types: ^1.2.2

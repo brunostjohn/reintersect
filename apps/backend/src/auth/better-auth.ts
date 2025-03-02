@@ -32,10 +32,14 @@ export const auth = betterAuth({
   secondaryStorage,
   socialProviders: {
     google: {
+      // remove me after testing
+      disableImplicitSignup: true,
       clientId: env.GOOGLE_CLIENT_ID,
       clientSecret: env.GOOGLE_CLIENT_SECRET,
     },
     microsoft: {
+      // remove me after testing
+      disableImplicitSignup: true,
       clientId: env.MICROSOFT_CLIENT_ID,
       clientSecret: env.MICROSOFT_CLIENT_SECRET,
     },
