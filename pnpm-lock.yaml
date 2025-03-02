@@ -16,11 +16,11 @@ catalogs:
       specifier: ^3.734.0
       version: 3.734.0
     '@better-auth/cli':
-      specifier: ^1.1.15
-      version: 1.1.16
+      specifier: ^1.2.0
+      version: 1.2.0
     '@better-auth/stripe':
-      specifier: ^1.2.0-beta.19
-      version: 1.2.0-beta.19
+      specifier: ^1.2.0
+      version: 1.2.0
     '@commitlint/cli':
       specifier: ^19.6.1
       version: 19.7.1
@@ -190,8 +190,8 @@ catalogs:
       specifier: ^10.4.20
       version: 10.4.20
     better-auth:
-      specifier: ^1.2.0-beta.19
-      version: 1.2.0-beta.19
+      specifier: ^1.2.0
+      version: 1.2.0
     better-auth-harmony:
       specifier: ^1.2.3
       version: 1.2.3
@@ -474,7 +474,7 @@ importers:
         version: 3.734.0
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.2.0-beta.19(typescript@5.7.3)
+        version: 1.2.0(typescript@5.7.3)
       '@elysiajs/cors':
         specifier: 'catalog:'
         version: 1.2.0(elysia@1.2.13(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
@@ -501,10 +501,10 @@ importers:
         version: 3.3.16(zod@3.24.2)
       better-auth:
         specifier: 'catalog:'
-        version: 1.2.0-beta.19(typescript@5.7.3)
+        version: 1.2.0(typescript@5.7.3)
       better-auth-harmony:
         specifier: 'catalog:'
-        version: 1.2.3(better-auth@1.2.0-beta.19(typescript@5.7.3))
+        version: 1.2.3(better-auth@1.2.0(typescript@5.7.3))
       elysia:
         specifier: ^1.1.19
         version: 1.2.13(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3)
@@ -580,7 +580,7 @@ importers:
         version: 1.6.1(@tanstack/svelte-query@5.51.15(svelte@5.20.4))(elysia@1.2.13(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.2.0-beta.19(typescript@5.7.3)
+        version: 1.2.0(typescript@5.7.3)
       '@elysiajs/eden':
         specifier: ^1.2.0
         version: 1.2.0(elysia@1.2.13(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.7.3))
@@ -664,7 +664,7 @@ importers:
         version: 10.4.20(postcss@8.5.1)
       better-auth:
         specifier: 'catalog:'
-        version: 1.2.0-beta.19(typescript@5.7.3)
+        version: 1.2.0(typescript@5.7.3)
       bun-types:
         specifier: 'catalog:'
         version: 1.2.2
@@ -984,7 +984,7 @@ importers:
     devDependencies:
       '@better-auth/cli':
         specifier: 'catalog:'
-        version: 1.1.16(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.4)(kysely@0.27.5)(magicast@0.3.5)(react@19.0.0)
+        version: 1.2.0(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.4)(kysely@0.27.5)(magicast@0.3.5)(react@19.0.0)(typescript@5.7.3)
       '@infisical/cli':
         specifier: 'catalog:'
         version: 0.34.2
@@ -1490,18 +1490,15 @@ packages:
     resolution: {integrity: sha512-t8kDRGrKXyp6+tjUh7hw2RLyclsW4TRoRvRHtSyAX9Bb5ldlFh+90YAYY6awRXrlB4G5G2izNeGySpATlFzmOg==}
     engines: {node: '>=6.9.0'}
 
-  '@better-auth/cli@1.1.16':
-    resolution: {integrity: sha512-IaNRCb5e7UBEn1fVOhW/jc8XhtmUXi/KVip1IMQDpboeeD41HUss201PsK+Qq5B3weebF1BRKx775fpkzAk5EQ==}
+  '@better-auth/cli@1.2.0':
+    resolution: {integrity: sha512-a4XW1qtmg7AIq+oNm+26Fu2oG76BAjeacYM7AupsFYBMtljB97m/awpYc7q8M5+NoU+eocAymFWhpVHKo+/oYw==}
     hasBin: true
 
-  '@better-auth/stripe@1.2.0-beta.19':
-    resolution: {integrity: sha512-h04RbWKb/JpYzr4H3G4GqJusMUrrg9hP6DTnc5r11XB4HSQiS5Zl63cWJ0gxuxTOzCcdrxCxsAW2kiN+6X+ZIA==}
+  '@better-auth/stripe@1.2.0':
+    resolution: {integrity: sha512-33hPHDbsHHEvIy1fZcTJjrZxIqhoV2YR06ghQcctrr64XJVsUZtznC14YyOCSfOII4YM8REntOoIPq2TbVM6XA==}
 
   '@better-auth/utils@0.2.3':
     resolution: {integrity: sha512-Ap1GaSmo6JYhJhxJOpUB0HobkKPTNzfta+bLV89HfpyCAHN7p8ntCrmNFHNAVD0F6v0mywFVEUg1FUhNCc81Rw==}
-
-  '@better-fetch/fetch@1.1.12':
-    resolution: {integrity: sha512-B3bfloI/2UBQWIATRN6qmlORrvx3Mp0kkNjmXLv0b+DtbtR+pP4/I5kQA/rDUv+OReLywCCldf6co4LdDmh8JA==}
 
   '@better-fetch/fetch@1.1.15':
     resolution: {integrity: sha512-0Bl8YYj1f8qCTNHeSn5+1DWv2hy7rLBrQ8rS8Y9XYloiwZEfc3k4yspIG0llRxafxqhGCwlGRg+F8q1HZRCMXA==}
@@ -1520,6 +1517,12 @@ packages:
 
   '@clack/core@0.3.5':
     resolution: {integrity: sha512-5cfhQNH+1VQ2xLQlmzXMqUoiaH0lRBq9/CLW9lTyMbuKLC3+xEK01tHVvyut++mLOn5urSHmkm6I0Lg9MaJSTQ==}
+
+  '@clack/core@0.4.1':
+    resolution: {integrity: sha512-Pxhij4UXg8KSr7rPek6Zowm+5M22rbd2g1nfojHJkxp5YkFqiZ2+YLEM/XGVIzvGOcM0nqjIFxrpDwWRZYWYjA==}
+
+  '@clack/prompts@0.10.0':
+    resolution: {integrity: sha512-H3rCl6CwW1NdQt9rE3n373t7o5cthPv7yUoxF2ytZvyvlJv89C5RYMJu83Hed8ODgys5vpBU0GKxIRG83jd8NQ==}
 
   '@clack/prompts@0.7.0':
     resolution: {integrity: sha512-0MhX9/B4iL6Re04jPrttDm+BsP8y6mS7byuv0BvXgdXhbV5PdlsHt55dvNsuBCPZ7xq1oTAOOuotR9NFbQyMSA==}
@@ -4792,14 +4795,8 @@ packages:
     peerDependencies:
       better-auth: ^1.0.3
 
-  better-auth@1.1.16:
-    resolution: {integrity: sha512-Xc5pxafKZw4QVU8WYfkV2z4Hd8KCXXbphrgOpe2gA/EfanysLBhE1G/F7cEi5e0bW2pGR+vw6gf0ARHA7VFihg==}
-
-  better-auth@1.2.0-beta.19:
-    resolution: {integrity: sha512-YfpkodlxgT4PMXz4rMm8Lq6gfbhmCtrid1oDAQNeNi2wGXZzSt7kkbPHRgCg0x/iWWEVpJNNLMpjfQS8+QMCXA==}
-
-  better-call@0.3.3:
-    resolution: {integrity: sha512-N4lDVm0NGmFfDJ0XMQ4O83Zm/3dPlvIQdxvwvgSLSkjFX5PM4GUYSVAuxNzXN27QZMHDkrJTWUqxBrm4tPC3eA==}
+  better-auth@1.2.0:
+    resolution: {integrity: sha512-eIRGOXfix25bh4fgs8jslZAZssufpIkxfEeEokQu5G4wICoDee1wPctkFb8v80PvhtI4dPm28SuAoZaAdRc6Wg==}
 
   better-call@1.0.3:
     resolution: {integrity: sha512-DUKImKoDIy5UtCvQbHTg0wuBRse6gu1Yvznn7+1B3I5TeY8sclRPFce0HI+4WF2bcb+9PqmkET8nXZubrHQh9A==}
@@ -10374,24 +10371,28 @@ snapshots:
       '@babel/helper-string-parser': 7.25.9
       '@babel/helper-validator-identifier': 7.25.9
 
-  '@better-auth/cli@1.1.16(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.4)(kysely@0.27.5)(magicast@0.3.5)(react@19.0.0)':
+  '@better-auth/cli@1.2.0(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.4)(kysely@0.27.5)(magicast@0.3.5)(react@19.0.0)(typescript@5.7.3)':
     dependencies:
       '@babel/preset-react': 7.26.3(@babel/core@7.24.5)
       '@babel/preset-typescript': 7.26.0(@babel/core@7.24.5)
+      '@clack/prompts': 0.10.0
       '@mrleebo/prisma-ast': 0.12.1
       '@prisma/client': 5.22.0(prisma@5.22.0)
       '@types/better-sqlite3': 7.6.12
       '@types/prompts': 2.4.9
-      better-auth: 1.1.16
+      better-auth: 1.2.0(typescript@5.7.3)
       better-sqlite3: 11.8.1
       c12: 2.0.1(magicast@0.3.5)
       chalk: 5.4.1
       commander: 12.1.0
       dotenv: 16.4.7
       drizzle-orm: 0.33.0(@opentelemetry/api@1.9.0)(@prisma/client@5.22.0(prisma@5.22.0))(@types/better-sqlite3@7.6.12)(@types/pg@8.6.1)(@types/react@19.0.9)(better-sqlite3@11.8.1)(bun-types@1.2.4)(kysely@0.27.5)(prisma@5.22.0)(react@19.0.0)
+      fs-extra: 11.3.0
       get-tsconfig: 4.10.0
+      prettier: 3.4.2
       prisma: 5.22.0
       prompts: 2.4.2
+      semver: 7.7.1
       tinyexec: 0.3.2
       yocto-spinner: 0.1.2
       zod: 3.24.2
@@ -10423,10 +10424,11 @@ snapshots:
       - sql.js
       - sqlite3
       - supports-color
+      - typescript
 
-  '@better-auth/stripe@1.2.0-beta.19(typescript@5.7.3)':
+  '@better-auth/stripe@1.2.0(typescript@5.7.3)':
     dependencies:
-      better-auth: 1.2.0-beta.19(typescript@5.7.3)
+      better-auth: 1.2.0(typescript@5.7.3)
       zod: 3.24.2
     transitivePeerDependencies:
       - typescript
@@ -10434,8 +10436,6 @@ snapshots:
   '@better-auth/utils@0.2.3':
     dependencies:
       uncrypto: 0.1.3
-
-  '@better-fetch/fetch@1.1.12': {}
 
   '@better-fetch/fetch@1.1.15': {}
 
@@ -10456,6 +10456,17 @@ snapshots:
 
   '@clack/core@0.3.5':
     dependencies:
+      picocolors: 1.1.1
+      sisteransi: 1.0.5
+
+  '@clack/core@0.4.1':
+    dependencies:
+      picocolors: 1.1.1
+      sisteransi: 1.0.5
+
+  '@clack/prompts@0.10.0':
+    dependencies:
+      '@clack/core': 0.4.1
       picocolors: 1.1.1
       sisteransi: 1.0.5
 
@@ -14218,29 +14229,14 @@ snapshots:
 
   base64id@2.0.0: {}
 
-  better-auth-harmony@1.2.3(better-auth@1.2.0-beta.19(typescript@5.7.3)):
+  better-auth-harmony@1.2.3(better-auth@1.2.0(typescript@5.7.3)):
     dependencies:
-      better-auth: 1.2.0-beta.19(typescript@5.7.3)
+      better-auth: 1.2.0(typescript@5.7.3)
       libphonenumber-js: 1.11.19
       mailchecker: 6.0.16
       validator: 13.12.0
 
-  better-auth@1.1.16:
-    dependencies:
-      '@better-auth/utils': 0.2.3
-      '@better-fetch/fetch': 1.1.12
-      '@noble/ciphers': 0.6.0
-      '@noble/hashes': 1.7.1
-      '@simplewebauthn/browser': 13.1.0
-      '@simplewebauthn/server': 13.1.1
-      better-call: 0.3.3
-      defu: 6.1.4
-      jose: 5.9.6
-      kysely: 0.27.5
-      nanostores: 0.11.3
-      zod: 3.24.2
-
-  better-auth@1.2.0-beta.19(typescript@5.7.3):
+  better-auth@1.2.0(typescript@5.7.3):
     dependencies:
       '@better-auth/utils': 0.2.3
       '@better-fetch/fetch': 1.1.15
@@ -14257,13 +14253,6 @@ snapshots:
       zod: 3.24.2
     transitivePeerDependencies:
       - typescript
-
-  better-call@0.3.3:
-    dependencies:
-      '@better-fetch/fetch': 1.1.12
-      rou3: 0.5.1
-      uncrypto: 0.1.3
-      zod: 3.24.2
 
   better-call@1.0.3:
     dependencies:
