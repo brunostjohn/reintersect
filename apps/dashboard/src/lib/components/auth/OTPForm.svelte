@@ -5,12 +5,15 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { LoaderCircle } from "@reintersect/ui/icons";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     class?: string;
   }
 
   const { class: className, ...props }: Props = $props();
+
+  const queryClient = useQueryClient();
 
   let otp = $state("");
   let loading = $state(false);
@@ -20,7 +23,10 @@
       email: page.state.email ?? "",
       otp,
     });
+    await queryClient.invalidateQueries({ queryKey: ["session"] });
+    await queryClient.refetchQueries({ queryKey: ["session"] });
     loading = false;
+    await goto("/");
   };
 
   onMount(() => {
@@ -76,7 +82,7 @@
     </Card.Content>
   </Card.Root>
   <div
-    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
+    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
   >
     By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
     and <a href="#">Privacy Policy</a>.

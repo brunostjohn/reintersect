@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate } from "$app/navigation";
-  import { auth, posthog, eden } from "$lib";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { auth, posthog, eden, useSession } from "$lib";
   import "@reintersect/tailwind-config/styles.css";
   import { Toaster } from "@reintersect/ui";
   import { dehydrate, hydrate, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -13,11 +13,10 @@
   import { API_URL } from "$lib/constants";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
+  import { page } from "$app/state";
 
   const { children }: LayoutProps = $props();
 
-  const sessionStore = auth.useSession();
-  const { data: session, error: sessionError } = $derived($sessionStore);
   const orgStore = auth.useListOrganizations();
   const { data: orgs, error: orgsError } = $derived($orgStore);
   const MAX_AGE = 1000 * 60 * 60 * 24;
@@ -104,6 +103,15 @@
       queryClient.unmount();
     };
   });
+
+  const sessionStore = auth.useSession();
+  const { data: session } = $derived($sessionStore);
+  const UNAUTHENTICATED_ROUTES = ["/auth"];
+  // $effect(() => {
+  //   if (!session && !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) {
+  //     goto("/auth");
+  //   }
+  // });
 </script>
 
 <svelte:head>

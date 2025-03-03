@@ -27,6 +27,7 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     refetchOnWindowFocus: refetchEnabled,
     refetchOnReconnect: refetchEnabled,
     staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
     ...options,
     queryKey,
     queryFn: async () => {

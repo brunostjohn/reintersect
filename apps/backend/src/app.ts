@@ -28,7 +28,6 @@ export const app = new Elysia()
           : /http:\/\/(10\.1\.9\.15|localhost):(5|4)173/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       credentials: true,
-      allowedHeaders: "*",
     })
   )
   .all("/auth/*", betterAuthView)
