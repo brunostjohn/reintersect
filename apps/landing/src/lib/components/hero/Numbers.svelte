@@ -1,10 +1,11 @@
 <section class="bg-zinc-50 py-12 dark:bg-zinc-900/50 md:py-20">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
-    <div class="relative z-10 mx-auto max-w-xl space-y-6 text-center">
-      <h2 class="text-4xl font-medium lg:text-5xl">Reintersect in numbers.</h2>
+    <div class="relative z-10 mx-auto max-w-2xl space-y-6 text-center">
+      <h2 class="text-4xl font-medium lg:text-5xl">Why you should care.</h2>
       <p>
-        Having a positive impact on your business is our goal. To get there, we did a lot of
-        research on businesses just like yours.
+        Your current tools make you feel like you need to overcommunicate to keep everyone aligned.
+        Noise accumulates, things get lost, and you're stuck in unnecessary meetings and endless
+        Slack threads.
       </p>
     </div>
 

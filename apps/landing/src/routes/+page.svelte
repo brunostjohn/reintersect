@@ -47,11 +47,11 @@
 
 <main>
   <Hero />
-  <Features />
-  <Content />
   <Numbers />
-  <OneMoreContent />
+  <Content />
   <BigAssTestimonial />
+  <OneMoreContent />
+  <Features />
   <!-- <RubItIn /> -->
   <!-- <Testimonials /> -->
   <CTA />

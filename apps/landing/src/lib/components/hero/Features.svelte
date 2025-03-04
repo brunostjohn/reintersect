@@ -8,11 +8,11 @@
   <div class="@container mx-auto max-w-5xl px-6">
     <div class="text-center">
       <h2 class="text-balance text-4xl font-semibold lg:text-5xl">
-        Optimised for focus. Not noise.
+        Optimised to empower you to say less, and do more.
       </h2>
       <p class="mt-4">
-        Designed and engineered with relentless precision, Reintersect is the only place where
-        collaboration feels like telepathy.
+        Designed and engineered with relentless precision, Reintersect is the only collaboration app
+        that fits technology around human interaction. Not the other way around.
       </p>
     </div>
     <div class="mx-auto mt-12 max-w-5xl px-6">
@@ -298,7 +298,7 @@
                   <Users class="m-auto size-6" stroke-width={1} />
                 </div>
                 <div class="space-y-2">
-                  <h2 class="text-lg font-medium transition">Build your library with ease.</h2>
+                  <h2 class="text-lg font-medium transition">Build a second brain. Together.</h2>
                   <p class="text-muted-foreground">
                     Make knowledge sharing a team building experience.
                   </p>

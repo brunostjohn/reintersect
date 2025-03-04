@@ -34,11 +34,13 @@
       <h1
         class="mt-8 text-balance text-4xl font-semibold md:text-5xl xl:text-6xl xl:[line-height:1.125]"
       >
-        Stay connected. Without feeling overwhelmed.
+        Discuss. Decide. Do.
       </h1>
       <p class="mx-auto mt-8 hidden max-w-2xl text-wrap text-lg sm:block">
-        Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
-        processes.
+        Reintersect is the first collaboration hub that makes sure you communicate with purpose,
+        decide with clarity, and do with confidence. Without even trying.
+        <!-- Reintersect is the first collaboration hub that makes sure your teams communicate with purpose,
+        decide with clarity, and do with confidence. All while staying aligned without even trying. -->
       </p>
       <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">
         Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
