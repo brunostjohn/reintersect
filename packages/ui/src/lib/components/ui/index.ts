@@ -30,6 +30,7 @@ import * as ToggleGroup from "./toggle-group";
 import * as Tooltip from "./tooltip";
 import * as Sidebar from "./sidebar";
 import * as InputOTP from "./input-otp";
+import * as ImageCropper from "./image-cropper";
 
 export { Badge, badgeVariants } from "./badge";
 export { Button, type ButtonProps, buttonVariants } from "./button";
@@ -44,6 +45,7 @@ export { Toaster } from "./sonner";
 export { Switch } from "./switch";
 export { type FormTextareaEvent, Textarea, type TextareaEvents } from "./textarea";
 export { Toggle, toggleVariants } from "./toggle";
+export { getFileFromUrl } from "./image-cropper/utils";
 export {
   Accordion,
   Alert,
@@ -77,4 +79,5 @@ export {
   ToggleGroup,
   Tooltip,
   Sidebar,
+  ImageCropper,
 };

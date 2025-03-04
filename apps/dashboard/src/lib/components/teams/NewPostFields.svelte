@@ -36,7 +36,23 @@
     if (!isSubmittable || !content) return;
     await $postMutation.mutateAsync({ title, content });
   };
+
+  let tiptapFocused = $state(false);
+  let titleFocused = $state(false);
+  const anyFocused = $derived(tiptapFocused || titleFocused);
+
+  const handleFocusChange = (focus: boolean) => {
+    tiptapFocused = focus;
+  };
+
+  const handleKeyDown = ({ key, metaKey }: KeyboardEvent) => {
+    if (key === "Enter" && metaKey) {
+      handleSubmit();
+    }
+  };
 </script>
+
+<svelte:window onkeydown={handleKeyDown} />
 
 <div class="mb-4 flex items-center justify-between">
   <button
@@ -71,7 +87,9 @@
   type="text"
   placeholder="What is this post about?"
   bind:value={title}
+  onfocus={() => (titleFocused = true)}
+  onblur={() => (titleFocused = false)}
 />
 <div class="mb-6 mr-4 flex gap-2">
-  <Tiptap bind:json={content} />
+  <Tiptap bind:json={content} onFocusChange={handleFocusChange} />
 </div>

@@ -13,9 +13,10 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
 ) {
   const queryClient = useQueryClient();
 
-  type SessionData = TAuthClient["$Infer"]["Session"];
   type User = TAuthClient["$Infer"]["Session"]["user"];
   type Session = TAuthClient["$Infer"]["Session"]["session"];
+  type Member = TAuthClient["$Infer"]["Member"] & { subtitle?: string };
+  type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member };
   type UpdateUser = Partial<
     Omit<User, "id" | "createdAt" | "updatedAt" | "email" | "emailVerified" | "isAnonymous">
   >;
@@ -34,8 +35,11 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
       const session = await auth.getSession({
         fetchOptions: { throw: true },
       });
+      const member = (await auth.organization.getActiveMember({
+        fetchOptions: { throw: true },
+      })) as unknown as Member;
 
-      return session as SessionData;
+      return { ...session, member } as SessionData;
     },
   });
 
@@ -74,14 +78,6 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     onError: (error, variables, context) => {
       if (error) {
         console.error(error);
-        queryClient
-          .getQueryCache()
-          .config.onError?.(error, { queryKey } as unknown as Query<
-            unknown,
-            unknown,
-            unknown,
-            readonly unknown[]
-          >);
       }
 
       if (!context?.previousSessionData) return;
@@ -137,6 +133,9 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     },
     get user() {
       return isSessionExpired() ? undefined : get(queryResult).data?.user;
+    },
+    get member() {
+      return isSessionExpired() ? undefined : get(queryResult).data?.member;
     },
     mutate: (variables: UpdateUser) => get(userMutation).mutate(variables),
     mutateAsync: (variables: UpdateUser) => get(userMutation).mutateAsync(variables),

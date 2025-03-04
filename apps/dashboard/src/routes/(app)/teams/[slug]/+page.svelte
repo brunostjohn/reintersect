@@ -15,7 +15,7 @@
         limit: 10,
       },
       {
-        getNextPageParam: (lastPage) => lastPage.nextCursor,
+        getNextPageParam: (lastPage) => lastPage?.nextCursor,
       }
     );
 
@@ -33,9 +33,9 @@
     <div class="mt-6 flex w-full gap-4">
       <div class="w-[70%]">
         <NewPost teamName={name} teamSlug={data.slug} />
-        <div class="mt-4 flex flex-col gap-4">
+        <div class="mt-8 flex flex-col gap-4">
           {#if $teamMessageBoardPostQuery.data}
-            {#each $teamMessageBoardPostQuery.data.pages as { posts }}
+            {#each $teamMessageBoardPostQuery.data.pages ?? [] as { posts }}
               {#each posts as post}
                 <MessageBoardPost {post} />
               {/each}

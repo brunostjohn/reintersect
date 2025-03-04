@@ -23,6 +23,7 @@
     "@elysiajs/cors": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@infisical/cli": "catalog:",
+    "@paralleldrive/cuid2": "^2.2.2",
     "@react-email/components": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/redis": "workspace:*",

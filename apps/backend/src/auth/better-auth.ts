@@ -9,6 +9,7 @@ import {
   twoFactor,
   oneTap,
   apiKey,
+  createAuthMiddleware,
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
@@ -22,6 +23,7 @@ import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl } from "../utils";
 import { stripe } from "../stripe";
+import { getFile } from "../fs";
 
 export type Auth = typeof auth;
 
@@ -204,6 +206,29 @@ export const auth = betterAuth({
         },
       },
     },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/get-session") {
+        return;
+      }
+
+      const { user } = ctx.context.returned as { user: { image: string | null } };
+
+      if (user.image) {
+        const url = await getFile({ key: user.image });
+
+        return {
+          ...ctx.context.returned,
+          user: {
+            ...ctx.context.returned.user,
+            image: url,
+          },
+        };
+      }
+
+      return ctx.context.returned;
+    }),
   },
 });
 

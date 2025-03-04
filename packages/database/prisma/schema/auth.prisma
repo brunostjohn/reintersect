@@ -83,6 +83,7 @@ model Member {
   userId                      String
   user                        User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   role                        String
+  subtitle                    String?
   teamId                      String?
   createdAt                   DateTime                      @default(now())
   updatedAt                   DateTime                      @updatedAt

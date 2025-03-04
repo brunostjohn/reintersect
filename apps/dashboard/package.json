@@ -51,6 +51,7 @@
     "fuse.js": "catalog:",
     "immer": "catalog:",
     "mode-watcher": "catalog:",
+    "moment": "^2.30.1",
     "posthog-js": "catalog:",
     "prettier": "catalog:",
     "runed": "catalog:",
@@ -71,6 +72,5 @@
     "yjs": "catalog:",
     "zod": "catalog:"
   },
-  "prettier": "@reintersect/prettier-config",
-  "dependencies": {}
+  "prettier": "@reintersect/prettier-config"
 }

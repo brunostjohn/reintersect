@@ -12,7 +12,7 @@ export const s3Client = new S3Client({
 
 export interface UploadFileOptions {
   key: string;
-  file: string | Uint8Array | Buffer | Readable;
+  file: string | Uint8Array | Buffer | Readable | ArrayBuffer;
   bucket?: FileBucket;
 }
 
@@ -23,10 +23,11 @@ const bucketTranslate = {
 };
 
 export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOptions) => {
+  const fileBuffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;
   const command = new PutObjectCommand({
     Bucket: bucketTranslate[bucket],
     Key: key,
-    Body: file,
+    Body: fileBuffer,
   });
 
   const response = await s3Client.send(command);

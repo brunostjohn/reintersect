@@ -19,6 +19,7 @@
     placeholder?: string;
     smallerHeadings?: boolean;
     json?: JSONContent | null;
+    onFocusChange?: (focus: boolean) => void;
   }
 
   let {
@@ -28,6 +29,7 @@
     smallerHeadings = true,
     placeholder = "Press '/' for commands...",
     json = $bindable<JSONContent | null>(null),
+    onFocusChange = () => {},
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
@@ -86,6 +88,12 @@
           updatedByEditor: true,
         });
         updatedByEffect = false;
+      },
+      onFocus: () => {
+        onFocusChange(true);
+      },
+      onBlur: () => {
+        onFocusChange(false);
       },
     });
 

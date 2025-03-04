@@ -5,12 +5,12 @@
   import { Profile } from "./parts/user";
 
   const data = {
-    User: [{ name: "Profile", icon: User, component: Profile }],
-    Organization: [{ name: "Members", icon: Users, component: Members }],
+    User: { Profile: { icon: User, component: Profile } },
+    Organization: { Members: { icon: Users, component: Members } },
   } as const;
 
   let activeTab = $state("User.Profile");
-  let activeTabComponent = $derived(
+  let ActiveTabComponent = $derived(
     data[activeTab.split(".")[0]][activeTab.split(".")[1]].component
   );
 </script>
@@ -18,21 +18,21 @@
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [key, value]}
+      {#each Object.entries(data) as [keyParent, value]}
         <Sidebar.Group>
-          <Sidebar.GroupLabel class="font-semibold uppercase">{key}</Sidebar.GroupLabel>
+          <Sidebar.GroupLabel class="font-semibold uppercase">{keyParent}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each value as item (item.name)}
+              {#each Object.entries(value) as [key, item]}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
-                    isActive={activeTab === `${key}.${item.name}`}
-                    onclick={() => (activeTab = `${key}.${item.name}`)}
+                    isActive={activeTab === `${keyParent}.${key}`}
+                    onclick={() => (activeTab = `${keyParent}.${key}`)}
                   >
                     {#snippet child({ props })}
                       <a href="##" {...props}>
                         <item.icon />
-                        <span>{item.name}</span>
+                        <span>{key}</span>
                       </a>
                     {/snippet}
                   </Sidebar.MenuButton>
@@ -46,7 +46,7 @@
   </Sidebar.Root>
   <main class="flex h-[480px] flex-1 flex-col overflow-hidden">
     <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <activeTabComponent />
+      <ActiveTabComponent />
     </div>
   </main>
 </Sidebar.Provider>

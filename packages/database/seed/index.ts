@@ -51,6 +51,7 @@ export async function main() {
     data: {
       organizationId: reintersect.id,
       userId: fabia.id,
+      subtitle: "CEO / Co-founder",
       role: "admin",
     },
   });
@@ -59,6 +60,7 @@ export async function main() {
     data: {
       organizationId: reintersect.id,
       userId: bruno.id,
+      subtitle: "CTO / Co-founder",
       role: "admin",
     },
   });
