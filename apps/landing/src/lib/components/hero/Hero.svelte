@@ -43,8 +43,8 @@
         decide with clarity, and do with confidence. All while staying aligned without even trying. -->
       </p>
       <p class="mx-auto mt-6 max-w-2xl text-wrap sm:hidden">
-        Reintersect is the first collaboration hub that lets you focus on scaling your teams, not
-        processes.
+        Reintersect is the first collaboration hub that makes sure you communicate with purpose,
+        decide with clarity, and do with confidence. Without even trying.
       </p>
 
       <div class="mt-8">
