@@ -51,7 +51,7 @@
   <Content />
   <BigAssTestimonial />
   <OneMoreContent />
-  <Features />
+  <!-- <Features /> -->
   <!-- <RubItIn /> -->
   <!-- <Testimonials /> -->
   <CTA />

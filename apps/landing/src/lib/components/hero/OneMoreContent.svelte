@@ -5,7 +5,7 @@
 <section class="py-16 md:py-32">
   <div class="mx-auto max-w-5xl space-y-8 px-6 md:space-y-16">
     <h2 class="relative z-10 max-w-xl text-4xl font-medium lg:text-5xl">
-      Stop the mess before it happens.
+      We Reintersect your teams, tools, and information.
     </h2>
     <div class="grid gap-6 sm:grid-cols-2 md:gap-12 lg:gap-24">
       <div class="relative space-y-4">
