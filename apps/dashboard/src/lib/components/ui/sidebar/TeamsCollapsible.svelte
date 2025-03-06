@@ -34,7 +34,7 @@
             <a href="/teams/{slug}">Home</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
-        <Sidebar.MenuSubItem>
+        <!-- <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton
             isActive={page.url.pathname.startsWith(`/teams/${slug}/messageboard`)}
           >
@@ -61,7 +61,7 @@
             <BookText />
             <a href="/teams/{slug}/docs">Docs</a>
           </Sidebar.MenuSubButton>
-        </Sidebar.MenuSubItem>
+        </Sidebar.MenuSubItem> -->
       </Sidebar.MenuSub>
     </Collapsible.Content>
   </Collapsible.Root>

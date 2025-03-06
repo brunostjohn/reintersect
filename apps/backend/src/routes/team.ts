@@ -62,16 +62,37 @@ export const teamHandle = createElysia({
   .get(
     "/team/:slug",
     async ({ params: { slug }, org, user }) => {
+      // filter out current user
       const team = await db.team.findFirst({
         where: {
           slug,
           ...userBelongingToOrg(user, org),
         },
+        include: {
+          members: {
+            take: 5,
+            include: {
+              member: {
+                include: {
+                  user: true,
+                },
+              },
+            },
+          },
+        },
       });
+      const memberCount = await db.member.count({
+        where: {
+          teamId: team?.id,
+        },
+      });
+
+      const members = team?.members.filter((member) => member.member.userId !== user.id);
+      const memberCountNew = memberCount - 1;
 
       if (!team) return error(404, "Team not found");
 
-      return team;
+      return { ...team, members, memberCount: memberCountNew };
     },
     {
       params: t.Object({

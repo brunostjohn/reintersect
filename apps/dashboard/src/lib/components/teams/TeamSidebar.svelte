@@ -1,9 +1,23 @@
-<script>
+<script lang="ts">
+  import type { InferOutput } from "$lib/backendClient";
+  import { useSession } from "$lib/hooks";
+  import { Avatar } from "@reintersect/ui";
   import { Book, ChevronRight } from "@reintersect/ui/icons";
+
+  const { user } = useSession();
+
+  interface Props {
+    memberCount: number;
+    members: InferOutput["team"][":slug"]["get"]["members"];
+  }
+
+  const { memberCount, members }: Props = $props();
+
+  const hasMoreMembers = $derived(memberCount > members.length);
 </script>
 
 <div class="w-[30%]">
-  <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Pinned</p>
+  <!-- <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Pinned</p>
   <ul class="mb-8 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">
       <img
@@ -24,16 +38,41 @@
       <p class="text-sm">Jira Board</p>
       <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
     </li>
-  </ul>
-  <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Members</p>
+  </ul> -->
+  <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
   <ul class="mb-6 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">
-      <img
-        src="https://media.licdn.com/dms/image/v2/D4E03AQEM7WrKhRVXFg/profile-displayphoto-shrink_800_800/B4EZSxQhIAHMAc-/0/1738140699325?e=1744848000&v=beta&t=KyoGvcC1P8EfAXMLYu7LuOCRiuQDMeOPNy2WLUllZJo"
-        alt="Slack logo"
-        class="h-4 w-4 rounded-full"
-      />
-      <p class="text-sm">You</p>
+      <Avatar.Root class="h-4 w-4">
+        <Avatar.Image src={user?.image} alt={`${user?.firstName}'s Profile'`} />
+        <Avatar.Fallback class="text-[5px]">
+          {user?.firstName?.[0]}{user?.lastName?.[0]}
+        </Avatar.Fallback>
+      </Avatar.Root>
+      <p class="text-sm">{user?.firstName} {user?.lastName}</p>
     </li>
+    {#each members as member}
+      <li class="align-center flex flex-row items-center gap-2">
+        <Avatar.Root class="h-4 w-4">
+          <Avatar.Image
+            src={member.member.user.image}
+            alt={`${member.member.user.firstName}'s Profile'`}
+          />
+          <Avatar.Fallback class="text-[5px]">
+            {member.member.user.firstName?.[0]}{member.member.user.lastName?.[0]}
+          </Avatar.Fallback>
+        </Avatar.Root>
+        <p class="text-sm">{member.member.user.firstName} {member.member.user.lastName}</p>
+      </li>
+    {/each}
+    {#if hasMoreMembers}
+      <li class="align-center flex flex-row items-center gap-2">
+        <Avatar.Root class="h-4 w-4">
+          <Avatar.Fallback class="text-[5px]">
+            +{memberCount - members.length}
+          </Avatar.Fallback>
+        </Avatar.Root>
+        <p class="text-sm">+{memberCount - members.length}</p>
+      </li>
+    {/if}
   </ul>
 </div>

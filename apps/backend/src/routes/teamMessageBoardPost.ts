@@ -215,7 +215,10 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
-      redis.publish(`team:${team.id}:messageBoardPost`, SuperJSON.stringify(post));
+      redis.publish(
+        `team:${team.id}:messageBoardPost`,
+        SuperJSON.stringify({ type: "create", post })
+      );
 
       return post;
     },
@@ -229,15 +232,69 @@ export const teamMessageBoardPostHandle = createElysia({
       }),
     }
   )
-  .delete("/team/:slug/messageBoardPost/:postId", async () => {}, {
-    params: t.Object({
-      slug: t.String(),
-      postId: t.String(),
-    }),
-  })
-  .patch("/team/:slug/messageBoardPost/:postId", async () => {}, {
-    params: t.Object({
-      slug: t.String(),
-      postId: t.String(),
-    }),
-  });
+  .delete(
+    "/team/:slug/messageBoardPost/:postId",
+    async ({ params: { slug, postId }, member: { id } }) => {
+      const team = await db.team.findFirst({
+        where: {
+          slug,
+        },
+      });
+
+      if (!team) {
+        throw new Error("Team not found");
+      }
+
+      await db.teamMessageBoardPost.delete({
+        where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
+      });
+
+      redis.publish(
+        `team:${team.id}:messageBoardPost`,
+        SuperJSON.stringify({ type: "delete", postId })
+      );
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+        postId: t.String(),
+      }),
+      body: t.Object({}),
+    }
+  )
+  .patch(
+    "/team/:slug/messageBoardPost/:postId",
+    async ({ params: { slug, postId }, body: { title, content }, member: { id } }) => {
+      const team = await db.team.findFirst({
+        where: {
+          slug,
+        },
+      });
+
+      if (!team) {
+        throw new Error("Team not found");
+      }
+
+      const post = await db.teamMessageBoardPost.update({
+        where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
+        data: { title, content },
+      });
+
+      redis.publish(
+        `team:${team.id}:messageBoardPost`,
+        SuperJSON.stringify({ type: "update", post })
+      );
+
+      return post;
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+        postId: t.String(),
+      }),
+      body: t.Object({
+        title: t.Optional(t.String()),
+        content: t.Optional(t.Any()),
+      }),
+    }
+  );

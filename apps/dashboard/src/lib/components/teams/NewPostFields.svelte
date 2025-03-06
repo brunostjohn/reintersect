@@ -3,7 +3,7 @@
   import { Button, Tooltip } from "@reintersect/ui";
   import { Tiptap } from "$lib/components/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { createPostMutation } from "./newPostMutation";
+  import { createPostMutation } from "./newPostMutation.svelte";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
 
@@ -45,8 +45,10 @@
     tiptapFocused = focus;
   };
 
-  const handleKeyDown = ({ key, metaKey }: KeyboardEvent) => {
-    if (key === "Enter" && metaKey) {
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && e.metaKey) {
+      e.preventDefault();
+      e.stopPropagation();
       handleSubmit();
     }
   };

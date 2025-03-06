@@ -26,7 +26,7 @@
 </script>
 
 {#if $teamQuery.data}
-  {@const { emoji, name } = $teamQuery.data}
+  {@const { emoji, name, memberCount, members } = $teamQuery.data}
   <div class="relative mt-16 w-full px-8 pb-4">
     <p class="mb-2 text-7xl">{emoji}</p>
     <p class="text-4xl font-bold">{name}</p>
@@ -37,14 +37,14 @@
           {#if $teamMessageBoardPostQuery.data}
             {#each $teamMessageBoardPostQuery.data.pages ?? [] as { posts }}
               {#each posts as post}
-                <MessageBoardPost {post} />
+                <MessageBoardPost {post} teamSlug={data.slug} />
               {/each}
             {/each}
           {/if}
         </div>
       </div>
       <Separator orientation="vertical" class="bg-muted-foreground/30" />
-      <TeamSidebar />
+      <TeamSidebar {memberCount} {members} />
     </div>
   </div>
 {:else}

@@ -31,21 +31,24 @@
       </Sidebar.MenuItem>
     {/if}
     <Sidebar.MenuItem class="ml-auto" style="app-region: no-drag;">
-      <Dropdown.Root>
+      <!-- <Dropdown.Root>
         <Dropdown.Trigger>
-          {#snippet child({ props })}
-            <Sidebar.MenuButton
+          {#snippet child({ props })} -->
+      <!-- <Sidebar.MenuButton
               {...props}
               class="align-center flex aspect-square h-10 w-fit items-center justify-center rounded-full p-0"
-            >
-              <Avatar.Root>
-                <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
-                <Avatar.Fallback>
-                  {initials}
-                </Avatar.Fallback>
-              </Avatar.Root>
-            </Sidebar.MenuButton>
-          {/snippet}
+            > -->
+      <Sidebar.MenuButton
+        class="align-center flex aspect-square h-10 w-fit items-center justify-center rounded-full p-0"
+      >
+        <Avatar.Root>
+          <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
+          <Avatar.Fallback>
+            {initials}
+          </Avatar.Fallback>
+        </Avatar.Root>
+      </Sidebar.MenuButton>
+      <!-- {/snippet}
         </Dropdown.Trigger>
         <Dropdown.Content
           class={cn(
@@ -99,7 +102,7 @@
             Sign out
           </Dropdown.Item>
         </Dropdown.Content>
-      </Dropdown.Root>
+      </Dropdown.Root> -->
     </Sidebar.MenuItem>
   </Sidebar.Menu>
 </Sidebar.Header>

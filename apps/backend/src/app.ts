@@ -57,7 +57,7 @@ export const app = new Elysia()
   })
   .onError((error) => {
     captureException(error);
-    log.error(error, "An error occurred");
+    log.error(error.error, "An error occurred");
   })
   .get("/healthz", () => "OK")
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))

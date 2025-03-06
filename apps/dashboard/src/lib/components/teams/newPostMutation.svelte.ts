@@ -50,14 +50,14 @@ export const createPostMutation = <A>(
             };
             if (error) {
               return {
-                pages: produce(oldData.pages, (draft) => draft.slice(1)),
-                pageParams: produce(oldData.pageParams, (draft) => draft.slice(1)),
+                pages: produce($state.snapshot(oldData.pages), (draft) => draft.slice(1)),
+                pageParams: produce($state.snapshot(oldData.pageParams), (draft) => draft.slice(1)),
               };
             }
 
             if (!newData) return oldData;
 
-            return produce(oldData, (draft) => {
+            return produce($state.snapshot(oldData), (draft) => {
               draft.pages[0].nextCursor = newData.id;
               draft.pages[0].posts.pop();
               draft.pages[0].posts.push(newData);
@@ -82,7 +82,7 @@ export const createPostMutation = <A>(
           .team({ slug: vals().teamSlug })
           .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
             if (!data) return data;
-            return produce(data, (draft) => {
+            return produce($state.snapshot(data), (draft) => {
               draft.pages = draft.pages.slice(1);
               draft.pageParams = draft.pageParams.slice(1);
             });

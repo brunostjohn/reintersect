@@ -30,7 +30,7 @@
         </p>
       </button>
     </div>
-    <div class="mt-4 flex items-center justify-around">
+    <!-- <div class="mt-4 flex items-center justify-around">
       <UnderPostButton
         title="Ask a question"
         icon={MessageCircleQuestion}
@@ -38,7 +38,7 @@
       />
       <UnderPostButton title="Create a document" icon={FileText} iconClass="text-green-300" />
       <UnderPostButton title="More" icon={Ellipsis} iconClass="text-red-300" />
-    </div>
+    </div> -->
   {:else}
     <NewPostFields
       onclick={() => (composerMode = false)}

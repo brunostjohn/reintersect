@@ -3,19 +3,35 @@ import { edenMutate, type InferOutput } from "$lib/backendClient";
 import type { EdenTreatySvelteQueryUtils } from "@ap0nia/eden-svelte-query";
 import type { App } from "@/app";
 
-export const subscribeTeamPosts = (
-  slug: string,
-  handler: (
-    data: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"]
-  ) => Promise<void>
-) => {
+interface BaseMessage {
+  type: "create" | "update" | "delete";
+  postId?: string;
+  post?: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+}
+
+interface CreateMessage extends BaseMessage {
+  type: "create";
+  post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+}
+
+interface UpdateMessage extends BaseMessage {
+  type: "update";
+  post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+}
+
+interface DeleteMessage extends BaseMessage {
+  type: "delete";
+  postId: string;
+}
+
+export type Message = CreateMessage | UpdateMessage | DeleteMessage;
+
+export const subscribeTeamPosts = (slug: string, handler: (data: Message) => Promise<void>) => {
   const sub = edenMutate.team({ slug }).listenMessageBoardPost.subscribe();
   const handleMessage: Parameters<typeof sub.subscribe>[0] = async ({ data }) => {
     const { message } = data as { message: string };
     if (!(typeof message === "string")) return;
-    const parsedData = SuperJSON.parse(
-      message
-    ) as InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+    const parsedData = SuperJSON.parse(message) as Message;
     await handler(parsedData);
   };
   const s = sub.subscribe(handleMessage);
@@ -23,33 +39,115 @@ export const subscribeTeamPosts = (
   return () => s.close();
 };
 
+const handleNewTeamPost = <T>(
+  { type, post }: Message,
+  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+) => {
+  if (type !== "create") return;
+
+  if (post?.author.user.id === vals().userId) return;
+
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
+  vals()
+    .utils.team({ slug: vals().slug })
+    .infiniteMessageBoardPost.get.setData(
+      { limit: 10 },
+      // @ts-expect-error - badly typed
+      (queryData) => {
+        if (!queryData) return queryData;
+        return {
+          // @ts-expect-error - badly typed
+          pages: [{ posts: [postData], nextCursor: postData.id }, ...queryData.pages],
+          // @ts-expect-error - badly typed
+          pageParams: [null, ...queryData.pageParams],
+        };
+      }
+    );
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+};
+
+const handleDeleteTeamPost = <T>(
+  { type, postId }: Message,
+  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+) => {
+  if (type !== "delete") return;
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
+  vals()
+    .utils.team({ slug: vals().slug })
+    .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+      if (!data) return data;
+      const oldData = data as unknown as {
+        pages: {
+          posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+          nextCursor: string;
+        }[];
+        pageParams: { cursor: string }[];
+      };
+
+      const newPages = [];
+      // eslint-disable-next-line no-restricted-syntax
+      for (const page of oldData.pages) {
+        const newPosts = page.posts.filter((post) => post.id !== postId);
+
+        if (page.nextCursor === postId && page.posts.length > 1) {
+          newPages.push({ ...page, nextCursor: page.posts[page.posts.length - 1].id });
+          // eslint-disable-next-line no-continue
+          continue;
+        }
+
+        if (newPosts.length > 0) {
+          newPages.push({ ...page, posts: newPosts });
+        }
+      }
+
+      return {
+        ...oldData,
+        pages: newPages,
+      };
+    });
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+};
+
+const handleUpdateTeamPost = <T>(
+  { type, post }: Message,
+  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+) => {
+  if (type !== "update") return;
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
+  vals()
+    .utils.team({ slug: vals().slug })
+    .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+      if (!data) return data;
+      const oldData = data as unknown as {
+        pages: {
+          posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+          nextCursor: string;
+        }[];
+        pageParams: { cursor: string }[];
+      };
+      const newPages = oldData.pages.map((page) => {
+        const newPosts = page.posts.map((oldPost) => {
+          if (oldPost.id === post.id) return post;
+          return oldPost;
+        });
+        return { ...page, posts: newPosts };
+      });
+      return { ...oldData, pages: newPages };
+    });
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
+  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+};
+
 export const useNewTeamPost = <T>(
   vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
 ) => {
   $effect(() =>
-    subscribeTeamPosts(vals().slug, async (postData) => {
-      if (postData.author.user.id === vals().userId) return;
-
-      vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
-      vals()
-        .utils.team({ slug: vals().slug })
-        .infiniteMessageBoardPost.get.setData(
-          { limit: 10 },
-          // @ts-expect-error - badly typed
-          (queryData) => {
-            if (!queryData) return queryData;
-            return {
-              // @ts-expect-error - badly typed
-              pages: [{ posts: [postData], nextCursor: postData.id }, ...queryData.pages],
-              // @ts-expect-error - badly typed
-              pageParams: [null, ...queryData.pageParams],
-            };
-          }
-        );
-      vals()
-        .utils.team({ slug: vals().slug })
-        .infiniteMessageBoardPost.get.invalidate({ limit: 10 });
-      vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+    subscribeTeamPosts(vals().slug, async (message) => {
+      handleNewTeamPost(message, vals);
+      handleDeleteTeamPost(message, vals);
+      handleUpdateTeamPost(message, vals);
     })
   );
 };
