@@ -13,7 +13,9 @@
 
   const { memberCount, members }: Props = $props();
 
-  const hasMoreMembers = $derived(memberCount > members.length);
+  const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
+
+  $inspect(members);
 </script>
 
 <div class="w-[30%]">
@@ -50,11 +52,11 @@
       </Avatar.Root>
       <p class="text-sm">{user?.firstName} {user?.lastName}</p>
     </li>
-    {#each members as member}
+    {#each members ?? [] as member}
       <li class="align-center flex flex-row items-center gap-2">
         <Avatar.Root class="h-4 w-4">
           <Avatar.Image
-            src={member.member.user.image}
+            src={member.user.imageUrl}
             alt={`${member.member.user.firstName}'s Profile'`}
           />
           <Avatar.Fallback class="text-[5px]">
@@ -68,10 +70,10 @@
       <li class="align-center flex flex-row items-center gap-2">
         <Avatar.Root class="h-4 w-4">
           <Avatar.Fallback class="text-[5px]">
-            +{memberCount - members.length}
+            +{memberCount - (members?.length ?? 0)}
           </Avatar.Fallback>
         </Avatar.Root>
-        <p class="text-sm">+{memberCount - members.length}</p>
+        <p class="text-sm">+{memberCount - (members?.length ?? 0)}</p>
       </li>
     {/if}
   </ul>

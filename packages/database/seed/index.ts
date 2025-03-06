@@ -7,6 +7,7 @@ export async function main() {
       name: "Bruno St John",
       email: "brunost.john@icloud.com",
       emailVerified: true,
+      image: "brunoprofile.jpg",
       firstName: "Bruno",
       lastName: "St John",
     },
@@ -16,6 +17,7 @@ export async function main() {
     data: {
       name: "Fabia Becaus",
       email: "fabia@reintersect.com",
+      image: "fabiaprofile.jpg",
       emailVerified: true,
       firstName: "Fabia",
       lastName: "Becaus",
@@ -26,6 +28,7 @@ export async function main() {
     data: {
       name: "Bruno St John",
       email: "bruno@reintersect.com",
+      image: "brunoprofile.jpg",
       emailVerified: true,
       firstName: "Bruno",
       lastName: "St John",

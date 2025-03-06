@@ -1,6 +1,7 @@
 import { t, error } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
+import { getFile } from "@/fs";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -81,13 +82,22 @@ export const teamHandle = createElysia({
           },
         },
       });
+
       const memberCount = await db.member.count({
         where: {
           teamId: team?.id,
         },
       });
 
-      const members = team?.members.filter((member) => member.member.userId !== user.id);
+      const members = team?.members
+        .filter((member) => member.member.userId !== user.id)
+        .map((member) => ({
+          ...member,
+          user: {
+            ...member.member.user,
+            imageUrl: member.member.user.image ? getFile({ key: member.member.user.image }) : null,
+          },
+        }));
       const memberCountNew = memberCount - 1;
 
       if (!team) return error(404, "Team not found");

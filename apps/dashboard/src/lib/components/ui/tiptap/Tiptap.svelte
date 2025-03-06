@@ -13,6 +13,7 @@
   import { writable } from "svelte/store";
 
   interface Props {
+    class?: string;
     className?: string;
     autofocus?: boolean;
     editable?: boolean;
@@ -20,16 +21,20 @@
     smallerHeadings?: boolean;
     json?: JSONContent | null;
     onFocusChange?: (focus: boolean) => void;
+    disableDragHandle?: boolean;
+    ignoreCmdEnter?: boolean;
   }
 
   let {
-    className,
+    class: className,
     autofocus = true,
     editable = true,
     smallerHeadings = true,
+    disableDragHandle = false,
     placeholder = "Press '/' for commands...",
     json = $bindable<JSONContent | null>(null),
     onFocusChange = () => {},
+    ignoreCmdEnter = false,
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
@@ -46,6 +51,8 @@
     updatedByEditor: false,
   });
 
+  let timeout: ReturnType<typeof setTimeout> | null = null;
+
   onMount(() => {
     if (!editorContainer) return;
 
@@ -61,7 +68,7 @@
           },
         }),
         Placeholder.configure({
-          placeholder,
+          placeholder: () => placeholder,
         }),
         BubbleMenuExt.configure({
           element: bubbleMenuContainer,
@@ -69,7 +76,7 @@
         Typography.configure({}),
         Underline.configure({}),
         SlashCommandExtension.configure({}),
-        ...(editable
+        ...(editable && !disableDragHandle
           ? [
               GlobalDragHandle.configure({
                 dragHandleWidth: 20,
@@ -123,13 +130,15 @@
   });
 </script>
 
-<div class="w-full">
+<div class="w-full {className}">
   <div bind:this={bubbleMenuContainer}>
     <BubbleMenu {editor} />
   </div>
   <div
     bind:this={editorContainer}
-    class={cn("w-full border-none focus:ring-0", className, { "pl-4": editable })}
+    class={cn("w-full border-none focus:ring-0", className, {
+      "pl-4": editable && !disableDragHandle,
+    })}
     class:smallerHeadings
   ></div>
 </div>

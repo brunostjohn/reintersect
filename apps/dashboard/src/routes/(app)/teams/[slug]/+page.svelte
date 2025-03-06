@@ -4,6 +4,7 @@
   import type { PageProps } from "./$types";
   import { TeamSidebar, NewPost, MessageBoardPost } from "$lib/components/teams";
   import { useNewTeamPost, useSession } from "$lib/hooks";
+  import { LoaderCircle } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
 
@@ -37,9 +38,29 @@
           {#if $teamMessageBoardPostQuery.data}
             {#each $teamMessageBoardPostQuery.data.pages ?? [] as { posts }}
               {#each posts as post}
-                <MessageBoardPost {post} teamSlug={data.slug} />
+                <MessageBoardPost
+                  {post}
+                  teamSlug={data.slug}
+                  isLastPost={post.id === posts[posts.length - 1].id}
+                  fetchNextPage={$teamMessageBoardPostQuery.fetchNextPage}
+                />
               {/each}
             {/each}
+          {/if}
+          {#if $teamMessageBoardPostQuery.isLoading}
+            <div class="flex flex-col gap-4">
+              {#each Array(2) as _}
+                <Skeleton class="h-64 w-full" />
+              {/each}
+            </div>
+          {/if}
+          {#if $teamMessageBoardPostQuery.isFetchingNextPage}
+            <div
+              class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
+            >
+              <LoaderCircle class="size-4 animate-spin" />
+              <p class="text-sm">Loading more posts...</p>
+            </div>
           {/if}
         </div>
       </div>

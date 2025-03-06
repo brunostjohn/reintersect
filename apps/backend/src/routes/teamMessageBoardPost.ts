@@ -3,6 +3,7 @@ import SuperJSON from "superjson";
 import { createElysia } from "./elysia";
 import { createRedis, db, redis } from "@/db";
 import { log } from "@/log";
+import { getFile } from "@/fs";
 
 const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -124,6 +125,12 @@ export const teamMessageBoardPostHandle = createElysia({
         cursor: cursor ? { id: cursor } : undefined,
       });
 
+      posts.forEach((post) => {
+        post.author.user.imageUrl = post.author.user.image
+          ? getFile({ key: post.author.user.image })
+          : null;
+      });
+
       let nextCursor: typeof cursor | undefined;
       if (posts.length > limit) {
         const nextItem = posts.pop();
@@ -214,6 +221,10 @@ export const teamMessageBoardPostHandle = createElysia({
           },
         },
       });
+
+      post.author.user.imageUrl = post.author.user.image
+        ? getFile({ key: post.author.user.image })
+        : null;
 
       redis.publish(
         `team:${team.id}:messageBoardPost`,

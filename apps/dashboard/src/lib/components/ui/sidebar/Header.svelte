@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { goto } from "$app/navigation";
   import { auth } from "$lib";
   import { Sidebar, Avatar, Dropdown, cn } from "@reintersect/ui";
   import { BadgeCheck, Bell, CreditCard, LogOut, Sparkles, User } from "@reintersect/ui/icons";
@@ -12,12 +13,14 @@
   );
 
   const handleSignOut = async () => {
-    auth.signOut({
+    const { error } = await auth.signOut({
       fetchOptions: {
         onError: (e) => void toast.error("Failed to sign out"),
         onSuccess: (e) => void toast.success("Signed out!"),
       },
     });
+    if (error) void toast.error("Failed to sign out");
+    if (!error) await goto("/auth");
   };
 </script>
 
@@ -25,30 +28,31 @@
   <Sidebar.Menu class="align-center flex flex-row items-center justify-between">
     {#if !globalThis.RE_IN_DESKTOP_ENV}
       <Sidebar.MenuItem class="ml-2" style="app-region: no-drag;">
-        <div class="align-center flex h-10 w-10 items-center justify-center rounded-md bg-blue-700">
+        <!-- <div class="align-center flex h-10 w-10 items-center justify-center rounded-md bg-blue-700">
           <span class="text-xs">LOGO</span>
-        </div>
+        </div> -->
+        <span class="text-2xl font-bold">Reintersect</span>
       </Sidebar.MenuItem>
     {/if}
     <Sidebar.MenuItem class="ml-auto" style="app-region: no-drag;">
-      <!-- <Dropdown.Root>
+      <Dropdown.Root>
         <Dropdown.Trigger>
-          {#snippet child({ props })} -->
-      <!-- <Sidebar.MenuButton
+          {#snippet child({ props })}
+            <Sidebar.MenuButton
               {...props}
               class="align-center flex aspect-square h-10 w-fit items-center justify-center rounded-full p-0"
-            > -->
-      <Sidebar.MenuButton
+            >
+              <!-- <Sidebar.MenuButton
         class="align-center flex aspect-square h-10 w-fit items-center justify-center rounded-full p-0"
-      >
-        <Avatar.Root>
-          <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
-          <Avatar.Fallback>
-            {initials}
-          </Avatar.Fallback>
-        </Avatar.Root>
-      </Sidebar.MenuButton>
-      <!-- {/snippet}
+      > -->
+              <Avatar.Root>
+                <Avatar.Image src={session?.user?.image} alt={session?.user?.name} />
+                <Avatar.Fallback>
+                  {initials}
+                </Avatar.Fallback>
+              </Avatar.Root>
+            </Sidebar.MenuButton>
+          {/snippet}
         </Dropdown.Trigger>
         <Dropdown.Content
           class={cn(
@@ -75,7 +79,7 @@
             </div>
           </Dropdown.Label>
           <Dropdown.Separator />
-          <Dropdown.Group>
+          <!-- <Dropdown.Group>
             <Dropdown.Item>
               <Sparkles />
               Upgrade to Pro
@@ -96,13 +100,13 @@
               Notifications
             </Dropdown.Item>
           </Dropdown.Group>
-          <Dropdown.Separator />
+          <Dropdown.Separator /> -->
           <Dropdown.Item onSelect={handleSignOut}>
             <LogOut />
             Sign out
           </Dropdown.Item>
         </Dropdown.Content>
-      </Dropdown.Root> -->
+      </Dropdown.Root>
     </Sidebar.MenuItem>
   </Sidebar.Menu>
 </Sidebar.Header>

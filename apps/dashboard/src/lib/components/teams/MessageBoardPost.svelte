@@ -5,19 +5,25 @@
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import momentInstance from "moment";
   import { useSession } from "$lib/hooks";
-  import { Delete, Ellipsis, LoaderCircle, Pencil, Trash } from "@reintersect/ui/icons";
+  import { Delete, Ellipsis, LoaderCircle, Pencil, Send, Trash } from "@reintersect/ui/icons";
   import { createDeletePostMutation } from "./messageBoardPostActions";
+  import { useIntersectionObserver } from "runed";
+  import { untrack } from "svelte";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
       pending?: true;
     };
     teamSlug: string;
+    isLastPost?: boolean;
+    fetchNextPage?: () => void;
   }
 
-  const { post, teamSlug }: Props = $props();
+  const { post, teamSlug, isLastPost = false, fetchNextPage = () => {} }: Props = $props();
   const sessionStore = useSession();
-  const authorImage = $derived(post.pending ? sessionStore?.user?.image : post.author?.user.image);
+  const authorImage = $derived(
+    post.pending ? sessionStore?.user?.image : post.author?.user.imageUrl
+  );
   const author = $derived(post.pending ? sessionStore?.user : post.author?.user);
   const initials = $derived(
     author?.firstName && author?.lastName ? `${author.firstName[0]}${author.lastName[0]}` : ""
@@ -45,17 +51,40 @@
     }),
     () => (dialogOpen = false)
   );
+
+  let containerDiv = $state<HTMLDivElement | null>(null);
+
+  $effect(() => {
+    if (isLastPost) {
+      untrack(() =>
+        useIntersectionObserver(
+          () => containerDiv,
+          (entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            if (entry.isIntersecting) fetchNextPage();
+          }
+        )
+      );
+    }
+  });
 </script>
 
-<div class={cn("rounded-xl bg-muted p-4", post.pending && "pointer-events-none animate-pulse")}>
-  <div class="mb-2 flex items-center gap-2">
-    <Avatar.Root class="h-10 w-10">
+<div
+  class={cn(
+    "overflow-hidden rounded-xl bg-muted",
+    post.pending && "pointer-events-none animate-pulse"
+  )}
+  bind:this={containerDiv}
+>
+  <div class="mb-4 flex items-center gap-2 p-4 pb-0">
+    <Avatar.Root class="h-8 w-8">
       <Avatar.Image src={authorImage} />
-      <Avatar.Fallback class="bg-muted-foreground/20 text-base">{initials}</Avatar.Fallback>
+      <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
     </Avatar.Root>
     <div class="flex flex-col gap-1">
       <p class="tracking-tigher leading-none">{authorName} posted...</p>
-      <p class="text-sm leading-none tracking-tighter text-muted-foreground">
+      <p class="text-xs leading-none tracking-tighter text-muted-foreground">
         {post.author?.subtitle}
       </p>
     </div>
@@ -93,10 +122,10 @@
                     <Trash class="mr-2 size-4" />
                     <span>Delete</span>
                   </Dropdown.Item>
-                  <Dropdown.Item>
+                  <!-- <Dropdown.Item>
                     <Pencil class="mr-2 size-4" />
                     <span>Edit</span>
-                  </Dropdown.Item>
+                  </Dropdown.Item> -->
                 </Dropdown.Content>
               </Dropdown.Root>
             {/snippet}
@@ -136,6 +165,41 @@
     </div>
   </div>
 
-  <p class="mb-2 text-3xl font-semibold">{post.title}</p>
-  <Tiptap json={post.content as JSONContent} editable={false} autofocus={false} />
+  <p class="mb-2 px-4 text-3xl font-semibold">{post.title}</p>
+  <Tiptap json={post.content as JSONContent} editable={false} autofocus={false} class="mb-4 px-2" />
+
+  <div class="mt-4 flex items-center gap-2 bg-muted-foreground/20 p-4">
+    <Avatar.Root class="h-8 w-8">
+      <Avatar.Image src={sessionStore?.user?.image} />
+      <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
+        {sessionStore?.user?.firstName?.[0]}{sessionStore?.user?.lastName?.[0]}
+      </Avatar.Fallback>
+    </Avatar.Root>
+    <Tiptap placeholder="Add a comment..." disableDragHandle />
+    <Tooltip.Root delayDuration={1000}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <!-- <Button
+            {...props}
+            class="align-center flex aspect-square h-fit items-center justify-center rounded-full bg-violet-500/50 !p-2 leading-none tracking-tighter transition-all hover:bg-violet-500"
+            variant="secondary"
+            disabled={!isSubmittable || $postMutation.isPending}
+            onclick={handleSubmit}
+          > -->
+          <Button
+            {...props}
+            class="align-center flex aspect-square h-fit items-center justify-center rounded-full bg-violet-500/50 !p-2 leading-none tracking-tighter transition-all hover:bg-violet-500"
+            variant="secondary"
+          >
+            <!-- {#if $postMutation.isPending} -->
+            <!-- <LoaderCircle class="size-4 animate-spin" /> -->
+            <!-- {:else} -->
+            <Send class="size-4" />
+            <!-- {/if} -->
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>Post</Tooltip.Content>
+    </Tooltip.Root>
+  </div>
 </div>

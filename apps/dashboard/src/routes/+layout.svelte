@@ -118,7 +118,7 @@
   <title>Reintersect</title>
 </svelte:head>
 <svelte:window onbeforeunload={unload} />
-<ModeWatcher />
+<!-- <ModeWatcher /> -->
 <Toaster />
 <QueryClientProvider client={queryClient}>
   {@render children()}
