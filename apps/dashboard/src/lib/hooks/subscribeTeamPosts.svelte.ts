@@ -44,8 +44,7 @@ const handleNewTeamPost = <T>(
   vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
 ) => {
   if (type !== "create") return;
-
-  if (post?.author.user.id === vals().userId) return;
+  if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
 
   vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
   vals()
@@ -57,7 +56,7 @@ const handleNewTeamPost = <T>(
         if (!queryData) return queryData;
         return {
           // @ts-expect-error - badly typed
-          pages: [{ posts: [postData], nextCursor: postData.id }, ...queryData.pages],
+          pages: [{ posts: [post], nextCursor: post.id }, ...queryData.pages],
           // @ts-expect-error - badly typed
           pageParams: [null, ...queryData.pageParams],
         };
@@ -115,6 +114,7 @@ const handleUpdateTeamPost = <T>(
   vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
 ) => {
   if (type !== "update") return;
+  if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
   vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
   vals()
     .utils.team({ slug: vals().slug })

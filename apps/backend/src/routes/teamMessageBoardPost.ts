@@ -88,7 +88,7 @@ export const teamMessageBoardPostHandle = createElysia({
       // @ts-expect-error - we're doing some bullshit, it's fine
       ws.data.subRedis.off("message", (channel, message) => {
         if (channel === `team:${team.id}:messageBoardPost`) {
-          ws.send(message);
+          ws.send({ message });
         }
       });
       // @ts-expect-error - we're doing some bullshit, it's fine

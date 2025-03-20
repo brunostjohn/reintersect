@@ -8,7 +8,12 @@ import { log } from "@/log";
 import { betterAuthView } from "@/auth";
 import { env } from "@/env";
 import { posthog } from "./posthog";
-import { teamHandle, teamMessageBoardPostHandle, memberHandle } from "./routes";
+import {
+  teamHandle,
+  teamMessageBoardPostHandle,
+  memberHandle,
+  teamMessageBoardPostCommentHandle,
+} from "./routes";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -63,6 +68,7 @@ export const app = new Elysia()
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
+  .use(teamMessageBoardPostCommentHandle)
   .use(memberHandle);
 
 export { type Auth } from "./auth";

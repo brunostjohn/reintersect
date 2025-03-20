@@ -4,11 +4,13 @@
   import { Tiptap } from "../ui";
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import momentInstance from "moment";
-  import { useSession } from "$lib/hooks";
+  import { reactiveQueryArgs, useSession } from "$lib/hooks";
   import { Delete, Ellipsis, LoaderCircle, Pencil, Send, Trash } from "@reintersect/ui/icons";
   import { createDeletePostMutation } from "./messageBoardPostActions";
   import { useIntersectionObserver } from "runed";
   import { untrack } from "svelte";
+  import { createCommentMutation } from "./commentMutation";
+  import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
@@ -17,9 +19,16 @@
     teamSlug: string;
     isLastPost?: boolean;
     fetchNextPage?: () => void;
+    expandComments?: boolean;
   }
 
-  const { post, teamSlug, isLastPost = false, fetchNextPage = () => {} }: Props = $props();
+  const {
+    post,
+    teamSlug,
+    isLastPost = false,
+    fetchNextPage = () => {},
+    expandComments = false,
+  }: Props = $props();
   const sessionStore = useSession();
   const authorImage = $derived(
     post.pending ? sessionStore?.user?.image : post.author?.user.imageUrl
@@ -34,10 +43,48 @@
       : `${author?.firstName} ${author?.lastName}`
   );
 
-  let moment = $state(momentInstance(post.createdAt).fromNow());
+  const getTimeDisplay = (date: string | Date) => {
+    const now = momentInstance();
+    const postDate = momentInstance(date);
+    const diffInDays = now.diff(postDate, "days");
+
+    return diffInDays >= 2 ? postDate.format("MMM D, YYYY") : postDate.fromNow();
+  };
+
+  let moment = $state(getTimeDisplay(post.createdAt));
+  let containerDiv = $state<HTMLDivElement | null>(null);
+  let isVisible = $state(false);
+
   $effect(() => {
-    const interval = setInterval(() => (moment = momentInstance(post.createdAt).fromNow()), 1000);
-    return () => clearInterval(interval);
+    untrack(() =>
+      useIntersectionObserver(
+        () => containerDiv,
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isVisible = entry.isIntersecting;
+
+          // Handle infinite loading if this is the last post
+          if (isLastPost && entry.isIntersecting) {
+            fetchNextPage();
+          }
+        }
+      )
+    );
+  });
+
+  $effect(() => {
+    const now = momentInstance();
+    const postDate = momentInstance(post.createdAt);
+    const diffInDays = now.diff(postDate, "days");
+
+    // Only set up interval for relative times (less than 2 days old) and when visible
+    if (diffInDays < 2 && isVisible) {
+      const interval = setInterval(() => {
+        moment = getTimeDisplay(post.createdAt);
+      }, 1000);
+      return () => clearInterval(interval);
+    }
   });
 
   let dialogOpen = $state(false);
@@ -52,22 +99,33 @@
     () => (dialogOpen = false)
   );
 
-  let containerDiv = $state<HTMLDivElement | null>(null);
-
-  $effect(() => {
-    if (isLastPost) {
-      untrack(() =>
-        useIntersectionObserver(
-          () => containerDiv,
-          (entries) => {
-            const entry = entries[0];
-            if (!entry) return;
-            if (entry.isIntersecting) fetchNextPage();
-          }
-        )
-      );
+  let commentContent = $state<JSONContent | null>(null);
+  const commentMutation = createCommentMutation(
+    utils,
+    () => ({
+      postId: post.id,
+      teamSlug,
+    }),
+    () => {
+      commentContent = null;
     }
-  });
+  );
+
+  const isSubmittable = $derived(
+    commentContent !== null && "content" in (commentContent?.content?.[0] ?? {})
+  );
+  const handleSubmit = () => {
+    if (!isSubmittable) return;
+    $commentMutation.mutate({ content: commentContent });
+  };
+
+  const commentsQuery = eden
+    .team(reactiveQueryArgs(() => ({ slug: teamSlug })))
+    .messageBoardPost(reactiveQueryArgs(() => ({ postId: post.id })))
+    .infiniteComments.get.createInfiniteQuery(
+      reactiveQueryArgs(() => ({ limit: expandComments ? 10 : 1 })),
+      { getNextPageParam: (lastPage) => lastPage?.nextCursor }
+    );
 </script>
 
 <div
@@ -175,31 +233,42 @@
         {sessionStore?.user?.firstName?.[0]}{sessionStore?.user?.lastName?.[0]}
       </Avatar.Fallback>
     </Avatar.Root>
-    <Tiptap placeholder="Add a comment..." disableDragHandle />
+    <Tiptap bind:json={commentContent} placeholder="Add a comment..." disableDragHandle />
     <Tooltip.Root delayDuration={1000}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
-          <!-- <Button
-            {...props}
-            class="align-center flex aspect-square h-fit items-center justify-center rounded-full bg-violet-500/50 !p-2 leading-none tracking-tighter transition-all hover:bg-violet-500"
-            variant="secondary"
-            disabled={!isSubmittable || $postMutation.isPending}
-            onclick={handleSubmit}
-          > -->
           <Button
             {...props}
             class="align-center flex aspect-square h-fit items-center justify-center rounded-full bg-violet-500/50 !p-2 leading-none tracking-tighter transition-all hover:bg-violet-500"
             variant="secondary"
+            disabled={!isSubmittable || $commentMutation.isPending}
+            onclick={handleSubmit}
           >
-            <!-- {#if $postMutation.isPending} -->
-            <!-- <LoaderCircle class="size-4 animate-spin" /> -->
-            <!-- {:else} -->
-            <Send class="size-4" />
-            <!-- {/if} -->
+            {#if $commentMutation.isPending}
+              <LoaderCircle class="size-4 animate-spin" />
+            {:else}
+              <Send class="size-4" />
+            {/if}
           </Button>
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content>Post</Tooltip.Content>
     </Tooltip.Root>
   </div>
+  {#if $commentsQuery.data}
+    {#each $commentsQuery.data.pages as page}
+      {#each page.comments as comment}
+        <MessageBoardPostComment {comment} />
+      {/each}
+    {/each}
+    {#if !expandComments && $commentsQuery.hasNextPage}
+      <Button
+        variant="ghost"
+        href={`/teams/${teamSlug}/messageBoard/${post.id}`}
+        class="mx-2 mb-2 h-fit p-2 py-1 hover:bg-muted-foreground/20"
+      >
+        Show more
+      </Button>
+    {/if}
+  {/if}
 </div>

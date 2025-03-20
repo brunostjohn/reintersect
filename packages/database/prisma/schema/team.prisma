@@ -24,14 +24,17 @@ model TeamMessageBoardPost {
 }
 
 model TeamMessageBoardPostComment {
-  id        String               @id @default(cuid())
-  content   Json
-  postId    String
-  post      TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  createdAt DateTime             @default(now())
-  updatedAt DateTime             @updatedAt
-  authorId  String
-  author    Member               @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  id          String                        @id @default(cuid())
+  content     Json
+  postId      String
+  post        TeamMessageBoardPost          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt   DateTime                      @default(now())
+  updatedAt   DateTime                      @updatedAt
+  authorId    String
+  repliesToId String?
+  repliesTo   TeamMessageBoardPostComment?  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
+  replies     TeamMessageBoardPostComment[] @relation("RepliesTo")
+  author      Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
 }
 
 model TeamPin {
