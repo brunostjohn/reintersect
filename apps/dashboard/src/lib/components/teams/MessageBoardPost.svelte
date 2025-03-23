@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { eden, type InferOutput } from "$lib/backendClient";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "../ui";
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import momentInstance from "moment";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
   import { Delete, Ellipsis, LoaderCircle, Pencil, Send, Trash } from "@reintersect/ui/icons";
-  import { createDeletePostMutation } from "./messageBoardPostActions";
   import { useIntersectionObserver } from "runed";
   import { untrack } from "svelte";
+  import { createDeletePostMutation } from "./messageBoardPostActions";
+  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import { Tiptap } from "../ui";
+  import { eden, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
 
@@ -123,9 +123,43 @@
     .team(reactiveQueryArgs(() => ({ slug: teamSlug })))
     .messageBoardPost(reactiveQueryArgs(() => ({ postId: post.id })))
     .infiniteComments.get.createInfiniteQuery(
-      reactiveQueryArgs(() => ({ limit: expandComments ? 10 : 1 })),
+      reactiveQueryArgs(() => ({ limit: expandComments ? 4 : 1 })),
       { getNextPageParam: (lastPage) => lastPage?.nextCursor }
     );
+
+  let lastViewingComment = $state<HTMLElement>();
+  let observer = $state<IntersectionObserver | null>(null);
+
+  $effect(() => {
+    if (!lastViewingComment) return;
+
+    try {
+      // disconnect existing observer
+      if (observer) {
+        observer.disconnect();
+      }
+
+      // set an observer on the last viewing comment then if entry is intersecting and there is a next page, fetch the next page
+      observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && $commentsQuery.hasNextPage) {
+          $commentsQuery.fetchNextPage();
+        }
+      });
+
+      // observe the last viewing comment
+      if (lastViewingComment) {
+        observer.observe(lastViewingComment);
+      }
+
+      // cleanup when done
+      return () => {
+        observer?.disconnect();
+      };
+    } catch (error) {
+      // i could add some error handling here
+      console.error(error);
+    }
+  });
 </script>
 
 <div
@@ -257,8 +291,11 @@
   </div>
   {#if $commentsQuery.data}
     {#each $commentsQuery.data.pages as page}
-      {#each page.comments as comment}
+      {#each page.comments as comment, i}
         <MessageBoardPostComment {comment} />
+        {#if expandComments && i === page.comments.length - 1 && $commentsQuery.hasNextPage}
+          <div bind:this={lastViewingComment}></div>
+        {/if}
       {/each}
     {/each}
     {#if !expandComments && $commentsQuery.hasNextPage}
