@@ -133,7 +133,7 @@
   $effect(() => {
     if (!lastViewingComment) return;
 
-    try {
+
       // disconnect existing observer
       if (observer) {
         observer.disconnect();
@@ -155,10 +155,6 @@
       return () => {
         observer?.disconnect();
       };
-    } catch (error) {
-      // i could add some error handling here
-      console.error(error);
-    }
   });
 </script>
 
