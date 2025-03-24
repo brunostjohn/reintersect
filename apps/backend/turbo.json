@@ -8,7 +8,7 @@
     },
     "deploy": {
       "dependsOn": ["trigger:deploy", "^build", "@reintersect/database#db:generate"],
-      "env": ["ECR_REGISTRY", "ECR_REPOSITORY", "ECS_CLUSTER", "ECS_SERVICE"]
+      "env": ["ECR_REGISTRY", "ECR_REPOSITORY", "ECS_CLUSTER", "ECS_SERVICE", "AWS_REGION"]
     }
   }
 }
