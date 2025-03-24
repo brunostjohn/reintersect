@@ -12,7 +12,13 @@
     },
     "deploy": {
       "dependsOn": ["trigger:deploy", "^build"],
-      "env": ["ECR_REGISTRY", "ECR_REPOSITORY", "ECS_CLUSTER", "ECS_SERVICE"]
+      "env": [
+        "ECR_REGISTRY",
+        "ECR_REPOSITORY",
+        "ECS_CLUSTER",
+        "ECS_SERVICE",
+        "CLOUDFLARE_API_TOKEN"
+      ]
     },
     "db:generate": {
       "outputs": ["generatedClient/**"]
