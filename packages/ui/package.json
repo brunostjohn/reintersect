@@ -67,7 +67,7 @@
     "paneforge": "catalog:",
     "prettier": "catalog:",
     "publint": "catalog:",
-    "runed": "^0.23.4",
+    "runed": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
     "svelte-easy-crop": "^4.0.0",

@@ -1,7 +1,9 @@
-name: Build and Publish Desktop App
+name: Build Desktop App 💻
 
 on:
-  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -22,40 +24,58 @@ jobs:
             platform: darwin
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
+        name: Checkout 🔍
+      - name: Cache Turbo 💾
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+      - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:
           node-version: "22.4.1"
-          cache: "pnpm"
-
-      - name: Install dependencies
+      - name: Enable Corepack 🧳
         run: |
-          pnpm i
+          npm install -g corepack
+          corepack enable
+      - name: Install dependencies 📦
+        run: pnpm install
 
-      - name: Publish to S3
+      - name: Build Desktop - Windows 🪟
+        run: pnpm turbo run make:windows --filter=@reintersect/desktop
+        if: ${{ matrix.os == 'windows-latest' && github.event_name == 'push' }}
+
+      - name: Build Desktop - MacOS arm64 🍎
+        run: pnpm turbo run make:macos:arm64 --filter=@reintersect/desktop
+        if: ${{ matrix.os == 'macos-latest' && github.event_name == 'push' }}
+
+      - name: Build Desktop - MacOS x64 🍎
+        run: pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
+        if: ${{ matrix.os == 'macos-13' && github.event_name == 'push' }}
+
+      - name: Publish to S3 - Windows 🪟
         run: pnpm turbo run publish --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'windows-latest' && github.event_name == 'push' }}
         env:
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
 
-      - name: Publish to S3 - MacOS arm64
+      - name: Publish to S3 - MacOS arm64 🍎
         run: pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-latest' }}
+        if: ${{ matrix.os == 'macos-latest' && github.event_name == 'push' }}
         env:
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
 
-      - name: Publish to S3 - MacOS x64
+      - name: Publish to S3 - MacOS x64 🍎
         run: pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-13' }}
+        if: ${{ matrix.os == 'macos-13' && github.event_name == 'push' }}
         env:
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
