@@ -1,15 +1,8 @@
-# reintersect
+# Reintersect
 
-To install dependencies:
+## How to get started
 
-```bash
-bun install
-```
-
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.2.1. [Bun](https://bun.sh) is a fast all-in-one JavaScript runtime.
+1. Install Corepack, Node.JS, and Docker (or OrbStack, if on macOS) on your machine.
+2. Run `corepack enable`.
+3. Run `pnpm install`.
+4. Good luck!
