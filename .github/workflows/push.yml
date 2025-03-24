@@ -66,6 +66,8 @@ jobs:
           ECR_REPOSITORY: reintersect/backend
           ECS_CLUSTER: ReintersectMVPCluster
           ECS_SERVICE: ReintersectMVPBackendSVC
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: pnpm run deploy
 
   build-publish-desktop:
