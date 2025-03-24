@@ -2,16 +2,9 @@ name: Build and Publish Desktop App
 
 on:
   workflow_dispatch:
-  # push:
-  #   branches:
-  #     - main
-  #   paths:
-  #     - apps/dashboard/**
-  #     - apps/desktop/**
-  #     - packages/ui/**
-  #     - pnpm-workspace.yaml
-  #     - pnpm-lock.yaml
-  #     - .github/workflows/rebuild-desktop.yml
+  push:
+    branches:
+      - main
 
 jobs:
   build-desktop:

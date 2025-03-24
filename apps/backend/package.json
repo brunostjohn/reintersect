@@ -6,6 +6,7 @@
     "@infisical/cli"
   ],
   "scripts": {
+    "deploy": "bash scripts/deploy.sh",
     "dev": "infisical run --env=dev -- bun run --watch src/index.ts",
     "email": "email dev --dir src/emails",
     "format": "prettier --write .",

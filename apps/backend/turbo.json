@@ -5,6 +5,10 @@
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
       "dependsOn": ["@reintersect/database#db:generate"]
+    },
+    "deploy": {
+      "dependsOn": ["trigger:deploy", "^build", "@reintersect/database#db:generate"],
+      "env": ["ECR_REGISTRY", "ECR_REPOSITORY", "ECS_CLUSTER", "ECS_SERVICE"]
     }
   }
 }

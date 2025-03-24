@@ -32,8 +32,10 @@
     }
   },
   "scripts": {
+    "build": "turbo run build",
     "commit": "git-cz",
-    "dev": "docker compose up -d && turbo run dev",
+    "deploy": "turbo run deploy",
+    "dev": "turbo run dev",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",
