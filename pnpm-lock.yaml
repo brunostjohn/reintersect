@@ -53,7 +53,7 @@ catalogs:
       version: 7.6.1
     '@electron-forge/plugin-vite':
       specifier: ^7.6.1
-      version: 7.6.1
+      version: 7.7.0
     '@electron-forge/publisher-s3':
       specifier: ^7.6.1
       version: 7.6.1
@@ -791,7 +791,7 @@ importers:
         version: 7.6.1(@electron/fuses@1.8.0)
       '@electron-forge/plugin-vite':
         specifier: 'catalog:'
-        version: 7.6.1
+        version: 7.7.0
       '@electron-forge/publisher-s3':
         specifier: 'catalog:'
         version: 7.6.1
@@ -1772,6 +1772,10 @@ packages:
     resolution: {integrity: sha512-RGA3azq0r5bGk8DDmVDP1EML071JEa44hpZEgSsv9zmdC86aTh0cANyDE6sVarAwLx4LQ+zrFE3KSb63j1HD5w==}
     engines: {node: '>= 16.4.0'}
 
+  '@electron-forge/core-utils@7.7.0':
+    resolution: {integrity: sha512-kgOkiLzqnySkcpt26rBg8AoZsI1ID3f6s/dQlzfRJisWZTKTu4ryiMcaC0F07DVjaYFnEl9SQ86IvkTcyS97mQ==}
+    engines: {node: '>= 16.4.0'}
+
   '@electron-forge/core@7.6.1':
     resolution: {integrity: sha512-gODx2GcBl6Y6ls1DeBidhKC0nmI2/xfx89WcSEDa5M3NKm/bBQo1EPjpwG6F+2r4e8KDkY/KrRbIli+wL1zQ7w==}
     engines: {node: '>= 16.4.0'}
@@ -1800,14 +1804,18 @@ packages:
     resolution: {integrity: sha512-RWt+a8At55dVwEgr8BnnmBN05QzZq+DbOHNPeSJEM2d4ZyLUZXTkkwSF+ZMVk5mQCfIf75l+6BEzkXOcVvti2Q==}
     engines: {node: '>= 16.4.0'}
 
+  '@electron-forge/plugin-base@7.7.0':
+    resolution: {integrity: sha512-6wisQ4ZKOWey48wFF+JHzih7AuQuVma5KauwNEju2Dh2ibwDMJmPy0FWVolMSg7XUIMbGKLADGilxX6XRv8qNQ==}
+    engines: {node: '>= 16.4.0'}
+
   '@electron-forge/plugin-fuses@7.6.1':
     resolution: {integrity: sha512-M37qQ3/fhvs50Cu5Q0APw7AAWmaS8zGWhbBCAGAeDt1jK0/d8vT6TVb3Qa91tqnIoAhz9DhdTemYrtieBSAF3Q==}
     engines: {node: '>= 16.4.0'}
     peerDependencies:
       '@electron/fuses': '>=1.0.0'
 
-  '@electron-forge/plugin-vite@7.6.1':
-    resolution: {integrity: sha512-+F9wMQRYwr104Jz4HPxBFzg0Tt76LiRF5XIz5d1SoCQ/wUM2oC0zxurQ/DqFcbf6pzeM/WZ1mpFx24bJRSVmJw==}
+  '@electron-forge/plugin-vite@7.7.0':
+    resolution: {integrity: sha512-o/4Z+Rffg8sFwEePcrWIkRTGjMI+uu9Fd2agZlv7s0t2bmxdvSoc4RIAhsuqbI7h3zxi9l60Tofr0uCsPFz1Vg==}
     engines: {node: '>= 16.4.0'}
 
   '@electron-forge/publisher-base@7.6.1':
@@ -1824,6 +1832,10 @@ packages:
 
   '@electron-forge/shared-types@7.6.1':
     resolution: {integrity: sha512-i6VdZGG8SYEBirpk+FP7bEMYtCNf9wBkK81IcPco8LP0KbsvgR8y7aUSVxG8DLoVwYB5yr0N9MYXOfNp1gkQ7A==}
+    engines: {node: '>= 16.4.0'}
+
+  '@electron-forge/shared-types@7.7.0':
+    resolution: {integrity: sha512-1zQsmudkAuHv0HnJtSJY3pvTeuN3fnSa9BR6cbeUlcpOfrnG4OTG03FqerHfyIWaBRVy7jGgif0NhKKE9azKyg==}
     engines: {node: '>= 16.4.0'}
 
   '@electron-forge/template-base@7.6.1':
@@ -1850,8 +1862,12 @@ packages:
     resolution: {integrity: sha512-nZzVzXT4xdueWYoSbgStS5LfcifW/e/WJj9VOt6xYpFxYOsQHpLkkCAc6nH0gxn+60kiU4FMU0p2kSQ2eQhWuA==}
     engines: {node: '>= 14.17.5'}
 
-  '@electron-forge/web-multi-logger@7.6.1':
-    resolution: {integrity: sha512-UdSZXDVUBQ4kVXFt8mChGz6wg6d+RDstP5EiPhy94lxskQeAielC0qStBl4QOzXhf3k104ZfOitW3TQBS59HKA==}
+  '@electron-forge/tracer@7.7.0':
+    resolution: {integrity: sha512-R/JiGFzWhwfVyc6ioT4l5FFChRLS4Z2tWPeQfPcyoemdpzKpI1rvMHti42gzWXFW8GdzkhG0G3ZWfKiF3y3x/Q==}
+    engines: {node: '>= 14.17.5'}
+
+  '@electron-forge/web-multi-logger@7.7.0':
+    resolution: {integrity: sha512-ZuS/3knF/tDmisMMQpePTVUIV2DEoegV9RHYlOkzf4JVm91XKH6D/wIzQFGVlup9zkG2u0KYb5I8v56oY1p94g==}
     engines: {node: '>= 16.4.0'}
 
   '@electron/asar@3.2.18':
@@ -11097,6 +11113,21 @@ snapshots:
       - bluebird
       - supports-color
 
+  '@electron-forge/core-utils@7.7.0':
+    dependencies:
+      '@electron-forge/shared-types': 7.7.0
+      '@electron/rebuild': 3.7.1
+      '@malept/cross-spawn-promise': 2.0.0
+      chalk: 4.1.2
+      debug: 4.4.0
+      find-up: 5.0.0
+      fs-extra: 10.1.0
+      log-symbols: 4.1.0
+      semver: 7.7.1
+    transitivePeerDependencies:
+      - bluebird
+      - supports-color
+
   '@electron-forge/core@7.6.1(encoding@0.1.13)':
     dependencies:
       '@electron-forge/core-utils': 7.6.1
@@ -11195,6 +11226,13 @@ snapshots:
       - bluebird
       - supports-color
 
+  '@electron-forge/plugin-base@7.7.0':
+    dependencies:
+      '@electron-forge/shared-types': 7.7.0
+    transitivePeerDependencies:
+      - bluebird
+      - supports-color
+
   '@electron-forge/plugin-fuses@7.6.1(@electron/fuses@1.8.0)':
     dependencies:
       '@electron-forge/plugin-base': 7.6.1
@@ -11204,12 +11242,12 @@ snapshots:
       - bluebird
       - supports-color
 
-  '@electron-forge/plugin-vite@7.6.1':
+  '@electron-forge/plugin-vite@7.7.0':
     dependencies:
-      '@electron-forge/core-utils': 7.6.1
-      '@electron-forge/plugin-base': 7.6.1
-      '@electron-forge/shared-types': 7.6.1
-      '@electron-forge/web-multi-logger': 7.6.1
+      '@electron-forge/core-utils': 7.7.0
+      '@electron-forge/plugin-base': 7.7.0
+      '@electron-forge/shared-types': 7.7.0
+      '@electron-forge/web-multi-logger': 7.7.0
       chalk: 4.1.2
       debug: 4.4.0
       fs-extra: 10.1.0
@@ -11251,6 +11289,16 @@ snapshots:
   '@electron-forge/shared-types@7.6.1':
     dependencies:
       '@electron-forge/tracer': 7.6.1
+      '@electron/packager': 18.3.6
+      '@electron/rebuild': 3.7.1
+      listr2: 7.0.2
+    transitivePeerDependencies:
+      - bluebird
+      - supports-color
+
+  '@electron-forge/shared-types@7.7.0':
+    dependencies:
+      '@electron-forge/tracer': 7.7.0
       '@electron/packager': 18.3.6
       '@electron/rebuild': 3.7.1
       listr2: 7.0.2
@@ -11309,7 +11357,11 @@ snapshots:
     dependencies:
       chrome-trace-event: 1.0.4
 
-  '@electron-forge/web-multi-logger@7.6.1':
+  '@electron-forge/tracer@7.7.0':
+    dependencies:
+      chrome-trace-event: 1.0.4
+
+  '@electron-forge/web-multi-logger@7.7.0':
     dependencies:
       express: 4.21.2
       express-ws: 5.0.2(express@4.21.2)

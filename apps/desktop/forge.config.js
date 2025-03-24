@@ -1,17 +1,16 @@
 /* eslint-disable turbo/no-undeclared-env-vars */
 import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
-import type { ForgeConfig } from "@electron-forge/shared-types";
-import { MakerSquirrel, type MakerSquirrelConfig } from "@electron-forge/maker-squirrel";
+import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerDMG } from "@electron-forge/maker-dmg";
-import { MakerZIP, type MakerZIPConfig } from "@electron-forge/maker-zip";
+import { MakerZIP } from "@electron-forge/maker-zip";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
 import { rm, cp, readFile, glob, writeFile } from "fs/promises";
 import { join, resolve, dirname } from "path";
 import { fileURLToPath } from "url";
-import { UPDATE_BASE_URL } from "./src/constants";
+import { UPDATE_BASE_URL } from "./src/constants.js";
 
 // eslint-disable-next-line no-underscore-dangle
 const __filename = fileURLToPath(import.meta.url);
@@ -21,7 +20,8 @@ const __dirname = dirname(__filename);
 const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json).*/;
 
-const config: ForgeConfig = {
+/** @type {import('@electron-forge/shared-types').ForgeConfig} */
+const config = {
   packagerConfig: {
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
@@ -36,23 +36,17 @@ const config: ForgeConfig = {
   },
   makers: [
     // WINDOWS
-    new MakerSquirrel(
-      (arch) =>
-        ({
-          authors: "Reintersect",
-          remoteReleases: `${UPDATE_BASE_URL}/win32/${arch}`,
-          description: "Reintersect",
-        }) satisfies MakerSquirrelConfig
-    ),
+    new MakerSquirrel((arch) => ({
+      authors: "Reintersect",
+      remoteReleases: `${UPDATE_BASE_URL}/win32/${arch}`,
+      description: "Reintersect",
+    })),
 
     // MACOS
     new MakerDMG({}),
-    new MakerZIP(
-      (arch) =>
-        ({
-          macUpdateManifestBaseUrl: `${UPDATE_BASE_URL}/darwin/${arch}`,
-        }) satisfies MakerZIPConfig
-    ),
+    new MakerZIP((arch) => ({
+      macUpdateManifestBaseUrl: `${UPDATE_BASE_URL}/darwin/${arch}`,
+    })),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
