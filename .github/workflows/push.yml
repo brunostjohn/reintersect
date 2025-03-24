@@ -1,4 +1,4 @@
-name: Publish Desktop App 💻
+name: Push 🔄
 
 on:
   push:
@@ -6,6 +6,65 @@ on:
       - main
 
 jobs:
+  deploy-monorepo:
+    name: Deploy monorepo 🚀
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout 🔍
+      - name: Configure AWS credentials 🔑
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-west-1
+      - name: Login to Amazon ECR 🚀
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v1
+      - name: Cache Turbo 💾
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.4.1"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Deploy 🚀
+        env:
+          CF_PAGES: 1
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: reintersect/backend
+          ECS_CLUSTER: ReintersectMVPCluster
+          ECS_SERVICE: ReintersectMVPBackendSVC
+        run: pnpm run deploy
+
   build-publish-desktop:
     name: Build and Publish Desktop App 💻
     runs-on: ${{ matrix.os }}

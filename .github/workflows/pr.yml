@@ -48,7 +48,7 @@ jobs:
       - name: Lint 📝
         uses: tj-actions/eslint-changed-files@v25
         with:
-          config_path: "./eslintrc.cjs"
+          config_path: "./.eslintrc.cjs"
           extra_args: "--max-warnings=0"
   check-format:
     name: Check Format 📝
@@ -126,6 +126,8 @@ jobs:
           CF_PAGES: 1
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
         run: pnpm build
 
   build-desktop:
@@ -161,11 +163,20 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Build Desktop - Windows 🪟
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
         run: pnpm turbo run make --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
       - name: Build Desktop - MacOS arm64 🍎
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
         run: pnpm turbo run make:macos:arm64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-latest' }}
       - name: Build Desktop - MacOS x64 🍎
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
         run: pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-13' }}

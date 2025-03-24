@@ -133,28 +133,27 @@
   $effect(() => {
     if (!lastViewingComment) return;
 
+    // disconnect existing observer
+    if (observer) {
+      observer.disconnect();
+    }
 
-      // disconnect existing observer
-      if (observer) {
-        observer.disconnect();
+    // set an observer on the last viewing comment then if entry is intersecting and there is a next page, fetch the next page
+    observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && $commentsQuery.hasNextPage) {
+        $commentsQuery.fetchNextPage();
       }
+    });
 
-      // set an observer on the last viewing comment then if entry is intersecting and there is a next page, fetch the next page
-      observer = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting && $commentsQuery.hasNextPage) {
-          $commentsQuery.fetchNextPage();
-        }
-      });
+    // observe the last viewing comment
+    if (lastViewingComment) {
+      observer.observe(lastViewingComment);
+    }
 
-      // observe the last viewing comment
-      if (lastViewingComment) {
-        observer.observe(lastViewingComment);
-      }
-
-      // cleanup when done
-      return () => {
-        observer?.disconnect();
-      };
+    // cleanup when done
+    return () => {
+      observer?.disconnect();
+    };
   });
 </script>
 
