@@ -11,6 +11,81 @@ on:
       - ready_for_review
 
 jobs:
+  lint:
+    name: Lint 📝
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout 🔍
+      - name: Cache Turbo 💾
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.4.1"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Lint 📝
+        uses: tj-actions/eslint-changed-files@v25
+        with:
+          config_path: "./eslintrc.cjs"
+          extra_args: "--max-warnings=0"
+  check-format:
+    name: Check Format 📝
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        name: Checkout 🔍
+      - name: Cache Turbo 💾
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.4.1"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Format Check 📝
+        run: pnpm format:check
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}

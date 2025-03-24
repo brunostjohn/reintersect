@@ -75,7 +75,7 @@ const config = {
   ],
   publishers: [
     new PublisherS3({
-      bucket: "reintersect-updates",
+      bucket: "hermes",
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       public: true,
