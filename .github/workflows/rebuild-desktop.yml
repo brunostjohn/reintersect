@@ -44,15 +44,12 @@ jobs:
         uses: pnpm/action-setup@v4
       - name: Install dependencies 📦
         run: pnpm install
-
       - name: Build Desktop - Windows 🪟
-        run: pnpm turbo run make:windows --filter=@reintersect/desktop
+        run: pnpm turbo run make --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
-
       - name: Build Desktop - MacOS arm64 🍎
         run: pnpm turbo run make:macos:arm64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-latest' }}
-
       - name: Build Desktop - MacOS x64 🍎
         run: pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-13' }}
