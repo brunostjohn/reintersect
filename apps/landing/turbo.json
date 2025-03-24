@@ -9,7 +9,7 @@
     },
     "deploy": {
       "dependsOn": ["^build"],
-      "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN"]
+      "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
     }
   }
 }
