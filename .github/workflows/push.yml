@@ -8,7 +8,6 @@ on:
 jobs:
   deploy-monorepo:
     name: Deploy monorepo 🚀
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
