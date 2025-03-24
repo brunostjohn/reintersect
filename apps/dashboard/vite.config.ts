@@ -4,7 +4,7 @@ import { sentrySvelteKit } from "@sentry/sveltekit";
 import { execSync } from "child_process";
 
 const commitHash =
-  process.env.VERCEL === "1" ? execSync("git rev-parse --short HEAD").toString() : "";
+  process.env.CF_PAGES === "1" ? execSync("git rev-parse --short HEAD").toString() : "";
 
 export default defineConfig({
   plugins: [

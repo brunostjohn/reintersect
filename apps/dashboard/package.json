@@ -26,6 +26,7 @@
     "@reintersect/ui": "workspace:*",
     "@sentry/sveltekit": "catalog:",
     "@sveltejs/adapter-auto": "catalog:",
+    "@sveltejs/adapter-cloudflare": "catalog:",
     "@sveltejs/adapter-static": "catalog:",
     "@sveltejs/adapter-vercel": "catalog:",
     "@sveltejs/kit": "catalog:",

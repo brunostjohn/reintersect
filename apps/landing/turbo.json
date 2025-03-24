@@ -5,7 +5,7 @@
     "build": {
       "dependsOn": ["@reintersect/ui#build"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["VERCEL", "RESEND_API_KEY"]
+      "env": ["CF_PAGES", "RESEND_API_KEY"]
     }
   }
 }

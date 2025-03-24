@@ -17,6 +17,7 @@ catalog:
   "@tanstack/eslint-plugin-query": ^5.65.0
   "@tanstack/svelte-query": 5.51.15
   "@tanstack/svelte-query-devtools": 5.51.15
+  "@sveltejs/adapter-cloudflare": ^6.0.1
   svelte: ^5.20.4
   svelte-adapter-bun: ^0.5.2
   svelte-check: ^4.0.0
