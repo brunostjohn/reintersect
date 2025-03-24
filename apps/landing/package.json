@@ -36,7 +36,8 @@
     "svelte-sonner": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "wrangler": "catalog:"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {

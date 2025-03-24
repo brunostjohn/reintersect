@@ -90,6 +90,7 @@ catalog:
   "@commitlint/cli": ^19.6.1
   "@better-auth/cli": ^1.2.1
   "@infisical/cli": ^0.34.2
+  wrangler: ^4.4.0
   ## ELECTRON PACKAGES ##
   "@electron-forge/maker-deb": ^7.6.1
   "@electron-forge/maker-dmg": ^7.6.1

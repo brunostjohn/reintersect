@@ -68,6 +68,7 @@
     "typescript": "catalog:",
     "undici-types": "catalog:",
     "vite": "catalog:",
+    "wrangler": "catalog:",
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
