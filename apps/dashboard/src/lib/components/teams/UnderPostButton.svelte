@@ -14,5 +14,5 @@
 
 <button {...rest} class={cn("group flex items-center gap-2", className)}>
   <Icon class={cn("h-5 w-5", iconClass)} />
-  <p class="text-muted-foreground group-hover:text-primary transition-all">{title}</p>
+  <p class="text-muted-foreground transition-all group-hover:text-primary">{title}</p>
 </button>

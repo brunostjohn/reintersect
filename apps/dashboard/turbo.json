@@ -3,9 +3,13 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["@reintersect/ui#build"],
+      "dependsOn": ["@reintersect/ui#build", "^build"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["VERCEL", "SENTRY_AUTH_TOKEN"]
+      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN"]
+    },
+    "deploy": {
+      "dependsOn": ["^build"],
+      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN"]
     }
   }
 }

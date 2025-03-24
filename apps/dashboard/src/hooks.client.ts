@@ -15,11 +15,10 @@ import { dev } from "$app/environment";
 init({
   dsn: PUBLIC_SENTRY_DSN,
   beforeSend: dev
-    ? (e, h) => {
+    ? (e, h) =>
         // eslint-disable-next-line no-console
         // console.log("sentry::beforeSend", e, h);
-        return null;
-      }
+        null
     : undefined,
 
   tracesSampleRate: dev ? 1.0 : 0.5,

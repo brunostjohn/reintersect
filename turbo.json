@@ -3,12 +3,16 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**"],
-      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY"]
+      "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**", "generatedClient/**"],
+      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES"]
     },
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
       "dependsOn": ["@reintersect/database#db:generate"]
+    },
+    "deploy": {
+      "dependsOn": ["trigger:deploy", "^build"],
+      "env": ["ECR_REGISTRY", "ECR_REPOSITORY", "ECS_CLUSTER", "ECS_SERVICE"]
     },
     "db:generate": {
       "outputs": ["generatedClient/**"]

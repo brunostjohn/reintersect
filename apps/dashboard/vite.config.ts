@@ -4,9 +4,15 @@ import { sentrySvelteKit } from "@sentry/sveltekit";
 import { execSync } from "child_process";
 
 const commitHash =
-  process.env.VERCEL === "1" ? execSync("git rev-parse --short HEAD").toString() : "";
+  process.env.CF_PAGES === "1" ? execSync("git rev-parse --short HEAD").toString() : "";
 
 export default defineConfig({
+  server: {
+    port: 5173,
+  },
+  build: {
+    sourcemap: true,
+  },
   plugins: [
     sentrySvelteKit({
       sourceMapsUploadOptions: {
@@ -14,6 +20,7 @@ export default defineConfig({
         telemetry: false,
         release: { name: commitHash, inject: true },
       },
+      autoInstrument: false,
     }),
     sveltekit(),
   ],

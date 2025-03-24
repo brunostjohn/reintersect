@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "db:generate": {
+      "dependsOn": ["^build"],
+      "outputs": ["generatedClient/**"]
+    }
+  }
+}
