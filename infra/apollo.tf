@@ -1,6 +1,28 @@
 resource "aws_s3_bucket" "apollo" {
   bucket   = "reintersect-apollo-production"
   provider = aws.eu-west-1
+
+  tags = {
+    Environment = "Prod"
+    Service     = "Apollo"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "apollo" {
+  bucket = aws_s3_bucket.apollo.id
+
+  rule {
+    id     = "abort_incomplete_multipart_upload"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  provider = aws.eu-west-1
 }
 
 resource "aws_s3_bucket_ownership_controls" "apollo" {
@@ -98,6 +120,11 @@ resource "aws_cloudfront_distribution" "apollo" {
   }
 
   provider = aws.us-east-1
+
+  tags = {
+    Environment = "Prod"
+    Service     = "Apollo"
+  }
 }
 
 resource "cloudflare_dns_record" "apollo_cname" {

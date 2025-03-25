@@ -4,7 +4,8 @@ resource "aws_acm_certificate" "apollo" {
   provider          = aws.us-east-1
 
   tags = {
-    Environment = "Production"
+    Environment = "Prod"
+    Service     = "Apollo"
   }
 
   lifecycle {
@@ -42,7 +43,8 @@ resource "aws_acm_certificate" "api" {
   provider          = aws.eu-west-1
 
   tags = {
-    Environment = "Production"
+    Environment = "Prod"
+    Service     = "API"
   }
 
   lifecycle {
