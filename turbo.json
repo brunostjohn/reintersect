@@ -1,6 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "db:push": {
+      "cache": false,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
+    "db:seed": {
+      "cache": false,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**", "generatedClient/**"],
