@@ -1,13 +1,13 @@
 {
-    "recommendations": [
-        "infracost.infracost",
-        "hashicorp.terraform",
-        "esbenp.prettier-vscode",
-        "rvest.vs-code-prettier-eslint",
-        "yoavbls.pretty-ts-errors",
-        "Prisma.prisma",
-        "svelte.svelte-vscode",
-        "bradlc.vscode-tailwindcss",
-        "Vercel.turbo-vsc"
-    ]
+  "recommendations": [
+    "infracost.infracost",
+    "hashicorp.terraform",
+    "esbenp.prettier-vscode",
+    "rvest.vs-code-prettier-eslint",
+    "yoavbls.pretty-ts-errors",
+    "Prisma.prisma",
+    "svelte.svelte-vscode",
+    "bradlc.vscode-tailwindcss",
+    "Vercel.turbo-vsc"
+  ]
 }
