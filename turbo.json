@@ -7,7 +7,7 @@
     },
     "db:seed": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate", "@reintersect/database#db:push"]
     },
     "build": {
       "dependsOn": ["^build"],
