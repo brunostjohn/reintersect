@@ -154,6 +154,7 @@ jobs:
         with:
           reporter: github-pr-review
           level: warning
+          fail_on_error: true
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}
