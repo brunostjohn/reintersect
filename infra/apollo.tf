@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "apollo" {
-  bucket   = "reintersect-apollo"
+  bucket   = "reintersect-apollo-production"
   provider = aws.eu-west-1
 }
 
@@ -54,6 +54,7 @@ resource "aws_cloudfront_origin_access_control" "apollo" {
 }
 
 resource "aws_cloudfront_distribution" "apollo" {
+  depends_on = [aws_acm_certificate.apollo]
   origin {
     domain_name              = aws_s3_bucket.apollo.bucket_regional_domain_name
     origin_id                = aws_s3_bucket.apollo.bucket_regional_domain_name
@@ -74,6 +75,8 @@ resource "aws_cloudfront_distribution" "apollo" {
         forward = "none"
       }
     }
+
+    trusted_key_groups = [aws_cloudfront_key_group.apollo.id]
   }
 
   enabled         = true
@@ -95,4 +98,26 @@ resource "aws_cloudfront_distribution" "apollo" {
   }
 
   provider = aws.us-east-1
+}
+
+resource "cloudflare_dns_record" "apollo_cname" {
+  zone_id = cloudflare_zone.reintersect.id
+  type    = "CNAME"
+  name    = "apollo.cdn.reintersect.com"
+  content = aws_cloudfront_distribution.apollo.domain_name
+  ttl     = 60
+}
+
+resource "aws_cloudfront_public_key" "apollo" {
+  name = "apollo-public-key"
+  # if there's no newline at the end, this will keep getting destroy modified
+  encoded_key = "${nonsensitive(data.infisical_secrets.common_secrets.secrets["backend_signer_pubkey"].value)}\n"
+  provider    = aws.us-east-1
+}
+
+resource "aws_cloudfront_key_group" "apollo" {
+  depends_on = [aws_cloudfront_public_key.apollo]
+  name       = "apollo-key-group"
+  items      = [aws_cloudfront_public_key.apollo.id]
+  provider   = aws.us-east-1
 }
