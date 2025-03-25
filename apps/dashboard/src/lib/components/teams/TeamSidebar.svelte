@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { InferOutput } from "$lib/backendClient";
-  import { useSession } from "$lib/hooks";
   import { Avatar } from "@reintersect/ui";
   import { Book, ChevronRight } from "@reintersect/ui/icons";
+  import type { InferOutput } from "$lib/backendClient";
+  import { useSession } from "$lib/hooks";
 
   const { user } = useSession();
 
@@ -14,8 +14,6 @@
   const { memberCount, members }: Props = $props();
 
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
-
-  $inspect(members);
 </script>
 
 <div class="w-[30%]">

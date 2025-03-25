@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Skeleton } from "@reintersect/ui";
+  import { LoaderCircle } from "@reintersect/ui/icons";
   import { eden, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
   import { NewPost, MessageBoardPost, TeamWrapper } from "$lib/components/teams";
   import { useNewTeamPost, useSession } from "$lib/hooks";
-  import { LoaderCircle } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
 
@@ -21,8 +21,9 @@
 
   const utils = eden.getUtils();
   const { user } = useSession();
+  const userId = $derived(user?.id);
 
-  useNewTeamPost(() => ({ slug: data.slug, utils, userId: user?.id }));
+  useNewTeamPost(() => ({ slug: data.slug, utils, userId }));
 </script>
 
 <TeamWrapper teamSlug={data.slug}>

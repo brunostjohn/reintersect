@@ -50,11 +50,13 @@ export const auth = betterAuth({
     organization({
       organizationCreation: {
         disabled: false,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         afterCreate: async ({ organization, member, user }, request) => {
           // create a stripe customer
         },
       },
       organizationDeletion: {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         beforeDelete: async ({ organization }) => {
           // handle delete
         },
@@ -211,6 +213,10 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/get-session") {
         return;
+      }
+
+      if (!ctx.context.returned) {
+        return ctx.context.returned;
       }
 
       const { user } = ctx.context.returned as { user: { image: string | null } };
