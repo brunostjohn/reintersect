@@ -2,11 +2,12 @@
   import { Sidebar } from "@reintersect/ui";
   import { House, Inbox, Search, Settings, MessageCircle } from "@reintersect/ui/icons";
   import { SettingsDialog } from "../settings";
+  import { page } from "$app/state";
 
   const items = [
     {
       title: "Home",
-      url: "#",
+      url: "/",
       icon: House,
     },
     {
@@ -14,17 +15,6 @@
       url: "/messages",
       icon: MessageCircle,
       notificationCount: 2,
-    },
-    {
-      title: "Notifications",
-      url: "#",
-      icon: Inbox,
-      notificationCount: 3,
-    },
-    {
-      title: "Search",
-      url: "#",
-      icon: Search,
     },
   ];
 </script>
@@ -34,7 +24,11 @@
     <Sidebar.Menu>
       {#each items as item (item.title)}
         <Sidebar.MenuItem>
-          <Sidebar.MenuButton>
+          <Sidebar.MenuButton
+            isActive={item.url === "/"
+              ? page.url.pathname === "/"
+              : page.url.pathname.startsWith(item.url)}
+          >
             {#snippet child({ props })}
               <a href={item.url} {...props}>
                 <item.icon />

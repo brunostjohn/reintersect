@@ -14,9 +14,9 @@
 <Tooltip.Provider>
   <Sidebar.Provider style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;">
     <AppSidebar />
-    <Sidebar.Inset class="dark:bg-[#1e1e1e]">
+    <Sidebar.Inset class="">
       <AppHeader />
-      <main class="full relative -top-14 w-full dark:bg-[#1e1e1e]">
+      <main class="full relative -top-14 w-full">
         {@render children()}
       </main>
     </Sidebar.Inset>
