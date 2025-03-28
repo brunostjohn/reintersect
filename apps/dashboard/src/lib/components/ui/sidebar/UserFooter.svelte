@@ -34,7 +34,7 @@
           variant="ghost"
           class="flex h-full w-full flex-row items-center justify-start gap-2 p-2"
         >
-          <UserAvatar class="size-8" placeholderClass="text-sm" />
+          <UserAvatar class="size-8" placeholderClass="text-xs" />
           <p class="text-sm font-medium">{user?.firstName} {user?.lastName}</p>
         </Button>
       {/snippet}

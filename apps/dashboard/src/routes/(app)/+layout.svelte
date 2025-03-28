@@ -15,8 +15,8 @@
   <Sidebar.Provider style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;">
     <AppSidebar />
     <Sidebar.Inset class="">
-      <AppHeader />
-      <main class="full relative -top-14 w-full">
+      <!-- <AppHeader /> -->
+      <main class="full relative w-full">
         {@render children()}
       </main>
     </Sidebar.Inset>
