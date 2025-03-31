@@ -14,11 +14,11 @@
           image:
             "https://media.licdn.com/dms/image/v2/D4E03AQH6TDfPKRCujQ/profile-displayphoto-shrink_800_800/B4EZSYMrBeGgAg-/0/1737720247099?e=1748476800&v=beta&t=oHWeEstJOCWFxi8IMyCTzrzs9KoEJrDpHmC_Y-aw54M",
         }}
-        title="Bad news, everything is shitting itself."
+        title="Bad news, everything is falling apart."
         content="Describes today’s database incident. Discussion revolving around finding the cause. Meeting in progress."
         tags={[
-          { name: "Urgent", color: "red" },
-          { name: "Review Requested", color: "green" },
+          { name: "Urgent", colors: ["text-red-50", "bg-red-900", "bg-red-500"] },
+          { name: "Review Requested", colors: ["text-green-50", "bg-green-900", "bg-green-500"] },
         ]}
         circle={{
           name: "Database Stability Push",
@@ -35,7 +35,7 @@
         }}
         title="Good news, I just fixed it."
         content="References yesterday’s changes to database EC2 settings. Discussion around cloud cost saving procedures."
-        tags={[{ name: "Follow Up", color: "orange" }]}
+        tags={[{ name: "Follow Up", colors: ["text-orange-50", "bg-orange-900", "bg-orange-500"] }]}
         circle={{
           name: "Database Stability Push",
           emoji: "📈",
@@ -53,7 +53,9 @@
         }}
         title="You just got your 100th customer! 🎉"
         content="Celebrates the 100th customer of the company. Discussion around the new customer and how to onboard them."
-        tags={[{ name: "Celebration", color: "purple" }]}
+        tags={[
+          { name: "Celebration", colors: ["text-purple-50", "bg-purple-900", "bg-purple-500"] },
+        ]}
         circle={{
           name: "Customer Success",
           emoji: "🤝🏻",

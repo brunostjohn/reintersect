@@ -12,7 +12,8 @@
   const { placeholderClass, imageClass, class: className }: Props = $props();
 
   const avatarColor = getContext("avatarColor");
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = $derived(session);
   const initials = $derived(
     user?.firstName && user?.lastName ? `${user.firstName[0]}${user.lastName[0]}` : ""
   );

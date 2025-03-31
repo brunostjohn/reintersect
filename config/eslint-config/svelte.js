@@ -21,7 +21,6 @@ module.exports = {
         "no-return-assign": "off",
         "no-undef-init": "off",
         "no-unused-vars": "off",
-        "@typescript-eslint/no-unused-vars": ["error", { varsIgnorePattern: "$$.*" }],
         "prefer-const": ["error", { destructuring: "all" }],
       },
     },

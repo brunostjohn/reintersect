@@ -4,7 +4,8 @@
   import type { InferOutput } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
 
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = $derived(session);
 
   interface Props {
     memberCount: number;

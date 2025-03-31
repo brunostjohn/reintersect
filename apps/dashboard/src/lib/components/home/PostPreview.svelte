@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
+  import type { Component } from "svelte";
   import PostPreviewTag from "./PostPreviewTag.svelte";
 
   interface Props {
@@ -9,7 +10,7 @@
     };
     title: string;
     content: string;
-    tags: { name: string; color: string }[];
+    tags: { name: string; colors: [`text-${string}-50`, `bg-${string}-900`, `bg-${string}-500`] }[];
     comments?: number;
     circle: {
       name: string;
@@ -26,7 +27,7 @@
   <div>
     <div class="flex items-center gap-1 align-middle">
       {#each tags as tag}
-        <PostPreviewTag name={tag.name} color={tag.color} />
+        <PostPreviewTag name={tag.name} colors={tag.colors} />
       {/each}
       <p class="text-lg font-semibold">{title}</p>
     </div>

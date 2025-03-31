@@ -20,7 +20,8 @@
     );
 
   const utils = eden.getUtils();
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = $derived(session);
   const userId = $derived(user?.id);
 
   useNewTeamPost(() => ({ slug: data.slug, utils, userId }));

@@ -6,11 +6,12 @@
   import BubbleMenuExt from "@tiptap/extension-bubble-menu";
   import Typography from "@tiptap/extension-typography";
   import { cn } from "@reintersect/ui";
-  import BubbleMenu from "./BubbleMenu.svelte";
   import Underline from "@tiptap/extension-underline";
-  import { SlashCommandExtension } from "./slashMenu";
   import GlobalDragHandle from "tiptap-extension-global-drag-handle";
   import { writable } from "svelte/store";
+  import { SlashCommandExtension } from "./slashMenu";
+  import BubbleMenu from "./BubbleMenu.svelte";
+  import { ignoreCmdEnter as IgnoreCmdEnterExtension } from "./ignoreCmdEnter";
 
   interface Props {
     class?: string;
@@ -27,7 +28,7 @@
 
   let {
     class: className,
-    autofocus = true,
+    autofocus = false,
     editable = true,
     smallerHeadings = true,
     disableDragHandle = false,
@@ -41,6 +42,10 @@
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
+  export const focusEditor = () => {
+    editor?.commands.focus();
+  };
+
   let updatedByEffect = $state(false);
 
   const jsonStore = writable<{
@@ -51,7 +56,7 @@
     updatedByEditor: false,
   });
 
-  let timeout: ReturnType<typeof setTimeout> | null = null;
+  const timeout: ReturnType<typeof setTimeout> | null = null;
 
   onMount(() => {
     if (!editorContainer) return;
@@ -83,6 +88,7 @@
               }),
             ]
           : []),
+        ...(ignoreCmdEnter ? [IgnoreCmdEnterExtension] : []),
       ],
       autofocus,
       editable,
@@ -134,6 +140,7 @@
   <div bind:this={bubbleMenuContainer}>
     <BubbleMenu {editor} />
   </div>
+
   <div
     bind:this={editorContainer}
     class={cn("w-full border-none focus:ring-0", className, {

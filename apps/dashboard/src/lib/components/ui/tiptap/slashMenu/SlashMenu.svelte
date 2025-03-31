@@ -1,9 +1,8 @@
 <script lang="ts">
-  import type { Editor } from "@tiptap/core";
+  import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { Writable } from "svelte/store";
   import { onMount, type Component } from "svelte";
-  import type { Range } from "@tiptap/core";
 
   interface Props {
     editor: Editor;
@@ -44,7 +43,7 @@
       if (activeIndex === null) {
         activeIndex = 0;
       } else {
-        activeIndex = activeIndex + 1;
+        activeIndex += 1;
       }
 
       if (activeIndex >= items.length) {
@@ -60,7 +59,7 @@
       if (activeIndex === null) {
         activeIndex = items.length - 1;
       } else {
-        activeIndex = activeIndex - 1;
+        activeIndex -= 1;
       }
 
       if (activeIndex < 0) {
@@ -83,13 +82,13 @@
     return false;
   };
 
-  const createCommand = (item: { command: (props: { editor: Editor; range: Range }) => void }) => {
-    return () => item.command({ editor, range });
-  };
+  const createCommand =
+    (item: { command: (props: { editor: Editor; range: Range }) => void }) => () =>
+      item.command({ editor, range });
 </script>
 
 <div
-  class="group rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  class="group rounded-xl border border-card-foreground/15 bg-card bg-opacity-100 p-2 text-primary backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
   {#each items as item, index (item.title)}
     <button

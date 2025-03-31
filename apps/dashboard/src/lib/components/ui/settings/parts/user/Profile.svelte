@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { useSession } from "$lib/hooks";
   import { Separator } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
+  import { useSession } from "$lib/hooks";
   import ProfileForm from "./ProfileForm.svelte";
 
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = $derived(session);
 </script>
 
 <div class="space-y-6 p-4">

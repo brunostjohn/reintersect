@@ -4,8 +4,10 @@ import {
   type QueryOptions,
   createQuery,
   useQueryClient,
+  type QueryObserverResult,
 } from "@tanstack/svelte-query";
 import { get } from "svelte/store";
+import { onMount } from "svelte";
 import { auth } from "$lib/authClient";
 
 export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
@@ -35,6 +37,7 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
       const session = await auth.getSession({
         fetchOptions: { throw: true },
       });
+
       const member = (await auth.organization.getActiveMember({
         fetchOptions: { throw: true },
       })) as unknown as Member;
@@ -59,15 +62,13 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
 
       if (previousSessionData) {
         // Optimistically update to the new value
-        queryClient.setQueryData(queryKey, () => {
-          return {
-            ...previousSessionData,
-            user: {
-              ...previousSessionData?.user,
-              ...variables,
-            },
-          };
-        });
+        queryClient.setQueryData(queryKey, () => ({
+          ...previousSessionData,
+          user: {
+            ...previousSessionData?.user,
+            ...variables,
+          },
+        }));
       }
 
       // Return a context object with the snapshotted value
@@ -94,14 +95,25 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
       return { status: false, error: error as Error };
     }
   };
+
+  let data = $state<QueryObserverResult<SessionData> | null>(null);
+  data = get(queryResult);
+  onMount(() =>
+    queryResult.subscribe((newData) => {
+      data = newData;
+    })
+  );
+
   $effect(() => {
-    const { data, refetch } = get(queryResult);
+    if (!data) return;
+
+    const { data: queryData, refetch } = data;
 
     refetchEnabled = !!data;
 
-    if (!data) return;
+    if (!queryData) return;
 
-    const expiresAt = new Date(data.session.expiresAt).getTime();
+    const expiresAt = new Date(queryData.session.expiresAt).getTime();
     const now = new Date().getTime();
     const timeUntilExpiry = expiresAt - now;
 
@@ -113,38 +125,54 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
   });
 
   const isSessionExpired = () => {
-    const { data } = get(queryResult);
-
     if (!data) return true;
 
-    const expiresAt = new Date(data.session.expiresAt).getTime();
+    const { data: queryData } = data;
+
+    if (!queryData) return true;
+
+    const expiresAt = new Date(queryData.session.expiresAt).getTime();
     const now = Date.now();
 
     return expiresAt < now;
   };
 
+  let mutateError = $state<Error | null>(null);
+  let updateError = $state<Error | null>(null);
+
+  onMount(() =>
+    userMutation.subscribe((newData) => {
+      mutateError = newData.error;
+      updateError = newData.error;
+    })
+  );
+
+  const user = $derived(data?.data?.user);
+
   return {
     ...queryResult,
-    get data() {
-      return isSessionExpired() ? undefined : get(queryResult).data;
-    },
+    userDerived: user,
+    data,
+    // get data() {
+    //   return isSessionExpired() ? undefined : data;
+    // },
     get session() {
-      return isSessionExpired() ? undefined : get(queryResult).data?.session;
+      return isSessionExpired() ? undefined : data?.data?.session;
     },
     get user() {
-      return isSessionExpired() ? undefined : get(queryResult).data?.user;
+      return isSessionExpired() ? undefined : data?.data?.user;
     },
     get member() {
-      return isSessionExpired() ? undefined : get(queryResult).data?.member;
+      return isSessionExpired() ? undefined : data?.data?.member;
     },
     mutate: (variables: UpdateUser) => get(userMutation).mutate(variables),
     mutateAsync: (variables: UpdateUser) => get(userMutation).mutateAsync(variables),
     get mutateError() {
-      return get(userMutation).error;
+      return mutateError;
     },
     updateUser,
     get updateError() {
-      return get(userMutation).error;
+      return updateError;
     },
   };
 }

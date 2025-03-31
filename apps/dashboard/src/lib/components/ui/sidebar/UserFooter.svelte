@@ -7,7 +7,8 @@
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
 
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = $derived(session);
 
   const initials = $derived((user?.firstName?.charAt(0) ?? "") + (user?.lastName?.charAt(0) ?? ""));
 
@@ -55,7 +56,7 @@
           </Avatar.Root>
           <div class="grid flex-1 text-left text-sm leading-tight">
             {#if user?.firstName && user?.lastName}
-              <span class="truncate font-semibold">{user.firstName} {user.lastName}</span>
+              <span class="truncate font-semibold">{user?.firstName} {user?.lastName}</span>
             {/if}
             <span class="truncate text-xs">{user?.email}</span>
           </div>
