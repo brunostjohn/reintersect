@@ -1,11 +1,12 @@
 <script lang="ts">
   import { Form, Input } from "@reintersect/ui";
-  import { useSession } from "$lib/hooks";
   import { superForm } from "sveltekit-superforms";
-  import { profileFormSchema } from "./profileFormSchema";
   import { zodClient } from "sveltekit-superforms/adapters";
+  import { useSession } from "$lib/hooks";
+  import { profileFormSchema } from "./profileFormSchema";
 
-  const { user, member } = useSession();
+  const session = useSession();
+  const { user, member } = $derived(session);
 
   const form = superForm(
     {

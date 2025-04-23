@@ -11,26 +11,26 @@
 </script>
 
 <Sidebar.Group>
-  <Sidebar.GroupLabel class="font-semibold uppercase">Teams</Sidebar.GroupLabel>
+  <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
   <Dialog.Root bind:open={createNewOpen}>
     <Dialog.Trigger>
       {#snippet child({ props: dialogProps })}
         <Tooltip.Root>
           <Tooltip.Trigger>
             {#snippet child({ props: tooltipProps })}
-              <Sidebar.GroupAction {...mergeProps(dialogProps, tooltipProps)} title="Add Team">
-                <Plus /> <span class="sr-only">Create New Team</span>
+              <Sidebar.GroupAction {...mergeProps(dialogProps, tooltipProps)} title="Add Circle">
+                <Plus /> <span class="sr-only">Create New Circle</span>
               </Sidebar.GroupAction>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content>Create a new team</Tooltip.Content>
+          <Tooltip.Content>Create a new Circle</Tooltip.Content>
         </Tooltip.Root>
       {/snippet}
     </Dialog.Trigger>
     <Dialog.Content>
       <Dialog.Header>
-        <Dialog.Title>Create New Team</Dialog.Title>
-        <Dialog.Description>Create a new space for your team to collaborate.</Dialog.Description>
+        <Dialog.Title>Create New Circle</Dialog.Title>
+        <Dialog.Description>Create a new circle for your team to collaborate.</Dialog.Description>
       </Dialog.Header>
       <TeamsForm onCancel={() => (createNewOpen = false)} />
     </Dialog.Content>

@@ -6,11 +6,14 @@
   import BubbleMenuExt from "@tiptap/extension-bubble-menu";
   import Typography from "@tiptap/extension-typography";
   import { cn } from "@reintersect/ui";
-  import BubbleMenu from "./BubbleMenu.svelte";
   import Underline from "@tiptap/extension-underline";
-  import { SlashCommandExtension } from "./slashMenu";
   import GlobalDragHandle from "tiptap-extension-global-drag-handle";
   import { writable } from "svelte/store";
+  import { all, createLowlight } from "lowlight";
+  import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+  import { SlashCommandExtension } from "./slashMenu";
+  import BubbleMenu from "./BubbleMenu.svelte";
+  import { ignoreCmdEnter as IgnoreCmdEnterExtension } from "./ignoreCmdEnter";
 
   interface Props {
     class?: string;
@@ -23,11 +26,14 @@
     onFocusChange?: (focus: boolean) => void;
     disableDragHandle?: boolean;
     ignoreCmdEnter?: boolean;
+    disableDefaultExtensions?: boolean;
+    fuckYourPadding?: boolean;
+    placeholderOnlyFirstLine?: boolean;
   }
 
   let {
     class: className,
-    autofocus = true,
+    autofocus = false,
     editable = true,
     smallerHeadings = true,
     disableDragHandle = false,
@@ -35,11 +41,18 @@
     json = $bindable<JSONContent | null>(null),
     onFocusChange = () => {},
     ignoreCmdEnter = false,
+    disableDefaultExtensions = false,
+    fuckYourPadding = false,
+    placeholderOnlyFirstLine = false,
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
+
+  export const focusEditor = () => {
+    editor?.commands.focus();
+  };
 
   let updatedByEffect = $state(false);
 
@@ -51,14 +64,19 @@
     updatedByEditor: false,
   });
 
-  let timeout: ReturnType<typeof setTimeout> | null = null;
+  const timeout: ReturnType<typeof setTimeout> | null = null;
 
   onMount(() => {
     if (!editorContainer) return;
 
+    const lowlight = createLowlight(all);
+
     editor = new Editor({
       element: editorContainer,
       extensions: [
+        Placeholder.configure({
+          placeholder: () => placeholder,
+        }),
         StarterKit.configure({
           heading: {
             levels: [1, 2, 3],
@@ -67,22 +85,27 @@
             },
           },
         }),
-        Placeholder.configure({
-          placeholder: () => placeholder,
-        }),
-        BubbleMenuExt.configure({
-          element: bubbleMenuContainer,
+        CodeBlockLowlight.configure({
+          lowlight,
         }),
         Typography.configure({}),
         Underline.configure({}),
-        SlashCommandExtension.configure({}),
-        ...(editable && !disableDragHandle
-          ? [
-              GlobalDragHandle.configure({
-                dragHandleWidth: 20,
+        ...(disableDefaultExtensions
+          ? []
+          : [
+              BubbleMenuExt.configure({
+                element: bubbleMenuContainer,
               }),
-            ]
-          : []),
+              SlashCommandExtension.configure({}),
+              ...(editable && !disableDragHandle
+                ? [
+                    GlobalDragHandle.configure({
+                      dragHandleWidth: 20,
+                    }),
+                  ]
+                : []),
+              ...(ignoreCmdEnter ? [IgnoreCmdEnterExtension] : []),
+            ]),
       ],
       autofocus,
       editable,
@@ -90,10 +113,10 @@
         editor = editor;
       },
       onUpdate: ({ editor }) => {
-        jsonStore.set({
-          jsonContent: editor?.getJSON() ?? null,
-          updatedByEditor: true,
-        });
+        // jsonStore.set({
+        //   jsonContent: editor?.getJSON() ?? null,
+        //   updatedByEditor: true,
+        // });
         updatedByEffect = false;
       },
       onFocus: () => {
@@ -108,47 +131,52 @@
       editor?.commands.setContent(json);
     }
 
-    const unsubscribe = jsonStore.subscribe((newJson) => {
-      if (newJson.updatedByEditor) {
-        json = newJson.jsonContent;
-      }
+    // const unsubscribe = jsonStore.subscribe((newJson) => {
+    //   if (newJson.updatedByEditor) {
+    //     json = newJson.jsonContent;
+    //   }
 
-      if (!newJson.updatedByEditor) {
-        editor?.commands.setContent(newJson.jsonContent);
-      }
-    });
+    //   if (!newJson.updatedByEditor) {
+    //     editor?.commands.setContent(newJson.jsonContent);
+    //   }
+    // });
 
     return () => {
-      unsubscribe();
+      // unsubscribe();
       editor?.destroy();
     };
   });
 
-  $effect(() => {
-    if (!json) return;
-    untrack(() => jsonStore.set({ jsonContent: json, updatedByEditor: false }));
-  });
+  // $effect(() => {
+  //   if (!json) return;
+  //   untrack(() => jsonStore.set({ jsonContent: json, updatedByEditor: false }));
+  // });
 </script>
 
 <div class="w-full {className}">
-  <div bind:this={bubbleMenuContainer}>
-    <BubbleMenu {editor} />
-  </div>
+  {#if !disableDefaultExtensions}
+    <div bind:this={bubbleMenuContainer}>
+      <BubbleMenu {editor} />
+    </div>
+  {/if}
+
   <div
     bind:this={editorContainer}
-    class={cn("w-full border-none focus:ring-0", className, {
-      "pl-4": editable && !disableDragHandle,
+    class={cn("tiptapEditor w-full border-none focus:ring-0", className, {
+      "pl-4": editable && !disableDragHandle && !fuckYourPadding,
     })}
+    class:placeholder-all={!placeholderOnlyFirstLine}
+    class:placeholder-first={placeholderOnlyFirstLine}
     class:smallerHeadings
   ></div>
 </div>
 
 <style>
-  :global(.ProseMirror-focused) {
+  .tiptapEditor :global(.ProseMirror-focused) {
     outline: none;
   }
 
-  :global(.tiptap p.is-empty::before) {
+  .placeholder-all :global(.tiptap p.is-empty::before) {
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -156,32 +184,92 @@
     @apply text-muted-foreground;
   }
 
-  :global(.tiptap-heading) {
+  .placeholder-first :global(.tiptap p.is-editor-empty:first-child::before) {
+    color: #adb5bd;
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+  }
+
+  .tiptapEditor :global(.tiptap-heading) {
     /* @apply text-muted-foreground; */
   }
 
   .smallerHeadings :global(h1.tiptap-heading) {
-    @apply text-2xl font-semibold;
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-2xl font-semibold;
   }
 
   .smallerHeadings :global(h2.tiptap-heading) {
-    @apply text-xl font-semibold;
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-xl font-semibold;
   }
 
   .smallerHeadings :global(h3.tiptap-heading) {
-    @apply text-lg font-semibold;
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-lg font-semibold;
   }
 
-  :global(h1.tiptap-heading) {
-    @apply text-3xl font-semibold;
+  .tiptapEditor :global(h1.tiptap-heading) {
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-3xl font-semibold;
   }
 
-  :global(h2.tiptap-heading) {
-    @apply text-2xl font-semibold;
+  .tiptapEditor :global(h2.tiptap-heading) {
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-2xl font-semibold;
   }
 
-  :global(h3.tiptap-heading) {
-    @apply text-xl font-semibold;
+  .tiptapEditor :global(h3.tiptap-heading) {
+    &:not(:first-child) {
+      @apply my-2;
+    }
+
+    @apply mb-2 text-xl font-semibold;
+  }
+
+  .tiptapEditor :global(.tiptap blockquote) {
+    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
+  }
+
+  .tiptapEditor :global(ol) {
+    &:not(:first-child) {
+      @apply my-1;
+    }
+
+    @apply ml-2 list-decimal pl-4;
+  }
+
+  .tiptapEditor :global(ul) {
+    &:not(:first-child) {
+      @apply my-1;
+    }
+
+    @apply ml-2 list-disc pl-4;
+  }
+
+  .tiptapEditor :global(pre) {
+    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
+  }
+
+  .tiptapEditor :global(hr) {
+    @apply border-primary/30 my-2;
   }
 
   :global(.drag-handle) {
@@ -223,5 +311,101 @@
 
   :global(.dark .drag-handle) {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' style='fill: rgba(255, 255, 255, 0.5)'%3E%3Cpath d='M3,2 C2.44771525,2 2,1.55228475 2,1 C2,0.44771525 2.44771525,0 3,0 C3.55228475,0 4,0.44771525 4,1 C4,1.55228475 3.55228475,2 3,2 Z M3,6 C2.44771525,6 2,5.55228475 2,5 C2,4.44771525 2.44771525,4 3,4 C3.55228475,4 4,4.44771525 4,5 C4,5.55228475 3.55228475,6 3,6 Z M3,10 C2.44771525,10 2,9.55228475 2,9 C2,8.44771525 2.44771525,8 3,8 C3.55228475,8 4,8.44771525 4,9 C4,9.55228475 3.55228475,10 3,10 Z M7,2 C6.44771525,2 6,1.55228475 6,1 C6,0.44771525 6.44771525,0 7,0 C7.55228475,0 8,0.44771525 8,1 C8,1.55228475 7.55228475,2 7,2 Z M7,6 C6.44771525,6 6,5.55228475 6,5 C6,4.44771525 6.44771525,4 7,4 C7.55228475,4 8,4.44771525 8,5 C8,5.55228475 7.55228475,6 7,6 Z M7,10 C6.44771525,10 6,9.55228475 6,9 C6,8.44771525 6.44771525,8 7,8 C7.55228475,8 8,8.44771525 8,9 C8,9.55228475 7.55228475,10 7,10 Z'%3E%3C/path%3E%3C/svg%3E");
+  }
+
+  .tiptapEditor :global(.hljs-doctag),
+  .tiptapEditor :global(.hljs-keyword),
+  .tiptapEditor :global(.hljs-meta .hljs-keyword),
+  .tiptapEditor :global(.hljs-template-tag),
+  .tiptapEditor :global(.hljs-template-variable),
+  .tiptapEditor :global(.hljs-type),
+  .tiptapEditor :global(.hljs-variable.language_) {
+    @apply text-red-400;
+  }
+
+  .tiptapEditor :global(.hljs-title),
+  .tiptapEditor :global(.hljs-title.class_),
+  .tiptapEditor :global(.hljs-title.class_.inherited__),
+  .tiptapEditor :global(.hljs-title.function_) {
+    @apply text-purple-400;
+  }
+
+  .tiptapEditor :global(.hljs-attr),
+  .tiptapEditor :global(.hljs-attribute),
+  .tiptapEditor :global(.hljs-literal),
+  .tiptapEditor :global(.hljs-meta),
+  .tiptapEditor :global(.hljs-number),
+  .tiptapEditor :global(.hljs-operator),
+  .tiptapEditor :global(.hljs-variable),
+  .tiptapEditor :global(.hljs-selector-attr),
+  .tiptapEditor :global(.hljs-selector-class),
+  .tiptapEditor :global(.hljs-selector-id) {
+    @apply text-cyan-400;
+  }
+
+  .tiptapEditor :global(.hljs-regexp),
+  .tiptapEditor :global(.hljs-string),
+  .tiptapEditor :global(.hljs-meta .hljs-string) {
+    @apply text-blue-400;
+  }
+
+  .tiptapEditor :global(.hljs-built_in),
+  .tiptapEditor :global(.hljs-symbol) {
+    @apply text-orange-400;
+  }
+
+  .tiptapEditor :global(.hljs-comment),
+  .tiptapEditor :global(.hljs-code),
+  .tiptapEditor :global(.hljs-formula) {
+    @apply text-muted-foreground;
+  }
+
+  .tiptapEditor :global(.hljs-name),
+  .tiptapEditor :global(.hljs-quote),
+  .tiptapEditor :global(.hljs-selector-tag),
+  .tiptapEditor :global(.hljs-selector-pseudo) {
+    @apply text-green-400;
+  }
+
+  .tiptapEditor :global(.hljs-subst) {
+    @apply text-foreground;
+  }
+
+  .tiptapEditor :global(.hljs-section) {
+    color: #005cc5;
+    font-weight: bold;
+  }
+
+  .tiptapEditor :global(.hljs-bullet) {
+    color: #735c0f;
+  }
+
+  .tiptapEditor :global(.hljs-emphasis) {
+    color: #24292e;
+    font-style: italic;
+  }
+
+  .tiptapEditor :global(.hljs-strong) {
+    color: #24292e;
+    font-weight: bold;
+  }
+
+  .tiptapEditor :global(.hljs-addition) {
+    color: #22863a;
+    background-color: #f0fff4;
+  }
+
+  .tiptapEditor :global(.hljs-deletion) {
+    color: #b31d28;
+    background-color: #ffeef0;
+  }
+
+  .tiptapEditor :global(.hljs-char.escape_),
+  .tiptapEditor :global(.hljs-link),
+  .tiptapEditor :global(.hljs-params),
+  .tiptapEditor :global(.hljs-property),
+  .tiptapEditor :global(.hljs-punctuation),
+  .tiptapEditor :global(.hljs-tag) {
+    /* purposely ignored */
   }
 </style>

@@ -1,4 +1,13 @@
-import { Heading1, Heading2, Heading3 } from "@reintersect/ui/icons";
+import {
+  Heading1,
+  Heading2,
+  Heading3,
+  List,
+  ListOrdered,
+  Quote,
+  Code,
+  SeparatorHorizontal,
+} from "@reintersect/ui/icons";
 
 import type { Editor, Range } from "@tiptap/core";
 import type { Component } from "svelte";
@@ -35,5 +44,43 @@ export const blocks: Block[] = [
     icon: Heading3,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).setNode("heading", { level: 3 }).run(),
+  },
+  {
+    title: "Quote",
+    description: "Block quote",
+    alias: ["quote", "blockquote"],
+    icon: Quote,
+    command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setBlockquote().run(),
+  },
+  {
+    title: "List",
+    description: "Bullet list",
+    alias: ["list", "ul"],
+    icon: List,
+    command: ({ editor, range }) =>
+      editor.chain().focus().deleteRange(range).toggleBulletList().run(),
+  },
+  {
+    title: "Numbered List",
+    description: "Numbered list",
+    alias: ["numbered-list", "ol"],
+    icon: ListOrdered,
+    command: ({ editor, range }) =>
+      editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
+  },
+  {
+    title: "Code Block",
+    description: "Code block",
+    alias: ["code-block", "code"],
+    icon: Code,
+    command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
+  },
+  {
+    title: "Separator",
+    description: "Horizontal line",
+    alias: ["separator", "hr"],
+    icon: SeparatorHorizontal,
+    command: ({ editor, range }) =>
+      editor.chain().focus().deleteRange(range).setHorizontalRule().run(),
   },
 ];
