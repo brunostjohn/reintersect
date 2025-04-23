@@ -27,7 +27,7 @@
     <AppSidebar />
     <Sidebar.Inset class="">
       <!-- <AppHeader /> -->
-      <main class="full relative w-full">
+      <main class="full relative h-full w-full">
         {@render children()}
       </main>
     </Sidebar.Inset>

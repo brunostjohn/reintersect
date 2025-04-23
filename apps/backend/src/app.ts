@@ -13,6 +13,7 @@ import {
   teamMessageBoardPostHandle,
   memberHandle,
   teamMessageBoardPostCommentHandle,
+  workspaceHandle,
 } from "./routes";
 
 const redisErrorHandler = (error: Error) => {
@@ -69,7 +70,8 @@ export const app = new Elysia()
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)
-  .use(memberHandle);
+  .use(memberHandle)
+  .use(workspaceHandle);
 
 export { type Auth } from "./auth";
 export type App = typeof app;

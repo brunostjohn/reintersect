@@ -68,9 +68,14 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-  <Dialog.Content class="top-[20%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
+  <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
+    <input
+      type="text"
+      class="mx-4 mb-2 mt-4 bg-transparent !outline-none"
+      placeholder="Which Circle do you want to start a conversation in?"
+    />
     <textarea
-      class="mx-4 mb-2 mr-6 mt-4 resize-none break-words bg-transparent text-3xl font-bold !outline-none !ring-0 placeholder:text-3xl placeholder:font-bold"
+      class="mr-6N mx-4 mb-2 resize-none break-words bg-transparent text-3xl font-bold !outline-none !ring-0 placeholder:text-3xl placeholder:font-bold"
       placeholder="What is this post about?"
       bind:value={title}
       rows={1}
@@ -93,7 +98,7 @@
     </div>
     <div class="flex justify-end">
       <Button>
-        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

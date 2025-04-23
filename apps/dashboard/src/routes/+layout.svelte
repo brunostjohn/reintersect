@@ -5,14 +5,14 @@
   import { Toaster } from "@reintersect/ui";
   import { dehydrate, hydrate, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
-  import type { LayoutProps } from "./$types";
   import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
   import { captureException } from "@sentry/sveltekit";
-  import { dev } from "$app/environment";
   import SuperJSON from "superjson";
-  import { API_URL } from "$lib/constants";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
+  import { API_URL } from "$lib/constants";
+  import { dev } from "$app/environment";
+  import type { LayoutProps } from "./$types";
   import { page } from "$app/state";
 
   const { children }: LayoutProps = $props();
@@ -104,14 +104,16 @@
     };
   });
 
-  const sessionStore = auth.useSession();
-  const { data: session } = $derived($sessionStore);
+  const session = useSession();
   const UNAUTHENTICATED_ROUTES = ["/auth"];
-  // $effect(() => {
-  //   if (!session && !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) {
-  //     goto("/auth");
-  //   }
-  // });
+  $effect(() => {
+    if (
+      !$session.data?.session &&
+      !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))
+    ) {
+      goto("/auth");
+    }
+  });
 </script>
 
 <svelte:head>

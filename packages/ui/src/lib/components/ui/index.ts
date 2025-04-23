@@ -31,7 +31,9 @@ import * as Tooltip from "./tooltip";
 import * as Sidebar from "./sidebar";
 import * as InputOTP from "./input-otp";
 import * as ImageCropper from "./image-cropper";
+import * as DataTable from "./data-table";
 
+export * from "./data-table";
 export { Badge, badgeVariants } from "./badge";
 export { Button, type ButtonProps, buttonVariants } from "./button";
 export { Checkbox } from "./checkbox";
@@ -80,4 +82,5 @@ export {
   Tooltip,
   Sidebar,
   ImageCropper,
+  DataTable,
 };

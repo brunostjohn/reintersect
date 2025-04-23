@@ -24,6 +24,7 @@ import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../e
 import { appUrl } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
+import { ac, adminRole } from "./acl";
 
 export type Auth = typeof auth;
 
@@ -48,6 +49,10 @@ export const auth = betterAuth({
   },
   plugins: [
     organization({
+      ac,
+      roles: {
+        admin: adminRole,
+      },
       organizationCreation: {
         disabled: false,
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
