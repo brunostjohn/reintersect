@@ -1,6 +1,6 @@
 generator client {
   provider        = "prisma-client-js"
-  previewFeatures = ["driverAdapters", "prismaSchemaFolder"]
+  previewFeatures = ["driverAdapters", "prismaSchemaFolder", "fullTextSearchPostgres", "typedSql"]
   binaryTargets   = ["native", "debian-openssl-1.1.x"]
   output          = "../../generatedClient"
 }

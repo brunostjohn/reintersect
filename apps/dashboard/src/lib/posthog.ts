@@ -1,12 +1,13 @@
-import { posthog, type BeforeSendFn } from "posthog-js";
+/* eslint-disable camelcase */
+import { posthog } from "posthog-js";
 import { PUBLIC_POSTHOG_API_TOKEN } from "$env/static/public";
 import { browser, building, dev } from "$app/environment";
+import { API_URL } from "./constants";
 
-export const printAndDropEverything: BeforeSendFn = (result: unknown) => {
-  // eslint-disable-next-line no-console
-  // console.log("Would have sent event:", result);
-  return null;
-};
+// export const printAndDropEverything: BeforeSendFn = (result: unknown) =>
+//   // eslint-disable-next-line no-console
+//   // console.log("Would have sent event:", result);
+//   null;
 
 // this is a nasty hack, but without it sveltekit tries to use posthog
 // while analysing the bundle, which fails because posthog is not available
@@ -14,9 +15,9 @@ export const printAndDropEverything: BeforeSendFn = (result: unknown) => {
 const hog = (
   browser && !building
     ? posthog.init(PUBLIC_POSTHOG_API_TOKEN, {
-        debug: true,
-        // eslint-disable-next-line camelcase
-        before_send: dev ? printAndDropEverything : undefined,
+        debug: dev,
+        api_host: `${API_URL}/events`,
+        person_profiles: "identified_only",
       })
     : null
 )!;

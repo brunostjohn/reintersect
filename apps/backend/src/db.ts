@@ -12,6 +12,12 @@ export const db = getPrismaClient(env.DATABASE_URL).$extends({
         compute: ({ image }) => (image ? getFile({ key: image }) : null),
       },
     },
+    organization: {
+      logoUrl: {
+        needs: { logo: true },
+        compute: ({ logo }) => (logo ? getFile({ key: logo }) : null),
+      },
+    },
   },
 });
 export const createRedis = () => getRedisClient(env.REDIS_URL);

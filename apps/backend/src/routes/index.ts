@@ -4,3 +4,6 @@ export * from "./teamMessageBoardPost";
 export * from "./member";
 export * from "./teamMessageBoardPostComment";
 export * from "./workspace";
+export * from "./invite";
+export * from "./onboarding";
+export * from "./organisations";

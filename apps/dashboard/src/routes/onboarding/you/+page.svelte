@@ -1,8 +1,7 @@
-<script>
-  import { Steps } from "$lib/components/onboarding";
-
+<script lang="ts">
   import { cn } from "@reintersect/ui";
   import { GalleryVerticalEnd } from "@reintersect/ui/icons";
+  import { YouForm } from "$lib/components/onboarding";
 </script>
 
 <div
@@ -14,12 +13,12 @@
   <div class="flex w-full max-w-sm flex-col gap-6">
     <div class="flex items-center gap-2 self-center font-medium">
       <div
-        class="flex h-6 w-6 items-center justify-center rounded-md bg-primary text-primary-foreground"
+        class="bg-primary text-primary-foreground flex h-6 w-6 items-center justify-center rounded-md"
       >
         <GalleryVerticalEnd class="size-4" />
       </div>
       Reintersect
     </div>
-    <Steps />
+    <YouForm />
   </div>
 </div>

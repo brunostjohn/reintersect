@@ -24,7 +24,7 @@ import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../e
 import { appUrl } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
-import { ac, adminRole } from "./acl";
+import { ac, adminRole, memberRole } from "./acl";
 
 export type Auth = typeof auth;
 
@@ -35,14 +35,10 @@ export const auth = betterAuth({
   secondaryStorage,
   socialProviders: {
     google: {
-      // remove me after testing
-      disableImplicitSignup: true,
       clientId: env.GOOGLE_CLIENT_ID,
       clientSecret: env.GOOGLE_CLIENT_SECRET,
     },
     microsoft: {
-      // remove me after testing
-      disableImplicitSignup: true,
       clientId: env.MICROSOFT_CLIENT_ID,
       clientSecret: env.MICROSOFT_CLIENT_SECRET,
     },
@@ -52,6 +48,7 @@ export const auth = betterAuth({
       ac,
       roles: {
         admin: adminRole,
+        member: memberRole,
       },
       organizationCreation: {
         disabled: false,
@@ -74,7 +71,7 @@ export const auth = betterAuth({
           user: { name },
         },
       }) => {
-        const inviteLink = `${appUrl}/acceptInvitation?id=${encodeURIComponent(id)}`;
+        const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(id)}`;
 
         await sendOrgInviteEmail(email, inviteLink, name, organization.name);
       },
@@ -110,7 +107,6 @@ export const auth = betterAuth({
     }),
     admin(),
     magicLink({
-      disableSignUp: true,
       sendMagicLink: async ({ email, url, token }) => {
         addBreadcrumb({
           message: "Sending magic link",
@@ -136,7 +132,6 @@ export const auth = betterAuth({
     sso(),
     apiKey(),
     emailOTP({
-      disableSignUp: true,
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",

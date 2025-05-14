@@ -90,13 +90,8 @@ resource "aws_cloudfront_distribution" "apollo" {
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
 
-    forwarded_values {
-      query_string = false
-
-      cookies {
-        forward = "none"
-      }
-    }
+    # "Managed-CachingOptimized"
+    cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
 
     trusted_key_groups = [aws_cloudfront_key_group.apollo.id]
   }

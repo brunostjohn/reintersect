@@ -1,13 +1,19 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
+  import { useSession } from "$lib/hooks";
 
   interface Props {
     firstName: string;
     lastName: string;
     image?: string;
+    id: string;
   }
 
-  const { firstName, lastName, image }: Props = $props();
+  const { firstName, lastName, image, id }: Props = $props();
+
+  const session = useSession();
+  const { member } = $derived(session);
+  const isMe = $derived(member?.id === id);
 </script>
 
 <div class="flex items-center gap-2">
@@ -17,5 +23,11 @@
     >
     <Avatar.Image src={image} />
   </Avatar.Root>
-  <p class="text-sm font-medium">{firstName} {lastName}</p>
+  <p class="text-sm font-medium">
+    {#if !isMe}
+      {firstName} {lastName}
+    {:else}
+      You
+    {/if}
+  </p>
 </div>

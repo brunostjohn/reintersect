@@ -14,6 +14,9 @@ import {
   memberHandle,
   teamMessageBoardPostCommentHandle,
   workspaceHandle,
+  inviteHandle,
+  onboardingHandle,
+  orgHandle,
 } from "./routes";
 
 const redisErrorHandler = (error: Error) => {
@@ -37,7 +40,6 @@ export const app = new Elysia()
     })
   )
   .all("/auth/*", betterAuthView)
-  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
   .on("start", async () => {
     try {
       await db.$connect();
@@ -65,13 +67,94 @@ export const app = new Elysia()
     captureException(error);
     log.error(error.error, "An error occurred");
   })
+  .all("/events/*", async ({ request }) => {
+    const API_HOST = "eu.i.posthog.com";
+    const ASSET_HOST = "eu-assets.i.posthog.com";
+    const url = new URL(request.url);
+    const hostname =
+      url.pathname.startsWith("/events/static/") || url.pathname.startsWith("/events/array/")
+        ? ASSET_HOST
+        : API_HOST;
+
+    const newUrl = `https://${hostname}${`${url.pathname.replace("/events", "")}${url.search}`}`;
+
+    const headers = new Headers(request.headers);
+    headers.set("host", hostname);
+    const response = await fetch(newUrl, {
+      method: request.method,
+      headers,
+      body: request.body,
+    });
+
+    const newHeaders = new Headers(response.headers);
+    newHeaders.delete("Access-Control-Allow-Origin");
+    if (url.pathname.endsWith("config") || url.pathname.endsWith("config.js")) {
+      newHeaders.delete("Content-Encoding");
+    }
+
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: newHeaders,
+    });
+  })
+  .all("/envelope", async ({ request }) => {
+    const headers = new Headers(request.headers);
+    const body = await request.text();
+
+    const remoteAddr = headers.get("Cf-Connecting-Ip") ?? headers.get("X-Forwarded-For");
+
+    const parts = body.split("\n").map((part) => JSON.parse(part));
+    const dsn = parts.find((part) => "dsn" in part && typeof part.dsn === "string")?.dsn;
+    if (!dsn) {
+      return new Response("No DSN found", { status: 400 });
+    }
+
+    const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
+    if (!dsnParts) {
+      return new Response("Invalid DSN", { status: 400 });
+    }
+
+    const dsnProjectId = dsnParts[3];
+    const dsnReqUrl = dsnParts[2];
+    // const dsnApiKey = dsnParts[1];
+
+    const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
+    if (dsnReqUrl !== LEGIT_DOMAIN) {
+      return new Response("Invalid DSN", { status: 400 });
+    }
+
+    const requestUrl = new URL(`https://${dsnReqUrl}/api/${dsnProjectId}/envelope/`);
+    headers.set("host", requestUrl.host);
+    headers.set("x-forwarded-for", remoteAddr ?? "");
+    headers.set("content-type", "application/x-sentry-envelope");
+
+    const response = await fetch(requestUrl, {
+      method: "POST",
+      headers,
+      body,
+    });
+
+    const newHeaders = new Headers(response.headers);
+    newHeaders.delete("Access-Control-Allow-Origin");
+
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: newHeaders,
+    });
+  })
+  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
   .get("/healthz", () => "OK")
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)
   .use(memberHandle)
-  .use(workspaceHandle);
+  .use(workspaceHandle)
+  .use(inviteHandle)
+  .use(onboardingHandle)
+  .use(orgHandle);
 
 export { type Auth } from "./auth";
 export type App = typeof app;

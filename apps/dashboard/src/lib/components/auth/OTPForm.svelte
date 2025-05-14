@@ -1,11 +1,12 @@
 <script lang="ts">
   import { Card, InputOTP, Button, cn } from "@reintersect/ui";
-  import { auth } from "$lib/authClient";
-  import { page } from "$app/state";
   import { onMount } from "svelte";
-  import { goto } from "$app/navigation";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { auth } from "$lib/authClient";
+  import { page } from "$app/state";
+  import { goto } from "$app/navigation";
+  import { eden } from "$lib/backendClient";
 
   interface Props {
     class?: string;
@@ -17,12 +18,18 @@
 
   let otp = $state("");
   let loading = $state(false);
+
+  const acceptInviteMutation = eden.invite.accept.post.createMutation();
+
   const handleContinue = async () => {
     loading = true;
     await auth.signIn.emailOtp({
       email: page.state.email ?? "",
       otp,
     });
+    if (page.state.inviteId) {
+      await $acceptInviteMutation.mutateAsync({ inviteId: page.state.inviteId });
+    }
     await queryClient.invalidateQueries({ queryKey: ["session"] });
     await queryClient.refetchQueries({ queryKey: ["session"] });
     loading = false;
@@ -82,7 +89,7 @@
     </Card.Content>
   </Card.Root>
   <div
-    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
+    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
   >
     By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
     and <a href="#">Privacy Policy</a>.

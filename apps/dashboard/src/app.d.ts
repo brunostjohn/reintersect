@@ -10,6 +10,7 @@ declare global {
     // interface PageData {}
     interface PageState {
       email?: string;
+      inviteId?: string;
     }
     // interface Platform {}
   }

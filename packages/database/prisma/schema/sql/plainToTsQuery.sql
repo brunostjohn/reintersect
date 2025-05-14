@@ -1,0 +1,1 @@
+SELECT CAST(plainto_tsquery('english', $1) AS TEXT);

@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { Sidebar, Tooltip } from "@reintersect/ui";
+  import posthog from "posthog-js";
   import { AppSidebar } from "$lib/components/ui/sidebar";
-  import { AppHeader } from "$lib/components/ui";
   import { Composer, composerState } from "$lib/components/composer";
+  import { useSession } from "$lib/hooks";
+  import { eden } from "$lib/backendClient";
 
   interface Props {
     children: Snippet;
@@ -17,6 +19,28 @@
       composerState.open = true;
     }
   };
+
+  const session = useSession();
+  const orgs = eden.organisations.get.createQuery();
+  const activeOrg = $derived($orgs.data?.find(({ active }) => active));
+
+  $effect(() => {
+    if ($session.data?.user) {
+      posthog.identify($session.data.user.id, {
+        email: $session.data.user.email,
+        name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
+        firstName: $session.data.user.firstName,
+        lastName: $session.data.user.lastName,
+      });
+
+      if (activeOrg) {
+        posthog.group("organization", activeOrg.id, {
+          name: activeOrg.name,
+          dateJoined: activeOrg.createdAt.toISOString(),
+        });
+      }
+    }
+  });
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />

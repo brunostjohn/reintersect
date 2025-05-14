@@ -18,6 +18,7 @@ const envSchema = z.object({
   CLOUDFRONT_KEYPAIR_ID: z.string(),
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
+  NOVU_SECRET_KEY: z.string(),
 });
 
 const getEnv = () => {

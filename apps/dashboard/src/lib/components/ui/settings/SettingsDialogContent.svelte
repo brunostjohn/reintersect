@@ -1,16 +1,19 @@
 <script lang="ts">
   import { Sidebar, Breadcrumb } from "@reintersect/ui";
-  import { User, Users } from "@reintersect/ui/icons";
-  import { Members } from "./parts/organisation";
+  import { Settings, User, Users } from "@reintersect/ui/icons";
+  import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
 
   const data = {
     User: { Profile: { icon: User, component: Profile } },
-    Organization: { Members: { icon: Users, component: Members } },
+    Workspace: {
+      General: { icon: Settings, component: General },
+      Members: { icon: Users, component: Members },
+    },
   } as const;
 
   let activeTab = $state("User.Profile");
-  let ActiveTabComponent = $derived(
+  const ActiveTabComponent = $derived(
     data[activeTab.split(".")[0]][activeTab.split(".")[1]].component
   );
 </script>
@@ -44,7 +47,7 @@
       {/each}
     </Sidebar.Content>
   </Sidebar.Root>
-  <main class="flex h-[480px] flex-1 flex-col overflow-hidden">
+  <main class="flex h-full flex-1 flex-col overflow-hidden">
     <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
       <ActiveTabComponent />
     </div>

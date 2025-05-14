@@ -1,19 +1,21 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { auth, posthog, eden, useSession } from "$lib";
   import "@reintersect/tailwind-config/styles.css";
   import { Toaster } from "@reintersect/ui";
-  import { dehydrate, hydrate, QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import { ModeWatcher } from "mode-watcher";
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  // import { ModeWatcher } from "mode-watcher";
   import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import SuperJSON from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
+  import { auth, posthog, eden } from "$lib";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { useSession } from "$lib/hooks";
   import { API_URL } from "$lib/constants";
   import { dev } from "$app/environment";
   import type { LayoutProps } from "./$types";
   import { page } from "$app/state";
+  import { defaultLogger } from "./logger";
 
   const { children }: LayoutProps = $props();
 
@@ -32,20 +34,26 @@
 
   const client = eden.createClient({
     links: [
+      // @ts-expect-error - weird error, no idea
       loggerLink({
+        logger: defaultLogger({
+          colorMode: "css",
+          withContext: true,
+        }),
         enabled: (opts) => {
           if (dev && typeof window !== "undefined") {
             return true;
           }
 
-          if (opts.direction === "down" && opts.result instanceof Error) {
+          if (opts.direction === "down" && opts.result && opts.result.error) {
             captureException(opts.result);
-            return true;
+            return false;
           }
 
           return false;
         },
       }),
+      // @ts-expect-error - weird error, no idea
       httpBatchLink({
         endpoint: `${API_URL}/batch`,
         transformer: SuperJSON,
@@ -62,43 +70,45 @@
   eden.setContext({ queryClient, client });
 
   setContext("$$_queryClient", queryClient);
-  const LOCALSTORAGE_CACHE_KEY = "reintersect::queriessss";
-  const hydrateClient = () => {
-    try {
-      const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
-      if (!storeValue) return;
+  // const LOCALSTORAGE_CACHE_KEY = "reintersect::queriessss";
+  // const hydrateClient = () => {
+  //   try {
+  //     const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
+  //     if (!storeValue) return;
 
-      const persistedValue = JSON.parse(storeValue);
+  //     const persistedValue = JSON.parse(storeValue);
 
-      if (persistedValue?.timestamp) {
-        const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
-        if (!expired) hydrate(queryClient, persistedValue.clientState);
-      } else {
-        localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
-      }
-    } catch (error) {
-      captureException(error);
-      // remove persisted client on any error
-      localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
-    }
-  };
-  const saveClient = () => {
-    localStorage.setItem(
-      LOCALSTORAGE_CACHE_KEY,
-      JSON.stringify({
-        timestamp: Date.now(),
-        clientState: dehydrate(queryClient, {}),
-      })
-    );
-  };
+  //     if (persistedValue?.timestamp) {
+  //       const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
+  //       if (!expired) hydrate(queryClient, persistedValue.clientState);
+  //     } else {
+  //       localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
+  //     }
+  //   } catch (error) {
+  //     captureException(error);
+  //     // remove persisted client on any error
+  //     localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
+  //   }
+  // };
+  // const saveClient = () => {
+  //   localStorage.setItem(
+  //     LOCALSTORAGE_CACHE_KEY,
+  //     JSON.stringify({
+  //       timestamp: Date.now(),
+  //       clientState: dehydrate(queryClient, {}),
+  //     })
+  //   );
+  // };
 
-  const unload = () => {
-    saveClient();
-  };
+  // const unload = () => {
+  //   saveClient();
+  // };
 
   onMount(() => {
-    hydrateClient();
+    // hydrateClient();
     queryClient.mount();
+    // queryClient.invalidateQueries({ queryKey: ["session"] });
+    // queryClient.refetchQueries({ queryKey: ["session"] });
     return () => {
       queryClient.unmount();
     };
@@ -107,11 +117,17 @@
   const session = useSession();
   const UNAUTHENTICATED_ROUTES = ["/auth"];
   $effect(() => {
+    if ($session.isFetching) return;
+
     if (
-      !$session.data?.session &&
+      !$session.data?.user &&
       !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))
     ) {
       goto("/auth");
+    }
+
+    if ($session.data?.user && page.url.pathname === "/auth") {
+      goto("/");
     }
   });
 </script>
@@ -119,7 +135,7 @@
 <svelte:head>
   <title>Reintersect</title>
 </svelte:head>
-<svelte:window onbeforeunload={unload} />
+<!-- <svelte:window onbeforeunload={unload} /> -->
 <!-- <ModeWatcher /> -->
 <Toaster />
 <QueryClientProvider client={queryClient}>

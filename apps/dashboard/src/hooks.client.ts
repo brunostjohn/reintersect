@@ -11,6 +11,7 @@ import {
 import hog from "posthog-js";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 import { dev } from "$app/environment";
+import { API_URL } from "$lib/constants";
 
 init({
   dsn: PUBLIC_SENTRY_DSN,
@@ -41,6 +42,8 @@ init({
   environment: dev ? "development" : "production",
 
   release: import.meta.env.VITE_APP_VERSION,
+
+  tunnel: `${API_URL}/envelope`,
 });
 
 export const handleError = handleErrorWithSentry();

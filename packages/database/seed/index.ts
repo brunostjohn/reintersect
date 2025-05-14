@@ -49,6 +49,7 @@ export async function main() {
     data: {
       name: "Reintersect",
       slug: "reintersect",
+      logo: "reintersect-logo.png",
     },
   });
 

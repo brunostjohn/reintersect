@@ -4,7 +4,7 @@ packages:
   - packages/*
 catalog:
   ## SVELTE PACKAGES ##
-  "@ap0nia/eden-svelte-query": 1.6.1
+  "@ap0nia/eden-svelte-query": 1.7.0
   "@sentry/sveltekit": ^9.2.0
   "@sveltejs/adapter-auto": ^4.0.0
   "@sveltejs/adapter-node": ^5.2.12
@@ -131,10 +131,10 @@ catalog:
   ## DATABASE & STORE PACKAGES ##
   "@aws-sdk/client-s3": ^3.749.0
   "@aws-sdk/cloudfront-signer": ^3.734.0
-  "@prisma/client": ^6.3.0
+  "@prisma/client": ^6.7.0
   "@prisma/extension-accelerate": ^1.2.2
   ioredis: ^5.4.2
-  prisma: ^6.3.0
+  prisma: ^6.7.0
   ## AUTH PACKAGES ##
   better-auth: ^1.2.7
   better-auth-harmony: ^1.2.3

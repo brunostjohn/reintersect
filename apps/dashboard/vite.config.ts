@@ -2,6 +2,7 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
 import { sentrySvelteKit } from "@sentry/sveltekit";
 import { execSync } from "child_process";
+import devtoolsJson from "vite-plugin-devtools-json";
 
 const commitHash =
   process.env.CF_PAGES === "1"
@@ -25,6 +26,7 @@ export default defineConfig({
       autoInstrument: false,
     }),
     sveltekit(),
+    devtoolsJson(),
   ],
   optimizeDeps: {
     include: ["@reintersect/ui"],

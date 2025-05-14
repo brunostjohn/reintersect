@@ -48,7 +48,7 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
 
   const userMutation = createMutation({
     mutationFn: async (variables: UpdateUser) =>
-      await auth.updateUser({
+      auth.updateUser({
         ...variables,
         fetchOptions: { throw: true },
       }),

@@ -1,18 +1,28 @@
 <script lang="ts">
   import { Card, Label, Input, Button, cn } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
+  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { captureException } from "@sentry/sveltekit";
   import { Google, Microsoft } from "$lib/components/icons";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
   import { dev } from "$app/environment";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import { captureException } from "@sentry/sveltekit";
 
   interface Props {
     class?: string;
+    overrideTitle?: string;
+    overrideDescription?: string;
+
+    inviteId?: string;
   }
 
-  const { class: className, ...props }: Props = $props();
+  const {
+    class: className,
+    overrideTitle,
+    overrideDescription,
+    inviteId,
+    ...props
+  }: Props = $props();
 
   let emailField = $state("");
   let loading = $state(false);
@@ -33,7 +43,7 @@
       return;
     }
     await goto("/auth/otp", {
-      state: { email: emailField },
+      state: { email: emailField, ...(inviteId ? { inviteId } : {}) },
     });
     loading = false;
   };
@@ -42,8 +52,10 @@
 <div class={cn("flex flex-col gap-6", className)} {...props}>
   <Card.Root>
     <Card.Header class="text-center">
-      <Card.Title class="text-xl">Welcome back</Card.Title>
-      <Card.Description>Sign in with your Microsoft or Google account</Card.Description>
+      <Card.Title class="text-xl">{overrideTitle ?? "Welcome back"}</Card.Title>
+      <Card.Description>
+        {overrideDescription ?? "Sign in with your Microsoft or Google account"}
+      </Card.Description>
     </Card.Header>
     <Card.Content>
       <form>
@@ -59,10 +71,10 @@
             </Button>
           </div>
           <div
-            class="relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-border"
+            class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
           >
             <span
-              class="relative z-10 bg-background px-2 font-semibold uppercase text-muted-foreground"
+              class="bg-background text-muted-foreground relative z-10 px-2 font-semibold uppercase"
             >
               Or
             </span>
@@ -91,7 +103,7 @@
     </Card.Content>
   </Card.Root>
   <div
-    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
+    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
   >
     By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
     and <a href="#">Privacy Policy</a>.

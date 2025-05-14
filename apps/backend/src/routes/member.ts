@@ -1,60 +1,202 @@
 import { t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
+import { captureException } from "@sentry/bun";
 import { createElysia } from "./elysia";
-import { db } from "@/db";
-import { uploadFile } from "@/fs";
+import { db, redis } from "@/db";
+import { auth } from "@/auth";
+import { sendOrgInviteEmail } from "@/emails";
+import { appUrl, createNovuHash, uploadUserImage } from "@/utils";
 
-const uploadImage = async (image: File, userId: string) => {
-  const file = await image.arrayBuffer();
-  const key = `userProfiles/${userId}/${createId()}.${image.type.split("/")[1]}`;
-  await uploadFile({
-    key,
-    file,
-  });
+export interface MemberInvite {
+  memberId: string;
+  role: "admin" | "member";
+}
 
-  return key;
-};
+const validateBetterAuthError = (error: unknown, code: string) =>
+  error instanceof Error &&
+  "body" in error &&
+  typeof error.body === "object" &&
+  error.body !== null &&
+  "code" in error.body &&
+  error.body?.code === code;
 
 export const memberHandle = createElysia({
   guardUser: true,
   guardOrg: true,
-}).patch(
-  "/member/me",
-  async ({ body: { firstName, lastName, email, image, subtitle }, member, user }) => {
-    const resolvedImage = image ? await uploadImage(image, user.id) : null;
-
-    if (firstName || lastName || email || image) {
-      await db.user.update({
+})
+  .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
+  .patch(
+    "/member/:id",
+    async ({ body: { role }, params: { id }, org }) => {
+      const member = await db.member.update({
         where: {
-          id: user.id,
+          id,
+          organizationId: org.id,
         },
         data: {
-          firstName,
-          lastName,
-          email,
-          image: resolvedImage,
+          role,
         },
       });
-    }
 
-    if (subtitle) {
-      await db.member.update({
+      return member;
+    },
+    {
+      body: t.Object({
+        role: t.Enum({ admin: "admin", member: "member" }),
+      }),
+      params: t.Object({
+        id: t.String(),
+      }),
+    }
+  )
+  .post(
+    "/member",
+    async ({
+      request: { headers },
+      body: { email, role },
+      org: { id: orgId, name: orgName },
+      user: { firstName: userFirstName },
+    }) => {
+      const { success } = await auth.api.hasPermission({
+        headers,
+        body: { permission: { member: ["create"] } },
+      });
+      if (!success) {
+        throw new Error("Unauthorized");
+      }
+
+      try {
+        const invite = await auth.api.createInvitation({
+          body: {
+            email,
+            role: [role],
+            // firstName,
+            organizationId: orgId,
+          },
+          headers,
+        });
+
+        return invite;
+      } catch (error) {
+        if (validateBetterAuthError(error, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION")) {
+          const invitations = await auth.api.listInvitations({
+            headers,
+          });
+          const invitation = invitations.find(
+            (invitation) => invitation.email === email && invitation.organizationId === orgId
+          );
+          if (!invitation) {
+            throw new Error("Invitation not found");
+          }
+          await auth.api.cancelInvitation({
+            body: {
+              invitationId: invitation.id,
+            },
+            headers,
+          });
+          return auth.api.createInvitation({
+            body: {
+              email,
+              role: [role],
+              organizationId: orgId,
+            },
+            headers,
+          });
+        }
+
+        if (validateBetterAuthError(error, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
+          const memberMaybe = await db.member.findFirst({
+            where: {
+              user: { email },
+              deactivated: true,
+            },
+          });
+
+          if (!memberMaybe) throw new Error("This is some giga weird shit, it shouldn't happen.");
+
+          const newInviteCode = `${await createId()}rein`;
+          // 10 min
+          await redis.set(
+            `reintersect::invite::${newInviteCode}`,
+            JSON.stringify({ memberId: memberMaybe.id, role } satisfies MemberInvite),
+            "EX",
+            60 * 10
+          );
+          const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(newInviteCode)}`;
+          await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
+        }
+        captureException(error);
+        throw error;
+      }
+    },
+    {
+      body: t.Object({
+        email: t.String(),
+        role: t.Enum({
+          admin: "admin",
+          member: "member",
+        }),
+      }),
+    }
+  )
+  .delete(
+    "/member/:id",
+    async ({ params: { id }, org }) => {
+      const member = await db.member.update({
         where: {
-          id: member.id,
+          id,
+          organizationId: org.id,
         },
         data: {
-          subtitle,
+          deactivated: true,
         },
       });
+
+      return member;
+    },
+    {
+      params: t.Object({
+        id: t.String(),
+      }),
     }
-  },
-  {
-    body: t.Object({
-      firstName: t.Optional(t.String()),
-      lastName: t.Optional(t.String()),
-      email: t.Optional(t.String()),
-      image: t.Optional(t.File({ type: "image/*" })),
-      subtitle: t.Optional(t.String()),
-    }),
-  }
-);
+  )
+  .patch(
+    "/member/me",
+    async ({ body: { firstName, lastName, email, image, subtitle }, member, user }) => {
+      const resolvedImage = image ? await uploadUserImage(image, user.id) : null;
+
+      if (firstName || lastName || email || image) {
+        await db.user.update({
+          where: {
+            id: user.id,
+          },
+          data: {
+            firstName,
+            lastName,
+            email,
+            image: resolvedImage,
+          },
+        });
+      }
+
+      if (subtitle) {
+        await db.member.update({
+          where: {
+            id: member.id,
+          },
+          data: {
+            subtitle,
+          },
+        });
+      }
+    },
+    {
+      body: t.Object({
+        firstName: t.Optional(t.String()),
+        lastName: t.Optional(t.String()),
+        email: t.Optional(t.String()),
+        image: t.Optional(t.File({ type: "image/*" })),
+        subtitle: t.Optional(t.String()),
+      }),
+    }
+  );

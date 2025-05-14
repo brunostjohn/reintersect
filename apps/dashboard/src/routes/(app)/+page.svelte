@@ -1,9 +1,12 @@
 <script lang="ts">
   import { FakeAssPostBox, PostPreview, PostPreviewList, Filters } from "$lib/components/home";
+  import { useSession } from "$lib/hooks";
+
+  const session = useSession();
 </script>
 
 <div class="flex flex-col gap-10 p-16">
-  <h1 class="text-6xl font-bold">Home</h1>
+  <h1 class="text-6xl font-bold">Welcome back, {session.user?.firstName}.</h1>
   <FakeAssPostBox />
   <div class="flex flex-col gap-8">
     <Filters />

@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
   import { MembersTable, membersTableColumns } from "./MembersTable";
-
-  const membersQuery = eden.workspace.members.get.createQuery({});
+  import SettingPartContainer from "../../SettingPartContainer.svelte";
 </script>
 
-{#if $membersQuery.data}
-  <MembersTable data={$membersQuery.data} columns={membersTableColumns} />
-{/if}
+<SettingPartContainer title="Members" description="Manage your workspace members.">
+  <MembersTable columns={membersTableColumns} />
+</SettingPartContainer>

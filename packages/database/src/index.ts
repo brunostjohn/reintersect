@@ -17,3 +17,6 @@ export const getPrismaClient = (
 
   return prisma.$extends(withAccelerate());
 };
+
+// eslint-disable-next-line import/no-relative-packages
+export { plainToTsQuery } from "../generatedClient/sql";
