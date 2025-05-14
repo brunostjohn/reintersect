@@ -3,14 +3,14 @@ resource "cloudflare_dns_record" "intercom_help_cname" {
   type    = "CNAME"
   name    = "help.reintersect.com"
   content = "custom.intercom.help"
-  ttl     = 60
+  ttl     = 1
   proxied = true
 }
 
 resource "cloudflare_dns_record" "intercom_domainkey_cname" {
   zone_id = cloudflare_zone.reintersect.id
   type    = "CNAME"
-  name    = "intercom._domainkey"
+  name    = "intercom._domainkey.reintersect.com"
   content = "a8394f8a-40e6-415e-838d-331ef14d9761.dkim.intercom.io"
   ttl     = 60
 }
@@ -18,7 +18,7 @@ resource "cloudflare_dns_record" "intercom_domainkey_cname" {
 resource "cloudflare_dns_record" "intercom_outbound_cname" {
   zone_id = cloudflare_zone.reintersect.id
   type    = "CNAME"
-  name    = "outbound.intercom"
+  name    = "outbound.intercom.reintersect.com"
   content = "rp.reintersect-b7e6616191f9.intercom-mail.com"
   ttl     = 60
 }

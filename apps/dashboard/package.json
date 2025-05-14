@@ -28,6 +28,7 @@
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
     "@sentry/sveltekit": "catalog:",
+    "@stripe/stripe-js": "^7.3.0",
     "@sveltejs/adapter-auto": "catalog:",
     "@sveltejs/adapter-cloudflare": "catalog:",
     "@sveltejs/adapter-static": "catalog:",

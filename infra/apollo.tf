@@ -91,9 +91,9 @@ resource "aws_cloudfront_distribution" "apollo" {
     compress               = true
 
     # "Managed-CachingOptimized"
-    cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
-
-    trusted_key_groups = [aws_cloudfront_key_group.apollo.id]
+    cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    origin_request_policy_id   = "88a5eaf4-2fd4-4709-b370-b4c650ea3fcf"
+    response_headers_policy_id = "5cc3b908-e619-4b99-88e5-2cf7f45965bd"
   }
 
   enabled         = true

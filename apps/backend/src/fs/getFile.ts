@@ -9,6 +9,7 @@ export interface GetFileOptions {
 
 export const getFile = ({ key, cdn = "apollo", expireIn = 60 * 60 * 24 * 30 }: GetFileOptions) => {
   const url = `https://${cdn}.cdn.reintersect.com/${key}`;
+  if (cdn === "apollo") return url;
   const signedUrl = getSignedUrl({
     keyPairId: env.CLOUDFRONT_KEYPAIR_ID,
     privateKey: env.AWS_SIGN_KEY,
