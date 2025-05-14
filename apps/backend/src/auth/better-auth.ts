@@ -24,7 +24,7 @@ import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../e
 import { appUrl } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
-import { ac, adminRole, memberRole } from "./acl";
+import { ac, adminRole, memberRole, ownerRole } from "./acl";
 
 export type Auth = typeof auth;
 
@@ -49,12 +49,21 @@ export const auth = betterAuth({
       roles: {
         admin: adminRole,
         member: memberRole,
+        owner: ownerRole,
       },
       organizationCreation: {
         disabled: false,
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         afterCreate: async ({ organization, member, user }, request) => {
-          // create a stripe customer
+          const customer = await stripe.customers.create({
+            email: user.email,
+            name: organization.name,
+          });
+
+          await db.organization.update({
+            where: { id: organization.id },
+            data: { stripeCustomerId: customer.id },
+          });
         },
       },
       organizationDeletion: {
@@ -82,7 +91,7 @@ export const auth = betterAuth({
       createCustomerOnSignUp: false,
       // @ts-expect-error - for some reason types aren't inferred here
       authorizeReference: async ({ user, referenceId, action }) => {
-        // Check if the user has permission to manage subscriptions for this reference
+        // check perms!
         if (action === "upgrade-subscription" || action === "cancel-subscription") {
           const org = await db.member.findFirst({
             where: {
@@ -90,7 +99,7 @@ export const auth = betterAuth({
               userId: user.id,
             },
           });
-          return org?.role === "owner";
+          return org?.role === "admin";
         }
         return true;
       },
@@ -227,6 +236,7 @@ export const auth = betterAuth({
         return {
           ...ctx.context.returned,
           user: {
+            // @ts-expect-error - user is not in the type, this is fine
             ...ctx.context.returned.user,
             image: url,
           },

@@ -9,6 +9,7 @@
   import { youFormSchema } from "./youFormSchema";
   import { eden } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
+  import { goto } from "$app/navigation";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -40,6 +41,7 @@
         profilePic: data.profile,
       });
       await session.updateUser({ firstName: $formData.firstName, lastName: $formData.lastName });
+      await goto("/");
     },
   });
 

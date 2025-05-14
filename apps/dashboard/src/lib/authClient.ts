@@ -13,6 +13,7 @@ import {
   apiKeyClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/svelte";
+import { ac } from "@reintersect/backend/acl";
 import type { auth as authEx } from "@/auth/better-auth";
 import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
 import { API_URL } from "./constants";
@@ -21,7 +22,9 @@ export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
   plugins: [
     emailOTPClient(),
-    organizationClient(),
+    organizationClient({
+      ac,
+    }),
     adminClient(),
     magicLinkClient(),
     twoFactorClient(),

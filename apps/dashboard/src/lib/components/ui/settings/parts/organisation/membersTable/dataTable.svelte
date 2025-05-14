@@ -10,7 +10,7 @@
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
-  const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
   const membersQuery = eden.workspace.members.get.createQuery(
     reactiveQueryArgs(() => ({
       limit: pagination.pageSize,
@@ -92,7 +92,9 @@
     <Button
       variant="outline"
       size="sm"
-      onclick={() => table.previousPage()}
+      onclick={() => {
+        pagination.pageIndex -= 1;
+      }}
       disabled={pagination.pageIndex < 1}
     >
       Previous
@@ -100,7 +102,9 @@
     <Button
       variant="outline"
       size="sm"
-      onclick={() => table.nextPage()}
+      onclick={() => {
+        pagination.pageIndex += 1;
+      }}
       disabled={!$membersQuery.data?.hasNext}
     >
       Next

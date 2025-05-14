@@ -10,12 +10,12 @@
       url: "/",
       icon: House,
     },
-    {
-      title: "Messages",
-      url: "/messages",
-      icon: MessageCircle,
-      notificationCount: 2,
-    },
+    // {
+    //   title: "Messages",
+    //   url: "/messages",
+    //   icon: MessageCircle,
+    //   notificationCount: 2,
+    // },
   ];
 </script>
 

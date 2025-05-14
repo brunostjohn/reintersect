@@ -1,16 +1,35 @@
 <script lang="ts">
   import { Sidebar, Breadcrumb } from "@reintersect/ui";
   import { Settings, User, Users } from "@reintersect/ui/icons";
+  import { createQuery } from "@tanstack/svelte-query";
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
+  import { auth } from "$lib/authClient";
 
-  const data = {
-    User: { Profile: { icon: User, component: Profile } },
-    Workspace: {
-      General: { icon: Settings, component: General },
-      Members: { icon: Users, component: Members },
+  const hasPermissionQuery = createQuery({
+    queryKey: ["hasPermission", "session"],
+    queryFn: async () => {
+      const { data } = await auth.organization.hasPermission({
+        permission: {
+          organization: ["update"],
+        },
+      });
+
+      return data?.success ?? false;
     },
-  } as const;
+  });
+
+  const data = $derived({
+    User: { Profile: { icon: User, component: Profile } },
+    ...($hasPermissionQuery.data
+      ? {
+          Workspace: {
+            General: { icon: Settings, component: General },
+            Members: { icon: Users, component: Members },
+          },
+        }
+      : {}),
+  } as const);
 
   let activeTab = $state("User.Profile");
   const ActiveTabComponent = $derived(

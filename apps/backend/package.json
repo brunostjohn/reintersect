@@ -62,5 +62,15 @@
     "react-email": "catalog:",
     "trigger.dev": "catalog:"
   },
-  "module": "src/index.ts"
+  "module": "src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "require": "./src/index.ts"
+    },
+    "./acl": {
+      "import": "./src/auth/acl/index.ts",
+      "require": "./src/auth/acl/index.ts"
+    }
+  }
 }

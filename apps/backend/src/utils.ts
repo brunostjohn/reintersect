@@ -1,11 +1,38 @@
 import { createId } from "@paralleldrive/cuid2";
 import { createHmac } from "crypto";
+import slugify from "slugify";
 import { uploadFile } from "./fs";
 import { env } from "./env";
+import { db } from "./db";
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars
 export const dev = process.env.NODE_ENV !== "production";
 export const appUrl = dev ? "http://localhost:5173" : "https://app.reintersect.com";
+
+export const genOrgSlug = async (name: string, id?: string, attempts = 0): Promise<string> => {
+  const slugMaybe = slugify(name, {
+    lower: true,
+    remove: /[^a-zA-Z0-9\d:]/g,
+  });
+
+  const slugAttempts = `${slugMaybe}-${attempts}`;
+
+  const slug = await db.organization.findFirst({
+    where: {
+      slug: attempts > 0 ? slugAttempts : slugMaybe,
+    },
+    select: {
+      slug: true,
+      id: true,
+    },
+  });
+
+  if (slug) {
+    return genOrgSlug(name, id, attempts + 1);
+  }
+
+  return attempts > 0 ? slugAttempts : slugMaybe;
+};
 
 export const uploadUserImage = async (image: File, userId: string) => {
   const file = await image.arrayBuffer();

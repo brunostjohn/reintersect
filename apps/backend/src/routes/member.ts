@@ -43,8 +43,29 @@ export const memberHandle = createElysia({
   .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
   .patch(
     "/member/:id",
-    async ({ body: { role }, params: { id }, org }) => {
-      const member = await db.member.update({
+    async ({ body: { role }, params: { id }, org, request: { headers } }) => {
+      const { success } = await auth.api.hasPermission({
+        headers,
+        body: { permission: { member: ["update"] } },
+      });
+      if (!success) {
+        throw new Error("Unauthorized");
+      }
+
+      const member = await db.member.findUnique({
+        where: {
+          id,
+          organizationId: org.id,
+        },
+      });
+
+      if (!member) throw new Error("Member not found");
+
+      if (member.role.toLowerCase() === "owner") {
+        throw new Error("Cannot update owner role");
+      }
+
+      const updatedMember = await db.member.update({
         where: {
           id,
           organizationId: org.id,
@@ -54,7 +75,7 @@ export const memberHandle = createElysia({
         },
       });
 
-      return member;
+      return updatedMember;
     },
     {
       body: t.Object({
@@ -157,7 +178,15 @@ export const memberHandle = createElysia({
   )
   .delete(
     "/member/:id",
-    async ({ params: { id }, org }) => {
+    async ({ params: { id }, org, request: { headers } }) => {
+      const { success } = await auth.api.hasPermission({
+        headers,
+        body: { permission: { member: ["delete"] } },
+      });
+      if (!success) {
+        throw new Error("Unauthorized");
+      }
+
       const member = await db.member.update({
         where: {
           id,

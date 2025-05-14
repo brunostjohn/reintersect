@@ -1,11 +1,26 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
   import { Plus } from "@reintersect/ui/icons";
+  import { createQuery } from "@tanstack/svelte-query";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
+  import { auth } from "$lib/authClient";
 
   const teamsQuery = eden.team.get.createQuery(undefined, { refetchInterval: 5000 });
+
+  const hasCreateCirclePermissionQuery = createQuery({
+    queryKey: ["hasCreateCirclePermission", "session"],
+    queryFn: async () => {
+      const { data } = await auth.organization.hasPermission({
+        permission: {
+          circle: ["create"],
+        },
+      });
+
+      return data?.success ?? false;
+    },
+  });
 
   let createNewOpen = $state(false);
 </script>

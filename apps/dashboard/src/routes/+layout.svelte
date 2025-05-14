@@ -19,8 +19,6 @@
 
   const { children }: LayoutProps = $props();
 
-  const orgStore = auth.useListOrganizations();
-  const { data: orgs, error: orgsError } = $derived($orgStore);
   const MAX_AGE = 1000 * 60 * 60 * 24;
 
   const queryClient = new QueryClient({
@@ -107,15 +105,16 @@
   onMount(() => {
     // hydrateClient();
     queryClient.mount();
-    // queryClient.invalidateQueries({ queryKey: ["session"] });
-    // queryClient.refetchQueries({ queryKey: ["session"] });
+    queryClient.invalidateQueries({ queryKey: ["session"] });
+    queryClient.refetchQueries({ queryKey: ["session"] });
     return () => {
       queryClient.unmount();
     };
   });
 
   const session = useSession();
-  const UNAUTHENTICATED_ROUTES = ["/auth"];
+  const orgs = eden.organisations.get.createQuery();
+  const UNAUTHENTICATED_ROUTES = ["/auth", "/onboarding/you", "/onboarding/organisation"];
   $effect(() => {
     if ($session.isFetching) return;
 
@@ -127,6 +126,41 @@
     }
 
     if ($session.data?.user && page.url.pathname === "/auth") {
+      goto("/");
+    }
+
+    if (
+      $session.data?.user &&
+      !($session.data?.user.firstName || $session.data?.user.lastName) &&
+      page.url.pathname !== "/onboarding/you"
+    ) {
+      goto("/onboarding/you");
+    }
+
+    if (
+      $session.data?.user &&
+      page.url.pathname === "/onboarding/you" &&
+      $session.data?.user.firstName &&
+      $session.data?.user.lastName
+    ) {
+      goto("/");
+    }
+
+    if (
+      $session.data?.user &&
+      page.url.pathname !== "/onboarding/you" &&
+      page.url.pathname !== "/onboarding/organisation" &&
+      $orgs.data &&
+      $orgs.data.length < 1
+    ) {
+      goto("/onboarding/organisation");
+    }
+
+    if (
+      $session.data?.user &&
+      page.url.pathname === "/onboarding/organisation" &&
+      $orgs.data?.length
+    ) {
       goto("/");
     }
   });

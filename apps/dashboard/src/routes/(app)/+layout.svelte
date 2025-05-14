@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { Sidebar, Tooltip } from "@reintersect/ui";
   import posthog from "posthog-js";
   import { AppSidebar } from "$lib/components/ui/sidebar";
@@ -7,6 +7,7 @@
   import { useSession } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
+  import { PickOrgDialog } from "$lib/components/ui";
 
   interface Props {
     children: Snippet;
@@ -47,6 +48,8 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Intercom />
+
+<PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
 <Tooltip.Provider>
   <Sidebar.Provider style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;">

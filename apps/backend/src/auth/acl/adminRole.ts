@@ -4,4 +4,6 @@ import { ac } from "./permissions";
 export const adminRole = ac.newRole({
   ...adminAc.statements,
   member: ["read", "create", "update", "delete"],
+  stripeSubscription: ["read", "create", "update", "delete"],
+  circle: ["read", "create"],
 });

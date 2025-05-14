@@ -1,16 +1,45 @@
 <script lang="ts">
   import { Avatar, Button, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
   import { Check, ChevronsUpDown, Search } from "@reintersect/ui/icons";
+  import { toast } from "svelte-sonner";
+  import { captureException } from "@sentry/sveltekit";
+  import { useQueryClient } from "@tanstack/svelte-query";
   import { composerState } from "$lib/components/composer";
 
   import { eden } from "$lib/backendClient";
+  import NewOrgDialog from "./NewOrgDialog.svelte";
+  import { auth } from "$lib/authClient";
+  import { dev } from "$app/environment";
 
   const orgsQuery = eden.organisations.get.createQuery();
   const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
+
+  let orgDropdownOpen = $state(false);
+  const onDone = () => {
+    orgDropdownOpen = false;
+  };
+
+  const utils = eden.getUtils();
+  const qc = useQueryClient();
+
+  const onPick = async (organizationId: string) => {
+    const { error } = await auth.organization.setActive({ organizationId });
+    if (error) {
+      captureException(error);
+      toast.error("Failed to set active organization.", {
+        description: dev ? error.message : "Please try again later.",
+      });
+      return;
+    }
+
+    // mega data nuke
+    await qc.invalidateQueries({ queryKey: ["session"] });
+    await utils.invalidate();
+  };
 </script>
 
 <Sidebar.Header>
-  <Dropdown.Root>
+  <Dropdown.Root bind:open={orgDropdownOpen}>
     <Dropdown.Trigger>
       {#snippet child({ props })}
         <Button
@@ -37,7 +66,7 @@
     </Dropdown.Trigger>
     <Dropdown.Content class="w-64">
       {#each $orgsQuery.data ?? [] as org}
-        <Dropdown.Item>
+        <Dropdown.Item onSelect={() => onPick(org.id)}>
           <Avatar.Root class="size-6 rounded-md">
             <Avatar.Image src={org.logoUrl} alt={org.name} />
             <Avatar.Fallback class="size-6 rounded-md text-xs">
@@ -50,6 +79,7 @@
           {/if}
         </Dropdown.Item>
       {/each}
+      <NewOrgDialog {onDone} />
     </Dropdown.Content>
   </Dropdown.Root>
 

@@ -4,6 +4,7 @@ import "./init";
 export async function main() {
   const bruno = await db.user.create({
     data: {
+      id: "cmao5r0yt0000sldml15grfup",
       name: "Bruno St John",
       email: "brunost.john@icloud.com",
       emailVerified: true,
@@ -14,6 +15,7 @@ export async function main() {
   });
   const evan = await db.user.create({
     data: {
+      id: "cmao5w8gb0000slryuzgzh5fu",
       name: "Evan",
       email: "gordonevan99@gmail.com",
       emailVerified: true,
@@ -25,6 +27,7 @@ export async function main() {
 
   const fabia = await db.user.create({
     data: {
+      id: "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e",
       name: "Fabia Becaus",
       email: "fabia@reintersect.com",
       image: "fabiaprofile.jpg",
@@ -36,6 +39,7 @@ export async function main() {
 
   const brunoRe = await db.user.create({
     data: {
+      id: "cmao46f7y0000slj3wzgzqbb2",
       name: "Bruno St John",
       email: "bruno@reintersect.com",
       image: "brunoprofile.jpg",
@@ -47,9 +51,11 @@ export async function main() {
 
   const reintersect = await db.organization.create({
     data: {
+      id: "cmanzrqqm0000slrsjhj9jy3h",
       name: "Reintersect",
       slug: "reintersect",
       logo: "reintersect-logo.png",
+      stripeCustomerId: "cus_SJJVBgMEnE3QS6",
     },
   });
 
@@ -91,7 +97,7 @@ export async function main() {
       organizationId: reintersect.id,
       userId: bruno.id,
       subtitle: "CTO / Co-founder",
-      role: "admin",
+      role: "owner",
     },
   });
 

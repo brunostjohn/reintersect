@@ -38,11 +38,15 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
         fetchOptions: { throw: true },
       });
 
-      const member = (await auth.organization.getActiveMember({
-        fetchOptions: { throw: true },
-      })) as unknown as Member;
+      try {
+        const member = (await auth.organization.getActiveMember({
+          fetchOptions: { throw: true },
+        })) as unknown as Member;
 
-      return { ...session, member } as SessionData;
+        return { ...session, member } as SessionData;
+      } catch {
+        return session;
+      }
     },
   });
 

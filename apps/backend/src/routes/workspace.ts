@@ -3,52 +3,96 @@ import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
+import { genOrgSlug, uploadOrgImage } from "@/utils";
 
-export const workspaceHandle = createElysia({ guardOrg: true, guardUser: true }).get(
-  "/workspace/members",
-  async ({ request: { headers }, member, query: { limit, page, search } }) => {
-    const { success } = await auth.api.hasPermission({
-      headers,
-      body: { permission: { member: ["read"] } },
-    });
-    if (!success) {
-      throw new Error("Unauthorized");
+export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false })
+  .post(
+    "/workspace",
+    async ({ request: { headers }, body: { name, logo } }) => {
+      const slug = await genOrgSlug(name);
+      const org = await auth.api.createOrganization({ headers, body: { name, slug } });
+
+      if (!org) {
+        throw new Error("Failed to create organization");
+      }
+
+      if (logo) {
+        const url = await uploadOrgImage(logo, org.id);
+        await db.organization.update({
+          where: { id: org.id },
+          data: { logo: url },
+        });
+      }
+
+      return org;
+    },
+    {
+      body: t.Object({
+        name: t.String(),
+        logo: t.Optional(t.File()),
+      }),
     }
+  )
+  .use(
+    createElysia({ guardOrg: true, guardUser: true }).get(
+      "/workspace/members",
+      async ({ request: { headers }, member, query: { limit, page, search }, user }) => {
+        const { success } = await auth.api.hasPermission({
+          headers,
+          body: { permission: { member: ["read"] } },
+        });
+        if (!success) {
+          throw new Error("Unauthorized");
+        }
 
-    const members = await db.member.findMany({
-      where: {
-        organizationId: member.organizationId,
-        user: search ? { email: { contains: search, mode: "insensitive" } } : undefined,
-        deactivated: false,
-      },
-      skip: (page - 1) * limit,
-      take: limit + 1,
-      orderBy: {
-        createdAt: "desc",
-      },
-      include: {
-        user: true,
-      },
-    });
-
-    return {
-      members: members
-        .map((member) => ({
-          ...member,
-          user: {
-            ...member.user,
-            imageUrl: member.user.image ? getFile({ key: member.user.image }) : null,
+        const members = await db.member.findMany({
+          where: {
+            organizationId: member.organizationId,
+            user: search
+              ? { email: { contains: search, mode: "insensitive" } }
+              : { NOT: { id: user.id } },
+            deactivated: false,
           },
-        }))
-        .slice(0, limit),
-      hasNext: members.length === limit,
-    };
-  },
-  {
-    query: t.Object({
-      page: t.Number({ default: 1 }),
-      limit: t.Number({ default: 10 }),
-      search: t.Optional(t.String()),
-    }),
-  }
-);
+          // prettier-ignore
+          skip: Math.max(0, ((page - 1) * limit) - 1),
+          take: page === 1 ? limit : limit + 1,
+          orderBy: {
+            createdAt: "desc",
+          },
+          include: {
+            user: true,
+          },
+        });
+
+        return {
+          members: [
+            ...(page === 1
+              ? [
+                  {
+                    ...member,
+                    user: { ...user, imageUrl: user.image },
+                  },
+                ]
+              : []),
+            ...members
+              .map((member) => ({
+                ...member,
+                user: {
+                  ...member.user,
+                  imageUrl: member.user.image ? getFile({ key: member.user.image }) : null,
+                },
+              }))
+              .slice(0, page === 1 ? limit - 1 : limit),
+          ],
+          hasNext: page === 1 ? members.length === limit : members.length === limit + 1,
+        };
+      },
+      {
+        query: t.Object({
+          page: t.Number({ default: 1 }),
+          limit: t.Number({ default: 10 }),
+          search: t.Optional(t.String()),
+        }),
+      }
+    )
+  );

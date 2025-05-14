@@ -4,6 +4,7 @@
     "types": ["bun-types"],
     "paths": {
       "@/*": ["../backend/src/*"],
+      "@/auth/*": ["../backend/src/auth/*"],
       "$lib/*": ["./src/lib/*"],
       "$lib": ["./src/lib"]
     }

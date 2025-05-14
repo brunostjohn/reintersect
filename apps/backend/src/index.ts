@@ -1,14 +1,15 @@
 import swagger from "@elysiajs/swagger";
-import { app } from "./app";
-import { log } from "./log";
 import { sentry } from "elysiajs-sentry";
 import { extraErrorDataIntegration, prismaIntegration, redisIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
+import { log } from "./log";
+import { app } from "./app";
 import { posthog } from "./posthog";
 import { env } from "./env";
 
 export { type Auth } from "./auth";
 export { type App } from "./app";
+export { ac } from "./auth/acl";
 
 app
   .use(swagger())

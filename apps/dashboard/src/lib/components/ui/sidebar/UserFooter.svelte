@@ -2,14 +2,17 @@
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
   import { LogOut, Moon } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
+  import { useQueryClient } from "@tanstack/svelte-query";
   import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
+  import { eden } from "$lib/backendClient";
 
   const session = useSession();
   const { user } = $derived(session);
-
+  const utils = eden.getUtils();
+  const qc = useQueryClient();
   const initials = $derived((user?.firstName?.charAt(0) ?? "") + (user?.lastName?.charAt(0) ?? ""));
 
   const handleSignOut = async () => {
@@ -21,8 +24,12 @@
         onSuccess: (e) => void toast.success("Signed out!"),
       },
     });
-    if (error) toast.error("Failed to sign out");
-    if (!error) await goto("/auth");
+    if (error) {
+      toast.error("Failed to sign out");
+    }
+
+    await utils.invalidate();
+    await qc.invalidateQueries({ queryKey: ["session"] });
   };
 </script>
 
