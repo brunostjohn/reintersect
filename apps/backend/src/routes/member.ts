@@ -1,11 +1,13 @@
 import { t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
+import jwt from "jsonwebtoken";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
-import { appUrl, createNovuHash, uploadUserImage } from "@/utils";
+import { appUrl, createIntercomHash, createNovuHash, uploadUserImage } from "@/utils";
+import { env } from "@/env";
 
 export interface MemberInvite {
   memberId: string;
@@ -24,6 +26,20 @@ export const memberHandle = createElysia({
   guardUser: true,
   guardOrg: true,
 })
+  .get("/member/intercom", async ({ user }) => {
+    const intercomJwt = {
+      // eslint-disable-next-line camelcase
+      user_id: user.id,
+      // eslint-disable-next-line camelcase
+      user_email: user.email,
+    };
+
+    const token = jwt.sign(intercomJwt, env.INTERCOM_API_SECRET, {
+      expiresIn: "1h",
+    });
+
+    return { token, hash: createIntercomHash(user.id) };
+  })
   .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
   .patch(
     "/member/:id",

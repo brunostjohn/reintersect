@@ -31,3 +31,6 @@ export const uploadOrgImage = async (image: File, orgId: string) => {
 
 export const createNovuHash = (subscriberId: string) =>
   createHmac("sha256", env.NOVU_SECRET_KEY).update(subscriberId).digest("hex");
+
+export const createIntercomHash = (userId: string) =>
+  createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");

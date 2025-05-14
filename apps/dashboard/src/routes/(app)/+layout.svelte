@@ -6,6 +6,7 @@
   import { Composer, composerState } from "$lib/components/composer";
   import { useSession } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
+  import Intercom from "$lib/components/Intercom.svelte";
 
   interface Props {
     children: Snippet;
@@ -44,6 +45,8 @@
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
+
+<Intercom />
 
 <Tooltip.Provider>
   <Sidebar.Provider style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;">

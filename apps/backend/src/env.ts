@@ -19,6 +19,8 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
   NOVU_SECRET_KEY: z.string(),
+  INTERCOM_API_SECRET: z.string(),
+  INTERCOM_HMAC_KEY: z.string(),
 });
 
 const getEnv = () => {
