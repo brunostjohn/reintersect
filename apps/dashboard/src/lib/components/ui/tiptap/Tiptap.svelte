@@ -14,6 +14,7 @@
   import { SlashCommandExtension } from "./slashMenu";
   import BubbleMenu from "./BubbleMenu.svelte";
   import { ignoreCmdEnter as IgnoreCmdEnterExtension } from "./ignoreCmdEnter";
+  import { ignoreEnter as IgnoreEnterExtension } from "./ignoreEnter";
 
   interface Props {
     class?: string;
@@ -24,8 +25,10 @@
     smallerHeadings?: boolean;
     json?: JSONContent | null;
     onFocusChange?: (focus: boolean) => void;
+    onContentChange?: (content: JSONContent) => void;
     disableDragHandle?: boolean;
     ignoreCmdEnter?: boolean;
+    ignoreEnter?: boolean;
     disableDefaultExtensions?: boolean;
     fuckYourPadding?: boolean;
     placeholderOnlyFirstLine?: boolean;
@@ -40,10 +43,12 @@
     placeholder = "Press '/' for commands...",
     json = $bindable<JSONContent | null>(null),
     onFocusChange = () => {},
+    onContentChange = () => {},
     ignoreCmdEnter = false,
     disableDefaultExtensions = false,
     fuckYourPadding = false,
     placeholderOnlyFirstLine = false,
+    ignoreEnter = false,
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
@@ -53,6 +58,9 @@
   export const focusEditor = () => {
     editor?.commands.focus();
   };
+  export const getContent = () => editor?.getJSON();
+  export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
+  export const clearContent = () => editor?.commands.setContent("");
 
   let updatedByEffect = $state(false);
 
@@ -90,6 +98,7 @@
         }),
         Typography.configure({}),
         Underline.configure({}),
+        ...(ignoreEnter ? [IgnoreEnterExtension] : []),
         ...(disableDefaultExtensions
           ? []
           : [
@@ -110,9 +119,11 @@
       autofocus,
       editable,
       onTransaction: () => {
+        // eslint-disable-next-line no-self-assign
         editor = editor;
       },
       onUpdate: ({ editor }) => {
+        onContentChange(editor.getJSON());
         // jsonStore.set({
         //   jsonContent: editor?.getJSON() ?? null,
         //   updatedByEditor: true,

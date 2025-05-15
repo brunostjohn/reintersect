@@ -37,6 +37,7 @@
     "elysiajs-sentry": "catalog:",
     "intercom-client": "^6.2.0",
     "jsonwebtoken": "^9.0.2",
+    "logestic": "^1.2.4",
     "pino": "catalog:",
     "posthog-node": "catalog:",
     "react": "catalog:",

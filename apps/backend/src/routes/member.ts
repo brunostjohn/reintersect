@@ -208,7 +208,7 @@ export const memberHandle = createElysia({
   .patch(
     "/member/me",
     async ({ body: { firstName, lastName, email, image, subtitle }, member, user }) => {
-      const resolvedImage = image ? await uploadUserImage(image, user.id) : null;
+      const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
         await db.user.update({

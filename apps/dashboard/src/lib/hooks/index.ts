@@ -2,3 +2,4 @@ export * from "./queryArgs.svelte";
 export * from "./session.svelte";
 export * from "./subscribeTeamPosts.svelte";
 export * from "./moment.svelte";
+export * from "./autoScroll.svelte";

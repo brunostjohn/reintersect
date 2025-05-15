@@ -4,6 +4,32 @@ import type {
   OperationResultEnvelope,
 } from "@ap0nia/eden-svelte-query";
 
+const reintersect = `
+    ____       _       __                           __ 
+   / __ \\___  (_)___  / /____  _____________  _____/ /_
+  / /_/ / _ \\/ / __ \\/ __/ _ \\/ ___/ ___/ _ \\/ ___/ __/
+ / _, _/  __/ / / / / /_/  __/ /  (__  )  __/ /__/ /_  
+/_/ |_|\\___/_/_/ /_/\\__/\\___/_/  /____/\\___/\\___/\\__/  
+                                                       
+`;
+
+const cowsay = `  _______________________________________
+/ someone's snooping! if you like hacking \\
+| things and making cool stuff, apply for |
+| a job here:                             |
+\\ https://join.com/companies/reintersect  /
+  ---------------------------------------
+         \\   ^__^ 
+          \\  (oo)\\_______
+             (__)\\       )\\/\\
+                 ||----w |
+                 ||     ||
+    `;
+
+export const printConsoleWelcomeMessage = () => {
+  console.log(reintersect, cowsay);
+};
+
 const palettes = {
   css: {
     query: ["72e3ff", "3fb0d8"],

@@ -92,6 +92,10 @@ model Member {
   TeamMessageBoardPost        TeamMessageBoardPost[]
   TeamMessageBoardPostComment TeamMessageBoardPostComment[]
   TeamMember                  TeamMember[]
+  fromChatMessages            MemberChatMessage[]           @relation("fromMember")
+  toChatMessages              MemberChatMessage[]           @relation("toMember")
+  isFavourite                 MemberFavourite[]             @relation(name: "person")
+  favourites                  MemberFavourite[]             @relation(name: "owner")
 
   @@map("member")
 }

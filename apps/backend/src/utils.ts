@@ -3,11 +3,24 @@ import { createHmac } from "crypto";
 import slugify from "slugify";
 import { uploadFile } from "./fs";
 import { env } from "./env";
-import { db } from "./db";
+import { createRedis, db, redis } from "./db";
 
 // eslint-disable-next-line turbo/no-undeclared-env-vars
 export const dev = process.env.NODE_ENV !== "production";
 export const appUrl = dev ? "http://localhost:5173" : "https://app.reintersect.com";
+
+export const createPubSub = (channel: string, onError?: (err: Error) => void) => {
+  const pub = redis;
+  const sub = createRedis();
+
+  sub.subscribe(channel, (err) => {
+    if (err) {
+      onError?.(err);
+    }
+  });
+
+  return { pub, sub };
+};
 
 export const genOrgSlug = async (name: string, id?: string, attempts = 0): Promise<string> => {
   const slugMaybe = slugify(name, {

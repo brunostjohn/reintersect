@@ -2,6 +2,7 @@ import swagger from "@elysiajs/swagger";
 import { sentry } from "elysiajs-sentry";
 import { extraErrorDataIntegration, prismaIntegration, redisIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
+import { Logestic } from "logestic";
 import { log } from "./log";
 import { app } from "./app";
 import { posthog } from "./posthog";
@@ -13,6 +14,7 @@ export { ac } from "./auth/acl";
 
 app
   .use(swagger())
+  .use(Logestic.preset("common"))
   .use(
     sentry({
       dsn: env.SENTRY_DSN,

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { LogOut, Moon } from "@reintersect/ui/icons";
+  import { HeartHandshake, LogOut, Moon } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
+  import { onMount } from "svelte";
   import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
@@ -31,6 +33,35 @@
     await utils.invalidate();
     await qc.invalidateQueries({ queryKey: ["session"] });
   };
+
+  let intercomOpen = $state(false);
+  let unreadCount = $state(0);
+  const intercomToggle = () => {
+    if (intercomOpen) {
+      hide();
+      intercomOpen = false;
+    } else {
+      show();
+      intercomOpen = true;
+    }
+  };
+
+  onMount(() => {
+    onUnreadCountChange((count: number) => {
+      if (count < 1) return;
+
+      unreadCount = count;
+      toast.info(`You have ${count} unread messages from support.`, {
+        action: {
+          label: "View",
+          onClick: () => {
+            show();
+            intercomOpen = true;
+          },
+        },
+      });
+    });
+  });
 </script>
 
 <Sidebar.Footer class="flex flex-row items-center justify-between">
@@ -92,6 +123,18 @@
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Separator /> -->
+      <Dropdown.Item onSelect={intercomToggle}>
+        <HeartHandshake />
+        Support
+
+        {#if unreadCount > 0}
+          <div
+            class="ml-auto flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-xs text-white"
+          >
+            <span>{unreadCount}</span>
+          </div>
+        {/if}
+      </Dropdown.Item>
       <Dropdown.Item onSelect={handleSignOut}>
         <LogOut />
         Sign out

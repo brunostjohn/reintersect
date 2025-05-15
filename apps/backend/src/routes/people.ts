@@ -1,0 +1,57 @@
+import { t } from "elysia";
+import { db } from "@/db";
+import { createElysia } from "./elysia";
+import { getFile } from "@/fs";
+
+export const people = createElysia({ guardOrg: true, guardUser: true })
+  .get("/people", async ({ org: { id: organizationId }, member: { id: memberId } }) => {
+    // THIS NEEDS TO BE MORE ROBUST AND WORK BETTER. MASSIVE MASSIVE MASSIVE ASS TODO HERE
+    const members = await db.member.findMany({
+      where: {
+        organizationId,
+        id: { not: memberId },
+      },
+      include: {
+        user: true,
+      },
+      take: 5,
+    });
+
+    return members.map((member) => ({
+      ...member,
+      user: {
+        ...member.user,
+        imageUrl: member.user.image ? getFile({ key: member.user.image }) : null,
+      },
+    }));
+  })
+  .get(
+    "/people/:id",
+    async ({ params: { id } }) => {
+      const person = await db.member.findUnique({
+        where: {
+          id,
+        },
+        include: {
+          user: true,
+        },
+      });
+
+      if (!person) {
+        throw new Error("Person not found");
+      }
+
+      return {
+        ...person,
+        user: {
+          ...person.user,
+          imageUrl: person.user.image ? getFile({ key: person.user.image }) : null,
+        },
+      };
+    },
+    {
+      params: t.Object({
+        id: t.String(),
+      }),
+    }
+  );

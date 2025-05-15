@@ -8,6 +8,8 @@ model Team {
   org     Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
   pinned  TeamPin[]
   posts   TeamMessageBoardPost[]
+
+  isFavourite MemberFavourite[] @relation(name: "team")
 }
 
 model TeamMessageBoardPost {

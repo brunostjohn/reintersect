@@ -7,3 +7,5 @@ export * from "./workspace";
 export * from "./invite";
 export * from "./onboarding";
 export * from "./organisations";
+export * from "./people";
+export * from "./message";

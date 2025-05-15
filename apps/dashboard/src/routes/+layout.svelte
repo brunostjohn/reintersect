@@ -15,7 +15,7 @@
   import { dev } from "$app/environment";
   import type { LayoutProps } from "./$types";
   import { page } from "$app/state";
-  import { defaultLogger } from "./logger";
+  import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
 
   const { children }: LayoutProps = $props();
 
@@ -103,6 +103,7 @@
   // };
 
   onMount(() => {
+    printConsoleWelcomeMessage();
     // hydrateClient();
     queryClient.mount();
     queryClient.invalidateQueries({ queryKey: ["session"] });
@@ -175,6 +176,6 @@
 <QueryClientProvider client={queryClient}>
   {@render children()}
   {#if dev}
-    <SvelteQueryDevtools buttonPosition="bottom-right" />
+    <SvelteQueryDevtools buttonPosition="top-right" />
   {/if}
 </QueryClientProvider>

@@ -7,7 +7,7 @@ import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
 import { env } from "@/env";
-import { posthog } from "./posthog";
+import { posthog } from "@/posthog";
 import {
   teamHandle,
   teamMessageBoardPostHandle,
@@ -17,8 +17,10 @@ import {
   inviteHandle,
   onboardingHandle,
   orgHandle,
-} from "./routes";
-import { proxies } from "./proxies";
+  people,
+  messageHandle,
+} from "@/routes";
+import { proxies } from "@/proxies";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -30,6 +32,7 @@ const redisErrorHandler = (error: Error) => {
 };
 
 export const app = new Elysia()
+
   .use(
     cors({
       origin:
@@ -79,7 +82,9 @@ export const app = new Elysia()
   .use(workspaceHandle)
   .use(inviteHandle)
   .use(onboardingHandle)
-  .use(orgHandle);
+  .use(orgHandle)
+  .use(messageHandle)
+  .use(people);
 
 export { type Auth } from "./auth";
 export type App = typeof app;
