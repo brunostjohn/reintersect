@@ -27,7 +27,7 @@ export class AutoScroll {
 
   #scrollY: number = $state(0);
 
-  #userHasScrolled = $state(false);
+  userHasScrolled = $state(false);
 
   private lastScrollHeight = 0;
 
@@ -86,9 +86,9 @@ export class AutoScroll {
   /** Disables auto scrolling until the container is scrolled back to the bottom */
   disableAutoScroll() {
     if (this.isAtBottom) {
-      this.#userHasScrolled = false;
+      this.userHasScrolled = false;
     } else {
-      this.#userHasScrolled = true;
+      this.userHasScrolled = true;
     }
   }
 
@@ -97,7 +97,7 @@ export class AutoScroll {
     if (!this.#ref) return;
 
     // don't auto scroll if user has scrolled
-    if (auto && this.#userHasScrolled) return;
+    if (auto && this.userHasScrolled) return;
 
     this.#ref.scrollTo(0, this.#ref.scrollHeight);
   }

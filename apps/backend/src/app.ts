@@ -38,7 +38,7 @@ export const app = new Elysia()
       origin:
         env.NODE_ENV === "production"
           ? /.*\.reintersect\.com$/
-          : /http:\/\/(10\.1\.9\.15|localhost):(5|4)173/,
+          : /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       credentials: true,
     })

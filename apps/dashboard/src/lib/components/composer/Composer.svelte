@@ -16,7 +16,7 @@
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.shiftKey && e.key === "N") {
+    if (e.altKey && e.key === "N") {
       e.preventDefault();
       open = !open;
     }

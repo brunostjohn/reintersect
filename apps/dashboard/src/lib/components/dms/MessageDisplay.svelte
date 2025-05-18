@@ -1,73 +1,138 @@
 <script lang="ts">
+  import { VList } from "virtua/svelte";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
 
   interface Props {
     id: string;
+    limit: number;
   }
 
-  const { id }: Props = $props();
+  const { id, limit }: Props = $props();
 
   const messages = eden
     .message(reactiveQueryArgs(() => ({ toMemberId: id })))
     .get.createInfiniteQuery(
-      reactiveQueryArgs(() => ({ limit: 40 })),
-      { getNextPageParam: (lastPage) => lastPage?.nextCursor }
+      reactiveQueryArgs(() => ({ limit })),
+      {
+        getNextPageParam: (lastPage) => lastPage?.nextCursor,
+      }
     );
 
-  const groupedMessages = $derived.by(() => {
-    if (!$messages.data) return { pageParams: [], pages: [] };
-    const { pages, pageParams } = $messages.data;
+  export const fetchMore = () => {
+    $messages.fetchNextPage();
+  };
 
-    return {
-      pageParams,
-      pages: pages.map((page) => {
-        if (!page?.messages) return [];
+  // const processedMessages = $derived.by(() => {
+  //   if (!$messages.data) return [];
+  //   const { pages } = $messages.data;
+  //   const allMessages = pages.map(({ messages }) => messages).flat();
 
-        return page.messages.reduce(
-          (groupedPage, message) => {
-            const messageTime = new Date(message.createdAt).getTime();
-            const lastGroup = groupedPage[groupedPage.length - 1];
+  //   return allMessages
+  //     .map((message, index) => {
+  //       const isFirstMessage = index === 0;
+  //       const prevMessage = allMessages[index - 1];
 
-            if (
-              lastGroup &&
-              message.fromMemberId === lastGroup.fromUserId &&
-              messageTime -
-                new Date(lastGroup.contents[lastGroup.contents.length - 1].time).getTime() <=
-                10000
-            ) {
-              lastGroup.contents.push({ message: message.content, time: message.createdAt });
-              return groupedPage;
-            }
+  //       const isFullMessage =
+  //         isFirstMessage ||
+  //         message.fromMemberId !== prevMessage.fromMemberId ||
+  //         new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
 
-            groupedPage.push({
-              fromUserId: message.fromMemberId,
-              fromUser: message.fromMember,
-              contents: [{ message: message.content, time: message.createdAt }],
-              globalTime: message.createdAt,
-            });
+  //       return {
+  //         fromUser: message.fromMember,
+  //         time: message.createdAt,
+  //         contents: message.content,
+  //         isFullMessage,
+  //       };
+  //     })
+  //     .reverse();
+  // });
 
-            return groupedPage;
-          },
-          [] as Array<{
-            fromUserId: string;
-            fromUser: (typeof page.messages)[number]["fromMember"];
-            globalTime: Date;
-            contents: { message: unknown; time: Date }[];
-          }>
-        );
-      }),
-    };
+  const processedMessages = $derived(
+    $messages.data?.pages
+      .map(({ messages }) => messages)
+      .flat()
+      .map((message, index, array) => {
+        const isFirstMessage = index === array.length - 1;
+        const prevMessage = array[index + 1];
+        const nextMessage = array[index - 1];
+        const isFullMessage =
+          isFirstMessage ||
+          message.fromMemberId !== prevMessage.fromMemberId ||
+          new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
+
+        const isPrevFullMessage =
+          prevMessage &&
+          (message.fromMemberId !== prevMessage.fromMemberId ||
+            new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() >
+              10000);
+
+        const isNextFullMessage =
+          nextMessage &&
+          (message.fromMemberId !== nextMessage.fromMemberId ||
+            new Date(nextMessage.createdAt).getTime() - new Date(message.createdAt).getTime() >
+              10000);
+
+        return {
+          fromUser: message.fromMember,
+          time: message.createdAt,
+          contents: message.content,
+          isFullMessage,
+          id: message.id,
+          isFirstMessage,
+          isLastMessage: index === 0,
+          isNextFullMessage,
+          isPrevFullMessage,
+        };
+      })
+      .reverse()
+  );
+
+  let list = $state<ReturnType<typeof VList> | undefined>();
+  let shouldStickToBottom = $state(true);
+  let isPrepend = $state(false);
+
+  export const setPrepend = (value: boolean) => {
+    isPrepend = value;
+  };
+
+  const handleScroll = (offset: number) => {
+    if (!list) return;
+
+    shouldStickToBottom = offset - list.getScrollSize() + list.getViewportSize() >= -1.5;
+
+    if (offset > 500) return;
+
+    isPrepend = true;
+    if (!$messages.hasNextPage) return;
+    $messages.fetchNextPage();
+  };
+
+  let processedMessagesLengthOld = $state(0);
+
+  $effect(() => {
+    if (!processedMessages || !list || !shouldStickToBottom) return;
+    if (processedMessages.length === processedMessagesLengthOld) return;
+
+    processedMessagesLengthOld = processedMessages.length;
+
+    list.scrollToIndex(processedMessages.length - 1, {
+      align: "end",
+    });
   });
 </script>
 
-{#if groupedMessages.pages.length > 0}
-  <div class="flex min-h-full flex-col justify-end">
-    {#each groupedMessages.pages as page}
-      {#each page as group}
-        <MessageGroup {...group} />
-      {/each}
-    {/each}
-  </div>
+{#if processedMessages && processedMessages.length > 0}
+  <VList
+    data={processedMessages}
+    getKey={({ id }) => id}
+    bind:this={list}
+    onscroll={handleScroll}
+    shift={isPrepend}
+  >
+    {#snippet children(item)}
+      <MessageGroup {...item} />
+    {/snippet}
+  </VList>
 {/if}

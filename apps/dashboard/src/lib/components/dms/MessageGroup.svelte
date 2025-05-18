@@ -14,11 +14,25 @@
         imageUrl: string | null;
       };
     };
-    globalTime: Date;
-    contents: { message: unknown; time: Date }[];
+    time: Date;
+    contents: unknown;
+    isFullMessage: boolean;
+    isFirstMessage: boolean;
+    isLastMessage: boolean;
+    isNextFullMessage: boolean;
+    isPrevFullMessage: boolean;
   }
 
-  const { fromUser, globalTime, contents }: Props = $props();
+  const {
+    fromUser,
+    time,
+    contents,
+    isFullMessage,
+    isFirstMessage,
+    isLastMessage,
+    isNextFullMessage,
+    isPrevFullMessage,
+  }: Props = $props();
 
   const getTimeDisplay = (date: string | Date) => {
     const now = momentInstance();
@@ -42,7 +56,7 @@
     return postDate.fromNow();
   };
 
-  let moment = $state(getTimeDisplay(globalTime));
+  let moment = $state(getTimeDisplay(time));
   let isVisible = $state(false);
   let containerDiv = $state<HTMLDivElement | null>(null);
   $effect(() => {
@@ -55,9 +69,9 @@
           isVisible = entry.isIntersecting;
 
           // Handle infinite loading if this is the last post
-          //   if (isLastPost && entry.isIntersecting) {
-          //     fetchNextPage();
-          //   }
+          // if (i === 0 && j === 0 && entry.isIntersecting) {
+          //   fetchMore();
+          // }
         }
       )
     );
@@ -65,65 +79,68 @@
 
   $effect(() => {
     const now = momentInstance();
-    const postDate = momentInstance(globalTime);
+    const postDate = momentInstance(time);
     const diffInDays = now.diff(postDate, "days");
 
     // Only set up interval for relative times (less than 2 days old) and when visible
     if (diffInDays < 2 && isVisible) {
       const interval = setInterval(() => {
-        moment = getTimeDisplay(globalTime);
+        moment = getTimeDisplay(time);
       }, 1000);
       return () => clearInterval(interval);
     }
   });
 </script>
 
-<div class="flex flex-col">
+<div class="flex flex-col" class:pt-24={isFirstMessage} class:pb-32={isLastMessage}>
   <div
-    class="hover:bg-muted/50 flex gap-2 px-4 py-0.5 pt-2"
-    class:mb-3={contents.length === 1}
+    class="hover:bg-muted/50 flex gap-2 px-4"
+    class:pt-2={isFullMessage}
+    class:pb-2={isNextFullMessage}
     bind:this={containerDiv}
   >
-    <Avatar.Root>
-      <Avatar.Fallback>
-        {fromUser.user.firstName?.charAt(0) ?? ""}
-        {fromUser.user.lastName?.charAt(0) ?? ""}
-      </Avatar.Fallback>
-      <Avatar.Image src={fromUser.user.imageUrl} />
-    </Avatar.Root>
-    <div>
-      <div class="mb-2 flex items-center gap-2">
-        <p class="font-semibold leading-none">
-          {fromUser.user.firstName}
-          {fromUser.user.lastName}
-        </p>
-        <p class="text-muted-foreground text-xs leading-none">
-          {moment}
-        </p>
+    {#if isFullMessage}
+      <Avatar.Root>
+        <Avatar.Fallback>
+          {fromUser.user.firstName?.charAt(0) ?? ""}
+          {fromUser.user.lastName?.charAt(0) ?? ""}
+        </Avatar.Fallback>
+        <Avatar.Image src={fromUser.user.imageUrl} />
+      </Avatar.Root>
+      <div>
+        <div class="mb-2 flex items-center gap-2">
+          <p class="font-semibold leading-none">
+            {fromUser.user.firstName}
+            {fromUser.user.lastName}
+          </p>
+          <p class="text-muted-foreground text-xs leading-none">
+            {moment}
+          </p>
+        </div>
+        {#key contents}
+          <Tiptap
+            json={contents as JSONContent}
+            disableDefaultExtensions
+            fuckYourPadding
+            editable={false}
+            autofocus={false}
+            class=""
+          />
+        {/key}
       </div>
-      <Tiptap
-        json={contents[0].message as JSONContent}
-        disableDefaultExtensions
-        fuckYourPadding
-        editable={false}
-        autofocus={false}
-        class=""
-      />
-    </div>
+    {:else}
+      <div class="pl-12">
+        {#key contents}
+          <Tiptap
+            json={contents as JSONContent}
+            disableDefaultExtensions
+            fuckYourPadding
+            editable={false}
+            autofocus={false}
+            class=""
+          />
+        {/key}
+      </div>
+    {/if}
   </div>
-
-  {#if contents.length > 1}
-    {#each contents.slice(1) as content, i}
-      <div class="hover:bg-muted/50 px-4 py-0.5" class:mb-3={i === contents.length - 2}>
-        <Tiptap
-          json={content.message as JSONContent}
-          fuckYourPadding
-          disableDefaultExtensions
-          editable={false}
-          autofocus={false}
-          class="pl-6"
-        />
-      </div>
-    {/each}
-  {/if}
 </div>

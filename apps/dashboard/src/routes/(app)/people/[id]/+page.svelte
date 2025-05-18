@@ -3,14 +3,18 @@
   import { SendHorizonal } from "@reintersect/ui/icons";
   import type { JSONContent } from "@tiptap/core";
   import type { Treaty } from "@elysiajs/eden";
-  import { onMount } from "svelte";
   import { useDebounce } from "runed";
+  import SuperJSON from "superjson";
+  import { untrack } from "svelte";
+  import { captureException } from "@sentry/sveltekit";
+  import { toast } from "svelte-sonner";
   import type { PageProps } from "./$types";
   import { Tiptap } from "$lib/components/ui";
   import { eden, edenMutate } from "$lib/backendClient";
   import { AutoScroll, reactiveQueryArgs } from "$lib/hooks";
   import type { App } from "@/app";
   import { MessageDisplay } from "$lib/components/dms";
+  import { dev } from "$app/environment";
 
   const { data }: PageProps = $props();
 
@@ -37,26 +41,102 @@
     }
   };
 
-  const getSocket = (id: string) => edenMutate.message({ toMemberId: id }).index.subscribe();
-  let socket = $state<ReturnType<typeof getSocket> | null>(null);
+  let socket: ReturnType<typeof makeSocket> | null = null;
+  let socketOpen = $state(false);
+  let retries = $state(0);
+  const makeSocket = (id: string) => edenMutate.message({ toMemberId: id }).index.subscribe();
+  const getSocket = (id: string) => {
+    socket = makeSocket(id);
+    return initSocket();
+  };
 
-  onMount(() => {
-    socket = getSocket(data.id);
+  const utils = eden.getUtils();
+  const limit = $state(50);
 
-    const socketOnMessage = ({
-      data: { type, ..._event },
+  const initSocket = () => {
+    const socketOnMessage = async ({
+      data: { message },
     }: Treaty.OnMessage<
       App["_routes"]["message"][":toMemberId"]["index"]["subscribe"]["response"]
     >) => {
-      // handle this shit here
+      const parsedMessage = SuperJSON.parse(message);
+      if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage)) return;
+
+      if (parsedMessage.type === "message") {
+        utils.message({ toMemberId: data.id }).get.cancel({ limit });
+        display?.setPrepend(true);
+        // @ts-expect-error - badly typed
+        utils.message({ toMemberId: data.id }).get.setData({ limit }, (old) => {
+          if (!old) return old;
+
+          // @ts-expect-error - badly typed
+          const newMessage = parsedMessage.message;
+          // @ts-expect-error - badly typed
+          const firstPage = old.pages[0];
+
+          // If first page exists and is under limit, add to it
+          if (firstPage && firstPage.messages.length < limit) {
+            return {
+              pages: [
+                {
+                  messages: [...firstPage.messages, newMessage],
+                  nextCursor: newMessage.id,
+                },
+                // @ts-expect-error - badly typed
+                ...old.pages.slice(1),
+              ],
+              // @ts-expect-error - badly typed
+              pageParams: [newMessage.id, ...old.pageParams.slice(1)],
+            };
+          }
+
+          // Otherwise create a new page
+          return {
+            pages: [
+              {
+                messages: [newMessage],
+                nextCursor: newMessage.id,
+              },
+              // @ts-expect-error - badly typed
+              ...old.pages,
+            ],
+            // @ts-expect-error - badly typed
+            pageParams: [newMessage.id, ...old.pageParams],
+          };
+        });
+        display?.setPrepend(false);
+        utils.message({ toMemberId: data.id }).get.invalidate({ limit });
+        utils.message({ toMemberId: data.id }).get.refetch({ limit });
+      }
     };
-    socket.on("message", socketOnMessage);
+    const socketOnError = (e: Event) => {
+      if (dev) console.error(e);
+      captureException(e);
+      socket?.close();
+      retries += 1;
+      if (retries > 3) {
+        toast.error("Failed to send message");
+        return;
+      }
+      getSocket(data.id);
+    };
+    const socketOnClose = () => {
+      socketOpen = false;
+    };
+    socket?.on("message", socketOnMessage);
+    socket?.on("error", socketOnError);
+    socket?.on("close", socketOnClose);
 
     return () => {
+      // @ts-expect-error - some bullshit
       socket?.off("message", socketOnMessage);
+      socket?.off("error", socketOnError);
+      socket?.off("close", socketOnClose);
       socket?.close();
     };
-  });
+  };
+
+  $effect(() => getSocket(data.id));
 
   const untype = useDebounce(() => {
     if (hasSentTyping) {
@@ -67,7 +147,7 @@
   let hasSentTyping = $state(false);
 
   const onKeyPress = () => {
-    if (editorFocused) {
+    if (editorFocused && !hasSentTyping) {
       socket?.send({ type: "typing" });
       hasSentTyping = true;
     }
@@ -78,7 +158,17 @@
     }
   };
 
-  const autoScroll = new AutoScroll();
+  let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
+  // const autoScroll = new AutoScroll();
+
+  // const handleScroll = (e: Event) => {
+  //   if (!autoScroll.userHasScrolled) return;
+  //   const target = e.target as HTMLElement;
+  //   // if not in top 20px, return
+  //   if (target?.scrollTop > 20) return;
+
+  //   display?.fetchMore();
+  // };
 </script>
 
 <div class="relative flex h-full w-full flex-col">
@@ -86,7 +176,7 @@
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
     {#if $personQuery?.data}
-      <Avatar.Root class="size-8">
+      <Avatar.Root class="size-10">
         <Avatar.Image
           src={$personQuery?.data.user.imageUrl}
           alt={`${$personQuery?.data.user.firstName} ${$personQuery?.data.user.lastName}`}
@@ -97,7 +187,7 @@
           )}
         </Avatar.Fallback>
       </Avatar.Root>
-      <p class="font-semibold">
+      <p class="text-xl font-semibold">
         {$personQuery?.data.user.firstName}
         {$personQuery?.data.user.lastName}
       </p>
@@ -106,12 +196,13 @@
       <Skeleton class="h-4 w-24" />
     {/if}
   </div>
-  <div
+  <!-- <div
     class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden pb-28 pt-[4.5rem]"
     bind:this={autoScroll.ref}
-  >
-    <MessageDisplay id={data.id} />
-  </div>
+    onscroll={handleScroll}
+  > -->
+  <MessageDisplay id={data.id} {limit} bind:this={display} />
+  <!-- </div> -->
   <!-- eslint-disable-next-line svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div

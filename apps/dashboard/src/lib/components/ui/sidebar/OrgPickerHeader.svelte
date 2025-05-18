@@ -90,7 +90,7 @@
       onclick={() => (composerState.open = true)}
     >
       New Post
-      <span class="text-muted-foreground text-xs">⇧N</span>
+      <span class="text-muted-foreground text-xs">⎇N</span>
     </Button>
     <Button variant="secondary" class="aspect-square h-full w-auto p-2">
       <Search class="size-4" />

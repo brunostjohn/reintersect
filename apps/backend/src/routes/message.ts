@@ -12,11 +12,16 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {
       const messages = await db.memberChatMessage.findMany({
         where: {
-          toMemberId,
-          fromMemberId: member.id,
+          OR: [
+            {
+              toMemberId,
+              fromMemberId: member.id,
+            },
+            { toMemberId: member.id, fromMemberId: toMemberId },
+          ],
         },
         orderBy: {
-          createdAt: "asc",
+          createdAt: "desc",
         },
         include: {
           fromMember: {
@@ -34,29 +39,32 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
         cursor: cursor ? { id: cursor } : undefined,
       });
 
+      const messagesTransformed = messages.map((message) => ({
+        ...message,
+        fromMember: {
+          ...message.fromMember,
+          user: {
+            ...message.fromMember.user,
+            imageUrl: message.fromMember.user.image
+              ? getFile({ key: message.fromMember.user.image })
+              : null,
+          },
+        },
+        toMember: {
+          ...message.toMember,
+          user: {
+            ...message.toMember.user,
+            imageUrl: message.toMember.user.image
+              ? getFile({ key: message.toMember.user.image })
+              : null,
+          },
+        },
+      }));
+      const nextCursor = messagesTransformed.length > limit ? messagesTransformed.pop()?.id : null;
+
       return {
-        messages: messages.slice(0, limit).map((message) => ({
-          ...message,
-          fromMember: {
-            ...message.fromMember,
-            user: {
-              ...message.fromMember.user,
-              imageUrl: message.fromMember.user.image
-                ? getFile({ key: message.fromMember.user.image })
-                : null,
-            },
-          },
-          toMember: {
-            ...message.toMember,
-            user: {
-              ...message.toMember.user,
-              imageUrl: message.toMember.user.image
-                ? getFile({ key: message.toMember.user.image })
-                : null,
-            },
-          },
-        })),
-        nextCursor: messages[messages?.length - 1]?.id,
+        messages: messagesTransformed,
+        nextCursor,
         hasMore: messages.length > limit,
       };
     },
@@ -79,33 +87,6 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
     },
     (group) =>
       group
-        // .derive(async ({ request: { headers } }) => {
-        //   const { session, user } = (await auth.api.getSession({ headers })) ?? {
-        //     session: null,
-        //     user: null,
-        //   };
-
-        //   const { invitations, members, ...org } = (await auth.api.getFullOrganization({
-        //     headers,
-        //   })) ?? {
-        //     invitations: [],
-        //     members: [],
-        //   };
-
-        //   const member = await db.member.findFirst({
-        //     where: {
-        //       userId: user?.id,
-        //       organizationId: "id" in org ? org.id : undefined,
-        //     },
-        //   });
-
-        //   return {
-        //     session,
-        //     user,
-        //     org: Object.keys(org).length > 0 ? org : null,
-        //     member,
-        //   };
-        // })
         .derive(async ({ member, params: { toMemberId } }) => {
           if (member.id === toMemberId) {
             throw new Error("You cannot listen to messages from yourself");
@@ -140,18 +121,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               type: t.Literal("endTyping"),
             }),
           ]),
-          response: t.Union([
-            t.Object({
-              type: t.Literal("message"),
-              message: t.Any(),
-            }),
-            t.Object({
-              type: t.Literal("typing"),
-            }),
-            t.Object({
-              type: t.Literal("endTyping"),
-            }),
-          ]),
+          response: t.Object({
+            type: t.Literal("message"),
+            message: t.String(),
+          }),
           open: async (ws) => {
             const { sub, org, user } = ws.data;
 
@@ -200,18 +173,35 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
 
             if (type === "message" && "content" in message) {
-              const newMessage = await db.memberChatMessage.create({
-                data: {
-                  toMemberId,
-                  fromMemberId: member.id,
-                  content: message.content,
-                },
-              });
-
-              pub.publish(
-                `chat::${ws.data.idOne}::${ws.data.idTwo}`,
-                SuperJSON.stringify(newMessage)
-              );
+              console.log("MAKING NEW MSG", message);
+              try {
+                const newMessage = await db.memberChatMessage.create({
+                  data: {
+                    toMemberId,
+                    fromMemberId: member.id,
+                    content: message.content,
+                  },
+                  include: {
+                    toMember: {
+                      include: {
+                        user: true,
+                      },
+                    },
+                    fromMember: {
+                      include: {
+                        user: true,
+                      },
+                    },
+                  },
+                });
+                pub.publish(
+                  `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                  SuperJSON.stringify({ type: "message", message: newMessage })
+                );
+              } catch (e) {
+                console.error(e);
+                return ws.close(4403);
+              }
             }
           },
           close: async (ws) => {

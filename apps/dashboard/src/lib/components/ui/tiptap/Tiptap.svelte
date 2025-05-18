@@ -92,6 +92,7 @@
               class: "tiptap-heading",
             },
           },
+          codeBlock: false,
         }),
         CodeBlockLowlight.configure({
           lowlight,
