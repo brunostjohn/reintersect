@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { VList } from "virtua/svelte";
+  import { Virtualizer } from "virtua/svelte";
+  import { LoaderCircle, Sticker } from "@reintersect/ui/icons";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
@@ -7,9 +8,11 @@
   interface Props {
     id: string;
     limit: number;
+    name: string;
+    isFetching: boolean;
   }
 
-  const { id, limit }: Props = $props();
+  const { id, limit, name, isFetching }: Props = $props();
 
   const messages = eden
     .message(reactiveQueryArgs(() => ({ toMemberId: id })))
@@ -89,7 +92,7 @@
       .reverse()
   );
 
-  let list = $state<ReturnType<typeof VList> | undefined>();
+  let list = $state<ReturnType<typeof Virtualizer> | undefined>();
   let shouldStickToBottom = $state(true);
   let isPrepend = $state(false);
 
@@ -123,16 +126,33 @@
   });
 </script>
 
-{#if processedMessages && processedMessages.length > 0}
-  <VList
-    data={processedMessages}
-    getKey={({ id }) => id}
-    bind:this={list}
-    onscroll={handleScroll}
-    shift={isPrepend}
-  >
-    {#snippet children(item)}
-      <MessageGroup {...item} />
-    {/snippet}
-  </VList>
+{#if processedMessages}
+  {#if processedMessages.length === 0}
+    <div
+      class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
+    >
+      <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+        <Sticker class="text-muted-foreground size-10" />
+        <p class="text-muted-foreground max-w-sm text-center">
+          This is the start of your conversation with {name}. Why not send them a message?
+        </p>
+      </div>
+    </div>
+  {:else}
+    <div
+      class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
+    >
+      <Virtualizer
+        data={processedMessages}
+        getKey={({ id }) => id}
+        bind:this={list}
+        onscroll={handleScroll}
+        shift={isPrepend}
+      >
+        {#snippet children(item)}
+          <MessageGroup {...item} />
+        {/snippet}
+      </Virtualizer>
+    </div>
+  {/if}
 {/if}

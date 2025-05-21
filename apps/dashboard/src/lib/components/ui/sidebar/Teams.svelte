@@ -27,29 +27,31 @@
 
 <Sidebar.Group>
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
-  <Dialog.Root bind:open={createNewOpen}>
-    <Dialog.Trigger>
-      {#snippet child({ props: dialogProps })}
-        <Tooltip.Root>
-          <Tooltip.Trigger>
-            {#snippet child({ props: tooltipProps })}
-              <Sidebar.GroupAction {...mergeProps(dialogProps, tooltipProps)} title="Add Circle">
-                <Plus /> <span class="sr-only">Create New Circle</span>
-              </Sidebar.GroupAction>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content>Create a new Circle</Tooltip.Content>
-        </Tooltip.Root>
-      {/snippet}
-    </Dialog.Trigger>
-    <Dialog.Content>
-      <Dialog.Header>
-        <Dialog.Title>Create New Circle</Dialog.Title>
-        <Dialog.Description>Create a new circle for your team to collaborate.</Dialog.Description>
-      </Dialog.Header>
-      <TeamsForm onCancel={() => (createNewOpen = false)} />
-    </Dialog.Content>
-  </Dialog.Root>
+  {#if $hasCreateCirclePermissionQuery.data}
+    <Dialog.Root bind:open={createNewOpen}>
+      <Dialog.Trigger>
+        {#snippet child({ props: dialogProps })}
+          <Tooltip.Root>
+            <Tooltip.Trigger>
+              {#snippet child({ props: tooltipProps })}
+                <Sidebar.GroupAction {...mergeProps(dialogProps, tooltipProps)} title="Add Circle">
+                  <Plus /> <span class="sr-only">Create New Circle</span>
+                </Sidebar.GroupAction>
+              {/snippet}
+            </Tooltip.Trigger>
+            <Tooltip.Content>Create a new Circle</Tooltip.Content>
+          </Tooltip.Root>
+        {/snippet}
+      </Dialog.Trigger>
+      <Dialog.Content>
+        <Dialog.Header>
+          <Dialog.Title>Create New Circle</Dialog.Title>
+          <Dialog.Description>Create a new circle for your team to collaborate.</Dialog.Description>
+        </Dialog.Header>
+        <TeamsForm onCancel={() => (createNewOpen = false)} />
+      </Dialog.Content>
+    </Dialog.Root>
+  {/if}
   <Sidebar.GroupContent>
     <Sidebar.Menu>
       {#if $teamsQuery.data}

@@ -13,7 +13,7 @@
   import { eden, edenMutate } from "$lib/backendClient";
   import { AutoScroll, reactiveQueryArgs } from "$lib/hooks";
   import type { App } from "@/app";
-  import { MessageDisplay } from "$lib/components/dms";
+  import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { dev } from "$app/environment";
 
   const { data }: PageProps = $props();
@@ -22,19 +22,65 @@
 
   const personQuery = eden.people(reactiveQueryArgs(() => ({ id: data.id }))).get.createQuery();
 
+  const ACCEPTED_TYPES = ["paragraph", "text", "hardBreak"];
+
+  const isEmptyBlock = (block: JSONContent) => {
+    if (!ACCEPTED_TYPES.includes(block.type ?? "")) return false;
+    if (
+      !("content" in block) ||
+      !block.content?.length ||
+      (block.type === "text" && (!("text" in block) || block.text?.trim().length === 0))
+    )
+      return true;
+    // Check if content is just a single hard break
+    return block.content.length === 1 && block.content[0].type === "hardBreak";
+  };
+
+  const trimContentArray = (contentArray: JSONContent[]) => {
+    if (!contentArray?.length) return contentArray;
+
+    // Find first non-empty block from start
+    let startIndex = 0;
+    while (startIndex < contentArray.length && isEmptyBlock(contentArray[startIndex])) {
+      startIndex += 1;
+    }
+
+    // Find first non-empty block from end
+    let endIndex = contentArray.length - 1;
+    while (endIndex > startIndex && isEmptyBlock(contentArray[endIndex])) {
+      endIndex -= 1;
+    }
+
+    return contentArray.slice(startIndex, endIndex + 1);
+  };
+
+  const trimJsonContent = (content: JSONContent) => {
+    if (!content?.content) return content;
+
+    return {
+      ...content,
+      content: trimContentArray(content.content),
+    };
+  };
+
   const handleSendMessage = () => {
     if (!readyToSend) return;
 
-    socket?.send({ type: "message", content: editor?.getContent() });
+    socket?.send({ type: "message", content: trimmedContent });
     editor?.clearContent();
   };
   let content = $state<JSONContent | null>(null);
-  const readyToSend = $derived(content !== null && "content" in (content?.content?.[0] ?? {}));
+  const trimmedContent = $derived(trimJsonContent(content ?? {}));
+  const readyToSend = $derived(
+    content !== null &&
+      "content" in (trimmedContent?.content?.[0] ?? {}) &&
+      trimmedContent?.content?.length !== 0
+  );
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && readyToSend) {
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && readyToSend) {
       e.preventDefault();
       e.stopPropagation();
       handleSendMessage();
@@ -79,8 +125,8 @@
             return {
               pages: [
                 {
-                  messages: [...firstPage.messages, newMessage],
-                  nextCursor: newMessage.id,
+                  messages: [newMessage, ...firstPage.messages],
+                  nextCursor: firstPage.nextCursor,
                 },
                 // @ts-expect-error - badly typed
                 ...old.pages.slice(1),
@@ -201,53 +247,45 @@
     bind:this={autoScroll.ref}
     onscroll={handleScroll}
   > -->
-  <MessageDisplay id={data.id} {limit} bind:this={display} />
+  <MessageDisplay
+    id={data.id}
+    {limit}
+    bind:this={display}
+    name={$personQuery?.data?.user.firstName ?? ""}
+    isFetching={$personQuery?.isFetching}
+  />
   <!-- </div> -->
   <!-- eslint-disable-next-line svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
       "bg-muted/30 align-center border-muted-foreground/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
-      "flex items-center justify-center rounded-t-lg border-l border-r border-t p-3 backdrop-blur-2xl backdrop-brightness-75 backdrop-saturate-150 transition-all",
+      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+      "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
       {
-        "border-muted-foreground/55": editorFocused,
+        "border-muted-foreground/30": editorFocused,
       }
     )}
     onkeydown={handleKeyDown}
     onkeypress={onKeyPress}
     onkeyup={onKeyUp}
   >
-    <Tiptap
-      placeholder="Type a message"
-      disableDefaultExtensions
-      fuckYourPadding
-      placeholderOnlyFirstLine
-      ignoreEnter
-      onFocusChange={(focus) => (editorFocused = focus)}
-      onContentChange={(newContent) => (content = newContent)}
-      class="pb-8"
-      bind:this={editor}
-    />
-    <div class="mt-auto flex items-center gap-2">
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props })}
-            <button
-              class={cn(
-                "rounded-full bg-blue-500 p-2 transition-all hover:bg-blue-400 ",
-                !readyToSend && "pointer-events-none opacity-50"
-              )}
-              onclick={handleSendMessage}
-              {...props}
-            >
-              <SendHorizonal class="size-5" />
-            </button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>
-          <p>Send message</p>
-        </Tooltip.Content>
-      </Tooltip.Root>
+    <TopAccessories editorRef={editor} />
+    <div class="w-full px-2">
+      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+        <Tiptap
+          placeholder="Type a message"
+          disableDefaultExtensions
+          fuckYourPadding
+          placeholderOnlyFirstLine
+          ignoreEnter
+          onFocusChange={(focus) => (editorFocused = focus)}
+          onContentChange={(newContent) => (content = newContent)}
+          class="p-3"
+          bind:this={editor}
+        />
+      </div>
     </div>
+    <BottomAccessories editorRef={editor} />
   </div>
 </div>

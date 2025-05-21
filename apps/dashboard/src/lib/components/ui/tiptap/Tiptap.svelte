@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, setContext, untrack } from "svelte";
   import { Editor, type JSONContent } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import Placeholder from "@tiptap/extension-placeholder";
@@ -15,6 +15,10 @@
   import BubbleMenu from "./BubbleMenu.svelte";
   import { ignoreCmdEnter as IgnoreCmdEnterExtension } from "./ignoreCmdEnter";
   import { ignoreEnter as IgnoreEnterExtension } from "./ignoreEnter";
+  import { appendIf } from "./utils";
+  import { shiftEnter } from "./shiftEnter";
+  import Link from "./link";
+  import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
 
   interface Props {
     class?: string;
@@ -32,6 +36,7 @@
     disableDefaultExtensions?: boolean;
     fuckYourPadding?: boolean;
     placeholderOnlyFirstLine?: boolean;
+    shiftEnterIsNewLine?: boolean;
   }
 
   let {
@@ -49,6 +54,7 @@
     fuckYourPadding = false,
     placeholderOnlyFirstLine = false,
     ignoreEnter = false,
+    shiftEnterIsNewLine = false,
   }: Props = $props();
 
   let editor: Editor | null = $state(null);
@@ -61,6 +67,8 @@
   export const getContent = () => editor?.getJSON();
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
   export const clearContent = () => editor?.commands.setContent("");
+  export const get = () => editor;
+  export const isActive = (name: string) => editor?.isActive(name);
 
   let updatedByEffect = $state(false);
 
@@ -99,6 +107,8 @@
         }),
         Typography.configure({}),
         Underline.configure({}),
+        ...appendIf(editable, Link),
+        ...appendIf(shiftEnterIsNewLine, shiftEnter),
         ...(ignoreEnter ? [IgnoreEnterExtension] : []),
         ...(disableDefaultExtensions
           ? []
@@ -124,6 +134,7 @@
         editor = editor;
       },
       onUpdate: ({ editor }) => {
+        editor = editor;
         onContentChange(editor.getJSON());
         // jsonStore.set({
         //   jsonContent: editor?.getJSON() ?? null,
@@ -172,9 +183,13 @@
     </div>
   {/if}
 
+  {#if editable && editor}
+    <LinkBubbleMenu {editor} />
+  {/if}
+
   <div
     bind:this={editorContainer}
-    class={cn("tiptapEditor w-full border-none focus:ring-0", className, {
+    class={cn("tiptapEditor w-full border-none focus:ring-0", {
       "pl-4": editable && !disableDragHandle && !fuckYourPadding,
     })}
     class:placeholder-all={!placeholderOnlyFirstLine}
@@ -282,6 +297,10 @@
 
   .tiptapEditor :global(hr) {
     @apply border-primary/30 my-2;
+  }
+
+  .tiptapEditor :global(a) {
+    @apply text-blue-400 underline;
   }
 
   :global(.drag-handle) {

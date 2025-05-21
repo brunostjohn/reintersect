@@ -1,0 +1,118 @@
+<script lang="ts">
+  import {
+    Bold,
+    Italic,
+    Underline,
+    Strikethrough,
+    Code,
+    List,
+    ListOrdered,
+    CodeSquare,
+  } from "@reintersect/ui/icons";
+  import { Separator } from "@reintersect/ui";
+  import StyleToggle from "./StyleToggle.svelte";
+  import type { Tiptap } from "../ui";
+  import Link from "./Link.svelte";
+
+  interface Props {
+    editorRef: ReturnType<typeof Tiptap> | null;
+  }
+
+  const { editorRef }: Props = $props();
+</script>
+
+<div class="flex w-full flex-row gap-2 p-0.5">
+  <StyleToggle
+    icon={Bold}
+    key="B"
+    {editorRef}
+    getActive={(editor) => editor?.isActive("bold")}
+    onEnable={({ editor }) => {
+      editor.chain().focus().setBold().run();
+    }}
+    onDisable={({ editor }) => {
+      editor.chain().focus().unsetBold().run();
+    }}
+  >
+    Bold
+  </StyleToggle>
+  <StyleToggle
+    icon={Italic}
+    key="I"
+    {editorRef}
+    getActive={(editor) => editor?.isActive("italic")}
+    onEnable={({ editor }) => {
+      editor.chain().focus().setItalic().run();
+    }}
+    onDisable={({ editor }) => {
+      editor.chain().focus().unsetItalic().run();
+    }}
+  >
+    Italic
+  </StyleToggle>
+  <StyleToggle
+    icon={Strikethrough}
+    key="X"
+    shift
+    {editorRef}
+    getActive={(editor) => editor?.isActive("strike")}
+    onEnable={({ editor }) => {
+      editor.chain().focus().setStrike().run();
+    }}
+    onDisable={({ editor }) => {
+      editor.chain().focus().unsetStrike().run();
+    }}
+  >
+    Strikethrough
+  </StyleToggle>
+  <Link {editorRef} />
+  <Separator orientation="vertical" class="my-2" />
+  <StyleToggle
+    icon={List}
+    key="8"
+    shift
+    {editorRef}
+    getActive={(editor) => editor?.isActive("bulletList")}
+    onToggle={({ editor }) => {
+      editor.chain().focus().toggleBulletList().run();
+    }}>List</StyleToggle
+  >
+  <StyleToggle
+    icon={ListOrdered}
+    key="7"
+    shift
+    {editorRef}
+    getActive={(editor) => editor?.isActive("orderedList")}
+    onToggle={({ editor }) => {
+      editor.chain().focus().toggleOrderedList().run();
+    }}>Numbered List</StyleToggle
+  >
+  <StyleToggle
+    icon={Code}
+    shift
+    key="C"
+    {editorRef}
+    getActive={(editor) => editor?.isActive("code")}
+    onEnable={({ editor }) => {
+      editor.chain().focus().setCode().run();
+    }}
+    onDisable={({ editor }) => {
+      editor.chain().focus().unsetCode().run();
+    }}
+  >
+    Code
+  </StyleToggle>
+  <StyleToggle
+    icon={CodeSquare}
+    key="C"
+    shift
+    option
+    {editorRef}
+    getActive={(editor) => editor?.isActive("codeBlock")}
+    onToggle={({ editor }) => {
+      editor.chain().focus().toggleCodeBlock().run();
+    }}
+  >
+    Code Block
+  </StyleToggle>
+</div>

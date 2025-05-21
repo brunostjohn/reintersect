@@ -92,9 +92,13 @@
   });
 </script>
 
-<div class="flex flex-col" class:pt-24={isFirstMessage} class:pb-32={isLastMessage}>
+<div
+  class="flex max-w-full flex-col overflow-hidden"
+  class:pt-24={isFirstMessage}
+  class:pb-32={isLastMessage}
+>
   <div
-    class="hover:bg-muted/50 flex gap-2 px-4"
+    class="hover:bg-muted/50 flex max-w-full gap-2 overflow-hidden px-4"
     class:pt-2={isFullMessage}
     class:pb-2={isNextFullMessage}
     bind:this={containerDiv}
@@ -102,12 +106,11 @@
     {#if isFullMessage}
       <Avatar.Root>
         <Avatar.Fallback>
-          {fromUser.user.firstName?.charAt(0) ?? ""}
-          {fromUser.user.lastName?.charAt(0) ?? ""}
+          {fromUser.user.firstName?.charAt(0) ?? ""}{fromUser.user.lastName?.charAt(0) ?? ""}
         </Avatar.Fallback>
         <Avatar.Image src={fromUser.user.imageUrl} />
       </Avatar.Root>
-      <div>
+      <div class="max-w-full overflow-hidden">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">
             {fromUser.user.firstName}
@@ -129,7 +132,7 @@
         {/key}
       </div>
     {:else}
-      <div class="pl-12">
+      <div class="max-w-full overflow-hidden pl-12">
         {#key contents}
           <Tiptap
             json={contents as JSONContent}
@@ -137,7 +140,8 @@
             fuckYourPadding
             editable={false}
             autofocus={false}
-            class=""
+            editMode={false}
+            class="max-w-full overflow-hidden"
           />
         {/key}
       </div>
