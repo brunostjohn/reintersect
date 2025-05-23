@@ -24,6 +24,7 @@
 
   let menuElement: HTMLDivElement | null = $state(null);
   let renderChildren = $state(false);
+
   onMount(() => {
     if (!editor) return;
     const element = document.createElement("div");
@@ -61,6 +62,7 @@
         menuElement.remove();
         menuElement = null;
       }
+
       editor?.unregisterPlugin(pluginKey);
       window.requestAnimationFrame(() => {
         if (menuElement?.parentNode) {

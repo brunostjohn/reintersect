@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { Editor, type JSONContent } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import Placeholder from "@tiptap/extension-placeholder";
@@ -11,6 +11,7 @@
   import { writable } from "svelte/store";
   import { all, createLowlight } from "lowlight";
   import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+  import { toast } from "svelte-sonner";
   import { SlashCommandExtension } from "./slashMenu";
   import BubbleMenu from "./BubbleMenu.svelte";
   import { ignoreCmdEnter as IgnoreCmdEnterExtension } from "./ignoreCmdEnter";
@@ -19,6 +20,10 @@
   import { shiftEnter } from "./shiftEnter";
   import Link from "./link";
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
+  import { Image } from "./image";
+  import { FileHandler } from "./file";
+  import { dev } from "$app/environment";
+  import { fileToBase64 } from "./image/utils";
 
   interface Props {
     class?: string;
@@ -107,7 +112,39 @@
         }),
         Typography.configure({}),
         Underline.configure({}),
-        ...appendIf(editable, Link),
+        Link,
+        Image,
+        FileHandler.configure({
+          allowBase64: true,
+          allowedMimeTypes: ["image/*"],
+          maxFileSize: 5 * 1024 * 1024,
+          onDrop: (editor, files, pos) => {
+            files.forEach(async (file) => {
+              const src = await fileToBase64(file);
+              editor.commands.insertContentAt(pos, {
+                type: "image",
+                attrs: { src },
+              });
+            });
+          },
+          onPaste: (editor, files) => {
+            files.forEach(async (file) => {
+              const src = await fileToBase64(file);
+              editor.commands.insertContent({
+                type: "image",
+                attrs: { src },
+              });
+            });
+          },
+          onValidationError: (errors) => {
+            errors.forEach((error) => {
+              toast.error("Image validation error", {
+                position: "bottom-right",
+                description: error.reason,
+              });
+            });
+          },
+        }),
         ...appendIf(shiftEnterIsNewLine, shiftEnter),
         ...(ignoreEnter ? [IgnoreEnterExtension] : []),
         ...(disableDefaultExtensions

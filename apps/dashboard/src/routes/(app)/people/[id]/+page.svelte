@@ -284,8 +284,8 @@
           class="p-3"
           bind:this={editor}
         />
+        <BottomAccessories editorRef={editor} />
       </div>
     </div>
-    <BottomAccessories editorRef={editor} />
   </div>
 </div>
