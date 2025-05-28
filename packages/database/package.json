@@ -10,7 +10,7 @@
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
-    "db:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
+    "db:deploy:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- prisma migrate deploy",
     "db:format": "prisma format",
     "db:generate": "infisical run --env=dev -- prisma generate --sql",
     "db:generate:prod": "infisical run --env=prod -- prisma generate --sql",
