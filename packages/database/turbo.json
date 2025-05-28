@@ -8,7 +8,8 @@
     },
     "db:migrate:deploy:prod": {
       "cache": false,
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": ["INFISICAL_TOKEN"]
     },
     "db:migrate:prod": {
       "cache": false,

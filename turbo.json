@@ -3,7 +3,8 @@
   "tasks": {
     "db:migrate:deploy:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate"],
+      "env": ["INFISICAL_TOKEN"]
     },
     "db:migrate:prod": {
       "cache": false,
