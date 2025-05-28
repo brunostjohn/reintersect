@@ -24,5 +24,5 @@ ARG NODE_ENV=production
 ENV NODE_ENV=${NODE_ENV}
 ARG GIT_VERSION_HASH=unspecified
 ENV GIT_VERSION_HASH=${GIT_VERSION_HASH}
-CMD ["sh", "-c", "bunx infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun src/index.ts"]
+CMD ["sh", "-c", "export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain) && bunx infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- bun src/index.ts"]
 EXPOSE 3000

@@ -4,10 +4,10 @@
   "tasks": {
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "deploy": {
-      "dependsOn": ["trigger:deploy", "^build", "@reintersect/database#db:generate"],
+      "dependsOn": ["trigger:deploy", "^build", "@reintersect/database#db:generate:prod"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",
