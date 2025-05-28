@@ -50,7 +50,7 @@
 </script>
 
 <div class={cn("flex flex-col gap-6", className)} {...props}>
-  <Card.Root>
+  <Card.Root class="border-transparent">
     <Card.Header class="text-center">
       <Card.Title class="text-xl">{overrideTitle ?? "Welcome back"}</Card.Title>
       <Card.Description>
@@ -90,7 +90,12 @@
                 required
               />
             </div>
-            <Button type="submit" class="w-full" onclick={handleContinue} disabled={loading}>
+            <Button
+              type="submit"
+              class="bg-brand-600 w-full text-white"
+              onclick={handleContinue}
+              disabled={loading}
+            >
               {#if loading}
                 <LoaderCircle class="animate-spin" /> Please wait...
               {:else}

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
-  import { GalleryVerticalEnd } from "@reintersect/ui/icons";
   import type { Snippet } from "svelte";
+
+  import LogoWithText from "../LogoWithText.svelte";
 
   interface Props {
     children: Snippet;
@@ -12,19 +13,20 @@
 
 <div
   class={cn(
-    "flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10",
+    "flex h-full min-h-screen flex-col items-center justify-center",
     globalThis.RE_IN_DESKTOP_ENV ? "" : "bg-muted"
   )}
 >
-  <div class="flex w-full max-w-sm flex-col gap-6">
-    <div class="flex items-center gap-2 self-center font-medium">
-      <div
-        class="bg-primary text-primary-foreground flex h-6 w-6 items-center justify-center rounded-md"
-      >
-        <GalleryVerticalEnd class="size-4" />
-      </div>
-      Reintersect
+  <div class="min-w-screen flex h-full w-full flex-row">
+    <div class="bg-brand-600 flex h-full w-1/2 flex-col items-start self-center p-8 font-medium">
+      <LogoWithText class="h-8" />
+      <!-- <p class="mt-auto text-6xl font-semibold text-white">Post your ideas into reality.</p> -->
+      <p class="mt-auto text-6xl font-semibold text-white">
+        Let's get ship <i>done</i>.
+      </p>
     </div>
-    {@render children()}
+    <div class="bg-background flex w-1/2 items-center justify-center">
+      {@render children()}
+    </div>
   </div>
 </div>

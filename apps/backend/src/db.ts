@@ -1,9 +1,64 @@
-import { getPrismaClient } from "@reintersect/database";
-import { getRedisClient } from "@reintersect/redis";
+import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
+import { type ClusterNode, type ClusterOptions, getRedisClient } from "@reintersect/redis";
+import SuperJSON from "superjson";
 import { env } from "./env";
 import { getFile } from "./fs";
+import { dev } from "./utils";
+import { log } from "./log";
 
-export const db = getPrismaClient(env.DATABASE_URL).$extends({
+const redisOptions: ClusterOptions = {
+  dnsLookup: (address, callback) => callback(null, address),
+  redisOptions: {
+    tls: {},
+  },
+};
+const clusterNodes: ClusterNode[] = [
+  {
+    host: env.REDIS_HOST,
+    port: env.REDIS_PORT,
+  },
+];
+export const createRedis = () =>
+  getRedisClient(
+    dev ? env.REDIS_URL : redisOptions,
+    dev ? undefined : clusterNodes,
+    dev ? "dev" : "prod"
+  );
+export const redis = createRedis();
+
+const auto: AutoCacheConfig = {
+  excludedModels: ["Post"],
+  excludedOperations: ["findFirst", "count", "findMany"],
+  models: [
+    {
+      model: "User",
+      excludedOperations: ["count"],
+      ttl: 10,
+      stale: 5,
+    },
+  ],
+  ttl: 30,
+};
+export const db = getPrismaClient(
+  env.DATABASE_URL,
+  {
+    ttl: 60,
+    stale: 30,
+    auto,
+    logger: log,
+    transformer: {
+      deserialize: (data) => SuperJSON.parse(data),
+      serialize: (data) => SuperJSON.stringify(data),
+    },
+    type: "JSON",
+    cacheKey: {
+      case: CacheCase.CAMEL_CASE,
+      delimiter: "::",
+      prefix: "reintersect",
+    },
+  },
+  redis
+).$extends({
   name: "imageUrl",
   result: {
     user: {
@@ -20,5 +75,3 @@ export const db = getPrismaClient(env.DATABASE_URL).$extends({
     },
   },
 });
-export const createRedis = () => getRedisClient(env.REDIS_URL);
-export const redis = getRedisClient(env.REDIS_URL);

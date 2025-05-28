@@ -10,6 +10,16 @@ type FileHandlePluginOptions = {
   onValidationError?: (errors: FileError[]) => void;
 } & FileValidationOptions;
 
+interface AttachFileOptions {}
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    fileHandler: {
+      attachFile: (options?: AttachFileOptions) => ReturnType;
+    };
+  }
+}
+
 const FileHandlePlugin = (options: FileHandlePluginOptions) => {
   const { key, editor, onPaste, onDrop, onValidationError, allowedMimeTypes, maxFileSize } =
     options;
@@ -85,6 +95,42 @@ export const FileHandler = Extension.create<Omit<FileHandlePluginOptions, "key" 
       allowBase64: false,
       allowedMimeTypes: [],
       maxFileSize: 0,
+    };
+  },
+
+  addCommands() {
+    return {
+      attachFile:
+        (options?: AttachFileOptions) =>
+        ({ editor }) => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = this.options.allowedMimeTypes.join(",");
+          input.onchange = () => {
+            const { files } = input;
+            if (!files) return;
+
+            const [validFiles, errors] = filterFiles(Array.from(files), {
+              allowedMimeTypes: this.options.allowedMimeTypes,
+              maxFileSize: this.options.maxFileSize,
+              allowBase64: this.options.allowBase64,
+            });
+
+            if (errors.length > 0 && this.options.onValidationError) {
+              this.options.onValidationError(errors);
+            }
+
+            if (validFiles.length > 0 && this.options.onDrop) {
+              const pos = editor.state.selection.from;
+              this.options.onDrop(editor, validFiles, pos);
+            }
+
+            return false;
+          };
+
+          input.click();
+          return true;
+        },
     };
   },
 

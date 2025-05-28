@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Bold } from "@reintersect/ui/icons";
+  import { Paperclip } from "@reintersect/ui/icons";
   import type { Tiptap } from "../ui";
-  import StyleToggle from "./StyleToggle.svelte";
   import SendMessageButton from "./SendMessageButton.svelte";
+  import ActionTrigger from "./ActionTrigger.svelte";
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
@@ -12,19 +12,15 @@
 </script>
 
 <div class="flex w-full flex-row items-center gap-2 p-1">
-  <StyleToggle
-    icon={Bold}
-    key="B"
+  <ActionTrigger
     {editorRef}
-    getActive={(editor) => editor?.isActive("bold")}
-    onEnable={({ editor }) => {
-      editor.chain().focus().setBold().run();
-    }}
-    onDisable={({ editor }) => {
-      editor.chain().focus().unsetBold().run();
-    }}
+    action={(editor) => editor.commands.attachFile()}
+    command={false}
+    option
+    key="A"
+    icon={Paperclip}
   >
-    Bold
-  </StyleToggle>
+    Attach
+  </ActionTrigger>
   <SendMessageButton {editorRef} />
 </div>

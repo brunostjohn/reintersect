@@ -146,23 +146,21 @@
           },
         }),
         ...appendIf(shiftEnterIsNewLine, shiftEnter),
-        ...(ignoreEnter ? [IgnoreEnterExtension] : []),
-        ...(disableDefaultExtensions
-          ? []
-          : [
-              BubbleMenuExt.configure({
-                element: bubbleMenuContainer,
-              }),
-              SlashCommandExtension.configure({}),
-              ...(editable && !disableDragHandle
-                ? [
-                    GlobalDragHandle.configure({
-                      dragHandleWidth: 20,
-                    }),
-                  ]
-                : []),
-              ...(ignoreCmdEnter ? [IgnoreCmdEnterExtension] : []),
-            ]),
+        ...appendIf(ignoreEnter, IgnoreEnterExtension),
+        ...appendIf(
+          !disableDefaultExtensions,
+          BubbleMenuExt.configure({
+            element: bubbleMenuContainer,
+          }),
+          SlashCommandExtension.configure({})
+        ),
+        ...appendIf(
+          !disableDefaultExtensions && editable && !disableDragHandle,
+          GlobalDragHandle.configure({
+            dragHandleWidth: 20,
+          })
+        ),
+        ...appendIf(!disableDefaultExtensions && ignoreCmdEnter, IgnoreCmdEnterExtension),
       ],
       autofocus,
       editable,

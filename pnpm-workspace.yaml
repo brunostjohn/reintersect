@@ -136,9 +136,9 @@ catalog:
   ioredis: ^5.4.2
   prisma: ^6.7.0
   ## AUTH PACKAGES ##
-  better-auth: ^1.2.7
+  better-auth: ^1.2.8
   better-auth-harmony: ^1.2.3
-  "@better-auth/stripe": ^1.2.7
+  "@better-auth/stripe": ^1.2.8
   ## OTHER PACKAGES ##
   "@types/bun": ^1.2.2
   bun-types: ^1.2.2

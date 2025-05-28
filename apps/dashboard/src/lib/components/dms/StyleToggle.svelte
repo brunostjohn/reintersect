@@ -5,6 +5,7 @@
   import type { Tiptap } from "../ui";
 
   interface Props {
+    // LUCIDE HAVENT UPDATED THEIR FUCKING TYPES YET JESUS FUCK ITS BEEN MONTHS
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     children: Snippet;

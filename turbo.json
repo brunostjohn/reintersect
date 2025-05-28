@@ -1,6 +1,14 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "db:migrate:deploy:prod": {
+      "cache": false,
+      "dependsOn": ["@reintersect/database#db:generate:prod"]
+    },
+    "db:migrate:prod": {
+      "cache": false,
+      "dependsOn": ["@reintersect/database#db:generate:prod"]
+    },
     "db:push": {
       "cache": false,
       "dependsOn": ["@reintersect/database#db:generate"]
@@ -19,7 +27,7 @@
       "dependsOn": ["@reintersect/database#db:generate"]
     },
     "deploy": {
-      "dependsOn": ["trigger:deploy", "^build"],
+      "dependsOn": ["trigger:deploy", "db:migrate:deploy:prod", "^build"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",

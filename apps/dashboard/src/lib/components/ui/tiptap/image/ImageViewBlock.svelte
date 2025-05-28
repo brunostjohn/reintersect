@@ -218,7 +218,7 @@
         "outline-primary outline outline-2 outline-offset-1": selected || dragResize.isResizing,
       })}
     >
-      <div class="h-full contain-paint">
+      <div class="h-full">
         <div class="relative h-full">
           {#if imageState.isServerUploading && !imageState.error}
             <div class="absolute inset-0 flex items-center justify-center">

@@ -26,6 +26,36 @@ resource "aws_subnet" "api-public" {
   provider = aws.eu-west-1
 }
 
+resource "aws_subnet" "db_subnet" {
+  count                   = 2
+  cidr_block              = cidrsubnet(aws_vpc.api.cidr_block, 8, count.index + 100)
+  vpc_id                  = aws_vpc.api.id
+  availability_zone       = ["eu-west-1a", "eu-west-1b"][count.index]
+  map_public_ip_on_launch = true
+
+  tags = {
+    Service     = "ReintersectAPI"
+    Environment = "Production"
+  }
+
+  provider = aws.eu-west-1
+}
+
+resource "aws_subnet" "elasticache_subnet" {
+  count                   = 2
+  cidr_block              = cidrsubnet(aws_vpc.api.cidr_block, 8, count.index + 200)
+  vpc_id                  = aws_vpc.api.id
+  availability_zone       = ["eu-west-1a", "eu-west-1b"][count.index]
+  map_public_ip_on_launch = true
+
+  tags = {
+    Service     = "ReintersectAPI"
+    Environment = "Production"
+  }
+
+  provider = aws.eu-west-1
+}
+
 resource "aws_internet_gateway" "gw" {
   vpc_id = aws_vpc.api.id
 

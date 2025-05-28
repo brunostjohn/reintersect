@@ -79,16 +79,20 @@
   >
   <StyleToggle
     icon={ListOrdered}
-    key="7"
+    command
     shift
+    key="7"
     {editorRef}
     getActive={(editor) => editor?.isActive("orderedList")}
     onToggle={({ editor }) => {
       editor.chain().focus().toggleOrderedList().run();
-    }}>Numbered List</StyleToggle
+    }}
   >
+    Numbered List
+  </StyleToggle>
   <StyleToggle
     icon={Code}
+    command
     shift
     key="C"
     {editorRef}
@@ -104,9 +108,10 @@
   </StyleToggle>
   <StyleToggle
     icon={CodeSquare}
-    key="C"
-    shift
+    command
     option
+    shift
+    key="C"
     {editorRef}
     getActive={(editor) => editor?.isActive("codeBlock")}
     onToggle={({ editor }) => {

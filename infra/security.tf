@@ -51,3 +51,33 @@ resource "aws_security_group" "ecs_tasks" {
 
   provider = aws.eu-west-1
 }
+
+resource "aws_security_group" "aurora" {
+  name        = "aurora_permit"
+  description = "Let things talk to our database"
+
+  vpc_id = aws_vpc.api.id
+
+  ingress {
+    description = "PostgreSQL"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "TCP"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+
+  tags = {
+    Service     = "ReintersectAPI"
+    Environment = "Production"
+  }
+
+  provider = aws.eu-west-1
+}

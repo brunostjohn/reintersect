@@ -5,6 +5,14 @@
     "db:generate": {
       "dependsOn": ["^build"],
       "outputs": ["generatedClient/**"]
+    },
+    "db:migrate:deploy:prod": {
+      "cache": false,
+      "dependsOn": ["^build"]
+    },
+    "db:migrate:prod": {
+      "cache": false,
+      "dependsOn": ["^build"]
     }
   }
 }

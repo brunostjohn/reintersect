@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tooltip, Button, cn } from "@reintersect/ui";
+  import { Tooltip, Button, cn, mergeProps } from "@reintersect/ui";
   import type { ComponentProps } from "svelte";
 
   interface Props extends ComponentProps<typeof Button> {
@@ -11,12 +11,12 @@
 
 <Tooltip.Root>
   <Tooltip.Trigger>
-    {#snippet child({ props })}
+    {#snippet child({ props: tooltipProps })}
       <Button
-        {...props}
+        {...mergeProps(tooltipProps, props)}
         variant="ghost"
         class={cn(
-          "text-muted-foreground hover:text-foreground relative flex h-7 w-7 flex-row rounded-none p-0",
+          "text-muted-foreground hover:text-foreground flex h-7 w-7 flex-row rounded-none p-0",
           "bg-transparent hover:bg-transparent",
           className
         )}

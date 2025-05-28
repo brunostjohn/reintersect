@@ -64,7 +64,7 @@
     <Dropdown.Root bind:open={isOpen}>
       <Dropdown.Trigger>
         {#snippet child({ props })}
-          <ActionButton {...props} tooltip="Open menu" onclick={(e) => e.preventDefault()}>
+          <ActionButton {...props} tooltip="Open menu">
             <Ellipsis class="size-4" />
           </ActionButton>
         {/snippet}
