@@ -3,11 +3,11 @@
   "tasks": {
     "db:migrate:deploy:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
+      "dependsOn": ["@reintersect/database#db:generate"]
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
+      "dependsOn": ["@reintersect/database#db:generate"]
     },
     "db:push": {
       "cache": false,
