@@ -1,14 +1,19 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "db:generate:prod": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+    },
     "db:migrate:deploy:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate"],
+      "dependsOn": ["@reintersect/database#db:generate:prod"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "db:push": {
       "cache": false,
@@ -25,7 +30,7 @@
     },
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "deploy": {
       "dependsOn": ["trigger:deploy", "db:migrate:deploy:prod", "^build"],

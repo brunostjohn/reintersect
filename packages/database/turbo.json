@@ -6,6 +6,11 @@
       "dependsOn": ["^build"],
       "outputs": ["generatedClient/**"]
     },
+    "db:generate:prod": {
+      "cache": false,
+      "dependsOn": ["^build"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+    },
     "db:migrate:deploy:prod": {
       "cache": false,
       "dependsOn": ["^build"],
