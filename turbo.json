@@ -43,7 +43,11 @@
         "CLOUDFLARE_ACCOUNT_ID",
         "AWS_REGION",
         "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY"
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "INFISICAL_CLIENT_ID",
+        "INFISICAL_CLIENT_SECRET"
       ]
     },
     "db:generate": {
