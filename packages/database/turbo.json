@@ -9,7 +9,7 @@
     "db:migrate:deploy:prod": {
       "cache": false,
       "dependsOn": ["^build"],
-      "env": ["INFISICAL_TOKEN"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:prod": {
       "cache": false,

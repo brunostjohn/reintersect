@@ -4,7 +4,7 @@
     "db:migrate:deploy:prod": {
       "cache": false,
       "dependsOn": ["@reintersect/database#db:generate"],
-      "env": ["INFISICAL_TOKEN"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:prod": {
       "cache": false,
