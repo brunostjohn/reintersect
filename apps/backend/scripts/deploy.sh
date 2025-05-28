@@ -2,7 +2,7 @@
 
 GIT_HASH=$(git rev-parse --short HEAD)
 cd ../../
-docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest -f apps/backend/Dockerfile --platform linux/amd64 --build-arg GIT_VERSION_HASH=$GIT_HASH .
+docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest -f apps/backend/Dockerfile --platform linux/amd64 --build-arg GIT_VERSION_HASH=$GIT_HASH --build-arg INFISICAL_TOKEN=$INFISICAL_TOKEN --build-arg INFISICAL_PROJECT_ID=$INFISICAL_PROJECT_ID --build-arg INFISICAL_CLIENT_ID=$INFISICAL_CLIENT_ID --build-arg INFISICAL_CLIENT_SECRET=$INFISICAL_CLIENT_SECRET .
 docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 docker tag $ECR_REGISTRY/$ECR_REPOSITORY:latest $ECR_REGISTRY/$ECR_REPOSITORY:$GIT_HASH
 docker push $ECR_REGISTRY/$ECR_REPOSITORY:$GIT_HASH

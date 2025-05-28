@@ -9,7 +9,11 @@ FROM base AS build
 COPY . /usr/src/app
 WORKDIR /usr/src/app
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-RUN cd packages/database && pnpm db:generate
+ARG INFISICAL_TOKEN
+ENV INFISICAL_TOKEN=${INFISICAL_TOKEN}
+ARG INFISICAL_PROJECT_ID
+ENV INFISICAL_PROJECT_ID=${INFISICAL_PROJECT_ID}
+RUN cd packages/database && pnpm db:generate:prod
 RUN pnpm deploy --filter=backend --prod /app/backend
 
 FROM oven/bun:alpine
