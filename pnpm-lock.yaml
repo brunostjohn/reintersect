@@ -436,6 +436,9 @@ importers:
       '@commitlint/types':
         specifier: 'catalog:'
         version: 19.5.0
+      '@infisical/cli':
+        specifier: 'catalog:'
+        version: 0.34.2
       '@reintersect/eslint-config':
         specifier: workspace:*
         version: link:config/eslint-config
@@ -487,9 +490,6 @@ importers:
       '@elysiajs/swagger':
         specifier: 'catalog:'
         version: 1.2.0(elysia@1.2.13(@sinclair/typebox@0.34.16)(openapi-types@12.1.3)(typescript@5.8.3))
-      '@infisical/cli':
-        specifier: 'catalog:'
-        version: 0.34.2
       '@novu/api':
         specifier: ^1.0.0
         version: 1.0.0(zod@3.24.2)
@@ -1072,9 +1072,6 @@ importers:
       '@better-auth/cli':
         specifier: 'catalog:'
         version: 1.2.1(@babel/core@7.24.5)(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.14)(kysely@0.28.2)(magicast@0.3.5)(react@19.0.0)(typescript@5.8.3)
-      '@infisical/cli':
-        specifier: 'catalog:'
-        version: 0.34.2
       '@reintersect/eslint-config':
         specifier: workspace:*
         version: link:../../config/eslint-config

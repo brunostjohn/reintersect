@@ -1,6 +1,9 @@
 {
   "name": "reintersect",
   "type": "module",
+  "trustedDependencies": [
+    "@infisical/cli"
+  ],
   "workspaces": [
     "config/*",
     "apps/*",
@@ -11,6 +14,7 @@
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
+    "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@types/bun": "catalog:",

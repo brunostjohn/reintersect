@@ -31,7 +31,6 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@better-auth/cli": "catalog:",
-    "@infisical/cli": "catalog:",
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
