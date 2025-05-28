@@ -9,13 +9,6 @@ FROM base AS build
 COPY . /usr/src/app
 WORKDIR /usr/src/app
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-ARG INFISICAL_PROJECT_ID
-ENV INFISICAL_PROJECT_ID=${INFISICAL_PROJECT_ID}
-ARG INFISICAL_CLIENT_ID
-ENV INFISICAL_CLIENT_ID=${INFISICAL_CLIENT_ID}
-ARG INFISICAL_CLIENT_SECRET
-ENV INFISICAL_CLIENT_SECRET=${INFISICAL_CLIENT_SECRET}
-RUN cd packages/database && export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain) && pnpm db:generate:prod
 RUN pnpm deploy --filter=backend --prod /app/backend
 
 FROM oven/bun:alpine
