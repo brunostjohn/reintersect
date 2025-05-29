@@ -77,12 +77,13 @@ export const auth = betterAuth({
         email,
         organization,
         inviter: {
-          user: { name },
+          // @ts-expect-error - user is not in the type, this is fine
+          user: { firstName, lastName },
         },
       }) => {
         const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(id)}`;
 
-        await sendOrgInviteEmail(email, inviteLink, name, organization.name);
+        await sendOrgInviteEmail(email, inviteLink, `${firstName} ${lastName}`, organization.name);
       },
     }),
     stripePlugin({
