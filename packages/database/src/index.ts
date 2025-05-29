@@ -19,16 +19,16 @@ export const getPrismaClient = (
     },
   });
 
-  if (seed) return prisma;
+  // if (seed) return prisma;
+  return prisma;
+  // const extendedPrisma = prisma.$extends(
+  //   PrismaExtensionRedis({ config: config!, client: { lazyConnect: true } })
+  // );
+  // extendedPrisma.redis.quit();
+  // // @ts-expect-error - hacky ass fix
+  // extendedPrisma.redis = client;
 
-  const extendedPrisma = prisma.$extends(
-    PrismaExtensionRedis({ config: config!, client: { lazyConnect: true } })
-  );
-  extendedPrisma.redis.quit();
-  // @ts-expect-error - hacky ass fix
-  extendedPrisma.redis = client;
-
-  return extendedPrisma;
+  // return extendedPrisma;
 };
 
 export { CacheCase, type AutoCacheConfig, type CacheConfig } from "prisma-extension-redis";

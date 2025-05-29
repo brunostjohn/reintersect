@@ -70,6 +70,7 @@ export const app = new Elysia()
   .onError((error) => {
     captureException(error);
     log.error(error.error, "An error occurred");
+    return new Response(error.toString());
   })
   .use(proxies)
   .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
