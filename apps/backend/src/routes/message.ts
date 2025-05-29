@@ -104,7 +104,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();
 
-          const { pub, sub } = createPubSub(`chat::${idOne}::${idTwo}`, (err) => {
+          const { pub, sub } = await createPubSub(`chat::${idOne}::${idTwo}`, (err) => {
             log.error(err, "Error creating pubsub");
           });
 
@@ -206,7 +206,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
           },
           close: async (ws) => {
-            ws.data.sub.unsubscribe(`chat::${ws.data.idOne}::${ws.data.idTwo}`);
+            await ws.data.sub.unsubscribe(`chat::${ws.data.idOne}::${ws.data.idTwo}`);
             try {
               await ws.data.sub.quit();
             } catch (e) {

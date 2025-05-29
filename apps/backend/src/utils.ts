@@ -9,11 +9,11 @@ import { createRedis, db, redis } from "./db";
 export const dev = process.env.NODE_ENV !== "production";
 export const appUrl = dev ? "http://localhost:5173" : "https://app.reintersect.com";
 
-export const createPubSub = (channel: string, onError?: (err: Error) => void) => {
+export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;
   const sub = createRedis();
 
-  sub.subscribe(channel, (err) => {
+  await sub.subscribe(channel, (err) => {
     if (err) {
       onError?.(err);
     }
