@@ -74,7 +74,16 @@ export const app = new Elysia()
   })
   .use(proxies)
   .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
-  .get("/healthz", () => "OK")
+  .get("/healthz", async () => {
+    try {
+      await redis.ping();
+      await db.$queryRaw`SELECT 1`;
+      return "OK";
+    } catch (e) {
+      log.error({ e }, "Health check failed");
+      return new Response("NOT OK", { status: 500 });
+    }
+  })
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
