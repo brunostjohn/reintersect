@@ -148,14 +148,14 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             } = ws.data;
 
             if (type === "typing") {
-              pub.publish(
+              await pub.publish(
                 `chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "typing",
                   memberId: member.id,
                 })
               );
-              pub.set(
+              await pub.set(
                 `chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`,
                 "true",
                 "EX",
@@ -164,14 +164,14 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
 
             if (type === "endTyping") {
-              pub.publish(
+              await pub.publish(
                 `chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "endTyping",
                   memberId: member.id,
                 })
               );
-              pub.del(`chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`);
+              await pub.del(`chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`);
             }
 
             if (type === "message" && "content" in message) {
@@ -195,7 +195,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                     },
                   },
                 });
-                pub.publish(
+                await pub.publish(
                   `chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "message", message: newMessage })
                 );
@@ -207,7 +207,11 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
           },
           close: async (ws) => {
             ws.data.sub.unsubscribe(`chat::${ws.data.idOne}::${ws.data.idTwo}`);
-            await ws.data.sub.quit();
+            try {
+              await ws.data.sub.quit();
+            } catch (e) {
+              log.error(e, "Error quitting sub");
+            }
           },
         })
   );

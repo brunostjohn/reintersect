@@ -20,7 +20,7 @@ const clusterNodes: ClusterNode[] = [
 ];
 export const createRedis = () =>
   getRedisClient(
-    dev ? env.REDIS_URL : redisOptions,
+    dev ? env.REDIS_URL : { ...redisOptions },
     dev ? undefined : clusterNodes,
     dev ? "dev" : "prod"
   );
