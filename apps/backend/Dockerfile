@@ -18,9 +18,9 @@ COPY --from=build /app/backend /app/backend
 COPY apps/backend/package.json .
 COPY apps/backend/src src
 COPY apps/backend/tsconfig.json .
-RUN apt-get update && apt-get install -y curl
-RUN curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash
-RUN apt-get update && apt-get install -y infisical
+RUN apk add --no-cache curl bash sudo
+RUN curl -1sLf 'https://dl.cloudsmith.io/public/infisical/infisical-cli/setup.alpine.sh' | bash
+RUN apk update && apk add infisical
 ARG NODE_ENV=production
 ENV NODE_ENV=${NODE_ENV}
 ARG GIT_VERSION_HASH=unspecified

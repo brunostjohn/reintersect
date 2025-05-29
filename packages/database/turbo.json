@@ -7,7 +7,7 @@
       "outputs": ["generatedClient/**"]
     },
     "db:generate:prod": {
-      "cache": false,
+      "outputs": ["generatedClient/**"],
       "dependsOn": ["^build"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
