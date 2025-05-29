@@ -24,6 +24,7 @@ export const getPrismaClient = (
   const extendedPrisma = prisma.$extends(
     PrismaExtensionRedis({ config: config!, client: { lazyConnect: true } })
   );
+  extendedPrisma.redis.quit();
   // @ts-expect-error - hacky ass fix
   extendedPrisma.redis = client;
 

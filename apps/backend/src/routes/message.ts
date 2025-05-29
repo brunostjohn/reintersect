@@ -3,8 +3,8 @@ import SuperJSON from "superjson";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { createPubSub } from "@/utils";
-import { auth } from "@/auth";
 import { getFile } from "@/fs";
+import { log } from "@/log";
 
 export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
   .get(
@@ -104,7 +104,9 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();
 
-          const { pub, sub } = createPubSub(`chat::${idOne}::${idTwo}`);
+          const { pub, sub } = createPubSub(`chat::${idOne}::${idTwo}`, (err) => {
+            log.error(err, "Error creating pubsub");
+          });
 
           return { pub, sub, idOne, idTwo };
         })
@@ -173,7 +175,6 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
 
             if (type === "message" && "content" in message) {
-              console.log("MAKING NEW MSG", message);
               try {
                 const newMessage = await db.memberChatMessage.create({
                   data: {
