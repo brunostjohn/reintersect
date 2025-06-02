@@ -52,6 +52,20 @@ Turborepo is our monorepo management tool. It's great and will cache outputs for
 
 To clarify, it's okay to use them for minor refactors where you can inspect everything they're doing and double check that it's all good. But don't use them for anything else. They're not good. They're not good. They're not good. They will output horrible code. Just write the feature yourself please. If you're struggling, ask for help. With tab autocomplete AI, that's completely fine. It's a nice speed boost while coding.
 
+### Use the pnpm catalog
+
+Dependency management in JavaScript is hell. Especially in monorepos where you can have thousands of dependencies in a terrifying tree. Inside `pnpm-workspace.yaml`, there is a `catalog:` section. This sets the versions of packages that are shared across the monorepo. This is a good way to ensure that we're using the same version of a package across the monorepo. If it's in more than one place, it should be in the catalog. To add something to the catalog, just add it to the `catalog:` section like so:
+```yaml
+catalog:
+  elysia: ^1.1.19
+```
+You can then use it in `package.json` like this:
+```json
+"dependencies": {
+  "elysia": "catalog:"
+}
+```
+
 ### Write modern code
 
 Don't `pnpm install` JQuery. Don't `pnpm install` Bootstrap. Don't use `var`. Etc, etc. We're not using any of that shit. We're using modern tools and libraries.
@@ -74,7 +88,7 @@ Prefer to use `Array.prototype.map`, `Array.prototype.filter`, `Array.prototype.
 
 ### Use TypeScript
 
-This is an industry standard. Sometimes you will be tempted to use `any` or `unknown` but don't. Use `unknown` if you're not sure what the type is, and `any` if you're sure it's safe. For the rest, use actual types. Yes, even if it means generics.
+This is an industry standard. Sometimes you will be tempted to use `any` or `unknown` but don't. Use `unknown` if you're not sure what the type is, and `any` if you're sure it's safe. For the rest, use actual types. Yes, even if it means generics. If you waste a lot of time fixing some type (hello `useEdenWebSocket`), don't be afraid to just use `any`. But be aware that we'll need to fix it later.
 
 ### Don't write Svelte 4 components
 

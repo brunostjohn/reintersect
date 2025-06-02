@@ -7,9 +7,9 @@
 // INCREMENT THIS COUNTER FOR EVERY HOUR WASTED FUCKING WITH THE TYPES
 // Counter: 7
 
-import { type InputSchema, type MaybeArray } from "elysia";
+// import { type InputSchema, type MaybeArray } from "elysia";
 import type { Treaty } from "@elysiajs/eden";
-import type { EdenTreaty } from "@elysiajs/eden/treaty";
+import type { EdenWS } from "@elysiajs/eden/treaty";
 import { watch } from "runed";
 import { dev } from "$app/environment";
 
@@ -64,7 +64,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   #lastPingSentAt = $state<number>(Date.now());
 
-  #unsentQueue = $state<MaybeArray<ExtractGeneric<WS>["body"]>[]>([]);
+  #unsentQueue = $state<ExtractGeneric<WS>["body"][]>([]);
 
   #reopenTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
@@ -275,7 +275,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     return this.#ws?.ws.readyState === WebSocket.OPEN;
   }
 
-  send(data: MaybeArray<ExtractGeneric<WS>["body"]>): this {
+  send(data: ExtractGeneric<WS>["body"]): this {
     if (this.#ws?.ws.readyState === WebSocket.OPEN) {
       this.#ws?.send(data);
     } else {
@@ -304,47 +304,3 @@ export const useEdenWebSocket = <
   getEdenWs: () => WS,
   options: () => EdenWebSocketOptions<WS, HeartbeatMessage>
 ) => new EdenWebSocket<WS, HeartbeatMessage>(getEdenWs, options);
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare class EdenWS<in out Schema extends InputSchema<any> = InputSchema> {
-  ws: WebSocket;
-
-  url: string;
-
-  constructor(url: string);
-
-  send(data: MaybeArray<Schema["body"]>): this;
-
-  on<K extends keyof WebSocketEventMap>(
-    type: K,
-    listener: (event: EdenTreaty.WSEvent<K, Schema["response"]>) => void,
-    options?: boolean | AddEventListenerOptions
-  ): this;
-
-  off<K extends keyof WebSocketEventMap>(
-    type: K,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    listener: (this: WebSocket, ev: WebSocketEventMap[K]) => any,
-    options?: boolean | EventListenerOptions
-  ): this;
-
-  subscribe(
-    onMessage: (event: EdenTreaty.WSEvent<"message", Schema["response"]>) => void,
-    options?: boolean | AddEventListenerOptions
-  ): this;
-
-  addEventListener<K extends keyof WebSocketEventMap>(
-    type: K,
-    listener: (event: EdenTreaty.WSEvent<K, Schema["response"]>) => void,
-    options?: boolean | AddEventListenerOptions
-  ): this;
-
-  removeEventListener<K extends keyof WebSocketEventMap>(
-    type: K,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    listener: (this: WebSocket, ev: WebSocketEventMap[K]) => any,
-    options?: boolean | EventListenerOptions
-  ): this;
-
-  close(): this;
-}
