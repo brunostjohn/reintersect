@@ -19,6 +19,7 @@ This is the company monorepo. It contains _all_ of our code.
 - Stripe CLI for forwarding webhooks.
 
 ## Repo structure
+The main branch is the production branch. The moment your PR is merges, that shit goes to production. Be careful with it.
 
 ```
 .
