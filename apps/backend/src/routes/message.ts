@@ -12,6 +12,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {
       const messages = await db.memberChatMessage.findMany({
         where: {
+          //
           OR: [
             {
               toMemberId,
@@ -122,11 +123,19 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             t.Object({
               type: t.Literal("endTyping"),
             }),
+            t.Object({
+              type: t.Literal("heartbeat"),
+            }),
           ]),
-          response: t.Object({
-            type: t.Literal("message"),
-            message: t.String(),
-          }),
+          response: t.Union([
+            t.Object({
+              type: t.Literal("message"),
+              message: t.String(),
+            }),
+            t.Object({
+              type: t.Literal("heartbeat"),
+            }),
+          ]),
           open: async (ws) => {
             const { sub, org, user } = ws.data;
 
@@ -146,6 +155,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               member,
               params: { toMemberId },
             } = ws.data;
+
+            if (type === "heartbeat") {
+              await ws.send({ type: "heartbeat" });
+            }
 
             if (type === "typing") {
               await pub.publish(

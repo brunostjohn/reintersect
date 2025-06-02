@@ -88,8 +88,8 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
     <p>{@render children()}</p>
-    <span class="bg-muted rounded-md px-2 py-1 text-xs">
+    <!-- <span class="bg-muted rounded-md px-2 py-1 text-xs">
       {modifierKey}
-    </span>
+    </span> -->
   </Tooltip.Content>
 </Tooltip.Root>

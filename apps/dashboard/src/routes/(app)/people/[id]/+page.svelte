@@ -1,20 +1,13 @@
 <script lang="ts">
-  import { Avatar, cn, Skeleton, Tooltip } from "@reintersect/ui";
-  import { SendHorizonal } from "@reintersect/ui/icons";
+  import { Avatar, cn, Skeleton } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import type { Treaty } from "@elysiajs/eden";
   import { useDebounce } from "runed";
   import SuperJSON from "superjson";
-  import { untrack } from "svelte";
-  import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
   import type { PageProps } from "./$types";
   import { Tiptap } from "$lib/components/ui";
   import { eden, edenMutate } from "$lib/backendClient";
-  import { AutoScroll, reactiveQueryArgs } from "$lib/hooks";
-  import type { App } from "@/app";
+  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-  import { dev } from "$app/environment";
 
   const { data }: PageProps = $props();
 
@@ -87,102 +80,65 @@
     }
   };
 
-  let socket: ReturnType<typeof makeSocket> | null = null;
-  let socketOpen = $state(false);
-  let retries = $state(0);
-  const makeSocket = (id: string) => edenMutate.message({ toMemberId: id }).index.subscribe();
-  const getSocket = (id: string) => {
-    socket = makeSocket(id);
-    return initSocket();
-  };
-
   const utils = eden.getUtils();
   const limit = $state(50);
 
-  const initSocket = () => {
-    const socketOnMessage = async ({
-      data: { message },
-    }: Treaty.OnMessage<
-      App["_routes"]["message"][":toMemberId"]["index"]["subscribe"]["response"]
-    >) => {
-      const parsedMessage = SuperJSON.parse(message);
-      if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage)) return;
+  const socket = useEdenWebSocket(
+    () => edenMutate.message({ toMemberId: data.id }).index.subscribe(),
+    () => ({
+      onMessage: (_, { data: { message } }) => {
+        const parsedMessage = SuperJSON.parse(message);
+        if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
+          return;
 
-      if (parsedMessage.type === "message") {
-        utils.message({ toMemberId: data.id }).get.cancel({ limit });
-        display?.setPrepend(true);
-        // @ts-expect-error - badly typed
-        utils.message({ toMemberId: data.id }).get.setData({ limit }, (old) => {
-          if (!old) return old;
-
+        if (parsedMessage.type === "message") {
+          utils.message({ toMemberId: data.id }).get.cancel({ limit });
+          display?.setPrepend(true);
           // @ts-expect-error - badly typed
-          const newMessage = parsedMessage.message;
-          // @ts-expect-error - badly typed
-          const firstPage = old.pages[0];
+          utils.message({ toMemberId: data.id }).get.setData({ limit }, (old) => {
+            if (!old) return old;
 
-          // If first page exists and is under limit, add to it
-          if (firstPage && firstPage.messages.length < limit) {
+            // @ts-expect-error - badly typed
+            const newMessage = parsedMessage.message;
+            // @ts-expect-error - badly typed
+            const firstPage = old.pages[0];
+
+            // If first page exists and is under limit, add to it
+            if (firstPage && firstPage.messages.length < limit) {
+              return {
+                pages: [
+                  {
+                    messages: [newMessage, ...firstPage.messages],
+                    nextCursor: firstPage.nextCursor,
+                  },
+                  // @ts-expect-error - badly typed
+                  ...old.pages.slice(1),
+                ],
+                // @ts-expect-error - badly typed
+                pageParams: [newMessage.id, ...old.pageParams.slice(1)],
+              };
+            }
+
+            // Otherwise create a new page
             return {
               pages: [
                 {
-                  messages: [newMessage, ...firstPage.messages],
-                  nextCursor: firstPage.nextCursor,
+                  messages: [newMessage],
+                  nextCursor: newMessage.id,
                 },
                 // @ts-expect-error - badly typed
-                ...old.pages.slice(1),
+                ...old.pages,
               ],
               // @ts-expect-error - badly typed
-              pageParams: [newMessage.id, ...old.pageParams.slice(1)],
+              pageParams: [newMessage.id, ...old.pageParams],
             };
-          }
-
-          // Otherwise create a new page
-          return {
-            pages: [
-              {
-                messages: [newMessage],
-                nextCursor: newMessage.id,
-              },
-              // @ts-expect-error - badly typed
-              ...old.pages,
-            ],
-            // @ts-expect-error - badly typed
-            pageParams: [newMessage.id, ...old.pageParams],
-          };
-        });
-        display?.setPrepend(false);
-        utils.message({ toMemberId: data.id }).get.invalidate({ limit });
-        utils.message({ toMemberId: data.id }).get.refetch({ limit });
-      }
-    };
-    const socketOnError = (e: Event) => {
-      if (dev) console.error(e);
-      captureException(e);
-      socket?.close();
-      retries += 1;
-      if (retries > 3) {
-        toast.error("Failed to send message");
-        return;
-      }
-      getSocket(data.id);
-    };
-    const socketOnClose = () => {
-      socketOpen = false;
-    };
-    socket?.on("message", socketOnMessage);
-    socket?.on("error", socketOnError);
-    socket?.on("close", socketOnClose);
-
-    return () => {
-      // @ts-expect-error - some bullshit
-      socket?.off("message", socketOnMessage);
-      socket?.off("error", socketOnError);
-      socket?.off("close", socketOnClose);
-      socket?.close();
-    };
-  };
-
-  $effect(() => getSocket(data.id));
+          });
+          display?.setPrepend(false);
+          utils.message({ toMemberId: data.id }).get.invalidate({ limit });
+        }
+      },
+    })
+  );
 
   const untype = useDebounce(() => {
     if (hasSentTyping) {
@@ -205,16 +161,6 @@
   };
 
   let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
-  // const autoScroll = new AutoScroll();
-
-  // const handleScroll = (e: Event) => {
-  //   if (!autoScroll.userHasScrolled) return;
-  //   const target = e.target as HTMLElement;
-  //   // if not in top 20px, return
-  //   if (target?.scrollTop > 20) return;
-
-  //   display?.fetchMore();
-  // };
 </script>
 
 <div class="relative flex h-full w-full flex-col">
@@ -242,11 +188,7 @@
       <Skeleton class="h-4 w-24" />
     {/if}
   </div>
-  <!-- <div
-    class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden pb-28 pt-[4.5rem]"
-    bind:this={autoScroll.ref}
-    onscroll={handleScroll}
-  > -->
+
   <MessageDisplay
     id={data.id}
     {limit}
@@ -254,7 +196,7 @@
     name={$personQuery?.data?.user.firstName ?? ""}
     isFetching={$personQuery?.isFetching}
   />
-  <!-- </div> -->
+
   <!-- eslint-disable-next-line svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div

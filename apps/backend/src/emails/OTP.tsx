@@ -1,16 +1,8 @@
-import {
-  Body,
-  Container,
-  Head,
-  Heading,
-  Hr,
-  Html,
-  Link,
-  Preview,
-  Text,
-} from "@react-email/components";
+import { Container, Section } from "@react-email/components";
 import * as React from "react";
 import { resend } from "./resend";
+import { EmailShell } from "./EmailShell";
+import { Text } from "./components";
 
 interface LoginCodeEmailProps {
   validationCode?: string;
@@ -19,78 +11,47 @@ export const sendLoginCodeEmail = async (email: string, validationCode: string) 
   resend.emails.send({
     from: "Reintersect <hello@reintersect.com>",
     to: email,
-    subject: "Login to Reintersect",
+    subject: `Your login code for Reintersect is ${validationCode}.`,
     react: <LoginCodeEmail validationCode={validationCode} />,
   });
 export const LoginCodeEmail = ({ validationCode }: LoginCodeEmailProps) => (
-  <Html>
-    <Head />
-    <Body style={main}>
-      <Preview>Your login code for Reintersect</Preview>
-      <Container style={container}>
-        <Heading style={heading}>Your login code for Reintersect</Heading>
-        <Text style={paragraph}>This code will only be valid for the next 5 minutes.</Text>
+  <EmailShell
+    title={"Your login code."}
+    preview={`You're receiving this email because you've requested a login code for Reintersect. If this
+        wasn't you, please ignore this email.`}
+  >
+    <Container style={container}>
+      <Text className="mb-4 mt-0">
+        You're receiving this email because you've requested a login code for Reintersect. If this
+        wasn't you, please ignore this email.
+      </Text>
+      <Section className="m-0 mb-4">
         <code style={code}>{validationCode}</code>
-        <Hr style={hr} />
-        <Link href="https://reintersect.com" style={reportLink}>
-          Reintersect
-        </Link>
-      </Container>
-    </Body>
-  </Html>
+      </Section>
+      <Text className="mb-0">This code will only be valid for the next 5 minutes.</Text>
+    </Container>
+  </EmailShell>
 );
 
 LoginCodeEmail.PreviewProps = {
-  validationCode: "tt226-5398x",
+  validationCode: "123456",
 } as LoginCodeEmailProps;
 
 export default LoginCodeEmail;
 
-const main = {
-  backgroundColor: "#ffffff",
-  fontFamily:
-    '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
-};
-
 const container = {
   margin: "0 auto",
-  padding: "20px 0 48px",
+  padding: "20px",
   maxWidth: "560px",
-};
-
-const heading = {
-  fontSize: "24px",
-  letterSpacing: "-0.5px",
-  lineHeight: "1.3",
-  fontWeight: "400",
-  color: "#484848",
-  padding: "17px 0 0",
-};
-
-const paragraph = {
-  margin: "0 0 15px",
-  fontSize: "15px",
-  lineHeight: "1.4",
-  color: "#3c4149",
-};
-
-const reportLink = {
-  fontSize: "14px",
-  color: "#b4becc",
-};
-
-const hr = {
-  borderColor: "#dfe1e4",
-  margin: "42px 0 26px",
 };
 
 const code = {
   fontFamily: "monospace",
   fontWeight: "700",
-  padding: "1px 4px",
-  backgroundColor: "#dfe1e4",
+  padding: "4px",
+  backgroundColor: "#2f2f2f",
   letterSpacing: "-0.3px",
   fontSize: "21px",
   borderRadius: "4px",
-  color: "#3c4149",
+  color: "#ffffff",
 };

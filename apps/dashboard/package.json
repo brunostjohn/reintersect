@@ -56,6 +56,7 @@
     "autoprefixer": "catalog:",
     "better-auth": "catalog:",
     "bun-types": "catalog:",
+    "elysia": "catalog:",
     "emoji-mart": "catalog:",
     "emoji-picker-element": "catalog:",
     "eslint": "catalog:",

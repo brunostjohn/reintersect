@@ -41,6 +41,17 @@ export const createElysia = <
         members: [],
       };
 
+      let stripeCustomerId: string | null = null;
+      if ("id" in org) {
+        const { stripeCustomerId: orgStripeCustomerId } = (await db.organization.findUnique({
+          where: {
+            id: "id" in org ? org.id : undefined,
+          },
+        })) ?? { stripeCustomerId: null };
+
+        stripeCustomerId = orgStripeCustomerId;
+      }
+
       const member = await db.member.findFirst({
         where: {
           userId: user?.id,
@@ -66,6 +77,9 @@ export const createElysia = <
           : null,
         member: member as NonNullable<(typeof config)["guardOrg"]> extends true
           ? NonNullable<typeof member>
+          : null,
+        stripeCustomerId: stripeCustomerId as NonNullable<(typeof config)["guardOrg"]> extends true
+          ? NonNullable<typeof stripeCustomerId>
           : null,
       };
     })

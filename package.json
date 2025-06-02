@@ -40,7 +40,7 @@
     "commit": "git-cz",
     "db:seed": "turbo run db:seed",
     "deploy": "turbo run deploy",
-    "dev": "docker compose up -d && turbo run db:seed && turbo run dev",
+    "dev": "docker compose up -d && turbo run db:seed && turbo run dev email",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",

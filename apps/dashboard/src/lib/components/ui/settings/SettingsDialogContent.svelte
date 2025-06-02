@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Sidebar, Breadcrumb } from "@reintersect/ui";
-  import { Settings, User, Users } from "@reintersect/ui/icons";
+  import { Sidebar } from "@reintersect/ui";
+  import { Settings, User, Users, CreditCard } from "@reintersect/ui/icons";
   import { createQuery } from "@tanstack/svelte-query";
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
   import { auth } from "$lib/authClient";
+  import { Billing } from "./parts/organisation/billing";
 
   const hasPermissionQuery = createQuery({
     queryKey: ["hasPermission", "session"],
@@ -26,6 +27,7 @@
           Workspace: {
             General: { icon: Settings, component: General },
             Members: { icon: Users, component: Members },
+            Billing: { icon: CreditCard, component: Billing },
           },
         }
       : {}),
