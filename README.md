@@ -85,7 +85,7 @@ Mutability should be the last resort. Only use `let` if you need to mutate a val
 
 ### Fuck a `while` or `for` loop
 
-Prefer to use `Array.prototype.map`, `Array.prototype.filter`, `Array.prototype.reduce`, and `Array.prototype.find` over `while` or `for` loops. This applies to most situations (like using reduce or whatever). It's easier to read a method chain than a hell nested loop. It's only worth using loop in hot regions once they come up or if you're in a weird async situation.
+Prefer to use `Array.prototype.map`, `Array.prototype.filter`, `Array.prototype.reduce`, and `Array.prototype.find` over `while` or `for` loops. This applies to most situations (like using reduce or whatever). It's easier to read a method chain than a hell nested loop. It's only worth using loops in hot regions once they come up or if you're in a weird async situation. If you're not sure, use a method chain.
 
 ### Use TypeScript
 
