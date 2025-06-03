@@ -94,8 +94,8 @@
 
 <div
   class="flex max-w-full flex-col overflow-hidden"
-  class:pt-24={isFirstMessage}
-  class:pb-32={isLastMessage}
+  class:pt-20={isFirstMessage}
+  class:pb-40={isLastMessage}
 >
   <div
     class="hover:bg-muted/50 flex max-w-full gap-2 overflow-hidden px-4"
