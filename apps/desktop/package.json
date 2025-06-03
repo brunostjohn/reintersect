@@ -37,6 +37,7 @@
     "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",
     "electron": "catalog:",
     "eslint": "catalog:",
@@ -52,6 +53,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@sentry/electron": "^6.6.0",
     "electron-squirrel-startup": "catalog:",
     "update-electron-app": "catalog:"
   }

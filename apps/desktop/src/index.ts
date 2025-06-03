@@ -4,7 +4,12 @@ import started from "electron-squirrel-startup";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import { updateElectronApp, UpdateSourceType } from "update-electron-app";
+import * as Sentry from "@sentry/electron";
 import { UPDATE_BASE_URL } from "./constants";
+
+Sentry.init({
+  dsn: "https://aaa8b4791e47b6b64e4b47505ded4af6@o4508829613686784.ingest.de.sentry.io/4509435746517072",
+});
 
 updateElectronApp({
   updateSource: {

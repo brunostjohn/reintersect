@@ -5,52 +5,52 @@
     "make": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "package": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "publish": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "make:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "publish:linux:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "package:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "publish:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "make:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "package:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "publish:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     }
   }
 }
