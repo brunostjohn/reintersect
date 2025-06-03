@@ -218,6 +218,11 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                 });
                 await pub.publish(
                   `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                  SuperJSON.stringify({ type: "endTyping", memberId: member.id })
+                );
+                await pub.del(`chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`);
+                await pub.publish(
+                  `chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "message", message: newMessage })
                 );
               } catch (e) {

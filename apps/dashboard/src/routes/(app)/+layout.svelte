@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { type Snippet } from "svelte";
   import { Sidebar, Tooltip } from "@reintersect/ui";
   import posthog from "posthog-js";
   import { AppSidebar } from "$lib/components/ui/sidebar";
@@ -52,7 +52,10 @@
 <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
 <Tooltip.Provider>
-  <Sidebar.Provider style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;">
+  <Sidebar.Provider
+    style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+    class="desktop:!bg-background/70"
+  >
     <Composer />
     <AppSidebar />
     <Sidebar.Inset class="">

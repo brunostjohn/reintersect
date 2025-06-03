@@ -54,14 +54,20 @@ resource "aws_ecs_service" "api" {
   name    = "api-prod"
   cluster = aws_ecs_cluster.api.id
 
-  task_definition = aws_ecs_task_definition.api.arn
-  desired_count   = 1
-  launch_type     = "FARGATE"
+  task_definition               = aws_ecs_task_definition.api.arn
+  desired_count                 = 2
+  launch_type                   = "FARGATE"
+  availability_zone_rebalancing = "ENABLED"
 
   network_configuration {
     security_groups  = [aws_security_group.ecs_tasks.id]
     subnets          = aws_subnet.api-public.*.id
-    assign_public_ip = false
+    assign_public_ip = true
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
   }
 
   load_balancer {

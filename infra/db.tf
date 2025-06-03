@@ -19,8 +19,9 @@ resource "aws_rds_cluster" "reintersect_db_cluster" {
   master_username              = nonsensitive(data.infisical_secrets.common_secrets.secrets["aws_db_username"].value)
   master_password              = nonsensitive(data.infisical_secrets.common_secrets.secrets["aws_db_password"].value)
   vpc_security_group_ids       = [aws_security_group.aurora.id]
-  availability_zones           = ["eu-west-1a", "eu-west-1b"]
+  availability_zones           = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
   backup_retention_period      = 7
+  performance_insights_enabled = true
   preferred_backup_window      = "00:00-03:00"
   preferred_maintenance_window = "wed:03:00-wed:06:00"
 
@@ -28,10 +29,15 @@ resource "aws_rds_cluster" "reintersect_db_cluster" {
   storage_encrypted    = true
   skip_final_snapshot  = true
 
+  enabled_cloudwatch_logs_exports = [
+    "iam-db-auth-error",
+    "instance",
+    "postgresql",
+  ]
+
   serverlessv2_scaling_configuration {
-    max_capacity             = 1.0
-    min_capacity             = 0.0
-    seconds_until_auto_pause = 3600
+    max_capacity = 2
+    min_capacity = 0.5
   }
 
   lifecycle {
@@ -51,6 +57,7 @@ resource "aws_rds_cluster_instance" "reintersect_db_cluster_instance" {
   engine              = aws_rds_cluster.reintersect_db_cluster.engine
   engine_version      = aws_rds_cluster.reintersect_db_cluster.engine_version
   publicly_accessible = true
+  monitoring_interval = 60
 
   tags = {
     Service     = "ReintersectAPI"

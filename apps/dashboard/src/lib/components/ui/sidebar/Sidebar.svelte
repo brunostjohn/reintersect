@@ -14,11 +14,10 @@
 
 <Sidebar.Root
   class="h-full"
-  sidebarClass={globalThis.RE_IN_DESKTOP_ENV ? "!bg-transparent" : "bg-background"}
-  style="-webkit-app-region: drag"
+  sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag"
 >
   <OrgPickerHeader />
-  <Sidebar.Content style="app-region: no-drag;">
+  <Sidebar.Content class="desktop:no-drag">
     <StaticItems />
     <!-- <Lists /> -->
     <Favourites />

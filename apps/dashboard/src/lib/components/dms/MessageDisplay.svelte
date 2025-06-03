@@ -27,31 +27,6 @@
     $messages.fetchNextPage();
   };
 
-  // const processedMessages = $derived.by(() => {
-  //   if (!$messages.data) return [];
-  //   const { pages } = $messages.data;
-  //   const allMessages = pages.map(({ messages }) => messages).flat();
-
-  //   return allMessages
-  //     .map((message, index) => {
-  //       const isFirstMessage = index === 0;
-  //       const prevMessage = allMessages[index - 1];
-
-  //       const isFullMessage =
-  //         isFirstMessage ||
-  //         message.fromMemberId !== prevMessage.fromMemberId ||
-  //         new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
-
-  //       return {
-  //         fromUser: message.fromMember,
-  //         time: message.createdAt,
-  //         contents: message.content,
-  //         isFullMessage,
-  //       };
-  //     })
-  //     .reverse();
-  // });
-
   const processedMessages = $derived(
     $messages.data?.pages
       .map(({ messages }) => messages)

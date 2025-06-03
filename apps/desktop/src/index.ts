@@ -30,15 +30,16 @@ const createWindow = () => {
     webPreferences: {
       preload: join(__dirname, "preload.js"),
     },
-    trafficLightPosition: { x: 15, y: 20 },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",
+    icon: join(__dirname, "..", "icons", "ProdIcon.png"),
   });
 
-  mainWindow.setVibrancy("sidebar");
+  mainWindow.setVibrancy("menu");
 
   if (!app.isPackaged) {
     mainWindow.loadURL("http://localhost:5173");
+    app.dock.setIcon(join(__dirname, "..", "..", "icons", "ProdIcon.png"));
   }
 
   if (app.isPackaged) {

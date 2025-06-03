@@ -20,6 +20,7 @@ export type FileBucket = keyof typeof bucketTranslate;
 
 const bucketTranslate = {
   apollo: "reintersect-apollo-production",
+  aphrodite: "reintersect-aphrodite-production",
 };
 
 export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOptions) => {

@@ -1,4 +1,5 @@
 import { fontFamily } from "tailwindcss/defaultTheme";
+import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
 
 /** @type {import('tailwindcss').Config} */
@@ -107,7 +108,22 @@ const config = {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    tailwindcssAnimate,
+    plugin(({ addVariant }) => {
+      addVariant("desktop", "body.re-in-desktop-env &");
+    }),
+    plugin(({ addUtilities }) => {
+      addUtilities({
+        ".no-drag": {
+          "app-region": "no-drag",
+        },
+        ".drag": {
+          "-webkit-app-region": "drag",
+        },
+      });
+    }),
+  ],
 };
 
 export default config;

@@ -7,7 +7,7 @@
   import { captureException } from "@sentry/sveltekit";
   import SuperJSON from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
-  import { onMount, setContext } from "svelte";
+  import { onMount, setContext, tick } from "svelte";
   import { auth, posthog, eden } from "$lib";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { useSession } from "$lib/hooks";
@@ -164,6 +164,14 @@
     ) {
       goto("/");
     }
+  });
+
+  onMount(() => {
+    tick().then(() => {
+      if (globalThis.RE_IN_DESKTOP_ENV) {
+        document.body.classList.add("re-in-desktop-env");
+      }
+    });
   });
 </script>
 

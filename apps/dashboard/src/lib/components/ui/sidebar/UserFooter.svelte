@@ -64,7 +64,7 @@
   });
 </script>
 
-<Sidebar.Footer class="flex flex-row items-center justify-between">
+<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}

@@ -38,7 +38,7 @@
   };
 </script>
 
-<Sidebar.Header>
+<Sidebar.Header style="app-region: no-drag;">
   <Dropdown.Root bind:open={orgDropdownOpen}>
     <Dropdown.Trigger>
       {#snippet child({ props })}

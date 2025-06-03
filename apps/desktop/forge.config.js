@@ -23,6 +23,7 @@ const ignoreRegexpFromHell =
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 const config = {
   packagerConfig: {
+    icon: "icons/ProdIcon",
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
@@ -75,13 +76,11 @@ const config = {
   ],
   publishers: [
     new PublisherS3({
-      bucket: "hermes",
+      bucket: "reintersect-hermes-production",
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       public: true,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      endpoint: process.env.AWS_S3_ENDPOINT,
-      s3ForcePathStyle: true,
       region: process.env.AWS_REGION,
     }),
   ],
