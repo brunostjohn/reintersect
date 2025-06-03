@@ -4,42 +4,48 @@
   "tasks": {
     "make": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "package": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "publish": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
     "make:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "package:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "publish:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
     "make:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "package:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "publish:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     }
   }
 }

@@ -3,7 +3,7 @@
   "productName": "Reintersect",
   "version": "1.0.0",
   "description": "My Electron application description",
-  "main": ".vite/build/index.cjs",
+  "main": ".vite/build/index.js",
   "type": "module",
   "scripts": {
     "format": "prettier --write .",

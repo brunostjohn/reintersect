@@ -129,6 +129,7 @@ jobs:
         run: pnpm turbo run publish --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
         env:
+          APP_RELEASE_TYPE: prod
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -137,6 +138,7 @@ jobs:
         run: pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-latest' }}
         env:
+          APP_RELEASE_TYPE: prod
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -145,6 +147,7 @@ jobs:
         run: pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-13' }}
         env:
+          APP_RELEASE_TYPE: prod
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}

@@ -5,8 +5,8 @@ export default defineConfig({
     sourcemap: true,
     lib: {
       entry: ["src/index.ts", "src/preload.ts"],
-      formats: ["cjs"],
-      fileName: (format, entryname) => `${entryname}.${format}`,
+      formats: ["cjs", "es"],
+      fileName: (format, entryname) => `${entryname}.${format === "cjs" ? "cjs" : "js"}`,
     },
   },
 });

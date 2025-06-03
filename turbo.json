@@ -55,11 +55,13 @@
     },
     "make": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "make:macos:arm64": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "make:macos:x64": {
       "dependsOn": ["^build"],
@@ -67,30 +69,33 @@
     },
     "package": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "package:macos:arm64": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "package:macos:x64": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE"]
     },
     "publish": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
     "publish:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
     "publish:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
     "dev": {
       "persistent": true,

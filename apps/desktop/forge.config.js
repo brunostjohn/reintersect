@@ -18,12 +18,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const ignoreRegexpFromHell =
-  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json).*/;
+  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets).*/;
 
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 const config = {
   packagerConfig: {
-    icon: "icons/ProdIcon",
+    icon: process.env.APP_RELEASE_TYPE === "prod" ? "icons/ProdIcon" : "icons/NonProdIcon",
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
@@ -101,8 +101,33 @@ const config = {
         await rm(map);
       }
 
+      if (process.env.APP_RELEASE_TYPE === "prod") {
+        await cp(
+          join(buildPath, "icons", "ProdIcon.png"),
+          join(buildPath, "resources", "Icon.png")
+        );
+        await cp(
+          join(buildPath, "icons", "ProdIcon@2x.png"),
+          join(buildPath, "resources", "Icon@2x.png")
+        );
+      } else {
+        await cp(
+          join(buildPath, "icons", "NonProdIcon.png"),
+          join(buildPath, "resources", "Icon.png")
+        );
+        await cp(
+          join(buildPath, "icons", "NonProdIcon@2x.png"),
+          join(buildPath, "resources", "Icon@2x.png")
+        );
+      }
+
+      await rm(join(buildPath, "icons"), { recursive: true, force: true });
+
       await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
       await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
+
+      await rm(join(buildPath, "dist", "index.cjs"));
+      await rm(join(buildPath, "dist", "preload.js"));
 
       const indexHtmlPath = join(buildPath, "resources", "index.html");
       const indexHtml = await readFile(indexHtmlPath, "utf8");

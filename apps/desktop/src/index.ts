@@ -32,14 +32,16 @@ const createWindow = () => {
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",
-    icon: join(__dirname, "..", "icons", "ProdIcon.png"),
+    icon: app.isPackaged
+      ? join(__dirname, "..", "resources", "Icon.png")
+      : join(__dirname, "..", "icons", "NonProdIcon.png"),
   });
 
   mainWindow.setVibrancy("menu");
 
   if (!app.isPackaged) {
     mainWindow.loadURL("http://localhost:5173");
-    app.dock.setIcon(join(__dirname, "..", "..", "icons", "ProdIcon.png"));
+    app.dock.setIcon(join(__dirname, "..", "icons", "NonProdIcon.png"));
   }
 
   if (app.isPackaged) {
