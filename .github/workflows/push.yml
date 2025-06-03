@@ -165,6 +165,7 @@ jobs:
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
       - name: Publish to S3 - Linux x64 🐧
         run: |
+          sudo apt update && sudo apt install -y eu-strip flatpak-builder
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'ubuntu-latest' }}
