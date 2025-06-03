@@ -129,7 +129,7 @@ jobs:
         run: pnpm install
       - name: Publish to S3 - Windows 🪟
         run: |
-          $env:INFISICAL_TOKEN = $(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
+          $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run publish --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
         env:
