@@ -12,7 +12,6 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {
       const messages = await db.memberChatMessage.findMany({
         where: {
-          //
           OR: [
             {
               toMemberId,
@@ -90,6 +89,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
       group
         .derive(async ({ member, params: { toMemberId } }) => {
           if (member.id === toMemberId) {
+            log.error(
+              { memberId: member.id, toMemberId },
+              "Rejecting user, you cannot listen to messages from yourself"
+            );
             throw new Error("You cannot listen to messages from yourself");
           }
 
@@ -100,13 +103,14 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
           });
 
           if (memberCount < 1) {
+            log.error({ memberId: member.id, toMemberId }, "Rejecting user, member not found");
             throw new Error("Member not found");
           }
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();
 
           const { pub, sub } = await createPubSub(`chat::${idOne}::${idTwo}`, (err) => {
-            log.error(err, "Error creating pubsub");
+            log.error({ memberId: member.id, toMemberId, err }, "Error creating pubsub");
           });
 
           return { pub, sub, idOne, idTwo };
@@ -140,6 +144,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             const { sub, org, user } = ws.data;
 
             if (!user || !org) {
+              log.error(
+                { memberId: user?.id, orgId: org?.id },
+                "Rejecting user, user or org not found"
+              );
               return ws.close(4403);
             }
 
@@ -213,7 +221,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                   SuperJSON.stringify({ type: "message", message: newMessage })
                 );
               } catch (e) {
-                console.error(e);
+                log.error({ memberId: member.id, toMemberId, e }, "Error creating message");
                 return ws.close(4403);
               }
             }
@@ -223,7 +231,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             try {
               await ws.data.sub.quit();
             } catch (e) {
-              log.error(e, "Error quitting sub");
+              log.error(
+                { memberId: ws.data.member.id, toMemberId: ws.data.params.toMemberId, e },
+                "Error quitting sub"
+              );
             }
           },
         })
