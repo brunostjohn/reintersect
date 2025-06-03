@@ -1,3 +1,12 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({ build: { sourcemap: true } });
+export default defineConfig({
+  build: {
+    sourcemap: true,
+    lib: {
+      entry: ["src/index.ts", "src/preload.ts"],
+      formats: ["cjs"],
+      fileName: (format, entryname) => `${entryname}.${format}`,
+    },
+  },
+});

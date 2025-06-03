@@ -28,7 +28,7 @@ const createWindow = () => {
     height: 870,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: join(__dirname, "preload.js"),
+      preload: join(__dirname, "preload.cjs"),
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",
