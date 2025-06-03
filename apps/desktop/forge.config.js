@@ -47,7 +47,11 @@ const config = {
     new MakerDMG({}),
 
     // LINUX
-    new MakerFlatpak({}),
+    new MakerFlatpak({
+      options: {
+        categories: ["Office"],
+      },
+    }),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
