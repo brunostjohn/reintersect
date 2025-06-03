@@ -82,6 +82,7 @@ const config = {
       public: true,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
       region: process.env.AWS_REGION,
+      omitAcl: true,
     }),
   ],
   hooks: {
