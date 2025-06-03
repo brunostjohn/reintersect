@@ -97,6 +97,11 @@
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
     },
+    "publish:linux:x64": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE"]
+    },
     "dev": {
       "persistent": true,
       "cache": false

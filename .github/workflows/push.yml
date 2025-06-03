@@ -99,7 +99,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [windows-latest, macos-latest, macos-13]
+        os: [windows-latest, macos-latest, macos-13, ubuntu-latest]
         include:
           - os: windows-latest
             platform: win32
@@ -107,6 +107,8 @@ jobs:
             platform: darwin
           - os: macos-13
             platform: darwin
+          - os: ubuntu-latest
+            platform: linux
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
@@ -126,7 +128,9 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Publish to S3 - Windows 🪟
-        run: pnpm turbo run publish --filter=@reintersect/desktop
+        run: |
+          $env:INFISICAL_TOKEN = $(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
+          pnpm turbo run publish --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
         env:
           APP_RELEASE_TYPE: prod
@@ -135,7 +139,9 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
       - name: Publish to S3 - MacOS arm64 🍎
-        run: pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
+        run: |
+          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-latest' }}
         env:
           APP_RELEASE_TYPE: prod
@@ -144,8 +150,21 @@ jobs:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
       - name: Publish to S3 - MacOS x64 🍎
-        run: pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
+        run: |
+          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-13' }}
+        env:
+          APP_RELEASE_TYPE: prod
+          INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
+      - name: Publish to S3 - Linux x64 🐧
+        run: |
+          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
+        if: ${{ matrix.os == 'ubuntu-latest' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_TOKEN: ${{ secrets.INFISICAL_TOKEN }}

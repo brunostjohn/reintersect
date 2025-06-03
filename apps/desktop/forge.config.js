@@ -3,7 +3,7 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerDMG } from "@electron-forge/maker-dmg";
-import { MakerZIP } from "@electron-forge/maker-zip";
+import { MakerFlatpak } from "@electron-forge/maker-flatpak";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { VitePlugin } from "@electron-forge/plugin-vite";
 import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
@@ -45,9 +45,9 @@ const config = {
 
     // MACOS
     new MakerDMG({}),
-    new MakerZIP((arch) => ({
-      macUpdateManifestBaseUrl: `${UPDATE_BASE_URL}/darwin/${arch}`,
-    })),
+
+    // LINUX
+    new MakerFlatpak({}),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),
