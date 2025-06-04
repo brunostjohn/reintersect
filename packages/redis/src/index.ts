@@ -10,3 +10,4 @@ export const getRedisClient = (
     : new Redis.Cluster(nodes!, options as unknown as ClusterOptions);
 
 export { type RedisOptions, type ClusterNode, type ClusterOptions } from "ioredis";
+export { Redis } from "ioredis";

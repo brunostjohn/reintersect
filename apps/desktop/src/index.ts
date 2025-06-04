@@ -4,12 +4,12 @@ import started from "electron-squirrel-startup";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
 import { updateElectronApp, UpdateSourceType } from "update-electron-app";
-import * as Sentry from "@sentry/electron";
+// import * as Sentry from "@sentry/electron";
 import { UPDATE_BASE_URL } from "./constants";
 
-Sentry.init({
-  dsn: "https://aaa8b4791e47b6b64e4b47505ded4af6@o4508829613686784.ingest.de.sentry.io/4509435746517072",
-});
+// Sentry.init({
+//   dsn: "https://aaa8b4791e47b6b64e4b47505ded4af6@o4508829613686784.ingest.de.sentry.io/4509435746517072",
+// });
 
 updateElectronApp({
   updateSource: {
@@ -33,20 +33,20 @@ const createWindow = () => {
     height: 870,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: join(__dirname, "preload.cjs"),
+      preload: join(__dirname, "preload.js"),
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",
     icon: app.isPackaged
       ? join(__dirname, "..", "resources", "Icon.png")
-      : join(__dirname, "..", "icons", "NonProdIcon.png"),
+      : join(__dirname, "..", "..", "icons", "NonProdIcon.png"),
   });
 
   mainWindow.setVibrancy("menu");
 
   if (!app.isPackaged) {
     mainWindow.loadURL("http://localhost:5173");
-    app.dock.setIcon(join(__dirname, "..", "icons", "NonProdIcon.png"));
+    app.dock.setIcon(join(__dirname, "..", "..", "icons", "NonProdIcon.png"));
   }
 
   if (app.isPackaged) {
