@@ -49,6 +49,18 @@ export async function main() {
     },
   });
 
+  const austin = await db.user.create({
+    data: {
+      id: "cmao5w8gb0000slryuzgzh5fi",
+      name: "Austin",
+      email: "t3hnoobcentral@gmail.com",
+      emailVerified: true,
+      image: "evanprofile.jpg",
+      firstName: "Austin",
+      lastName: "Powers",
+    },
+  });
+
   const reintersect = await db.organization.create({
     data: {
       id: "cmanzrqqm0000slrsjhj9jy3h",
@@ -92,6 +104,16 @@ export async function main() {
       role: "admin",
     },
   });
+
+  const austinMember = await db.member.create({
+    data: {
+      organizationId: reintersect.id,
+      userId: austin.id,
+      subtitle: "Founding Engineer",
+      role: "admin",
+    },
+  });
+
   const brunoMember = await db.member.create({
     data: {
       organizationId: reintersect.id,
@@ -140,6 +162,21 @@ export async function main() {
       members: {
         create: {
           memberId: fabiaMember.id,
+          role: "Owner",
+        },
+      },
+    },
+  });
+
+  await db.team.create({
+    data: {
+      name: "Austin Only",
+      slug: "austin-only",
+      emoji: "👩‍💻",
+      orgId: reintersect.id,
+      members: {
+        create: {
+          memberId: austinMember.id,
           role: "Owner",
         },
       },
