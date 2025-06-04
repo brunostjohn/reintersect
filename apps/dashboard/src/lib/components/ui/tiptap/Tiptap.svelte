@@ -23,7 +23,7 @@
   import { Image } from "./image";
   import { FileHandler } from "./file";
   import { dev } from "$app/environment";
-  import { fileToBase64 } from "./image/utils";
+  import { HandleFileInsertion, HandleFilePaste } from "./fileHander";
 
   interface Props {
     class?: string;
@@ -116,29 +116,13 @@
         Image,
         FileHandler.configure({
           allowBase64: true,
-          allowedMimeTypes: ["image/*"],
+          allowedMimeTypes: [], // allow all mime types
           maxFileSize: 5 * 1024 * 1024,
-          onDrop: (editor, files, pos) => {
-            files.forEach(async (file) => {
-              const src = await fileToBase64(file);
-              editor.commands.insertContentAt(pos, {
-                type: "image",
-                attrs: { src },
-              });
-            });
-          },
-          onPaste: (editor, files) => {
-            files.forEach(async (file) => {
-              const src = await fileToBase64(file);
-              editor.commands.insertContent({
-                type: "image",
-                attrs: { src },
-              });
-            });
-          },
+          onDrop: HandleFileInsertion,
+          onPaste: HandleFilePaste,
           onValidationError: (errors) => {
             errors.forEach((error) => {
-              toast.error("Image validation error", {
+              toast.error("file validation error", {
                 position: "bottom-right",
                 description: error.reason,
               });
