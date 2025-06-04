@@ -8,6 +8,7 @@
     "Prisma.prisma",
     "svelte.svelte-vscode",
     "bradlc.vscode-tailwindcss",
-    "Vercel.turbo-vsc"
+    "Vercel.turbo-vsc",
+    "github.vscode-github-actions"
   ]
 }
