@@ -141,6 +141,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               type: t.Literal("heartbeat"),
             }),
           ]),
+          closeOnBackpressureLimit: true,
           open: async (ws) => {
             const { sub, org, user } = ws.data;
 
@@ -151,6 +152,8 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               );
               return ws.close(4403);
             }
+
+            log.info({ user, org }, "Opening ws");
 
             if (sub instanceof Redis.Cluster) {
               sub.on("message", (channel, message) => {
@@ -241,6 +244,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
           },
           close: async (ws) => {
+            log.info(
+              { memberId: ws.data.member.id, toMemberId: ws.data.params.toMemberId },
+              "Closing ws"
+            );
             await ws.data.sub.unsubscribe(`chat::${ws.data.idOne}::${ws.data.idTwo}`);
             try {
               await ws.data.sub.quit();
@@ -250,6 +257,9 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                 "Error quitting sub"
               );
             }
+          },
+          error: async ({ error, idOne, idTwo }) => {
+            log.error({ error, idOne, idTwo }, "Error in message ws");
           },
         })
   );

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { eden, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { Separator, Skeleton } from "@reintersect/ui";
   import type { Snippet } from "svelte";
+  import { eden, type InferOutput } from "$lib/backendClient";
+  import { reactiveQueryArgs } from "$lib/hooks";
   import { TeamSidebar } from ".";
 
   interface Props {
@@ -18,7 +18,8 @@
 
 {#if $teamQuery.data}
   {@const { emoji, name, memberCount, members } = $teamQuery.data}
-  <div class="relative mt-16 w-full px-8 pb-4">
+  <div class="relative m-4 mx-auto w-full max-w-screen-2xl px-8 pb-4">
+    <img src="https://avatar.vercel.sh/abcd" alt="" class="aspect-[44_/_9] w-full rounded-lg" />
     <p class="mb-2 text-7xl">{emoji}</p>
     <p class="text-4xl font-bold">{name}</p>
     <div class="mt-6 flex w-full gap-4">
