@@ -1,5 +1,6 @@
 import { t } from "elysia";
 import SuperJSON from "superjson";
+import { Redis } from "@reintersect/redis";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { createPubSub } from "@/utils";
@@ -151,11 +152,19 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               return ws.close(4403);
             }
 
-            sub.on("message", (channel, message) => {
-              if (channel === `chat::${ws.data.idOne}::${ws.data.idTwo}`) {
-                ws.send({ message, type: "message" });
-              }
-            });
+            if (sub instanceof Redis.Cluster) {
+              sub.on("message", (channel, message) => {
+                if (channel === `chat::${ws.data.idOne}::${ws.data.idTwo}`) {
+                  ws.send({ message, type: "message" });
+                }
+              });
+            } else {
+              sub.on("message", (channel, message) => {
+                if (channel === `chat::${ws.data.idOne}::${ws.data.idTwo}`) {
+                  ws.send({ message, type: "message" });
+                }
+              });
+            }
           },
           message: async (ws, { type, ...message }) => {
             const {

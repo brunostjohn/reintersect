@@ -167,11 +167,11 @@
   });
 
   onMount(() => {
-    tick().then(() => {
+    setTimeout(() => {
       if (globalThis.RE_IN_DESKTOP_ENV) {
         document.body.classList.add("re-in-desktop-env");
       }
-    });
+    }, 500);
   });
 </script>
 
