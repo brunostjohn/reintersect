@@ -3,6 +3,7 @@ model Team {
   name    String
   emoji   String
   slug    String
+  image   String?
   members TeamMember[]
   orgId   String
   org     Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)

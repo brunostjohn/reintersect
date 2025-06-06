@@ -11,6 +11,7 @@
 import type { Treaty } from "@elysiajs/eden";
 import type { EdenWS } from "@elysiajs/eden/treaty";
 import { watch } from "runed";
+import { onDestroy } from "svelte";
 import { dev } from "$app/environment";
 
 type ExtractGeneric<Type> = Type extends EdenWS<infer X> ? X : never;
@@ -119,6 +120,14 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
         }
       }
     );
+
+    onDestroy(() => {
+      this.#dispatchUnlisteners();
+      this.#cleanupFunctions = [];
+      this.#clearHeartbeatInterval();
+      this.#closedCleanly = true;
+      this.#ws?.close();
+    });
   }
 
   #scheduleHeartbeat(ws: WS, interval: number, timeout: number, message: HeartbeatMessage) {

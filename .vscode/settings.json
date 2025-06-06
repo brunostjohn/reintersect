@@ -36,14 +36,11 @@
   },
   "editor.codeActionsOnSave": {
     "source.fixAll": "explicit",
-    "source.organizeImports": "explicit",
     "source.addMissingImports": "explicit",
     "source.removeUnusedImports": "explicit",
     "source.fixAll.eslint": "explicit",
     "source.fixAll.prisma": "explicit",
-    "source.fixAll.tsserver": "explicit",
-    "source.sortImports": "explicit"
+    "source.fixAll.tsserver": "explicit"
   },
-  "svelte.enable-ts-plugin": true,
-  
+  "svelte.enable-ts-plugin": true
 }

@@ -3,6 +3,12 @@ import { sentry } from "elysiajs-sentry";
 import { extraErrorDataIntegration, prismaIntegration, redisIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
 import { Logestic } from "logestic";
+import { opentelemetry } from "@elysiajs/opentelemetry";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
+import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import { log } from "./log";
 import { app } from "./app";
 import { posthog } from "./posthog";
@@ -15,6 +21,15 @@ export { ac } from "./auth/acl";
 app
   .use(swagger())
   .use(Logestic.preset("common"))
+  .use(
+    opentelemetry({
+      instrumentations: [
+        new IORedisInstrumentation(),
+        new PrismaInstrumentation({ middleware: true }),
+      ],
+      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter(), new SentrySpanProcessor())],
+    })
+  )
   .use(
     sentry({
       dsn: env.SENTRY_DSN,

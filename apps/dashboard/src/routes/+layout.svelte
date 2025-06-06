@@ -184,6 +184,6 @@
 <QueryClientProvider client={queryClient}>
   {@render children()}
   {#if dev}
-    <SvelteQueryDevtools buttonPosition="top-right" />
+    <SvelteQueryDevtools buttonPosition="bottom-right" />
   {/if}
 </QueryClientProvider>
