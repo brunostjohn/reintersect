@@ -51,7 +51,7 @@
 
 <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
-<Tooltip.Provider>
+<Tooltip.Provider delayDuration={700}>
   <Sidebar.Provider
     style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
     class="desktop:!bg-background/70"

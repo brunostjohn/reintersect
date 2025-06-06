@@ -1,11 +1,11 @@
+import { Redis } from "@reintersect/redis";
 import { t } from "elysia";
 import SuperJSON from "superjson";
-import { Redis } from "@reintersect/redis";
-import { createElysia } from "./elysia";
 import { db } from "@/db";
-import { createPubSub } from "@/utils";
 import { getFile } from "@/fs";
 import { log } from "@/log";
+import { createPubSub } from "@/utils";
+import { createElysia } from "./elysia";
 
 export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
   .get(
@@ -257,9 +257,6 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                 "Error quitting sub"
               );
             }
-          },
-          error: async ({ error, idOne, idTwo }) => {
-            log.error({ error, idOne, idTwo }, "Error in message ws");
           },
         })
   );
