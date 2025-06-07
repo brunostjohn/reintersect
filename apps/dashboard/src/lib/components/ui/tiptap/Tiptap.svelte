@@ -8,7 +8,6 @@
   import { cn } from "@reintersect/ui";
   import Underline from "@tiptap/extension-underline";
   import GlobalDragHandle from "tiptap-extension-global-drag-handle";
-  import { writable } from "svelte/store";
   import { all, createLowlight } from "lowlight";
   import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
   import { toast } from "svelte-sonner";
@@ -22,8 +21,7 @@
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
   import { Image } from "./image";
   import { FileHandler } from "./file";
-  import { dev } from "$app/environment";
-  import { HandleFileInsertion, HandleFilePaste } from "./fileHander";
+  import { HandleFileInsertion, HandleFilePaste } from "./file/handers";
 
   interface Props {
     class?: string;
@@ -74,18 +72,6 @@
   export const clearContent = () => editor?.commands.setContent("");
   export const get = () => editor;
   export const isActive = (name: string) => editor?.isActive(name);
-
-  let updatedByEffect = $state(false);
-
-  const jsonStore = writable<{
-    jsonContent: JSONContent | null;
-    updatedByEditor: boolean;
-  }>({
-    jsonContent: null,
-    updatedByEditor: false,
-  });
-
-  const timeout: ReturnType<typeof setTimeout> | null = null;
 
   onMount(() => {
     if (!editorContainer) return;
@@ -153,13 +139,9 @@
         editor = editor;
       },
       onUpdate: ({ editor }) => {
+        // eslint-disable-next-line no-self-assign, no-param-reassign
         editor = editor;
         onContentChange(editor.getJSON());
-        // jsonStore.set({
-        //   jsonContent: editor?.getJSON() ?? null,
-        //   updatedByEditor: true,
-        // });
-        updatedByEffect = false;
       },
       onFocus: () => {
         onFocusChange(true);
@@ -291,7 +273,7 @@
   }
 
   .tiptapEditor :global(.tiptap blockquote) {
-    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
+    @apply border-l-4 border-muted-foreground/50 pl-4 italic;
   }
 
   .tiptapEditor :global(ol) {
@@ -311,11 +293,11 @@
   }
 
   .tiptapEditor :global(pre) {
-    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
+    @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
   }
 
   .tiptapEditor :global(hr) {
-    @apply border-primary/30 my-2;
+    @apply my-2 border-primary/30;
   }
 
   .tiptapEditor :global(a) {
