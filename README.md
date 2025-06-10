@@ -6,12 +6,13 @@ This is the company monorepo. It contains _all_ of our code.
 
 ## How to get started
 
-1. Install Corepack, Node.JS, and Docker (or OrbStack, if on macOS) on your machine.
+1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine.
 2. Run `corepack enable`.
-3. Run `pnpm install`.
-4. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
-5. Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).
-6. Good luck!
+3. Cd into Packages/Ui and run `pnpm build`.
+4. Cd back into the root and run `pnpm install`.
+5. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
+6. Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).
+7. Good luck!
 
 ## Tools you might find useful
 
@@ -19,6 +20,7 @@ This is the company monorepo. It contains _all_ of our code.
 - Stripe CLI for forwarding webhooks.
 
 ## Repo structure
+
 The main branch is the production branch. The moment your PR is merges, that shit goes to production. Be careful with it.
 
 ```
@@ -56,11 +58,14 @@ To clarify, it's okay to use them for minor refactors where you can inspect ever
 ### Use the pnpm catalog
 
 Dependency management in JavaScript is hell. Especially in monorepos where you can have thousands of dependencies in a terrifying tree. Inside `pnpm-workspace.yaml`, there is a `catalog:` section. This sets the versions of packages that are shared across the monorepo. This is a good way to ensure that we're using the same version of a package across the monorepo. If it's in more than one place, it should be in the catalog. To add something to the catalog, just add it to the `catalog:` section like so:
+
 ```yaml
 catalog:
   elysia: ^1.1.19
 ```
+
 You can then use it in `package.json` like this:
+
 ```json
 "dependencies": {
   "elysia": "catalog:"
@@ -98,6 +103,7 @@ These things are in the past now. Use Svelte 5. This means more work down the li
 ### Stick to the casing
 
 We might change the casing of some files in the future because the web dev meta constantly changes. But for now, stick to the casing:
+
 - `camelCase` for files, routes, variables, and basically everything else.
 - `PascalCase` for types, classes, components, etc.
 - `snake_case` in Terraform
