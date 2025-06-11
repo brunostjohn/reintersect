@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import { toast } from "svelte-sonner";
+  import { cn } from "@reintersect/ui";
   import NodeViewWrapper from "../../NodeViewWrapper.svelte";
   import { formatFileSize } from "../utils";
   import FileActions from "./FileActions.svelte";
   import { dev } from "$app/environment";
 
-  const { node }: NodeViewProps = $props();
+  const { node, selected }: NodeViewProps = $props();
 
   const { title, file } = $derived(node.attrs) as {
     title: string;
@@ -66,7 +67,12 @@
 <NodeViewWrapper class="relative w-fit text-center leading-none">
   <div
     contenteditable="false"
-    class={"group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 dark:border-gray-700 dark:bg-gray-800"}
+    class={cn(
+      "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 dark:border-gray-700 dark:bg-gray-800",
+      {
+        "outline outline-2 outline-offset-1 outline-primary": selected,
+      }
+    )}
   >
     <FileActions isLink={false} {onDownload} />
 
