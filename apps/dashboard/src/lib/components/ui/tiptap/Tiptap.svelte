@@ -69,7 +69,7 @@
   };
   export const getContent = () => editor?.getJSON();
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
-  export const clearContent = () => editor?.commands.setContent("");
+  export const clearContent = () => editor?.commands.setContent("", true);
   export const get = () => editor;
   export const isActive = (name: string) => editor?.isActive(name);
 
