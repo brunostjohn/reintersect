@@ -47,12 +47,36 @@
     return contentArray.slice(startIndex, endIndex + 1);
   };
 
+  const trimFinalBlock = (contentArray: JSONContent[]) => {
+    if (!contentArray?.length) return contentArray;
+
+    // deep clone last block to avoid mutating the original array. We've in a derive rune.
+    const lastBlock = JSON.parse(JSON.stringify(contentArray.at(-1)));
+
+    if (lastBlock.type !== "paragraph" || !lastBlock.content?.length) {
+      return contentArray;
+    }
+
+    while (lastBlock.content.at(-1)?.type === "hardBreak") {
+      lastBlock.content.pop();
+    }
+
+    const lastContent = lastBlock.content.at(-1);
+    if (lastContent?.type === "text") {
+      lastContent.text = lastContent.text?.trim();
+    }
+
+    return [...contentArray.slice(0, -1), lastBlock];
+  };
+
   const trimJsonContent = (content: JSONContent) => {
     if (!content?.content) return content;
 
+    const trimmedContent = trimFinalBlock(trimContentArray(content.content));
+
     return {
       ...content,
-      content: trimContentArray(content.content),
+      content: trimmedContent,
     };
   };
 
@@ -201,8 +225,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      "bg-muted/30 align-center border-muted-foreground/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
-      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+      "align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 border-muted-foreground/30 bg-muted/30",
+      "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
       "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
       {
         "border-muted-foreground/30": editorFocused,
@@ -214,7 +238,7 @@
   >
     <TopAccessories editorRef={editor} />
     <div class="w-full px-2">
-      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+      <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
         <Tiptap
           placeholder="Type a message"
           disableDefaultExtensions
