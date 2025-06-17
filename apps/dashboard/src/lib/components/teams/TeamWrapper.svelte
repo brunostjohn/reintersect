@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { Button, Separator, Skeleton } from "@reintersect/ui";
+  import { Separator, Skeleton } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import { EllipsisIcon, Pencil } from "@reintersect/ui/icons";
   import { eden, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { TeamSidebar } from ".";
@@ -28,7 +27,7 @@
       <div class="flex items-center gap-2">
         <p class="text-4xl font-bold">{name}</p>
         <InviteModal />
-        <EditModal />
+        <EditModal {name} {slug} />
       </div>
     </div>
     <div class="relative -top-12 mt-6 flex w-full gap-4">
