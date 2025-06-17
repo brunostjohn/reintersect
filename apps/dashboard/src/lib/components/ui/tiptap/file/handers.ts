@@ -42,14 +42,14 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
 
     handleGenericFile(editor, file, pos);
   } catch (err) {
-    const error = err as Error;
-
-    toast.error("File processing error", {
-      position: "bottom-right",
-      description: dev
-        ? error.message
-        : `An error occurred while processing the file: ${file.name}.`,
-    });
+    if (err instanceof Error) {
+      toast.error("File processing error", {
+        position: "bottom-right",
+        description: dev
+          ? err.message
+          : `An error occurred while processing the file: ${file.name}.`,
+      });
+    }
   }
 };
 

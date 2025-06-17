@@ -1,49 +1,45 @@
 <script lang="ts" module>
   import { Download, Link2 } from "@reintersect/ui/icons";
 
+  type ActionTypes = "onDownload" | "onCopyLink";
+  type ActionDef = {
+    key: ActionTypes;
+    icon: typeof Download | typeof Link2;
+    tooltip: string;
+    isLink?: boolean;
+  };
+
   const ACTIONS = [
     {
       key: "onDownload",
       icon: Download,
       tooltip: "Download file",
     },
-    // {
-    //   key: "onCopy",
-    //   icon: ClipboardCopy,
-    //   tooltip: "Copy file to clipboard",
-    // },
     {
       key: "onCopyLink",
       icon: Link2,
       tooltip: "Copy file link",
       isLink: true,
     },
-  ] as Array<{
-    key: "onDownload" /** | "onCopy" */ | "onCopyLink";
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    icon: any;
-    tooltip: string;
-    isLink?: boolean;
-  }>;
+  ] satisfies ActionDef[];
 </script>
 
 <script lang="ts">
   import ActionWrapper from "./ActionWrapper.svelte";
   import ActionButton from "./ActionButton.svelte";
 
-  interface FileActionsProps {
+  type FileActionsProps = {
+    [key in ActionTypes]: () => void;
+  } & {
     isLink?: boolean;
-    onDownload?: () => void;
-    onCopy?: () => void;
-    onCopyLink?: () => void;
-  }
+  };
 
   const { isLink, ...actions }: FileActionsProps = $props();
 
-  const handleAction = (e: MouseEvent, action: (() => void) | undefined) => {
+  const handleAction = (e: MouseEvent, action: () => void) => {
     e.preventDefault();
     e.stopPropagation();
-    action?.();
+    action();
   };
 
   const filteredActions = $derived(ACTIONS.filter((item) => isLink || !item.isLink));

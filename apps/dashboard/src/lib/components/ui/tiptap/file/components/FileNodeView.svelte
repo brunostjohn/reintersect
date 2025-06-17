@@ -16,7 +16,7 @@
 
   const fileSize = $derived(formatFileSize(file.length));
 
-  const handleImageUrl = async (src: string): Promise<{ blob: Blob; extension: string }> => {
+  const handleImageUrl = async (src: string) => {
     const response = await fetch(src);
     if (!response.ok) throw new Error("Failed to fetch image");
     const blob = await response.blob();
@@ -24,15 +24,16 @@
     return { blob, extension };
   };
 
-  const fetchFileBlob = async (src: string): Promise<{ blob: Blob; extension: string }> =>
+  const fetchFileBlob = async (src: string) =>
     src.startsWith("data:") ? handleDataUrl(src) : handleImageUrl(src);
 
-  const handleDataUrl = (src: string): { blob: Blob; extension: string } => {
+  const handleDataUrl = (src: string) => {
     const [header, base64Data] = src.split(",");
     const mimeType = header.split(":")[1].split(";")[0];
     const extension = mimeType.split("/")[1];
     const byteCharacters = atob(base64Data);
     const byteArray = new Uint8Array(byteCharacters.length);
+
     // eslint-disable-next-line no-plusplus
     for (let i = 0; i < byteCharacters.length; i++) {
       byteArray[i] = byteCharacters.charCodeAt(i);
@@ -46,21 +47,24 @@
     const a = document.createElement("a");
     a.href = url;
     a.download = `${name}.${extension}`;
-    document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
-  const onDownload = async (): Promise<void> => {
+  const onDownload = async () => {
     try {
       const { blob, extension } = await fetchFileBlob(file);
       await savefile(blob, title || "download", extension);
       toast.success("File downloaded successfully");
     } catch (error) {
-      const err = error as Error;
-      toast.error(dev ? err.message : "Failed to download file");
+      if (error instanceof Error) {
+        toast.error(dev ? error.message : "Failed to download file");
+      }
     }
+  };
+
+  const onCopyLink = () => {
+    toast.error("Copy link action is not implemented yet");
   };
 </script>
 
@@ -68,20 +72,20 @@
   <div
     contenteditable="false"
     class={cn(
-      "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 dark:border-gray-700 dark:bg-gray-800",
+      "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 pl-4 pr-4 dark:border-gray-700 dark:bg-gray-800",
       {
         "outline outline-2 outline-offset-1 outline-primary": selected,
       }
     )}
   >
-    <FileActions isLink={false} {onDownload} />
+    <FileActions isLink={false} {onDownload} {onCopyLink} />
 
-    <div class="file-icon mr-2">📄</div>
+    <div class="file-icon mr-4">📄</div>
 
-    <div class="flex flex-col items-start">
+    <div class="flex flex-col items-start gap-1">
       <div class="file-name">{title}</div>
 
-      <div class="file-size">
+      <div class="file-size text-xs text-muted-foreground">
         {fileSize}
       </div>
     </div>
