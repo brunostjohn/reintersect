@@ -98,9 +98,7 @@
   let content = $state<JSONContent | null>(null);
   const trimmedContent = $derived(trimJsonContent(content ?? {}));
   const readyToSend = $derived(
-    content !== null &&
-      "content" in (trimmedContent?.content?.[0] ?? {}) &&
-      trimmedContent?.content?.length !== 0
+    content !== null && trimmedContent?.content && trimmedContent?.content?.length !== 0
   );
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
