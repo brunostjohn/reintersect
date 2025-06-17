@@ -47,12 +47,45 @@
     return contentArray.slice(startIndex, endIndex + 1);
   };
 
+  const trimBlock = (blockToTrim: JSONContent) => {
+    const block = structuredClone($state.snapshot(blockToTrim));
+
+    if (block.type !== "paragraph" || !block.content?.length) {
+      return block;
+    }
+
+    while (
+      block.content.at(-1)?.type === "hardBreak" ||
+      block.content.at(-1)?.text?.trim() === ""
+    ) {
+      block.content.pop();
+    }
+
+    const lastContent = block.content.at(-1);
+    if (lastContent?.type === "text") {
+      lastContent.text = lastContent.text?.trim();
+    }
+
+    return block;
+  };
+
   const trimJsonContent = (content: JSONContent) => {
     if (!content?.content) return content;
 
+    const trimmedContent = trimContentArray(content.content);
+
+    if (trimmedContent.at(-1)) {
+      trimmedContent[trimmedContent.length - 1] = trimBlock(trimmedContent.at(-1)!);
+
+      // If the last block is empty after trimming, remove it
+      if (isEmptyBlock(trimmedContent.at(-1)!)) {
+        trimmedContent.pop();
+      }
+    }
+
     return {
       ...content,
-      content: trimContentArray(content.content),
+      content: trimmedContent,
     };
   };
 
@@ -65,9 +98,7 @@
   let content = $state<JSONContent | null>(null);
   const trimmedContent = $derived(trimJsonContent(content ?? {}));
   const readyToSend = $derived(
-    content !== null &&
-      "content" in (trimmedContent?.content?.[0] ?? {}) &&
-      trimmedContent?.content?.length !== 0
+    content !== null && trimmedContent?.content && trimmedContent?.content?.length !== 0
   );
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
@@ -201,8 +232,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      "bg-muted/30 align-center border-muted-foreground/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
-      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+      "align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 border-muted-foreground/30 bg-muted/30",
+      "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
       "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
       {
         "border-muted-foreground/30": editorFocused,
@@ -214,7 +245,7 @@
   >
     <TopAccessories editorRef={editor} />
     <div class="w-full px-2">
-      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+      <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
         <Tiptap
           placeholder="Type a message"
           disableDefaultExtensions
