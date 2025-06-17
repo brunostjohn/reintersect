@@ -79,7 +79,7 @@ const searchMembers = async ({
             },
           },
           {
-            TeamMember: excludeMembersOfCircle
+            teamMember: excludeMembersOfCircle
               ? {
                   none: {
                     team: {
