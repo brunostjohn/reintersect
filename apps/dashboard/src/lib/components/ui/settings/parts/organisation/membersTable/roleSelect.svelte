@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cn, Select } from "@reintersect/ui";
-  import { Check, LoaderCircle } from "@reintersect/ui/icons";
+  import { LoaderCircle } from "@reintersect/ui/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";

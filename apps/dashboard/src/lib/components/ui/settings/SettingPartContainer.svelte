@@ -3,8 +3,8 @@
   import type { Snippet } from "svelte";
 
   interface Props {
-    title: string;
-    description: string;
+    title?: string;
+    description?: string;
     children?: Snippet;
   }
 
@@ -13,8 +13,12 @@
 
 <div class="h-full space-y-6 p-4">
   <div>
-    <h3 class="text-lg font-medium">{title}</h3>
-    <p class="text-muted-foreground text-sm">{description}</p>
+    {#if title}
+      <h3 class="text-lg font-medium">{title}</h3>
+    {/if}
+    {#if description}
+      <p class="text-muted-foreground text-sm">{description}</p>
+    {/if}
   </div>
   <Separator />
   {@render children?.()}

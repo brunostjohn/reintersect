@@ -5,7 +5,7 @@
   import { reactiveQueryArgs } from "$lib/hooks";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
-  import InviteModal from "./InviteModal.svelte";
+  import InviteTrigger from "./InviteTrigger.svelte";
 
   interface Props {
     teamSlug: string;
@@ -19,15 +19,26 @@
 </script>
 
 {#if $teamQuery.data}
-  {@const { emoji, name, memberCount, members } = $teamQuery.data}
+  {@const { emoji, name, memberCount, members, imageUrl, myRole } = $teamQuery.data}
   <div class="relative m-4 mx-auto w-full max-w-screen-2xl px-8 pb-4">
-    <img src="https://avatar.vercel.sh/abcd" alt="" class="aspect-[44_/_9] w-full rounded-lg" />
+    <div
+      class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
+    >
+      <img
+        src={imageUrl ?? `https://avatar.vercel.sh/${slug}`}
+        alt="{slug}'s banner"
+        class="h-full w-full"
+      />
+    </div>
+
     <div class="relative -top-12 mx-6">
       <p class="mb-2 text-7xl">{emoji}</p>
       <div class="flex items-center gap-2">
         <p class="text-4xl font-bold">{name}</p>
-        <InviteModal />
-        <EditModal {name} {slug} />
+        {#if myRole !== "Member"}
+          <InviteTrigger />
+          <EditModal {name} {slug} imageUrl={imageUrl ?? undefined} />
+        {/if}
       </div>
     </div>
     <div class="relative -top-12 mt-6 flex w-full gap-4">

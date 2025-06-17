@@ -64,6 +64,7 @@
     "lowlight": "^3.3.0",
     "mode-watcher": "catalog:",
     "moment": "^2.30.1",
+    "nuqs-svelte": "^1.1.4",
     "posthog-js": "catalog:",
     "prettier": "catalog:",
     "runed": "catalog:",

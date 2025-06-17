@@ -1,17 +1,42 @@
 <script lang="ts">
   import { Button, Tooltip, mergeProps, Dialog } from "@reintersect/ui";
+  import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { Pencil } from "@reintersect/ui/icons";
-  import EditModalContents from "./EditModalContents.svelte";
+  import EditModalContents, { PAGES } from "./EditModalContents.svelte";
 
   interface Props {
     name: string;
     slug: string;
+    imageUrl?: string;
   }
 
-  const { name, slug }: Props = $props();
+  const { name, slug, imageUrl }: Props = $props();
+
+  const isOpen = useQueryState("edit", parseAsBoolean.withDefault(false));
+
+  const onSuccess = () => {
+    isOpen.current = false;
+  };
+
+  const currentPage = useQueryState(
+    "editPage",
+    parseAsStringLiteral<keyof typeof PAGES>(
+      Object.keys(PAGES) as (keyof typeof PAGES)[]
+    ).withDefault("general")
+  );
+
+  const popoverOpen = useQueryState("invite", parseAsBoolean.withDefault(false));
 </script>
 
-<Dialog.Root>
+<Dialog.Root
+  bind:open={isOpen.current}
+  onOpenChange={(open) => {
+    if (!open) {
+      currentPage.current = "general";
+      popoverOpen.current = false;
+    }
+  }}
+>
   <Dialog.Trigger>
     {#snippet child({ props: dialogProps })}
       <Tooltip.Root delayDuration={700}>
@@ -34,6 +59,6 @@
   >
     <Dialog.Title class="sr-only">{name} Settings</Dialog.Title>
     <Dialog.Description class="sr-only">Customize {name}'s settings here.</Dialog.Description>
-    <EditModalContents {name} {slug} />
+    <EditModalContents {name} {slug} {imageUrl} {onSuccess} />
   </Dialog.Content>
 </Dialog.Root>

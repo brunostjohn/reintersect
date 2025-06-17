@@ -57,7 +57,9 @@ export const db = getPrismaClient(
       prefix: "reintersect",
     },
   },
-  redis
+  redis,
+  false,
+  dev
 ).$extends({
   name: "imageUrl",
   result: {

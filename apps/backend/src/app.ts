@@ -17,8 +17,9 @@ import {
   inviteHandle,
   onboardingHandle,
   orgHandle,
-  people,
   messageHandle,
+  searchHandle,
+  peopleHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
 
@@ -94,7 +95,8 @@ export const app = new Elysia()
   .use(onboardingHandle)
   .use(orgHandle)
   .use(messageHandle)
-  .use(people);
+  .use(peopleHandle)
+  .use(searchHandle);
 
 export { type Auth } from "./auth";
 export type App = typeof app;

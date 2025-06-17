@@ -1,20 +1,42 @@
-<script lang="ts">
-  import { Sidebar, Breadcrumb } from "@reintersect/ui";
+<script lang="ts" module>
   import { Pencil, Users } from "@reintersect/ui/icons";
+  import EditModalGeneral from "./EditModalGeneral.svelte";
+  import EditModalMembers from "./EditModalMembers.svelte";
+
+  export const PAGES = {
+    general: {
+      name: "General",
+      icon: Pencil,
+      contents: EditModalGeneral,
+    },
+    members: {
+      name: "Members",
+      icon: Users,
+      contents: EditModalMembers,
+    },
+  } as const;
+</script>
+
+<script lang="ts">
+  import { Sidebar } from "@reintersect/ui";
+  import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
 
   interface Props {
     name: string;
     slug: string;
+    imageUrl?: string;
+    onSuccess: () => void;
   }
 
-  const { name }: Props = $props();
+  const { name, slug, imageUrl, onSuccess }: Props = $props();
 
-  const data = {
-    nav: [
-      { name: "General", icon: Pencil },
-      { name: "Members", icon: Users },
-    ],
-  };
+  const currentPage = useQueryState(
+    "editPage",
+    parseAsStringLiteral<keyof typeof PAGES>(
+      Object.keys(PAGES) as (keyof typeof PAGES)[]
+    ).withDefault("general")
+  );
+  const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
 </script>
 
 <Sidebar.Provider class="items-start">
@@ -23,14 +45,17 @@
       <Sidebar.Group>
         <Sidebar.GroupContent>
           <Sidebar.Menu>
-            {#each data.nav as item (item.name)}
+            {#each Object.entries(PAGES) as [name, { name: pageName, icon: Icon }]}
               <Sidebar.MenuItem>
-                <Sidebar.MenuButton isActive={item.name === "Messages & media"}>
+                <Sidebar.MenuButton isActive={name === currentPage.current}>
                   {#snippet child({ props })}
-                    <a href="##" {...props}>
-                      <item.icon />
-                      <span>{item.name}</span>
-                    </a>
+                    <button
+                      {...props}
+                      onclick={() => (currentPage.current = name as keyof typeof PAGES)}
+                    >
+                      <Icon />
+                      <span>{pageName}</span>
+                    </button>
                   {/snippet}
                 </Sidebar.MenuButton>
               </Sidebar.MenuItem>
@@ -40,28 +65,9 @@
       </Sidebar.Group>
     </Sidebar.Content>
   </Sidebar.Root>
-  <main class="flex flex-1 flex-col overflow-hidden">
-    <header
-      class="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12"
-    >
-      <div class="flex items-center gap-2 px-4">
-        <Breadcrumb.Root>
-          <Breadcrumb.List>
-            <Breadcrumb.Item class="hidden md:block">
-              <Breadcrumb.Link href="#">{name} Settings</Breadcrumb.Link>
-            </Breadcrumb.Item>
-            <Breadcrumb.Separator class="hidden md:block" />
-            <Breadcrumb.Item>
-              <Breadcrumb.Page>General</Breadcrumb.Page>
-            </Breadcrumb.Item>
-          </Breadcrumb.List>
-        </Breadcrumb.Root>
-      </div>
-    </header>
-    <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
-      {#each Array.from({ length: 10 }) as _, i (i)}
-        <div class="bg-muted/50 aspect-video max-w-3xl rounded-xl"></div>
-      {/each}
+  <main class="flex h-full flex-1 flex-col overflow-hidden">
+    <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <currentPageData.contents {slug} {name} {imageUrl} {onSuccess} />
     </div>
   </main>
 </Sidebar.Provider>
