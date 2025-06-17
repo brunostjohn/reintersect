@@ -47,32 +47,41 @@
     return contentArray.slice(startIndex, endIndex + 1);
   };
 
-  const trimFinalBlock = (contentArray: JSONContent[]) => {
-    if (!contentArray?.length) return contentArray;
+  const trimBlock = (blockToTrim: JSONContent) => {
+    const block = structuredClone($state.snapshot(blockToTrim));
 
-    // deep clone last block to avoid mutating the original array. We've in a derive rune.
-    const lastBlock = JSON.parse(JSON.stringify(contentArray.at(-1)));
-
-    if (lastBlock.type !== "paragraph" || !lastBlock.content?.length) {
-      return contentArray;
+    if (block.type !== "paragraph" || !block.content?.length) {
+      return block;
     }
 
-    while (lastBlock.content.at(-1)?.type === "hardBreak") {
-      lastBlock.content.pop();
+    while (
+      block.content.at(-1)?.type === "hardBreak" ||
+      block.content.at(-1)?.text?.trim() === ""
+    ) {
+      block.content.pop();
     }
 
-    const lastContent = lastBlock.content.at(-1);
+    const lastContent = block.content.at(-1);
     if (lastContent?.type === "text") {
       lastContent.text = lastContent.text?.trim();
     }
 
-    return [...contentArray.slice(0, -1), lastBlock];
+    return block;
   };
 
   const trimJsonContent = (content: JSONContent) => {
     if (!content?.content) return content;
 
-    const trimmedContent = trimFinalBlock(trimContentArray(content.content));
+    const trimmedContent = trimContentArray(content.content);
+
+    if (trimmedContent.at(-1)) {
+      trimmedContent[trimmedContent.length - 1] = trimBlock(trimmedContent.at(-1)!);
+
+      // If the last block is empty after trimming, remove it
+      if (isEmptyBlock(trimmedContent.at(-1)!)) {
+        trimmedContent.pop();
+      }
+    }
 
     return {
       ...content,
@@ -93,6 +102,9 @@
       "content" in (trimmedContent?.content?.[0] ?? {}) &&
       trimmedContent?.content?.length !== 0
   );
+
+  $inspect(readyToSend);
+  $inspect(trimmedContent);
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
 
