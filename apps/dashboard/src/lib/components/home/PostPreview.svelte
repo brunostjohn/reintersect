@@ -33,12 +33,12 @@
     <div class="flex items-center gap-2 align-middle">
       {#if comments}
         <div
-          class="bg-muted text-muted-foreground flex aspect-square size-5 items-center justify-center rounded-full"
+          class="flex aspect-square size-5 items-center justify-center rounded-full bg-muted text-muted-foreground"
         >
           <p class="text-xs">{comments}</p>
         </div>
       {/if}
-      <p class="text-muted-foreground text-sm">
+      <p class="text-sm text-muted-foreground">
         {author.firstName}: {content}
       </p>
     </div>

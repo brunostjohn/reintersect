@@ -22,7 +22,7 @@
           {#snippet child({ props })}
             <Sidebar.MenuButton
               {...props}
-              class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground h-14"
+              class="h-14 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               {#if activeOrg?.logo}
                 <img
@@ -32,9 +32,9 @@
                 />
               {:else}
                 <div
-                  class="align-center bg-muted flex h-10 w-10 items-center justify-center rounded-sm"
+                  class="align-center flex h-10 w-10 items-center justify-center rounded-sm bg-muted"
                 >
-                  <Building class="text-muted-foreground h-6 w-6" />
+                  <Building class="h-6 w-6 text-muted-foreground" />
                 </div>
               {/if}
               <p class="font-semibold">{activeOrg?.name}</p>
@@ -53,9 +53,9 @@
                 />
               {:else}
                 <div
-                  class="align-center bg-muted flex h-10 w-10 items-center justify-center rounded-sm"
+                  class="align-center flex h-10 w-10 items-center justify-center rounded-sm bg-muted"
                 >
-                  <Building class="text-muted-foreground h-6 w-6" />
+                  <Building class="h-6 w-6 text-muted-foreground" />
                 </div>
               {/if}
               <p class="font-semibold">{org.name}</p>
@@ -67,7 +67,7 @@
           <Dropdown.Separator />
           <Dropdown.Item class="h-14">
             <div
-              class="align-center bg-muted flex aspect-square h-10 items-center justify-center rounded-sm"
+              class="align-center flex aspect-square h-10 items-center justify-center rounded-sm bg-muted"
             >
               <PlusCircle class="" />
             </div>

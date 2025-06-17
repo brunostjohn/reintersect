@@ -10,11 +10,11 @@ import SubContent from "./context-menu-sub-content.svelte";
 import SubTrigger from "./context-menu-sub-trigger.svelte";
 import CheckboxItem from "./context-menu-checkbox-item.svelte";
 
-const {Sub} = ContextMenuPrimitive;
-const {Root} = ContextMenuPrimitive;
-const {Trigger} = ContextMenuPrimitive;
-const {Group} = ContextMenuPrimitive;
-const {RadioGroup} = ContextMenuPrimitive;
+const { Sub } = ContextMenuPrimitive;
+const { Root } = ContextMenuPrimitive;
+const { Trigger } = ContextMenuPrimitive;
+const { Group } = ContextMenuPrimitive;
+const { RadioGroup } = ContextMenuPrimitive;
 
 export {
   Sub,

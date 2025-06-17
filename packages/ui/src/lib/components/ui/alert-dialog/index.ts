@@ -8,9 +8,9 @@ import Overlay from "./alert-dialog-overlay.svelte";
 import Content from "./alert-dialog-content.svelte";
 import Description from "./alert-dialog-description.svelte";
 
-const {Root} = AlertDialogPrimitive;
-const {Trigger} = AlertDialogPrimitive;
-const {Portal} = AlertDialogPrimitive;
+const { Root } = AlertDialogPrimitive;
+const { Trigger } = AlertDialogPrimitive;
+const { Portal } = AlertDialogPrimitive;
 
 export {
   Root,

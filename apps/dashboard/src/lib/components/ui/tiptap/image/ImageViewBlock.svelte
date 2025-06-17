@@ -216,7 +216,7 @@
   >
     <div
       class={cn("relative flex h-full cursor-default flex-col items-center gap-2 rounded", {
-        "outline-primary outline outline-2 outline-offset-1": selected || dragResize.isResizing,
+        "outline outline-2 outline-offset-1 outline-primary": selected || dragResize.isResizing,
       })}
     >
       <div class="h-full">
@@ -229,8 +229,8 @@
 
           {#if imageState.error}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
-              <Info class="text-destructive size-8" />
-              <p class="text-muted-foreground mt-2 text-sm">Failed to load image</p>
+              <Info class="size-8 text-destructive" />
+              <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
             </div>
           {/if}
 

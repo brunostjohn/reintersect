@@ -64,7 +64,7 @@
         {comment.author.user.firstName}
         {comment.author.user.lastName}
       </p>
-      <p class="text-muted-foreground text-xs">
+      <p class="text-xs text-muted-foreground">
         {moment}
       </p>
     </div>

@@ -81,8 +81,8 @@
   }
 
   $effect(() => () => {
-      carouselState.api?.off("select", onSelect);
-    });
+    carouselState.api?.off("select", onSelect);
+  });
 </script>
 
 <div class={cn("relative", className)} role="region" aria-roledescription="carousel" {...restProps}>

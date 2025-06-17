@@ -9,9 +9,9 @@ import Header from "./drawer-header.svelte";
 import Title from "./drawer-title.svelte";
 import NestedRoot from "./drawer-nested.svelte";
 
-const {Trigger} = DrawerPrimitive;
-const {Portal} = DrawerPrimitive;
-const {Close} = DrawerPrimitive;
+const { Trigger } = DrawerPrimitive;
+const { Portal } = DrawerPrimitive;
+const { Close } = DrawerPrimitive;
 
 export {
   Root,

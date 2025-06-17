@@ -159,7 +159,7 @@
 
 <div
   class={cn(
-    "bg-muted overflow-hidden rounded-xl",
+    "overflow-hidden rounded-xl bg-muted",
     post.pending && "pointer-events-none animate-pulse"
   )}
   bind:this={containerDiv}
@@ -171,13 +171,13 @@
     </Avatar.Root>
     <div class="flex flex-col gap-1">
       <p class="tracking-tigher leading-none">{authorName} posted...</p>
-      <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+      <p class="text-xs leading-none tracking-tighter text-muted-foreground">
         {post.author?.subtitle}
       </p>
     </div>
     <div class="ml-auto flex items-center gap-2">
       {#if !post.pending}
-        <p class="text-muted-foreground text-sm">{moment}</p>
+        <p class="text-sm text-muted-foreground">{moment}</p>
       {/if}
       {#if post.author?.user.id === sessionStore?.user?.id}
         <Dialog.Root bind:open={dialogOpen}>
@@ -195,7 +195,7 @@
                             class="group h-fit w-fit p-0"
                           >
                             <Ellipsis
-                              class="text-muted-foreground group-hover:text-foreground h-6 w-6 transition-all"
+                              class="h-6 w-6 text-muted-foreground transition-all group-hover:text-foreground"
                             />
                           </Button>
                         {/snippet}
@@ -255,7 +255,7 @@
   <p class="mb-2 px-4 text-3xl font-semibold">{post.title}</p>
   <Tiptap json={post.content as JSONContent} editable={false} autofocus={false} class="mb-4 px-2" />
 
-  <div class="bg-muted-foreground/20 mt-4 flex items-center gap-2 p-4">
+  <div class="mt-4 flex items-center gap-2 bg-muted-foreground/20 p-4">
     <Avatar.Root class="h-8 w-8">
       <Avatar.Image src={sessionStore?.user?.image} />
       <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
@@ -297,7 +297,7 @@
       <Button
         variant="ghost"
         href={`/teams/${teamSlug}/messageBoard/${post.id}`}
-        class="hover:bg-muted-foreground/20 mx-2 mb-2 h-fit p-2 py-1"
+        class="mx-2 mb-2 h-fit p-2 py-1 hover:bg-muted-foreground/20"
       >
         Show more
       </Button>

@@ -8,8 +8,8 @@ import Separator from "./select-separator.svelte";
 import ScrollDownButton from "./select-scroll-down-button.svelte";
 import ScrollUpButton from "./select-scroll-up-button.svelte";
 
-const {Root} = SelectPrimitive;
-const {Group} = SelectPrimitive;
+const { Root } = SelectPrimitive;
+const { Group } = SelectPrimitive;
 
 export {
   Root,

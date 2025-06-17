@@ -15,7 +15,8 @@ export const getFileFromUrl = async (url: string, fileName = "cropped.png"): Pro
   return new File([blob], fileName, { type: blob.type });
 };
 
-const createImage = (url: string): Promise<HTMLImageElement> => new Promise<HTMLImageElement>((resolve, reject) => {
+const createImage = (url: string): Promise<HTMLImageElement> =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.addEventListener("load", () => resolve(image));
     image.addEventListener("error", (error) => reject(error));
