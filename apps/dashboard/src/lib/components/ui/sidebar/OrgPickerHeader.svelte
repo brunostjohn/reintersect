@@ -60,7 +60,7 @@
             <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
             <Skeleton class="h-4 w-24" />
           {/if}
-          <ChevronsUpDown class="text-muted-foreground ml-auto size-4" />
+          <ChevronsUpDown class="ml-auto size-4 text-muted-foreground" />
         </Button>
       {/snippet}
     </Dropdown.Trigger>
@@ -75,7 +75,7 @@
           </Avatar.Root>
           <p class="font-medium">{org.name}</p>
           {#if org.active}
-            <Check class="text-muted-foreground ml-auto size-4" />
+            <Check class="ml-auto size-4 text-muted-foreground" />
           {/if}
         </Dropdown.Item>
       {/each}
@@ -90,7 +90,7 @@
       onclick={() => (composerState.open = true)}
     >
       New Post
-      <span class="text-muted-foreground text-xs">⎇N</span>
+      <span class="text-xs text-muted-foreground">⎇N</span>
     </Button>
     <Button variant="secondary" class="aspect-square h-full w-auto p-2">
       <Search class="size-4" />

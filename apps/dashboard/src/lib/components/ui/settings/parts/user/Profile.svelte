@@ -10,7 +10,7 @@
 
 <SettingPartContainer title="Profile" description="This is how others will see you in Reintersect.">
   {#if !user}
-    <div class="text-muted-foreground flex flex-col items-center gap-1">
+    <div class="flex flex-col items-center gap-1 text-muted-foreground">
       <LoaderCircle class="animate-spin" />
       <p>Fetching your profile...</p>
     </div>

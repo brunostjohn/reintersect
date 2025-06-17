@@ -52,7 +52,7 @@
   type="single"
 >
   <Select.Trigger
-    class="!text-primary w-full max-w-48 justify-between overflow-hidden transition-all"
+    class="w-full max-w-48 justify-between overflow-hidden !text-primary transition-all"
   >
     <div class="flex items-center justify-between overflow-hidden">
       <p class="w-32 max-w-32 overflow-hidden text-ellipsis whitespace-nowrap text-left">
@@ -69,13 +69,13 @@
     <Select.Item value="Admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Admin</span>
-        <p class="text-muted-foreground text-xs">Can manage your workspace</p>
+        <p class="text-xs text-muted-foreground">Can manage your workspace</p>
       </div>
     </Select.Item>
     <Select.Item value="Member">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Member</span>
-        <p class="text-muted-foreground text-xs">Can view your workspace</p>
+        <p class="text-xs text-muted-foreground">Can view your workspace</p>
       </div>
     </Select.Item>
   </Select.Content>

@@ -22,7 +22,7 @@
   {@const { emoji, name, memberCount, members, imageUrl, myRole } = $teamQuery.data}
   <div class="relative m-4 mx-auto w-full max-w-screen-2xl px-8 pb-4">
     <div
-      class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
+      class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
     >
       <img
         src={imageUrl ?? `https://avatar.vercel.sh/${slug}`}

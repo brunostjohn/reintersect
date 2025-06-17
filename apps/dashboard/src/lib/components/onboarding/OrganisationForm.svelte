@@ -99,7 +99,7 @@
     {/key}
     <div class="flex flex-col gap-1 align-middle">
       <p class="text-sm font-medium">Your workspace's logo</p>
-      <small class="text-muted-foreground m-0 p-0 text-xs leading-none">(optional)</small>
+      <small class="m-0 p-0 text-xs leading-none text-muted-foreground">(optional)</small>
     </div>
   </div>
   <form method="POST" use:enhance>

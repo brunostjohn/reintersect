@@ -94,7 +94,7 @@
         </Table.Body>
       </Table.Root>
     {:else}
-      <div class="text-muted-foreground flex flex-col items-center gap-1 p-4">
+      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
         <LoaderCircle class="animate-spin" />
         <p>Fetching members...</p>
       </div>
