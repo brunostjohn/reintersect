@@ -103,9 +103,6 @@
       trimmedContent?.content?.length !== 0
   );
 
-  $inspect(readyToSend);
-  $inspect(trimmedContent);
-
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
 
   const handleKeyDown = (e: KeyboardEvent) => {
