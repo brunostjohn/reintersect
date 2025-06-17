@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { page } from "$app/state";
   import { Button } from "@reintersect/ui";
   import { MetaTags } from "svelte-meta-tags";
+  import { page } from "$app/state";
 </script>
 
 <MetaTags

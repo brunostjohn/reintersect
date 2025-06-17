@@ -2,7 +2,6 @@
   import {
     Bold,
     Italic,
-    Underline,
     Strikethrough,
     Code,
     List,

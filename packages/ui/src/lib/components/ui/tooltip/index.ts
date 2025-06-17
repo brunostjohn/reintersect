@@ -1,9 +1,9 @@
 import { Tooltip as TooltipPrimitive } from "bits-ui";
 import Content from "./tooltip-content.svelte";
 
-const Root = TooltipPrimitive.Root;
-const Trigger = TooltipPrimitive.Trigger;
-const Provider = TooltipPrimitive.Provider;
+const {Root} = TooltipPrimitive;
+const {Trigger} = TooltipPrimitive;
+const {Provider} = TooltipPrimitive;
 
 export {
   Root,

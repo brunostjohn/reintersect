@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { type ButtonProps, Button } from "$lib/components/ui/button";
   import type { WithoutChildren } from "bits-ui";
-  import { useImageCropperCrop } from "./image-cropper.svelte.js";
   import { Crop } from "lucide-svelte";
+  import { type ButtonProps, Button } from "$lib/components/ui/button";
+  import { useImageCropperCrop } from "./image-cropper.svelte.js";
 
-  let {
+  const {
     variant = "default",
     size = "sm",
     ...rest

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let className: any = "";
   export { className as class };
   export let reverse: boolean = false;
@@ -29,7 +31,7 @@
     style:--duration={duration}
     style:--radius={radius}
     class={cn(
-      "absolute flex h-full w-full transform-gpu animate-orbit items-center justify-center rounded-full border bg-black/10 [animation-delay:calc(var(--delay)*1000ms)] dark:bg-white/10",
+      "animate-orbit absolute flex h-full w-full transform-gpu items-center justify-center rounded-full border bg-black/10 [animation-delay:calc(var(--delay)*1000ms)] dark:bg-white/10",
       { "[animation-direction:reverse]": reverse },
       className
     )}

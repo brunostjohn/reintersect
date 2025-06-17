@@ -26,8 +26,8 @@
       setTimeout(() => {
         success = false;
       }, 3000);
-    } catch (error) {
-      console.error(error);
+    } catch (e) {
+      console.error(e);
       error = true;
       setTimeout(() => {
         error = false;
@@ -48,7 +48,7 @@
 
       <form action="" class="mx-auto mt-10 max-w-md lg:mt-12">
         <div
-          class="relative grid grid-cols-[1fr_auto] items-center rounded-[calc(var(--radius)+0.75rem)] border bg-background pr-3 shadow shadow-zinc-950/5 has-[input:focus]:ring-2 has-[input:focus]:ring-muted"
+          class="bg-background has-[input:focus]:ring-muted relative grid grid-cols-[1fr_auto] items-center rounded-[calc(var(--radius)+0.75rem)] border pr-3 shadow shadow-zinc-950/5 has-[input:focus]:ring-2"
         >
           <Mail class="text-caption pointer-events-none absolute inset-y-0 left-5 my-auto size-5" />
 

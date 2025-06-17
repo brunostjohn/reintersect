@@ -15,19 +15,15 @@ export const getFileFromUrl = async (url: string, fileName = "cropped.png"): Pro
   return new File([blob], fileName, { type: blob.type });
 };
 
-const createImage = (url: string): Promise<HTMLImageElement> => {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
+const createImage = (url: string): Promise<HTMLImageElement> => new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.addEventListener("load", () => resolve(image));
     image.addEventListener("error", (error) => reject(error));
     image.setAttribute("crossOrigin", "anonymous"); // needed to avoid cross-origin issues on CodeSandbox
     image.src = url;
   });
-};
 
-const getRadianAngle = (degreeValue: number) => {
-  return (degreeValue * Math.PI) / 180;
-};
+const getRadianAngle = (degreeValue: number) => (degreeValue * Math.PI) / 180;
 
 /** Gets the cropped image from the src using the cropped area
  *

@@ -9,7 +9,7 @@
 <svg
   class={className}
   id="Layer_1_Image"
-  data-name="Layer 1 Image"
+  data-name="Layer 1 Image"
   xmlns="http://www.w3.org/2000/svg"
   viewBox="0 0 696 208.8"
   fill="currentColor"

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Sidebar, Breadcrumb, Separator, cn } from "@reintersect/ui";
+  import { Sidebar, Separator, cn } from "@reintersect/ui";
 
   const sidebar = Sidebar.useSidebar();
 </script>
@@ -12,7 +12,7 @@
     <Sidebar.Trigger
       style="app-region: no-drag;"
       class={cn(
-        "-ml-1 transition-all hover:bg-muted-foreground/30",
+        "hover:bg-muted-foreground/30 -ml-1 transition-all",
         !sidebar.open && globalThis.RE_IN_DESKTOP_ENV ? "ml-16" : ""
       )}
     />

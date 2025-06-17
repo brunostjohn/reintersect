@@ -6,10 +6,10 @@ import Footer from "./sheet-footer.svelte";
 import Title from "./sheet-title.svelte";
 import Description from "./sheet-description.svelte";
 
-const Root = SheetPrimitive.Root;
-const Close = SheetPrimitive.Close;
-const Trigger = SheetPrimitive.Trigger;
-const Portal = SheetPrimitive.Portal;
+const {Root} = SheetPrimitive;
+const {Close} = SheetPrimitive;
+const {Trigger} = SheetPrimitive;
+const {Portal} = SheetPrimitive;
 
 export {
   Root,

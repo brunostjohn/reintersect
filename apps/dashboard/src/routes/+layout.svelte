@@ -117,6 +117,7 @@
     ],
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const edenUtils = eden.createUtils({ client, queryClient });
 
   beforeNavigate(() => posthog.capture("$pageleave"));

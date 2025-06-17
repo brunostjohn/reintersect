@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Zap, Cpu, Lock, Sparkles, ScanHeart, PackageOpen } from "@reintersect/ui/icons";
+  import { Cpu, PackageOpen, ScanHeart, Sparkles } from "@reintersect/ui/icons";
 </script>
 
 <section class="py-16 md:py-32">
@@ -24,7 +24,7 @@
           <ScanHeart class="size-4" />
           <h3 class="text-sm font-medium">Personalised</h3>
         </div>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           See information that is relevant to you, when you need it, just the way you want to see
           it.
         </p>
@@ -34,7 +34,7 @@
           <Cpu class="size-4" />
           <h3 class="text-sm font-medium">Hackable</h3>
         </div>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Build your own integrations and workflows with our API. Minimise context switching, at
           scale.
         </p>
@@ -44,7 +44,7 @@
           <Sparkles class="size-4" />
           <h3 class="text-sm font-medium">Intelligent</h3>
         </div>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Our advanced Machine Learning models empower you to find information instantly.
         </p>
       </div>
@@ -53,7 +53,7 @@
           <PackageOpen class="size-4" />
           <h3 class="text-sm font-medium">Transparent</h3>
         </div>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Say goodbye to AI black boxes. Generated content is always visible and checkable.
         </p>
       </div>

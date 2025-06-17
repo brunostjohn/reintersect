@@ -1,10 +1,9 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
-  import { Menu, X } from "@reintersect/ui/icons";
 
-  let menuState = $state(false);
+  const menuState = $state(false);
 
-  const menuItems = [
+  const menuItems: { name: string; href: string }[] = [
     // { name: "Features", href: "#" },
     // { name: "Solution", href: "#" },
     // { name: "Pricing", href: "#" },
@@ -15,7 +14,7 @@
 <header>
   <nav
     data-state={menuState && "active"}
-    class="fixed z-20 w-full border-b border-dashed bg-white backdrop-blur dark:bg-zinc-950/50 md:relative lg:dark:bg-transparent"
+    class="fixed z-20 w-full border-b border-dashed bg-white backdrop-blur md:relative dark:bg-zinc-950/50 lg:dark:bg-transparent"
   >
     <div class="m-auto max-w-5xl px-6">
       <div class="flex flex-wrap items-center justify-between gap-6 py-3 lg:gap-0 lg:py-4">
@@ -39,7 +38,7 @@
         </div>
 
         <div
-          class="in-data-[state=active]:block lg:in-data-[state=active]:flex mb-6 hidden w-full flex-wrap items-center justify-end space-y-8 rounded-3xl border bg-background p-6 shadow-2xl shadow-zinc-300/20 dark:shadow-none md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:gap-6 lg:space-y-0 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none dark:lg:bg-transparent"
+          class="in-data-[state=active]:block lg:in-data-[state=active]:flex bg-background mb-6 hidden w-full flex-wrap items-center justify-end space-y-8 rounded-3xl border p-6 shadow-2xl shadow-zinc-300/20 md:flex-nowrap lg:m-0 lg:flex lg:w-fit lg:gap-6 lg:space-y-0 lg:border-transparent lg:bg-transparent lg:p-0 lg:shadow-none dark:shadow-none dark:lg:bg-transparent"
         >
           <div class="lg:pr-4">
             <ul class="space-y-6 text-base lg:flex lg:gap-8 lg:space-y-0 lg:text-sm">
@@ -47,7 +46,7 @@
                 <li>
                   <a
                     href={item.href}
-                    class="block text-muted-foreground duration-150 hover:text-accent-foreground"
+                    class="text-muted-foreground hover:text-accent-foreground block duration-150"
                   >
                     <span>{item.name}</span>
                   </a>

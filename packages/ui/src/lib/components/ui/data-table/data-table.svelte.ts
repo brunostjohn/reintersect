@@ -1,3 +1,4 @@
+/* eslint-disable no-redeclare */
 import {
   type RowData,
   type TableOptions,
@@ -38,12 +39,8 @@ export function createSvelteTable<TData extends RowData>(options: TableOptions<T
       state: {},
       onStateChange() {},
       renderFallbackValue: null,
-      mergeOptions: (
-        defaultOptions: TableOptions<TData>,
-        options: Partial<TableOptions<TData>>
-      ) => {
-        return mergeObjects(defaultOptions, options);
-      },
+      mergeOptions: (defaultOptions: TableOptions<TData>, options: Partial<TableOptions<TData>>) =>
+        mergeObjects(defaultOptions, options),
     },
     options
   );
@@ -52,8 +49,8 @@ export function createSvelteTable<TData extends RowData>(options: TableOptions<T
   let state = $state<Partial<TableState>>(table.initialState);
 
   function updateOptions() {
-    table.setOptions((prev) => {
-      return mergeObjects(prev, options, {
+    table.setOptions((prev) =>
+      mergeObjects(prev, options, {
         state: mergeObjects(state, options.state || {}),
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,8 +60,8 @@ export function createSvelteTable<TData extends RowData>(options: TableOptions<T
 
           options.onStateChange?.(updater);
         },
-      });
-    });
+      })
+    );
   }
 
   updateOptions();
@@ -87,16 +84,21 @@ function mergeObjects<T, U, V, W>(source: T, source1: U, source2: V, source3: W)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mergeObjects(...sources: any): any {
   const target = {};
+  // eslint-disable-next-line no-plusplus
   for (let i = 0; i < sources.length; i++) {
     let source = sources[i];
     if (typeof source === "function") source = source();
     if (source) {
       const descriptors = Object.getOwnPropertyDescriptors(source);
+      // eslint-disable-next-line no-restricted-syntax
       for (const key in descriptors) {
+        // eslint-disable-next-line no-continue
         if (key in target) continue;
         Object.defineProperty(target, key, {
           enumerable: true,
+          // eslint-disable-next-line getter-return
           get() {
+            // eslint-disable-next-line no-plusplus
             for (let i = sources.length - 1; i >= 0; i--) {
               let s = sources[i];
               if (typeof s === "function") s = s();

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { page } from "$app/state";
   import { Sidebar, Collapsible } from "@reintersect/ui";
-  import { BookText, Home, Link, Mail, MessageCircleQuestion } from "@reintersect/ui/icons";
+  import { Home } from "@reintersect/ui/icons";
+  import { page } from "$app/state";
 
   interface Props {
     name: string;

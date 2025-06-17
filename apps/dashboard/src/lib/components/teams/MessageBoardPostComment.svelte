@@ -2,10 +2,9 @@
   import { Avatar } from "@reintersect/ui";
   import momentInstance from "moment";
   import type { JSONContent } from "@tiptap/core";
+  import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
   import { Tiptap } from "../ui";
-  import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
 
   interface Props {
     comment: Exclude<
@@ -65,7 +64,7 @@
         {comment.author.user.firstName}
         {comment.author.user.lastName}
       </p>
-      <p class="text-xs text-muted-foreground">
+      <p class="text-muted-foreground text-xs">
         {moment}
       </p>
     </div>

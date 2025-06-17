@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Strikethrough } from "@reintersect/ui/icons";
-  import MenuItemBase from "./MenuItemBase.svelte";
   import type { Editor } from "@tiptap/core";
+  import MenuItemBase from "./MenuItemBase.svelte";
 
   interface Props {
     editor: Editor | null;

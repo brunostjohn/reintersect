@@ -2,7 +2,7 @@
   import Cropper, { type CropperProps } from "svelte-easy-crop";
   import { useImageCropperCropper } from "./image-cropper.svelte.js";
 
-  let {
+  const {
     cropShape = "round",
     aspect = 1,
     showGrid = false,

@@ -7,3 +7,4 @@ package
 storybook-static
 coverage
 generatedClient
+generatedClient/**

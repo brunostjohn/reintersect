@@ -8,7 +8,7 @@
   import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
-  import { goto } from "$app/navigation";
+
   import { eden } from "$lib/backendClient";
 
   const session = useSession();
@@ -21,9 +21,9 @@
     const { error } = await auth.signOut({
       fetchOptions: {
         // eslint-disable-next-line no-void
-        onError: (e) => void toast.error("Failed to sign out"),
+        onError: () => void toast.error("Failed to sign out"),
         // eslint-disable-next-line no-void
-        onSuccess: (e) => void toast.success("Signed out!"),
+        onSuccess: () => void toast.success("Signed out!"),
       },
     });
     if (error) {
@@ -64,7 +64,7 @@
   });
 </script>
 
-<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
+<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}

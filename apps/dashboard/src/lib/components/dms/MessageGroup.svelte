@@ -31,7 +31,6 @@
     isFirstMessage,
     isLastMessage,
     isNextFullMessage,
-    isPrevFullMessage,
   }: Props = $props();
 
   const getTimeDisplay = (date: string | Date) => {
@@ -98,7 +97,7 @@
   class:pb-40={isLastMessage}
 >
   <div
-    class="flex max-w-full gap-2 overflow-hidden px-4 hover:bg-muted/50"
+    class="hover:bg-muted/50 flex max-w-full gap-2 overflow-hidden px-4"
     class:pt-2={isFullMessage}
     class:pb-2={isNextFullMessage}
     bind:this={containerDiv}
@@ -116,7 +115,7 @@
             {fromUser.user.firstName}
             {fromUser.user.lastName}
           </p>
-          <p class="text-xs leading-none text-muted-foreground">
+          <p class="text-muted-foreground text-xs leading-none">
             {moment}
           </p>
         </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { Plus, PlusCircle } from "@reintersect/ui/icons";
+  import { Plus } from "@reintersect/ui/icons";
 
   const items = [
     {

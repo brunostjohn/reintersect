@@ -11,8 +11,8 @@ import HeadCell from "./range-calendar-head-cell.svelte";
 import NextButton from "./range-calendar-next-button.svelte";
 import PrevButton from "./range-calendar-prev-button.svelte";
 
-const GridHead = RangeCalendarPrimitive.GridHead;
-const GridBody = RangeCalendarPrimitive.GridBody;
+const {GridHead} = RangeCalendarPrimitive;
+const {GridBody} = RangeCalendarPrimitive;
 
 export {
   Day,

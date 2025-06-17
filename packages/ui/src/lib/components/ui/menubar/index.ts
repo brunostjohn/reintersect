@@ -11,10 +11,10 @@ import SubContent from "./menubar-sub-content.svelte";
 import SubTrigger from "./menubar-sub-trigger.svelte";
 import Trigger from "./menubar-trigger.svelte";
 
-const Menu = MenubarPrimitive.Menu;
-const Group = MenubarPrimitive.Group;
-const Sub = MenubarPrimitive.Sub;
-const RadioGroup = MenubarPrimitive.RadioGroup;
+const {Menu} = MenubarPrimitive;
+const {Group} = MenubarPrimitive;
+const {Sub} = MenubarPrimitive;
+const {RadioGroup} = MenubarPrimitive;
 
 export {
   Root,

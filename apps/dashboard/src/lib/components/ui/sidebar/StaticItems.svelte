@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { House, Inbox, Search, Settings, MessageCircle } from "@reintersect/ui/icons";
+  import { House } from "@reintersect/ui/icons";
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
 
@@ -9,6 +9,7 @@
       title: "Home",
       url: "/",
       icon: House,
+      notificationCount: 0,
     },
     // {
     //   title: "Messages",

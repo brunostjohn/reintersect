@@ -1,4 +1,3 @@
-import type { Query } from "@tanstack/query-core";
 import {
   createMutation,
   type QueryOptions,
@@ -16,6 +15,7 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
   const queryClient = useQueryClient();
 
   type User = TAuthClient["$Infer"]["Session"]["user"];
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   type Session = TAuthClient["$Infer"]["Session"]["session"];
   type Member = TAuthClient["$Infer"]["Member"] & { subtitle?: string };
   type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member };
@@ -80,7 +80,7 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     },
     // If the mutation fails,
     // use the context returned from onMutate to roll back
-    onError: (error, variables, context) => {
+    onError: (error, _variables, context) => {
       if (error) {
         console.error(error);
       }

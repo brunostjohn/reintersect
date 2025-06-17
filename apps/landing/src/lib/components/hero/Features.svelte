@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Card } from "@reintersect/ui";
-  import { Cable, Shield, Users } from "@reintersect/ui/icons";
+  import { Cable, Users } from "@reintersect/ui/icons";
   import CirclesCard from "./CirclesCard.svelte";
 </script>
 
-<section class="bg-gray-50 py-16 dark:bg-transparent md:py-32">
+<section class="bg-gray-50 py-16 md:py-32 dark:bg-transparent">
   <div class="@container mx-auto max-w-5xl px-6">
     <div class="text-center">
       <h2 class="text-balance text-4xl font-semibold lg:text-5xl">
@@ -22,7 +22,7 @@
             <Card.Content class="relative m-auto size-fit pt-6">
               <div class="relative flex h-24 w-56 items-center">
                 <svg
-                  class="absolute inset-0 size-full text-muted"
+                  class="text-muted absolute inset-0 size-full"
                   viewBox="0 0 254 104"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
@@ -105,7 +105,7 @@
             <Card.Content class="pt-6">
               <div class="pt-6 lg:px-6">
                 <svg
-                  class="w-full dark:text-muted-foreground"
+                  class="dark:text-muted-foreground w-full"
                   viewBox="0 0 386 123"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
@@ -311,7 +311,7 @@
                   <div class="relative flex w-[calc(50%+0.875rem)] items-center justify-end gap-2">
                     <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">Fabia</span
                     >
-                    <div class="size-7 ring-4 ring-background">
+                    <div class="ring-background size-7 ring-4">
                       <enhanced:img
                         class="size-full rounded-full"
                         src="$lib/assets/fabia.jpeg"
@@ -320,7 +320,7 @@
                     </div>
                   </div>
                   <div class="relative ml-[calc(50%-1rem)] flex items-center gap-2">
-                    <div class="size-8 ring-4 ring-background">
+                    <div class="ring-background size-8 ring-4">
                       <enhanced:img
                         class="size-full rounded-full"
                         src="$lib/assets/jack.jpeg"
@@ -332,7 +332,7 @@
                   <div class="relative flex w-[calc(50%+0.875rem)] items-center justify-end gap-2">
                     <span class="block h-fit rounded border px-2 py-1 text-xs shadow-sm">Bruno</span
                     >
-                    <div class="size-7 ring-4 ring-background">
+                    <div class="ring-background size-7 ring-4">
                       <enhanced:img
                         class="size-full rounded-full"
                         src="$lib/assets/bruno.jpeg"

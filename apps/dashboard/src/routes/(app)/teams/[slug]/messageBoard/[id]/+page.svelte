@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { Skeleton } from "@reintersect/ui";
+  import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
   import { MessageBoardPost, TeamWrapper } from "$lib/components/teams";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
-  import { Skeleton } from "@reintersect/ui";
-  import { ChevronLeft } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
   const postQuery = eden

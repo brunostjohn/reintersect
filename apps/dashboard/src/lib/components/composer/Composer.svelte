@@ -35,6 +35,7 @@
   let editorRef: Tiptap | null = $state(null);
 
   let title = $state("");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   let titleFocused = $state(false);
   let titleRef: HTMLTextAreaElement | null = $state(null);
   let content = $state<JSONContent | null>(null);
@@ -98,7 +99,7 @@
     </div>
     <div class="flex justify-end">
       <Button>
-        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

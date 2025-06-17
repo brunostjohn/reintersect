@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
-  import { ArrowRight, Rocket } from "@reintersect/ui/icons";
+  import { Rocket } from "@reintersect/ui/icons";
   import DogpatchLogo from "./DogpatchLogo.svelte";
   import FoundersLogo from "./FoundersLogo.svelte";
 </script>
@@ -59,11 +59,11 @@
   <div class="relative mt-16">
     <div
       aria-hidden="true"
-      class="absolute inset-0 left-0 top-0 z-10 h-full w-full bg-gradient-to-b from-transparent from-35% to-background"
+      class="to-background absolute inset-0 left-0 top-0 z-10 h-full w-full bg-gradient-to-b from-transparent from-35%"
     ></div>
     <div class="relative mx-auto max-w-6xl overflow-hidden px-4">
       <enhanced:img
-        class="z-2 relative rounded-2xl border border-border/25 p-2"
+        class="z-2 border-border/25 relative rounded-2xl border p-2"
         src="$lib/assets/window.png"
         alt="app screen"
         sizes="(min-width:1920px) 2557px, (min-width:1080px) 1278px, (min-width:768px) 639px"
@@ -71,17 +71,17 @@
     </div>
   </div>
 </section>
-<section class="relative z-10 bg-background py-16">
+<section class="bg-background relative z-10 py-16">
   <div class="m-auto max-w-5xl px-6">
     <h2 class="text-center text-lg font-medium">Supported by the best.</h2>
     <div
       class="mx-auto mt-20 flex max-w-4xl flex-wrap items-center justify-center gap-x-12 gap-y-8 sm:gap-x-16 sm:gap-y-12"
     >
       <a href="https://dogpatchlabs.com" class="contents">
-        <DogpatchLogo class="h-12 w-fit text-primary" />
+        <DogpatchLogo class="text-primary h-12 w-fit" />
       </a>
       <a href="https://joinfounders.co" class="contents">
-        <FoundersLogo class="h-12 w-fit text-primary" />
+        <FoundersLogo class="text-primary h-12 w-fit" />
       </a>
       <!-- <img
         class="h-5 w-fit dark:invert"

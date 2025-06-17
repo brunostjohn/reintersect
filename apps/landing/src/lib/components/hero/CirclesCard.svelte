@@ -1,9 +1,11 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
   import OrbitingCircles from "./OrbitingCircles.svelte";
-  import GoogleDocs from "./GoogleDocs.svelte";
+  // import GoogleDocs from "./GoogleDocs.svelte";
   import Notion from "./Notion.svelte";
   import Gmail from "./Gmail.svelte";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let className: any = "";
   export { className as class };
 </script>

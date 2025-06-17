@@ -1,6 +1,5 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
-  import type { Component } from "svelte";
   import PostPreviewTag from "./PostPreviewTag.svelte";
 
   interface Props {
@@ -34,12 +33,12 @@
     <div class="flex items-center gap-2 align-middle">
       {#if comments}
         <div
-          class="flex aspect-square size-5 items-center justify-center rounded-full bg-muted text-muted-foreground"
+          class="bg-muted text-muted-foreground flex aspect-square size-5 items-center justify-center rounded-full"
         >
           <p class="text-xs">{comments}</p>
         </div>
       {/if}
-      <p class="text-sm text-muted-foreground">
+      <p class="text-muted-foreground text-sm">
         {author.firstName}: {content}
       </p>
     </div>

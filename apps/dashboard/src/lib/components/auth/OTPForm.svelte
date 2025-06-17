@@ -89,9 +89,9 @@
     </Card.Content>
   </Card.Root>
   <div
-    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
+    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
   >
-    By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
-    and <a href="#">Privacy Policy</a>.
+    By clicking continue, you agree to our <a href="/legal/terms">Terms of Service</a>{" "}
+    and <a href="/legal/privacy">Privacy Policy</a>.
   </div>
 </div>

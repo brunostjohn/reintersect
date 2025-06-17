@@ -1,3 +1,5 @@
+/* eslint-disable max-classes-per-file */
+
 import type { Component, ComponentProps, Snippet } from "svelte";
 
 /**
@@ -18,7 +20,9 @@ import type { Component, ComponentProps, Snippet } from "svelte";
  */
 export class RenderComponentConfig<TComponent extends Component> {
   component: TComponent;
+
   props: ComponentProps<TComponent> | Record<string, never>;
+
   constructor(
     component: TComponent,
     props: ComponentProps<TComponent> | Record<string, never> = {}
@@ -45,7 +49,9 @@ export class RenderComponentConfig<TComponent extends Component> {
  */
 export class RenderSnippetConfig<TProps> {
   snippet: Snippet<[TProps]>;
+
   params: TProps;
+
   constructor(snippet: Snippet<[TProps]>, params: TProps) {
     this.snippet = snippet;
     this.params = params;

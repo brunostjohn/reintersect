@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Form, Input } from "@reintersect/ui";
   import { superForm, defaults } from "sveltekit-superforms";
-  import { auth } from "$lib";
   import { zod } from "sveltekit-superforms/adapters";
-  import { step1Schema } from "./step1";
   import { toast } from "svelte-sonner";
+  import { auth } from "$lib";
+  import { step1Schema } from "./step1";
 
   interface Props {
     continueFn: () => void;
@@ -17,6 +17,7 @@
 
   const form = superForm(
     defaults(
+      // eslint-disable-next-line svelte/valid-compile
       { firstName: session?.user?.firstName, lastName: session?.user?.lastName },
       zod(step1Schema)
     ),

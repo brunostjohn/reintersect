@@ -10,11 +10,11 @@ import Shortcut from "./dropdown-menu-shortcut.svelte";
 import SubContent from "./dropdown-menu-sub-content.svelte";
 import SubTrigger from "./dropdown-menu-sub-trigger.svelte";
 
-const Sub = DropdownMenuPrimitive.Sub;
-const Root = DropdownMenuPrimitive.Root;
-const Trigger = DropdownMenuPrimitive.Trigger;
-const Group = DropdownMenuPrimitive.Group;
-const RadioGroup = DropdownMenuPrimitive.RadioGroup;
+const {Sub} = DropdownMenuPrimitive;
+const {Root} = DropdownMenuPrimitive;
+const {Trigger} = DropdownMenuPrimitive;
+const {Group} = DropdownMenuPrimitive;
+const {RadioGroup} = DropdownMenuPrimitive;
 
 export {
   CheckboxItem,

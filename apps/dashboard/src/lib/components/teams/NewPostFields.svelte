@@ -1,11 +1,10 @@
 <script lang="ts">
   import { ChevronLeft, LoaderCircle, Send } from "@reintersect/ui/icons";
   import { Button, Tooltip } from "@reintersect/ui";
-  import { Tiptap } from "$lib/components/ui";
   import type { JSONContent } from "@tiptap/core";
+  import { Tiptap } from "$lib/components/ui";
   import { createPostMutation } from "./newPostMutation.svelte";
   import { eden } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
 
   interface Props {
     onclick?: () => void;
@@ -17,7 +16,7 @@
 
   let title = $state("");
   let content = $state<JSONContent | null>(null);
-  let isSubmittable = $derived(
+  const isSubmittable = $derived(
     title.trim().length > 0 && content !== null && "content" in (content?.content?.[0] ?? {})
   );
 
@@ -39,6 +38,7 @@
 
   let tiptapFocused = $state(false);
   let titleFocused = $state(false);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const anyFocused = $derived(tiptapFocused || titleFocused);
 
   const handleFocusChange = (focus: boolean) => {
@@ -58,7 +58,7 @@
 
 <div class="mb-4 flex items-center justify-between">
   <button
-    class="-ml-1 flex items-center gap-1 text-sm text-muted-foreground transition-all hover:text-primary"
+    class="text-muted-foreground hover:text-primary -ml-1 flex items-center gap-1 text-sm transition-all"
     {onclick}
   >
     <ChevronLeft class="h-4 w-4" /> Go back

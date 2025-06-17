@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Form, Input } from "@reintersect/ui";
   import { superForm, defaults } from "sveltekit-superforms";
-  import { auth } from "$lib";
   import { zod } from "sveltekit-superforms/adapters";
-  import { step2Schema } from "./step2";
   import { toast } from "svelte-sonner";
+  import { auth } from "$lib";
+  import { step2Schema } from "./step2";
 
   interface Props {
     continueFn: () => void;
@@ -21,6 +21,7 @@
   });
 
   const form = superForm(
+    // eslint-disable-next-line svelte/valid-compile
     org ? defaults({ orgName: org.name }, zod(step2Schema)) : defaults(zod(step2Schema)),
     {
       SPA: true,

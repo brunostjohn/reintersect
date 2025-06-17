@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { Ellipsis, FileText, MessageCircleQuestion } from "@reintersect/ui/icons";
   import { setContext } from "svelte";
   import { UserAvatar } from "$lib/components/ui";
-  import UnderPostButton from "./UnderPostButton.svelte";
+  // import UnderPostButton from "./UnderPostButton.svelte";
   import NewPostFields from "./NewPostFields.svelte";
 
   setContext("avatarColor", "bg-muted-foreground/20");
@@ -22,10 +21,10 @@
     <div class="flex gap-2">
       <UserAvatar />
       <button
-        class="flex w-full items-center justify-start rounded-full bg-muted/70 px-4 transition-all hover:bg-muted"
+        class="bg-muted/70 hover:bg-muted flex w-full items-center justify-start rounded-full px-4 transition-all"
         onclick={() => (composerMode = true)}
       >
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Start a conversation on {teamName}&apos;s message board...
         </p>
       </button>

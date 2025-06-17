@@ -1,8 +1,8 @@
 <script lang="ts">
-  import * as Sheet from "$lib/components/ui/sheet/index.js";
-  import { cn } from "$lib/utils.js";
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import * as Sheet from "$lib/components/ui/sheet/index.js";
+  import { cn } from "$lib/utils.js";
   import { SIDEBAR_WIDTH_MOBILE } from "./constants.js";
   import { useSidebar } from "./context.svelte.js";
 
@@ -28,7 +28,7 @@
 {#if collapsible === "none"}
   <div
     class={cn(
-      "flex h-full w-[--sidebar-width] flex-col bg-sidebar text-sidebar-foreground",
+      "bg-sidebar text-sidebar-foreground flex h-full w-[--sidebar-width] flex-col",
       className
     )}
     bind:this={ref}
@@ -37,11 +37,12 @@
     {@render children?.()}
   </div>
 {:else if sidebar.isMobile}
+  <!-- eslint-disable-next-line no-sequences -->
   <Sheet.Root bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)} {...restProps}>
     <Sheet.Content
       data-sidebar="sidebar"
       data-mobile="true"
-      class="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+      class="bg-sidebar text-sidebar-foreground w-[--sidebar-width] p-0 [&>button]:hidden"
       style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
       {side}
     >
@@ -53,7 +54,7 @@
 {:else}
   <div
     bind:this={ref}
-    class="group peer hidden text-sidebar-foreground md:block"
+    class="text-sidebar-foreground group peer hidden md:block"
     data-state={sidebar.state}
     data-collapsible={sidebar.state === "collapsed" ? collapsible : ""}
     data-variant={variant}
@@ -87,7 +88,7 @@
       <div
         data-sidebar="sidebar"
         class={cn(
-          "flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow",
+          "bg-sidebar group-data-[variant=floating]:border-sidebar-border flex h-full w-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:shadow",
           sidebarClass
         )}
       >
