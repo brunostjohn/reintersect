@@ -8,7 +8,7 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
-import { SentrySpanProcessor } from "@sentry/opentelemetry";
+import { SentrySpanProcessor } from "@sentry/opentelemetry-node";
 import { log } from "./log";
 import { app } from "./app";
 import { posthog } from "./posthog";
@@ -27,7 +27,7 @@ app
         new IORedisInstrumentation(),
         new PrismaInstrumentation({ middleware: true }),
       ],
-      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter(), new SentrySpanProcessor())],
+      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter()), new SentrySpanProcessor()],
     })
   )
   .use(
