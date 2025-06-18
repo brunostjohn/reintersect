@@ -91,7 +91,6 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
           },
           headers,
         });
-        console.log(plan);
 
         if (plan.length === 0) {
           return null;

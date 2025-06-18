@@ -8,6 +8,7 @@ import {
 import { get } from "svelte/store";
 import { onMount } from "svelte";
 import { auth } from "$lib/authClient";
+import { dev } from "$app/environment";
 
 export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
   options?: Omit<QueryOptions<TAuthClient["$Infer"]["Session"]>, "queryKey" | "queryFn">
@@ -81,7 +82,8 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     // If the mutation fails,
     // use the context returned from onMutate to roll back
     onError: (error, _variables, context) => {
-      if (error) {
+      if (error && dev) {
+        // eslint-disable-next-line no-console
         console.error(error);
       }
 
