@@ -53,7 +53,7 @@ model TeamPin {
 model TeamMember {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  updatedAt DateTime @default(now()) @updatedAt
   disabled  Boolean  @default(false)
   teamId    String
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
