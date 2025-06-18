@@ -8,6 +8,8 @@
   import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
+  import { FeatureBaseSDK } from "$lib/components";
+  import FeatureBase from "$lib/components/FeatureBase.svelte";
 
   interface Props {
     children: Snippet;
@@ -48,7 +50,8 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Intercom />
-
+<FeatureBaseSDK />
+<FeatureBase />
 <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
 <Sidebar.Provider

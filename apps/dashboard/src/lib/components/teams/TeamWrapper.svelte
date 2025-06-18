@@ -6,6 +6,7 @@
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
+  import TeamSkeleton from "./TeamSkeleton.svelte";
 
   interface Props {
     teamSlug: string;
@@ -51,8 +52,5 @@
     </div>
   </div>
 {:else}
-  <div class="relative mt-16 w-full px-8">
-    <Skeleton class="mb-2 h-20 w-20" />
-    <Skeleton class="h-10 w-64" />
-  </div>
+  <TeamSkeleton />
 {/if}

@@ -74,3 +74,6 @@ export const createNovuHash = (subscriberId: string) =>
 
 export const createIntercomHash = (userId: string) =>
   createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");
+
+export const createFeaturebaseHash = (userId: string) =>
+  createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");

@@ -178,8 +178,9 @@
     if ($session.isFetching) return;
 
     if (
-      !$session.data?.user &&
-      !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))
+      (!$session.data?.user &&
+        !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) ||
+      (!$session.data?.user && page.url.pathname === "/auth/sso/featurebase")
     ) {
       goto("/auth");
     }
@@ -236,6 +237,7 @@
 <svelte:head>
   <title>Reintersect</title>
 </svelte:head>
+
 <!-- <svelte:window onbeforeunload={unload} /> -->
 <!-- <ModeWatcher /> -->
 <Toaster />

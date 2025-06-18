@@ -1,11 +1,14 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { Settings, User, Users, CreditCard } from "@reintersect/ui/icons";
+  import { Settings, User, Users } from "@reintersect/ui/icons";
+  // import { CreditCard } from "@reintersect/ui/icons";
   import { createQuery } from "@tanstack/svelte-query";
+  import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
+  import { onDestroy, type Component } from "svelte";
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
   import { auth } from "$lib/authClient";
-  import { Billing } from "./parts/organisation/billing";
+  // import { Billing } from "./parts/organisation/billing";
 
   const hasPermissionQuery = createQuery({
     queryKey: ["hasPermission", "session"],
@@ -21,42 +24,75 @@
   });
 
   const data = $derived({
-    User: { Profile: { icon: User, component: Profile } },
+    user: {
+      name: "User",
+      subsections: { profile: { name: "Profile", icon: User, component: Profile } },
+    },
     ...($hasPermissionQuery.data
       ? {
-          Workspace: {
-            General: { icon: Settings, component: General },
-            Members: { icon: Users, component: Members },
-            Billing: { icon: CreditCard, component: Billing },
+          workspace: {
+            name: "Workspace",
+            subsections: {
+              general: { name: "General", icon: Settings, component: General },
+              members: { name: "Members", icon: Users, component: Members },
+            },
+            // Billing: { icon: CreditCard, component: Billing },
           },
         }
       : {}),
-  } as const);
+  } as Record<
+    string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    { name: string; subsections: Record<string, { name: string; icon: any; component: Component }> }
+  >);
 
-  let activeTab = $state("User.Profile");
+  type Data = typeof data;
+  type DataKeys = keyof Data;
+  type DataSubsectionKeys = keyof NonNullable<Data[DataKeys]>["subsections"];
+  type DataString = `${DataKeys}.${DataSubsectionKeys}`;
+
+  const allPossibleKeys = $derived(
+    Object.keys(data).flatMap((key) =>
+      Object.keys(data[key].subsections).map((subsection) => `${key}.${subsection}`)
+    )
+  );
+
+  const activeTab = $derived(
+    useQueryState(
+      "settingsView",
+      parseAsStringLiteral<DataString>(allPossibleKeys as DataString[]).withDefault("user.profile")
+    )
+  );
+
+  onDestroy(() => {
+    activeTab.current = "user.profile";
+  });
+
   const ActiveTabComponent = $derived(
-    data[activeTab.split(".")[0]][activeTab.split(".")[1]].component
+    data[activeTab.current?.split(".")[0] as DataKeys]?.subsections[
+      activeTab.current?.split(".")[1] as DataSubsectionKeys
+    ]?.component
   );
 </script>
 
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [keyParent, value]}
+      {#each Object.entries(data) as [keySection, value]}
         <Sidebar.Group>
-          <Sidebar.GroupLabel class="font-semibold uppercase">{keyParent}</Sidebar.GroupLabel>
+          <Sidebar.GroupLabel class="font-semibold uppercase">{value.name}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each Object.entries(value) as [key, item]}
+              {#each Object.entries(value.subsections) as [keySubsection, item]}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
-                    isActive={activeTab === `${keyParent}.${key}`}
-                    onclick={() => (activeTab = `${keyParent}.${key}`)}
+                    isActive={activeTab.current === `${keySection}.${keySubsection}`}
+                    onclick={() => (activeTab.current = `${keySection}.${keySubsection}`)}
                   >
                     {#snippet child({ props })}
-                      <a href="##" {...props}>
+                      <a {...props}>
                         <item.icon />
-                        <span>{key}</span>
+                        <span>{item.name}</span>
                       </a>
                     {/snippet}
                   </Sidebar.MenuButton>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Card, cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { zod } from "sveltekit-superforms/adapters";
+  import { zod, zodClient } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useQueryClient } from "@tanstack/svelte-query";
@@ -32,6 +32,7 @@
 
   const form = superForm(defaults(zod(youFormSchema)), {
     SPA: true,
+    validators: zodClient(youFormSchema),
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
@@ -54,8 +55,8 @@
   };
 </script>
 
-<div class={cn("flex flex-col gap-6", className)} {...props}>
-  <Card.Root>
+<div class={cn("flex min-w-96 flex-col gap-6", className)} {...props}>
+  <Card.Root class="border-transparent">
     <Card.Header class="text-center">
       <Card.Title class="text-xl">It's good to meet you.</Card.Title>
       <Card.Description
@@ -99,7 +100,11 @@
           </Form.Control>
         </Form.Field>
 
-        <Form.Button class="mt-8 w-full" disabled={$delayed} type="submit">
+        <Form.Button
+          class="mt-8 w-full bg-brand-600 text-white hover:bg-brand-700"
+          disabled={$delayed}
+          type="submit"
+        >
           {#if $delayed}
             <LoaderCircle class="size-4 animate-spin" /> Please wait...
           {:else}

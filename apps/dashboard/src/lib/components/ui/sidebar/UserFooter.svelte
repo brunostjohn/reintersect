@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { HeartHandshake, LogOut, Moon } from "@reintersect/ui/icons";
+  import { HeartHandshake, LogOut, SquareKanban } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
@@ -30,8 +30,9 @@
       toast.error("Failed to sign out");
     }
 
-    await utils.invalidate();
     await qc.invalidateQueries({ queryKey: ["session"] });
+    await qc.refetchQueries({ queryKey: ["session"] });
+    await utils.invalidate();
   };
 
   let intercomOpen = $state(false);
@@ -135,13 +136,25 @@
           </div>
         {/if}
       </Dropdown.Item>
+      <Dropdown.Item>
+        <a
+          class="contents"
+          data-featurebase-link
+          href="https://reintersect.featurebase.app"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <SquareKanban />
+          Roadmap
+        </a>
+      </Dropdown.Item>
       <Dropdown.Item onSelect={handleSignOut}>
         <LogOut />
         Sign out
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
-  <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
+  <!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
     <Moon class="size-4" />
-  </Button>
+  </Button> -->
 </Sidebar.Footer>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Avatar, Button, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
-  import { Check, ChevronsUpDown, Search } from "@reintersect/ui/icons";
+  import { Check, ChevronsUpDown } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
@@ -92,9 +92,9 @@
       New Post
       <span class="text-xs text-muted-foreground">⎇N</span>
     </Button>
-    <Button variant="secondary" class="aspect-square h-full w-auto p-2">
+    <!-- <Button variant="secondary" class="aspect-square h-full w-auto p-2">
       <Search class="size-4" />
       <span class="sr-only">Search</span>
-    </Button>
+    </Button> -->
   </div>
 </Sidebar.Header>
