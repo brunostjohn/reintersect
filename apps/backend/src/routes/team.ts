@@ -308,6 +308,7 @@ export const teamHandle = createElysia({
       const meMember = await db.teamMember.findFirst({
         where: {
           memberId: member.id,
+          teamId: team.id,
         },
       });
 
