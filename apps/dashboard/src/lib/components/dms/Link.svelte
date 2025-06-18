@@ -102,7 +102,7 @@
     {#snippet child({ props: popoverProps })}
       <Tooltip.Root delayDuration={700}>
         <Tooltip.Trigger>
-          {#snippet child({ props: tooltipProps })}
+          {#snippet child({ props: _tooltipProps })}
             <Toggle
               pressed={isActive}
               {...mergeProps(popoverProps)}

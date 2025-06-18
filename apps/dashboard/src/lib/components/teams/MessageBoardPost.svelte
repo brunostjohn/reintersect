@@ -2,7 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import momentInstance from "moment";
-  import { Delete, Ellipsis, LoaderCircle, Pencil, Send, Trash } from "@reintersect/ui/icons";
+  import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
   import { useIntersectionObserver } from "runed";
   import { untrack } from "svelte";
   import { createDeletePostMutation } from "./messageBoardPostActions";

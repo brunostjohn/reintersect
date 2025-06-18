@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Card, cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { zod } from "sveltekit-superforms/adapters";
+  import { zod, zodClient } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
@@ -29,6 +29,7 @@
   });
   const form = superForm(defaults(zod(organisationFormSchema)), {
     SPA: true,
+    validators: zodClient(organisationFormSchema),
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
@@ -61,8 +62,8 @@
 </script>
 
 {#if renderInCard}
-  <div class={cn("flex flex-col gap-6", className)} {...props}>
-    <Card.Root>
+  <div class={cn("flex min-w-96 flex-col gap-6", className)} {...props}>
+    <Card.Root class="border-transparent">
       <Card.Header class="text-center">
         <Card.Title class="text-xl">Let's get your workspace set up.</Card.Title>
         <Card.Description>Provide a name and logo for your workspace.</Card.Description>
@@ -99,7 +100,7 @@
     {/key}
     <div class="flex flex-col gap-1 align-middle">
       <p class="text-sm font-medium">Your workspace's logo</p>
-      <small class="text-muted-foreground m-0 p-0 text-xs leading-none">(optional)</small>
+      <small class="m-0 p-0 text-xs leading-none text-muted-foreground">(optional)</small>
     </div>
   </div>
   <form method="POST" use:enhance>
@@ -113,7 +114,10 @@
     </Form.Field>
 
     <Form.Button
-      class={cn("w-full", { "mt-8": renderInCard, "mt-4": !renderInCard })}
+      class={cn("w-full bg-brand-600 text-white hover:bg-brand-700", {
+        "mt-8": renderInCard,
+        "mt-4": !renderInCard,
+      })}
       disabled={$delayed}
       type="submit"
     >

@@ -6,6 +6,7 @@ import { edenMutate, type InferInput, type InferOutput } from "$lib/backendClien
 import { dev } from "$app/environment";
 
 export const createCommentMutation = <A>(
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   utils: EdenTreatySvelteQueryUtils<App, A>,
   vals: () => { postId: string; teamSlug: string },
   onMutate?: () => void

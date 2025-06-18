@@ -23,6 +23,8 @@ const envSchema = z.object({
   NOVU_SECRET_KEY: z.string(),
   INTERCOM_API_SECRET: z.string(),
   INTERCOM_HMAC_KEY: z.string(),
+  FEATUREBASE_USER_HASH_KEY: z.string(),
+  FEATUREBASE_JWT_SECRET: z.string(),
 });
 
 const getEnv = () => {

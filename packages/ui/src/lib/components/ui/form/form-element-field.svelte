@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { FormPathLeaves as _FormPathLeaves } from "sveltekit-superforms";
+
   type T = Record<string, unknown>;
   type U = _FormPathLeaves<T>;
 </script>

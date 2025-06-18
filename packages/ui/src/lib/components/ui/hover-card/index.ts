@@ -1,8 +1,9 @@
 import { LinkPreview as HoverCardPrimitive } from "bits-ui";
 
 import Content from "./hover-card-content.svelte";
-const Root = HoverCardPrimitive.Root;
-const Trigger = HoverCardPrimitive.Trigger;
+
+const { Root } = HoverCardPrimitive;
+const { Trigger } = HoverCardPrimitive;
 
 export {
   Root,

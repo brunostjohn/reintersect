@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Card } from "@reintersect/ui";
-  import { Cable, Shield, Users } from "@reintersect/ui/icons";
+  import { Cable, Users } from "@reintersect/ui/icons";
   import CirclesCard from "./CirclesCard.svelte";
 </script>
 

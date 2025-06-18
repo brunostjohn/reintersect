@@ -1,15 +1,17 @@
 <script lang="ts">
   import { Input, Label, Dialog, Button, Form } from "@reintersect/ui";
-  import { EmojiPicker } from "$lib/components/ui";
   import { defaults, superForm } from "sveltekit-superforms";
   import { zod } from "sveltekit-superforms/adapters";
-  import { teamsFormSchema } from "./teamsForm";
   import { CheckCircle, LoaderCircle } from "@reintersect/ui/icons";
-  import { eden } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
+  import { Debounced } from "runed";
+  import { teamsFormSchema } from "./teamsForm";
+  import { eden } from "$lib/backendClient";
+  import { reactiveQueryArgs } from "$lib/hooks";
   import { goto } from "$app/navigation";
+  import { EmojiPicker } from "$lib/components/ui";
+  import { dev } from "$app/environment";
 
   interface Props {
     onCancel?: () => void;
@@ -37,10 +39,9 @@
         onCancel?.();
         await goto(`/teams/${slug}`);
       } catch (error) {
-        console.log(error);
+        if (dev) console.error(error);
         captureException(error);
         toast.error("Failed to create team");
-        return;
       }
     },
   });
@@ -48,13 +49,15 @@
   const { form: formData, enhance, submit, delayed } = form;
 
   const handleNameInput = () => {
-    const name = $formData.name;
+    const { name } = $formData;
     const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "-");
     $formData.slug = slug.replace(/-+/g, "-");
   };
 
+  const slugDebounced = new Debounced(() => $formData.slug, 500);
+
   const slugAvailableQuery = eden.team
-    .checkSlug(reactiveQueryArgs(() => ({ slug: $formData.slug })))
+    .checkSlug(reactiveQueryArgs(() => ({ slug: slugDebounced.current })))
     .get.createQuery(
       reactiveQueryArgs(() => ({
         enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed,

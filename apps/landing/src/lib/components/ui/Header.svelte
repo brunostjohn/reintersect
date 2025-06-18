@@ -1,10 +1,9 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
-  import { Menu, X } from "@reintersect/ui/icons";
 
-  let menuState = $state(false);
+  const menuState = $state(false);
 
-  const menuItems = [
+  const menuItems: { name: string; href: string }[] = [
     // { name: "Features", href: "#" },
     // { name: "Solution", href: "#" },
     // { name: "Pricing", href: "#" },

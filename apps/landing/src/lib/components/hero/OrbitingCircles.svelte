@@ -1,5 +1,7 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let className: any = "";
   export { className as class };
   export let reverse: boolean = false;

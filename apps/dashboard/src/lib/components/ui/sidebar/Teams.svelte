@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
-  import { Plus } from "@reintersect/ui/icons";
+  import { Plus, Shapes, Sticker } from "@reintersect/ui/icons";
   import { createQuery } from "@tanstack/svelte-query";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import { eden } from "$lib/backendClient";
@@ -57,6 +57,13 @@
       {#if $teamsQuery.data}
         {#each $teamsQuery.data as team}
           <TeamsCollapsible name={team.name} emoji={team.emoji} slug={team.slug} />
+        {:else}
+          <div
+            class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
+          >
+            <Shapes />
+            <p class="text-xs text-center">No circles yet. Why not create one?</p>
+          </div>
         {/each}
       {:else}
         {#each Array(2) as _}

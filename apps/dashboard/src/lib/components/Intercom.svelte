@@ -7,7 +7,7 @@
 
   const session = useSession();
   const orgsQuery = eden.organisations.get.createQuery();
-  const activeOrg = $derived(orgsQuery.data?.find(({ active }) => active));
+  const activeOrg = $derived($orgsQuery.data?.find(({ active }) => active));
   const intercomQuery = eden.member.intercom.get.createQuery();
 
   onMount(() => {

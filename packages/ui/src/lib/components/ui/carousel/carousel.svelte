@@ -7,7 +7,7 @@
   } from "./context.js";
   import { cn } from "$lib/utils.js";
 
-  let {
+  const {
     opts = {},
     plugins = [],
     setApi = () => {},
@@ -17,7 +17,7 @@
     ...restProps
   }: CarouselProps = $props();
 
-  let carouselState = $state<EmblaContext>({
+  const carouselState = $state<EmblaContext>({
     api: undefined,
     scrollPrev,
     scrollNext,
@@ -80,10 +80,8 @@
     carouselState.scrollSnaps = carouselState.api.scrollSnapList();
   }
 
-  $effect(() => {
-    return () => {
-      carouselState.api?.off("select", onSelect);
-    };
+  $effect(() => () => {
+    carouselState.api?.off("select", onSelect);
   });
 </script>
 

@@ -7,7 +7,7 @@ import RoleSelect from "./roleSelect.svelte";
 
 type WorkspaceMembers = InferOutput["workspace"]["members"]["get"];
 
-export const membersTableColumns: ColumnDef<WorkspaceMembers[number]>[] = [
+export const membersTableColumns: ColumnDef<WorkspaceMembers["members"][number]>[] = [
   {
     accessorKey: "user",
     header: "User",

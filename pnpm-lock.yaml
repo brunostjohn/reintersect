@@ -276,6 +276,9 @@ catalogs:
     mode-watcher:
       specifier: ^0.5.1
       version: 0.5.1
+    nuqs-svelte:
+      specifier: ^1.1.4
+      version: 1.1.4
     paneforge:
       specifier: ^0.0.6
       version: 0.0.6
@@ -604,7 +607,7 @@ importers:
         version: 19.0.9
       bun-types:
         specifier: latest
-        version: 1.2.15
+        version: 1.2.16
       eslint:
         specifier: 'catalog:'
         version: 8.57.1
@@ -770,6 +773,9 @@ importers:
       moment:
         specifier: ^2.30.1
         version: 2.30.1
+      nuqs-svelte:
+        specifier: 'catalog:'
+        version: 1.1.4(@sveltejs/kit@2.17.3(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0)))(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0)))(svelte@5.33.1)
       posthog-js:
         specifier: 'catalog:'
         version: 1.218.2
@@ -1101,7 +1107,7 @@ importers:
     devDependencies:
       '@better-auth/cli':
         specifier: 'catalog:'
-        version: 1.2.1(@babel/core@7.24.5)(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.15)(kysely@0.28.2)(magicast@0.3.5)(react@19.0.0)(typescript@5.8.3)
+        version: 1.2.1(@babel/core@7.24.5)(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.16)(kysely@0.28.2)(magicast@0.3.5)(react@19.0.0)(typescript@5.8.3)
       '@reintersect/eslint-config':
         specifier: workspace:*
         version: link:../../config/eslint-config
@@ -1113,7 +1119,7 @@ importers:
         version: link:../../config/typescript-config
       '@types/bun':
         specifier: latest
-        version: 1.2.15
+        version: 1.2.16
       eslint:
         specifier: 'catalog:'
         version: 8.57.1
@@ -1147,7 +1153,7 @@ importers:
         version: link:../../config/typescript-config
       '@types/bun':
         specifier: latest
-        version: 1.2.15
+        version: 1.2.16
       eslint:
         specifier: 'catalog:'
         version: 8.57.1
@@ -5095,8 +5101,8 @@ packages:
   '@types/better-sqlite3@7.6.12':
     resolution: {integrity: sha512-fnQmj8lELIj7BSrZQAdBMHEHX8OZLYIHXqAKT1O7tDfLxaINzf00PMjw22r3N/xXh0w/sGHlO6SVaCQ2mj78lg==}
 
-  '@types/bun@1.2.15':
-    resolution: {integrity: sha512-U1ljPdBEphF0nw1MIk0hI7kPg7dFdPyM7EenHsp6W5loNHl7zqy6JQf/RKCgnUn2KDzUpkBwHPnEJEjII594bA==}
+  '@types/bun@1.2.16':
+    resolution: {integrity: sha512-1aCZJ/6nSiViw339RsaNhkNoEloLaPzZhxMOYEa7OzRzO41IGg5n/7I43/ZIAW/c+Q6cT12Vf7fOZOoVIzb5BQ==}
 
   '@types/bun@1.2.2':
     resolution: {integrity: sha512-tr74gdku+AEDN5ergNiBnplr7hpDp3V1h7fqI2GcR/rsUaM39jpSeKH0TFibRvU0KwniRx5POgaYnaXbk0hU+w==}
@@ -5681,8 +5687,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  bun-types@1.2.15:
-    resolution: {integrity: sha512-NarRIaS+iOaQU1JPfyKhZm4AsUOrwUOqRNHY0XxI8GI8jYxiLXLcdjYMG9UKS+fwWasc1uw1htV9AX24dD+p4w==}
+  bun-types@1.2.16:
+    resolution: {integrity: sha512-ciXLrHV4PXax9vHvUrkvun9VPVGOVwbbbBF/Ev1cXz12lyEZMoJpIJABOfPcN9gDJRaiKF9MVbSygLg4NXu3/A==}
 
   bun-types@1.2.2:
     resolution: {integrity: sha512-RCbMH5elr9gjgDGDhkTTugA21XtJAy/9jkKe/G3WR2q17VPGhcquf9Sir6uay9iW+7P/BV0CAHA1XlHXMAVKHg==}
@@ -8454,6 +8460,15 @@ packages:
   npm-run-path@5.3.0:
     resolution: {integrity: sha512-ppwTtiJZq0O/ai0z7yfudtBpWIoxM8yE6nHi1X47eFR2EWORqfbu6CnPlNsjeN683eT0qG6H/Pyf9fCcvjnnnQ==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+
+  nuqs-svelte@1.1.4:
+    resolution: {integrity: sha512-lig4pRqi2AcnRzi9azOeiNSml/6uF7Lfjj/qceyTM86NmuZER2cqFvzLqxBzG/Guxrz+rc9ws1Z+7DgomoJ87Q==}
+    peerDependencies:
+      '@sveltejs/kit': '>=2.16.0'
+      svelte: '>=5.0.0'
+    peerDependenciesMeta:
+      '@sveltejs/kit':
+        optional: true
 
   nypm@0.3.12:
     resolution: {integrity: sha512-D3pzNDWIvgA+7IORhD/IuWzEk4uXv6GsgOxiid4UU3h9oq5IqV1KtPDi63n4sZJ/xcWlr88c0QM2RgN5VbOhFA==}
@@ -11574,7 +11589,7 @@ snapshots:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.27.1
 
-  '@better-auth/cli@1.2.1(@babel/core@7.24.5)(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.15)(kysely@0.28.2)(magicast@0.3.5)(react@19.0.0)(typescript@5.8.3)':
+  '@better-auth/cli@1.2.1(@babel/core@7.24.5)(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@types/pg@8.6.1)(@types/react@19.0.9)(bun-types@1.2.16)(kysely@0.28.2)(magicast@0.3.5)(react@19.0.0)(typescript@5.8.3)':
     dependencies:
       '@babel/preset-react': 7.26.3(@babel/core@7.24.5)
       '@babel/preset-typescript': 7.26.0(@babel/core@7.24.5)
@@ -11589,7 +11604,7 @@ snapshots:
       chalk: 5.4.1
       commander: 12.1.0
       dotenv: 16.4.7
-      drizzle-orm: 0.33.0(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@prisma/client@5.22.0(prisma@5.22.0))(@types/better-sqlite3@7.6.12)(@types/pg@8.6.1)(@types/react@19.0.9)(better-sqlite3@11.8.1)(bun-types@1.2.15)(kysely@0.28.2)(prisma@5.22.0)(react@19.0.0)
+      drizzle-orm: 0.33.0(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@prisma/client@5.22.0(prisma@5.22.0))(@types/better-sqlite3@7.6.12)(@types/pg@8.6.1)(@types/react@19.0.9)(better-sqlite3@11.8.1)(bun-types@1.2.16)(kysely@0.28.2)(prisma@5.22.0)(react@19.0.0)
       fs-extra: 11.3.0
       get-tsconfig: 4.10.0
       prettier: 3.4.2
@@ -15789,9 +15804,9 @@ snapshots:
     dependencies:
       '@types/node': 22.13.1
 
-  '@types/bun@1.2.15':
+  '@types/bun@1.2.16':
     dependencies:
-      bun-types: 1.2.15
+      bun-types: 1.2.16
 
   '@types/bun@1.2.2':
     dependencies:
@@ -16504,7 +16519,7 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  bun-types@1.2.15:
+  bun-types@1.2.16:
     dependencies:
       '@types/node': 22.13.1
 
@@ -17106,7 +17121,7 @@ snapshots:
 
   dotenv@16.4.7: {}
 
-  drizzle-orm@0.33.0(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@prisma/client@5.22.0(prisma@5.22.0))(@types/better-sqlite3@7.6.12)(@types/pg@8.6.1)(@types/react@19.0.9)(better-sqlite3@11.8.1)(bun-types@1.2.15)(kysely@0.28.2)(prisma@5.22.0)(react@19.0.0):
+  drizzle-orm@0.33.0(@cloudflare/workers-types@4.20250321.0)(@opentelemetry/api@1.9.0)(@prisma/client@5.22.0(prisma@5.22.0))(@types/better-sqlite3@7.6.12)(@types/pg@8.6.1)(@types/react@19.0.9)(better-sqlite3@11.8.1)(bun-types@1.2.16)(kysely@0.28.2)(prisma@5.22.0)(react@19.0.0):
     optionalDependencies:
       '@cloudflare/workers-types': 4.20250321.0
       '@opentelemetry/api': 1.9.0
@@ -17115,7 +17130,7 @@ snapshots:
       '@types/pg': 8.6.1
       '@types/react': 19.0.9
       better-sqlite3: 11.8.1
-      bun-types: 1.2.15
+      bun-types: 1.2.16
       kysely: 0.28.2
       prisma: 5.22.0
       react: 19.0.0
@@ -19586,6 +19601,13 @@ snapshots:
   npm-run-path@5.3.0:
     dependencies:
       path-key: 4.0.0
+
+  nuqs-svelte@1.1.4(@sveltejs/kit@2.17.3(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0)))(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0)))(svelte@5.33.1):
+    dependencies:
+      mitt: 3.0.1
+      svelte: 5.33.1
+    optionalDependencies:
+      '@sveltejs/kit': 2.17.3(@sveltejs/vite-plugin-svelte@5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0)))(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0))
 
   nypm@0.3.12:
     dependencies:

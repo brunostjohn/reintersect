@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { HeartHandshake, LogOut, Moon } from "@reintersect/ui/icons";
+  import { HeartHandshake, LogOut, SquareKanban } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
@@ -8,7 +8,7 @@
   import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
-  import { goto } from "$app/navigation";
+
   import { eden } from "$lib/backendClient";
 
   const session = useSession();
@@ -21,17 +21,18 @@
     const { error } = await auth.signOut({
       fetchOptions: {
         // eslint-disable-next-line no-void
-        onError: (e) => void toast.error("Failed to sign out"),
+        onError: () => void toast.error("Failed to sign out"),
         // eslint-disable-next-line no-void
-        onSuccess: (e) => void toast.success("Signed out!"),
+        onSuccess: () => void toast.success("Signed out!"),
       },
     });
     if (error) {
       toast.error("Failed to sign out");
     }
 
-    await utils.invalidate();
     await qc.invalidateQueries({ queryKey: ["session"] });
+    await qc.refetchQueries({ queryKey: ["session"] });
+    await utils.invalidate();
   };
 
   let intercomOpen = $state(false);
@@ -64,7 +65,7 @@
   });
 </script>
 
-<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
+<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -135,13 +136,25 @@
           </div>
         {/if}
       </Dropdown.Item>
+      <Dropdown.Item>
+        <a
+          class="contents"
+          data-featurebase-link
+          href="https://reintersect.featurebase.app"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <SquareKanban />
+          Roadmap
+        </a>
+      </Dropdown.Item>
       <Dropdown.Item onSelect={handleSignOut}>
         <LogOut />
         Sign out
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
-  <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
+  <!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
     <Moon class="size-4" />
-  </Button>
+  </Button> -->
 </Sidebar.Footer>

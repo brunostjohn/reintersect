@@ -5,6 +5,7 @@ import {
   captureConsoleIntegration,
   featureFlagsIntegration,
   handleErrorWithSentry,
+  extraErrorDataIntegration,
   init,
   replayIntegration,
 } from "@sentry/sveltekit";
@@ -16,7 +17,8 @@ import { API_URL } from "$lib/constants";
 init({
   dsn: PUBLIC_SENTRY_DSN,
   beforeSend: dev
-    ? (e, h) =>
+    ? // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      (e, h) =>
         // eslint-disable-next-line no-console
         // console.log("sentry::beforeSend", e, h);
         null
@@ -25,6 +27,7 @@ init({
   tracesSampleRate: dev ? 1.0 : 0.5,
 
   integrations: [
+    extraErrorDataIntegration(),
     replayIntegration(),
     browserSessionIntegration(),
     browserTracingIntegration(),

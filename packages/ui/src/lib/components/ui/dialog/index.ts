@@ -7,10 +7,10 @@ import Overlay from "./dialog-overlay.svelte";
 import Content from "./dialog-content.svelte";
 import Description from "./dialog-description.svelte";
 
-const Root = DialogPrimitive.Root;
-const Trigger = DialogPrimitive.Trigger;
-const Close = DialogPrimitive.Close;
-const Portal = DialogPrimitive.Portal;
+const { Root } = DialogPrimitive;
+const { Trigger } = DialogPrimitive;
+const { Close } = DialogPrimitive;
+const { Portal } = DialogPrimitive;
 
 export {
   Root,

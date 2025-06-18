@@ -12,7 +12,7 @@
   import { eden } from "$lib/backendClient";
 
   const session = useSession();
-  const { user, member } = $derived(session);
+  const { user } = $derived(session);
 
   const qc = useQueryClient();
   const memberMutation = eden.member.me.patch.createMutation({

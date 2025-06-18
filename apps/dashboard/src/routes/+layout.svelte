@@ -1,10 +1,15 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
-  import { Toaster } from "@reintersect/ui";
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  // import { ModeWatcher } from "mode-watcher";
+  import { Toaster, Tooltip } from "@reintersect/ui";
+  import {
+    MutationCache,
+    QueryCache,
+    QueryClient,
+    QueryClientProvider,
+  } from "@tanstack/svelte-query";
+  import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
-  import { captureException } from "@sentry/sveltekit";
+  import { captureException, withScope } from "@sentry/sveltekit";
   import SuperJSON from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
@@ -19,15 +24,67 @@
 
   const { children }: LayoutProps = $props();
 
-  const MAX_AGE = 1000 * 60 * 60 * 24;
+  // const MAX_AGE = 1000 * 60 * 60 * 24;
+  const MAX_AGE = 1000 * 60;
 
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        refetchOnMount: false,
+        refetchOnMount: true,
         gcTime: MAX_AGE,
       },
     },
+    queryCache: new QueryCache({
+      onError(error, query) {
+        withScope((scope) => {
+          scope.setContext("query", {
+            queryHash: query.queryHash,
+          });
+          scope.setFingerprint([query.queryHash.replaceAll(/[0-9]/g, "0")]);
+
+          captureException(error, {
+            extra: {
+              queryKey: query.queryKey,
+              queryHash: query.queryHash,
+              gcTime: query.gcTime,
+              isFetchingOptimistic: query.isFetchingOptimistic,
+              isStale: query.isStale(),
+              isActive: query.isActive(),
+              observersCount: query.getObserversCount(),
+              isDisabled: query.isDisabled(),
+              meta: query.meta,
+              observers: query.observers,
+              options: query.options,
+              state: query.state,
+            },
+          });
+        });
+      },
+    }),
+    mutationCache: new MutationCache({
+      onError: (err, variables, context, mutation) => {
+        withScope((scope) => {
+          scope.setContext("mutation", {
+            mutationId: mutation.mutationId,
+            variables: mutation.state.variables,
+          });
+          if (mutation.options.mutationKey) {
+            scope.setFingerprint(Array.from(mutation.options.mutationKey) as string[]);
+          }
+          captureException(err, {
+            extra: {
+              mutationId: mutation.mutationId,
+              gcTime: mutation.gcTime,
+              meta: mutation.meta,
+              options: mutation.options,
+              state: mutation.state,
+              variables,
+              context,
+            },
+          });
+        });
+      },
+    }),
   });
 
   const client = eden.createClient({
@@ -60,6 +117,7 @@
     ],
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const edenUtils = eden.createUtils({ client, queryClient });
 
   beforeNavigate(() => posthog.capture("$pageleave"));
@@ -120,8 +178,9 @@
     if ($session.isFetching) return;
 
     if (
-      !$session.data?.user &&
-      !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))
+      (!$session.data?.user &&
+        !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) ||
+      (!$session.data?.user && page.url.pathname === "/auth/sso/featurebase")
     ) {
       goto("/auth");
     }
@@ -178,12 +237,17 @@
 <svelte:head>
   <title>Reintersect</title>
 </svelte:head>
+
 <!-- <svelte:window onbeforeunload={unload} /> -->
 <!-- <ModeWatcher /> -->
 <Toaster />
-<QueryClientProvider client={queryClient}>
-  {@render children()}
-  {#if dev}
-    <SvelteQueryDevtools buttonPosition="bottom-right" />
-  {/if}
-</QueryClientProvider>
+<NuqsAdapter>
+  <Tooltip.Provider delayDuration={700}>
+    <QueryClientProvider client={queryClient}>
+      {@render children()}
+      {#if dev}
+        <SvelteQueryDevtools buttonPosition="bottom-right" />
+      {/if}
+    </QueryClientProvider>
+  </Tooltip.Provider>
+</NuqsAdapter>

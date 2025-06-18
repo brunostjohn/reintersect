@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Zap, Cpu, Lock, Sparkles, ScanHeart, PackageOpen } from "@reintersect/ui/icons";
+  import { Cpu, PackageOpen, ScanHeart, Sparkles } from "@reintersect/ui/icons";
 </script>
 
 <section class="py-16 md:py-32">

@@ -26,8 +26,8 @@
       setTimeout(() => {
         success = false;
       }, 3000);
-    } catch (error) {
-      console.error(error);
+    } catch (e) {
+      console.error(e);
       error = true;
       setTimeout(() => {
         error = false;

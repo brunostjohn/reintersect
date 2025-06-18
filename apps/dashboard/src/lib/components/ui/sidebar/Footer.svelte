@@ -1,12 +1,9 @@
 <script lang="ts">
-  import { auth } from "$lib/authClient";
   import { Sidebar, Dropdown, cn } from "@reintersect/ui";
   import { Building, Check, ChevronUp, PlusCircle } from "@reintersect/ui/icons";
+  import { auth } from "$lib/authClient";
 
   let open = $state(false);
-
-  const sessionStore = auth.useSession();
-  const { data: session } = $derived($sessionStore);
 
   const orgStore = auth.useListOrganizations();
   const { data: orgs } = $derived($orgStore);

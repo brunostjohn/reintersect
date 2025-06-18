@@ -89,9 +89,9 @@ model Member {
   deactivated                 Boolean                       @default(false)
   createdAt                   DateTime                      @default(now())
   updatedAt                   DateTime                      @updatedAt
-  TeamMessageBoardPost        TeamMessageBoardPost[]
-  TeamMessageBoardPostComment TeamMessageBoardPostComment[]
-  TeamMember                  TeamMember[]
+  teamMessageBoardPost        TeamMessageBoardPost[]
+  teamMessageBoardPostComment TeamMessageBoardPostComment[]
+  teamMember                  TeamMember[]
   fromChatMessages            MemberChatMessage[]           @relation("fromMember")
   toChatMessages              MemberChatMessage[]           @relation("toMember")
   isFavourite                 MemberFavourite[]             @relation(name: "person")

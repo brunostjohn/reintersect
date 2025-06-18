@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
+  import { Sticker } from "@reintersect/ui/icons";
   import PersonItem from "./PersonItem.svelte";
   import { eden } from "$lib/backendClient";
 
@@ -18,6 +19,15 @@
             id={person.id}
             image={person.user.imageUrl ?? undefined}
           />
+        {:else}
+          <div
+            class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
+          >
+            <Sticker />
+            <p class="text-xs text-center">
+              Your team isn't here yet. Try inviting them to join you.
+            </p>
+          </div>
         {/each}
       {/if}
     </Sidebar.Menu>

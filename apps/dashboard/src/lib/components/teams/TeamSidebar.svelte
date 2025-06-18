@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import { Book, ChevronRight } from "@reintersect/ui/icons";
   import type { InferOutput } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
 

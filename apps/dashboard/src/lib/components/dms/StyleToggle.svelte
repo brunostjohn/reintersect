@@ -60,6 +60,7 @@
   const modifier = $derived(
     (command ? commandKey : "") + (shift ? shiftKey : "") + (option ? optionKey : "")
   );
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const modifierKey = $derived(modifier + key);
 </script>
 

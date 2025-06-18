@@ -2,10 +2,9 @@
   import { Avatar } from "@reintersect/ui";
   import momentInstance from "moment";
   import type { JSONContent } from "@tiptap/core";
+  import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
   import { Tiptap } from "../ui";
-  import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
 
   interface Props {
     comment: Exclude<

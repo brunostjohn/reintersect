@@ -1,4 +1,4 @@
-import { t } from "elysia";
+import { redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import jwt from "jsonwebtoken";
@@ -8,6 +8,7 @@ import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
 import { appUrl, createIntercomHash, createNovuHash, uploadUserImage } from "@/utils";
 import { env } from "@/env";
+import { getFile } from "@/fs";
 
 export interface MemberInvite {
   memberId: string;
@@ -41,6 +42,74 @@ export const memberHandle = createElysia({
     return { token, hash: createIntercomHash(user.id) };
   })
   .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
+  .get("/member/featurebase", async ({ user, request: { headers } }) => {
+    const userData = {
+      name: `${user.firstName} ${user.lastName}`,
+      email: user.email,
+      userId: user.id,
+
+      profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+
+      companies: (await auth.api.listOrganizations({ headers })).map(({ id, name, createdAt }) => ({
+        id,
+        name,
+        createdAt: createdAt.toISOString(),
+      })),
+    };
+
+    const token = jwt.sign(userData, env.FEATUREBASE_JWT_SECRET, {
+      algorithm: "HS256",
+    });
+
+    return { token };
+  })
+  .get(
+    "/member/featurebase/sso",
+    // eslint-disable-next-line camelcase
+    async ({ query: { return_to, justReturnToken }, user, request: { headers } }) => {
+      const userData = {
+        name: `${user.firstName} ${user.lastName}`,
+        email: user.email,
+        userId: user.id,
+
+        profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+
+        companies: (await auth.api.listOrganizations({ headers })).map(
+          ({ id, name, createdAt }) => ({
+            id,
+            name,
+            createdAt: createdAt.toISOString(),
+          })
+        ),
+      };
+
+      const token = jwt.sign(userData, env.FEATUREBASE_JWT_SECRET, {
+        algorithm: "HS256",
+      });
+
+      if (justReturnToken) {
+        return { token };
+      }
+
+      const redirectUrl = new URL("https://roadmap.reintersect.com/api/v1/auth/access/jwt");
+
+      // eslint-disable-next-line camelcase
+      if (return_to) {
+        redirectUrl.searchParams.set("return_to", return_to);
+      }
+
+      redirectUrl.searchParams.set("jwt", token);
+
+      return redirect(redirectUrl.toString(), 307);
+    },
+    {
+      query: t.Object({
+        // eslint-disable-next-line camelcase
+        return_to: t.Optional(t.String()),
+        justReturnToken: t.Optional(t.Boolean()),
+      }),
+    }
+  )
   .patch(
     "/member/:id",
     async ({ body: { role }, params: { id }, org, request: { headers } }) => {

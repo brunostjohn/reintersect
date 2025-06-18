@@ -1,3 +1,5 @@
+/* eslint-disable max-classes-per-file */
+
 import type { Component, ComponentProps, Snippet } from "svelte";
 
 /**
@@ -17,15 +19,17 @@ import type { Component, ComponentProps, Snippet } from "svelte";
  * ```
  */
 export class RenderComponentConfig<TComponent extends Component> {
-	component: TComponent;
-	props: ComponentProps<TComponent> | Record<string, never>;
-	constructor(
-		component: TComponent,
-		props: ComponentProps<TComponent> | Record<string, never> = {}
-	) {
-		this.component = component;
-		this.props = props;
-	}
+  component: TComponent;
+
+  props: ComponentProps<TComponent> | Record<string, never>;
+
+  constructor(
+    component: TComponent,
+    props: ComponentProps<TComponent> | Record<string, never> = {}
+  ) {
+    this.component = component;
+    this.props = props;
+  }
 }
 
 /**
@@ -44,12 +48,14 @@ export class RenderComponentConfig<TComponent extends Component> {
  * ```
  */
 export class RenderSnippetConfig<TProps> {
-	snippet: Snippet<[TProps]>;
-	params: TProps;
-	constructor(snippet: Snippet<[TProps]>, params: TProps) {
-		this.snippet = snippet;
-		this.params = params;
-	}
+  snippet: Snippet<[TProps]>;
+
+  params: TProps;
+
+  constructor(snippet: Snippet<[TProps]>, params: TProps) {
+    this.snippet = snippet;
+    this.params = params;
+  }
 }
 
 /**
@@ -75,11 +81,11 @@ export class RenderSnippetConfig<TProps> {
  * @see {@link https://tanstack.com/table/latest/docs/guide/column-defs}
  */
 export function renderComponent<
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	T extends Component<any>,
-	Props extends ComponentProps<T>,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  T extends Component<any>,
+  Props extends ComponentProps<T>,
 >(component: T, props: Props) {
-	return new RenderComponentConfig(component, props);
+  return new RenderComponentConfig(component, props);
 }
 
 /**
@@ -107,5 +113,5 @@ export function renderComponent<
  * @see {@link https://tanstack.com/table/latest/docs/guide/column-defs}
  */
 export function renderSnippet<TProps>(snippet: Snippet<[TProps]>, params: TProps) {
-	return new RenderSnippetConfig(snippet, params);
+  return new RenderSnippetConfig(snippet, params);
 }

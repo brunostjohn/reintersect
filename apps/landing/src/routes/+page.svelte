@@ -1,17 +1,13 @@
 <script>
+  import { MetaTags } from "svelte-meta-tags";
   import {
     Hero,
-    Features,
     Content,
     Numbers,
     BigAssTestimonial,
-    RubItIn,
-    Testimonials,
     CTA,
     OneMoreContent,
   } from "$lib/components/hero";
-
-  import { MetaTags } from "svelte-meta-tags";
 </script>
 
 <MetaTags

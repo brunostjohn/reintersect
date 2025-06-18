@@ -3,7 +3,12 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { eden, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
-  import { NewPost, MessageBoardPost, TeamWrapper } from "$lib/components/teams";
+  import {
+    NewPost,
+    MessageBoardPost,
+    TeamWrapper,
+    MessageBoardEmptyState,
+  } from "$lib/components/teams";
   import { useNewTeamPost, useSession } from "$lib/hooks";
 
   const { data }: PageProps = $props();
@@ -32,15 +37,15 @@
     <NewPost teamName={name} teamSlug={data.slug} />
     <div class="mt-8 flex flex-col gap-4">
       {#if $teamMessageBoardPostQuery.data}
-        {#each $teamMessageBoardPostQuery.data.pages ?? [] as { posts }}
-          {#each posts as post}
-            <MessageBoardPost
-              {post}
-              teamSlug={data.slug}
-              isLastPost={post.id === posts[posts.length - 1].id}
-              fetchNextPage={$teamMessageBoardPostQuery.fetchNextPage}
-            />
-          {/each}
+        {#each $teamMessageBoardPostQuery.data?.pages?.flatMap((page) => page.posts) as post (post.id)}
+          <MessageBoardPost
+            {post}
+            teamSlug={data.slug}
+            isLastPost={false}
+            fetchNextPage={$teamMessageBoardPostQuery.fetchNextPage}
+          />
+        {:else}
+          <MessageBoardEmptyState />
         {/each}
       {/if}
       {#if $teamMessageBoardPostQuery.isLoading}
@@ -52,7 +57,7 @@
       {/if}
       {#if $teamMessageBoardPostQuery.isFetchingNextPage}
         <div
-          class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
+          class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
         >
           <LoaderCircle class="size-4 animate-spin" />
           <p class="text-sm">Loading more posts...</p>

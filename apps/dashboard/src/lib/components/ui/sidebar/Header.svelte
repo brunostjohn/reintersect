@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { auth } from "$lib";
   import { Sidebar, Avatar, Dropdown, cn } from "@reintersect/ui";
-  import { BadgeCheck, Bell, CreditCard, LogOut, Sparkles, User } from "@reintersect/ui/icons";
+  import { LogOut } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
+  import { auth } from "$lib";
+  import { goto } from "$app/navigation";
 
   const sessionStore = auth.useSession();
   const { data: session } = $derived($sessionStore);
@@ -15,10 +15,13 @@
   const handleSignOut = async () => {
     const { error } = await auth.signOut({
       fetchOptions: {
-        onError: (e) => void toast.error("Failed to sign out"),
-        onSuccess: (e) => void toast.success("Signed out!"),
+        // eslint-disable-next-line no-void
+        onError: () => void toast.error("Failed to sign out"),
+        // eslint-disable-next-line no-void
+        onSuccess: () => void toast.success("Signed out!"),
       },
     });
+    // eslint-disable-next-line no-void
     if (error) void toast.error("Failed to sign out");
     if (!error) await goto("/auth");
   };

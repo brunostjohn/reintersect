@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
-  import { ArrowRight, Rocket } from "@reintersect/ui/icons";
+  import { Rocket } from "@reintersect/ui/icons";
   import DogpatchLogo from "./DogpatchLogo.svelte";
   import FoundersLogo from "./FoundersLogo.svelte";
 </script>

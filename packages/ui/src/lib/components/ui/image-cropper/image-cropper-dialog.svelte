@@ -4,7 +4,7 @@
   import { useImageCropperDialog } from "./image-cropper.svelte.js";
   import type { ImageCropperDialogProps } from "./types";
 
-  let { children, class: className, ...rest }: ImageCropperDialogProps = $props();
+  const { children, class: className, ...rest }: ImageCropperDialogProps = $props();
 
   const dialogState = useImageCropperDialog();
 </script>

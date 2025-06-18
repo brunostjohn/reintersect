@@ -1,5 +1,6 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import type { Redis } from "ioredis";
-import { PrismaExtensionRedis, type CacheConfig } from "prisma-extension-redis";
+import { type CacheConfig } from "prisma-extension-redis";
 // eslint-disable-next-line import/no-relative-packages
 import { PrismaClient } from "../generatedClient";
 
@@ -7,7 +8,8 @@ export const getPrismaClient = (
   connectionString: string,
   config?: CacheConfig,
   client?: Redis,
-  seed?: boolean
+  seed?: boolean,
+  dev = false
   // redis: Redis,
   // options: GetClientOptions
 ) => {

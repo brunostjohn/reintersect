@@ -10,6 +10,7 @@ type FileHandlePluginOptions = {
   onValidationError?: (errors: FileError[]) => void;
 } & FileValidationOptions;
 
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
 interface AttachFileOptions {}
 
 declare module "@tiptap/core" {
@@ -101,7 +102,7 @@ export const FileHandler = Extension.create<Omit<FileHandlePluginOptions, "key" 
   addCommands() {
     return {
       attachFile:
-        (options?: AttachFileOptions) =>
+        (_options?: AttachFileOptions) =>
         ({ editor }) => {
           const input = document.createElement("input");
           input.type = "file";

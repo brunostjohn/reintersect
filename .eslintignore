@@ -7,3 +7,5 @@ package
 storybook-static
 coverage
 .turbo
+generatedClient
+out

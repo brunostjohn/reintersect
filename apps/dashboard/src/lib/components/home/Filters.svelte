@@ -1,6 +1,5 @@
 <script>
-  import { Button } from "@reintersect/ui";
-  import { AlarmClock, CalendarSync, ChevronDown, Circle, Eye } from "@reintersect/ui/icons";
+  import { AlarmClock, CalendarSync, Circle, Eye } from "@reintersect/ui/icons";
   import FilterChip from "./FilterChip.svelte";
 </script>
 

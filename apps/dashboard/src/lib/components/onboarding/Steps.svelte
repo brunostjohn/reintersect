@@ -20,8 +20,8 @@
 </script>
 
 <StepContainer
-  onContinue={() => stepCurrent++}
-  onBack={() => stepCurrent--}
+  onContinue={() => (stepCurrent += 1)}
+  onBack={() => (stepCurrent -= 1)}
   showBack={stepCurrent > 1}
   progress={(stepCurrent / 3) * 100}
   showContinue={stepCurrent !== 1 && stepCurrent !== 2}

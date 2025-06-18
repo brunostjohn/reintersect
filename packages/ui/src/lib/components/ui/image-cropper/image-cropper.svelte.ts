@@ -1,6 +1,10 @@
-import type { ReadableBoxedValues, WritableBoxedValues } from "$lib/utils";
+/* eslint-disable max-classes-per-file */
+/* eslint-disable no-empty-function */
+/* eslint-disable no-useless-constructor */
+
 import { Context } from "runed";
 import type { CropArea, DispatchEvents } from "svelte-easy-crop";
+import type { ReadableBoxedValues, WritableBoxedValues } from "$lib/utils";
 import { getCroppedImg } from "./utils";
 
 export type ImageCropperRootProps = WritableBoxedValues<{
@@ -14,8 +18,11 @@ export type ImageCropperRootProps = WritableBoxedValues<{
 
 class ImageCropperRootState {
   #createdUrls = $state<string[]>([]);
+
   open = $state(false);
+
   tempUrl = $state<string>();
+
   pixelCrop = $state<CropArea>();
 
   constructor(readonly opts: ImageCropperRootProps) {
@@ -56,6 +63,7 @@ class ImageCropperRootState {
   }
 
   dispose() {
+    // eslint-disable-next-line no-restricted-syntax
     for (const url of this.#createdUrls) {
       URL.revokeObjectURL(url);
     }
@@ -110,9 +118,8 @@ class ImageCropperCancelState {
 
 const ImageCropperRootContext = new Context<ImageCropperRootState>("ImageCropper.Root");
 
-export const useImageCropperRoot = (props: ImageCropperRootProps) => {
-  return ImageCropperRootContext.set(new ImageCropperRootState(props));
-};
+export const useImageCropperRoot = (props: ImageCropperRootProps) =>
+  ImageCropperRootContext.set(new ImageCropperRootState(props));
 
 export const useImageCropperTrigger = () => {
   const rootState = ImageCropperRootContext.get();

@@ -1,11 +1,9 @@
 import { t } from "elysia";
-import Stripe from "stripe";
 import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { auth } from "@/auth";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
-import { stripe } from "@/stripe";
 
 export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
   .get("/organisations", async ({ user, org }) => {
@@ -72,46 +70,42 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
           }),
         }
       )
-      .get(
-        "/organisation/billing",
-        async ({ org: { id: orgId }, stripeCustomerId, request: { headers } }) => {
-          const { success } = await auth.api.hasPermission({
-            body: {
-              organizationId: orgId,
-              permission: {
-                organization: ["update"],
-              },
+      .get("/organisation/billing", async ({ org: { id: orgId }, request: { headers } }) => {
+        const { success } = await auth.api.hasPermission({
+          body: {
+            organizationId: orgId,
+            permission: {
+              organization: ["update"],
             },
-            headers,
-          });
+          },
+          headers,
+        });
 
-          if (!success) {
-            throw new Error("Unauthorized");
-          }
-
-          const plan = await auth.api.listActiveSubscriptions({
-            query: {
-              referenceId: orgId,
-            },
-            headers,
-          });
-          console.log(plan);
-
-          if (plan.length === 0) {
-            return null;
-          }
+        if (!success) {
+          throw new Error("Unauthorized");
         }
-      )
+
+        const plan = await auth.api.listActiveSubscriptions({
+          query: {
+            referenceId: orgId,
+          },
+          headers,
+        });
+
+        if (plan.length === 0) {
+          return null;
+        }
+      })
   );
 
 // eslint-disable-next-line camelcase
-const addressSort = ({ city, country, line1, line2, postal_code, state }: Stripe.Address) =>
-  [
-    line1,
-    line2,
-    city,
-    state,
-    // eslint-disable-next-line camelcase
-    postal_code,
-    country,
-  ].filter(Boolean);
+// const addressSort = ({ city, country, line1, line2, postal_code, state }: Stripe.Address) =>
+//   [
+//     line1,
+//     line2,
+//     city,
+//     state,
+//     // eslint-disable-next-line camelcase
+//     postal_code,
+//     country,
+//   ].filter(Boolean);

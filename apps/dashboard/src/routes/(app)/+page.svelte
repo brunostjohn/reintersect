@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { FakeAssPostBox, PostPreview, PostPreviewList, Filters } from "$lib/components/home";
+  import { FakeAssPostBox } from "$lib/components/home";
   import { useSession } from "$lib/hooks";
+  import HelloAlphaTester from "$lib/components/HelloAlphaTester.svelte";
 
   const session = useSession();
 </script>
@@ -8,7 +9,8 @@
 <div class="flex flex-col gap-10 p-16">
   <h1 class="text-6xl font-bold">Welcome back, {session.user?.firstName}.</h1>
   <FakeAssPostBox />
-  <div class="flex flex-col gap-8">
+  <HelloAlphaTester />
+  <!-- <div class="flex flex-col gap-8">
     <Filters />
     <PostPreviewList text="Today">
       <PostPreview
@@ -66,5 +68,5 @@
         comments={1}
       />
     </PostPreviewList>
-  </div>
+  </div> -->
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Virtualizer } from "virtua/svelte";
-  import { LoaderCircle, Sticker } from "@reintersect/ui/icons";
+  import { Sticker } from "@reintersect/ui/icons";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
@@ -12,7 +12,7 @@
     isFetching: boolean;
   }
 
-  const { id, limit, name, isFetching }: Props = $props();
+  const { id, limit, name }: Props = $props();
 
   const messages = eden
     .message(reactiveQueryArgs(() => ({ toMemberId: id })))
@@ -107,8 +107,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
+        <Sticker class="size-10 text-muted-foreground" />
+        <p class="max-w-sm text-center text-muted-foreground">
           This is the start of your conversation with {name}. Why not send them a message?
         </p>
       </div>

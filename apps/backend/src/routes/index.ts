@@ -9,3 +9,4 @@ export * from "./onboarding";
 export * from "./organisations";
 export * from "./people";
 export * from "./message";
+export * from "./search";

@@ -43,6 +43,6 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
     <p>Send message</p>
-    <span class="bg-muted rounded-md px-2 py-1 text-xs"> ↵ </span>
+    <span class="rounded-md bg-muted px-2 py-1 text-xs"> ↵ </span>
   </Tooltip.Content>
 </Tooltip.Root>

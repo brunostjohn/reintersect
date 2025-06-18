@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Sidebar, Dialog } from "@reintersect/ui";
-  import { Plus, PlusCircle } from "@reintersect/ui/icons";
+  import { Plus } from "@reintersect/ui/icons";
   import ProjectCollapsible from "./ProjectCollapsible.svelte";
 
   const items = [

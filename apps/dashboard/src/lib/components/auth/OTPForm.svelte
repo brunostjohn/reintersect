@@ -43,11 +43,11 @@
   });
 </script>
 
-<div class={cn("flex flex-col gap-6", className)} {...props}>
-  <Card.Root>
+<div class={cn("flex min-w-96 flex-col gap-6", className)} {...props}>
+  <Card.Root class="border-transparent">
     <Card.Header class="text-center">
-      <Card.Title class="text-xl">Welcome back</Card.Title>
-      <Card.Description>Enter the One Time Passcode sent to {page.state.email}</Card.Description>
+      <Card.Title class="text-xl">Welcome back.</Card.Title>
+      <Card.Description>Enter the One Time Passcode sent to {page.state.email}.</Card.Description>
     </Card.Header>
     <Card.Content>
       <form>
@@ -75,7 +75,12 @@
                 {/snippet}
               </InputOTP.Root>
             </div>
-            <Button type="submit" class="w-full" onclick={handleContinue} disabled={loading}>
+            <Button
+              type="submit"
+              class="w-full bg-brand-600 text-white hover:bg-brand-700"
+              onclick={handleContinue}
+              disabled={loading}
+            >
               {#if loading}
                 <LoaderCircle class="animate-spin" /> Please wait...
               {:else}
@@ -88,10 +93,10 @@
       </form>
     </Card.Content>
   </Card.Root>
-  <div
-    class="text-muted-foreground [&_a]:hover:text-primary text-balance text-center text-xs [&_a]:underline [&_a]:underline-offset-4"
+  <!-- <div
+    class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
   >
-    By clicking continue, you agree to our <a href="#">Terms of Service</a>{" "}
-    and <a href="#">Privacy Policy</a>.
-  </div>
+    By clicking continue, you agree to our <a href="/legal/terms">Terms of Service</a>{" "}
+    and <a href="/legal/privacy">Privacy Policy</a>.
+  </div> -->
 </div>

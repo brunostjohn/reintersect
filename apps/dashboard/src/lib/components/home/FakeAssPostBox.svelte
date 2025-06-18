@@ -6,7 +6,7 @@
 
 <Button
   variant="outline"
-  class="flex h-fit w-full items-center justify-start gap-2 p-4"
+  class="flex h-fit w-full items-center justify-start gap-2 rounded-lg p-4"
   onclick={() => (composerState.open = true)}
 >
   <UserAvatar />

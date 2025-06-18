@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Snippet } from "svelte";
-  import { Sidebar, Tooltip } from "@reintersect/ui";
+  import { Sidebar } from "@reintersect/ui";
   import posthog from "posthog-js";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
@@ -8,6 +8,8 @@
   import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
+  import { FeatureBaseSDK } from "$lib/components";
+  import FeatureBase from "$lib/components/FeatureBase.svelte";
 
   interface Props {
     children: Snippet;
@@ -48,21 +50,20 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Intercom />
-
+<FeatureBaseSDK />
+<FeatureBase />
 <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
-<Tooltip.Provider delayDuration={700}>
-  <Sidebar.Provider
-    style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-    class="desktop:!bg-background/70"
-  >
-    <Composer />
-    <AppSidebar />
-    <Sidebar.Inset class="">
-      <!-- <AppHeader /> -->
-      <main class="full relative h-full w-full">
-        {@render children()}
-      </main>
-    </Sidebar.Inset>
-  </Sidebar.Provider>
-</Tooltip.Provider>
+<Sidebar.Provider
+  style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+  class="desktop:!bg-background/70"
+>
+  <Composer />
+  <AppSidebar />
+  <Sidebar.Inset class="">
+    <!-- <AppHeader /> -->
+    <main class="full relative h-full w-full">
+      {@render children()}
+    </main>
+  </Sidebar.Inset>
+</Sidebar.Provider>
