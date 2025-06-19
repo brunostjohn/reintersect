@@ -6,7 +6,6 @@
   "type": "module",
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",

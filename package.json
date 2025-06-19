@@ -14,17 +14,26 @@
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
+    "@eslint/eslintrc": "catalog:",
+    "@eslint/js": "catalog:",
     "@infisical/cli": "catalog:",
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
+    "@tanstack/eslint-plugin-query": "catalog:",
     "@types/bun": "catalog:",
     "commitizen": "catalog:",
     "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-config-turbo": "catalog:",
+    "eslint-plugin-import": "catalog:",
+    "eslint-plugin-svelte": "catalog:",
+    "globals": "^16.2.0",
     "husky": "catalog:",
     "inquirer": "catalog:",
+    "jiti": "^2.4.2",
     "lint-staged": "catalog:",
     "prettier": "catalog:",
-    "turbo": "catalog:"
+    "turbo": "catalog:",
+    "typescript-eslint": "catalog:"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"

@@ -1,14 +1,52 @@
 <script lang="ts">
   import { Button, Dialog } from "@reintersect/ui";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
-  import { composerState } from "./composerState.svelte";
+  import { composerState, composerTeam } from "./composerState.svelte";
   import { Tiptap } from "../ui";
+  import TeamInput from "./TeamInput.svelte";
+  import SelectedTeam from "./SelectedTeam.svelte";
+  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+  import { createPostMutation } from "../teams/newPostMutation.svelte";
+  import { eden } from "$lib/backendClient";
+  import { useDebounce } from "runed";
 
-  let open = $state(false);
+  const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
-  const handleInitTasks = () => {};
-  const handleExitTasks = () => {};
+  const handleInitTasks = async () => {
+    await tick();
+    await tick();
+    await tick();
+
+    if (composerTeam.team) {
+      selectedTeam = composerTeam.team;
+      composerTeam.team = null;
+    }
+
+    if (selectedTeam !== null && title.trim().length > 0) {
+      editorRef?.focusEditor();
+      return;
+    }
+
+    if (selectedTeam !== null && title.trim().length === 0) {
+      console.log("focusing title");
+      selectedTeamRef?.blur();
+      titleRef?.focus();
+      return;
+    }
+
+    if (selectedTeam === null) {
+      teamInputRef?.focus();
+      return;
+    }
+  };
+  const handleExitTasks = () => {
+    if (title.trim().length > 0 || !editorRef?.isEmpty()) {
+      composerState.hasUserFuckedWithComposer = true;
+    } else {
+      composerState.hasUserFuckedWithComposer = false;
+    }
+  };
 
   const handleOpenChange = (open: boolean) => {
     if (open) handleInitTasks();
@@ -16,14 +54,16 @@
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey && e.key === "N") {
+    if (e.altKey && (e.key === "N" || e.key === "n" || e.keyCode === 78)) {
       e.preventDefault();
-      open = !open;
+      open.current = !open.current;
+      handleOpenChange(open.current);
     }
   };
 
   const handleComposerStateChange = (newOpen: boolean) => {
-    open = newOpen;
+    open.current = newOpen;
+    handleOpenChange(newOpen);
   };
 
   onMount(() => {
@@ -35,14 +75,8 @@
   let editorRef: Tiptap | null = $state(null);
 
   let title = $state("");
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  let titleFocused = $state(false);
   let titleRef: HTMLTextAreaElement | null = $state(null);
   let content = $state<JSONContent | null>(null);
-
-  const handleFocusChange = (focus: boolean) => {
-    console.log("focus", focus);
-  };
 
   const handleTitleInput = () => {
     titleRef!.style.height = "auto";
@@ -56,32 +90,104 @@
       titleRef!.blur();
       editorRef?.focusEditor();
     }
+
+    if ((e.key === "ArrowLeft" && title.trim().length === 0) || e.key === "ArrowUp") {
+      e.preventDefault();
+
+      if (teamInputRef) {
+        teamInputRef.focus();
+      }
+
+      if (selectedTeamRef) {
+        selectedTeamRef.focus();
+      }
+    }
   };
 
   const handleSubmitKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey && e.key === "Enter") {
       e.preventDefault();
-      console.log("submit here");
+      handleSubmit();
     }
   };
+
+  const utils = eden.getUtils();
+
+  let selectedTeam = $state<string | null>(null);
+  let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
+  let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
+  const handleTeamSelect = (slug: string) => {
+    selectedTeam = slug;
+    titleRef!.focus();
+  };
+
+  const handleTeamRemove = () => {
+    selectedTeam = null;
+    selectedTeamIsLegit = false;
+    tick().then(() => {
+      teamInputRef?.focus();
+    });
+  };
+
+  let isSubmittable = $state(false);
+  const recalculateIsSubmittable = useDebounce(() => {
+    isSubmittable =
+      title.trim().length > 0 &&
+      content !== null &&
+      "content" in (content?.content?.[0] ?? {}) &&
+      selectedTeam !== null &&
+      selectedTeamIsLegit &&
+      !editorRef?.isEmpty();
+  }, 50);
+
+  let selectedTeamIsLegit = $state(false);
+  const handleSelectedTeamIsLegit = () => {
+    selectedTeamIsLegit = true;
+    recalculateIsSubmittable();
+  };
+
+  const handleContentChange = (newContent: JSONContent) => {
+    content = newContent;
+    recalculateIsSubmittable();
+  };
+
+  const handleSubmit = async () => {
+    if (!isSubmittable) return;
+    await $postMutation.mutateAsync({ title, content: content! });
+  };
+
+  const postMutation = createPostMutation(utils, () => ({
+    teamSlug: selectedTeam!,
+    onsubmit: () => {
+      title = "";
+      editorRef?.clearContent();
+      selectedTeam = null;
+      composerState.open = false;
+      composerState.hasUserFuckedWithComposer = true;
+      selectedTeamIsLegit = false;
+    },
+  }));
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open onOpenChange={handleOpenChange}>
+<Dialog.Root bind:open={open.current} onOpenChange={handleOpenChange}>
   <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
-    <input
-      type="text"
-      class="mx-4 mb-2 mt-4 bg-transparent !outline-none"
-      placeholder="Which Circle do you want to start a conversation in?"
-    />
+    {#if selectedTeam}
+      <SelectedTeam
+        slug={selectedTeam}
+        onRemove={handleTeamRemove}
+        onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
+        bind:this={selectedTeamRef}
+      />
+    {:else}
+      <TeamInput bind:this={teamInputRef} onSelect={handleTeamSelect} />
+    {/if}
     <textarea
       class="mr-6N mx-4 mb-2 resize-none break-words bg-transparent text-3xl font-bold !outline-none !ring-0 placeholder:text-3xl placeholder:font-bold"
       placeholder="What is this post about?"
       bind:value={title}
       rows={1}
-      onfocus={() => (titleFocused = true)}
-      onblur={() => (titleFocused = false)}
       oninput={handleTitleInput}
       wrap="soft"
       bind:this={titleRef}
@@ -91,14 +197,14 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="mb-4 mr-4 flex gap-2" onkeydown={handleSubmitKeyDown}>
       <Tiptap
-        bind:json={content}
-        onFocusChange={handleFocusChange}
+        json={content}
+        onContentChange={handleContentChange}
         bind:this={editorRef}
         ignoreCmdEnter
       />
     </div>
     <div class="flex justify-end">
-      <Button>
+      <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
         Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>

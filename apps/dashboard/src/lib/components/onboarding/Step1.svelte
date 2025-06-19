@@ -17,7 +17,6 @@
 
   const form = superForm(
     defaults(
-      // eslint-disable-next-line svelte/valid-compile
       { firstName: session?.user?.firstName, lastName: session?.user?.lastName },
       zod(step1Schema)
     ),

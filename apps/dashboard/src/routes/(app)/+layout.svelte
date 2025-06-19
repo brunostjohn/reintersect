@@ -88,7 +88,7 @@
   <AppSidebar />
   <Sidebar.Inset class="">
     <!-- <AppHeader /> -->
-    <main class="full relative h-full w-full">
+    <main class="full relative h-full w-full bg-background">
       {@render children()}
     </main>
   </Sidebar.Inset>

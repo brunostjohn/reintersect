@@ -5,3 +5,4 @@ export * from "./moment.svelte";
 export * from "./autoScroll.svelte";
 export * from "./useEdenWebSocket.svelte";
 export * from "./isMac.svelte";
+export * from "./useTippy.svelte";

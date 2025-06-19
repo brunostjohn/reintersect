@@ -7,12 +7,12 @@
     ref = $bindable(null),
     class: className,
     value = $bindable(""),
+    renderNothing = false,
     ...restProps
-  }: CommandPrimitive.InputProps = $props();
+  }: CommandPrimitive.InputProps & { renderNothing?: boolean } = $props();
 </script>
 
-<div class="flex items-center border-b px-2" data-command-input-wrapper="">
-  <Search class="mr-2 size-4 shrink-0 opacity-50" />
+{#if renderNothing}
   <CommandPrimitive.Input
     class={cn(
       "flex h-11 w-full rounded-md bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
@@ -22,4 +22,17 @@
     {...restProps}
     bind:value
   />
-</div>
+{:else}
+  <div class="flex items-center border-b px-2" data-command-input-wrapper="">
+    <Search class="mr-2 size-4 shrink-0 opacity-50" />
+    <CommandPrimitive.Input
+      class={cn(
+        "flex h-11 w-full rounded-md bg-transparent py-3 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+        className
+      )}
+      bind:ref
+      {...restProps}
+      bind:value
+    />
+  </div>
+{/if}

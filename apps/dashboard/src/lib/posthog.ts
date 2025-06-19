@@ -1,4 +1,3 @@
-/* eslint-disable camelcase */
 import { posthog } from "posthog-js";
 import { PUBLIC_POSTHOG_API_TOKEN } from "$env/static/public";
 import { browser, building, dev } from "$app/environment";

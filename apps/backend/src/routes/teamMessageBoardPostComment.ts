@@ -107,7 +107,6 @@ export const teamMessageBoardPostCommentHandle = createElysia({
       });
 
       comments.forEach((comment) => {
-        // eslint-disable-next-line no-param-reassign
         comment.author.user.imageUrl = comment.author.user.image
           ? getFile({ key: comment.author.user.image })
           : null;

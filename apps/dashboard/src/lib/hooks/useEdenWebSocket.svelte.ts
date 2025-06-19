@@ -1,5 +1,3 @@
-/* eslint-disable max-classes-per-file */
-
 // THIS TYPE IS A CLUSTERFUCK, I'M SORRY
 // THIS NEEDS TO DESPERATELY BE REFACTORED AND FIXED
 // MAINLY FROM THE TYPESCRIPT SIDE BUT HOLY FUCK
@@ -17,7 +15,6 @@ import { dev } from "$app/environment";
 type ExtractGeneric<Type> = Type extends EdenWS<infer X> ? X : never;
 
 interface EdenWebSocketOptions<
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   WS extends EdenWS,
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   HeartbeatMessage extends object = {},
@@ -304,10 +301,9 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-object-type
 export const useEdenWebSocket = <
   WS extends EdenWS,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-object-type
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   HeartbeatMessage extends object = {},
 >(
   getEdenWs: () => WS,

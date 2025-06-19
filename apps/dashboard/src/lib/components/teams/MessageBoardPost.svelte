@@ -157,105 +157,117 @@
   });
 </script>
 
-<div
-  class={cn(
-    "overflow-hidden rounded-xl bg-muted",
-    post.pending && "pointer-events-none animate-pulse"
-  )}
-  bind:this={containerDiv}
->
-  <div class="mb-4 flex items-center gap-2 p-4 pb-0">
-    <Avatar.Root class="h-8 w-8">
-      <Avatar.Image src={authorImage} />
-      <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
-    </Avatar.Root>
-    <div class="flex flex-col gap-1">
-      <p class="tracking-tigher leading-none">{authorName} posted...</p>
-      <p class="text-xs leading-none tracking-tighter text-muted-foreground">
-        {post.author?.subtitle}
-      </p>
-    </div>
-    <div class="ml-auto flex items-center gap-2">
-      {#if !post.pending}
-        <p class="text-sm text-muted-foreground">{moment}</p>
-      {/if}
-      {#if post.author?.user.id === sessionStore?.user?.id}
-        <Dialog.Root bind:open={dialogOpen}>
-          <Dialog.Trigger>
-            {#snippet child({ props: dialogTriggerProps })}
-              <Dropdown.Root>
-                <Dropdown.Trigger>
-                  {#snippet child({ props: dropdownProps })}
-                    <Tooltip.Root delayDuration={500}>
-                      <Tooltip.Trigger>
-                        {#snippet child({ props: tooltipProps })}
-                          <Button
-                            {...mergeProps(tooltipProps, dropdownProps)}
-                            variant="ghost"
-                            class="group h-fit w-fit p-0"
-                          >
-                            <Ellipsis
-                              class="h-6 w-6 text-muted-foreground transition-all group-hover:text-foreground"
-                            />
-                          </Button>
-                        {/snippet}
-                      </Tooltip.Trigger>
-                      <Tooltip.Content>More options</Tooltip.Content>
-                    </Tooltip.Root>
-                  {/snippet}
-                </Dropdown.Trigger>
-                <Dropdown.Content>
-                  <Dropdown.Item {...dialogTriggerProps}>
-                    <Trash class="mr-2 size-4" />
-                    <span>Delete</span>
-                  </Dropdown.Item>
-                  <!-- <Dropdown.Item>
+<a href={`/teams/${teamSlug}/messageBoard/${post.id}`} class="contents">
+  <div
+    class={cn(
+      "overflow-hidden rounded-xl border transition-all hover:border-muted-foreground/30",
+      post.pending && "pointer-events-none animate-pulse"
+    )}
+    bind:this={containerDiv}
+  >
+    <div class="mb-4 flex items-center gap-2 p-6 pb-0">
+      <Avatar.Root class="h-8 w-8">
+        <Avatar.Image src={authorImage} />
+        <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
+      </Avatar.Root>
+      <div class="flex flex-col gap-1">
+        {#if post.pending}
+          <p class="text-sm text-muted-foreground">Posting...</p>
+        {:else}
+          <p class="tracking-tigher leading-none">{authorName} posted...</p>
+          {#if post.author?.subtitle}
+            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+              {post.author?.subtitle}
+            </p>
+          {/if}
+        {/if}
+      </div>
+      <div class="ml-auto flex items-center gap-2">
+        {#if !post.pending}
+          <p class="text-sm text-muted-foreground">{moment}</p>
+        {/if}
+        {#if post.author?.user.id === sessionStore?.user?.id}
+          <Dialog.Root bind:open={dialogOpen}>
+            <Dialog.Trigger>
+              {#snippet child({ props: dialogTriggerProps })}
+                <Dropdown.Root>
+                  <Dropdown.Trigger>
+                    {#snippet child({ props: dropdownProps })}
+                      <Tooltip.Root delayDuration={500}>
+                        <Tooltip.Trigger>
+                          {#snippet child({ props: tooltipProps })}
+                            <Button
+                              {...mergeProps(tooltipProps, dropdownProps)}
+                              variant="ghost"
+                              class="group size-8 rounded-full p-1"
+                            >
+                              <Ellipsis
+                                class="text-muted-foreground transition-all group-hover:text-foreground"
+                              />
+                            </Button>
+                          {/snippet}
+                        </Tooltip.Trigger>
+                        <Tooltip.Content>More options</Tooltip.Content>
+                      </Tooltip.Root>
+                    {/snippet}
+                  </Dropdown.Trigger>
+                  <Dropdown.Content>
+                    <Dropdown.Item {...dialogTriggerProps}>
+                      <Trash class="mr-2 size-4" />
+                      <span>Delete</span>
+                    </Dropdown.Item>
+                    <!-- <Dropdown.Item>
                     <Pencil class="mr-2 size-4" />
                     <span>Edit</span>
                   </Dropdown.Item> -->
-                </Dropdown.Content>
-              </Dropdown.Root>
-            {/snippet}
-          </Dialog.Trigger>
-          <Dialog.Content
-            escapeKeydownBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
-            interactOutsideBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
-          >
-            <Dialog.Title>Are you sure you want to delete this post?</Dialog.Title>
-            <Dialog.Description>
-              This action cannot be undone. You will not be able to recover this post.
-            </Dialog.Description>
-            <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
-              {#if !$deletePostMutation.isPending}
-                <Button
-                  variant="outline"
-                  onclick={() => (dialogOpen = false)}
-                  disabled={$deletePostMutation.isPending}
-                  class="">Cancel</Button
-                >
-              {/if}
-              <Button
-                variant="destructive"
-                onclick={() => $deletePostMutation.mutate()}
-                disabled={$deletePostMutation.isPending}
-              >
-                {#if $deletePostMutation.isPending}
-                  <LoaderCircle class="size-4 animate-spin" /> Please wait...
-                {:else}
-                  Delete
+                  </Dropdown.Content>
+                </Dropdown.Root>
+              {/snippet}
+            </Dialog.Trigger>
+            <Dialog.Content
+              escapeKeydownBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
+              interactOutsideBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
+            >
+              <Dialog.Title>Are you sure you want to delete this post?</Dialog.Title>
+              <Dialog.Description>
+                This action cannot be undone. You will not be able to recover this post.
+              </Dialog.Description>
+              <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
+                {#if !$deletePostMutation.isPending}
+                  <Button
+                    variant="outline"
+                    onclick={() => (dialogOpen = false)}
+                    disabled={$deletePostMutation.isPending}
+                    class="">Cancel</Button
+                  >
                 {/if}
-              </Button>
-            </Dialog.Footer>
-          </Dialog.Content>
-        </Dialog.Root>
-      {/if}
+                <Button
+                  variant="destructive"
+                  onclick={() => $deletePostMutation.mutate()}
+                  disabled={$deletePostMutation.isPending}
+                >
+                  {#if $deletePostMutation.isPending}
+                    <LoaderCircle class="size-4 animate-spin" /> Please wait...
+                  {:else}
+                    Delete
+                  {/if}
+                </Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Root>
+        {/if}
+      </div>
     </div>
-  </div>
 
-  <p class="mb-2 px-4 text-3xl font-semibold">{post.title}</p>
-  <Tiptap json={post.content as JSONContent} editable={false} autofocus={false} class="mb-4 px-2" />
+    <p class="mb-2 px-6 text-3xl font-semibold">{post.title}</p>
+    <Tiptap
+      json={post.content as JSONContent}
+      editable={false}
+      autofocus={false}
+      class="mb-6 px-6"
+    />
 
-  <div class="mt-4 flex items-center gap-2 bg-muted-foreground/20 p-4">
+    <!-- <div class="bg-muted-foreground/20 mt-4 flex items-center gap-2 p-4">
     <Avatar.Root class="h-8 w-8">
       <Avatar.Image src={sessionStore?.user?.image} />
       <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
@@ -283,24 +295,6 @@
       </Tooltip.Trigger>
       <Tooltip.Content>Post</Tooltip.Content>
     </Tooltip.Root>
+  </div> -->
   </div>
-  {#if $commentsQuery.data}
-    {#each $commentsQuery.data.pages as page}
-      {#each page.comments as comment, i}
-        <MessageBoardPostComment {comment} />
-        {#if expandComments && i === page.comments.length - 1 && $commentsQuery.hasNextPage}
-          <div bind:this={lastViewingComment}></div>
-        {/if}
-      {/each}
-    {/each}
-    {#if !expandComments && $commentsQuery.hasNextPage}
-      <Button
-        variant="ghost"
-        href={`/teams/${teamSlug}/messageBoard/${post.id}`}
-        class="mx-2 mb-2 h-fit p-2 py-1 hover:bg-muted-foreground/20"
-      >
-        Show more
-      </Button>
-    {/if}
-  {/if}
-</div>
+</a>

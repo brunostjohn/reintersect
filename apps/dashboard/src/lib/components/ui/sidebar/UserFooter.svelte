@@ -20,9 +20,8 @@
   const handleSignOut = async () => {
     const { error } = await auth.signOut({
       fetchOptions: {
-        // eslint-disable-next-line no-void
         onError: () => void toast.error("Failed to sign out"),
-        // eslint-disable-next-line no-void
+
         onSuccess: () => void toast.success("Signed out!"),
       },
     });

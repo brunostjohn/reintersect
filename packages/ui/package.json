@@ -48,7 +48,6 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@internationalized/date": "catalog:",
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

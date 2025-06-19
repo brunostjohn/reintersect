@@ -1,4 +1,3 @@
-/* eslint-disable no-param-reassign */
 import { createMutation } from "@tanstack/svelte-query";
 import type { JSONContent } from "@tiptap/core";
 import { captureException } from "@sentry/sveltekit";

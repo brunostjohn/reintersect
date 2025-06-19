@@ -98,7 +98,6 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
       })
   );
 
-// eslint-disable-next-line camelcase
 // const addressSort = ({ city, country, line1, line2, postal_code, state }: Stripe.Address) =>
 //   [
 //     line1,

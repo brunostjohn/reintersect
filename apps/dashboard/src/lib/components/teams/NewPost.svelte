@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { setContext } from "svelte";
+  import { onDestroy, setContext } from "svelte";
   import { UserAvatar } from "$lib/components/ui";
-  // import UnderPostButton from "./UnderPostButton.svelte";
-  import NewPostFields from "./NewPostFields.svelte";
+  import { composerState, composerTeam } from "../composer/composerState.svelte";
 
   setContext("avatarColor", "bg-muted-foreground/20");
 
@@ -13,36 +12,33 @@
 
   const { teamName, teamSlug }: Props = $props();
 
-  let composerMode = $state(false);
+  let componentHasFuckedWithComposer = false;
+
+  const handleOpenComposer = () => {
+    composerState.open = true;
+    if (!composerState.hasUserFuckedWithComposer) {
+      composerTeam.team = teamSlug;
+      componentHasFuckedWithComposer = true;
+    }
+  };
+
+  onDestroy(() => {
+    if (componentHasFuckedWithComposer && !composerState.hasUserFuckedWithComposer) {
+      composerTeam.team = null;
+    }
+  });
 </script>
 
 <div class="w-full rounded-xl border p-4 transition-all">
-  {#if !composerMode}
-    <div class="flex gap-2">
-      <UserAvatar />
-      <button
-        class="flex w-full items-center justify-start rounded-full bg-muted/70 px-4 transition-all hover:bg-muted"
-        onclick={() => (composerMode = true)}
-      >
-        <p class="text-sm text-muted-foreground">
-          Start a conversation on {teamName}&apos;s message board...
-        </p>
-      </button>
-    </div>
-    <!-- <div class="mt-4 flex items-center justify-around">
-      <UnderPostButton
-        title="Ask a question"
-        icon={MessageCircleQuestion}
-        iconClass="text-blue-300"
-      />
-      <UnderPostButton title="Create a document" icon={FileText} iconClass="text-green-300" />
-      <UnderPostButton title="More" icon={Ellipsis} iconClass="text-red-300" />
-    </div> -->
-  {:else}
-    <NewPostFields
-      onclick={() => (composerMode = false)}
-      {teamSlug}
-      onsubmit={() => (composerMode = false)}
-    />
-  {/if}
+  <div class="flex gap-2">
+    <UserAvatar />
+    <button
+      class="flex w-full items-center justify-start rounded-full bg-muted/70 px-4 !outline-none !ring-0 transition-all hover:bg-muted"
+      onclick={handleOpenComposer}
+    >
+      <p class="text-sm text-muted-foreground">
+        Start a conversation on {teamName}&apos;s message board...
+      </p>
+    </button>
+  </div>
 </div>

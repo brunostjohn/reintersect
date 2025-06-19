@@ -64,7 +64,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       // @ts-expect-error - we're doing some bullshit, it's fine
-      // eslint-disable-next-line no-param-reassign
+
       ws.data.subRedis = subRedis;
 
       log.debug("team message board post ws opened", { slug, id });
@@ -127,7 +127,6 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       posts.forEach((post) => {
-        // eslint-disable-next-line no-param-reassign
         post.author.user.imageUrl = post.author.user.image
           ? getFile({ key: post.author.user.image })
           : null;

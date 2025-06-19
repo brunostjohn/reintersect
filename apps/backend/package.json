@@ -53,7 +53,6 @@
   },
   "devDependencies": {
     "@infisical/sdk": "catalog:",
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@trigger.dev/build": "catalog:",

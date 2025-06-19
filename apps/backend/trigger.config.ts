@@ -23,12 +23,11 @@ export default defineConfig({
       syncEnvVars(async (ctx) => {
         const client = new InfisicalSDK();
 
-        // eslint-disable-next-line turbo/no-undeclared-env-vars
         client.auth().accessToken(process.env.INFISICAL_TOKEN!);
 
         const { secrets } = await client.secrets().listSecrets({
           environment: ctx.environment,
-          // eslint-disable-next-line turbo/no-undeclared-env-vars
+
           projectId: process.env.INFISICAL_PROJECT_ID!,
         });
 

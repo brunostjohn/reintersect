@@ -15,6 +15,7 @@ interface FeaturebaseIdentifyOption {
   name: string;
   userId: string;
   jwtToken: string;
+  userHash: string;
   profilePicture: string;
   customFields?: Record<string, string>;
   companies?: FeaturebaseCompany[];
@@ -38,7 +39,6 @@ interface FeaturebaseInitChangelogWidgetOption {
 type FeaturebaseErrCallback = (err?: Error) => void;
 
 declare global {
-  // eslint-disable-next-line vars-on-top, no-var
   var RE_IN_DESKTOP_ENV: string;
   function Featurebase(
     type: "identify",

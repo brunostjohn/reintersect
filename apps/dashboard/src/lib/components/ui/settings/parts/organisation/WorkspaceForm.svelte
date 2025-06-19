@@ -24,7 +24,6 @@
   const orgsQuery = eden.organisations.get.createQuery();
   const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
   const form = superForm(
-    // eslint-disable-next-line svelte/valid-compile
     { image: undefined as File | undefined, name: activeOrg?.name },
     {
       validators: zod(workspaceFormSchema),

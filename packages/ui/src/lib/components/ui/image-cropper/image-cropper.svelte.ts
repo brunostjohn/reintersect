@@ -1,7 +1,3 @@
-/* eslint-disable max-classes-per-file */
-/* eslint-disable no-empty-function */
-/* eslint-disable no-useless-constructor */
-
 import { Context } from "runed";
 import type { CropArea, DispatchEvents } from "svelte-easy-crop";
 import type { ReadableBoxedValues, WritableBoxedValues } from "$lib/utils";
@@ -63,7 +59,6 @@ class ImageCropperRootState {
   }
 
   dispose() {
-    // eslint-disable-next-line no-restricted-syntax
     for (const url of this.#createdUrls) {
       URL.revokeObjectURL(url);
     }

@@ -14,21 +14,21 @@ catalog:
   "@sveltejs/kit": ^2.17.3
   "@sveltejs/package": ^2.0.0
   "@sveltejs/vite-plugin-svelte": ^5.0.3
-  "@tanstack/eslint-plugin-query": ^5.65.0
+  "@tanstack/eslint-plugin-query": ^5.78.0
   "@tanstack/svelte-query": 5.51.15
   "@tanstack/svelte-query-devtools": 5.51.15
   "@sveltejs/adapter-cloudflare": ^6.0.1
   svelte: ^5.31.1
   svelte-adapter-bun: ^0.5.2
   svelte-check: ^4.0.0
-  svelte-eslint-parser: ^0.43.0
+  svelte-eslint-parser: 1.2.0
   svelte-meta-tags: ^4.1.1
   svelte-sonner: ^0.3.28
   sveltekit-superforms: ^2.23.1
   runed: ^0.23.4
   embla-carousel-svelte: ^8.5.2
   formsnap: 2.0.0
-  bits-ui: 1.0.0-next.94
+  bits-ui: 1.8.0
   lucide-svelte: ^0.474.0
   mode-watcher: ^0.5.1
   paneforge: ^0.0.6
@@ -65,18 +65,18 @@ catalog:
   "@tanstack/query-core": ^5.66.11
   vite-plugin-devtools-json: ^0.1.0
   ## LINTER PACKAGES ##
-  eslint: ^8.0.0
-  eslint-config-airbnb-base: ^15.0.0
-  eslint-config-prettier: ^10.0.1
-  eslint-config-turbo: ^2.3.4
-  eslint-plugin-import: ^2.31.0
-  eslint-plugin-svelte: ^2.46.1
+  eslint: 9.29.0
+  eslint-config-prettier: 10.1.5
+  "@eslint/eslintrc": 3.3.1
+  "@eslint/js": 9.29.0
+  typescript-eslint: 8.34.1
+  eslint-config-turbo: 2.5.4
+  eslint-plugin-import: 2.31.0
+  eslint-plugin-svelte: 3.9.2
   "@commitlint/config-conventional": ^19.6.0
   "@commitlint/cz-commitlint": ^19.6.1
   "@commitlint/types": ^19.5.0
   commitizen: ^4.3.1
-  "@typescript-eslint/eslint-plugin": ^8.22.0
-  "@typescript-eslint/parser": ^8.22.0
   husky: ^9.1.7
   lint-staged: ^15.4.3
   inquirer: ^9.0.0
@@ -85,7 +85,7 @@ catalog:
   prettier: ^3.4.2
   prettier-plugin-eslint: ^1.0.2
   prettier-plugin-package: ^1.4.0
-  prettier-plugin-svelte: ^3.2.3
+  prettier-plugin-svelte: ^3.4.0
   prettier-plugin-tailwindcss: ^0.6.2
   ## CLIS ##
   "@electron-forge/cli": ^7.6.1

@@ -28,7 +28,6 @@ const envSchema = z.object({
 });
 
 const getEnv = () => {
-  // eslint-disable-next-line prefer-destructuring
   const env = process.env;
   const parsedEnv = envSchema.parse(env);
 

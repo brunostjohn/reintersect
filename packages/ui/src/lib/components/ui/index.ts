@@ -47,6 +47,7 @@ export { Toaster } from "./sonner";
 export { Switch } from "./switch";
 export { type FormTextareaEvent, Textarea, type TextareaEvents } from "./textarea";
 export { Toggle, toggleVariants } from "./toggle";
+export type { CommandRef } from "./command";
 export { getFileFromUrl } from "./image-cropper/utils";
 export {
   Accordion,

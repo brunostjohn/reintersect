@@ -21,7 +21,6 @@
   });
 
   const form = superForm(
-    // eslint-disable-next-line svelte/valid-compile
     org ? defaults({ orgName: org.name }, zod(step2Schema)) : defaults(zod(step2Schema)),
     {
       SPA: true,

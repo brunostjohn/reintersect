@@ -1,4 +1,3 @@
-/* eslint-disable no-redeclare */
 import {
   type RowData,
   type TableOptions,
@@ -84,21 +83,19 @@ function mergeObjects<T, U, V, W>(source: T, source1: U, source2: V, source3: W)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mergeObjects(...sources: any): any {
   const target = {};
-  // eslint-disable-next-line no-plusplus
+
   for (let i = 0; i < sources.length; i++) {
     let source = sources[i];
     if (typeof source === "function") source = source();
     if (source) {
       const descriptors = Object.getOwnPropertyDescriptors(source);
-      // eslint-disable-next-line no-restricted-syntax
+
       for (const key in descriptors) {
-        // eslint-disable-next-line no-continue
         if (key in target) continue;
         Object.defineProperty(target, key, {
           enumerable: true,
-          // eslint-disable-next-line getter-return
+
           get() {
-            // eslint-disable-next-line no-plusplus
             for (let i = sources.length - 1; i >= 0; i--) {
               let s = sources[i];
               if (typeof s === "function") s = s();

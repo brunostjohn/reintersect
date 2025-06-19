@@ -20,7 +20,6 @@ init({
   beforeSend: dev
     ? // eslint-disable-next-line @typescript-eslint/no-unused-vars
       (e, h) =>
-        // eslint-disable-next-line no-console
         // console.log("sentry::beforeSend", e, h);
         null
     : undefined,

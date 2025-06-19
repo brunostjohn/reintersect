@@ -20,12 +20,14 @@
       return;
     }
 
+    // eslint-disable-next-line no-undef
     Featurebase("identify", {
       organization: "reintersect",
       email: session.user.email,
       name: `${session.user.firstName} ${session.user.lastName}`,
       userId: session.user.id,
       jwtToken: $featurebaseQuery.data?.token,
+      userHash: $featurebaseQuery.data?.hash,
       // @ts-expect-error - i know for a fact this exists
       profilePicture: session.user.imageUrl,
       companies: $orgsQuery.data?.map(({ id, name, createdAt }) => ({
@@ -35,6 +37,7 @@
       })),
     });
 
+    // eslint-disable-next-line no-undef
     Featurebase("init_changelog_widget", {
       organization: "reintersect",
       dropdown: {

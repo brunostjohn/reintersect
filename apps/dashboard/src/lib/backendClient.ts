@@ -16,12 +16,11 @@ export const edenMutate = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
     if (options && options?.body) {
       const bodyRead = JSON.parse(options.body as string);
-      // eslint-disable-next-line no-param-reassign
+
       options.body = SuperJSON.stringify(bodyRead);
     }
 
     if (options) {
-      // eslint-disable-next-line no-param-reassign
       options.credentials = "include";
     }
 

@@ -41,7 +41,6 @@ export const isUrl = (
   try {
     const url = new URL(text);
     const blockedProtocols = [
-      // eslint-disable-next-line no-script-url
       "javascript:",
       "file:",
       "vbscript:",
@@ -158,7 +157,6 @@ const isBase64 = (str: string): boolean => {
   if (str.startsWith("data:")) {
     const matches = str.match(/^data:[^;]+;base64,(.+)$/);
     if (matches && matches[1]) {
-      // eslint-disable-next-line no-param-reassign
       [, str] = matches;
     } else {
       return false;
