@@ -1,5 +1,10 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "remoteCache": {
+    "preflight": true,
+    "teamId": "team_reintersect",
+    "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
+  },
   "tasks": {
     "db:generate:prod": {
       "outputs": ["generatedClient/**"],

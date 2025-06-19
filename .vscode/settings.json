@@ -42,5 +42,12 @@
     "source.fixAll.prisma": "explicit",
     "source.fixAll.tsserver": "explicit"
   },
-  "svelte.enable-ts-plugin": true
+  "svelte.enable-ts-plugin": true,
+  "json.schemas": [
+    {
+      "fileMatch": ["turbo.json", "/turbo.json"],
+      "url": "https://turbo.build/schema.json"
+    }
+  ],
+  "json.validate.enable": true
 }

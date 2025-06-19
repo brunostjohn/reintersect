@@ -221,3 +221,5 @@ playwright-junit.xml
 
 dist
 .turbo
+
+!.turbo/config.json

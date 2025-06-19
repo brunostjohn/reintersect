@@ -20,8 +20,13 @@ export default defineConfig({
     sentrySvelteKit({
       sourceMapsUploadOptions: {
         project: "dashboard",
+        org: "reintersect",
         telemetry: false,
+        authToken: process.env.SENTRY_AUTH_TOKEN,
         release: { name: commitHash, inject: true },
+        sourcemaps: {
+          filesToDeleteAfterUpload: ["*.map"],
+        },
       },
       autoInstrument: false,
     }),
