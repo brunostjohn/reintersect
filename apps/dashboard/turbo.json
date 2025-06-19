@@ -10,6 +10,10 @@
     "deploy": {
       "dependsOn": ["^build", "@reintersect/dashboard#build"],
       "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+    },
+    "dev": {
+      "dependsOn": ["@reintersect/ui#build"],
+      "persistent": true
     }
   }
 }

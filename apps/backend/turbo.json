@@ -3,12 +3,11 @@
   "extends": ["//"],
   "tasks": {
     "email": {
-      "cache": false,
       "persistent": true
     },
     "dev": {
-      "cache": false,
-      "persistent": true
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate"]
     },
     "trigger:deploy": {
       "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
