@@ -40,7 +40,9 @@ const config = {
     })),
 
     // MACOS
-    new MakerDMG({}),
+    new MakerDMG({
+      name: "Reintersect",
+    }),
 
     // LINUX
     new MakerFlatpak({
