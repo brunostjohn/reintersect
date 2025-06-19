@@ -15,7 +15,7 @@ export default defineConfig({
       ? [
           sentryVitePlugin({
             org: "reintersect",
-            project: "backend",
+            project: "desktop",
             authToken: process.env.SENTRY_AUTH_TOKEN,
           }),
         ]
