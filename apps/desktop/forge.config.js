@@ -1,16 +1,17 @@
-/* eslint-disable turbo/no-undeclared-env-vars */
-import { FusesPlugin } from "@electron-forge/plugin-fuses";
-import { FuseV1Options, FuseVersion } from "@electron/fuses";
-import { MakerSquirrel } from "@electron-forge/maker-squirrel";
-import { MakerDMG } from "@electron-forge/maker-dmg";
-import { MakerFlatpak } from "@electron-forge/maker-flatpak";
-import { PublisherS3 } from "@electron-forge/publisher-s3";
-import { VitePlugin } from "@electron-forge/plugin-vite";
-import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
-import { rm, cp, readFile, glob, writeFile } from "fs/promises";
-import { join, resolve, dirname } from "path";
-import { fileURLToPath } from "url";
-import { UPDATE_BASE_URL } from "./src/constants.js";
+/* eslint-disable @typescript-eslint/no-require-imports */
+
+const { FusesPlugin } = require("@electron-forge/plugin-fuses");
+const { FuseV1Options, FuseVersion } = require("@electron/fuses");
+const { MakerSquirrel } = require("@electron-forge/maker-squirrel");
+const { MakerDMG } = require("@electron-forge/maker-dmg");
+const { MakerFlatpak } = require("@electron-forge/maker-flatpak");
+const { PublisherS3 } = require("@electron-forge/publisher-s3");
+const { VitePlugin } = require("@electron-forge/plugin-vite");
+const { AutoUnpackNativesPlugin } = require("@electron-forge/plugin-auto-unpack-natives");
+const { rm, cp, readFile, glob, writeFile } = require("fs/promises");
+const { join, resolve, dirname } = require("path");
+const { fileURLToPath } = require("url");
+const { UPDATE_BASE_URL } = require("./src/constants.js");
 
 // eslint-disable-next-line no-underscore-dangle
 const __filename = fileURLToPath(import.meta.url);
@@ -148,4 +149,4 @@ const config = {
   },
 };
 
-export default config;
+module.exports = config;
