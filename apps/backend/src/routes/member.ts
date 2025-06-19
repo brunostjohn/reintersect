@@ -68,7 +68,7 @@ export const memberHandle = createElysia({
 
     const hash = createFeaturebaseHash(user.id);
 
-    return { token, hash };
+    return { token, userHash: hash };
   })
   .get(
     "/member/featurebase/sso",

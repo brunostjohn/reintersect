@@ -15,7 +15,8 @@
       !session?.user?.firstName ||
       !session?.user?.lastName ||
       !activeOrg ||
-      !$featurebaseQuery.data?.token
+      !$featurebaseQuery.data?.token ||
+      !$featurebaseQuery.data?.userHash
     ) {
       return;
     }
@@ -27,7 +28,7 @@
       name: `${session.user.firstName} ${session.user.lastName}`,
       userId: session.user.id,
       jwtToken: $featurebaseQuery.data?.token,
-      userHash: $featurebaseQuery.data?.hash,
+      userHash: $featurebaseQuery.data?.userHash,
       // @ts-expect-error - i know for a fact this exists
       profilePicture: session.user.imageUrl,
       companies: $orgsQuery.data?.map(({ id, name, createdAt }) => ({
