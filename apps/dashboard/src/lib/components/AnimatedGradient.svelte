@@ -31,9 +31,7 @@
       );
 
     const startAnimation = () => {
-      // eslint-disable-next-line no-plusplus
       for (let x = 0; x <= 30; x++) {
-        // eslint-disable-next-line no-plusplus
         for (let y = 0; y <= 30; y++) {
           color(x, y, R(x, y, time), G(x, y, time), B(x, y, time));
         }

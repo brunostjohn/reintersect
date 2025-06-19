@@ -57,7 +57,6 @@ class SidebarState {
     this.openMobile = value;
   };
 
-  // eslint-disable-next-line no-return-assign
   toggle = () =>
     this.#isMobile.current ? (this.openMobile = !this.openMobile) : this.setOpen(!this.open);
 }

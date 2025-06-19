@@ -86,13 +86,13 @@ const handleDeleteTeamPost = <T>(
       };
 
       const newPages = [];
-      // eslint-disable-next-line no-restricted-syntax
+
       for (const page of oldData.pages) {
         const newPosts = page.posts.filter((post) => post.id !== postId);
 
         if (page.nextCursor === postId && page.posts.length > 1) {
           newPages.push({ ...page, nextCursor: page.posts[page.posts.length - 1].id });
-          // eslint-disable-next-line no-continue
+
           continue;
         }
 

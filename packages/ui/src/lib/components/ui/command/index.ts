@@ -11,6 +11,8 @@ import Separator from "./command-separator.svelte";
 import Shortcut from "./command-shortcut.svelte";
 import LinkItem from "./command-link-item.svelte";
 
+export type { CommandRef } from "./command.svelte";
+
 const { Loading } = CommandPrimitive;
 
 export {

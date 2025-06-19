@@ -29,7 +29,6 @@ export const SlashCommandExtension = Extension.create({
                 .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
                 .map(({ item }) => item),
         render: () => {
-          // eslint-disable-next-line @typescript-eslint/no-empty-object-type
           let component: { onKeyDown: (props: SuggestionKeyDownProps) => boolean } | null = null;
           let container: HTMLElement | null = null;
           let popup: Instance | null = null;

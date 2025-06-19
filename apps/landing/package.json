@@ -15,7 +15,6 @@
     "preview": "vite preview"
   },
   "devDependencies": {
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

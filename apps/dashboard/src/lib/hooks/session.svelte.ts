@@ -83,7 +83,6 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     // use the context returned from onMutate to roll back
     onError: (error, _variables, context) => {
       if (error && dev) {
-        // eslint-disable-next-line no-console
         console.error(error);
       }
 

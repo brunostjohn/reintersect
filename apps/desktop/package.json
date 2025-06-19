@@ -34,7 +34,6 @@
     "@electron-forge/shared-types": "catalog:",
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
-    "@reintersect/eslint-config": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",

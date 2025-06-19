@@ -6,7 +6,13 @@ import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
-import { appUrl, createIntercomHash, createNovuHash, uploadUserImage } from "@/utils";
+import {
+  appUrl,
+  createFeaturebaseHash,
+  createIntercomHash,
+  createNovuHash,
+  uploadUserImage,
+} from "@/utils";
 import { env } from "@/env";
 import { getFile } from "@/fs";
 
@@ -29,9 +35,8 @@ export const memberHandle = createElysia({
 })
   .get("/member/intercom", async ({ user }) => {
     const intercomJwt = {
-      // eslint-disable-next-line camelcase
       user_id: user.id,
-      // eslint-disable-next-line camelcase
+
       user_email: user.email,
     };
 
@@ -61,11 +66,13 @@ export const memberHandle = createElysia({
       algorithm: "HS256",
     });
 
-    return { token };
+    const hash = createFeaturebaseHash(user.id);
+
+    return { token, hash };
   })
   .get(
     "/member/featurebase/sso",
-    // eslint-disable-next-line camelcase
+
     async ({ query: { return_to, justReturnToken }, user, request: { headers } }) => {
       const userData = {
         name: `${user.firstName} ${user.lastName}`,
@@ -93,7 +100,6 @@ export const memberHandle = createElysia({
 
       const redirectUrl = new URL("https://roadmap.reintersect.com/api/v1/auth/access/jwt");
 
-      // eslint-disable-next-line camelcase
       if (return_to) {
         redirectUrl.searchParams.set("return_to", return_to);
       }
@@ -104,7 +110,6 @@ export const memberHandle = createElysia({
     },
     {
       query: t.Object({
-        // eslint-disable-next-line camelcase
         return_to: t.Optional(t.String()),
         justReturnToken: t.Optional(t.Boolean()),
       }),

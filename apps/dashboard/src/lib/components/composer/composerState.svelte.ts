@@ -1,7 +1,7 @@
 const createComposerState = () => {
   let open = $state(false);
   let subscribers = $state<((open: boolean) => void)[]>([]);
-
+  let hasUserFuckedWithComposer = $state(false);
   return {
     set open(value: boolean) {
       open = value;
@@ -9,6 +9,12 @@ const createComposerState = () => {
     },
     get open() {
       return open;
+    },
+    get hasUserFuckedWithComposer() {
+      return hasUserFuckedWithComposer;
+    },
+    set hasUserFuckedWithComposer(value: boolean) {
+      hasUserFuckedWithComposer = value;
     },
     subscribe(callback: (open: boolean) => void) {
       subscribers.push(callback);
@@ -20,3 +26,19 @@ const createComposerState = () => {
 };
 
 export const composerState = createComposerState();
+
+const createComposerTeam = () => {
+  let team = $state<string | null>(null);
+
+  return {
+    set team(value: string | null) {
+      team = value;
+    },
+
+    get team() {
+      return team;
+    },
+  };
+};
+
+export const composerTeam = createComposerTeam();

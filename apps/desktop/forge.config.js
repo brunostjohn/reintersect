@@ -99,7 +99,6 @@ const config = {
 
       const maps = await glob(join(buildPath, "dist", "**/*.map"));
 
-      // eslint-disable-next-line no-restricted-syntax
       for await (const map of maps) {
         await rm(map);
       }

@@ -1,4 +1,3 @@
-/* eslint-disable */
 import { db } from "./db";
 import { main } from "./index";
 

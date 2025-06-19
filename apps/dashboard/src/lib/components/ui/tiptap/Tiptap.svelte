@@ -60,7 +60,7 @@
     shiftEnterIsNewLine = false,
   }: Props = $props();
 
-  let editor: Editor | null = $state(null);
+  let editor: Editor | null = null;
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
@@ -72,6 +72,7 @@
   export const clearContent = () => editor?.commands.setContent("", true);
   export const get = () => editor;
   export const isActive = (name: string) => editor?.isActive(name);
+  export const isEmpty = () => editor?.isEmpty;
 
   onMount(() => {
     if (!editorContainer) return;
@@ -135,11 +136,9 @@
       autofocus,
       editable,
       onTransaction: () => {
-        // eslint-disable-next-line no-self-assign
         editor = editor;
       },
       onUpdate: ({ editor }) => {
-        // eslint-disable-next-line no-self-assign, no-param-reassign
         editor = editor;
         onContentChange(editor.getJSON());
       },
@@ -253,7 +252,7 @@
       @apply my-2;
     }
 
-    @apply mb-2 text-3xl font-semibold;
+    @apply mb-2 text-2xl font-semibold;
   }
 
   .tiptapEditor :global(h2.tiptap-heading) {
@@ -261,7 +260,7 @@
       @apply my-2;
     }
 
-    @apply mb-2 text-2xl font-semibold;
+    @apply mb-2 text-xl font-semibold;
   }
 
   .tiptapEditor :global(h3.tiptap-heading) {
@@ -269,7 +268,7 @@
       @apply my-2;
     }
 
-    @apply mb-2 text-xl font-semibold;
+    @apply mb-2 text-lg font-semibold;
   }
 
   .tiptapEditor :global(.tiptap blockquote) {

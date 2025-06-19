@@ -12,16 +12,14 @@
 
   onMount(() => {
     Intercom({
-      // eslint-disable-next-line camelcase
       app_id: PUBLIC_INTERCOM_APP_ID,
-      // eslint-disable-next-line camelcase
+
       hide_default_launcher: true,
     });
 
     boot({
-      // eslint-disable-next-line camelcase
       app_id: PUBLIC_INTERCOM_APP_ID,
-      // eslint-disable-next-line camelcase
+
       hide_default_launcher: true,
     });
 
@@ -32,21 +30,19 @@
   const intercomUser = $derived<UserArgs | undefined>(
     $session.data && $intercomQuery.data
       ? {
-          // eslint-disable-next-line camelcase
           user_id: $session.data.user.id,
           email: $session.data.user.email,
           name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
-          // eslint-disable-next-line camelcase
+
           created_at: $session.data.user.createdAt.getTime(),
-          // eslint-disable-next-line camelcase
+
           session_duration: 86400000,
-          // eslint-disable-next-line camelcase
+
           intercom_user_jwt: $intercomQuery.data.token,
           company: {
-            // eslint-disable-next-line camelcase
             company_id: activeOrg?.id,
             name: activeOrg?.name,
-            // eslint-disable-next-line camelcase
+
             created_at: activeOrg?.createdAt.getTime(),
           },
         }
