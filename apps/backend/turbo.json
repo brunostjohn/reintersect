@@ -15,11 +15,11 @@
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
       "outputs": ["dist/**"]
     },
     "deploy": {
-      "dependsOn": ["trigger:deploy", "^build", "@reintersect/database#db:generate:prod"],
+      "dependsOn": ["trigger:deploy", "^build"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",
