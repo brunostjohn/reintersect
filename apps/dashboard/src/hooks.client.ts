@@ -13,6 +13,7 @@ import hog from "posthog-js";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 import { dev } from "$app/environment";
 import { API_URL } from "$lib/constants";
+import { cowsay, reintersect } from "./routes/logger";
 
 init({
   dsn: PUBLIC_SENTRY_DSN,
@@ -47,6 +48,8 @@ init({
   release: import.meta.env.VITE_APP_VERSION,
 
   tunnel: `${API_URL}/envelope`,
+
+  ignoreErrors: [/\[Featurebase SDK\] Initializing SDK!/, reintersect, cowsay],
 });
 
 export const handleError = handleErrorWithSentry();

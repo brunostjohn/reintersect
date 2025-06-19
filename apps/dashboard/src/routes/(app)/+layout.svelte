@@ -2,6 +2,7 @@
   import { type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
   import posthog from "posthog-js";
+  import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
   import { useSession } from "$lib/hooks";
@@ -30,6 +31,14 @@
 
   $effect(() => {
     if ($session.data?.user) {
+      setUser({
+        id: $session.data.user.id,
+        email: $session.data.user.email,
+        name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
+        firstName: $session.data.user.firstName,
+        lastName: $session.data.user.lastName,
+      });
+
       posthog.identify($session.data.user.id, {
         email: $session.data.user.email,
         name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
@@ -43,6 +52,23 @@
           dateJoined: activeOrg.createdAt.toISOString(),
         });
       }
+
+      const featureFlags =
+        getClient()?.getIntegrationByName<FeatureFlagsIntegration>("FeatureFlags");
+
+      if (featureFlags) {
+        posthog.onFeatureFlags((flags: string[], variants: Record<string, string | boolean>) => {
+          flags.forEach((flag) => {
+            featureFlags.addFeatureFlag(flag, true);
+          });
+
+          Object.entries(variants).forEach(([flag, value]) => {
+            featureFlags.addFeatureFlag(flag, value);
+          });
+        });
+      }
+    } else {
+      setUser(null);
     }
   });
 </script>

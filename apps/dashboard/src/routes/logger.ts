@@ -4,7 +4,7 @@ import type {
   OperationResultEnvelope,
 } from "@ap0nia/eden-svelte-query";
 
-const reintersect = `
+export const reintersect = `
     ____       _       __                           __ 
    / __ \\___  (_)___  / /____  _____________  _____/ /_
   / /_/ / _ \\/ / __ \\/ __/ _ \\/ ___/ ___/ _ \\/ ___/ __/
@@ -13,7 +13,7 @@ const reintersect = `
                                                        
 `;
 
-const cowsay = `  _______________________________________
+export const cowsay = `  _______________________________________
 / someone's snooping! if you like hacking \\
 | things and making cool stuff, apply for |
 | a job here:                             |
