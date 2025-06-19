@@ -177,6 +177,8 @@ jobs:
         run: |
           npm install -g corepack
           corepack enable
+      - uses: oven-sh/setup-bun@v2
+        name: Install Bun 🍯
       - name: Get pnpm store directory 📁
         shell: bash
         run: |

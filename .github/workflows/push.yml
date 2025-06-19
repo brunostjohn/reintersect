@@ -49,6 +49,8 @@ jobs:
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
+      - uses: oven-sh/setup-bun@v2
+        name: Install Bun 🍯
       - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:
