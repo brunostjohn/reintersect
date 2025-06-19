@@ -7,9 +7,10 @@
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint .",
-    "make": "electron-forge make",
-    "make:macos:arm64": "electron-forge make --arch=arm64 --platform=darwin",
-    "make:macos:x64": "electron-forge make --arch=x64 --platform=darwin",
+    "make": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=%INFISICAL_TOKEN% -- electron-forge make",
+    "make:linux:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=linux",
+    "make:macos:arm64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=arm64 --platform=darwin",
+    "make:macos:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=darwin",
     "package": "electron-forge package",
     "package:macos:arm64": "electron-forge package --arch=arm64 --platform=darwin",
     "package:macos:x64": "electron-forge package --arch=x64 --platform=darwin",

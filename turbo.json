@@ -62,16 +62,17 @@
     "make": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "make:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "make:macos:x64": {
       "dependsOn": ["^build"],
-      "outputs": ["out/**"]
+      "outputs": ["out/**"],
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "package": {
       "dependsOn": ["^build"],
@@ -104,6 +105,11 @@
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
     },
     "publish:linux:x64": {
+      "dependsOn": ["^build"],
+      "outputs": ["out/**"],
+      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+    },
+    "make:linux:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
