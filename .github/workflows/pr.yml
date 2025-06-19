@@ -12,7 +12,7 @@ on:
 
 jobs:
   infracost-pull-request-checks:
-    name: Infracost PR Checks ✅
+    name: Infracost Checks ✅
     if: github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'synchronize')
     runs-on: ubuntu-latest
     permissions:
@@ -197,6 +197,7 @@ jobs:
           CF_PAGES: 1
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TURBO_TELEMETRY_DISABLED: 1
         run: pnpm build
   build-desktop:
     name: Build Desktop App 💻
@@ -239,6 +240,7 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
         run: |
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make --filter=@reintersect/desktop
@@ -248,6 +250,7 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:macos:arm64 --filter=@reintersect/desktop
@@ -257,6 +260,7 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
@@ -273,3 +277,4 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TURBO_TELEMETRY_DISABLED: 1

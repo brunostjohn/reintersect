@@ -10,7 +10,8 @@ const { VitePlugin } = require("@electron-forge/plugin-vite");
 const { AutoUnpackNativesPlugin } = require("@electron-forge/plugin-auto-unpack-natives");
 const { rm, cp, readFile, glob, writeFile } = require("fs/promises");
 const { join, resolve } = require("path");
-const { UPDATE_BASE_URL } = require("./src/constants.js");
+
+const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
 
 const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets).*/;
