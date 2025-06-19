@@ -29,7 +29,6 @@
     }
 
     if (selectedTeam !== null && title.trim().length === 0) {
-      console.log("focusing title");
       selectedTeamRef?.blur();
       titleRef?.focus();
       return;
@@ -205,7 +204,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
-        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>
