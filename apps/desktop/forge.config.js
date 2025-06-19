@@ -9,14 +9,8 @@ const { PublisherS3 } = require("@electron-forge/publisher-s3");
 const { VitePlugin } = require("@electron-forge/plugin-vite");
 const { AutoUnpackNativesPlugin } = require("@electron-forge/plugin-auto-unpack-natives");
 const { rm, cp, readFile, glob, writeFile } = require("fs/promises");
-const { join, resolve, dirname } = require("path");
-const { fileURLToPath } = require("url");
+const { join, resolve } = require("path");
 const { UPDATE_BASE_URL } = require("./src/constants.js");
-
-// eslint-disable-next-line no-underscore-dangle
-const __filename = fileURLToPath(import.meta.url);
-// eslint-disable-next-line no-underscore-dangle
-const __dirname = dirname(__filename);
 
 const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets).*/;
