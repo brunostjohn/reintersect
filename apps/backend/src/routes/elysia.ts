@@ -33,39 +33,29 @@ export const createElysia = <
         user: null,
       };
 
-      // ignoring unused vars because we need to destructure the org
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { invitations, members, ...org } = (await auth.api.getFullOrganization({
-        headers,
-      })) ?? {
-        invitations: [],
-        members: [],
-      };
+      const org = session?.activeOrganizationId
+        ? await db.organization.findUnique({
+            where: {
+              id: session.activeOrganizationId,
+            },
+            include: {
+              members: {
+                where: {
+                  userId: user?.id,
+                },
+              },
+            },
+          })
+        : null;
 
-      let stripeCustomerId: string | null = null;
-      if ("id" in org) {
-        const { stripeCustomerId: orgStripeCustomerId } = (await db.organization.findUnique({
-          where: {
-            id: "id" in org ? org.id : undefined,
-          },
-        })) ?? { stripeCustomerId: null };
-
-        stripeCustomerId = orgStripeCustomerId;
-      }
-
-      const member = await db.member.findFirst({
-        where: {
-          userId: user?.id,
-          organizationId: "id" in org ? org.id : undefined,
-        },
-      });
+      const member = org?.members[0];
 
       const activeSpan = getActiveSpan();
       if (activeSpan) {
         activeSpan.setAttribute("user.id", user?.id);
         activeSpan.setAttribute("user.email", user?.email);
 
-        if ("id" in org) {
+        if (org) {
           activeSpan.setAttribute("org.id", org.id);
           activeSpan.setAttribute("org.name", org.name);
         }
@@ -77,7 +67,7 @@ export const createElysia = <
         if (rootSpan) {
           rootSpan.setAttribute("user.id", user?.id);
           rootSpan.setAttribute("user.email", user?.email);
-          if ("id" in org) {
+          if (org) {
             rootSpan.setAttribute("org.id", org.id);
             rootSpan.setAttribute("org.name", org.name);
           }
@@ -98,16 +88,16 @@ export const createElysia = <
         user: user as NonNullable<(typeof config)["guardUser"]> extends true
           ? NonNullable<typeof user>
           : null,
-        org: (Object.keys(org).length > 0 ? org : null) as NonNullable<
-          (typeof config)["guardOrg"]
-        > extends true
+        org: org as NonNullable<(typeof config)["guardOrg"]> extends true
           ? WithoutEmpty<typeof org>
           : null,
         member: member as NonNullable<(typeof config)["guardOrg"]> extends true
           ? NonNullable<typeof member>
           : null,
-        stripeCustomerId: stripeCustomerId as NonNullable<(typeof config)["guardOrg"]> extends true
-          ? NonNullable<typeof stripeCustomerId>
+        stripeCustomerId: org?.stripeCustomerId as NonNullable<
+          (typeof config)["guardOrg"]
+        > extends true
+          ? NonNullable<string>
           : null,
       };
     })
