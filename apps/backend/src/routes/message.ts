@@ -173,26 +173,20 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
           },
           message: async (ws, { type, ...message }) => {
-            const {
-              pub,
-              member,
-              params: { toMemberId },
-            } = ws.data;
-
             if (type === "heartbeat") {
               await ws.send({ type: "heartbeat" });
             }
 
             if (type === "typing") {
-              await pub.publish(
+              await ws.data.pub.publish(
                 `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "typing",
-                  memberId: member.id,
+                  memberId: ws.data.member.id,
                 })
               );
-              await pub.set(
-                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`,
+              await ws.data.pub.set(
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${ws.data.member.id}`,
                 "true",
                 "EX",
                 1
@@ -200,15 +194,15 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
 
             if (type === "endTyping") {
-              await pub.publish(
+              await ws.data.pub.publish(
                 `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "endTyping",
-                  memberId: member.id,
+                  memberId: ws.data.member.id,
                 })
               );
-              await pub.del(
-                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`
+              await ws.data.pub.del(
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${ws.data.member.id}`
               );
             }
 
@@ -216,8 +210,8 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               try {
                 const newMessage = await db.memberChatMessage.create({
                   data: {
-                    toMemberId,
-                    fromMemberId: member.id,
+                    toMemberId: ws.data.params.toMemberId,
+                    fromMemberId: ws.data.member.id,
                     content: message.content,
                   },
                   include: {
@@ -233,19 +227,22 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                     },
                   },
                 });
-                await pub.publish(
+                await ws.data.pub.publish(
                   `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
-                  SuperJSON.stringify({ type: "endTyping", memberId: member.id })
+                  SuperJSON.stringify({ type: "endTyping", memberId: ws.data.member.id })
                 );
-                await pub.del(
-                  `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`
+                await ws.data.pub.del(
+                  `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${ws.data.member.id}`
                 );
-                await pub.publish(
+                await ws.data.pub.publish(
                   `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "message", message: newMessage })
                 );
               } catch (e) {
-                log.error({ memberId: member.id, toMemberId, e }, "Error creating message");
+                log.error(
+                  { memberId: ws.data.member.id, toMemberId: ws.data.params.toMemberId, e },
+                  "Error creating message"
+                );
                 return ws.close(4403);
               }
             }
