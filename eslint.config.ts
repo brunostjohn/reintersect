@@ -61,6 +61,7 @@ export default defineConfig([
         },
       ],
       "import/no-unresolved": "off",
+      "import/named": "off",
     },
   },
 ]);

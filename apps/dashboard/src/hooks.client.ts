@@ -17,12 +17,17 @@ import { cowsay, reintersect } from "./routes/logger";
 
 init({
   dsn: PUBLIC_SENTRY_DSN,
-  beforeSend: dev
-    ? // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      (e, h) =>
-        // console.log("sentry::beforeSend", e, h);
-        null
-    : undefined,
+  beforeSend: (e) => {
+    if (
+      e.message === reintersect ||
+      e.message === cowsay ||
+      e.message?.includes(reintersect) ||
+      e.message?.includes(cowsay)
+    ) {
+      return null;
+    }
+    return e;
+  },
 
   tracesSampleRate: dev ? 1.0 : 0.5,
 
@@ -48,7 +53,12 @@ init({
 
   tunnel: `${API_URL}/envelope`,
 
-  ignoreErrors: [/\[Featurebase SDK\] Initializing SDK!/, reintersect, cowsay],
+  ignoreErrors: [
+    reintersect,
+    cowsay,
+    /\[Featurebase SDK\] Initializing SDK!/,
+    /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
+  ],
 });
 
 export const handleError = handleErrorWithSentry();
