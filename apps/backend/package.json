@@ -20,7 +20,7 @@
     "@aws-sdk/cloudfront-signer": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@elysiajs/cors": "catalog:",
-    "@elysiajs/opentelemetry": "^1.3.0",
+    "@elysiajs/opentelemetry": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@novu/api": "^1.0.0",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.202.0",
