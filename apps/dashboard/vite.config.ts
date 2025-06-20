@@ -37,6 +37,6 @@ export default defineConfig({
     include: ["@reintersect/ui"],
   },
   define: {
-    "import.meta.env.VITE_APP_VERSION": commitHash,
+    "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),
   },
 });
