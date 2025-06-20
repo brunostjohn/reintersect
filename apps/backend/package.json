@@ -23,6 +23,7 @@
     "@elysiajs/opentelemetry": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@novu/api": "^1.0.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.60.1",
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
