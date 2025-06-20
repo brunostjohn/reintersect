@@ -1,15 +1,17 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
-  import { Toaster, Tooltip } from "@reintersect/ui";
   import {
+    hydrate,
+    dehydrate,
     MutationCache,
     QueryCache,
     QueryClient,
     QueryClientProvider,
   } from "@tanstack/svelte-query";
+  import { Toaster, Tooltip } from "@reintersect/ui";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
-  import { captureException, withScope } from "@sentry/sveltekit";
+  import { captureException, startSpan, withScope } from "@sentry/sveltekit";
   import SuperJSON from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
@@ -24,8 +26,7 @@
 
   const { children }: LayoutProps = $props();
 
-  // const MAX_AGE = 1000 * 60 * 60 * 24;
-  const MAX_AGE = 1000 * 60;
+  const MAX_AGE = 1000 * 60 * 60 * 24;
 
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -126,43 +127,59 @@
   eden.setContext({ queryClient, client });
 
   setContext("$$_queryClient", queryClient);
-  // const LOCALSTORAGE_CACHE_KEY = "reintersect::queriessss";
-  // const hydrateClient = () => {
-  //   try {
-  //     const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
-  //     if (!storeValue) return;
 
-  //     const persistedValue = JSON.parse(storeValue);
+  const LOCALSTORAGE_CACHE_KEY = "reintersect::queryCache";
+  const hydrateClient = () =>
+    startSpan({ name: "cache.hydrateClient" }, (span) => {
+      span.setAttribute("build", import.meta.env.VITE_APP_VERSION);
 
-  //     if (persistedValue?.timestamp) {
-  //       const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
-  //       if (!expired) hydrate(queryClient, persistedValue.clientState);
-  //     } else {
-  //       localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
-  //     }
-  //   } catch (error) {
-  //     captureException(error);
-  //     // remove persisted client on any error
-  //     localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
-  //   }
-  // };
-  // const saveClient = () => {
-  //   localStorage.setItem(
-  //     LOCALSTORAGE_CACHE_KEY,
-  //     JSON.stringify({
-  //       timestamp: Date.now(),
-  //       clientState: dehydrate(queryClient, {}),
-  //     })
-  //   );
-  // };
+      try {
+        const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
+        if (!storeValue) return;
 
-  // const unload = () => {
-  //   saveClient();
-  // };
+        const persistedValue = SuperJSON.parse(storeValue);
+
+        if (
+          persistedValue?.build === import.meta.env.VITE_APP_VERSION &&
+          persistedValue?.timestamp
+        ) {
+          const expired = Date.now() - persistedValue.timestamp > MAX_AGE;
+          if (!expired) hydrate(queryClient, persistedValue.clientState);
+        } else {
+          localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
+        }
+      } catch (error) {
+        captureException(error);
+        // remove persisted client on any error
+        localStorage.removeItem(LOCALSTORAGE_CACHE_KEY);
+      }
+    });
+
+  const saveClient = () =>
+    startSpan({ name: "cache.saveClient" }, (span) => {
+      span.setAttribute("build", import.meta.env.VITE_APP_VERSION);
+
+      localStorage.setItem(
+        LOCALSTORAGE_CACHE_KEY,
+        SuperJSON.stringify({
+          build: import.meta.env.VITE_APP_VERSION,
+          timestamp: Date.now(),
+          clientState: dehydrate(queryClient, {}),
+        })
+      );
+    });
+
+  const unload = () =>
+    startSpan({ name: "cache.unload" }, (span) => {
+      span.setAttribute("build", import.meta.env.VITE_APP_VERSION);
+
+      saveClient();
+    });
 
   onMount(() => {
     printConsoleWelcomeMessage();
-    // hydrateClient();
+
+    if (!dev) hydrateClient();
     queryClient.mount();
     queryClient.invalidateQueries({ queryKey: ["session"] });
     queryClient.refetchQueries({ queryKey: ["session"] });
@@ -238,7 +255,7 @@
   <title>Reintersect</title>
 </svelte:head>
 
-<!-- <svelte:window onbeforeunload={unload} /> -->
+<svelte:window onbeforeunload={unload} />
 <!-- <ModeWatcher /> -->
 <Toaster />
 <NuqsAdapter>
