@@ -15,50 +15,52 @@ import { dev } from "$app/environment";
 import { API_URL } from "$lib/constants";
 import { cowsay, reintersect } from "./routes/logger";
 
-init({
-  dsn: PUBLIC_SENTRY_DSN,
-  beforeSend: (e) => {
-    if (
-      e.message === reintersect ||
-      e.message === cowsay ||
-      e.message?.includes(reintersect) ||
-      e.message?.includes(cowsay)
-    ) {
-      return null;
-    }
-    return e;
-  },
+if (!dev) {
+  init({
+    dsn: PUBLIC_SENTRY_DSN,
+    beforeSend: (e) => {
+      if (
+        e.message === reintersect ||
+        e.message === cowsay ||
+        e.message?.includes(reintersect) ||
+        e.message?.includes(cowsay)
+      ) {
+        return null;
+      }
+      return e;
+    },
 
-  tracesSampleRate: dev ? 1.0 : 0.5,
+    tracesSampleRate: dev ? 1.0 : 0.5,
 
-  integrations: [
-    extraErrorDataIntegration(),
-    replayIntegration(),
-    browserSessionIntegration(),
-    browserTracingIntegration(),
-    browserProfilingIntegration(),
-    captureConsoleIntegration(),
-    featureFlagsIntegration(),
-    hog.sentryIntegration({
-      organization: PUBLIC_SENTRY_ORG,
-      projectId: parseInt(PUBLIC_SENTRY_PROJECT_ID, 10),
-    }),
-  ],
-  replaysSessionSampleRate: 0.1,
-  replaysOnErrorSampleRate: 1.0,
+    integrations: [
+      extraErrorDataIntegration(),
+      replayIntegration(),
+      browserSessionIntegration(),
+      browserTracingIntegration(),
+      browserProfilingIntegration(),
+      captureConsoleIntegration(),
+      featureFlagsIntegration(),
+      hog.sentryIntegration({
+        organization: PUBLIC_SENTRY_ORG,
+        projectId: parseInt(PUBLIC_SENTRY_PROJECT_ID, 10),
+      }),
+    ],
+    replaysSessionSampleRate: 0.1,
+    replaysOnErrorSampleRate: 1.0,
 
-  environment: dev ? "development" : "production",
+    environment: dev ? "development" : "production",
 
-  release: import.meta.env.VITE_APP_VERSION,
+    release: import.meta.env.VITE_APP_VERSION,
 
-  tunnel: `${API_URL}/envelope`,
+    tunnel: `${API_URL}/envelope`,
 
-  ignoreErrors: [
-    reintersect,
-    cowsay,
-    /\[Featurebase SDK\] Initializing SDK!/,
-    /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
-  ],
-});
+    ignoreErrors: [
+      reintersect,
+      cowsay,
+      /\[Featurebase SDK\] Initializing SDK!/,
+      /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
+    ],
+  });
+}
 
 export const handleError = handleErrorWithSentry();
