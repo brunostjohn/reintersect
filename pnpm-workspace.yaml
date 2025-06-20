@@ -116,7 +116,11 @@ catalog:
   "@elysiajs/opentelemetry": ^1.2.0
   "@emoji-mart/data": ^1.2.1
   elysia: ^1.1.19
-  elysiajs-sentry: ^1.1.1
+  "@sentry/opentelemetry-node": ^7.114.0
+  "@opentelemetry/exporter-trace-otlp-proto": ^0.202.0
+  "@opentelemetry/instrumentation-ioredis": ^0.50.0
+  "@opentelemetry/sdk-trace-node": ^2.0.1
+  "@prisma/instrumentation": ^6.9.0
   ## REACT PACKAGES ##
   react: ^19.0.0
   react-dom: ^19.0.0
