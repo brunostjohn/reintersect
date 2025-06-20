@@ -33,16 +33,16 @@ export const auth = betterAuth({
     provider: "postgresql",
   }),
   secondaryStorage,
-  socialProviders: {
-    google: {
-      clientId: env.GOOGLE_CLIENT_ID,
-      clientSecret: env.GOOGLE_CLIENT_SECRET,
-    },
-    microsoft: {
-      clientId: env.MICROSOFT_CLIENT_ID,
-      clientSecret: env.MICROSOFT_CLIENT_SECRET,
-    },
-  },
+  // socialProviders: {
+  //   google: {
+  //     clientId: env.GOOGLE_CLIENT_ID,
+  //     clientSecret: env.GOOGLE_CLIENT_SECRET,
+  //   },
+  //   microsoft: {
+  //     clientId: env.MICROSOFT_CLIENT_ID,
+  //     clientSecret: env.MICROSOFT_CLIENT_SECRET,
+  //   },
+  // },
   plugins: [
     organization({
       ac,
@@ -142,6 +142,7 @@ export const auth = betterAuth({
     }),
     admin(),
     magicLink({
+      disableSignUp: true,
       sendMagicLink: async ({ email, url, token }) => {
         addBreadcrumb({
           message: "Sending magic link",
@@ -167,6 +168,7 @@ export const auth = betterAuth({
     sso(),
     apiKey(),
     emailOTP({
+      disableSignUp: true,
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",
