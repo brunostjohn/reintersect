@@ -48,7 +48,7 @@ export const auth = createAuthClient({
 
         scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
 
-        captureException(error, {
+        captureException(new Error(error.message, { cause: error }), {
           extra: {
             request,
             response,

@@ -2,6 +2,7 @@ import { Elysia, ElysiaConfig, InferContext } from "elysia";
 import { auth } from "@/auth";
 import { guardOrg, guardUser } from "./guards";
 import { db } from "@/db";
+import { getActiveSpan, getRootSpan } from "@sentry/node";
 
 export interface CreateElysiaConfig<
   GuardOrg extends boolean | undefined,
@@ -58,6 +59,33 @@ export const createElysia = <
           organizationId: "id" in org ? org.id : undefined,
         },
       });
+
+      const activeSpan = getActiveSpan();
+      if (activeSpan) {
+        activeSpan.setAttribute("user.id", user?.id);
+        activeSpan.setAttribute("user.email", user?.email);
+
+        if ("id" in org) {
+          activeSpan.setAttribute("org.id", org.id);
+          activeSpan.setAttribute("org.name", org.name);
+        }
+        if (member) {
+          activeSpan.setAttribute("member.id", member.id);
+        }
+
+        const rootSpan = getRootSpan(activeSpan);
+        if (rootSpan) {
+          rootSpan.setAttribute("user.id", user?.id);
+          rootSpan.setAttribute("user.email", user?.email);
+          if ("id" in org) {
+            rootSpan.setAttribute("org.id", org.id);
+            rootSpan.setAttribute("org.name", org.name);
+          }
+          if (member) {
+            rootSpan.setAttribute("member.id", member.id);
+          }
+        }
+      }
 
       // this assortment of magic type bullshit essentially ensures that when a guard is false, the value is null
       // and when a guard is true, the value is actually its correct type
