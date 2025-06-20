@@ -79,9 +79,6 @@ export const app = new Elysia()
   .get("/healthz", async () => {
     try {
       await redis.ping();
-      await redis.set("test", "test");
-      await redis.get("test");
-      await redis.del("test");
       await db.$queryRaw`SELECT 1`;
       return "OK";
     } catch (e) {
