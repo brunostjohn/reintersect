@@ -50,7 +50,7 @@ export const teamMessageBoardPostHandle = createElysia({
       }
 
       const subRedis = createRedis();
-      subRedis.subscribe(`team:${team.id}:messageBoardPost`, (err) => {
+      subRedis.subscribe(`reintersect::team::${team.id}::messageBoardPost`, (err) => {
         if (err) {
           ws.send({ error: err.message });
           ws.close();
@@ -58,7 +58,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       subRedis.on("message", (channel, message) => {
-        if (channel === `team:${team.id}:messageBoardPost`) {
+        if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
           ws.send({ message });
         }
       });
@@ -85,10 +85,10 @@ export const teamMessageBoardPostHandle = createElysia({
       }
 
       // @ts-expect-error - we're doing some bullshit, it's fine
-      ws.data.subRedis.unsubscribe(`team:${team.id}:messageBoardPost`);
+      ws.data.subRedis.unsubscribe(`reintersect::team::${team.id}::messageBoardPost`);
       // @ts-expect-error - we're doing some bullshit, it's fine
       ws.data.subRedis.off("message", (channel, message) => {
-        if (channel === `team:${team.id}:messageBoardPost`) {
+        if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
           ws.send({ message });
         }
       });
@@ -228,7 +228,7 @@ export const teamMessageBoardPostHandle = createElysia({
         : null;
 
       redis.publish(
-        `team:${team.id}:messageBoardPost`,
+        `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "create", post })
       );
 
@@ -262,7 +262,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       redis.publish(
-        `team:${team.id}:messageBoardPost`,
+        `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "delete", postId })
       );
     },
@@ -293,7 +293,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       redis.publish(
-        `team:${team.id}:messageBoardPost`,
+        `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "update", post })
       );
 

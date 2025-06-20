@@ -110,9 +110,12 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();
 
-          const { pub, sub } = await createPubSub(`chat::${idOne}::${idTwo}`, (err) => {
-            log.error({ memberId: member.id, toMemberId, err }, "Error creating pubsub");
-          });
+          const { pub, sub } = await createPubSub(
+            `reintersect::chat::${idOne}::${idTwo}`,
+            (err) => {
+              log.error({ memberId: member.id, toMemberId, err }, "Error creating pubsub");
+            }
+          );
 
           return { pub, sub, idOne, idTwo };
         })
@@ -157,13 +160,13 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
             if (sub instanceof Redis.Cluster) {
               sub.on("message", (channel, message) => {
-                if (channel === `chat::${ws.data.idOne}::${ws.data.idTwo}`) {
+                if (channel === `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`) {
                   ws.send({ message, type: "message" });
                 }
               });
             } else {
               sub.on("message", (channel, message) => {
-                if (channel === `chat::${ws.data.idOne}::${ws.data.idTwo}`) {
+                if (channel === `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`) {
                   ws.send({ message, type: "message" });
                 }
               });
@@ -182,14 +185,14 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
             if (type === "typing") {
               await pub.publish(
-                `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "typing",
                   memberId: member.id,
                 })
               );
               await pub.set(
-                `chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`,
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`,
                 "true",
                 "EX",
                 1
@@ -198,13 +201,15 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
             if (type === "endTyping") {
               await pub.publish(
-                `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "endTyping",
                   memberId: member.id,
                 })
               );
-              await pub.del(`chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`);
+              await pub.del(
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`
+              );
             }
 
             if (type === "message" && "content" in message) {
@@ -229,12 +234,14 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                   },
                 });
                 await pub.publish(
-                  `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                  `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "endTyping", memberId: member.id })
                 );
-                await pub.del(`chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`);
+                await pub.del(
+                  `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${member.id}`
+                );
                 await pub.publish(
-                  `chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                  `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "message", message: newMessage })
                 );
               } catch (e) {
@@ -248,7 +255,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               { memberId: ws.data.member.id, toMemberId: ws.data.params.toMemberId },
               "Closing ws"
             );
-            await ws.data.sub.unsubscribe(`chat::${ws.data.idOne}::${ws.data.idTwo}`);
+            await ws.data.sub.unsubscribe(`reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`);
             try {
               await ws.data.sub.quit();
             } catch (e) {

@@ -1,5 +1,5 @@
 import { stripeClient } from "@better-auth/stripe/client";
-import { captureException } from "@sentry/sveltekit";
+import { captureException, withScope } from "@sentry/sveltekit";
 import {
   adminClient,
   emailOTPClient,
@@ -40,8 +40,21 @@ export const auth = createAuthClient({
     inferAdditionalFields<typeof authEx>(),
   ],
   fetchOptions: {
-    onError: (error) => {
-      captureException(error);
+    onError: ({ error, request, response }) => {
+      withScope((scope) => {
+        scope.setContext("authRequest", {
+          requestUrl: request.url,
+        });
+
+        scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
+
+        captureException(error, {
+          extra: {
+            request,
+            response,
+          },
+        });
+      });
     },
   },
 });

@@ -2,7 +2,13 @@ import { Elysia } from "elysia";
 import cors from "@elysiajs/cors";
 import { edenPlugin } from "@ap0nia/eden-svelte-query/server";
 import SuperJSON from "superjson";
-import { captureException, close } from "@sentry/bun";
+import {
+  captureException,
+  close,
+  extraErrorDataIntegration,
+  prismaIntegration,
+  redisIntegration,
+} from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
@@ -22,6 +28,9 @@ import {
   peopleHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
+import { sentryIntegration } from "posthog-node";
+import { sentry } from "elysiajs-sentry";
+import { PrismaInstrumentation } from "@prisma/instrumentation";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -33,7 +42,37 @@ const redisErrorHandler = (error: Error) => {
 };
 
 export const app = new Elysia()
-
+  .use(
+    sentry({
+      dsn: env.SENTRY_DSN,
+      tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 0.5,
+      integrations: [
+        prismaIntegration({
+          prismaInstrumentation: new PrismaInstrumentation(),
+        }),
+        redisIntegration({
+          cachePrefixes: [
+            "reintersect::team",
+            "reintersect::bauth",
+            "reintersect::chat",
+            "reintersect::invite",
+            "reintersect::member",
+            "reintersect",
+          ],
+        }),
+        extraErrorDataIntegration(),
+        sentryIntegration(posthog, {
+          organization: env.SENTRY_ORG,
+          projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
+        }),
+      ],
+      environment: env.NODE_ENV === "production" ? "production" : "development",
+      release: env.GIT_VERSION_HASH,
+      onFatalError: (error) => {
+        log.error(error, "A Sentry error occurred");
+      },
+    })
+  )
   .use(
     cors({
       origin:
