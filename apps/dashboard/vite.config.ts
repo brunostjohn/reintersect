@@ -25,7 +25,7 @@ export default defineConfig({
         authToken: process.env.SENTRY_AUTH_TOKEN,
         release: { name: commitHash, inject: true },
         sourcemaps: {
-          filesToDeleteAfterUpload: ["*.map"],
+          filesToDeleteAfterUpload: ["./.svelte-kit/cloudflare/**/*.map"],
         },
       },
       autoInstrument: false,
