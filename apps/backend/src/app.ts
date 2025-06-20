@@ -70,6 +70,10 @@ export const app = new Elysia()
     }
   })
   .onError(function handleError(error) {
+    if (error.code === "NOT_FOUND") {
+      return new Response("Not Found", { status: 404 });
+    }
+
     captureException(error);
     log.error(error.error, "An error occurred");
     return new Response(error.toString());
