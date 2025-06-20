@@ -14,7 +14,7 @@ import {
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
 import { emailHarmony } from "better-auth-harmony";
-import { addBreadcrumb, captureException } from "@sentry/bun";
+import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db } from "../db";
 import { log } from "../log";
@@ -54,23 +54,39 @@ export const auth = betterAuth({
       organizationCreation: {
         disabled: false,
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        afterCreate: async ({ organization, member, user }, request) => {
-          const customer = await stripe.customers.create({
-            email: user.email,
-            name: organization.name,
-          });
+        afterCreate: async ({ organization, member, user }, request) =>
+          startSpan({ op: "auth.hooks.organisation", name: "afterCreate" }, async (span) => {
+            span.setAttribute("organization.id", organization.id);
+            span.setAttribute("organization.name", organization.name);
+            span.setAttribute("user.id", user.id);
+            span.setAttribute("user.email", user.email);
+            span.setAttribute("member.id", member.id);
+            span.setAttribute("member.role", member.role);
+            span.setAttribute("member.organizationId", member.organizationId);
 
-          await db.organization.update({
-            where: { id: organization.id },
-            data: { stripeCustomerId: customer.id },
-          });
-        },
+            const customer = await stripe.customers.create({
+              email: user.email,
+              name: organization.name,
+            });
+
+            await db.organization.update({
+              where: { id: organization.id },
+              data: { stripeCustomerId: customer.id },
+            });
+
+            span.setAttribute("stripe.customer.id", customer.id);
+            if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
+            if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
+          }),
       },
       organizationDeletion: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        beforeDelete: async ({ organization }) => {
-          // handle delete
-        },
+        beforeDelete: async ({ organization }) =>
+          startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
+            span.setAttribute("organization.id", organization.id);
+            span.setAttribute("organization.name", organization.name);
+
+            // handle delete
+          }),
       },
       sendInvitationEmail: async ({
         id,
@@ -91,19 +107,28 @@ export const auth = betterAuth({
       stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
       createCustomerOnSignUp: false,
       // @ts-expect-error - for some reason types aren't inferred here
-      authorizeReference: async ({ user, referenceId, action }) => {
-        // check perms!
-        if (action === "upgrade-subscription" || action === "cancel-subscription") {
-          const org = await db.member.findFirst({
-            where: {
-              organizationId: referenceId,
-              userId: user.id,
-            },
-          });
-          return org?.role === "admin";
-        }
-        return true;
-      },
+      authorizeReference: async ({ user, referenceId, action }) =>
+        startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
+          span.setAttribute("user.id", user.id);
+          span.setAttribute("referenceId", referenceId);
+          span.setAttribute("action", action);
+
+          // check perms!
+          if (action === "upgrade-subscription" || action === "cancel-subscription") {
+            const org = await db.member.findFirst({
+              where: {
+                organizationId: referenceId,
+                userId: user.id,
+              },
+            });
+
+            span.setAttribute("org.id", org?.id);
+            span.setAttribute("org.role", org?.role);
+
+            return org?.role === "admin";
+          }
+          return true;
+        }),
       subscription: {
         enabled: true,
         plans: [
@@ -198,54 +223,66 @@ export const auth = betterAuth({
   databaseHooks: {
     session: {
       create: {
-        before: async (session) => {
-          const organization = await db.organization.findFirst({
-            where: {
-              members: {
-                some: {
-                  userId: session.userId,
+        before: async (session) =>
+          startSpan({ op: "auth.hooks.session", name: "create" }, async (span) => {
+            span.setAttribute("session.id", session.id);
+            span.setAttribute("session.userId", session.userId);
+
+            const organization = await db.organization.findFirst({
+              where: {
+                members: {
+                  some: {
+                    userId: session.userId,
+                  },
                 },
               },
-            },
-          });
+            });
 
-          return {
-            data: {
-              ...session,
-              activeOrganizationId: organization?.id,
-            },
-          };
-        },
+            span.setAttribute("organization.id", organization?.id);
+            span.setAttribute("organization.name", organization?.name);
+
+            return {
+              data: {
+                ...session,
+                activeOrganizationId: organization?.id,
+              },
+            };
+          }),
       },
     },
   },
   hooks: {
-    after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/get-session") {
-        return;
-      }
+    after: createAuthMiddleware((ctx) =>
+      startSpan({ op: "auth.middleware", name: "provideImage" }, async (span) => {
+        span.setAttribute("http.request.method", ctx.request?.method);
+        span.setAttribute("internal.service", "better-auth");
 
-      if (!ctx.context.returned) {
+        if (ctx.path !== "/get-session") {
+          return;
+        }
+
+        if (!ctx.context.returned) {
+          return ctx.context.returned;
+        }
+
+        const { user } = ctx.context.returned as { user: { image: string | null } };
+
+        if (user.image) {
+          const url = await getFile({ key: user.image });
+
+          return {
+            ...ctx.context.returned,
+            user: {
+              // @ts-expect-error - user is not in the type, this is fine
+              ...ctx.context.returned.user,
+              image: url,
+            },
+          };
+        }
+
         return ctx.context.returned;
-      }
-
-      const { user } = ctx.context.returned as { user: { image: string | null } };
-
-      if (user.image) {
-        const url = await getFile({ key: user.image });
-
-        return {
-          ...ctx.context.returned,
-          user: {
-            // @ts-expect-error - user is not in the type, this is fine
-            ...ctx.context.returned.user,
-            image: url,
-          },
-        };
-      }
-
-      return ctx.context.returned;
-    }),
+      })
+    ),
   },
 });
 

@@ -1,5 +1,17 @@
 import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { type ClusterNode, type ClusterOptions, getRedisClient } from "@reintersect/redis";
+import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+// stupid fucking otel
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const Redis = require("ioredis") as typeof RedisType;
+export const getRedisClient = (
+  options?: RedisOptions | string | ClusterOptions,
+  nodes?: ClusterNode[],
+  mode: "dev" | "prod" = "prod"
+) =>
+  mode === "dev"
+    ? new Redis(options as unknown as RedisOptions)
+    : new Redis.Cluster(nodes!, options as unknown as ClusterOptions);
+
 import SuperJSON from "superjson";
 import { env } from "./env";
 import { getFile } from "./fs";

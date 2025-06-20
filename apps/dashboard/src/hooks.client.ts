@@ -31,7 +31,11 @@ if (!dev) {
     },
 
     tracesSampleRate: dev ? 1.0 : 0.5,
-    tracePropagationTargets: ["localhost", /^https:\/\/app\.reintersect\.com/],
+    tracePropagationTargets: [
+      "localhost",
+      /^https:\/\/api\.reintersect\.com/,
+      "https://api.reintersect.com",
+    ],
 
     integrations: [
       extraErrorDataIntegration(),

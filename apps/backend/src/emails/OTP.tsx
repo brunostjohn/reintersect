@@ -3,16 +3,27 @@ import * as React from "react";
 import { resend } from "./resend";
 import { EmailShell } from "./EmailShell";
 import { Text } from "./components";
+import { startSpan } from "@sentry/node";
 
 interface LoginCodeEmailProps {
   validationCode?: string;
 }
 export const sendLoginCodeEmail = async (email: string, validationCode: string) =>
-  resend.emails.send({
-    from: "Reintersect <hello@reintersect.com>",
-    to: email,
-    subject: `Your login code for Reintersect is ${validationCode}.`,
-    react: <LoginCodeEmail validationCode={validationCode} />,
+  startSpan({ op: "http.client", name: "sendLoginCodeEmail" }, async (span) => {
+    span.setAttribute("http.request.method", "POST");
+    span.setAttribute("server.address", "resend");
+    span.setAttribute("external.service", "resend");
+
+    const response = await resend.emails.send({
+      from: "Reintersect <hello@reintersect.com>",
+      to: email,
+      subject: `Your login code for Reintersect is ${validationCode}.`,
+      react: <LoginCodeEmail validationCode={validationCode} />,
+    });
+
+    span.setAttribute("http.response.status_code", response.data ? 200 : 500);
+
+    return response;
   });
 export const LoginCodeEmail = ({ validationCode }: LoginCodeEmailProps) => (
   <EmailShell

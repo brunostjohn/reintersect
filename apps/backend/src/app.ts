@@ -45,8 +45,8 @@ export const app = new Elysia()
       credentials: true,
     })
   )
-  .all("/auth/*", betterAuthView)
-  .on("start", async () => {
+  .all("/auth/*", betterAuthView, { parse: () => 1 })
+  .on("start", async function start() {
     try {
       await db.$connect();
       redis.on("error", redisErrorHandler);
@@ -56,7 +56,7 @@ export const app = new Elysia()
       process.exit(1);
     }
   })
-  .on("stop", async () => {
+  .on("stop", async function stop() {
     try {
       redis.off("error", redisErrorHandler);
       await redis.quit();
@@ -69,7 +69,7 @@ export const app = new Elysia()
       process.exit(1);
     }
   })
-  .onError((error) => {
+  .onError(function handleError(error) {
     captureException(error);
     log.error(error.error, "An error occurred");
     return new Response(error.toString());
@@ -79,6 +79,9 @@ export const app = new Elysia()
   .get("/healthz", async () => {
     try {
       await redis.ping();
+      await redis.set("test", "test");
+      await redis.get("test");
+      await redis.del("test");
       await db.$queryRaw`SELECT 1`;
       return "OK";
     } catch (e) {

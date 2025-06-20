@@ -26,7 +26,7 @@ export const createElysia = <
   }
 ) =>
   new Elysia(config)
-    .derive(async ({ request: { headers } }) => {
+    .derive(async function getUserAndOrg({ request: { headers } }) {
       const { session, user } = (await auth.api.getSession({ headers })) ?? {
         session: null,
         user: null,
@@ -83,7 +83,7 @@ export const createElysia = <
           : null,
       };
     })
-    .onBeforeHandle(async (context) => {
+    .onBeforeHandle(async function guardUserAndOrg(context) {
       if (config?.guardUser && !(await guardUser(context)))
         return context.error(401, "Unauthorized");
 

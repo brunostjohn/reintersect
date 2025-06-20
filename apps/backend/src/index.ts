@@ -1,3 +1,5 @@
+import "./sentry";
+
 import { Logestic } from "logestic";
 import { log } from "./log";
 import { app } from "./app";

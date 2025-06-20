@@ -1,47 +1,38 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
+import { register } from "node:module";
 import { opentelemetry } from "@elysiajs/opentelemetry";
-import * as Sentry from "@sentry/bun";
-import Elysia from "elysia";
-import { env } from "@/env";
-import { SentryPropagator, SentrySpanProcessor } from "@sentry/opentelemetry-node";
-import {
-  bunServerIntegration,
-  extraErrorDataIntegration,
-  prismaIntegration,
-  redisIntegration,
-} from "@sentry/bun";
-import { posthog } from "./posthog";
-import { log } from "./log";
-import { sentryIntegration } from "posthog-node";
+import * as Sentry from "@sentry/node";
+import Elysia, { env } from "elysia";
+import { SentryContextManager } from "@sentry/node";
+import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
-import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
+import { bunServerIntegration } from "@sentry/bun";
+import { sentryIntegration } from "posthog-node";
+import { nodeProfilingIntegration } from "@sentry/profiling-node";
+import { posthog } from "./posthog";
+register("@opentelemetry/instrumentation/hook.mjs");
 
-const prismaInstrumentation = new PrismaInstrumentation();
-
-const otel = opentelemetry({
-  spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
-  instrumentations: [
-    getNodeAutoInstrumentations(),
-    new IORedisInstrumentation(),
-    prismaInstrumentation,
-  ],
-  traceExporter: new OTLPTraceExporter({}),
-  textMapPropagator: new SentryPropagator(),
+const prismaInstrumentation = new PrismaInstrumentation({
+  middleware: true,
+  enabled: true,
 });
 
-Sentry.init({
+const client = Sentry.init({
   dsn: env.SENTRY_DSN,
-  tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 0.5,
-  instrumenter: "otel",
+  skipOpenTelemetrySetup: true,
+  tracesSampleRate: env.NODE_ENV === "production" ? 0.5 : 1.0,
   integrations: [
     bunServerIntegration(),
-    prismaIntegration({
+    nodeProfilingIntegration(),
+    Sentry.prismaIntegration({
       prismaInstrumentation,
     }),
-    redisIntegration({
+    Sentry.redisIntegration({
       cachePrefixes: [
         "reintersect::team",
         "reintersect::bauth",
@@ -51,7 +42,7 @@ Sentry.init({
         "reintersect",
       ],
     }),
-    extraErrorDataIntegration(),
+    Sentry.extraErrorDataIntegration(),
     sentryIntegration(posthog, {
       organization: env.SENTRY_ORG,
       projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
@@ -60,9 +51,26 @@ Sentry.init({
   environment: env.NODE_ENV === "production" ? "production" : "development",
   release: env.GIT_VERSION_HASH,
   onFatalError: (error) => {
-    log.error(error, "A Sentry error occurred");
+    console.error(error, "A Sentry error occurred");
   },
 });
+
+const otel = opentelemetry({
+  serviceName: "reintersect-backend",
+  spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
+  sampler: new SentrySampler(client!),
+  instrumentations: [
+    new IORedisInstrumentation(),
+    getNodeAutoInstrumentations(),
+    prismaInstrumentation,
+    new PinoInstrumentation(),
+  ],
+  traceExporter: new OTLPTraceExporter({}),
+  textMapPropagator: new SentryPropagator(),
+  contextManager: new SentryContextManager(),
+});
+
+Sentry.validateOpenTelemetrySetup();
 
 export function sentry() {
   return (
