@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { register } from "node:module";
 import { opentelemetry } from "@elysiajs/opentelemetry";
 import * as Sentry from "@sentry/node";
 import Elysia, { env } from "elysia";
@@ -13,8 +12,8 @@ import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentation
 import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { bunServerIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
-import { nodeProfilingIntegration } from "@sentry/profiling-node";
 import { posthog } from "./posthog";
+import { register } from "node:module";
 register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation = new PrismaInstrumentation({
@@ -28,7 +27,7 @@ const client = Sentry.init({
   tracesSampleRate: env.NODE_ENV === "production" ? 0.5 : 1.0,
   integrations: [
     bunServerIntegration(),
-    nodeProfilingIntegration(),
+    // nodeProfilingIntegration(),
     Sentry.prismaIntegration({
       prismaInstrumentation,
     }),

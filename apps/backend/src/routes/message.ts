@@ -1,4 +1,4 @@
-import { Redis } from "@reintersect/redis";
+import Redis from "ioredis";
 import { t } from "elysia";
 import SuperJSON from "superjson";
 import { db } from "@/db";
