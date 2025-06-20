@@ -41,6 +41,8 @@ export const auth = createAuthClient({
   ],
   fetchOptions: {
     onError: ({ error, request, response }) => {
+      if (error.status === 0) return;
+
       withScope((scope) => {
         scope.setContext("authRequest", {
           requestUrl: request.url,
@@ -48,12 +50,15 @@ export const auth = createAuthClient({
 
         scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
 
-        captureException(new Error(error.message, { cause: error }), {
-          extra: {
-            request,
-            response,
-          },
-        });
+        captureException(
+          new Error(error.statusText ?? error.message ?? "Unknown error", { cause: error }),
+          {
+            extra: {
+              request,
+              response,
+            },
+          }
+        );
       });
     },
   },
