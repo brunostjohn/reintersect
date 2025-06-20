@@ -26,6 +26,7 @@ export default defineConfig({
         release: { name: commitHash, inject: true },
         sourcemaps: {
           filesToDeleteAfterUpload: ["*.map"],
+          assets: [".svelte-kit/cloudflare/**/*", "output/client/**/*", "output/server/**/*"],
         },
       },
       autoInstrument: false,
