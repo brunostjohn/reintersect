@@ -26,7 +26,6 @@ export default defineConfig({
         release: { name: commitHash, inject: true },
         sourcemaps: {
           filesToDeleteAfterUpload: ["*.map"],
-          assets: [".svelte-kit/cloudflare/**/*", "output/client/**/*", "output/server/**/*"],
         },
       },
       autoInstrument: false,
@@ -38,6 +37,6 @@ export default defineConfig({
     include: ["@reintersect/ui"],
   },
   define: {
-    "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),
+    "import.meta.env.VITE_APP_VERSION": commitHash,
   },
 });
