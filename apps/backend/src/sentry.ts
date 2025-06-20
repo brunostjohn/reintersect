@@ -24,7 +24,7 @@ const prismaInstrumentation = new PrismaInstrumentation({
 const client = Sentry.init({
   dsn: env.SENTRY_DSN,
   skipOpenTelemetrySetup: true,
-  tracesSampleRate: env.NODE_ENV === "production" ? 0.5 : 1.0,
+  tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 1.0,
   integrations: [
     bunServerIntegration(),
     // nodeProfilingIntegration(),
