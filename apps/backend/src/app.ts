@@ -29,7 +29,7 @@ import {
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { sentryIntegration } from "posthog-node";
-import { sentry } from "elysiajs-sentry";
+import { sentry } from "./sentry";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 
 const redisErrorHandler = (error: Error) => {
@@ -45,6 +45,7 @@ export const app = new Elysia()
   .use(
     sentry({
       dsn: env.SENTRY_DSN,
+      debug: true,
       tracesSampleRate: env.NODE_ENV === "production" ? 1.0 : 0.5,
       integrations: [
         prismaIntegration({

@@ -50,7 +50,7 @@ export const teamMessageBoardPostHandle = createElysia({
       }
 
       const subRedis = createRedis();
-      subRedis.subscribe(`reintersect::team::${team.id}::messageBoardPost`, (err) => {
+      await subRedis.subscribe(`reintersect::team::${team.id}::messageBoardPost`, (err) => {
         if (err) {
           ws.send({ error: err.message });
           ws.close();
@@ -64,7 +64,6 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       // @ts-expect-error - we're doing some bullshit, it's fine
-
       ws.data.subRedis = subRedis;
 
       log.debug("team message board post ws opened", { slug, id });
@@ -85,7 +84,14 @@ export const teamMessageBoardPostHandle = createElysia({
       }
 
       // @ts-expect-error - we're doing some bullshit, it's fine
-      ws.data.subRedis.unsubscribe(`reintersect::team::${team.id}::messageBoardPost`);
+      if (!ws.data.subRedis) {
+        ws.send({ error: "unrecoverable" });
+        ws.close();
+        return;
+      }
+
+      // @ts-expect-error - we're doing some bullshit, it's fine
+      await ws.data.subRedis.unsubscribe(`reintersect::team::${team.id}::messageBoardPost`);
       // @ts-expect-error - we're doing some bullshit, it's fine
       ws.data.subRedis.off("message", (channel, message) => {
         if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
