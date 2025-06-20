@@ -3,7 +3,7 @@ import { opentelemetry } from "@elysiajs/opentelemetry";
 import * as Sentry from "@sentry/bun";
 import Elysia from "elysia";
 import { env } from "@/env";
-import { SentrySpanProcessor } from "@sentry/opentelemetry-node";
+import { SentryPropagator, SentrySpanProcessor } from "@sentry/opentelemetry-node";
 import {
   bunServerIntegration,
   extraErrorDataIntegration,
@@ -29,6 +29,7 @@ const otel = opentelemetry({
     prismaInstrumentation,
   ],
   traceExporter: new OTLPTraceExporter({}),
+  textMapPropagator: new SentryPropagator(),
 });
 
 Sentry.init({
