@@ -4,7 +4,8 @@
   type ActionTypes = "onDownload" | "onCopyLink";
   type ActionDef = {
     key: ActionTypes;
-    icon: typeof Download | typeof Link2;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    icon: any;
     tooltip: string;
     isLink?: boolean;
   };

@@ -38,11 +38,12 @@
     for (let i = 0; i < byteCharacters.length; i++) {
       byteArray[i] = byteCharacters.charCodeAt(i);
     }
+
     const blob = new Blob([byteArray], { type: mimeType });
     return { blob, extension };
   };
 
-  const savefile = async (blob: Blob, name: string, extension: string): Promise<void> => {
+  const savefile = async (blob: Blob, name: string, extension: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
