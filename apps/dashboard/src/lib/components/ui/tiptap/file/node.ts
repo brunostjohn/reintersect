@@ -23,10 +23,7 @@ interface FileOptions {
 
 export const File = Node.create<FileOptions>({
   name: "file",
-  content: "text*",
-  marks: "",
-  code: true,
-  defining: true,
+  atom: true,
   group: () => "block",
   addOptions: () => ({
     inline: true,

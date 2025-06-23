@@ -2,6 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { toast } from "svelte-sonner";
 import { fileToBase64 } from "../image/utils";
 import { invariant } from "../utils";
+import { dev } from "$app/environment";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
   files.forEach(async (file) => {
@@ -39,14 +40,16 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
       return;
     }
 
-    handleGenericFile(file);
-  } catch {
-    toast.error("File processing error", {
-      position: "bottom-right",
-      description: `An error occurred while processing the file: ${file.name}.`,
-    });
-
-    // TODO: Capture for sentry?
+    handleGenericFile(editor, file, pos);
+  } catch (err) {
+    if (err instanceof Error) {
+      toast.error("File processing error", {
+        position: "bottom-right",
+        description: dev
+          ? err.message
+          : `An error occurred while processing the file: ${file.name}.`,
+      });
+    }
   }
 };
 
@@ -66,10 +69,19 @@ const handleImageFile = async (editor: Editor, file: File, pos?: number) => {
   });
 };
 
-const handleGenericFile = (file: File) => {
-  toast.error("Unsupported file type", {
-    position: "bottom-right",
-    description: `The file type ${file.type} is not supported.`,
+const handleGenericFile = async (editor: Editor, file: File, pos?: number) => {
+  const src = await fileToBase64(file);
+
+  const insertPosition = pos ?? editor.state.doc.content.size - 1;
+
+  invariant(
+    insertPosition >= 0 && insertPosition <= editor.state.doc.content.size,
+    "Insert position must be within the document bounds."
+  );
+
+  editor.commands.insertContentAt(insertPosition, {
+    type: "file",
+    attrs: { file: src, title: file.name },
   });
 };
 

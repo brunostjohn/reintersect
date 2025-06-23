@@ -20,7 +20,7 @@
   import Link from "./link";
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
   import { Image } from "./image";
-  import { FileHandler } from "./file";
+  import { FileHandler, File as FileNode } from "./file";
   import { HandleFileInsertion, HandleFilePaste } from "./file/handers";
 
   interface Props {
@@ -100,6 +100,7 @@
         Typography.configure({}),
         Underline.configure({}),
         Link,
+        FileNode,
         Image,
         FileHandler.configure({
           allowBase64: true,

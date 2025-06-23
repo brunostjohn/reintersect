@@ -10,8 +10,7 @@ type FileHandlePluginOptions = {
   onValidationError?: (errors: FileError[]) => void;
 } & FileValidationOptions;
 
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-interface AttachFileOptions {}
+type AttachFileOptions = object;
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -95,7 +94,7 @@ export const FileHandler = Extension.create<Omit<FileHandlePluginOptions, "key" 
     return {
       allowBase64: false,
       allowedMimeTypes: [],
-      maxFileSize: 0,
+      maxFileSize: 100 * 1024 * 1024, // Default to 100MB
     };
   },
 
