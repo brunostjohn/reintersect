@@ -36,3 +36,26 @@ export const getPrismaClient = (
 export { CacheCase, type AutoCacheConfig, type CacheConfig } from "prisma-extension-redis";
 
 export { plainToTsQuery } from "../generatedClient/sql";
+
+export type {
+  User,
+  Account,
+  Verification,
+  Organization,
+  Member,
+  Invitation,
+  Subscription,
+  TwoFactor,
+  Passkey,
+  SsoProvider,
+  Apikey,
+  Team,
+  TeamMember,
+  TeamPin,
+  TeamMessageBoardPost,
+  TeamMessageBoardPostComment,
+  MemberChatMessage,
+  MemberFavourite,
+} from "../generatedClient";
+
+export { TeamRole } from "../generatedClient";
