@@ -11,6 +11,10 @@
   import { eden, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
+  import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
+  import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
+  import HighCommenters from "./HighCommenters.svelte";
+  import PostActionsDropdown from "./PostActionsDropdown.svelte";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
@@ -87,17 +91,7 @@
     }
   });
 
-  let dialogOpen = $state(false);
-
   const utils = eden.getUtils();
-  const deletePostMutation = createDeletePostMutation(
-    utils,
-    () => ({
-      teamSlug,
-      postId: post.id,
-    }),
-    () => (dialogOpen = false)
-  );
 
   let commentContent = $state<JSONContent | null>(null);
   const commentMutation = createCommentMutation(
@@ -157,26 +151,35 @@
   });
 </script>
 
-<a href={`/teams/${teamSlug}/messageBoard/${post.id}`} class="contents">
+{#if expandComments}
+  {@render postComponent()}
+{:else}
+  <a href={`/teams/${teamSlug}/messageBoard/${post.id}`} class="contents">
+    {@render postComponent()}
+  </a>
+{/if}
+
+{#snippet postComponent()}
   <div
     class={cn(
-      "overflow-hidden rounded-xl border transition-all hover:border-muted-foreground/30",
-      post.pending && "pointer-events-none animate-pulse"
+      "overflow-hidden rounded-xl border transition-all",
+      post.pending && "pointer-events-none animate-pulse",
+      !expandComments && "hover:border-muted-foreground/30"
     )}
     bind:this={containerDiv}
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
-      <Avatar.Root class="h-8 w-8">
+      <Avatar.Root class="size-10">
         <Avatar.Image src={authorImage} />
         <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-sm text-muted-foreground">Posting...</p>
+          <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -184,77 +187,10 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-sm text-muted-foreground">{moment}</p>
+          <p class="text-muted-foreground text-sm">{moment}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
-          <Dialog.Root bind:open={dialogOpen}>
-            <Dialog.Trigger>
-              {#snippet child({ props: dialogTriggerProps })}
-                <Dropdown.Root>
-                  <Dropdown.Trigger>
-                    {#snippet child({ props: dropdownProps })}
-                      <Tooltip.Root delayDuration={500}>
-                        <Tooltip.Trigger>
-                          {#snippet child({ props: tooltipProps })}
-                            <Button
-                              {...mergeProps(tooltipProps, dropdownProps)}
-                              variant="ghost"
-                              class="group size-8 rounded-full p-1"
-                            >
-                              <Ellipsis
-                                class="text-muted-foreground transition-all group-hover:text-foreground"
-                              />
-                            </Button>
-                          {/snippet}
-                        </Tooltip.Trigger>
-                        <Tooltip.Content>More options</Tooltip.Content>
-                      </Tooltip.Root>
-                    {/snippet}
-                  </Dropdown.Trigger>
-                  <Dropdown.Content>
-                    <Dropdown.Item {...dialogTriggerProps}>
-                      <Trash class="mr-2 size-4" />
-                      <span>Delete</span>
-                    </Dropdown.Item>
-                    <!-- <Dropdown.Item>
-                    <Pencil class="mr-2 size-4" />
-                    <span>Edit</span>
-                  </Dropdown.Item> -->
-                  </Dropdown.Content>
-                </Dropdown.Root>
-              {/snippet}
-            </Dialog.Trigger>
-            <Dialog.Content
-              escapeKeydownBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
-              interactOutsideBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
-            >
-              <Dialog.Title>Are you sure you want to delete this post?</Dialog.Title>
-              <Dialog.Description>
-                This action cannot be undone. You will not be able to recover this post.
-              </Dialog.Description>
-              <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
-                {#if !$deletePostMutation.isPending}
-                  <Button
-                    variant="outline"
-                    onclick={() => (dialogOpen = false)}
-                    disabled={$deletePostMutation.isPending}
-                    class="">Cancel</Button
-                  >
-                {/if}
-                <Button
-                  variant="destructive"
-                  onclick={() => $deletePostMutation.mutate()}
-                  disabled={$deletePostMutation.isPending}
-                >
-                  {#if $deletePostMutation.isPending}
-                    <LoaderCircle class="size-4 animate-spin" /> Please wait...
-                  {:else}
-                    Delete
-                  {/if}
-                </Button>
-              </Dialog.Footer>
-            </Dialog.Content>
-          </Dialog.Root>
+          <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>
     </div>
@@ -267,34 +203,15 @@
       class="mb-6 px-6"
     />
 
-    <!-- <div class="bg-muted-foreground/20 mt-4 flex items-center gap-2 p-4">
-    <Avatar.Root class="h-8 w-8">
-      <Avatar.Image src={sessionStore?.user?.image} />
-      <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
-        {sessionStore?.user?.firstName?.[0]}{sessionStore?.user?.lastName?.[0]}
-      </Avatar.Fallback>
-    </Avatar.Root>
-    <Tiptap bind:json={commentContent} placeholder="Add a comment..." disableDragHandle />
-    <Tooltip.Root delayDuration={1000}>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button
-            {...props}
-            class="align-center flex aspect-square h-fit items-center justify-center rounded-full bg-violet-500/50 !p-2 leading-none tracking-tighter transition-all hover:bg-violet-500"
-            variant="secondary"
-            disabled={!isSubmittable || $commentMutation.isPending}
-            onclick={handleSubmit}
-          >
-            {#if $commentMutation.isPending}
-              <LoaderCircle class="size-4 animate-spin" />
-            {:else}
-              <Send class="size-4" />
-            {/if}
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>Post</Tooltip.Content>
-    </Tooltip.Root>
-  </div> -->
+    {#if post?.highCommenters?.length > 0}
+      <div class="px-6" class:mb-6={!expandComments}>
+        <HighCommenters {post} />
+      </div>
+    {/if}
+
+    {#if expandComments}
+      <MessageBoardPostCommentFields {teamSlug} postId={post.id} />
+      <MessageBoardPostComments {teamSlug} postId={post.id} />
+    {/if}
   </div>
-</a>
+{/snippet}

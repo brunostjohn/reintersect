@@ -42,7 +42,10 @@
             {post}
             teamSlug={data.slug}
             isLastPost={false}
-            fetchNextPage={$teamMessageBoardPostQuery.fetchNextPage}
+            fetchNextPage={() =>
+              $teamMessageBoardPostQuery.hasNextPage &&
+              !$teamMessageBoardPostQuery.isFetchingNextPage &&
+              $teamMessageBoardPostQuery.fetchNextPage()}
           />
         {:else}
           <MessageBoardEmptyState />
@@ -57,7 +60,7 @@
       {/if}
       {#if $teamMessageBoardPostQuery.isFetchingNextPage}
         <div
-          class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
+          class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
         >
           <LoaderCircle class="size-4 animate-spin" />
           <p class="text-sm">Loading more posts...</p>

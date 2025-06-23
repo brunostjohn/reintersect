@@ -1,4 +1,4 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
@@ -13,7 +13,7 @@ export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false }
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
 
       if (!org) {
-        throw new Error("Failed to create organization");
+        return error(400, "Failed to create organization");
       }
 
       if (logo) {
@@ -42,10 +42,10 @@ export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false }
           body: { permission: { member: ["read"] } },
         });
         if (!success) {
-          throw new Error("Unauthorized");
+          return error(401, "Unauthorized");
         }
 
-        const members = await db.member.findMany({
+        const { result: members } = await db.member.findMany({
           where: {
             organizationId: member.organizationId,
             user: search

@@ -1,19 +1,28 @@
 <script lang="ts">
-  import { Avatar } from "@reintersect/ui";
+  import { Avatar, cn } from "@reintersect/ui";
   import momentInstance from "moment";
   import type { JSONContent } from "@tiptap/core";
   import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
   import { Tiptap } from "../ui";
+  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { useSession } from "$lib/hooks";
+  import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
 
   interface Props {
     comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["comment"][":commentId"]["get"],
+      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
       Response
-    >;
+    > & { isPending: boolean };
+    teamSlug: string;
+    postId: string;
+    isSecondToLastPage: boolean;
+    isLastComment: boolean;
+    fetchMore: () => void;
   }
 
-  const { comment }: Props = $props();
+  const { comment, teamSlug, postId, isSecondToLastPage, isLastComment, fetchMore }: Props =
+    $props();
 
   const getTimeDisplay = (date: string | Date) => {
     const now = momentInstance();
@@ -33,7 +42,16 @@
       const entry = entries[0];
       if (!entry) return;
       isVisible = entry.isIntersecting;
+
+      if (isVisible && isLastComment && !isSecondToLastPage) {
+        fetchMore();
+      }
     }
+  );
+
+  const session = useSession();
+  const isOwnComment = $derived(
+    comment.isPending ? true : session?.user?.id === comment.author.user.id
   );
 
   $effect(() => {
@@ -49,27 +67,54 @@
       return () => clearInterval(interval);
     }
   });
+
+  const imageUrl = $derived(
+    comment.isPending ? session?.user?.image : comment.author.user.imageUrl
+  );
+  const firstName = $derived(
+    comment.isPending ? session?.user?.firstName : comment.author.user.firstName
+  );
+  const lastName = $derived(
+    comment.isPending ? session?.user?.lastName : comment.author.user.lastName
+  );
 </script>
 
-<div class="flex items-start gap-2 p-4" bind:this={containerDiv}>
-  <Avatar.Root class="h-8 w-8">
-    <Avatar.Image src={comment.author.user.imageUrl} />
-    <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
-      {comment.author.user.firstName?.[0]}{comment.author.user.lastName?.[0]}
+<div
+  class={cn(
+    "flex items-start gap-2 px-4 py-2",
+    comment.isPending && "pointer-events-none animate-pulse"
+  )}
+  bind:this={containerDiv}
+>
+  <Avatar.Root class="my-auto">
+    <Avatar.Image src={imageUrl} />
+    <Avatar.Fallback class="">
+      {firstName?.[0]}{lastName?.[0]}
     </Avatar.Fallback>
   </Avatar.Root>
   <div class="flex w-full flex-col">
     <div class="flex w-full flex-row justify-between">
-      <p class="text-xs font-semibold">
-        {comment.author.user.firstName}
-        {comment.author.user.lastName}
+      <p class="my-auto text-xs font-semibold">
+        {firstName}
+        {lastName}
       </p>
-      <p class="text-xs text-muted-foreground">
-        {moment}
-      </p>
+      <div class="flex items-center gap-2">
+        <p class="text-muted-foreground text-xs">
+          {#if comment.isPending}
+            <LoaderCircle class="size-4 animate-spin" />
+          {:else}
+            {moment}
+          {/if}
+        </p>
+        {#if isOwnComment && !comment.isPending}
+          <OwnCommentDropdown {comment} {teamSlug} {postId} />
+        {/if}
+      </div>
     </div>
     <div>
-      <Tiptap json={comment.content as JSONContent} editable={false} autofocus={false} />
+      {#key comment.content}
+        <Tiptap json={comment.content as JSONContent} editable={false} autofocus={false} />
+      {/key}
     </div>
   </div>
 </div>

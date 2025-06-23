@@ -1,4 +1,4 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
@@ -25,24 +25,35 @@ export const teamMessageBoardPostCommentHandle = createElysia({
     "/team/:slug/messageBoardPost/:postId/comment",
     async ({ params: { slug, postId }, body: { content, repliesToId }, member }) => {
       const { id } = member;
-      const post = await db.teamMessageBoardPost.findUnique({
+      const { result: post } = await db.teamMessageBoardPost.findUnique({
         where: {
           ...postInTeamWithMemberIdAndSlug(postId, slug, id),
         },
       });
 
       if (!post) {
-        return new Response("Post not found", { status: 404 });
+        return error(404, "Post not found");
       }
 
-      const comment = await db.teamMessageBoardPostComment.create({
+      const { result: comment } = await db.teamMessageBoardPostComment.create({
         data: {
           content,
           postId,
           authorId: id,
           repliesToId,
         },
+        include: {
+          author: {
+            include: {
+              user: true,
+            },
+          },
+        },
       });
+
+      comment.author.user.imageUrl = comment.author.user.image
+        ? getFile({ key: comment.author.user.image })
+        : null;
 
       return comment;
     },
@@ -58,7 +69,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
     "/team/:slug/messageBoardPost/:postId/comment/:commentId",
     async ({ params: { slug, postId, commentId }, member }) => {
       const { id } = member;
-      const comment = await db.teamMessageBoardPostComment.findUnique({
+      const { result: comment } = await db.teamMessageBoardPostComment.findUnique({
         where: {
           ...postInTeamWithMemberIdAndSlug(postId, slug, id),
           id: commentId,
@@ -73,7 +84,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
       });
 
       if (!comment) {
-        return new Response("Comment not found", { status: 404 });
+        return error(404, "Comment not found");
       }
 
       return comment;
@@ -85,7 +96,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   .get(
     "/team/:slug/messageBoardPost/:postId/infiniteComments",
     async ({ params: { postId, slug }, member: { id }, query: { cursor, limit } }) => {
-      const comments = await db.teamMessageBoardPostComment.findMany({
+      const { result: comments } = await db.teamMessageBoardPostComment.findMany({
         where: {
           post: {
             ...postInTeamWithMemberIdAndSlug(postId, slug, id),
@@ -126,5 +137,24 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         cursor: t.Optional(t.String()),
         limit: t.Number({ min: 1, max: 100, default: 10 }),
       }),
+    }
+  )
+  .delete(
+    "/team/:slug/messageBoardPost/:postId/comment/:commentId",
+    async ({ params: { slug, postId, commentId }, user }) => {
+      const { id } = user;
+      const { result: comment } = await db.teamMessageBoardPostComment.delete({
+        where: {
+          id: commentId,
+          author: {
+            userId: id,
+          },
+        },
+      });
+
+      return comment;
+    },
+    {
+      params: t.Object({ slug: t.String(), postId: t.String(), commentId: t.String() }),
     }
   );

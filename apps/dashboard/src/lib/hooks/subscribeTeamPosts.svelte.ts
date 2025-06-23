@@ -2,6 +2,7 @@ import SuperJSON from "superjson";
 import type { EdenTreatySvelteQueryUtils } from "@ap0nia/eden-svelte-query";
 import { edenMutate, type InferOutput } from "$lib/backendClient";
 import type { App } from "@/app";
+import { useEdenWebSocket } from "./useEdenWebSocket.svelte";
 
 interface BaseMessage {
   type: "create" | "update" | "delete";
@@ -145,11 +146,17 @@ const handleUpdateTeamPost = <T>(
 export const useNewTeamPost = <T>(
   vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
 ) => {
-  $effect(() =>
-    subscribeTeamPosts(vals().slug, async (message) => {
-      handleNewTeamPost(message, vals);
-      handleDeleteTeamPost(message, vals);
-      handleUpdateTeamPost(message, vals);
+  useEdenWebSocket(
+    () => edenMutate.team({ slug: vals().slug }).listenMessageBoardPost.subscribe(),
+    () => ({
+      onMessage: async (_, { data }) => {
+        const { message } = data as { message: string };
+        if (!(typeof message === "string")) return;
+        const parsedData = SuperJSON.parse(message) as Message;
+        await handleNewTeamPost(parsedData, vals);
+        await handleDeleteTeamPost(parsedData, vals);
+        await handleUpdateTeamPost(parsedData, vals);
+      },
     })
   );
 };

@@ -11,7 +11,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
   .get(
     "/message/:toMemberId",
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {
-      const messages = await db.memberChatMessage.findMany({
+      const { result: messages } = await db.memberChatMessage.findMany({
         where: {
           OR: [
             {
@@ -97,7 +97,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             throw new Error("You cannot listen to messages from yourself");
           }
 
-          const memberCount = await db.member.count({
+          const { result: memberCount } = await db.member.count({
             where: {
               id: toMemberId,
             },
@@ -208,7 +208,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
             if (type === "message" && "content" in message) {
               try {
-                const newMessage = await db.memberChatMessage.create({
+                const { result: newMessage } = await db.memberChatMessage.create({
                   data: {
                     toMemberId: ws.data.params.toMemberId,
                     fromMemberId: ws.data.member.id,

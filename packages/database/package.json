@@ -45,7 +45,7 @@
   "dependencies": {
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
-    "prisma-extension-redis": "^2.1.1"
+    "@reintersect/prisma-extension-redis": "workspace:*"
   },
   "prisma": {
     "seed": "bun ./seed/index.ts",

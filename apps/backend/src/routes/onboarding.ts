@@ -10,7 +10,7 @@ export const onboardingHandle = createElysia({ guardUser: true }).post(
 
     const resolvedImage = profilePic ? await uploadUserImage(profilePic, user.id) : null;
 
-    return db.user.update({
+    const { result: updatedUser } = await db.user.update({
       where: {
         id: user.id,
       },
@@ -20,6 +20,8 @@ export const onboardingHandle = createElysia({ guardUser: true }).post(
         image: resolvedImage,
       },
     });
+
+    return updatedUser;
   },
   {
     body: t.Object({

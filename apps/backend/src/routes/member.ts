@@ -1,4 +1,4 @@
-import { redirect, t } from "elysia";
+import { error, redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import jwt from "jsonwebtoken";
@@ -126,7 +126,9 @@ export const memberHandle = createElysia({
         throw new Error("Unauthorized");
       }
 
-      const member = await db.member.findUnique({
+      if (!org) return error(404, "Organization not found");
+
+      const { result: member } = await db.member.findUnique({
         where: {
           id,
           organizationId: org.id,
@@ -139,13 +141,17 @@ export const memberHandle = createElysia({
         throw new Error("Cannot update owner role");
       }
 
-      const updatedMember = await db.member.update({
+      const { result: updatedMember } = await db.member.update({
         where: {
           id,
           organizationId: org.id,
         },
         data: {
           role,
+        },
+        uncache: {
+          uncacheKeys: [`reintersect::orgForUser::${org.id}::${member.userId}`],
+          hasPattern: false,
         },
       });
 
@@ -216,7 +222,7 @@ export const memberHandle = createElysia({
         }
 
         if (validateBetterAuthError(error, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
-          const memberMaybe = await db.member.findFirst({
+          const { result: memberMaybe } = await db.member.findFirst({
             where: {
               user: { email },
               deactivated: true,
@@ -261,7 +267,7 @@ export const memberHandle = createElysia({
         throw new Error("Unauthorized");
       }
 
-      const member = await db.member.update({
+      const { result: member } = await db.member.update({
         where: {
           id,
           organizationId: org.id,
@@ -281,11 +287,11 @@ export const memberHandle = createElysia({
   )
   .patch(
     "/member/me",
-    async ({ body: { firstName, lastName, email, image, subtitle }, member, user }) => {
+    async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
       const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
-        await db.user.update({
+        const { result: updatedUser } = await db.user.update({
           where: {
             id: user.id,
           },
@@ -295,16 +301,24 @@ export const memberHandle = createElysia({
             email,
             image: resolvedImage,
           },
+          uncache: {
+            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
+            hasPattern: false,
+          },
         });
       }
 
       if (subtitle) {
-        await db.member.update({
+        const { result: updatedMember } = await db.member.update({
           where: {
             id: member.id,
           },
           data: {
             subtitle,
+          },
+          uncache: {
+            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
+            hasPattern: false,
           },
         });
       }

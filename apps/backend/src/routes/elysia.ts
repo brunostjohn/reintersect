@@ -33,7 +33,7 @@ export const createElysia = <
         user: null,
       };
 
-      const org = session?.activeOrganizationId
+      const { result: org } = session?.activeOrganizationId
         ? await db.organization.findUnique({
             where: {
               id: session.activeOrganizationId,
@@ -45,8 +45,12 @@ export const createElysia = <
                 },
               },
             },
+            cache: {
+              key: `reintersect::orgForUser::${session.activeOrganizationId}::${user?.id}`,
+              ttl: 60 * 60 * 24,
+            },
           })
-        : null;
+        : { result: null };
 
       const member = org?.members[0];
 
@@ -89,7 +93,7 @@ export const createElysia = <
           ? NonNullable<typeof user>
           : null,
         org: org as NonNullable<(typeof config)["guardOrg"]> extends true
-          ? WithoutEmpty<typeof org>
+          ? NonNullable<typeof org>
           : null,
         member: member as NonNullable<(typeof config)["guardOrg"]> extends true
           ? NonNullable<typeof member>

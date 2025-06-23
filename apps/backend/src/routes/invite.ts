@@ -15,7 +15,10 @@ export const inviteHandle = createElysia({ guardUser: true, guardOrg: false }).p
     const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
     if (!redisValue) throw new Error("invite not found!");
     const { memberId, role } = (await JSON.parse(redisValue)) as MemberInvite;
-    const member = await db.member.findUnique({ where: { id: memberId }, include: { user: true } });
+    const { result: member } = await db.member.findUnique({
+      where: { id: memberId },
+      include: { user: true },
+    });
     if (!member) throw new Error("invite is invalid!");
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
