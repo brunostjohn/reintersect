@@ -96,7 +96,6 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     watch(
       () => getEdenWs(),
       () => {
-        console.log("GET EDEN WS CHANGED!!!!");
         this.#dispatchUnlisteners();
         this.#getEdenWs = getEdenWs();
         if (!this.#getEdenWs) {
