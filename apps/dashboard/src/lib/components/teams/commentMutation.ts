@@ -129,6 +129,14 @@ export const createCommentMutation = <A>(
             pageParams: oldData?.pageParams,
           };
         });
+      utils
+        .team({ slug: vals().teamSlug })
+        .messageBoardPost({ postId: vals().postId })
+        .get.invalidate();
+      utils
+        .team({ slug: vals().teamSlug })
+        .messageBoardPost({ postId: vals().postId })
+        .get.refetch();
     },
     onSettled: async () => {
       utils

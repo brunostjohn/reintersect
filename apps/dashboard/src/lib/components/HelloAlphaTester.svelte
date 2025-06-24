@@ -2,6 +2,7 @@
   import { Card } from "@reintersect/ui";
   import AnimatedGradient from "./AnimatedGradient.svelte";
   import { useSession } from "$lib/hooks";
+  import { BrunoSignature, FabiaSignature } from ".";
 
   const session = useSession();
 </script>
@@ -31,6 +32,12 @@
       "Roadmap".
     </p>
 
-    <p>Thank you for your support, let's change the world together.</p>
+    <p class="mb-6">Thank you for your support, let's change the world together.</p>
+
+    <div class="flex flex-row items-center gap-4">
+      <FabiaSignature class="h-16 w-auto" />
+      <p class="font-light">&amp;</p>
+      <BrunoSignature class="h-16 w-auto" />
+    </div>
   </div>
 </Card.Root>

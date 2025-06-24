@@ -2,6 +2,7 @@ import { error, t } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
 
 const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -23,7 +24,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
 })
   .post(
     "/team/:slug/messageBoardPost/:postId/comment",
-    async ({ params: { slug, postId }, body: { content, repliesToId }, member }) => {
+    async ({ params: { slug, postId }, body: { content, repliesToId }, member, org, user }) => {
       const { id } = member;
       const { result: post } = await db.teamMessageBoardPost.findUnique({
         where: {
@@ -61,6 +62,17 @@ export const teamMessageBoardPostCommentHandle = createElysia({
       comment.author.user.imageUrl = comment.author.user.image
         ? getFile({ key: comment.author.user.image })
         : null;
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_comment_created",
+        groups: {
+          company: org.id,
+          team: slug,
+          postId: post.id,
+          commentId: comment.id,
+        },
+      });
 
       return comment;
     },
@@ -148,7 +160,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   )
   .delete(
     "/team/:slug/messageBoardPost/:postId/comment/:commentId",
-    async ({ params: { slug, postId, commentId }, user }) => {
+    async ({ params: { slug, postId, commentId }, user, org }) => {
       const { id } = user;
       const { result: comment } = await db.teamMessageBoardPostComment.delete({
         where: {
@@ -163,6 +175,17 @@ export const teamMessageBoardPostCommentHandle = createElysia({
             `teamMessageBoardPostCommentCount:${postId}`,
           ],
           hasPattern: true,
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_comment_deleted",
+        groups: {
+          company: org.id,
+          team: slug,
+          postId,
+          commentId,
         },
       });
 

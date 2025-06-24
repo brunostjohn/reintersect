@@ -86,15 +86,23 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     }
   }
 
-  constructor(getEdenWs: () => WS, options: () => EdenWebSocketOptions<WS, HeartbeatMessage>) {
-    this.#getEdenWs = getEdenWs;
+  constructor(
+    getEdenWs: () => () => WS,
+    options: () => EdenWebSocketOptions<WS, HeartbeatMessage>
+  ) {
+    this.#getEdenWs = getEdenWs();
     this.#getOptions = options;
 
     watch(
-      () => getEdenWs,
+      () => getEdenWs(),
       () => {
+        console.log("GET EDEN WS CHANGED!!!!");
         this.#dispatchUnlisteners();
-        this.#getEdenWs = getEdenWs;
+        this.#getEdenWs = getEdenWs();
+        if (!this.#getEdenWs) {
+          if (dev) console.error("GET EDEN WS IS UNDEFINED!!!!");
+          return;
+        }
         this.#createWebSocket();
       }
     );
@@ -306,6 +314,6 @@ export const useEdenWebSocket = <
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   HeartbeatMessage extends object = {},
 >(
-  getEdenWs: () => WS,
+  getEdenWs: () => () => WS,
   options: () => EdenWebSocketOptions<WS, HeartbeatMessage>
 ) => new EdenWebSocket<WS, HeartbeatMessage>(getEdenWs, options);

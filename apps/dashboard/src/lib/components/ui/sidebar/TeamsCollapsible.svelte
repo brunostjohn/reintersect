@@ -13,12 +13,12 @@
 </script>
 
 <Sidebar.MenuItem>
-  <Collapsible.Root open={!!slug && page.url.pathname.startsWith(`/teams/${slug}`)}>
+  <Collapsible.Root open={!!slug && page.url.pathname.startsWith(`/circles/${slug}`)}>
     <Collapsible.Trigger>
       {#snippet child()}
         <Sidebar.MenuButton>
           {#snippet child({ props })}
-            <a href="/teams/{slug}" {...props}>
+            <a href="/circles/{slug}" {...props}>
               <p>{emoji}</p>
               <span>{name}</span>
             </a>
@@ -29,37 +29,37 @@
     <Collapsible.Content>
       <Sidebar.MenuSub class="border-muted-foreground/30">
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton isActive={page.url.pathname === `/teams/${slug}`}>
+          <Sidebar.MenuSubButton isActive={page.url.pathname === `/circles/${slug}`}>
             <Home />
-            <a href="/teams/{slug}">Home</a>
+            <a href="/circles/{slug}">Home</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <!-- <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton
-            isActive={page.url.pathname.startsWith(`/teams/${slug}/messageboard`)}
+            isActive={page.url.pathname.startsWith(`/circles/${slug}/messageboard`)}
           >
             <Mail />
-            <a href="/teams/{slug}/messageboard">Message Board</a>
+            <a href="/circles/{slug}/messageboard">Message Board</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton
-            isActive={page.url.pathname.startsWith(`/teams/${slug}/bookmarks`)}
+            isActive={page.url.pathname.startsWith(`/circles/${slug}/bookmarks`)}
           >
             <Link />
-            <a href="/teams/{slug}/bookmarks">Bookmarks</a>
+            <a href="/circles/{slug}/bookmarks">Bookmarks</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/teams/${slug}/qna`)}>
+          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/circles/${slug}/qna`)}>
             <MessageCircleQuestion />
-            <a href="/teams/{slug}/qna">Questions & Answers</a>
+            <a href="/circles/{slug}/qna">Questions & Answers</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/teams/${slug}/docs`)}>
+          <Sidebar.MenuSubButton isActive={page.url.pathname.startsWith(`/circles/${slug}/docs`)}>
             <BookText />
-            <a href="/teams/{slug}/docs">Docs</a>
+            <a href="/circles/{slug}/docs">Docs</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem> -->
       </Sidebar.MenuSub>

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { Virtualizer } from "virtua/svelte";
   import { Sticker } from "@reintersect/ui/icons";
-  import { eden } from "$lib/backendClient";
+  import { eden, edenMutate, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
+  import { createInfiniteQuery } from "@tanstack/svelte-query";
 
   interface Props {
     id: string;
@@ -14,16 +15,25 @@
 
   const { id, limit, name }: Props = $props();
 
-  const messages = eden
-    .message(reactiveQueryArgs(() => ({ toMemberId: id })))
-    .get.createInfiniteQuery(
-      reactiveQueryArgs(() => ({ limit })),
-      {
-        getNextPageParam: (lastPage) => lastPage?.nextCursor,
-      }
-    );
+  const messages = createInfiniteQuery<InferOutput["message"][":toMemberId"]["get"]>(
+    reactiveQueryArgs(() => ({
+      queryKey: ["messages", id],
+      queryFn: async ({ pageParam }) => {
+        const { data, error } = await edenMutate.message({ toMemberId: id }).get({
+          query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+        });
+
+        if (error) throw error;
+
+        return data;
+      },
+      initialPageParam: undefined,
+      getNextPageParam: (lastPage) => lastPage?.nextCursor,
+    }))
+  );
 
   export const fetchMore = () => {
+    if (!$messages.hasNextPage || $messages.isFetching) return;
     $messages.fetchNextPage();
   };
 
@@ -107,8 +117,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="size-10 text-muted-foreground" />
-        <p class="max-w-sm text-center text-muted-foreground">
+        <Sticker class="text-muted-foreground size-10" />
+        <p class="text-muted-foreground max-w-sm text-center">
           This is the start of your conversation with {name}. Why not send them a message?
         </p>
       </div>
@@ -119,7 +129,7 @@
     >
       <Virtualizer
         data={processedMessages}
-        getKey={({ id }) => id}
+        getKey={({ id: messageId }) => messageId}
         bind:this={list}
         onscroll={handleScroll}
         shift={isPrepend}

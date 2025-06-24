@@ -227,6 +227,12 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                     },
                   },
                 });
+                newMessage.fromMember.user.imageUrl = newMessage.fromMember.user.image
+                  ? getFile({ key: newMessage.fromMember.user.image })
+                  : null;
+                newMessage.toMember.user.imageUrl = newMessage.toMember.user.image
+                  ? getFile({ key: newMessage.toMember.user.image })
+                  : null;
                 await ws.data.pub.publish(
                   `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "endTyping", memberId: ws.data.member.id })

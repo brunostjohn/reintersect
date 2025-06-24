@@ -4,6 +4,7 @@ import { createElysia } from "./elysia";
 import { createRedis, db, redis } from "@/db";
 import { log } from "@/log";
 import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
 
 const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -377,6 +378,19 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
+      posthog.capture({
+        distinctId: member.id,
+        event: "message_board_post_created",
+        properties: {
+          $set_once: { message_board_post_created: true },
+        },
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId: post.id,
+        },
+      });
+
       post.author.user.imageUrl = post.author.user.image
         ? getFile({ key: post.author.user.image })
         : null;
@@ -400,7 +414,7 @@ export const teamMessageBoardPostHandle = createElysia({
   )
   .delete(
     "/team/:slug/messageBoardPost/:postId",
-    async ({ params: { slug, postId }, member: { id } }) => {
+    async ({ params: { slug, postId }, member: { id }, user }) => {
       const { result: team } = await db.team.findFirst({
         where: {
           slug,
@@ -415,7 +429,17 @@ export const teamMessageBoardPostHandle = createElysia({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
       });
 
-      redis.publish(
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_deleted",
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId,
+        },
+      });
+
+      await redis.publish(
         `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "delete", postId })
       );
@@ -430,7 +454,7 @@ export const teamMessageBoardPostHandle = createElysia({
   )
   .patch(
     "/team/:slug/messageBoardPost/:postId",
-    async ({ params: { slug, postId }, body: { title, content }, member: { id } }) => {
+    async ({ params: { slug, postId }, body: { title, content }, member: { id }, user }) => {
       const { result: team } = await db.team.findFirst({
         where: {
           slug,
@@ -444,6 +468,16 @@ export const teamMessageBoardPostHandle = createElysia({
       const { result: post } = await db.teamMessageBoardPost.update({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
         data: { title, content },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_updated",
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId,
+        },
       });
 
       redis.publish(

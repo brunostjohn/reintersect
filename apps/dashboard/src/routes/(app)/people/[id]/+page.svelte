@@ -8,12 +8,15 @@
   import { eden, edenMutate } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
+  import { untrack } from "svelte";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   const { data }: PageProps = $props();
 
   let editorFocused = $state(false);
 
-  const personQuery = eden.people(reactiveQueryArgs(() => ({ id: data.id }))).get.createQuery();
+  const toMemberId = $derived(data.id);
+  const personQuery = eden.people(reactiveQueryArgs(() => ({ id: toMemberId }))).get.createQuery();
 
   const ACCEPTED_TYPES = ["paragraph", "text", "hardBreak"];
 
@@ -114,58 +117,76 @@
   const utils = eden.getUtils();
   const limit = $state(50);
 
+  let getSocket = $state(() => edenMutate.message({ toMemberId }).index.subscribe());
+  $effect(() => {
+    if (toMemberId) {
+      untrack(() => {
+        getSocket = () => edenMutate.message({ toMemberId }).index.subscribe();
+      });
+    }
+  });
+
+  const queryClient = useQueryClient();
+
   const socket = useEdenWebSocket(
-    () => edenMutate.message({ toMemberId: data.id }).index.subscribe(),
+    () => getSocket,
     () => ({
-      onMessage: (_, { data: { message } }) => {
+      onMessage: async (_, { data: { message } }) => {
         const parsedMessage = SuperJSON.parse(message);
         if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
           return;
 
         if (parsedMessage.type === "message") {
-          utils.message({ toMemberId: data.id }).get.cancel({ limit });
+          await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
           display?.setPrepend(true);
-          // @ts-expect-error - badly typed
-          utils.message({ toMemberId: data.id }).get.setData({ limit }, (old) => {
-            if (!old) return old;
+          queryClient.setQueryData(
+            ["messages", toMemberId],
+            (oldData: {
+              pages: { nextCursor: string; messages: { id: string }[] }[];
+              pageParams: null[];
+            }) => {
+              // @ts-expect-error - badly typed
+              const newMessage = parsedMessage.message;
+              const firstPage = oldData.pages[0];
 
-            // @ts-expect-error - badly typed
-            const newMessage = parsedMessage.message;
-            // @ts-expect-error - badly typed
-            const lastPage = old.pages[old.pages.length - 1];
+              if (firstPage.messages.some((message) => message.id === newMessage.id)) {
+                return oldData;
+              }
 
-            // If last page exists and is under limit, add to it
-            if (lastPage && lastPage.messages.length < limit) {
+              // If first page exists and is under limit, add to it
+              if (firstPage && firstPage.messages.length < limit) {
+                return {
+                  pages: [
+                    {
+                      messages: [newMessage, ...firstPage.messages],
+                      nextCursor: null,
+                    },
+                    ...oldData.pages.slice(1),
+                  ],
+                  pageParams: oldData.pageParams,
+                };
+              }
+
+              // Otherwise create a new page
               return {
                 pages: [
-                  // @ts-expect-error - badly typed
-                  ...old.pages.slice(0, -1),
                   {
-                    messages: [...lastPage.messages, newMessage],
-                    nextCursor: lastPage.nextCursor,
+                    messages: [newMessage],
+                    nextCursor: null,
                   },
+                  {
+                    messages: oldData.pages[0].messages,
+                    nextCursor: oldData.pages[0].messages[0].id,
+                  },
+                  ...oldData.pages.slice(1),
                 ],
-                // @ts-expect-error - badly typed
-                pageParams: [...old.pageParams.slice(0, -1), newMessage.id],
+                pageParams: [null, ...oldData.pageParams],
               };
             }
+          );
 
-            // Otherwise create a new page
-            return {
-              pages: [
-                // @ts-expect-error - badly typed
-                ...old.pages,
-                {
-                  messages: [newMessage],
-                  nextCursor: newMessage.id,
-                },
-              ],
-              // @ts-expect-error - badly typed
-              pageParams: [...old.pageParams, newMessage.id],
-            };
-          });
           display?.setPrepend(false);
-          utils.message({ toMemberId: data.id }).get.invalidate({ limit });
+          await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
         }
       },
     })
@@ -221,7 +242,7 @@
   </div>
 
   <MessageDisplay
-    id={data.id}
+    id={toMemberId}
     {limit}
     bind:this={display}
     name={$personQuery?.data?.user.firstName ?? ""}
