@@ -93,10 +93,6 @@
 
   let moment = $state(getTimeDisplay(time));
   let isVisible = $state(false);
-  let timeUntilNextUpdate = $derived(
-    moment.nextUpdate ? moment.nextUpdate.diff(momentInstance(), "milliseconds") : null
-  );
-
   let timeout = $state<number | null>(null);
 
   let containerDiv = $state<HTMLDivElement | null>(null);
@@ -122,9 +118,15 @@
       return;
     }
 
+    if (moment.nextUpdate === undefined) {
+      return;
+    }
+
+    let delay = moment.nextUpdate?.diff(momentInstance(), "milliseconds");
+
     timeout = setTimeout(() => {
       moment = getTimeDisplay(time);
-    }, timeUntilNextUpdate ?? 0) as unknown as number;
+    }, delay) as unknown as number;
   });
 </script>
 
