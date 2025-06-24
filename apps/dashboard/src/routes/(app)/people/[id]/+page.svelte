@@ -8,7 +8,7 @@
   import { eden, edenMutate } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
 
   const { data }: PageProps = $props();
@@ -213,6 +213,12 @@
   };
 
   let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
+
+  onMount(() => {
+    tick().then(() => {
+      editor?.focusEditor();
+    });
+  });
 </script>
 
 <div class="relative flex h-full w-full flex-col">
