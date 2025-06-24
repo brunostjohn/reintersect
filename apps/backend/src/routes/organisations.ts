@@ -4,6 +4,7 @@ import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { auth } from "@/auth";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { posthog } from "@/posthog";
 
 export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
   .get("/organisations", async ({ user, org }) => {
@@ -49,6 +50,16 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
 
           const logoUrl = logo ? await uploadOrgImage(logo, orgId) : undefined;
 
+          if (logoUrl) {
+            posthog.capture({
+              distinctId: user.id,
+              event: "org_image_updated",
+              groups: {
+                company: orgId,
+              },
+            });
+          }
+
           const { result: org } = await db.organization.update({
             where: { id: orgId },
             data: { name, logo: logoUrl },
@@ -72,6 +83,14 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
                   `reintersect::orgForUser::${orgId}::*`,
                 ],
                 hasPattern: true,
+              },
+            });
+
+            posthog.capture({
+              distinctId: user.id,
+              event: "org_name_updated",
+              groups: {
+                company: orgId,
               },
             });
           }

@@ -4,11 +4,12 @@ import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { posthog } from "@/posthog";
 
 export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false })
   .post(
     "/workspace",
-    async ({ request: { headers }, body: { name, logo } }) => {
+    async ({ request: { headers }, body: { name, logo }, user }) => {
       const slug = await genOrgSlug(name);
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
 
@@ -16,11 +17,30 @@ export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false }
         return error(400, "Failed to create organization");
       }
 
+      posthog.capture({
+        distinctId: user.id,
+        event: "workspace_created",
+        groups: {
+          company: org.id,
+        },
+      });
+
       if (logo) {
         const url = await uploadOrgImage(logo, org.id);
         await db.organization.update({
           where: { id: org.id },
           data: { logo: url },
+        });
+
+        posthog.capture({
+          distinctId: user.id,
+          event: "org_image_updated",
+          properties: {
+            while_creating_workspace: true,
+          },
+          groups: {
+            company: org.id,
+          },
         });
       }
 

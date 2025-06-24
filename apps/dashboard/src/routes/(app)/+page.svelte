@@ -6,11 +6,12 @@
   const session = useSession();
 </script>
 
-<div class="flex flex-col gap-10 p-16">
-  <h1 class="text-6xl font-bold">Welcome back, {session.user?.firstName}.</h1>
-  <FakeAssPostBox />
-  <HelloAlphaTester />
-  <!-- <div class="flex flex-col gap-8">
+{#if session?.user?.firstName}
+  <div class="flex flex-col gap-10 p-16">
+    <h1 class="text-6xl font-bold">Welcome back, {session.user?.firstName}.</h1>
+    <FakeAssPostBox />
+    <HelloAlphaTester />
+    <!-- <div class="flex flex-col gap-8">
     <Filters />
     <PostPreviewList text="Today">
       <PostPreview
@@ -69,4 +70,5 @@
       />
     </PostPreviewList>
   </div> -->
-</div>
+  </div>
+{/if}

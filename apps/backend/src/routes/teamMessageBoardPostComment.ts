@@ -49,6 +49,13 @@ export const teamMessageBoardPostCommentHandle = createElysia({
             },
           },
         },
+        uncache: {
+          uncacheKeys: [
+            `teamMessageBoardPostCommentGroupBy:${postId}`,
+            `teamMessageBoardPostCommentCount:${postId}`,
+          ],
+          hasPattern: true,
+        },
       });
 
       comment.author.user.imageUrl = comment.author.user.image
@@ -149,6 +156,13 @@ export const teamMessageBoardPostCommentHandle = createElysia({
           author: {
             userId: id,
           },
+        },
+        uncache: {
+          uncacheKeys: [
+            `teamMessageBoardPostCommentGroupBy:${postId}`,
+            `teamMessageBoardPostCommentCount:${postId}`,
+          ],
+          hasPattern: true,
         },
       });
 

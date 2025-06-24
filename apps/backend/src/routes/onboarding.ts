@@ -1,14 +1,25 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { uploadUserImage } from "@/utils";
+import { posthog } from "@/posthog";
 
 export const onboardingHandle = createElysia({ guardUser: true }).post(
   "/onboarding/you",
   async ({ body: { firstName, lastName, profilePic }, user }) => {
-    if (user.firstName || user.lastName) throw new Error("Use update user endpoint!");
+    if (user.firstName || user.lastName) return error(400, "Use update user endpoint!");
 
     const resolvedImage = profilePic ? await uploadUserImage(profilePic, user.id) : null;
+
+    if (profilePic) {
+      posthog.capture({
+        distinctId: user.id,
+        event: "member_image_updated",
+        properties: {
+          $set_once: { member_image_updated: true, member_image_updated_onboarding: true },
+        },
+      });
+    }
 
     const { result: updatedUser } = await db.user.update({
       where: {

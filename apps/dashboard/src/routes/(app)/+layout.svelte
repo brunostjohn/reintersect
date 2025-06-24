@@ -39,18 +39,20 @@
         lastName: $session.data.user.lastName,
       });
 
-      posthog.identify($session.data.user.id, {
-        email: $session.data.user.email,
-        name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
-        firstName: $session.data.user.firstName,
-        lastName: $session.data.user.lastName,
-      });
-
-      if (activeOrg) {
-        posthog.group("organization", activeOrg.id, {
-          name: activeOrg.name,
-          dateJoined: activeOrg.createdAt.toISOString(),
+      if (!posthog._isIdentified()) {
+        posthog.identify($session.data.user.id, {
+          email: $session.data.user.email,
+          name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
+          firstName: $session.data.user.firstName,
+          lastName: $session.data.user.lastName,
         });
+
+        if (activeOrg) {
+          posthog.group("organization", activeOrg.id, {
+            name: activeOrg.name,
+            dateJoined: activeOrg.createdAt.toISOString(),
+          });
+        }
       }
 
       const featureFlags =
@@ -69,6 +71,7 @@
       }
     } else {
       setUser(null);
+      posthog.reset();
     }
   });
 </script>
@@ -88,7 +91,7 @@
   <AppSidebar />
   <Sidebar.Inset class="">
     <!-- <AppHeader /> -->
-    <main class="full relative h-full w-full bg-background">
+    <main class="full bg-background relative h-full w-full">
       {@render children()}
     </main>
   </Sidebar.Inset>
