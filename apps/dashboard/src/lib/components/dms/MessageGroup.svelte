@@ -1,6 +1,63 @@
+<script lang="ts" module>
+  // eslint-disable-next-line
+  import momentInstance from "moment";
+
+  const getTimeDisplay = (date: string | Date) => {
+    const now = momentInstance();
+    const postDate = momentInstance(date);
+    const diffInMinutes = now.diff(postDate, "minutes");
+    const diffInHours = now.diff(postDate, "hours");
+
+    if (diffInMinutes < 1) {
+      return { time: "Just now", nextUpdate: now.add(1, "minute").startOf("minute") };
+    }
+
+    if (diffInMinutes === 1) {
+      return { time: "A moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
+    }
+
+    if (diffInMinutes < 60) {
+      return {
+        time: `${diffInMinutes} minutes ago`,
+        nextUpdate: now.add(1, "minute").startOf("minute"),
+      };
+    }
+
+    if (diffInHours === 1) {
+      return { time: "An hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
+    }
+
+    if (diffInHours <= 3) {
+      return {
+        time: `${diffInHours} hours ago`,
+        nextUpdate: now.add(1, "hour").startOf("hour"),
+      };
+    }
+
+    if (diffInHours < 48) {
+      if (postDate.isSame(now, "day")) {
+        return {
+          time: postDate.format("HH:MM"),
+          nextUpdate: now.add(1, "day").startOf("day"),
+        };
+      }
+
+      return {
+        time: `Yesterday @ ${postDate.format("HH:MM")}`,
+        nextUpdate: now.add(1, "day").startOf("day"),
+      };
+    }
+
+    if (postDate.isSame(now, "week")) {
+      return { time: postDate.format("dddd @ HH:MM"), nextUpdate: undefined };
+    }
+
+    return { time: postDate.format("MMM D, YYYY @ HH:MM"), nextUpdate: undefined };
+  };
+</script>
+
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import momentInstance from "moment";
   import { useIntersectionObserver } from "runed";
   import { untrack } from "svelte";
   import type { JSONContent } from "@tiptap/core";
@@ -23,6 +80,7 @@
     isPrevFullMessage: boolean;
   }
 
+  // eslint-disable-next-line svelte/no-unused-props
   const {
     fromUser,
     time,
@@ -33,30 +91,14 @@
     isNextFullMessage,
   }: Props = $props();
 
-  const getTimeDisplay = (date: string | Date) => {
-    const now = momentInstance();
-    const postDate = momentInstance(date);
-    const diffInMinutes = now.diff(postDate, "minutes");
-    const diffInHours = now.diff(postDate, "hours");
-    const diffInDays = now.diff(postDate, "days");
-
-    if (diffInMinutes < 1) {
-      return "Just now";
-    }
-
-    if (diffInHours >= 1) {
-      return postDate.format("HH:mm");
-    }
-
-    if (diffInDays >= 2) {
-      return postDate.format("MMM D, YYYY");
-    }
-
-    return postDate.fromNow();
-  };
-
   let moment = $state(getTimeDisplay(time));
   let isVisible = $state(false);
+  let timeUntilNextUpdate = $derived(
+    moment.nextUpdate ? moment.nextUpdate.diff(momentInstance(), "milliseconds") : null
+  );
+
+  let timeout = $state<number | null>(null);
+
   let containerDiv = $state<HTMLDivElement | null>(null);
   $effect(() => {
     untrack(() =>
@@ -66,28 +108,23 @@
           const entry = entries[0];
           if (!entry) return;
           isVisible = entry.isIntersecting;
-
-          // Handle infinite loading if this is the last post
-          // if (i === 0 && j === 0 && entry.isIntersecting) {
-          //   fetchMore();
-          // }
         }
       )
     );
   });
 
   $effect(() => {
-    const now = momentInstance();
-    const postDate = momentInstance(time);
-    const diffInDays = now.diff(postDate, "days");
-
-    // Only set up interval for relative times (less than 2 days old) and when visible
-    if (diffInDays < 2 && isVisible) {
-      const interval = setInterval(() => {
-        moment = getTimeDisplay(time);
-      }, 1000);
-      return () => clearInterval(interval);
+    if (!isVisible) {
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
+      return;
     }
+
+    timeout = setTimeout(() => {
+      moment = getTimeDisplay(time);
+    }, timeUntilNextUpdate ?? 0) as unknown as number;
   });
 </script>
 
@@ -116,7 +153,7 @@
             {fromUser.user.lastName}
           </p>
           <p class="text-xs leading-none text-muted-foreground">
-            {moment}
+            {moment.time}
           </p>
         </div>
         {#key contents}
@@ -139,7 +176,6 @@
             fuckYourPadding
             editable={false}
             autofocus={false}
-            editMode={false}
             class="max-w-full overflow-hidden"
           />
         {/key}
