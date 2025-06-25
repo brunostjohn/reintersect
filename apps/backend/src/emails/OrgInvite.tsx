@@ -54,7 +54,7 @@ export const OrgInviteEmail = ({ url, inviterName, organizationName }: OrgInvite
       <Section>
         <Button href={url}>Accept Invitation</Button>
       </Section>
-      <Text>This link will only be valid for the next 5 minutes.</Text>
+      <Text>This invite expires in 7 days.</Text>
     </Container>
   </EmailShell>
 );
