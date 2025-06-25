@@ -271,12 +271,12 @@ export const memberHandle = createElysia({
           if (!memberMaybe) return error(502, "This is some giga weird shit, it shouldn't happen.");
 
           const newInviteCode = `${await createId()}rein`;
-          // 10 min
+          // 7 Days
           await redis.set(
             `reintersect::invite::${newInviteCode}`,
             JSON.stringify({ memberId: memberMaybe.id, role } satisfies MemberInvite),
             "EX",
-            60 * 10
+            7 * 24 * 60 * 60
           );
           const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(newInviteCode)}`;
           await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
