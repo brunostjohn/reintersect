@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends keyof SvelteHTMLElements = 'div'">
-  import { Tooltip } from "@reintersect/ui";
+  import { Tooltip } from "$lib/components/ui";
   import { getContext, onMount, tick } from "svelte";
   import type { SvelteHTMLElements } from "svelte/elements";
 

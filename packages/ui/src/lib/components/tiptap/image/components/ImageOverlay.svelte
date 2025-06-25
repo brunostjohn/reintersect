@@ -1,6 +1,6 @@
 <script>
-  import { cn } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { cn } from "$lib/utils";
+  import { LoaderCircle } from "lucide-svelte";
 </script>
 
 <div

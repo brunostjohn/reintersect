@@ -14,16 +14,18 @@ model Team {
 }
 
 model TeamMessageBoardPost {
-  id        String                        @id @default(cuid())
-  title     String
-  content   Json
-  teamId    String
-  team      Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdAt DateTime                      @default(now())
-  updatedAt DateTime                      @updatedAt
-  authorId  String
-  author    Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  comments  TeamMessageBoardPostComment[]
+  id                 String                        @id @default(cuid())
+  title              String
+  aiGeneratedTitle   String?
+  aiGeneratedSummary String?
+  content            Json
+  teamId             String
+  team               Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt          DateTime                      @default(now())
+  updatedAt          DateTime                      @updatedAt
+  authorId           String
+  author             Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments           TeamMessageBoardPostComment[]
 }
 
 model TeamMessageBoardPostComment {

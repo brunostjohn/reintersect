@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { Download, Link2 } from "@reintersect/ui/icons";
+  import { Download, Link2 } from "lucide-svelte";
 
   type ActionTypes = "onDownload" | "onCopyLink";
   type ActionDef = {

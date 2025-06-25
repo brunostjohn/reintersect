@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { Button, Tooltip } from "@reintersect/ui";
-  import type { Tiptap } from "../ui";
+  import type { Tiptap } from "@reintersect/ui";
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
@@ -43,6 +43,6 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
     <p>Send message</p>
-    <span class="rounded-md bg-muted px-2 py-1 text-xs"> ↵ </span>
+    <span class="bg-muted rounded-md px-2 py-1 text-xs"> ↵ </span>
   </Tooltip.Content>
 </Tooltip.Root>

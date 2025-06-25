@@ -10,7 +10,12 @@
       "dependsOn": ["@reintersect/database#db:generate"]
     },
     "trigger:deploy": {
-      "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
+      "env": [
+        "TRIGGER_ACCESS_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "SENTRY_AUTH_TOKEN"
+      ],
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "build": {

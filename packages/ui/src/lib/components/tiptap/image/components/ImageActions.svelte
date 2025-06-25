@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { Scaling, Download, ClipboardCopy, Link2, Ellipsis } from "@reintersect/ui/icons";
+  import { Scaling, Download, ClipboardCopy, Link2, Ellipsis } from "lucide-svelte";
 
   const ACTIONS = [
     {
@@ -33,7 +33,8 @@
 </script>
 
 <script lang="ts">
-  import { Dropdown, cn } from "@reintersect/ui";
+  import { Dropdown } from "$lib/components/ui";
+  import { cn } from "$lib/utils";
   import ActionWrapper from "./ActionWrapper.svelte";
   import ActionButton from "./ActionButton.svelte";
 

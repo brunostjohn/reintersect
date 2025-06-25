@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
-  import { Toggle, Tooltip, cn, mergeProps, toggleVariants } from "@reintersect/ui";
+  import { Toggle, Tooltip, toggleVariants } from "$lib/components/ui";
+  import { cn, mergeProps } from "$lib/utils";
 
   interface ToolbarButtonProps extends Omit<ComponentProps<typeof Toggle>, "children"> {
     isActive?: boolean;

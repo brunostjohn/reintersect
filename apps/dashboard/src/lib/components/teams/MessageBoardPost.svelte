@@ -7,7 +7,7 @@
   import { untrack } from "svelte";
   import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import { Tiptap } from "../ui";
+  import { Tiptap } from "@reintersect/ui";
   import { eden, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";

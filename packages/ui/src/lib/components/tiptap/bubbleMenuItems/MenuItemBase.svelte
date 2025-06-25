@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Toggle, Tooltip } from "@reintersect/ui";
+  import { Toggle, Tooltip } from "$lib/components/ui";
   import type { Component } from "svelte";
 
   interface Props {
@@ -21,7 +21,7 @@
         {pressed}
         {onPressedChange}
         aria-label="toggle bold"
-        class="h-7 w-7 min-w-6 p-0 hover:bg-muted/50 hover:text-primary"
+        class="hover:bg-muted/50 hover:text-primary h-7 w-7 min-w-6 p-0"
       >
         <Icon class="size-4" />
       </Toggle>
@@ -29,6 +29,6 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-row items-center gap-2">
     <p>{label}</p>
-    <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground"> ⌘{shortcut} </span>
+    <span class="bg-muted text-muted-foreground rounded-sm px-1 py-0.5 text-xs"> ⌘{shortcut} </span>
   </Tooltip.Content>
 </Tooltip.Root>

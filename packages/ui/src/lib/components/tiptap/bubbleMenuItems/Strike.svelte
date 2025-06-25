@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Strikethrough } from "@reintersect/ui/icons";
+  import { Strikethrough } from "lucide-svelte";
   import type { Editor } from "@tiptap/core";
   import MenuItemBase from "./MenuItemBase.svelte";
 

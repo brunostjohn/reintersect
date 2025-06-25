@@ -11,6 +11,7 @@
   import { PickOrgDialog } from "$lib/components/ui";
   import { FeatureBaseSDK } from "$lib/components";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
+  import { createAIContext } from "@ai-sdk/svelte";
 
   interface Props {
     children: Snippet;
@@ -74,6 +75,8 @@
       posthog.reset();
     }
   });
+
+  createAIContext();
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
