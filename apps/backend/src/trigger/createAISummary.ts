@@ -50,10 +50,13 @@ export const createAISummaryTask = task({
         disableDefaultExtensions: false,
       })
     );
+
+    logger.debug("Generated HTML", { html });
+
     const turndown = new TurndownService();
     const markdown = turndown.turndown(html);
 
-    logger.debug("Generated HTML and markdown", { html, markdown });
+    logger.debug("Generated markdown", { markdown });
 
     const model = getModel(env.AI_SUMMARY_MODEL, {
       orgId,
