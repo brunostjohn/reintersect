@@ -19,7 +19,6 @@ import type { TiptapProps } from "./Tiptap.svelte";
 import { createLowlight, all } from "lowlight";
 
 export const getExtensionsWithPropSet = ({
-  bubbleMenuContainer,
   autofocus = false,
   editable = true,
   smallerHeadings = true,
@@ -33,8 +32,10 @@ export const getExtensionsWithPropSet = ({
   placeholderOnlyFirstLine = false,
   ignoreEnter = false,
   shiftEnterIsNewLine = false,
-}: TiptapProps & { bubbleMenuContainer: HTMLElement }) => {
+  bubbleMenuContainer = undefined,
+}: TiptapProps & { bubbleMenuContainer?: HTMLElement }) => {
   const lowlight = createLowlight(all);
+
   return [
     Placeholder.configure({
       placeholder: () => placeholder,
