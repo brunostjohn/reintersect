@@ -10,6 +10,7 @@
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick, untrack } from "svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { Sticker } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
 
@@ -247,13 +248,44 @@
     {/if}
   </div>
 
-  <MessageDisplay
-    id={toMemberId}
-    {limit}
-    bind:this={display}
-    name={$personQuery?.data?.user.firstName ?? ""}
-    isFetching={$personQuery?.isFetching}
-  />
+  {#if $personQuery?.isFetching}
+    <div class="relative flex w-full flex-col">
+      {#each Array(5) as _, i}
+        <div class="flex items-start gap-3 px-4 py-3">
+          <Skeleton class="size-8 flex-shrink-0 rounded-full" />
+          <div class="flex flex-1 flex-col gap-2">
+            <Skeleton class="h-4 w-1/3 rounded" />
+            <Skeleton class="h-3 w-2/3 rounded" />
+            <Skeleton class="h-3 w-1/2 rounded" />
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if $personQuery?.isError}
+    <div
+      class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
+    >
+      <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+        <Sticker class="text-muted-foreground size-10" />
+        <p class="text-muted-foreground max-w-sm text-center">
+          {#if $personQuery?.error.status === 404}
+            This person does not exist or has been deleted.
+          {:else}
+            There was an error loading the conversation with this person. Please try again later, or
+            make sure you are connected to the internet.
+          {/if}
+        </p>
+      </div>
+    </div>
+  {:else}
+    <MessageDisplay
+      id={toMemberId}
+      {limit}
+      bind:this={display}
+      name={$personQuery?.data?.user.firstName ?? ""}
+      isFetching={$personQuery?.isFetching}
+    />
+  {/if}
 
   <!-- eslint-disable-next-line svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
