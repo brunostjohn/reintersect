@@ -25,6 +25,9 @@ const envSchema = z.object({
   INTERCOM_HMAC_KEY: z.string(),
   FEATUREBASE_USER_HASH_KEY: z.string(),
   FEATUREBASE_JWT_SECRET: z.string(),
+  AI_PROVIDER: z.enum(["openai", "azure", "openrouter"]),
+  AI_KEY: z.string(),
+  AI_SUMMARY_MODEL: z.string(),
 });
 
 const getEnv = () => {

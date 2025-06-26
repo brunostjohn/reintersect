@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Bold } from "@reintersect/ui/icons";
+  import { Bold } from "lucide-svelte";
   import type { Editor } from "@tiptap/core";
   import MenuItemBase from "./MenuItemBase.svelte";
 

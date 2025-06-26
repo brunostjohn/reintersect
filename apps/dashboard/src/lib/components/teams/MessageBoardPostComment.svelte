@@ -4,7 +4,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
-  import { Tiptap } from "../ui";
+  import { Tiptap } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useSession } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";

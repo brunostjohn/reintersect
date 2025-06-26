@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
-  import { Button, cn, Input, Label } from "@reintersect/ui";
+  import { Button, Input, Label } from "$lib/components/ui";
+  import { cn } from "$lib/utils";
 
   interface LinkEditorProps extends HTMLAttributes<HTMLDivElement> {
     defaultUrl?: string;

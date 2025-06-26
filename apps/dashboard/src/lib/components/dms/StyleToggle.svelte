@@ -2,7 +2,7 @@
   import { Toggle, Tooltip } from "@reintersect/ui";
   import type { Snippet } from "svelte";
   import type { Editor } from "@tiptap/core";
-  import type { Tiptap } from "../ui";
+  import type { Tiptap } from "@reintersect/ui";
 
   interface Props {
     // LUCIDE HAVENT UPDATED THEIR FUCKING TYPES YET JESUS FUCK ITS BEEN MONTHS

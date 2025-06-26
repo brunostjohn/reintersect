@@ -4,7 +4,7 @@
   import { useDebounce } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { Tiptap } from "$lib/components/ui";
+  import { Tiptap } from "@reintersect/ui";
   import { eden, edenMutate } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";

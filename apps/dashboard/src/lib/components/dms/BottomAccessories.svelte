@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Paperclip } from "@reintersect/ui/icons";
-  import type { Tiptap } from "../ui";
+  import type { Tiptap } from "@reintersect/ui";
   import SendMessageButton from "./SendMessageButton.svelte";
   import ActionTrigger from "./ActionTrigger.svelte";
 

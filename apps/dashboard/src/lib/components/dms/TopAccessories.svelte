@@ -10,7 +10,7 @@
   } from "@reintersect/ui/icons";
   import { Separator } from "@reintersect/ui";
   import StyleToggle from "./StyleToggle.svelte";
-  import type { Tiptap } from "../ui";
+  import type { Tiptap } from "@reintersect/ui";
   import Link from "./Link.svelte";
 
   interface Props {

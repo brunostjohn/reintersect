@@ -2,7 +2,7 @@
   import { cn, toggleVariants, Tooltip } from "@reintersect/ui";
   import type { Snippet } from "svelte";
   import type { Editor } from "@tiptap/core";
-  import type { Tiptap } from "../ui";
+  import type { Tiptap } from "@reintersect/ui";
 
   interface Props {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,7 +58,7 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
     <p>{@render children()}</p>
-    <span class="rounded-md bg-muted px-2 py-1 text-xs">
+    <span class="bg-muted rounded-md px-2 py-1 text-xs">
       {modifierKey}
     </span>
   </Tooltip.Content>

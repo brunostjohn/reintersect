@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Underline } from "@reintersect/ui/icons";
+  import { Underline } from "lucide-svelte";
   import type { Editor } from "@tiptap/core";
   import MenuItemBase from "./MenuItemBase.svelte";
 

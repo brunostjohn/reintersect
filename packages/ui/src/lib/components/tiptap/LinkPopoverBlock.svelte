@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Separator } from "@reintersect/ui";
-  import { Copy, ExternalLink, Unlink } from "@reintersect/ui/icons";
+  import { Separator } from "$lib/components/ui";
+  import { Copy, ExternalLink, Unlink } from "lucide-svelte";
   import { tick } from "svelte";
   import ToolbarButton from "./ToolbarButton.svelte";
 
@@ -33,7 +33,7 @@
   };
 </script>
 
-<div class="flex h-10 overflow-hidden rounded bg-background p-2 shadow-lg">
+<div class="bg-background flex h-10 overflow-hidden rounded p-2 shadow-lg">
   <div class="inline-flex items-center gap-1">
     <ToolbarButton
       tooltip="Edit link"

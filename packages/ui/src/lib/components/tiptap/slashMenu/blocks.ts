@@ -7,7 +7,7 @@ import {
   Quote,
   Code,
   SeparatorHorizontal,
-} from "@reintersect/ui/icons";
+} from "lucide-svelte";
 
 import type { Editor, Range } from "@tiptap/core";
 import type { Component } from "svelte";

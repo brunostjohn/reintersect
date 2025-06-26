@@ -1,10 +1,10 @@
 <script lang="ts">
   import { eden } from "$lib/backendClient";
-  import { Separator, Tooltip, Button } from "@reintersect/ui";
+  import { Separator, Tooltip, Button, Tiptap } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap, UserAvatar } from "../ui";
   import { createCommentMutation } from "./commentMutation";
   import { SendHorizonal } from "@reintersect/ui/icons";
+  import { UserAvatar } from "../ui";
 
   interface Props {
     teamSlug: string;

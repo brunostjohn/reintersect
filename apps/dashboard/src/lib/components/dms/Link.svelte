@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { Toggle, Tooltip, Popover, mergeProps } from "@reintersect/ui";
+  import {
+    Toggle,
+    Tooltip,
+    Popover,
+    mergeProps,
+    LinkEditBlock,
+    type Tiptap,
+  } from "@reintersect/ui";
   import { Link } from "@reintersect/ui/icons";
   import { getMarkRange, type Editor } from "@tiptap/core";
   import { TextSelection } from "@tiptap/pm/state";
-  import type { Tiptap } from "../ui";
-  import LinkEditBlock from "../ui/tiptap/LinkEditBlock.svelte";
 
   interface LinkProps {
     editorRef: ReturnType<typeof Tiptap> | null;
