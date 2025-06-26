@@ -1,67 +1,8 @@
-<script lang="ts" module>
-  // eslint-disable-next-line
-  import momentInstance from "moment";
-
-  const getTimeDisplay = (date: string | Date) => {
-    const now = momentInstance();
-    const postDate = momentInstance(date);
-    const diffInMinutes = now.diff(postDate, "minutes");
-    const diffInHours = now.diff(postDate, "hours");
-
-    if (diffInMinutes < 1) {
-      return { time: "Just now", nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInMinutes === 1) {
-      return { time: "A moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
-    }
-
-    if (diffInMinutes < 60) {
-      return {
-        time: `${diffInMinutes} minutes ago`,
-        nextUpdate: now.add(1, "minute").startOf("minute"),
-      };
-    }
-
-    if (diffInHours === 1) {
-      return { time: "An hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
-    }
-
-    if (diffInHours <= 3) {
-      return {
-        time: `${diffInHours} hours ago`,
-        nextUpdate: now.add(1, "hour").startOf("hour"),
-      };
-    }
-
-    if (diffInHours < 48) {
-      if (postDate.isSame(now, "day")) {
-        return {
-          time: postDate.format("HH:MM"),
-          nextUpdate: now.add(1, "day").startOf("day"),
-        };
-      }
-
-      return {
-        time: `Yesterday @ ${postDate.format("HH:MM")}`,
-        nextUpdate: now.add(1, "day").startOf("day"),
-      };
-    }
-
-    if (postDate.isSame(now, "week")) {
-      return { time: postDate.format("dddd @ HH:MM"), nextUpdate: undefined };
-    }
-
-    return { time: postDate.format("MMM D, YYYY @ HH:MM"), nextUpdate: undefined };
-  };
-</script>
-
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { Tiptap } from "../ui";
+  import { useTimestamp } from "$lib/hooks";
 
   interface Props {
     fromUser: {
@@ -91,46 +32,11 @@
     isNextFullMessage,
   }: Props = $props();
 
-  let moment = $state(getTimeDisplay(time));
-  let isVisible = $state(false);
-  let timeout = $state<number | null>(null);
-
-  let containerDiv = $state<HTMLDivElement | null>(null);
-  $effect(() => {
-    untrack(() =>
-      useIntersectionObserver(
-        () => containerDiv,
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          isVisible = entry.isIntersecting;
-        }
-      )
-    );
-  });
-
-  $effect(() => {
-    if (!isVisible) {
-      if (timeout) {
-        clearTimeout(timeout);
-        timeout = null;
-      }
-      return;
-    }
-
-    if (moment.nextUpdate === undefined) {
-      return;
-    }
-
-    let delay = moment.nextUpdate?.diff(momentInstance(), "milliseconds");
-
-    timeout = setTimeout(() => {
-      moment = getTimeDisplay(time);
-    }, delay) as unknown as number;
-  });
+  let timestamp = useTimestamp(() => ({ time }));
 </script>
 
 <div
+  bind:this={timestamp.element}
   class="flex max-w-full flex-col overflow-hidden"
   class:pt-20={isFirstMessage}
   class:pb-40={isLastMessage}
@@ -139,7 +45,6 @@
     class="flex max-w-full gap-2 overflow-hidden px-4 hover:bg-muted/50"
     class:pt-2={isFullMessage}
     class:pb-2={isNextFullMessage}
-    bind:this={containerDiv}
   >
     {#if isFullMessage}
       <Avatar.Root>
@@ -155,7 +60,7 @@
             {fromUser.user.lastName}
           </p>
           <p class="text-xs leading-none text-muted-foreground">
-            {moment.time}
+            {timestamp.time}
           </p>
         </div>
         {#key contents}
