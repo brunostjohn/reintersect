@@ -3,6 +3,10 @@ import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { createPubSub } from "@/utils";
+import { log } from "@/log";
+import { Cluster } from "ioredis";
+import SuperJSON from "superjson";
 
 const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -22,6 +26,136 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   guardOrg: true,
   guardUser: true,
 })
+  .group("/team/:slug/messageBoardPost/:postId", (group) =>
+    group
+      .derive(async ({ params: { slug, postId }, member }) => {
+        const { result: post } = await db.teamMessageBoardPost.findUnique({
+          where: { ...postInTeamWithMemberIdAndSlug(postId, slug, member.id) },
+        });
+
+        if (!post) {
+          return error(404, "Post not found");
+        }
+
+        const { pub, sub } = await createPubSub(
+          `reintersect::teamMessageBoardPostComment::${postId}`,
+          (err) => {
+            log.error({ err, postId, slug, memberId: member.id }, "Error creating pubsub");
+          }
+        );
+
+        return { post, pub, sub };
+      })
+      .ws("/", {
+        body: t.Union([
+          t.Object({
+            type: t.Literal("heartbeat"),
+          }),
+          t.Object({
+            type: t.Literal("typing"),
+          }),
+          t.Object({
+            type: t.Literal("endTyping"),
+          }),
+        ]),
+        response: t.Union([
+          t.Object({
+            type: t.Literal("comment"),
+            content: t.Any(),
+          }),
+          t.Object({
+            type: t.Literal("heartbeat"),
+          }),
+        ]),
+        open: async (ws) => {
+          const {
+            post,
+            member,
+            user,
+            params: { slug, postId },
+          } = ws.data;
+
+          if (!post) {
+            log.error({ postId, slug, memberId: member.id }, "Post not found");
+            return ws.close(4403);
+          }
+
+          if (ws.data.sub instanceof Cluster) {
+            ws.data.sub.on("message", (channel, message) => {
+              if (channel === `reintersect::teamMessageBoardPostComment::${post.id}`) {
+                ws.send({ content: message, type: "comment" });
+              }
+            });
+          } else {
+            ws.data.sub.on("message", (channel, message) => {
+              if (channel === `reintersect::teamMessageBoardPostComment::${post.id}`) {
+                ws.send({ content: message, type: "comment" });
+              }
+            });
+          }
+        },
+        message: async (ws, { type, ...message }) => {
+          const {
+            user,
+            params: { postId },
+            member,
+          } = ws.data;
+
+          if (type === "heartbeat") {
+            await ws.send({ type: "heartbeat" });
+          }
+
+          if (type === "typing") {
+            await ws.data.pub.publish(
+              `reintersect::teamMessageBoardPostComment::${postId}`,
+              SuperJSON.stringify({
+                type: "typing",
+                memberId: member.id,
+                member,
+                user: {
+                  ...user,
+                  imageUrl: user.image ? getFile({ key: user.image }) : null,
+                },
+              })
+            );
+
+            await ws.data.pub.hset(`reintersect::teamMessageBoardPostComment::${postId}::typing`, {
+              [member.id]: "true",
+            });
+
+            await ws.data.pub.call(
+              "HEXPIRE",
+              `reintersect::teamMessageBoardPostComment::${postId}::typing`,
+              10,
+              "NX",
+              "FIELDS",
+              1,
+              member.id
+            );
+          }
+
+          if (type === "endTyping") {
+            await ws.data.pub.publish(
+              `reintersect::teamMessageBoardPostComment::${postId}`,
+              SuperJSON.stringify({
+                type: "endTyping",
+                memberId: member.id,
+                member,
+                user: {
+                  ...user,
+                  imageUrl: user.image ? getFile({ key: user.image }) : null,
+                },
+              })
+            );
+
+            await ws.data.pub.hdel(
+              `reintersect::teamMessageBoardPostComment::${postId}::typing`,
+              member.id
+            );
+          }
+        },
+      })
+  )
   .post(
     "/team/:slug/messageBoardPost/:postId/comment",
     async ({ params: { slug, postId }, body: { content, repliesToId }, member, org, user }) => {
