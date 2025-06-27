@@ -1,9 +1,10 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import SuperJSON from "superjson";
 import { createElysia } from "./elysia";
 import { createRedis, db, redis } from "@/db";
 import { log } from "@/log";
 import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
 
 const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -27,7 +28,7 @@ export const teamMessageBoardPostHandle = createElysia({
       const { slug } = ws.data.params;
       const { id } = ws.data.member;
 
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
         },
@@ -66,12 +67,18 @@ export const teamMessageBoardPostHandle = createElysia({
       // @ts-expect-error - we're doing some bullshit, it's fine
       ws.data.subRedis = subRedis;
 
-      log.debug("team message board post ws opened", { slug, id });
+      log.debug({ slug, id }, "team message board post ws opened");
+    },
+    message: async (ws, { type }) => {
+      if (type === "heartbeat") {
+        ws.send({ type: "heartbeat" });
+        return;
+      }
     },
     close: async (ws) => {
       const { slug } = ws.data.params;
 
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
         },
@@ -106,36 +113,108 @@ export const teamMessageBoardPostHandle = createElysia({
   .get(
     "/team/:slug/infiniteMessageBoardPost",
     async ({ query: { limit: queryLimit, cursor }, params: { slug }, member: { id } }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: teamWithMemberIdAndSlug(slug, id),
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        return error(404, "Team not found");
       }
 
       const limit = queryLimit ?? 50;
 
-      const posts = await db.teamMessageBoardPost.findMany({
-        where: { team: teamWithMemberIdAndSlug(slug, id) },
-        include: {
-          author: {
-            include: {
-              user: true,
+      const posts = await db.$transaction(async (tx) => {
+        const { result: posts } = await tx.teamMessageBoardPost.findMany({
+          where: { team: teamWithMemberIdAndSlug(slug, id) },
+          include: {
+            author: {
+              include: {
+                user: true,
+              },
             },
           },
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: limit + 1,
-        cursor: cursor ? { id: cursor } : undefined,
+          orderBy: {
+            createdAt: "desc",
+          },
+          take: limit + 1,
+          cursor: cursor ? { id: cursor } : undefined,
+        });
+
+        const postsWithCommenters = await Promise.all(
+          posts.map(async (post) => {
+            const { result: comments } = await tx.teamMessageBoardPostComment.groupBy({
+              by: ["authorId"],
+              where: {
+                postId: post.id,
+              },
+              _count: {
+                authorId: true,
+              },
+              take: 3,
+              orderBy: {
+                _count: {
+                  authorId: "desc",
+                },
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostCommentGroupBy:${post.id}`,
+              },
+            });
+
+            const authors = await Promise.all(
+              comments.map(async (comment) => {
+                const { result: author } = await tx.user.findFirst({
+                  where: {
+                    members: {
+                      some: {
+                        id: comment.authorId,
+                      },
+                    },
+                  },
+                  select: {
+                    firstName: true,
+                    lastName: true,
+                    image: true,
+                    id: true,
+                  },
+                  cache: {
+                    ttl: 60 * 60,
+                    key: `teamMessageBoardPostCommentGroupBy::${post.id}::${comment.authorId}`,
+                  },
+                })!;
+
+                return author as NonNullable<typeof author>;
+              })
+            );
+
+            const { result: commentCount } = await tx.teamMessageBoardPostComment.count({
+              where: {
+                postId: post.id,
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostCommentCount:${post.id}`,
+              },
+            });
+
+            return { ...post, highCommenters: authors, commentCount };
+          })
+        );
+
+        return postsWithCommenters;
       });
 
       posts.forEach((post) => {
         post.author.user.imageUrl = post.author.user.image
           ? getFile({ key: post.author.user.image })
           : null;
+
+        post.highCommenters.forEach((commenter) => {
+          if (!commenter) return;
+
+          commenter.image = commenter.image ? getFile({ key: commenter.image }) : null;
+        });
       });
 
       let nextCursor: typeof cursor | undefined;
@@ -165,23 +244,93 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        return error(404, "Team not found");
       }
 
-      const post = await db.teamMessageBoardPost.findFirst({
-        where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
-        include: {
-          author: {
-            include: {
-              user: true,
+      const post = await db.$transaction(async (tx) => {
+        const { result: post } = await tx.teamMessageBoardPost.findFirst({
+          where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
+          include: {
+            author: {
+              include: {
+                user: true,
+              },
             },
           },
-        },
+        });
+
+        if (!post) {
+          throw error(404, "Post not found");
+        }
+
+        const { result: commentCount } = await tx.teamMessageBoardPostComment.count({
+          where: {
+            postId,
+          },
+          cache: {
+            ttl: 60 * 60,
+            key: `teamMessageBoardPostCommentCount:${postId}`,
+          },
+        });
+
+        const highCommenters = await tx.teamMessageBoardPostComment.groupBy({
+          by: ["authorId"],
+          where: {
+            postId,
+          },
+          _count: {
+            authorId: true,
+          },
+          take: 3,
+          orderBy: {
+            _count: {
+              authorId: "desc",
+            },
+          },
+          cache: {
+            ttl: 60 * 60,
+            key: `teamMessageBoardPostCommentGroupBy:${postId}`,
+          },
+        });
+
+        const authors = await Promise.all(
+          highCommenters.result.map(async (comment) => {
+            const { result: author } = await tx.user.findFirst({
+              where: {
+                members: {
+                  some: {
+                    id: comment.authorId,
+                  },
+                },
+              },
+              select: {
+                firstName: true,
+                lastName: true,
+                image: true,
+                id: true,
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostCommentGroupBy::${postId}::${comment.authorId}`,
+              },
+            });
+
+            if (!author) {
+              throw error(404, "Author not found");
+            }
+
+            author.image = author.image ? getFile({ key: author.image }) : null;
+
+            return author;
+          })
+        );
+
+        return { ...post, highCommenters: authors, commentCount };
       });
 
-      if (!post) {
-        throw new Error("Post not found");
-      }
+      post.author.user.imageUrl = post.author.user.image
+        ? getFile({ key: post.author.user.image })
+        : null;
 
       return post;
     },
@@ -195,17 +344,17 @@ export const teamMessageBoardPostHandle = createElysia({
   .post(
     "/team/:slug/messageBoardPost",
     async ({ body: { title, content }, member, params: { slug } }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
         },
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        return error(404, "Team not found");
       }
 
-      const post = await db.teamMessageBoardPost.create({
+      const { result: post } = await db.teamMessageBoardPost.create({
         data: {
           title,
           content,
@@ -226,6 +375,19 @@ export const teamMessageBoardPostHandle = createElysia({
               user: true,
             },
           },
+        },
+      });
+
+      posthog.capture({
+        distinctId: member.id,
+        event: "message_board_post_created",
+        properties: {
+          $set_once: { message_board_post_created: true },
+        },
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId: post.id,
         },
       });
 
@@ -252,22 +414,32 @@ export const teamMessageBoardPostHandle = createElysia({
   )
   .delete(
     "/team/:slug/messageBoardPost/:postId",
-    async ({ params: { slug, postId }, member: { id } }) => {
-      const team = await db.team.findFirst({
+    async ({ params: { slug, postId }, member: { id }, user }) => {
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
         },
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        return error(404, "Team not found");
       }
 
       await db.teamMessageBoardPost.delete({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
       });
 
-      redis.publish(
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_deleted",
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId,
+        },
+      });
+
+      await redis.publish(
         `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "delete", postId })
       );
@@ -282,20 +454,30 @@ export const teamMessageBoardPostHandle = createElysia({
   )
   .patch(
     "/team/:slug/messageBoardPost/:postId",
-    async ({ params: { slug, postId }, body: { title, content }, member: { id } }) => {
-      const team = await db.team.findFirst({
+    async ({ params: { slug, postId }, body: { title, content }, member: { id }, user }) => {
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
         },
       });
 
       if (!team) {
-        throw new Error("Team not found");
+        return error(404, "Team not found");
       }
 
-      const post = await db.teamMessageBoardPost.update({
+      const { result: post } = await db.teamMessageBoardPost.update({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
         data: { title, content },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_updated",
+        groups: {
+          company: team.orgId,
+          team: slug,
+          postId,
+        },
       });
 
       redis.publish(

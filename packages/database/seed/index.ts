@@ -1,7 +1,9 @@
-import { db } from "./db";
+import { db, redis } from "./db";
 import "./init";
 
 export async function main() {
+  await redis.flushall();
+
   const bruno = await db.user.create({
     data: {
       id: "cmao5r0yt0000sldml15grfup",

@@ -64,7 +64,7 @@
   });
 </script>
 
-<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
+<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -139,7 +139,7 @@
         <a
           class="contents"
           data-featurebase-link
-          href="https://reintersect.featurebase.app"
+          href="https://roadmap.reintersect.com"
           target="_blank"
           rel="noopener noreferrer"
         >

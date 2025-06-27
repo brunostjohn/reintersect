@@ -1,7 +1,12 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
+import { createPubSub } from "@/utils";
+import { log } from "@/log";
+import { Cluster } from "ioredis";
+import SuperJSON from "superjson";
 
 const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -21,26 +26,185 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   guardOrg: true,
   guardUser: true,
 })
+  .group("/team/:slug/messageBoardPost/:postId", (group) =>
+    group
+      .derive(async ({ params: { slug, postId }, member }) => {
+        const { result: post } = await db.teamMessageBoardPost.findUnique({
+          where: { ...postInTeamWithMemberIdAndSlug(postId, slug, member.id) },
+        });
+
+        if (!post) {
+          return error(404, "Post not found");
+        }
+
+        const { pub, sub } = await createPubSub(
+          `reintersect::teamMessageBoardPostComment::${postId}`,
+          (err) => {
+            log.error({ err, postId, slug, memberId: member.id }, "Error creating pubsub");
+          }
+        );
+
+        return { post, pub, sub };
+      })
+      .ws("/", {
+        body: t.Union([
+          t.Object({
+            type: t.Literal("heartbeat"),
+          }),
+          t.Object({
+            type: t.Literal("typing"),
+          }),
+          t.Object({
+            type: t.Literal("endTyping"),
+          }),
+        ]),
+        response: t.Union([
+          t.Object({
+            type: t.Literal("comment"),
+            content: t.Any(),
+          }),
+          t.Object({
+            type: t.Literal("heartbeat"),
+          }),
+        ]),
+        open: async (ws) => {
+          const {
+            post,
+            member,
+            user,
+            params: { slug, postId },
+          } = ws.data;
+
+          if (!post) {
+            log.error({ postId, slug, memberId: member.id }, "Post not found");
+            return ws.close(4403);
+          }
+
+          if (ws.data.sub instanceof Cluster) {
+            ws.data.sub.on("message", (channel, message) => {
+              if (channel === `reintersect::teamMessageBoardPostComment::${post.id}`) {
+                ws.send({ content: message, type: "comment" });
+              }
+            });
+          } else {
+            ws.data.sub.on("message", (channel, message) => {
+              if (channel === `reintersect::teamMessageBoardPostComment::${post.id}`) {
+                ws.send({ content: message, type: "comment" });
+              }
+            });
+          }
+        },
+        message: async (ws, { type, ...message }) => {
+          const {
+            user,
+            params: { postId },
+            member,
+          } = ws.data;
+
+          if (type === "heartbeat") {
+            await ws.send({ type: "heartbeat" });
+          }
+
+          if (type === "typing") {
+            await ws.data.pub.publish(
+              `reintersect::teamMessageBoardPostComment::${postId}`,
+              SuperJSON.stringify({
+                type: "typing",
+                memberId: member.id,
+                member,
+                user: {
+                  ...user,
+                  imageUrl: user.image ? getFile({ key: user.image }) : null,
+                },
+              })
+            );
+
+            await ws.data.pub.hset(`reintersect::teamMessageBoardPostComment::${postId}::typing`, {
+              [member.id]: "true",
+            });
+
+            await ws.data.pub.call(
+              "HEXPIRE",
+              `reintersect::teamMessageBoardPostComment::${postId}::typing`,
+              10,
+              "NX",
+              "FIELDS",
+              1,
+              member.id
+            );
+          }
+
+          if (type === "endTyping") {
+            await ws.data.pub.publish(
+              `reintersect::teamMessageBoardPostComment::${postId}`,
+              SuperJSON.stringify({
+                type: "endTyping",
+                memberId: member.id,
+                member,
+                user: {
+                  ...user,
+                  imageUrl: user.image ? getFile({ key: user.image }) : null,
+                },
+              })
+            );
+
+            await ws.data.pub.hdel(
+              `reintersect::teamMessageBoardPostComment::${postId}::typing`,
+              member.id
+            );
+          }
+        },
+      })
+  )
   .post(
     "/team/:slug/messageBoardPost/:postId/comment",
-    async ({ params: { slug, postId }, body: { content, repliesToId }, member }) => {
+    async ({ params: { slug, postId }, body: { content, repliesToId }, member, org, user }) => {
       const { id } = member;
-      const post = await db.teamMessageBoardPost.findUnique({
+      const { result: post } = await db.teamMessageBoardPost.findUnique({
         where: {
           ...postInTeamWithMemberIdAndSlug(postId, slug, id),
         },
       });
 
       if (!post) {
-        return new Response("Post not found", { status: 404 });
+        return error(404, "Post not found");
       }
 
-      const comment = await db.teamMessageBoardPostComment.create({
+      const { result: comment } = await db.teamMessageBoardPostComment.create({
         data: {
           content,
           postId,
           authorId: id,
           repliesToId,
+        },
+        include: {
+          author: {
+            include: {
+              user: true,
+            },
+          },
+        },
+        uncache: {
+          uncacheKeys: [
+            `teamMessageBoardPostCommentGroupBy:${postId}`,
+            `teamMessageBoardPostCommentCount:${postId}`,
+          ],
+          hasPattern: true,
+        },
+      });
+
+      comment.author.user.imageUrl = comment.author.user.image
+        ? getFile({ key: comment.author.user.image })
+        : null;
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_comment_created",
+        groups: {
+          company: org.id,
+          team: slug,
+          postId: post.id,
+          commentId: comment.id,
         },
       });
 
@@ -58,7 +222,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
     "/team/:slug/messageBoardPost/:postId/comment/:commentId",
     async ({ params: { slug, postId, commentId }, member }) => {
       const { id } = member;
-      const comment = await db.teamMessageBoardPostComment.findUnique({
+      const { result: comment } = await db.teamMessageBoardPostComment.findUnique({
         where: {
           ...postInTeamWithMemberIdAndSlug(postId, slug, id),
           id: commentId,
@@ -73,7 +237,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
       });
 
       if (!comment) {
-        return new Response("Comment not found", { status: 404 });
+        return error(404, "Comment not found");
       }
 
       return comment;
@@ -85,7 +249,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   .get(
     "/team/:slug/messageBoardPost/:postId/infiniteComments",
     async ({ params: { postId, slug }, member: { id }, query: { cursor, limit } }) => {
-      const comments = await db.teamMessageBoardPostComment.findMany({
+      const { result: comments } = await db.teamMessageBoardPostComment.findMany({
         where: {
           post: {
             ...postInTeamWithMemberIdAndSlug(postId, slug, id),
@@ -126,5 +290,42 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         cursor: t.Optional(t.String()),
         limit: t.Number({ min: 1, max: 100, default: 10 }),
       }),
+    }
+  )
+  .delete(
+    "/team/:slug/messageBoardPost/:postId/comment/:commentId",
+    async ({ params: { slug, postId, commentId }, user, org }) => {
+      const { id } = user;
+      const { result: comment } = await db.teamMessageBoardPostComment.delete({
+        where: {
+          id: commentId,
+          author: {
+            userId: id,
+          },
+        },
+        uncache: {
+          uncacheKeys: [
+            `teamMessageBoardPostCommentGroupBy:${postId}`,
+            `teamMessageBoardPostCommentCount:${postId}`,
+          ],
+          hasPattern: true,
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "message_board_post_comment_deleted",
+        groups: {
+          company: org.id,
+          team: slug,
+          postId,
+          commentId,
+        },
+      });
+
+      return comment;
+    },
+    {
+      params: t.Object({ slug: t.String(), postId: t.String(), commentId: t.String() }),
     }
   );

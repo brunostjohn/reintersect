@@ -106,7 +106,7 @@ const searchMembers = async ({
           }
         : undefined,
     })
-  ).map((member) => ({
+  ).result.map((member) => ({
     ...member,
     user: {
       ...member.user,

@@ -1,13 +1,14 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { auth } from "@/auth";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { posthog } from "@/posthog";
 
 export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
   .get("/organisations", async ({ user, org }) => {
-    const orgs = await db.organization.findMany({
+    const { result: orgs } = await db.organization.findMany({
       where: {
         members: {
           some: { userId: user.id },
@@ -15,6 +16,10 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
       },
       orderBy: {
         createdAt: "asc",
+      },
+      cache: {
+        key: `reintersect::orgsForUser::${user.id}`,
+        ttl: 30,
       },
     });
 
@@ -30,7 +35,7 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
     createElysia({ guardOrg: true, guardUser: true })
       .patch(
         "/organisation",
-        async ({ request: { headers }, body: { name, logo }, org: { id: orgId } }) => {
+        async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {
           const { success } = await auth.api.hasPermission({
             headers,
             body: {
@@ -40,14 +45,31 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
             },
           });
           if (!success) {
-            throw new Error("Unauthorized");
+            return error(401, "Unauthorized");
           }
 
           const logoUrl = logo ? await uploadOrgImage(logo, orgId) : undefined;
 
-          const org = await db.organization.update({
+          if (logoUrl) {
+            posthog.capture({
+              distinctId: user.id,
+              event: "org_image_updated",
+              groups: {
+                company: orgId,
+              },
+            });
+          }
+
+          const { result: org } = await db.organization.update({
             where: { id: orgId },
             data: { name, logo: logoUrl },
+            uncache: {
+              uncacheKeys: [
+                `reintersect::orgsForUser::${user.id}`,
+                `reintersect::orgForUser::${orgId}::*`,
+              ],
+              hasPattern: true,
+            },
           });
 
           if (name) {
@@ -55,6 +77,21 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
             await db.organization.update({
               where: { id: orgId },
               data: { slug },
+              uncache: {
+                uncacheKeys: [
+                  `reintersect::orgsForUser::${user.id}`,
+                  `reintersect::orgForUser::${orgId}::*`,
+                ],
+                hasPattern: true,
+              },
+            });
+
+            posthog.capture({
+              distinctId: user.id,
+              event: "org_name_updated",
+              groups: {
+                company: orgId,
+              },
             });
           }
 
@@ -82,7 +119,7 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
         });
 
         if (!success) {
-          throw new Error("Unauthorized");
+          return error(401, "Unauthorized");
         }
 
         const plan = await auth.api.listActiveSubscriptions({

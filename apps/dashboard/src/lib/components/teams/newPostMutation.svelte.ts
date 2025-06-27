@@ -34,43 +34,46 @@ export const createPostMutation = <A>(
 
         return data;
       },
-      onSettled: async (newData, error) => {
+      onSettled: async (newData, error) => {},
+      onSuccess: async (newData) => {
+        console.log("NEW DATA", newData);
         utils
           .team({ slug: vals().teamSlug })
+          // @ts-expect-error - bad types
           .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
             if (!data) return data;
-
             const oldData = data as unknown as {
               pages: {
-                nextCursor: string;
                 posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+                nextCursor: string;
               }[];
               pageParams: null[];
             };
-            if (error) {
-              return {
-                pages: produce($state.snapshot(oldData.pages), (draft) => draft.slice(1)),
-                pageParams: produce($state.snapshot(oldData.pageParams), (draft) => draft.slice(1)),
-              };
-            }
 
-            if (!newData) return oldData;
-
-            return produce($state.snapshot(oldData), (draft) => {
-              draft.pages[0].nextCursor = newData.id;
-              draft.pages[0].posts.pop();
-              draft.pages[0].posts.push(newData);
+            // swap out the pending post with the new post
+            const page = produce(oldData.pages[0], (draft) => {
+              draft.posts = draft.posts.map((post) =>
+                post.id === `PENDING_POST_ID` ? newData : post
+              );
+              draft.nextCursor = draft.posts[0]?.id;
             });
+
+            console.log("PAGE", page);
+
+            return {
+              pages: [page, ...oldData.pages.slice(1)],
+              pageParams: [null, ...oldData.pageParams.slice(1)],
+            };
           });
+
         utils
           .team({ slug: vals().teamSlug })
           .infiniteMessageBoardPost.get.invalidate({ limit: 10 });
         utils.team({ slug: vals().teamSlug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
-      },
-      onSuccess: async () => {
+
         vals().onsubmit();
       },
-      onError: async (error) => {
+      onError: async (error, { title, content }) => {
         console.error(error);
         captureException(error);
         toast.error("Failed to create post", {
@@ -81,10 +84,23 @@ export const createPostMutation = <A>(
           .team({ slug: vals().teamSlug })
           .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
             if (!data) return data;
-            return produce($state.snapshot(data), (draft) => {
-              draft.pages = draft.pages.slice(1);
-              draft.pageParams = draft.pageParams.slice(1);
+            const oldData = data as unknown as {
+              pages: {
+                posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+                nextCursor: string;
+              }[];
+              pageParams: null[];
+            };
+
+            const page = produce(oldData.pages[0], (draft) => {
+              draft.posts = draft.posts.filter((post) => post.id !== "PENDING_POST_ID");
+              draft.nextCursor = draft.posts[0]?.id;
             });
+
+            return {
+              pages: [page, ...oldData.pages.slice(1)],
+              pageParams: [null, ...oldData.pageParams.slice(1)],
+            };
           });
       },
       onMutate: ({ title, content }) => {
@@ -96,7 +112,10 @@ export const createPostMutation = <A>(
           .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
             if (!data) return data;
             const oldData = data as unknown as {
-              pages: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+              pages: {
+                posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
+                nextCursor: string;
+              }[];
               pageParams: { cursor: string }[];
             };
 
@@ -115,9 +134,21 @@ export const createPostMutation = <A>(
             };
             const newPost = preNewPost as Omit<typeof preNewPost, "pending">;
 
+            if (oldData.pages?.[0]?.posts?.length === 10) {
+              return {
+                pages: [{ posts: [newPost], nextCursor: newPost.id }, ...oldData.pages],
+                pageParams: [null, ...oldData.pageParams],
+              };
+            }
+
+            const page = {
+              posts: [newPost].concat(oldData?.pages?.[0]?.posts ?? []),
+              nextCursor: newPost.id,
+            };
+
             return {
-              pages: [{ posts: [newPost], nextCursor: newPost.id }, ...oldData.pages],
-              pageParams: [null, ...oldData.pageParams],
+              pages: [page, ...oldData.pages.slice(1)],
+              pageParams: [null, ...oldData.pageParams.slice(1)],
             };
           });
       },

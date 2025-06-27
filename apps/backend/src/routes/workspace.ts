@@ -1,26 +1,46 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { posthog } from "@/posthog";
 
 export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false })
   .post(
     "/workspace",
-    async ({ request: { headers }, body: { name, logo } }) => {
+    async ({ request: { headers }, body: { name, logo }, user }) => {
       const slug = await genOrgSlug(name);
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
 
       if (!org) {
-        throw new Error("Failed to create organization");
+        return error(400, "Failed to create organization");
       }
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "workspace_created",
+        groups: {
+          company: org.id,
+        },
+      });
 
       if (logo) {
         const url = await uploadOrgImage(logo, org.id);
         await db.organization.update({
           where: { id: org.id },
           data: { logo: url },
+        });
+
+        posthog.capture({
+          distinctId: user.id,
+          event: "org_image_updated",
+          properties: {
+            while_creating_workspace: true,
+          },
+          groups: {
+            company: org.id,
+          },
         });
       }
 
@@ -42,10 +62,10 @@ export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false }
           body: { permission: { member: ["read"] } },
         });
         if (!success) {
-          throw new Error("Unauthorized");
+          return error(401, "Unauthorized");
         }
 
-        const members = await db.member.findMany({
+        const { result: members } = await db.member.findMany({
           where: {
             organizationId: member.organizationId,
             user: search

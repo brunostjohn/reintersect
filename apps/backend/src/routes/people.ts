@@ -1,4 +1,4 @@
-import { t } from "elysia";
+import { error, t } from "elysia";
 import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
@@ -6,7 +6,7 @@ import { getFile } from "@/fs";
 export const peopleHandle = createElysia({ guardOrg: true, guardUser: true })
   .get("/people", async ({ org: { id: organizationId }, member: { id: memberId } }) => {
     // THIS NEEDS TO BE MORE ROBUST AND WORK BETTER. MASSIVE MASSIVE MASSIVE ASS TODO HERE
-    const members = await db.member.findMany({
+    const { result: members } = await db.member.findMany({
       where: {
         organizationId,
         id: { not: memberId },
@@ -28,7 +28,7 @@ export const peopleHandle = createElysia({ guardOrg: true, guardUser: true })
   .get(
     "/people/:id",
     async ({ params: { id } }) => {
-      const person = await db.member.findUnique({
+      const { result: person } = await db.member.findUnique({
         where: {
           id,
         },
@@ -38,7 +38,7 @@ export const peopleHandle = createElysia({ guardOrg: true, guardUser: true })
       });
 
       if (!person) {
-        throw new Error("Person not found");
+        return error(404, "Person not found");
       }
 
       return {

@@ -3,13 +3,14 @@
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
-  import { Tiptap } from "../ui";
+  import { Tiptap } from "@reintersect/ui";
   import TeamInput from "./TeamInput.svelte";
   import SelectedTeam from "./SelectedTeam.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { createPostMutation } from "../teams/newPostMutation.svelte";
   import { eden } from "$lib/backendClient";
   import { useDebounce } from "runed";
+  import { posthog } from "$lib/posthog";
 
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
@@ -56,6 +57,12 @@
     if (e.altKey && (e.key === "N" || e.key === "n" || e.keyCode === 78)) {
       e.preventDefault();
       open.current = !open.current;
+      posthog.capture("composer_opened", {
+        properties: {
+          using_shortcut: true,
+          $set_once: { used_any_shortcut: true },
+        },
+      });
       handleOpenChange(open.current);
     }
   };
@@ -78,15 +85,17 @@
   let content = $state<JSONContent | null>(null);
 
   const handleTitleInput = () => {
-    titleRef!.style.height = "auto";
-    titleRef!.style.height = `${titleRef!.scrollHeight}px`;
+    if (!titleRef) return;
+
+    titleRef.style.height = "auto";
+    titleRef.style.height = `${titleRef.scrollHeight}px`;
     title = title.replace(/\n/g, "");
   };
 
   const handleTitleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      titleRef!.blur();
+      titleRef?.blur();
       editorRef?.focusEditor();
     }
 
@@ -117,7 +126,7 @@
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
   const handleTeamSelect = (slug: string) => {
     selectedTeam = slug;
-    titleRef!.focus();
+    titleRef?.focus();
   };
 
   const handleTeamRemove = () => {

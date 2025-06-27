@@ -1,4 +1,4 @@
-import { redirect, t } from "elysia";
+import { error, redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import jwt from "jsonwebtoken";
@@ -15,6 +15,7 @@ import {
 } from "@/utils";
 import { env } from "@/env";
 import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
 
 export interface MemberInvite {
   memberId: string;
@@ -90,6 +91,16 @@ export const memberHandle = createElysia({
         ),
       };
 
+      posthog.capture({
+        distinctId: user.id,
+        event: "featurebase_sso_login",
+        properties: {
+          $set_once: {
+            featurebase_sso_login: true,
+          },
+        },
+      });
+
       const token = jwt.sign(userData, env.FEATUREBASE_JWT_SECRET, {
         algorithm: "HS256",
       });
@@ -123,29 +134,35 @@ export const memberHandle = createElysia({
         body: { permission: { member: ["update"] } },
       });
       if (!success) {
-        throw new Error("Unauthorized");
+        return error(401, "Unauthorized");
       }
 
-      const member = await db.member.findUnique({
+      if (!org) return error(404, "Organization not found");
+
+      const { result: member } = await db.member.findUnique({
         where: {
           id,
           organizationId: org.id,
         },
       });
 
-      if (!member) throw new Error("Member not found");
+      if (!member) return error(404, "Member not found");
 
       if (member.role.toLowerCase() === "owner") {
-        throw new Error("Cannot update owner role");
+        return error(400, "Cannot update owner role");
       }
 
-      const updatedMember = await db.member.update({
+      const { result: updatedMember } = await db.member.update({
         where: {
           id,
           organizationId: org.id,
         },
         data: {
           role,
+        },
+        uncache: {
+          uncacheKeys: [`reintersect::orgForUser::${org.id}::${member.userId}`],
+          hasPattern: false,
         },
       });
 
@@ -166,14 +183,14 @@ export const memberHandle = createElysia({
       request: { headers },
       body: { email, role },
       org: { id: orgId, name: orgName },
-      user: { firstName: userFirstName },
+      user: { id: userId, firstName: userFirstName },
     }) => {
       const { success } = await auth.api.hasPermission({
         headers,
         body: { permission: { member: ["create"] } },
       });
       if (!success) {
-        throw new Error("Unauthorized");
+        return error(401, "Unauthorized");
       }
 
       try {
@@ -187,9 +204,23 @@ export const memberHandle = createElysia({
           headers,
         });
 
+        posthog.capture({
+          distinctId: userId,
+          event: "member_invited",
+          properties: {
+            email,
+            role,
+            orgId,
+            action: "initial_invite",
+          },
+          groups: {
+            company: orgId,
+          },
+        });
+
         return invite;
-      } catch (error) {
-        if (validateBetterAuthError(error, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION")) {
+      } catch (e) {
+        if (validateBetterAuthError(e, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION")) {
           const invitations = await auth.api.listInvitations({
             headers,
           });
@@ -197,7 +228,7 @@ export const memberHandle = createElysia({
             (invitation) => invitation.email === email && invitation.organizationId === orgId
           );
           if (!invitation) {
-            throw new Error("Invitation not found");
+            return error(404, "Invitation not found");
           }
           await auth.api.cancelInvitation({
             body: {
@@ -205,6 +236,20 @@ export const memberHandle = createElysia({
             },
             headers,
           });
+          posthog.capture({
+            distinctId: userId,
+            event: "member_invited",
+            properties: {
+              email,
+              role,
+              orgId,
+              action: "invite_recreated",
+            },
+            groups: {
+              company: orgId,
+            },
+          });
+
           return auth.api.createInvitation({
             body: {
               email,
@@ -216,25 +261,39 @@ export const memberHandle = createElysia({
         }
 
         if (validateBetterAuthError(error, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
-          const memberMaybe = await db.member.findFirst({
+          const { result: memberMaybe } = await db.member.findFirst({
             where: {
               user: { email },
               deactivated: true,
             },
           });
 
-          if (!memberMaybe) throw new Error("This is some giga weird shit, it shouldn't happen.");
+          if (!memberMaybe) return error(502, "This is some giga weird shit, it shouldn't happen.");
 
           const newInviteCode = `${await createId()}rein`;
-          // 10 min
+          // 7 Days
           await redis.set(
             `reintersect::invite::${newInviteCode}`,
             JSON.stringify({ memberId: memberMaybe.id, role } satisfies MemberInvite),
             "EX",
-            60 * 10
+            7 * 24 * 60 * 60
           );
           const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(newInviteCode)}`;
           await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
+
+          posthog.capture({
+            distinctId: userId,
+            event: "member_invited",
+            properties: {
+              email,
+              role,
+              orgId,
+              action: "deleted_member_reinvited",
+            },
+            groups: {
+              company: orgId,
+            },
+          });
         }
         captureException(error);
         throw error;
@@ -252,22 +311,33 @@ export const memberHandle = createElysia({
   )
   .delete(
     "/member/:id",
-    async ({ params: { id }, org, request: { headers } }) => {
+    async ({ params: { id }, org, request: { headers }, user }) => {
       const { success } = await auth.api.hasPermission({
         headers,
         body: { permission: { member: ["delete"] } },
       });
       if (!success) {
-        throw new Error("Unauthorized");
+        return error(401, "Unauthorized");
       }
 
-      const member = await db.member.update({
+      const { result: member } = await db.member.update({
         where: {
           id,
           organizationId: org.id,
         },
         data: {
           deactivated: true,
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "member_deleted",
+        properties: {
+          deletedMemberId: id,
+        },
+        groups: {
+          company: org.id,
         },
       });
 
@@ -281,11 +351,22 @@ export const memberHandle = createElysia({
   )
   .patch(
     "/member/me",
-    async ({ body: { firstName, lastName, email, image, subtitle }, member, user }) => {
+    async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
+      if (image) {
+        posthog.capture({
+          distinctId: user.id,
+          event: "member_image_updated",
+          properties: {
+            $set_once: {
+              member_image_updated: true,
+            },
+          },
+        });
+      }
       const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
-        await db.user.update({
+        const { result: updatedUser } = await db.user.update({
           where: {
             id: user.id,
           },
@@ -295,16 +376,24 @@ export const memberHandle = createElysia({
             email,
             image: resolvedImage,
           },
+          uncache: {
+            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
+            hasPattern: false,
+          },
         });
       }
 
       if (subtitle) {
-        await db.member.update({
+        const { result: updatedMember } = await db.member.update({
           where: {
             id: member.id,
           },
           data: {
             subtitle,
+          },
+          uncache: {
+            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
+            hasPattern: false,
           },
         });
       }

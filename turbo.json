@@ -8,7 +8,7 @@
   "tasks": {
     "db:generate:prod": {
       "outputs": ["generatedClient/**"],
-      "dependsOn": ["^build"],
+      "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:deploy:prod": {
@@ -57,7 +57,8 @@
       ]
     },
     "db:generate": {
-      "outputs": ["generatedClient/**"]
+      "outputs": ["generatedClient/**"],
+      "dependsOn": ["@reintersect/prisma-extension-redis#build"]
     },
     "make": {
       "dependsOn": ["^build"],

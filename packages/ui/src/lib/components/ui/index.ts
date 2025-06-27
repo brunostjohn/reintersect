@@ -32,7 +32,8 @@ import * as Sidebar from "./sidebar";
 import * as InputOTP from "./input-otp";
 import * as ImageCropper from "./image-cropper";
 import * as DataTable from "./data-table";
-
+export { mergeProps } from "bits-ui";
+export { cn } from "../../utils";
 export * from "./data-table";
 export { Badge, badgeVariants } from "./badge";
 export { Button, type ButtonProps, buttonVariants } from "./button";

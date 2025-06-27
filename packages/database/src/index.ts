@@ -1,17 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import type { Redis } from "ioredis";
-import { type CacheConfig } from "prisma-extension-redis";
-
+import type { Cluster, Redis } from "ioredis";
+import { PrismaExtensionRedis, type CacheConfig } from "@reintersect/prisma-extension-redis";
 import { PrismaClient } from "../generatedClient";
+
+const extendPrisma = (prisma: PrismaClient, config: CacheConfig, redis: Redis | Cluster) =>
+  prisma.$extends(PrismaExtensionRedis({ config, client: redis }));
 
 export const getPrismaClient = (
   connectionString: string,
   config?: CacheConfig,
-  client?: Redis,
+  redis?: Redis | Cluster,
   seed?: boolean,
   dev = false
-  // redis: Redis,
-  // options: GetClientOptions
 ) => {
   const prisma = new PrismaClient({
     datasources: {
@@ -21,18 +21,36 @@ export const getPrismaClient = (
     },
   });
 
-  // if (seed) return prisma;
-  return prisma;
-  // const extendedPrisma = prisma.$extends(
-  //   PrismaExtensionRedis({ config: config!, client: { lazyConnect: true } })
-  // );
-  // extendedPrisma.redis.quit();
-  // // @ts-expect-error - hacky ass fix
-  // extendedPrisma.redis = client;
+  // doing this to have a single return type for the prisma client
+  if (seed || !redis) return { prisma };
 
-  // return extendedPrisma;
+  const extendedPrisma = extendPrisma(prisma, config!, redis);
+
+  return { prisma, extendedPrisma };
 };
 
-export { CacheCase, type AutoCacheConfig, type CacheConfig } from "prisma-extension-redis";
-
 export { plainToTsQuery } from "../generatedClient/sql";
+export type { AutoCacheConfig } from "@reintersect/prisma-extension-redis";
+export { CacheCase } from "@reintersect/prisma-extension-redis";
+export type {
+  User,
+  Account,
+  Verification,
+  Organization,
+  Member,
+  Invitation,
+  Subscription,
+  TwoFactor,
+  Passkey,
+  SsoProvider,
+  Apikey,
+  Team,
+  TeamMember,
+  TeamPin,
+  TeamMessageBoardPost,
+  TeamMessageBoardPostComment,
+  MemberChatMessage,
+  MemberFavourite,
+} from "../generatedClient";
+
+export { TeamRole } from "../generatedClient";

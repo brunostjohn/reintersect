@@ -74,8 +74,8 @@ export const app = new Elysia()
       return new Response("Not Found", { status: 404 });
     }
 
+    log.error(error, "An error occurred");
     captureException(error);
-    log.error(error.error, "An error occurred");
     return new Response(error.toString());
   })
   .use(proxies)

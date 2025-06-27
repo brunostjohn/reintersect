@@ -1,5 +1,5 @@
 import Redis from "ioredis";
-import { t } from "elysia";
+import { error, t } from "elysia";
 import SuperJSON from "superjson";
 import { db } from "@/db";
 import { getFile } from "@/fs";
@@ -11,7 +11,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
   .get(
     "/message/:toMemberId",
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {
-      const messages = await db.memberChatMessage.findMany({
+      const { result: messages } = await db.memberChatMessage.findMany({
         where: {
           OR: [
             {
@@ -94,10 +94,10 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               { memberId: member.id, toMemberId },
               "Rejecting user, you cannot listen to messages from yourself"
             );
-            throw new Error("You cannot listen to messages from yourself");
+            return error(400, "You cannot listen to messages from yourself");
           }
 
-          const memberCount = await db.member.count({
+          const { result: memberCount } = await db.member.count({
             where: {
               id: toMemberId,
             },
@@ -105,7 +105,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
           if (memberCount < 1) {
             log.error({ memberId: member.id, toMemberId }, "Rejecting user, member not found");
-            throw new Error("Member not found");
+            return error(404, "Member not found");
           }
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();
@@ -208,7 +208,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
 
             if (type === "message" && "content" in message) {
               try {
-                const newMessage = await db.memberChatMessage.create({
+                const { result: newMessage } = await db.memberChatMessage.create({
                   data: {
                     toMemberId: ws.data.params.toMemberId,
                     fromMemberId: ws.data.member.id,
@@ -227,6 +227,12 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                     },
                   },
                 });
+                newMessage.fromMember.user.imageUrl = newMessage.fromMember.user.image
+                  ? getFile({ key: newMessage.fromMember.user.image })
+                  : null;
+                newMessage.toMember.user.imageUrl = newMessage.toMember.user.image
+                  ? getFile({ key: newMessage.toMember.user.image })
+                  : null;
                 await ws.data.pub.publish(
                   `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                   SuperJSON.stringify({ type: "endTyping", memberId: ws.data.member.id })

@@ -38,20 +38,8 @@ export const createRedis = () =>
   );
 export const redis = createRedis();
 
-const auto: AutoCacheConfig = {
-  excludedModels: ["Post"],
-  excludedOperations: ["findFirst", "count", "findMany"],
-  models: [
-    {
-      model: "User",
-      excludedOperations: ["count"],
-      ttl: 10,
-      stale: 5,
-    },
-  ],
-  ttl: 30,
-};
-export const db = getPrismaClient(
+const auto: AutoCacheConfig = false;
+const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   env.DATABASE_URL,
   {
     ttl: 60,
@@ -72,7 +60,10 @@ export const db = getPrismaClient(
   redis,
   false,
   dev
-).$extends({
+);
+
+export { dbUnextended };
+export const db = dbExtended!.$extends({
   name: "imageUrl",
   result: {
     user: {

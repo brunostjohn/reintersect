@@ -16,7 +16,7 @@ import { sso } from "better-auth/plugins/sso";
 import { emailHarmony } from "better-auth-harmony";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
-import { db } from "../db";
+import { db, dbUnextended } from "../db";
 import { log } from "../log";
 import { env } from "../env";
 import { secondaryStorage } from "./redisStorage";
@@ -29,7 +29,7 @@ import { ac, adminRole, memberRole, ownerRole } from "./acl";
 export type Auth = typeof auth;
 
 export const auth = betterAuth({
-  database: prismaAdapter(db, {
+  database: prismaAdapter(dbUnextended, {
     provider: "postgresql",
   }),
   secondaryStorage,
@@ -115,7 +115,7 @@ export const auth = betterAuth({
 
           // check perms!
           if (action === "upgrade-subscription" || action === "cancel-subscription") {
-            const org = await db.member.findFirst({
+            const { result: org } = await db.member.findFirst({
               where: {
                 organizationId: referenceId,
                 userId: user.id,
@@ -230,7 +230,7 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
-            const organization = await db.organization.findFirst({
+            const { result: organization } = await db.organization.findFirst({
               where: {
                 members: {
                   some: {

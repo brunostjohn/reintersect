@@ -4,6 +4,7 @@ import { TeamRole } from "@reintersect/database/generatedClient/client";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile, uploadFile } from "@/fs";
+import { posthog } from "@/posthog";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -41,9 +42,13 @@ export const teamHandle = createElysia({
   .get(
     "/team",
     async ({ org, user }) => {
-      const teams = await db.team.findMany({
+      const { result: teams } = await db.team.findMany({
         where: {
           ...userBelongingToOrg(user, org),
+        },
+        cache: {
+          key: `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
+          ttl: 30,
         },
       });
 
@@ -66,12 +71,20 @@ export const teamHandle = createElysia({
   .patch(
     "/team/:slug",
     async ({ params: { slug }, body: { banner }, org, user }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
       if (!team) return error(404, "Team not found");
 
       if (banner) {
+        posthog.capture({
+          distinctId: user.id,
+          event: "team_banner_updated",
+          groups: {
+            company: org.id,
+            team: slug,
+          },
+        });
         const key = `${team.id}/banner/${createId()}`;
         await uploadFile({
           key,
@@ -79,9 +92,17 @@ export const teamHandle = createElysia({
           file: await banner.arrayBuffer(),
         });
 
-        await db.team.update({
+        const { result: updatedTeam } = await db.team.update({
           where: { id: team.id },
           data: { image: key },
+          uncache: {
+            uncacheKeys: [
+              `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
+              `reintersect::team::${slug}`,
+              `reintersect::teamMemberCount::${slug}`,
+            ],
+            hasPattern: false,
+          },
         });
       }
 
@@ -97,7 +118,7 @@ export const teamHandle = createElysia({
   .delete(
     "/team/:slug",
     async ({ params: { slug }, org, user }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
           orgId: org.id,
@@ -111,11 +132,38 @@ export const teamHandle = createElysia({
             },
           },
         },
+        uncache: {
+          uncacheKeys: [
+            `reintersect::team::${slug}`,
+            `reintersect::teamMemberCount::${slug}`,
+            `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
+          ],
+          hasPattern: false,
+        },
       });
 
       if (!team) return error(404, "Team not found");
 
-      await db.team.delete({ where: { id: team.id } });
+      await db.team.delete({
+        where: { id: team.id },
+        uncache: {
+          uncacheKeys: [
+            `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
+            `reintersect::team::${slug}`,
+            `reintersect::teamMemberCount::${slug}`,
+          ],
+          hasPattern: false,
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "team_deleted",
+        groups: {
+          company: org.id,
+          team: slug,
+        },
+      });
 
       return { success: true };
     },
@@ -126,8 +174,12 @@ export const teamHandle = createElysia({
   .get(
     "/team/:slug/members",
     async ({ params: { slug }, org, user, query: { page, search, limit } }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
+        cache: {
+          key: `reintersect::team::${slug}`,
+          ttl: 30,
+        },
       });
 
       if (!team) return error(404, "Team not found");
@@ -150,17 +202,21 @@ export const teamHandle = createElysia({
           createdAt: "desc",
         },
         include: { member: { include: { user: true } } },
+        cache: {
+          key: `reintersect::teamMembers::${slug}::${page}::${search}::${limit}`,
+          ttl: 30,
+        },
       });
 
       return {
-        members: members.map((member) => ({
+        members: members.result.map((member) => ({
           ...member,
           user: {
             ...member.member.user,
             imageUrl: member.member.user.image ? getFile({ key: member.member.user.image }) : null,
           },
         })),
-        hasNext: members.length === limit + 1,
+        hasNext: members.result.length === limit + 1,
       };
     },
     {
@@ -175,8 +231,12 @@ export const teamHandle = createElysia({
   .patch(
     "/team/:slug/members/:teamMemberId",
     async ({ params: { slug, teamMemberId }, body: { role }, org, user }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
+        uncache: {
+          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+          hasPattern: false,
+        },
       });
 
       if (!team) return error(404, "Team not found");
@@ -184,6 +244,10 @@ export const teamHandle = createElysia({
       await db.teamMember.update({
         where: { id: teamMemberId },
         data: { role },
+        uncache: {
+          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+          hasPattern: false,
+        },
       });
 
       return { success: true };
@@ -198,13 +262,17 @@ export const teamHandle = createElysia({
   .post(
     "/team/:slug/members",
     async ({ params: { slug }, body: { memberId }, org, user }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
+        uncache: {
+          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+          hasPattern: false,
+        },
       });
 
       if (!team) return error(404, "Team not found");
 
-      const member = await db.teamMember.findFirst({
+      const { result: member } = await db.teamMember.findFirst({
         where: {
           teamId: team.id,
           memberId,
@@ -214,6 +282,15 @@ export const teamHandle = createElysia({
       if (member && !member.disabled) return error(400, "Member already in team");
 
       if (member && member.disabled) {
+        posthog.capture({
+          distinctId: user.id,
+          event: "team_member_reactivated",
+          groups: {
+            company: org.id,
+            team: slug,
+          },
+        });
+
         await db.teamMember.update({
           where: { id: member.id },
           data: { disabled: false },
@@ -221,6 +298,15 @@ export const teamHandle = createElysia({
 
         return { success: true };
       }
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "team_member_added",
+        groups: {
+          company: org.id,
+          team: slug,
+        },
+      });
 
       await db.teamMember.create({
         data: {
@@ -242,7 +328,7 @@ export const teamHandle = createElysia({
   .delete(
     "/team/:slug/members/:teamMemberId",
     async ({ params: { slug, teamMemberId }, org, user }) => {
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
 
@@ -251,6 +337,19 @@ export const teamHandle = createElysia({
       await db.teamMember.update({
         where: { id: teamMemberId },
         data: { disabled: true },
+        uncache: {
+          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+          hasPattern: false,
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "team_member_removed",
+        groups: {
+          company: org.id,
+          team: slug,
+        },
       });
 
       return { success: true };
@@ -263,7 +362,7 @@ export const teamHandle = createElysia({
     "/team/:slug",
     async ({ params: { slug }, org, user, member }) => {
       // filter out current user
-      const team = await db.team.findFirst({
+      const { result: team } = await db.team.findFirst({
         where: {
           slug,
           ...userBelongingToOrg(user, org),
@@ -283,12 +382,20 @@ export const teamHandle = createElysia({
             },
           },
         },
+        cache: {
+          key: `reintersect::team::${slug}`,
+          ttl: 30,
+        },
       });
 
-      const memberCount = await db.teamMember.count({
+      const { result: memberCount } = await db.teamMember.count({
         where: {
           teamId: team?.id,
           disabled: false,
+        },
+        cache: {
+          key: `reintersect::teamMemberCount::${slug}`,
+          ttl: 30,
         },
       });
 
@@ -305,10 +412,14 @@ export const teamHandle = createElysia({
 
       if (!team) return error(404, "Team not found");
 
-      const meMember = await db.teamMember.findFirst({
+      const { result: meMember } = await db.teamMember.findFirst({
         where: {
           memberId: member.id,
           teamId: team.id,
+        },
+        cache: {
+          key: `reintersect::teamMember::${member.id}::${slug}`,
+          ttl: 30,
         },
       });
 
@@ -341,9 +452,9 @@ export const teamHandle = createElysia({
   )
   .post(
     "/team",
-    async ({ body: { slug, name, emoji }, org, member }) => {
+    async ({ body: { slug, name, emoji }, org, member, user }) => {
       // check if slug is available
-      const slugCount = await db.team.count({
+      const { result: slugCount } = await db.team.count({
         where: {
           slug,
         },
@@ -353,7 +464,7 @@ export const teamHandle = createElysia({
         return error(400, "Slug already exists");
       }
 
-      const team = await db.team.create({
+      const { result: team } = await db.team.create({
         data: {
           slug,
           name,
@@ -369,6 +480,15 @@ export const teamHandle = createElysia({
               },
             },
           },
+        },
+      });
+
+      posthog.capture({
+        distinctId: user.id,
+        event: "team_created",
+        groups: {
+          company: org.id,
+          team: slug,
         },
       });
 
