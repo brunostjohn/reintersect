@@ -1,6 +1,8 @@
 // eslint-disable-next-line
 import momentInstance from "moment";
-import { IsInViewport } from "runed";
+import { IsInViewport, watch } from "runed";
+// eslint-disable-next-line
+import { onDestroy } from "svelte";
 
 interface UseTimestampOptions {
   time: Date;
@@ -65,15 +67,15 @@ export class TimestampStore<E extends HTMLElement> {
   };
 
   #currentTime: Date = $state(new Date());
-  timestampInfo = $derived.by(() => {
-    return this.#getDisplayTime(this.#getOptions().time, this.#currentTime);
-  });
-
-  time: string = $derived.by(() => this.timestampInfo.time);
+  timestampInfo = $derived.by(() =>
+    this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
+  );
+  time = $derived.by(() => this.timestampInfo.time);
 
   element = $state<E>();
   #inViewport = new IsInViewport(() => this.element);
-  #timeout: number | null = null;
+
+  #timeout: ReturnType<typeof setTimeout> | null = null;
 
   #clearTimeout = () => {
     if (this.#timeout) {
@@ -90,34 +92,30 @@ export class TimestampStore<E extends HTMLElement> {
     this.#getOptions = options;
     this.#currentTime = new Date();
 
-    $inspect("timestamp", this.timestampInfo);
-
-    $effect(() => {
-      const visible = this.#inViewport.current;
-      const currentInfo = this.timestampInfo;
-
-      this.#clearTimeout();
-
-      if (!visible || !currentInfo.nextUpdate) {
-        return;
-      }
-
-      const delay = currentInfo.nextUpdate.diff(momentInstance(), "milliseconds");
-
-      if (delay <= 0) {
-        this.#updateCurrentTime();
-        return;
-      }
-
-      this.#timeout = setTimeout(() => {
-        this.#updateCurrentTime();
-      }, delay) as unknown as number;
-    });
-
-    $effect(() => {
-      return () => {
+    watch(
+      () => [this.#inViewport.current, this.timestampInfo.nextUpdate],
+      () => {
         this.#clearTimeout();
-      };
+
+        if (!this.#inViewport.current || !this.timestampInfo.nextUpdate) {
+          return;
+        }
+
+        const delay = this.timestampInfo.nextUpdate.diff(momentInstance(), "milliseconds");
+
+        if (delay <= 0) {
+          this.#updateCurrentTime();
+          return;
+        }
+
+        this.#timeout = setTimeout(() => {
+          this.#updateCurrentTime();
+        }, delay);
+      }
+    );
+
+    onDestroy(() => {
+      this.#clearTimeout();
     });
   }
 }
