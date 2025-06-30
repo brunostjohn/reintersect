@@ -7,6 +7,8 @@
   const featurebaseQuery = eden.member.featurebase.get.createQuery();
   const activeOrg = $derived($orgsQuery.data?.find(({ active }) => active));
 
+  let featurebaseIsIdentified = $state(false);
+
   $effect(() => {
     if (
       !session?.user ||
@@ -16,7 +18,8 @@
       !session?.user?.lastName ||
       !activeOrg ||
       !$featurebaseQuery.data?.token ||
-      !$featurebaseQuery.data?.userHash
+      !$featurebaseQuery.data?.userHash ||
+      featurebaseIsIdentified
     ) {
       return;
     }
@@ -37,6 +40,8 @@
         createdAt: createdAt.toISOString(),
       })),
     });
+
+    featurebaseIsIdentified = true;
 
     // eslint-disable-next-line no-undef
     Featurebase("init_changelog_widget", {
