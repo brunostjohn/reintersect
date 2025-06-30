@@ -36,6 +36,7 @@ if (!dev) {
       "localhost",
       /^https:\/\/api\.reintersect\.com/,
       "https://api.reintersect.com",
+      "data is undefined",
     ],
 
     integrations: [
