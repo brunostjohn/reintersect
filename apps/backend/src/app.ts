@@ -50,6 +50,11 @@ export const app = new Elysia()
     try {
       await db.$connect();
       redis.on("error", redisErrorHandler);
+
+      log.info(
+        { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT },
+        "Starting up with"
+      );
     } catch (e) {
       captureException(e);
       log.error(e, "Failed to connect to database or Redis");
