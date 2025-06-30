@@ -66,6 +66,7 @@ if (!dev) {
       /\[Featurebase SDK\] Initializing SDK!/,
       /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
       "data is undefined",
+      "%c",
     ],
   });
 }
