@@ -156,10 +156,10 @@ export const teamMessageBoardPostHandle = createElysia({
                   authorId: "desc",
                 },
               },
-              cache: {
-                ttl: 60 * 60,
-                key: `teamMessageBoardPostCommentGroupBy:${post.id}`,
-              },
+              // cache: {
+              //   ttl: 60 * 60,
+              //   key: `teamMessageBoardPostCommentGroupBy:${post.id}`,
+              // },
             });
 
             const authors = await Promise.all(
@@ -178,10 +178,10 @@ export const teamMessageBoardPostHandle = createElysia({
                     image: true,
                     id: true,
                   },
-                  cache: {
-                    ttl: 60 * 60,
-                    key: `teamMessageBoardPostCommentGroupBy::${post.id}::${comment.authorId}`,
-                  },
+                  // cache: {
+                  //   ttl: 60 * 60,
+                  //   key: `teamMessageBoardPostCommentGroupBy::${post.id}::${comment.authorId}`,
+                  // },
                 })!;
 
                 return author as NonNullable<typeof author>;
@@ -192,10 +192,10 @@ export const teamMessageBoardPostHandle = createElysia({
               where: {
                 postId: post.id,
               },
-              cache: {
-                ttl: 60 * 60,
-                key: `teamMessageBoardPostCommentCount:${post.id}`,
-              },
+              // cache: {
+              //   ttl: 60 * 60,
+              //   key: `teamMessageBoardPostCommentCount:${post.id}`,
+              // },
             });
 
             return { ...post, highCommenters: authors, commentCount };
