@@ -6,4 +6,4 @@ docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:latest -f apps/backend/Dockerfile 
 docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 docker tag $ECR_REGISTRY/$ECR_REPOSITORY:latest $ECR_REGISTRY/$ECR_REPOSITORY:$GIT_HASH
 docker push $ECR_REGISTRY/$ECR_REPOSITORY:$GIT_HASH
-aws ecs update-service --cluster $ECS_CLUSTER --service $ECS_SERVICE --region $AWS_REGION --force-new-deployment
+# aws ecs update-service --cluster $ECS_CLUSTER --service $ECS_SERVICE --region $AWS_REGION --force-new-deployment

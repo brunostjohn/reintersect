@@ -1,6 +1,6 @@
 FROM alpine:3.22.0
 WORKDIR /app
-COPY ./dist/server .
+COPY apps/backend/dist/server .
 
 RUN apk add --no-cache curl bash sudo openssl
 RUN curl -1sLf 'https://dl.cloudsmith.io/public/infisical/infisical-cli/setup.alpine.sh' | bash
