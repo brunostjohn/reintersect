@@ -20,10 +20,11 @@ if (!dev) {
     dsn: PUBLIC_SENTRY_DSN,
     beforeSend: (e) => {
       if (
-        e.message === reintersect ||
-        e.message === cowsay ||
-        e.message?.includes(reintersect) ||
-        e.message?.includes(cowsay)
+        "message" in e &&
+        (e.message === reintersect ||
+          e.message === cowsay ||
+          e.message?.includes(reintersect) ||
+          e.message?.includes(cowsay))
       ) {
         return null;
       }
