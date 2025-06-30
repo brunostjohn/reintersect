@@ -16,13 +16,13 @@
 <TeamWrapper teamSlug={data.teamSlug}>
   <a
     href="../"
-    class="mb-4 flex items-center text-sm text-muted-foreground transition-all hover:text-primary"
+    class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
   >
     <ChevronLeft class="size-4" />Go back
   </a>
   {#if $postQuery.data}
     <MessageBoardPost post={$postQuery.data} teamSlug={data.teamSlug} expandComments />
   {:else}
-    <Skeleton class="h-10 w-64" />
+    <Skeleton class="h-96 w-full" />
   {/if}
 </TeamWrapper>
