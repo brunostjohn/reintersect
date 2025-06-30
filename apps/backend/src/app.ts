@@ -23,6 +23,7 @@ import {
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { sentry } from "./sentry";
+import { dev } from "./utils";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -52,7 +53,7 @@ export const app = new Elysia()
       redis.on("error", redisErrorHandler);
 
       log.info(
-        { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT },
+        { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT, dev },
         "Starting up with"
       );
     } catch (e) {

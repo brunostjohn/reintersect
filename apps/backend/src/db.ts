@@ -19,7 +19,7 @@ import { dev } from "./utils";
 import { log } from "./log";
 
 const redisOptions: ClusterOptions = {
-  dnsLookup: (address, callback) => callback(null, address),
+  // dnsLookup: (address, callback) => callback(null, address),
   redisOptions: {
     tls: {},
   },
