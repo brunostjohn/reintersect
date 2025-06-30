@@ -22,7 +22,9 @@ const redisOptions: ClusterOptions = {
   dnsLookup: (address, callback) => callback(null, address),
   redisOptions: {
     tls: {},
+    showFriendlyErrorStack: true,
   },
+  slotsRefreshTimeout: 20000,
 };
 const clusterNodes: ClusterNode[] = [
   {
