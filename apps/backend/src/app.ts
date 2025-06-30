@@ -38,10 +38,7 @@ export const app = new Elysia()
   .use(sentry())
   .use(
     cors({
-      origin:
-        env.NODE_ENV === "production"
-          ? /.*\.reintersect\.com$/
-          : /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/,
+      origin: dev ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/ : /.*\.reintersect\.com$/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       credentials: true,
     })

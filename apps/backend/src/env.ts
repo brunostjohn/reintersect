@@ -5,7 +5,7 @@ const envSchema = z.object({
   REDIS_URL: z.string(),
   REDIS_HOST: z.string(),
   REDIS_PORT: z.string(),
-  NODE_ENV: z.string().optional().default("development"),
+  APP_ENV: z.string().optional().default("development"),
   GOOGLE_CLIENT_ID: z.string(),
   GOOGLE_CLIENT_SECRET: z.string(),
   RESEND_API_KEY: z.string(),

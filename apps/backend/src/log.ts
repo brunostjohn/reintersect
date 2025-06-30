@@ -1,10 +1,9 @@
 import { default as pino } from "pino";
-import { env } from "./env";
+import { dev } from "./utils";
 
 export const log = pino(
-  env.NODE_ENV === "production"
-    ? {}
-    : {
+  dev
+    ? {
         level: "debug",
         transport: {
           target: "pino-pretty",
@@ -13,4 +12,5 @@ export const log = pino(
           },
         },
       }
+    : {}
 );

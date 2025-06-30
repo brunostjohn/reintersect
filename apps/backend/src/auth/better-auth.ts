@@ -21,7 +21,7 @@ import { log } from "../log";
 import { env } from "../env";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
-import { appUrl } from "../utils";
+import { appUrl, dev } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
@@ -149,7 +149,7 @@ export const auth = betterAuth({
           data: { email, url, token },
         });
 
-        if (env.NODE_ENV !== "production") {
+        if (dev) {
           log.debug({ email, url, token });
           return;
         }
@@ -175,7 +175,7 @@ export const auth = betterAuth({
           data: { email, otp, type },
         });
 
-        if (env.NODE_ENV !== "production") {
+        if (dev) {
           log.debug({ email, otp, type });
           return;
         }
@@ -195,15 +195,14 @@ export const auth = betterAuth({
     disableSignUp: true,
   },
   basePath: "/auth",
-  trustedOrigins:
-    env.NODE_ENV === "production"
-      ? ["https://app.reintersect.com", "reintersect://"]
-      : [
-          "http://localhost:5173",
-          "https://app.reintersect.com",
-          "reintersect://",
-          "http://10.3.150.142:5173",
-        ],
+  trustedOrigins: !dev
+    ? ["https://app.reintersect.com", "reintersect://"]
+    : [
+        "http://localhost:5173",
+        "https://app.reintersect.com",
+        "reintersect://",
+        "http://10.3.150.142:5173",
+      ],
   user: {
     additionalFields: {
       firstName: {
