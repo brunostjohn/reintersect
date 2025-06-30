@@ -23,7 +23,7 @@
       "outputs": ["dist/**"]
     },
     "deploy": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@reintersect/backend#build"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",

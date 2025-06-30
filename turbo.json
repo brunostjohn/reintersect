@@ -38,7 +38,7 @@
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "deploy": {
-      "dependsOn": ["db:migrate:deploy:prod", "^build"],
+      "dependsOn": ["db:migrate:deploy:prod", "^build", "@reintersect/backend#build"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",
