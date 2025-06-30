@@ -4,7 +4,7 @@
   "types": "src/index.ts",
   "type": "module",
   "scripts": {
-    "build": "bun build --compile --minify-whitespace --minify-syntax --target bun --sourcemap --outfile ./dist/server ./src/index.ts",
+    "build": "bun build --compile --minify-whitespace --minify-syntax --target bun-linux-x64-modern --sourcemap --outfile ./dist/server ./src/index.ts",
     "deploy": "bash scripts/deploy.sh",
     "dev": "infisical run --env=dev -- bun run --watch src/index.ts",
     "email": "DEV_NOVALIDATE_ENV=1 email dev --dir src/emails --port 4000",
