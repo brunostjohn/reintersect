@@ -5,8 +5,8 @@ RUN curl -1sLf 'https://dl.cloudsmith.io/public/infisical/infisical-cli/setup.de
 RUN apt-get update && apt-get install -y infisical
 
 FROM base
-ARG NODE_ENV=production
-ENV NODE_ENV=${NODE_ENV}
+ARG APP_ENV=production
+ENV APP_ENV=${APP_ENV}
 RUN mkdir -p /tmp/prisma-engines
 COPY packages/database/generatedClient/*.node /tmp/prisma-engines/
 RUN mkdir -p /app
