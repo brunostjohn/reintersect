@@ -36,7 +36,6 @@ export const createPostMutation = <A>(
       },
       onSettled: async (newData, error) => {},
       onSuccess: async (newData) => {
-        console.log("NEW DATA", newData);
         utils
           .team({ slug: vals().teamSlug })
           // @ts-expect-error - bad types
@@ -57,8 +56,6 @@ export const createPostMutation = <A>(
               );
               draft.nextCursor = draft.posts[0]?.id;
             });
-
-            console.log("PAGE", page);
 
             return {
               pages: [page, ...oldData.pages.slice(1)],
