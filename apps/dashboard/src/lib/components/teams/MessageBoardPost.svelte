@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
-  import momentInstance from "moment";
   import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
   import { useIntersectionObserver } from "runed";
   import { untrack } from "svelte";
   import { createDeletePostMutation } from "./messageBoardPostActions";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
   import { eden, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
@@ -47,17 +46,7 @@
       : `${author?.firstName} ${author?.lastName}`
   );
 
-  const getTimeDisplay = (date: string | Date) => {
-    const now = momentInstance();
-    const postDate = momentInstance(date);
-    const diffInDays = now.diff(postDate, "days");
-
-    return diffInDays >= 2 ? postDate.format("MMM D, YYYY") : postDate.fromNow();
-  };
-
-  let moment = $state(getTimeDisplay(post.createdAt));
   let containerDiv = $state<HTMLDivElement | null>(null);
-  let isVisible = $state(false);
 
   $effect(() => {
     untrack(() =>
@@ -66,7 +55,6 @@
         (entries) => {
           const entry = entries[0];
           if (!entry) return;
-          isVisible = entry.isIntersecting;
 
           // Handle infinite loading if this is the last post
           if (isLastPost && entry.isIntersecting) {
@@ -77,19 +65,10 @@
     );
   });
 
-  $effect(() => {
-    const now = momentInstance();
-    const postDate = momentInstance(post.createdAt);
-    const diffInDays = now.diff(postDate, "days");
-
-    // Only set up interval for relative times (less than 2 days old) and when visible
-    if (diffInDays < 2 && isVisible) {
-      const interval = setInterval(() => {
-        moment = getTimeDisplay(post.createdAt);
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  });
+  const timestamp = useTimestamp(() => ({
+    time: post.createdAt,
+    element: containerDiv!,
+  }));
 
   const utils = eden.getUtils();
 
@@ -187,7 +166,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-muted-foreground text-sm">{moment}</p>
+          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />

@@ -1,12 +1,11 @@
 <script lang="ts">
   import { Avatar, cn } from "@reintersect/ui";
-  import momentInstance from "moment";
   import type { JSONContent } from "@tiptap/core";
   import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
   import { Tiptap } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { useSession } from "$lib/hooks";
+  import { useSession, useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
 
   interface Props {
@@ -24,15 +23,6 @@
   const { comment, teamSlug, postId, isSecondToLastPage, isLastComment, fetchMore }: Props =
     $props();
 
-  const getTimeDisplay = (date: string | Date) => {
-    const now = momentInstance();
-    const postDate = momentInstance(date);
-    const diffInDays = now.diff(postDate, "days");
-
-    return diffInDays >= 2 ? postDate.format("MMM D, YYYY") : postDate.fromNow();
-  };
-
-  let moment = $state(getTimeDisplay(comment.createdAt));
   let containerDiv = $state<HTMLDivElement | null>(null);
   let isVisible = $state(false);
 
@@ -54,19 +44,10 @@
     comment.isPending ? true : session?.user?.id === comment.author.user.id
   );
 
-  $effect(() => {
-    const now = momentInstance();
-    const postDate = momentInstance(comment.createdAt);
-    const diffInDays = now.diff(postDate, "days");
-
-    // Only set up interval for relative times (less than 2 days old) and when visible
-    if (diffInDays < 2 && isVisible) {
-      const interval = setInterval(() => {
-        moment = getTimeDisplay(comment.createdAt);
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  });
+  const timestamp = useTimestamp(() => ({
+    time: comment.createdAt,
+    element: containerDiv!,
+  }));
 
   const imageUrl = $derived(
     comment.isPending ? session?.user?.image : comment.author.user.imageUrl
@@ -103,7 +84,7 @@
           {#if comment.isPending}
             <LoaderCircle class="size-4 animate-spin" />
           {:else}
-            {moment}
+            {timestamp.time}
           {/if}
         </p>
         {#if isOwnComment && !comment.isPending}

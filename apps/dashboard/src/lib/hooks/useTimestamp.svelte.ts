@@ -4,14 +4,19 @@ import { IsInViewport, watch } from "runed";
 // eslint-disable-next-line
 import { onDestroy } from "svelte";
 
-interface UseTimestampOptions {
+interface UseTimestampOptions<E extends HTMLElement> {
   time: Date;
+  element?: E;
 }
 
 export class TimestampStore<E extends HTMLElement> {
-  #getOptions = $state(() => ({
-    time: new Date(),
-  }));
+  #getOptions = $state(
+    () =>
+      ({
+        time: new Date(),
+        element: undefined,
+      }) as UseTimestampOptions<E>
+  );
 
   #getDisplayTime = (date: string | Date, currentTime: Date) => {
     const now = momentInstance(currentTime);
@@ -88,9 +93,16 @@ export class TimestampStore<E extends HTMLElement> {
     this.#currentTime = new Date();
   }
 
-  constructor(options: () => UseTimestampOptions) {
+  constructor(options: () => UseTimestampOptions<E>) {
     this.#getOptions = options;
     this.#currentTime = new Date();
+
+    watch(
+      () => this.#getOptions().element,
+      () => {
+        this.element = this.#getOptions().element;
+      }
+    );
 
     watch(
       () => [this.#inViewport.current, this.timestampInfo.nextUpdate],
@@ -120,4 +132,5 @@ export class TimestampStore<E extends HTMLElement> {
   }
 }
 
-export const useTimestamp = (options: () => UseTimestampOptions) => new TimestampStore(options);
+export const useTimestamp = <E extends HTMLElement>(options: () => UseTimestampOptions<E>) =>
+  new TimestampStore<E>(options);

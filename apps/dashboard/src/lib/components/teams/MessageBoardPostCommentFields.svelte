@@ -62,6 +62,10 @@
           <Button
             {...props}
             size="icon"
+            onclick={() => {
+              if (!canSubmit) return;
+              $messageBoardPostCommentMutation.mutateAsync({ content });
+            }}
             disabled={!canSubmit}
             class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
