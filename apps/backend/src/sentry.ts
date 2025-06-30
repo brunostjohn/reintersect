@@ -52,6 +52,7 @@ const client = Sentry.init({
   onFatalError: (error) => {
     console.error(error, "A Sentry error occurred");
   },
+  ignoreErrors: ["Connection is closed."],
 });
 
 const otel = opentelemetry({

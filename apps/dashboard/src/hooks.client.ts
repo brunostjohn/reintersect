@@ -36,7 +36,6 @@ if (!dev) {
       "localhost",
       /^https:\/\/api\.reintersect\.com/,
       "https://api.reintersect.com",
-      "data is undefined",
     ],
 
     integrations: [
@@ -66,6 +65,7 @@ if (!dev) {
       cowsay,
       /\[Featurebase SDK\] Initializing SDK!/,
       /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
+      "data is undefined",
     ],
   });
 }
