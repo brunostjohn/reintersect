@@ -8,5 +8,5 @@ ARG NODE_ENV=production
 ENV NODE_ENV=${NODE_ENV}
 COPY apps/backend/dist/server /app/server
 RUN chmod +x /app/server
-CMD ["sh", "-c", "export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain) && infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- /app/server"]
+CMD ["sh", "-c", "export INFISICAL_TOKEN=$(infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain) && infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sh -c /app/server"]
 EXPOSE 3000
