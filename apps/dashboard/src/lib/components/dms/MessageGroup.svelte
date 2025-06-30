@@ -1,9 +1,7 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import momentInstance from "moment";
-  import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
   import type { JSONContent } from "@tiptap/core";
+  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
 
   interface Props {
@@ -23,6 +21,7 @@
     isPrevFullMessage: boolean;
   }
 
+  // eslint-disable-next-line svelte/no-unused-props
   const {
     fromUser,
     time,
@@ -33,65 +32,11 @@
     isNextFullMessage,
   }: Props = $props();
 
-  const getTimeDisplay = (date: string | Date) => {
-    const now = momentInstance();
-    const postDate = momentInstance(date);
-    const diffInMinutes = now.diff(postDate, "minutes");
-    const diffInHours = now.diff(postDate, "hours");
-    const diffInDays = now.diff(postDate, "days");
-
-    if (diffInMinutes < 1) {
-      return "Just now";
-    }
-
-    if (diffInHours >= 1) {
-      return postDate.format("HH:mm");
-    }
-
-    if (diffInDays >= 2) {
-      return postDate.format("MMM D, YYYY");
-    }
-
-    return postDate.fromNow();
-  };
-
-  let moment = $state(getTimeDisplay(time));
-  let isVisible = $state(false);
-  let containerDiv = $state<HTMLDivElement | null>(null);
-  $effect(() => {
-    untrack(() =>
-      useIntersectionObserver(
-        () => containerDiv,
-        (entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          isVisible = entry.isIntersecting;
-
-          // Handle infinite loading if this is the last post
-          // if (i === 0 && j === 0 && entry.isIntersecting) {
-          //   fetchMore();
-          // }
-        }
-      )
-    );
-  });
-
-  $effect(() => {
-    const now = momentInstance();
-    const postDate = momentInstance(time);
-    const diffInDays = now.diff(postDate, "days");
-
-    // Only set up interval for relative times (less than 2 days old) and when visible
-    if (diffInDays < 2 && isVisible) {
-      const interval = setInterval(() => {
-        moment = getTimeDisplay(time);
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  });
+  let timestamp = useTimestamp(() => ({ time }));
 </script>
 
 <div
+  bind:this={timestamp.element}
   class="flex max-w-full flex-col overflow-hidden"
   class:pt-20={isFirstMessage}
   class:pb-40={isLastMessage}
@@ -100,7 +45,6 @@
     class="hover:bg-muted/50 flex max-w-full gap-2 overflow-hidden px-4"
     class:pt-2={isFullMessage}
     class:pb-2={isNextFullMessage}
-    bind:this={containerDiv}
   >
     {#if isFullMessage}
       <Avatar.Root>
@@ -115,8 +59,8 @@
             {fromUser.user.firstName}
             {fromUser.user.lastName}
           </p>
-          <p class="text-muted-foreground text-xs leading-none">
-            {moment}
+          <p class="text-xs leading-none text-muted-foreground">
+            {timestamp.time}
           </p>
         </div>
         {#key contents}
@@ -139,7 +83,6 @@
             fuckYourPadding
             editable={false}
             autofocus={false}
-            editMode={false}
             class="max-w-full overflow-hidden"
           />
         {/key}

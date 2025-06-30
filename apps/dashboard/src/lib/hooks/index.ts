@@ -6,3 +6,4 @@ export * from "./autoScroll.svelte";
 export * from "./useEdenWebSocket.svelte";
 export * from "./isMac.svelte";
 export * from "./useTippy.svelte";
+export * from "./useTimestamp.svelte";
