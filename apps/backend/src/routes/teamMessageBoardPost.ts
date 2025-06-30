@@ -162,6 +162,8 @@ export const teamMessageBoardPostHandle = createElysia({
               // },
             });
 
+            log.info({ comments }, "comments IN INFINITE");
+
             const authors = await Promise.all(
               comments.map(async (comment) => {
                 const { result: author } = await tx.user.findFirst({
@@ -188,6 +190,8 @@ export const teamMessageBoardPostHandle = createElysia({
               })
             );
 
+            log.info({ authors }, "authors IN INFINITE");
+
             const { result: commentCount } = await tx.teamMessageBoardPostComment.count({
               where: {
                 postId: post.id,
@@ -197,6 +201,8 @@ export const teamMessageBoardPostHandle = createElysia({
               //   key: `teamMessageBoardPostCommentCount:${post.id}`,
               // },
             });
+
+            log.info({ commentCount }, "commentCount IN INFINITE");
 
             return { ...post, highCommenters: authors, commentCount };
           })
