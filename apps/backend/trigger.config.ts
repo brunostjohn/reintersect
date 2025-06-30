@@ -5,6 +5,9 @@ import { PrismaInstrumentation } from "@prisma/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import * as Sentry from "@sentry/node";
+import { esbuildPlugin } from "@trigger.dev/build/extensions";
+import { sentryEsbuildPlugin } from "@sentry/esbuild-plugin";
+import { prismaExtension } from "@trigger.dev/build/extensions/prisma";
 
 const appendIf = <T>(condition: boolean, ...args: T[]) => {
   if (condition) {
@@ -62,22 +65,22 @@ export default defineConfig({
           value: secret.secretValue,
         }));
       }),
-      // prismaExtension({
-      //   version: "6.7.0",
-      //   schema: "../../packages/database/prisma/schema.prisma",
-      //   typedSql: true,
-      // }),
-      // ...appendIf(
-      //   process.env.NODE_ENV === "production",
-      //   esbuildPlugin(
-      //     sentryEsbuildPlugin({
-      //       org: "reintersect",
-      //       project: "background-tasks",
-      //       authToken: process.env.SENTRY_AUTH_TOKEN,
-      //     }),
-      //     { placement: "last", target: "deploy" }
-      //   )
-      // ),
+      prismaExtension({
+        version: "6.7.0",
+        schema: "../../packages/database/prisma/schema/schema.prisma",
+        typedSql: true,
+      }),
+      ...appendIf(
+        process.env.NODE_ENV === "production",
+        esbuildPlugin(
+          sentryEsbuildPlugin({
+            org: "reintersect",
+            project: "background-tasks",
+            authToken: process.env.SENTRY_AUTH_TOKEN,
+          }),
+          { placement: "last", target: "deploy" }
+        )
+      ),
     ],
   },
   instrumentations: [
