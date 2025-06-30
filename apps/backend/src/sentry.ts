@@ -55,6 +55,8 @@ const client = Sentry.init({
   ignoreErrors: ["Connection is closed."],
 });
 
+//
+
 const otel = opentelemetry({
   serviceName: "reintersect-backend",
   spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
