@@ -23,7 +23,7 @@
       "outputs": ["dist/**"]
     },
     "deploy": {
-      "dependsOn": ["trigger:deploy", "^build"],
+      "dependsOn": ["^build"],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",
