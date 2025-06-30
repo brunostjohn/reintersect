@@ -1,9 +1,10 @@
-FROM alpine:3.22.0
+FROM ubuntu:22.04 AS base
 
-RUN apk add --no-cache curl bash sudo openssl
-RUN curl -1sLf 'https://dl.cloudsmith.io/public/infisical/infisical-cli/setup.alpine.sh' | bash
-RUN apk update && apk add infisical
+RUN apt-get update && apt-get install -y curl bash sudo openssl libc-bin
+RUN curl -1sLf 'https://dl.cloudsmith.io/public/infisical/infisical-cli/setup.deb.sh' | bash
+RUN apt-get update && apt-get install -y infisical
 
+FROM base
 ARG NODE_ENV=production
 ENV NODE_ENV=${NODE_ENV}
 RUN mkdir -p /app
