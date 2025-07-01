@@ -114,7 +114,34 @@ export const createElysia = <
     })
     .onError(({ error, code, headers, set, request, user, org }) => {
       log.error({ error, code, headers, set, request }, "Error");
-      captureException(error, {
+
+      if (error instanceof Error) {
+        captureException(error, {
+          extra: {
+            code,
+            headers,
+            set,
+            request,
+            org: org
+              ? {
+                  id: org.id,
+                  name: org.name,
+                }
+              : undefined,
+          },
+          user: user
+            ? {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+              }
+            : undefined,
+        });
+
+        return;
+      }
+
+      captureException(new Error("Unknown error", { cause: error }), {
         extra: {
           code,
           headers,
@@ -135,7 +162,6 @@ export const createElysia = <
             }
           : undefined,
       });
-      console.error("Error", { error, code, headers, set, request });
     });
 
 export type Context<
