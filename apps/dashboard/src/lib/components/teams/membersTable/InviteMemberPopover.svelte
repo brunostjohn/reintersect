@@ -48,16 +48,10 @@
       {
         success: true,
         onSuccess: async () => {
-          await Promise.all([
-            async () => {
-              await utils.team({ slug }).members.get.invalidate({ limit });
-              await utils.team({ slug }).members.get.refetch({ limit });
-            },
-            async () => {
-              await utils.team({ slug }).get.invalidate();
-              await utils.team({ slug }).get.refetch();
-            },
-          ]);
+          await utils.team({ slug }).members.get.invalidate({ limit, page });
+          await utils.team({ slug }).members.get.refetch({ limit, page });
+          await utils.team({ slug }).get.invalidate();
+          await utils.team({ slug }).get.refetch();
 
           search = "";
           popoverOpen.current = false;
