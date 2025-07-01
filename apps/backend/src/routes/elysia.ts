@@ -2,7 +2,8 @@ import { Elysia, ElysiaConfig, InferContext } from "elysia";
 import { auth } from "@/auth";
 import { guardOrg, guardUser } from "./guards";
 import { db } from "@/db";
-import { getActiveSpan, getRootSpan } from "@sentry/node";
+import { captureException, getActiveSpan, getRootSpan } from "@sentry/node";
+import { log } from "@/log";
 
 export interface CreateElysiaConfig<
   GuardOrg extends boolean | undefined,
@@ -110,6 +111,31 @@ export const createElysia = <
         return context.error(401, "Unauthorized");
 
       if (config?.guardOrg && !(await guardOrg(context))) return context.error(401, "Unauthorized");
+    })
+    .onError(({ error, code, headers, set, request, user, org }) => {
+      log.error({ error, code, headers, set, request }, "Error");
+      captureException(error, {
+        extra: {
+          code,
+          headers,
+          set,
+          request,
+          org: org
+            ? {
+                id: org.id,
+                name: org.name,
+              }
+            : undefined,
+        },
+        user: user
+          ? {
+              id: user.id,
+              email: user.email,
+              name: user.name,
+            }
+          : undefined,
+      });
+      console.error("Error", { error, code, headers, set, request });
     });
 
 export type Context<
