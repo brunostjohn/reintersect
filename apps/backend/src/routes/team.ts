@@ -392,8 +392,8 @@ export const teamHandle = createElysia({
       });
 
       const members = team?.members
-        .filter((member) => member.member.userId !== user.id)
-        .map((member) => ({
+        ?.filter((member) => member.member.userId !== user.id)
+        ?.map((member) => ({
           ...member,
           user: {
             ...member.member.user,
