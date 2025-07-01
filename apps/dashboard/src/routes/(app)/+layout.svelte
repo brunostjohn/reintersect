@@ -28,7 +28,7 @@
 
   const session = useSession();
   const orgs = eden.organisations.get.createQuery();
-  const activeOrg = $derived($orgs.data?.find(({ active }) => active));
+  const activeOrg = $derived($orgs.data?.find?.(({ active }) => active));
 
   $effect(() => {
     if ($session.data?.user) {
