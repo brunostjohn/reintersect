@@ -14,7 +14,6 @@ export const peopleHandle = createElysia({ guardOrg: true, guardUser: true })
       include: {
         user: true,
       },
-      take: 5,
     });
 
     return members.map((member) => ({
