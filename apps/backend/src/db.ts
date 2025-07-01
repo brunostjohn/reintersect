@@ -23,7 +23,6 @@ const redisOptions: ClusterOptions = {
     tls: {},
     showFriendlyErrorStack: true,
   },
-  slotsRefreshTimeout: 20000,
 };
 const clusterNodes: ClusterNode[] = [
   {

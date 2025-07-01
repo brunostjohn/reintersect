@@ -233,8 +233,12 @@ export const teamHandle = createElysia({
         where: { id: teamMemberId },
         data: { role },
         uncache: {
-          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-          hasPattern: false,
+          uncacheKeys: [
+            `reintersect::team::${slug}`,
+            `reintersect::teamMembers::${slug}::*`,
+            `reintersect::teamMemberCount::${slug}`,
+          ],
+          hasPattern: true,
         },
       });
 
@@ -279,8 +283,12 @@ export const teamHandle = createElysia({
           where: { id: member.id },
           data: { disabled: false },
           uncache: {
-            uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-            hasPattern: false,
+            uncacheKeys: [
+              `reintersect::team::${slug}`,
+              `reintersect::teamMembers::${slug}::*`,
+              `reintersect::teamMemberCount::${slug}`,
+            ],
+            hasPattern: true,
           },
         });
 
@@ -303,8 +311,12 @@ export const teamHandle = createElysia({
           role: "Member",
         },
         uncache: {
-          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-          hasPattern: false,
+          uncacheKeys: [
+            `reintersect::team::${slug}`,
+            `reintersect::teamMembers::${slug}::*`,
+            `reintersect::teamMemberCount::${slug}`,
+          ],
+          hasPattern: true,
         },
       });
 
@@ -330,8 +342,12 @@ export const teamHandle = createElysia({
         where: { id: teamMemberId },
         data: { disabled: true },
         uncache: {
-          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-          hasPattern: false,
+          uncacheKeys: [
+            `reintersect::team::${slug}`,
+            `reintersect::teamMembers::${slug}::*`,
+            `reintersect::teamMemberCount::${slug}`,
+          ],
+          hasPattern: true,
         },
       });
 
