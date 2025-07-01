@@ -223,12 +223,15 @@ export const customUncacheAction = async ({
     const patternKeys = micromatch(uncacheKeys, ["*\\**", "*\\?*"]);
     const plainKeys = micromatch(uncacheKeys, ["*", "!*\\**", "!*\\?*"]);
 
+    const pipeline = redis.pipeline();
+    plainKeys.forEach((key) => pipeline.unlink(key));
+
     const unlinkPromises = [
       ...unlinkPatterns({
         redis,
         patterns: patternKeys,
       }),
-      ...(plainKeys.length ? [...plainKeys.map((key) => redis.unlink(key))] : []),
+      ...(plainKeys.length ? [pipeline.exec()] : []),
     ];
 
     await Promise.all(unlinkPromises);
