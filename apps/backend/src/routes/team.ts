@@ -115,6 +115,7 @@ export const teamHandle = createElysia({
               `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
               `reintersect::team::${slug}`,
               `reintersect::teamMemberCount::${slug}`,
+              `reintersect::team::generalView::${slug}`,
             ],
             hasPattern: false,
           },
@@ -157,6 +158,7 @@ export const teamHandle = createElysia({
           uncacheKeys: [
             `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
             `reintersect::team::${slug}`,
+
             `reintersect::teamMemberCount::${slug}`,
           ],
           hasPattern: false,
@@ -252,6 +254,7 @@ export const teamHandle = createElysia({
             `reintersect::team::${slug}`,
             `reintersect::teamMembers::${slug}::*`,
             `reintersect::teamMemberCount::${slug}`,
+            `reintersect::team::generalView::${slug}`,
           ],
           hasPattern: true,
         },
@@ -302,6 +305,7 @@ export const teamHandle = createElysia({
               `reintersect::team::${slug}`,
               `reintersect::teamMembers::${slug}::*`,
               `reintersect::teamMemberCount::${slug}`,
+              `reintersect::team::generalView::${slug}`,
             ],
             hasPattern: true,
           },
@@ -330,6 +334,7 @@ export const teamHandle = createElysia({
             `reintersect::team::${slug}`,
             `reintersect::teamMembers::${slug}::*`,
             `reintersect::teamMemberCount::${slug}`,
+            `reintersect::team::generalView::${slug}`,
           ],
           hasPattern: true,
         },
@@ -361,6 +366,7 @@ export const teamHandle = createElysia({
             `reintersect::team::${slug}`,
             `reintersect::teamMembers::${slug}::*`,
             `reintersect::teamMemberCount::${slug}`,
+            `reintersect::team::generalView::${slug}`,
           ],
           hasPattern: true,
         },
@@ -406,7 +412,7 @@ export const teamHandle = createElysia({
           },
         },
         cache: {
-          key: `reintersect::team::${slug}`,
+          key: `reintersect::team::generalView::${slug}`,
           ttl: 30,
         },
       });
