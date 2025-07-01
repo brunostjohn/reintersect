@@ -31,7 +31,7 @@ export const genOrgSlug = async (name: string, id?: string, attempts = 0): Promi
 
   const slugAttempts = `${slugMaybe}-${attempts}`;
 
-  const slug = await db.organization.findFirst({
+  const { result: slug } = await db.organization.findFirst({
     where: {
       slug: attempts > 0 ? slugAttempts : slugMaybe,
     },

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { getFile } from "@/fs";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { posthog } from "@/posthog";
+import { redis } from "@/db";
 
 export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false })
   .post(
@@ -12,10 +13,11 @@ export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false }
     async ({ request: { headers }, body: { name, logo }, user }) => {
       const slug = await genOrgSlug(name);
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
-
       if (!org) {
         return error(400, "Failed to create organization");
       }
+
+      await redis.unlink(`reintersect::orgsForUser::${user.id}`);
 
       posthog.capture({
         distinctId: user.id,
