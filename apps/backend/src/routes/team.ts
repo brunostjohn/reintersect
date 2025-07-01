@@ -504,6 +504,10 @@ export const teamHandle = createElysia({
             },
           },
         },
+        uncache: {
+          uncacheKeys: [`reintersect::teamsForOrgAndUser::${org.id}::*`],
+          hasPattern: true,
+        },
       });
 
       posthog.capture({
