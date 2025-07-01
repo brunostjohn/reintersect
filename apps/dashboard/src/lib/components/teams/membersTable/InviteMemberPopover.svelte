@@ -5,6 +5,7 @@
   import { toast } from "svelte-sonner";
   import { eden } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
+  import { dev } from "$app/environment";
 
   interface Props {
     disabled?: boolean;
@@ -38,26 +39,7 @@
 
   const inviteMemberMutation = eden
     .team(reactiveQueryArgs(() => ({ slug })))
-    .members.post.createMutation({
-      onSuccess: async () => {
-        await Promise.all([
-          async () => {
-            await utils.team({ slug }).members.get.invalidate({ limit, page });
-            await utils.team({ slug }).members.get.refetch({ limit, page });
-          },
-          async () => {
-            await utils.team({ slug }).get.invalidate();
-            await utils.team({ slug }).get.refetch();
-          },
-        ]);
-
-        search = "";
-        popoverOpen.current = false;
-      },
-      onError: () => {
-        toast.error("Failed to invite member");
-      },
-    });
+    .members.post.createMutation();
 
   const handleItemSelect = (memberId: string) => {
     $inviteMemberMutation.mutate(
@@ -79,8 +61,10 @@
           search = "";
           popoverOpen.current = false;
         },
-        onError: () => {
-          toast.error("Failed to invite member");
+        onError: (e) => {
+          toast.error("Failed to invite member", {
+            description: dev ? e.message : undefined,
+          });
         },
       }
     );
@@ -97,7 +81,7 @@
     <div class="grid gap-4 p-1">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Add member</h4>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Add a member to your Circle. They will be able to access it immediately.
         </p>
       </div>
@@ -119,7 +103,7 @@
                   {member.user.firstName}
                   {member.user.lastName}
                 </span>
-                <span class="text-xs text-muted-foreground">
+                <span class="text-muted-foreground text-xs">
                   {member.user.email}
                 </span>
               </div>

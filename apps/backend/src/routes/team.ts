@@ -132,14 +132,6 @@ export const teamHandle = createElysia({
             },
           },
         },
-        uncache: {
-          uncacheKeys: [
-            `reintersect::team::${slug}`,
-            `reintersect::teamMemberCount::${slug}`,
-            `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
-          ],
-          hasPattern: false,
-        },
       });
 
       if (!team) return error(404, "Team not found");
@@ -233,10 +225,6 @@ export const teamHandle = createElysia({
     async ({ params: { slug, teamMemberId }, body: { role }, org, user }) => {
       const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
-        uncache: {
-          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-          hasPattern: false,
-        },
       });
 
       if (!team) return error(404, "Team not found");
@@ -264,10 +252,6 @@ export const teamHandle = createElysia({
     async ({ params: { slug }, body: { memberId }, org, user }) => {
       const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
-        uncache: {
-          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
-          hasPattern: false,
-        },
       });
 
       if (!team) return error(404, "Team not found");
@@ -294,6 +278,10 @@ export const teamHandle = createElysia({
         await db.teamMember.update({
           where: { id: member.id },
           data: { disabled: false },
+          uncache: {
+            uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+            hasPattern: false,
+          },
         });
 
         return { success: true };
@@ -313,6 +301,10 @@ export const teamHandle = createElysia({
           teamId: team.id,
           memberId,
           role: "Member",
+        },
+        uncache: {
+          uncacheKeys: [`reintersect::team::${slug}`, `reintersect::teamMemberCount::${slug}`],
+          hasPattern: false,
         },
       });
 
