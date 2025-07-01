@@ -5,6 +5,7 @@ import { createRedis, db, redis } from "@/db";
 import { log } from "@/log";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
+import type { Cluster } from "ioredis";
 
 const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -58,7 +59,7 @@ export const teamMessageBoardPostHandle = createElysia({
         }
       });
 
-      subRedis.on("message", (channel, message) => {
+      (subRedis as Cluster).on("message", (channel, message) => {
         if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
           ws.send({ message });
         }

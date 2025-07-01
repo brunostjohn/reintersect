@@ -60,19 +60,19 @@ const searchMembers = async ({
                 {
                   firstName: {
                     startsWith: word,
-                    mode: "insensitive",
+                    mode: "insensitive" as const,
                   },
                 },
                 {
                   lastName: {
                     startsWith: word,
-                    mode: "insensitive",
+                    mode: "insensitive" as const,
                   },
                 },
                 {
                   email: {
                     startsWith: word,
-                    mode: "insensitive",
+                    mode: "insensitive" as const,
                   },
                 },
               ]),

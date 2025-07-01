@@ -25,11 +25,11 @@ export class TimestampStore<E extends HTMLElement> {
     const diffInHours = now.diff(postDate, "hours");
 
     if (diffInMinutes < 1) {
-      return { time: "Just now", nextUpdate: now.add(1, "minute").startOf("minute") };
+      return { time: "just now", nextUpdate: now.add(1, "minute").startOf("minute") };
     }
 
     if (diffInMinutes === 1) {
-      return { time: "A moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
+      return { time: "a moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
     }
 
     if (diffInMinutes < 60) {
@@ -40,7 +40,7 @@ export class TimestampStore<E extends HTMLElement> {
     }
 
     if (diffInHours === 1) {
-      return { time: "An hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
+      return { time: "an hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
     }
 
     if (diffInHours <= 3) {
@@ -59,7 +59,7 @@ export class TimestampStore<E extends HTMLElement> {
       }
 
       return {
-        time: `Yesterday at ${postDate.format("HH:MM")}`,
+        time: `yesterday at ${postDate.format("HH:MM")}`,
         nextUpdate: now.add(1, "day").startOf("day"),
       };
     }
