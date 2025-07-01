@@ -343,7 +343,7 @@ export const teamMessageBoardPostHandle = createElysia({
   )
   .post(
     "/team/:slug/messageBoardPost",
-    async ({ body: { title, content }, member, params: { slug } }) => {
+    async ({ body: { title, content }, user, member, params: { slug } }) => {
       const { result: team } = await db.team.findFirst({
         where: {
           slug,
@@ -379,7 +379,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       posthog.capture({
-        distinctId: member.id,
+        distinctId: user.id,
         event: "message_board_post_created",
         properties: {
           $set_once: { message_board_post_created: true },
