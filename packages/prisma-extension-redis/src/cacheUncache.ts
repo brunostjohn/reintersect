@@ -31,12 +31,12 @@ export const unlinkPatterns = ({ patterns, redis }: DeletePatterns) =>
       const nodes = redis.nodes("all");
       const promises = nodes.map((node) => {
         const stream = node.scanStream({ match: pattern });
-        return new Promise((resolve) => {
-          stream.on("data", (keys: string[]) => {
+        return new Promise(async (resolve) => {
+          stream.on("data", async (keys: string[]) => {
             if (keys.length) {
               const pipeline = redis.pipeline();
-              pipeline.unlink(keys);
-              pipeline.exec();
+              keys.map((key) => pipeline.unlink(key));
+              await pipeline.exec();
             }
           });
           stream.on("end", () => resolve(true));
@@ -232,7 +232,11 @@ export const customUncacheAction = async ({
     ];
 
     await Promise.all(unlinkPromises);
-  } else await redis.unlink(uncacheKeys);
+  } else {
+    const pipeline = redis.pipeline();
+    uncacheKeys.forEach((key) => pipeline.unlink(key));
+    await pipeline.exec();
+  }
 
   return { result: await query({ ...args, uncache: undefined }) };
 };
