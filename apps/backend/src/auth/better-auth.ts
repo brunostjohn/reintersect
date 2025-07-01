@@ -13,7 +13,6 @@ import {
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
-import { emailHarmony } from "better-auth-harmony";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
@@ -142,7 +141,7 @@ export const auth = betterAuth({
     }),
     admin(),
     magicLink({
-      disableSignUp: true,
+      disableSignUp: false,
       sendMagicLink: async ({ email, url, token }) => {
         addBreadcrumb({
           message: "Sending magic link",
@@ -168,7 +167,7 @@ export const auth = betterAuth({
     sso(),
     apiKey(),
     emailOTP({
-      disableSignUp: true,
+      disableSignUp: false,
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",
@@ -188,7 +187,7 @@ export const auth = betterAuth({
         }
       },
     }),
-    emailHarmony({}),
+    // emailHarmony({}),
   ],
   emailAndPassword: {
     enabled: false,

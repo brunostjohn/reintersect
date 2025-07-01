@@ -1,3 +1,8 @@
+import SuperJSON from "superjson";
+import { env } from "./env";
+import { getFile } from "./fs";
+import { dev } from "./dev";
+import { log } from "./log";
 import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
 // stupid fucking otel
@@ -11,12 +16,6 @@ export const getRedisClient = (
   mode === "dev"
     ? new Redis(options as unknown as RedisOptions)
     : new Redis.Cluster(nodes!, options as unknown as ClusterOptions);
-
-import SuperJSON from "superjson";
-import { env } from "./env";
-import { getFile } from "./fs";
-import { dev } from "./utils";
-import { log } from "./log";
 
 const redisOptions: ClusterOptions = {
   dnsLookup: (address, callback) => callback(null, address),

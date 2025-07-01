@@ -1,5 +1,5 @@
 import { default as pino } from "pino";
-import { dev } from "./utils";
+import { dev } from "./dev";
 
 export const log = pino(
   dev
