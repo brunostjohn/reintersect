@@ -228,7 +228,7 @@ export const customUncacheAction = async ({
         redis,
         patterns: patternKeys,
       }),
-      ...(plainKeys.length ? [redis.unlink(plainKeys)] : []),
+      ...(plainKeys.length ? [...plainKeys.map((key) => redis.unlink(key))] : []),
     ];
 
     await Promise.all(unlinkPromises);

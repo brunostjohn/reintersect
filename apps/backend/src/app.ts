@@ -47,8 +47,7 @@ export const app = new Elysia()
   .on("start", async function start() {
     try {
       await db.$connect();
-      redis.on("error", redisErrorHandler);
-
+      redis.on("error", redisErrorHandler as any);
       log.info(
         { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT, dev },
         "Starting up with"
