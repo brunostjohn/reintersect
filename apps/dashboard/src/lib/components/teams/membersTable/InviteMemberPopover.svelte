@@ -42,6 +42,7 @@
     .members.post.createMutation();
 
   const handleItemSelect = (memberId: string) => {
+    console.log("Inviting member", memberId);
     $inviteMemberMutation.mutate(
       { memberId },
       {
@@ -49,8 +50,8 @@
         onSuccess: async () => {
           await Promise.all([
             async () => {
-              await utils.team({ slug }).members.get.invalidate({ limit, page });
-              await utils.team({ slug }).members.get.refetch({ limit, page });
+              await utils.team({ slug }).members.get.invalidate({ limit });
+              await utils.team({ slug }).members.get.refetch({ limit });
             },
             async () => {
               await utils.team({ slug }).get.invalidate();

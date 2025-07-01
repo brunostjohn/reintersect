@@ -40,6 +40,21 @@ export const teamHandle = createElysia({
   guardUser: true,
 })
   .get(
+    "/team/checkSlug/:slug",
+    async ({ params: { slug }, org: { id: orgId } }) => {
+      const { result: team } = await db.team.findFirst({
+        where: { slug, orgId },
+      });
+
+      return !team;
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+      }),
+    }
+  )
+  .get(
     "/team",
     async ({ org, user }) => {
       const { result: teams } = await db.team.findMany({
