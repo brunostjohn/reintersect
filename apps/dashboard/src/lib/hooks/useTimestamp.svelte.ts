@@ -59,16 +59,16 @@ export class TimestampStore<E extends HTMLElement> {
       }
 
       return {
-        time: `Yesterday @ ${postDate.format("HH:MM")}`,
+        time: `Yesterday at ${postDate.format("HH:MM")}`,
         nextUpdate: now.add(1, "day").startOf("day"),
       };
     }
 
     if (postDate.isSame(now, "week")) {
-      return { time: postDate.format("dddd @ HH:MM"), nextUpdate: undefined };
+      return { time: postDate.format("dddd at HH:MM"), nextUpdate: undefined };
     }
 
-    return { time: postDate.format("MMM D, YYYY @ HH:MM"), nextUpdate: undefined };
+    return { time: postDate.format("MMM D, YYYY at HH:MM"), nextUpdate: undefined };
   };
 
   #currentTime: Date = $state(new Date());
