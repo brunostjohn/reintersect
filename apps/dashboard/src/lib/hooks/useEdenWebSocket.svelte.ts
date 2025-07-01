@@ -5,7 +5,6 @@
 // INCREMENT THIS COUNTER FOR EVERY HOUR WASTED FUCKING WITH THE TYPES
 // Counter: 7
 
-// import { type InputSchema, type MaybeArray } from "elysia";
 import type { Treaty } from "@elysiajs/eden";
 import type { EdenWS } from "@elysiajs/eden/treaty";
 import { watch } from "runed";
@@ -69,12 +68,21 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
   #cleanupFunctions = $state<(() => void)[]>([]);
 
   #createWebSocket() {
+    if (!this.#getEdenWs || typeof this.#getEdenWs !== "function") {
+      if (dev) console.error("GET EDEN WS IS UNDEFINED OR NOT A FUNCTION!!!!");
+      return;
+    }
     const ws = this.#getEdenWs();
+    if (!ws) {
+      if (dev) console.error("GET EDEN WS RETURN IS UNDEFINED!!!!");
+      return;
+    }
     this.#ws = ws;
     this.#lastMessageReceivedAt = Date.now();
     this.#lastPingSentAt = Date.now();
     const unlistenHandlers = this.#attachEventHandlers(ws);
     this.#cleanupFunctions.push(unlistenHandlers);
+    if (dev) console.log("Created WebSocket", ws);
   }
 
   #dispatchUnlisteners() {
