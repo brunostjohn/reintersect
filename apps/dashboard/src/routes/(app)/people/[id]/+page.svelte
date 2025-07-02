@@ -50,8 +50,32 @@
 
     return contentArray.slice(startIndex, endIndex + 1);
   };
+  const trimBlockStart = (blockToTrim: JSONContent) => {
+    const block = structuredClone($state.snapshot(blockToTrim));
 
-  const trimBlock = (blockToTrim: JSONContent) => {
+    if (block.type !== "paragraph" || !block.content?.length) {
+      return block;
+    }
+
+    while (true) {
+      if (block.content.at(0)?.type === "hardBreak") {
+        block.content.shift();
+      } else if (block.content.at(0)?.type === "text") {
+        block.content[0].text = block.content[0].text!.trimStart();
+        if (block.content[0].text.length) {
+          break;
+        }
+
+        block.content.shift();
+      } else {
+        break;
+      }
+    }
+
+    return block;
+  };
+
+  const trimBlockEnd = (blockToTrim: JSONContent) => {
     const block = structuredClone($state.snapshot(blockToTrim));
 
     if (block.type !== "paragraph" || !block.content?.length) {
@@ -78,8 +102,12 @@
 
     const trimmedContent = trimContentArray(content.content);
 
+    if (trimmedContent.length) {
+      trimmedContent[0] = trimBlockStart(trimmedContent[0]);
+    }
+
     if (trimmedContent.at(-1)) {
-      trimmedContent[trimmedContent.length - 1] = trimBlock(trimmedContent.at(-1)!);
+      trimmedContent[trimmedContent.length - 1] = trimBlockEnd(trimmedContent.at(-1)!);
 
       // If the last block is empty after trimming, remove it
       if (isEmptyBlock(trimmedContent.at(-1)!)) {
