@@ -1,14 +1,13 @@
 <script lang="ts">
   import { Avatar, cn, Skeleton } from "@reintersect/ui";
-  import type { JSONContent } from "@tiptap/core";
-  import { useDebounce } from "runed";
+  import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
   import { Tiptap } from "@reintersect/ui";
-  import { edenRaw, queries, eden } from "$lib/backendClient";
-  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
+  import { edenRaw, queries } from "$lib/backendClient";
+  import { reactiveQueryArgs, useEdenWebSocket, useSession, useTyping } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
 
@@ -19,6 +18,11 @@
   const toMemberId = $derived(data.id);
   const personOptions = $derived(queries.people({ id: toMemberId }).get.queryOptions());
   const personQuery = createQuery(reactiveQueryArgs(() => personOptions));
+  const sessionQuery = useSession();
+  const typers = useTyping();
+  const activeTypers = $derived(
+    typers.getTypers().filter((typer) => typer != $sessionQuery.data?.member?.id)
+  );
 
   const handleSendMessage = () => {
     if (editor?.isContentEmpty()) return;
@@ -50,13 +54,14 @@
   const limit = $state(50);
 
   let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
-  $effect(() => {
-    if (toMemberId) {
-      untrack(() => {
-        getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
-      });
+
+  watch(
+    () => toMemberId,
+    () => {
+      typers.clear();
+      getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
     }
-  });
+  );
 
   const queryClient = useQueryClient();
 
@@ -67,6 +72,12 @@
         const parsedMessage = SuperJSON.parse(message);
         if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
           return;
+
+        if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
+          // @ts-expect-error - badly typed
+          typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+          return;
+        }
 
         if (parsedMessage.type === "message") {
           await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
@@ -129,7 +140,8 @@
       socket?.send({ type: "endTyping" });
       hasSentTyping = false;
     }
-  }, 1000);
+  }, 3000);
+
   let hasSentTyping = $state(false);
 
   const onKeyPress = () => {
@@ -252,7 +264,12 @@
           class="p-3"
           bind:this={editor}
         />
-        <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+        <BottomAccessories
+          editorRef={editor}
+          typers={activeTypers}
+          {readyToSend}
+          onSendMessage={handleSendMessage}
+        />
       </div>
     </div>
   </div>

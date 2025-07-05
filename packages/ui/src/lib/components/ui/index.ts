@@ -29,6 +29,7 @@ import * as Tabs from "./tabs";
 import * as ToggleGroup from "./toggle-group";
 import * as Tooltip from "./tooltip";
 import * as Sidebar from "./sidebar";
+import { Typers } from "./typers";
 import * as InputOTP from "./input-otp";
 import * as ImageCropper from "./image-cropper";
 import * as DataTable from "./data-table";
@@ -69,6 +70,7 @@ export {
   Form,
   HoverCard,
   Menubar,
+  Typers,
   Pagination,
   Popover,
   RadioGroup,
