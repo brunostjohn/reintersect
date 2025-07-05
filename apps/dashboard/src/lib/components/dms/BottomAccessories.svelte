@@ -6,9 +6,11 @@
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
+    readyToSend: boolean;
+    onSendMessage: () => void;
   }
 
-  const { editorRef }: Props = $props();
+  const { editorRef, readyToSend, onSendMessage }: Props = $props();
 </script>
 
 <div class="flex w-full flex-row items-center gap-2 p-1">
@@ -22,5 +24,5 @@
   >
     Attach
   </ActionTrigger>
-  <SendMessageButton {editorRef} />
+  <SendMessageButton {readyToSend} {onSendMessage} />
 </div>

@@ -26,6 +26,7 @@
   import BubbleMenu from "./BubbleMenu.svelte";
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
   import { getExtensionsWithPropSet } from "./extensions";
+  import { isEmptyContent, trimJsonContent } from "./utils";
 
   let {
     class: className,
@@ -52,7 +53,10 @@
   export const focusEditor = () => {
     editor?.commands.focus();
   };
+
   export const getContent = () => editor?.getJSON();
+  export const getTrimmedContent = () => trimJsonContent(editor?.getJSON()!);
+  export const isContentEmpty = () => isEmptyContent(editor?.getJSON()!);
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
   export const clearContent = () => editor?.commands.setContent("", true);
   export const get = () => editor;
