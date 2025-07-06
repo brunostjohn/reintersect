@@ -45,7 +45,7 @@
     shiftEnterIsNewLine = false,
   }: TiptapProps = $props();
 
-  let editor: Editor | null = null;
+  let editor: Editor | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
