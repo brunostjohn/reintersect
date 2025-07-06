@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { Avatar, cn, Skeleton } from "@reintersect/ui";
+  import { Avatar, Tiptap, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { useDebounce } from "runed";
+  import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { Tiptap } from "@reintersect/ui";
   import { edenRaw, queries, eden } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
@@ -178,26 +177,28 @@
     {/if}
   </div>
 
-  {#if $personQuery?.isFetching}
+  {#if $personQuery?.isLoading}
     <div class="relative flex w-full flex-col">
-      {#each Array(5) as _, i}
-        <div class="flex items-start gap-3 px-4 py-3">
-          <Skeleton class="size-8 flex-shrink-0 rounded-full" />
-          <div class="flex flex-1 flex-col gap-2">
-            <Skeleton class="h-4 w-1/3 rounded" />
-            <Skeleton class="h-3 w-2/3 rounded" />
-            <Skeleton class="h-3 w-1/2 rounded" />
+      <SkeletonContext group={"people-conversation-skeleton"} timeToShowMs={1000}>
+        {#each Array(5) as _, i (i)}
+          <div class="flex items-start gap-3 px-4 py-3">
+            <Skeleton class="size-8 flex-shrink-0 rounded-full" />
+            <div class="flex flex-1 flex-col gap-2">
+              <Skeleton class="h-4 w-1/3 rounded" />
+              <Skeleton class="h-3 w-2/3 rounded" />
+              <Skeleton class="h-3 w-1/2 rounded" />
+            </div>
           </div>
-        </div>
-      {/each}
+        {/each}
+      </SkeletonContext>
     </div>
   {:else if $personQuery?.isError}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="size-10 text-muted-foreground" />
-        <p class="max-w-sm text-center text-muted-foreground">
+        <Sticker class="text-muted-foreground size-10" />
+        <p class="text-muted-foreground max-w-sm text-center">
           {#if $personQuery?.error.status === 404}
             This person does not exist or has been deleted.
           {:else}
@@ -221,8 +222,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      "align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 border-muted-foreground/30 bg-muted/30",
-      "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
+      "align-center border-muted-foreground/30 bg-muted/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
+      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
       "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
       {
         "border-muted-foreground/30": editorFocused,
@@ -234,7 +235,7 @@
   >
     <TopAccessories editorRef={editor} />
     <div class="w-full px-2">
-      <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
+      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
         <Tiptap
           placeholder="Type a message"
           disableDefaultExtensions
