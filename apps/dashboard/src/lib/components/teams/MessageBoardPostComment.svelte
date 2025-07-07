@@ -80,7 +80,7 @@
         {lastName}
       </p>
       <div class="flex items-center gap-2">
-        <p class="text-muted-foreground text-xs">
+        <p class="text-xs text-muted-foreground">
           {#if comment.isPending}
             <LoaderCircle class="size-4 animate-spin" />
           {:else}

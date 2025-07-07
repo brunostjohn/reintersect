@@ -7,19 +7,21 @@
   import { toast } from "svelte-sonner";
   import { Debounced } from "runed";
   import { teamsFormSchema } from "./teamsForm";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { goto } from "$app/navigation";
   import { EmojiPicker } from "$lib/components/ui";
   import { dev } from "$app/environment";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     onCancel?: () => void;
   }
 
   const { onCancel }: Props = $props();
-  const utils = eden.getUtils();
+
   const createTeamMutation = eden.team.post.createMutation();
+  const queryClient = useQueryClient();
 
   const form = superForm(defaults(zod(teamsFormSchema)), {
     SPA: true,
@@ -33,7 +35,9 @@
           slug: form.data.slug,
           emoji: form.data.emoji,
         });
-        await utils.team.get.invalidate();
+        await queryClient.invalidateQueries({
+          queryKey: queries.team.get.queryOptions().queryKey,
+        });
 
         toast.success("Team created successfully");
         onCancel?.();
@@ -56,14 +60,18 @@
 
   const slugDebounced = new Debounced(() => $formData.slug, 500);
 
-  const slugAvailableQuery = eden.team
-    .checkSlug(reactiveQueryArgs(() => ({ slug: slugDebounced.current })))
-    .get.createQuery(
-      reactiveQueryArgs(() => ({
-        enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed,
-        gcTime: 0,
-      }))
-    );
+  const slugAvailableOptions = $derived(
+    queries.team.checkSlug({ slug: slugDebounced.current }).get.queryOptions({
+      params: { slug: slugDebounced.current },
+    })
+  );
+  const slugAvailableQuery = createQuery(
+    reactiveQueryArgs(() => ({
+      ...slugAvailableOptions,
+      enabled: $formData?.slug?.trim()?.length !== 0 && !$delayed,
+      gcTime: 0,
+    }))
+  );
 
   const handleEnterName = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -108,7 +116,7 @@
         {#snippet children({ props })}
           <div
             id="slug"
-            class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring group col-span-3 flex h-10 w-full rounded-md border px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+            class="group col-span-3 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           >
             <p>/</p>
             <input

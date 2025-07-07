@@ -1,4 +1,4 @@
-import type {Prisma} from '@prisma/client';
+import type { Prisma } from "@prisma/client";
 
 interface User {
   id: number;
@@ -13,7 +13,7 @@ export const createUser = async (extendedPrisma: PrismaClient, user: User) =>
   await extendedPrisma.user.create({
     data: user,
     uncache: {
-      uncacheKeys: ['*'],
+      uncacheKeys: ["*"],
       hasPattern: true,
     },
     select: {
@@ -23,10 +23,7 @@ export const createUser = async (extendedPrisma: PrismaClient, user: User) =>
     },
   });
 
-export const createManyUser = async (
-  extendedPrisma: PrismaClient,
-  users: User[],
-) =>
+export const createManyUser = async (extendedPrisma: PrismaClient, users: User[]) =>
   await extendedPrisma.user.createManyAndReturn({
     data: users,
     select: {
@@ -39,10 +36,10 @@ export const createManyUser = async (
 export const updateUserDetails = async (
   extendedPrisma: PrismaClient,
   user: User,
-  uncache?: {uncacheKeys: string[]; hasPattern?: boolean},
+  uncache?: { uncacheKeys: string[]; hasPattern?: boolean }
 ) =>
   await extendedPrisma.user.update({
-    where: {id: user.id},
+    where: { id: user.id },
     data: user,
     select: {
       id: true,
@@ -54,7 +51,7 @@ export const updateUserDetails = async (
 
 export const autoFindUserByWhereUniqueInput = async (
   extendedPrisma: PrismaClient,
-  where: Prisma.UserWhereUniqueInput,
+  where: Prisma.UserWhereUniqueInput
 ) =>
   await extendedPrisma.user.findUnique({
     where,
@@ -69,13 +66,13 @@ export const customFindUserByWhereUniqueInput = async (
   extendedPrisma: PrismaClient,
   where: Prisma.UserWhereUniqueInput,
   key: string,
-  infinite = false,
+  infinite = false
 ) =>
   await extendedPrisma.user.findUnique({
     where,
     cache: {
       key,
-      ...(infinite ? {ttl: Number.POSITIVE_INFINITY} : {}),
+      ...(infinite ? { ttl: Number.POSITIVE_INFINITY } : {}),
     },
     select: {
       id: true,
@@ -88,7 +85,7 @@ export const deleteUserById = async (
   extendedPrisma: PrismaClient,
   id: number,
   uncacheKeys: string[],
-  hasPattern = false,
+  hasPattern = false
 ) =>
   await extendedPrisma.user.delete({
     where: {
@@ -103,24 +100,17 @@ export const deleteUserById = async (
 export const deleteAllUsers = async (extendedPrisma: PrismaClient) =>
   await extendedPrisma.user.deleteMany({
     uncache: {
-      uncacheKeys: [extendedPrisma.getKeyPattern({params: [{prisma: '*'}]})],
+      uncacheKeys: [extendedPrisma.getKeyPattern({ params: [{ prisma: "*" }] })],
       hasPattern: true,
     },
   });
 
-export const getCountOfUsersWithoutCaching = async (
-  extendedPrisma: PrismaClient,
-) =>
+export const getCountOfUsersWithoutCaching = async (extendedPrisma: PrismaClient) =>
   await extendedPrisma.user.count({
     cache: false,
   });
 
-export const deleteAllUsersAndGetCountOfUsersWithoutCaching = (
-  extendedPrisma: PrismaClient,
-) =>
-  deleteAllUsers(extendedPrisma).then(() =>
-    getCountOfUsersWithoutCaching(extendedPrisma),
-  );
+export const deleteAllUsersAndGetCountOfUsersWithoutCaching = (extendedPrisma: PrismaClient) =>
+  deleteAllUsers(extendedPrisma).then(() => getCountOfUsersWithoutCaching(extendedPrisma));
 
-export const delay = (ms: number) =>
-  new Promise(resolve => setTimeout(resolve, ms));
+export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

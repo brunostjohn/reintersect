@@ -1,4 +1,3 @@
-
 # Prisma Extension Redis
 
 [![test](https://github.com/yxx4c/prisma-extension-redis/actions/workflows/test.yml/badge.svg)](https://github.com/yxx4c/prisma-extension-redis/actions/workflows/test.yml)
@@ -101,8 +100,8 @@ const auto: AutoCacheConfig = {
 
 **Note**:
 
- 1. Excluded operations and models will not benefit from auto-caching.
- 2. Use `ttl` and `stale` values to define caching duration.
+1.  Excluded operations and models will not benefit from auto-caching.
+2.  Use `ttl` and `stale` values to define caching duration.
 
 ### Step 3: Configure Cache Client
 
@@ -137,9 +136,7 @@ const config: CacheConfig = {
 Now, extend your Prisma client with caching capabilities using `prisma-extension-redis`:
 
 ```javascript
-const extendedPrisma = prisma.$extends(
-  PrismaExtensionRedis({ config, client })
-);
+const extendedPrisma = prisma.$extends(PrismaExtensionRedis({ config, client }));
 ```
 
 ---
@@ -183,7 +180,7 @@ For greater control over caching, generate custom cache keys and TTL settings.
 **Example with Custom Cache Key:**
 
 ```javascript
-const customKey = extendedPrisma.getKey({ params: [{ prisma: 'User' }, { id: userId }] });
+const customKey = extendedPrisma.getKey({ params: [{ prisma: "User" }, { id: userId }] });
 
 extendedPrisma.user.findUnique({
   where: { id: userId },
@@ -204,9 +201,9 @@ extendedPrisma.user.update({
   data: { username: newUsername },
   uncache: {
     uncacheKeys: [
-      extendedPrisma.getKey({ params: [{ prisma: 'User' }, { id: userId }] }), // Specific key to invalidate
-      extendedPrisma.getKeyPattern({ params: [{ prisma: '*' }, { id: userId }]}), // Pattern for wildcard invalidation
-      extendedPrisma.getKeyPattern({ params: [{ prisma: 'Post' }, { id: userId }, { glob: '*' }]}), // Use glob for more complex patterns
+      extendedPrisma.getKey({ params: [{ prisma: "User" }, { id: userId }] }), // Specific key to invalidate
+      extendedPrisma.getKeyPattern({ params: [{ prisma: "*" }, { id: userId }] }), // Pattern for wildcard invalidation
+      extendedPrisma.getKeyPattern({ params: [{ prisma: "Post" }, { id: userId }, { glob: "*" }] }), // Use glob for more complex patterns
     ],
     hasPattern: true, // Use pattern matching for invalidation
   },

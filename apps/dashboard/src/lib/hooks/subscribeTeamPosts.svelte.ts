@@ -1,8 +1,7 @@
 import SuperJSON from "superjson";
-import type { EdenTreatySvelteQueryUtils } from "@ap0nia/eden-svelte-query";
-import { edenMutate, type InferOutput } from "$lib/backendClient";
-import type { App } from "@/app";
+import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
 import { useEdenWebSocket } from "./useEdenWebSocket.svelte";
+import type { InfiniteData, QueryClient } from "@tanstack/svelte-query";
 
 interface BaseMessage {
   type: "create" | "update" | "delete";
@@ -28,7 +27,7 @@ interface DeleteMessage extends BaseMessage {
 export type Message = CreateMessage | UpdateMessage | DeleteMessage;
 
 export const subscribeTeamPosts = (slug: string, handler: (data: Message) => Promise<void>) => {
-  const sub = edenMutate.team({ slug }).listenMessageBoardPost.subscribe();
+  const sub = edenRaw.team({ slug }).listenMessageBoardPost.subscribe();
   const handleMessage: Parameters<typeof sub.subscribe>[0] = async ({ data }) => {
     const { message } = data as { message: string };
     if (!(typeof message === "string")) return;
@@ -40,55 +39,69 @@ export const subscribeTeamPosts = (slug: string, handler: (data: Message) => Pro
   return () => s.close();
 };
 
-const handleNewTeamPost = <T>(
+const handleNewTeamPost = async (
   { type, post }: Message,
-  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   if (type !== "create") return;
   if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
 
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
-  vals()
-    .utils.team({ slug: vals().slug })
-    .infiniteMessageBoardPost.get.setData(
-      { limit: 10 },
-      // @ts-expect-error - badly typed
-      (queryData) => {
-        if (!queryData) return queryData;
-        return {
-          // @ts-expect-error - badly typed
-          pages: [{ posts: [post], nextCursor: post.id }, ...queryData.pages],
-          // @ts-expect-error - badly typed
-          pageParams: [null, ...queryData.pageParams],
-        };
-      }
-    );
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+  await vals().queryClient.cancelQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+
+  vals().queryClient.setQueryData<
+    InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
+  >(
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+    (data) => {
+      if (!data) return data;
+
+      return {
+        pages: [{ posts: [post], nextCursor: post.id }, ...data.pages],
+        pageParams: [null, ...data.pageParams],
+      };
+    }
+  );
+  await vals().queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+  await vals().queryClient.refetchQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
 };
 
-const handleDeleteTeamPost = <T>(
+const handleDeleteTeamPost = (
   { type, postId }: Message,
-  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   if (type !== "delete") return;
 
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
-  vals()
-    .utils.team({ slug: vals().slug })
-    .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+  vals().queryClient.cancelQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+  vals().queryClient.setQueryData<
+    InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
+  >(
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+    (data) => {
       if (!data) return data;
-      const oldData = data as unknown as {
-        pages: {
-          posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
-          nextCursor: string;
-        }[];
-        pageParams: { cursor: string }[];
-      };
 
       const newPages = [];
 
-      for (const page of oldData.pages) {
+      for (const page of data.pages) {
         const newPosts = page.posts.filter((post) => post.id !== postId);
 
         if (page.nextCursor === postId && page.posts.length > 1) {
@@ -103,51 +116,71 @@ const handleDeleteTeamPost = <T>(
       }
 
       return {
-        ...oldData,
+        ...data,
         pages: newPages,
       };
-    });
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+    }
+  );
+  vals().queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+  vals().queryClient.refetchQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
 };
 
-const handleUpdateTeamPost = <T>(
+const handleUpdateTeamPost = (
   { type, post }: Message,
-  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   if (type !== "update") return;
   if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
 
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
-  vals()
-    .utils.team({ slug: vals().slug })
-    .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+  vals().queryClient.cancelQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+  vals().queryClient.setQueryData<
+    InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
+  >(
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+    (data) => {
       if (!data) return data;
-      const oldData = data as unknown as {
-        pages: {
-          posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
-          nextCursor: string;
-        }[];
-        pageParams: { cursor: string }[];
-      };
-      const newPages = oldData.pages.map((page) => {
+
+      const newPages = data.pages.map((page) => {
         const newPosts = page.posts.map((oldPost) => {
           if (oldPost.id === post.id) return post;
           return oldPost;
         });
         return { ...page, posts: newPosts };
       });
-      return { ...oldData, pages: newPages };
-    });
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.invalidate({ limit: 10 });
-  vals().utils.team({ slug: vals().slug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+      return { ...data, pages: newPages };
+    }
+  );
+  vals().queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
+  vals().queryClient.refetchQueries({
+    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+      query: { limit: 10 },
+    }).queryKey,
+  });
 };
 
-export const useNewTeamPost = <T>(
-  vals: () => { slug: string; utils: EdenTreatySvelteQueryUtils<App, T>; userId?: string }
+export const useNewTeamPost = (
+  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   useEdenWebSocket(
-    () => edenMutate.team({ slug: vals().slug }).listenMessageBoardPost.subscribe(),
+    () => edenRaw.team({ slug: vals().slug }).listenMessageBoardPost.subscribe(),
     () => ({
       onMessage: async (_, { data }) => {
         const { message } = data as { message: string };

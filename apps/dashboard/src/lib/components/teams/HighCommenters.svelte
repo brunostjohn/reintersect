@@ -9,7 +9,7 @@
   const { post }: Props = $props();
 </script>
 
-<div class="border-muted-foreground/20 flex w-fit items-center gap-2 rounded-full border px-3 py-2">
+<div class="flex w-fit items-center gap-2 rounded-full border border-muted-foreground/20 px-3 py-2">
   <div class="flex items-center -space-x-2">
     {#each post.highCommenters as commenter (commenter.id)}
       <Avatar.Root class="size-4">
@@ -20,7 +20,7 @@
       </Avatar.Root>
     {/each}
   </div>
-  <p class="text-muted-foreground text-sm">
+  <p class="text-sm text-muted-foreground">
     {post.commentCount} replies
   </p>
 </div>

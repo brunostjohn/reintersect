@@ -9,11 +9,8 @@
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
 
-  import { eden } from "$lib/backendClient";
-
   const session = useSession();
   const { user } = $derived(session);
-  const utils = eden.getUtils();
   const qc = useQueryClient();
   const initials = $derived((user?.firstName?.charAt(0) ?? "") + (user?.lastName?.charAt(0) ?? ""));
 
@@ -31,7 +28,7 @@
 
     await qc.invalidateQueries({ queryKey: ["session"] });
     await qc.refetchQueries({ queryKey: ["session"] });
-    await utils.invalidate();
+    await qc.invalidateQueries();
   };
 
   let intercomOpen = $state(false);
@@ -64,7 +61,7 @@
   });
 </script>
 
-<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
+<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}

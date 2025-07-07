@@ -80,14 +80,18 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
     }
   )
   .group(
-    "/message/:toMemberId",
+    "/message/:toMemberId/listen",
     {
       params: t.Object({
         toMemberId: t.String(),
       }),
+      parse: () => null,
     },
     (group) =>
       group
+        .onError(({ error }) => {
+          log.error({ error }, "Error in message group");
+        })
         .derive(async ({ member, params: { toMemberId } }) => {
           if (member.id === toMemberId) {
             log.error(
@@ -267,6 +271,9 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                 "Error quitting sub"
               );
             }
+          },
+          error: ({ error }) => {
+            log.error({ error }, "Error in ws");
           },
         })
   );

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { cn, Select } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
 
   interface Props {
     value: "Owner" | "Admin" | "Member";
@@ -15,34 +17,38 @@
 
   const { value, id, teamMemberId, slug, limit, page }: Props = $props();
 
-  const handleValueChange = (value: string) => {
-    $updateRoleMutation.mutate(
-      { role: value as "Admin" | "Member" },
-      {
-        onSuccess: async () => {
-          await utils.team({ slug }).members.get.invalidate({ limit, page });
-          await utils.team({ slug }).members.get.refetch({ limit, page });
-        },
-        success: true,
-      }
-    );
-  };
-
   const session = useSession();
   const { member } = $derived(session);
   const isMe = $derived(member?.id === id);
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
+  const options = $derived(
+    queries.team({ slug }).members({ teamMemberId }).patch.mutationOptions()
+  );
+  const updateRoleMutation = createMutation(reactiveQueryArgs(() => options));
+  const mutate = (role: "Admin" | "Member") =>
+    Effect.runPromise(
+      Effect.tryPromise(() => $updateRoleMutation.mutateAsync({ role })).pipe((e) =>
+        Effect.andThen(e, {
+          onSuccess: async () => {
+            await queryClient.invalidateQueries({
+              queryKey: queries.team({ slug }).members.get.queryOptions({
+                query: { limit, page },
+              }).queryKey,
+            });
+            await queryClient.refetchQueries({
+              queryKey: queries.team({ slug }).members.get.queryOptions({
+                query: { limit, page },
+              }).queryKey,
+            });
+          },
+        })
+      )
+    );
 
-  const updateRoleMutation = eden
-    .team(reactiveQueryArgs(() => ({ slug })))
-    .members(reactiveQueryArgs(() => ({ teamMemberId })))
-    .patch.createMutation({
-      onSuccess: async () => {
-        await utils.team({ slug }).members.get.invalidate({ limit, page });
-        await utils.team({ slug }).members.get.refetch({ limit, page });
-      },
-    });
+  const handleValueChange = (value: string) => {
+    mutate(value as "Admin" | "Member");
+  };
 </script>
 
 <Select.Root

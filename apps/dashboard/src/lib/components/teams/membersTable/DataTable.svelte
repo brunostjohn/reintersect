@@ -3,22 +3,27 @@
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { membersTableColumns } from "./index";
   import InvitePopover from "./InviteMemberPopover.svelte";
+  import { createQuery } from "@tanstack/svelte-query";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersQuery = eden.team(reactiveQueryArgs(() => ({ slug }))).members.get.createQuery(
-    reactiveQueryArgs(() => ({
-      limit: pagination.pageSize,
-      page: pagination.pageIndex + 1,
-      search: debouncedSearchValue.current.trim(),
-    }))
+  const membersOptions = $derived(
+    queries.team({ slug: slug }).members.get.queryOptions({
+      query: {
+        limit: pagination.pageSize,
+        page: pagination.pageIndex + 1,
+        search: debouncedSearchValue.current.trim(),
+      },
+      params: { slug },
+    })
   );
+  const membersQuery = createQuery(reactiveQueryArgs(() => membersOptions));
 
   type DataTableProps = {
     slug: string;

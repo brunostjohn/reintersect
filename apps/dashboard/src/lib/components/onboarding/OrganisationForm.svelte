@@ -19,9 +19,8 @@
   }
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
-  const utils = eden.getUtils();
   const qc = useQueryClient();
-  const createOrgMutation = eden.workspace.post.createMutation({
+  const createOrgMutation = eden.workspace.post.createMutation(undefined, {
     onError: (e) => {
       captureException(e);
       toast.error("Failed to create workspace");
@@ -40,7 +39,7 @@
 
       await auth.organization.setActive({ organizationId: org.id });
 
-      await utils.invalidate();
+      await qc.invalidateQueries();
       await qc.invalidateQueries({ queryKey: ["session"] });
 
       if (renderInCard) {

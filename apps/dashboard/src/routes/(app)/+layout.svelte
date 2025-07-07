@@ -12,6 +12,7 @@
   import { FeatureBaseSDK } from "$lib/components";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
+  import ErrorBoundary from "./ErrorBoundary.svelte";
 
   interface Props {
     children: Snippet;
@@ -94,7 +95,14 @@
   <AppSidebar />
   <Sidebar.Inset class="">
     <!-- <AppHeader /> -->
-    <main class="full bg-background relative h-full w-full">
+    <main class="full relative h-full w-full bg-background">
+      <!-- <svelte:boundary>
+        {@render children()}
+
+        {#snippet failed(error, reset)}
+          <ErrorBoundary {error} {reset} />
+        {/snippet}
+      </svelte:boundary> -->
       {@render children()}
     </main>
   </Sidebar.Inset>

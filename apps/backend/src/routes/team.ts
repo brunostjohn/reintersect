@@ -70,14 +70,6 @@ export const teamHandle = createElysia({
       return teams;
     },
     {
-      response: {
-        200: t.Array(
-          t.Object({
-            id: t.String(),
-            slug: t.String(),
-          })
-        ),
-      },
       detail: {
         description: "Get all teams",
       },

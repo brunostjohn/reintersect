@@ -2,8 +2,8 @@
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { eden, edenMutate } from "$lib/backendClient";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { edenRaw, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
 
   interface Props {
@@ -18,25 +18,34 @@
 
   let { slug, teamMemberId, open = $bindable(false), limit, page, onSuccess }: Props = $props();
 
-  const utils = eden.getUtils();
-
   let openDeleteDialog = $state(false);
+
+  const queryClient = useQueryClient();
 
   const deleteMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async (teamMemberId: string) => {
-        const { data, error } = await edenMutate
-          .team({ slug })
-          .members({ teamMemberId })
-          .delete({});
+        const { data, error } = await edenRaw.team({ slug }).members({ teamMemberId }).delete({});
         if (error) throw error;
         return data;
       },
       onSuccess: async () => {
-        await utils.team({ slug }).members.get.invalidate({ limit, page });
-        await utils.team({ slug }).members.get.refetch({ limit, page });
-        await utils.team({ slug }).get.invalidate();
-        await utils.team({ slug }).get.refetch();
+        await queryClient.invalidateQueries({
+          queryKey: queries.team({ slug }).members.get.queryOptions({
+            query: { page, limit },
+          }).queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries.team({ slug }).members.get.queryOptions({
+            query: { page, limit },
+          }).queryKey,
+        });
+        await queryClient.invalidateQueries({
+          queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+        });
         toast.success("Member removed");
         openDeleteDialog = false;
         onSuccess?.();

@@ -8,7 +8,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { inviteMemberFormSchema } from "./inviteMemberFormSchema";
   import { reactiveQueryArgs } from "$lib/hooks";
-  import { edenMutate, type InferInput } from "$lib/backendClient";
+  import { edenRaw, type InferInput } from "$lib/backendClient";
 
   interface Props {
     onInvited: () => void;
@@ -19,7 +19,7 @@
   const inviteMemberMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async (member: InferInput["member"]["post"]["0"]) => {
-        const { data, error } = await edenMutate.member.post(member);
+        const { data, error } = await edenRaw.member.post(member);
         if (error) throw error;
 
         return data;

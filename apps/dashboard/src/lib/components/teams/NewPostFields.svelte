@@ -1,10 +1,9 @@
 <script lang="ts">
   import { ChevronLeft, LoaderCircle, Send } from "@reintersect/ui/icons";
-  import { Button, Tooltip } from "@reintersect/ui";
+  import { Button, Tooltip, Tiptap } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "$lib/components/ui";
   import { createPostMutation } from "./newPostMutation.svelte";
-  import { eden } from "$lib/backendClient";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     onclick?: () => void;
@@ -20,9 +19,8 @@
     title.trim().length > 0 && content !== null && "content" in (content?.content?.[0] ?? {})
   );
 
-  const utils = eden.getUtils();
-
-  const postMutation = createPostMutation(utils, () => ({
+  const queryClient = useQueryClient();
+  const postMutation = createPostMutation(queryClient, () => ({
     teamSlug,
     onsubmit: () => {
       title = "";

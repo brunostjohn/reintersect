@@ -1,19 +1,19 @@
-import {PrismaClient} from '@prisma/client';
+import { PrismaClient } from "@prisma/client";
 import {
   type AutoCacheConfig,
   type CacheConfig,
   PrismaExtensionRedis,
   type RedisOptions,
-} from '../src';
+} from "../src";
 
 const client = process.env.REDIS_SERVICE_URI as RedisOptions;
 
 const auto: AutoCacheConfig = {
-  excludedModels: ['Post'],
-  excludedOperations: ['findFirst'],
+  excludedModels: ["Post"],
+  excludedOperations: ["findFirst"],
   models: [
     {
-      model: 'User',
+      model: "User",
       excludedOperations: [],
       ttl: 120,
       stale: 30,
@@ -26,13 +26,13 @@ const config: CacheConfig = {
   ttl: 60,
   stale: 30,
   auto,
-  type: 'JSON',
+  type: "JSON",
 };
 
 export const prisma = new PrismaClient();
 
 export const extendedPrismaWithJsonAndCustomAutoCache = prisma.$extends(
-  PrismaExtensionRedis({config, client}),
+  PrismaExtensionRedis({ config, client })
 );
 
 export const extendedPrismaWithJsonAndAutoCacheTrue = prisma.$extends(
@@ -42,28 +42,28 @@ export const extendedPrismaWithJsonAndAutoCacheTrue = prisma.$extends(
       auto: true,
     },
     client,
-  }),
+  })
 );
 
 export const extendedPrismaWithStringAndCustomAutoCache = prisma.$extends(
   PrismaExtensionRedis({
     config: {
       ...config,
-      type: 'STRING',
+      type: "STRING",
     },
     client,
-  }),
+  })
 );
 
 export const extendedPrismaWithStringAndAutoCacheTrue = prisma.$extends(
   PrismaExtensionRedis({
     config: {
       ...config,
-      type: 'STRING',
+      type: "STRING",
       auto: true,
     },
     client,
-  }),
+  })
 );
 
 export const extendedPrismaWithExtendedStale = prisma.$extends(
@@ -72,10 +72,10 @@ export const extendedPrismaWithExtendedStale = prisma.$extends(
       auto: true,
       stale: 300,
       ttl: 1,
-      type: 'JSON',
+      type: "JSON",
     },
     client,
-  }),
+  })
 );
 
 export const extendedPrismaWithInvalidCacheType = prisma.$extends(
@@ -83,8 +83,8 @@ export const extendedPrismaWithInvalidCacheType = prisma.$extends(
     config: {
       ...config,
       // @ts-ignore: Intnetionally using invalid type for testing
-      type: 'INVALID',
+      type: "INVALID",
     },
     client,
-  }),
+  })
 );

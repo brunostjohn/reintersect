@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
+  import { createInfiniteQuery } from "@tanstack/svelte-query";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
 
   interface Props {
@@ -10,15 +11,15 @@
 
   const { teamSlug, postId }: Props = $props();
 
-  const messageBoardPostCommentsQuery = eden
-    .team(reactiveQueryArgs(() => ({ slug: teamSlug })))
-    .messageBoardPost(reactiveQueryArgs(() => ({ postId })))
-    .infiniteComments.get.createInfiniteQuery(
-      { limit: 50 },
-      {
-        getNextPageParam: (lastPage) => lastPage.nextCursor,
-      }
-    );
+  const options = $derived(
+    queries
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId })
+      .infiniteComments.get.infiniteQueryOptions({ query: { limit: 50 } })
+  );
+  const messageBoardPostCommentsQuery = createInfiniteQuery(
+    reactiveQueryArgs(() => ({ ...options, getNextPageParam: (lastPage) => lastPage.nextCursor }))
+  );
 </script>
 
 <div class="mb-4 flex flex-col gap-2 px-1">
