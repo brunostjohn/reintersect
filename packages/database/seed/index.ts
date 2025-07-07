@@ -187,6 +187,29 @@ export async function main() {
 
   await db.team.create({
     data: {
+      name: "Frens",
+      slug: "frens",
+      emoji: "👩‍💻",
+      orgId: reintersect.id,
+      members: {
+        createMany: {
+          data: [
+            {
+              memberId: brunoMember.id,
+              role: "Owner",
+            },
+            {
+              memberId: austinMember.id,
+              role: "Admin",
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  await db.team.create({
+    data: {
       name: "Bruno and Fabia",
       slug: "bruno-and-fabia",
       emoji: "👩‍💻",
