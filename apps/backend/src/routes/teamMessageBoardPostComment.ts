@@ -26,7 +26,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   guardOrg: true,
   guardUser: true,
 })
-  .group("/team/:slug/messageBoardPost/:postId", (group) =>
+  .group("/team/:slug/messageBoardPost/:postId", { parse: () => null }, (group) =>
     group
       .derive(async ({ params: { slug, postId }, member }) => {
         const { result: post } = await db.teamMessageBoardPost.findUnique({

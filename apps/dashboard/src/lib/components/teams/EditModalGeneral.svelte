@@ -4,53 +4,49 @@
   import { toast } from "svelte-sonner";
   import type { EditModalChildProps } from "./editModalTypes";
   import DeleteCircleModal from "./DeleteCircleModal.svelte";
-  import { eden } from "$lib/backendClient";
+  import { queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { dev } from "$app/environment";
   import SettingPartContainer from "../ui/settings/SettingPartContainer.svelte";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
 
   const { slug, name, imageUrl, onSuccess }: EditModalChildProps & { onSuccess: () => void } =
     $props();
 
-  const utils = eden.getUtils();
-
-  const teamMutation = eden.team(reactiveQueryArgs(() => ({ slug }))).patch.createMutation({
-    onError: (e) => {
-      toast.error("Failed to update banner", {
-        description: dev ? e.message : undefined,
-      });
-    },
-    onSuccess: () => {
-      utils.team({ slug }).get.cancel();
-      utils.team({ slug }).get.invalidate();
-      utils.team({ slug }).get.refetch();
-      toast.success("Banner updated");
-    },
-  });
+  const queryClient = useQueryClient();
+  const options = $derived(queries.team({ slug }).patch.mutationOptions());
+  const teamMutation = createMutation(reactiveQueryArgs(() => options));
+  const mutate = (banner: File) =>
+    Effect.runPromiseExit(
+      Effect.tryPromise(() => $teamMutation.mutateAsync({ banner })).pipe((e) =>
+        Effect.match(e, {
+          onFailure: (e) => {
+            toast.error("Failed to update banner", {
+              description: dev ? e.message : undefined,
+            });
+          },
+          onSuccess: () => {
+            queryClient.cancelQueries({
+              queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+            });
+            queryClient.invalidateQueries({
+              queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+            });
+            queryClient.refetchQueries({
+              queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+            });
+            toast.success("Banner updated");
+          },
+        })
+      )
+    );
 
   const onCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "banner.png", { type: "image/png" });
 
-    $teamMutation.mutate(
-      {
-        banner: file,
-      },
-      {
-        success: true,
-        onError: (e) => {
-          toast.error("Failed to update banner", {
-            description: dev ? e.message : undefined,
-          });
-        },
-        onSuccess: () => {
-          utils.team({ slug }).get.cancel();
-          utils.team({ slug }).get.invalidate();
-          utils.team({ slug }).get.refetch();
-          toast.success("Banner updated");
-        },
-      }
-    );
+    await mutate(file);
   };
 </script>
 

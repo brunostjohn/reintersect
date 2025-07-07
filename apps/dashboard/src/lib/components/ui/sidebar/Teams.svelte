@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
-  import { Plus, Shapes, Sticker } from "@reintersect/ui/icons";
+  import { Plus, Shapes } from "@reintersect/ui/icons";
   import { createQuery } from "@tanstack/svelte-query";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import { eden } from "$lib/backendClient";
@@ -55,7 +55,7 @@
   <Sidebar.GroupContent>
     <Sidebar.Menu>
       {#if $teamsQuery.data}
-        {#each $teamsQuery.data as team}
+        {#each $teamsQuery.data as team (team.id)}
           <TeamsCollapsible name={team.name} emoji={team.emoji} slug={team.slug} />
         {:else}
           <div

@@ -13,14 +13,13 @@
   import { goto } from "$app/navigation";
 
   const orgsQuery = eden.organisations.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
+  const activeOrg = $derived($orgsQuery.data?.find?.((org) => org.active));
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {
     orgDropdownOpen = false;
   };
 
-  const utils = eden.getUtils();
   const qc = useQueryClient();
 
   const onPick = async (organizationId: string) => {
@@ -37,7 +36,7 @@
 
     // mega data nuke
     await qc.invalidateQueries({ queryKey: ["session"] });
-    await utils.invalidate();
+    await qc.invalidateQueries();
   };
 </script>
 

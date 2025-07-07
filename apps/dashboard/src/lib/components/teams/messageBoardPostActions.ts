@@ -1,14 +1,13 @@
-import type { EdenTreatySvelteQueryUtils } from "@ap0nia/eden-svelte-query";
 import { createMutation } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
 import { captureException } from "@sentry/sveltekit";
-import type { App } from "@/app";
-import { edenMutate, type InferOutput } from "$lib/backendClient";
+import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
+import type { InfiniteData, QueryClient } from "@tanstack/svelte-query";
 import { reactiveQueryArgs } from "$lib/hooks";
 import { dev } from "$app/environment";
 
-export const createDeletePostMutation = <A>(
-  utils: EdenTreatySvelteQueryUtils<App, A>,
+export const createDeletePostMutation = (
+  queryClient: QueryClient,
   vals: () => { teamSlug: string; postId: string },
   onSuccess: () => void
 ) =>
@@ -20,7 +19,7 @@ export const createDeletePostMutation = <A>(
     reactiveQueryArgs(() => ({
       mutationKey: ["messageBoardPost", "post", "delete", vals().teamSlug, vals().postId],
       mutationFn: async () => {
-        const { data, error } = await edenMutate
+        const { data, error } = await edenRaw
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
           .delete({});
@@ -32,22 +31,29 @@ export const createDeletePostMutation = <A>(
         return data;
       },
       onSuccess: () => {
-        utils.team({ slug: vals().teamSlug }).infiniteMessageBoardPost.get.cancel({ limit: 10 });
-        utils
-          .team({ slug: vals().teamSlug })
-          .infiniteMessageBoardPost.get.setData({ limit: 10 }, (data) => {
+        queryClient.cancelQueries({
+          queryKey: queries
+            .team({ slug: vals().teamSlug })
+            .infiniteMessageBoardPost.get.queryOptions({
+              query: {
+                limit: 10,
+              },
+            }).queryKey,
+        });
+        queryClient.setQueryData<
+          InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
+        >(
+          queries.team({ slug: vals().teamSlug }).infiniteMessageBoardPost.get.queryOptions({
+            query: {
+              limit: 10,
+            },
+          }).queryKey,
+          (data) => {
             if (!data) return data;
-            const oldData = data as unknown as {
-              pages: {
-                posts: InferOutput["team"][":slug"]["messageBoardPost"]["post"][];
-                nextCursor: string;
-              }[];
-              pageParams: { cursor: string }[];
-            };
 
             const newPages = [];
 
-            for (const page of oldData.pages) {
+            for (const page of data.pages) {
               const newPosts = page.posts.filter((post) => post.id !== vals().postId);
 
               if (page.nextCursor === vals().postId && page.posts.length > 1) {
@@ -62,14 +68,30 @@ export const createDeletePostMutation = <A>(
             }
 
             return {
-              ...oldData,
+              ...data,
               pages: newPages,
             };
-          });
-        utils
-          .team({ slug: vals().teamSlug })
-          .infiniteMessageBoardPost.get.invalidate({ limit: 10 });
-        utils.team({ slug: vals().teamSlug }).infiniteMessageBoardPost.get.refetch({ limit: 10 });
+          }
+        );
+
+        queryClient.invalidateQueries({
+          queryKey: queries
+            .team({ slug: vals().teamSlug })
+            .infiniteMessageBoardPost.get.queryOptions({
+              query: {
+                limit: 10,
+              },
+            }).queryKey,
+        });
+        queryClient.refetchQueries({
+          queryKey: queries
+            .team({ slug: vals().teamSlug })
+            .infiniteMessageBoardPost.get.queryOptions({
+              query: {
+                limit: 10,
+              },
+            }).queryKey,
+        });
         onSuccess();
         toast.success("Post deleted successfully!");
       },

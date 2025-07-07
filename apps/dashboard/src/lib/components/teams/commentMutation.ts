@@ -1,23 +1,21 @@
-import type { EdenTreatySvelteQueryUtils } from "@ap0nia/eden-svelte-query";
-import { createMutation } from "@tanstack/svelte-query";
+import { createMutation, type InfiniteData, type QueryClient } from "@tanstack/svelte-query";
 import { toast } from "svelte-sonner";
-import type { App } from "@reintersect/backend";
-import { edenMutate, type InferInput, type InferOutput } from "$lib/backendClient";
+import { edenRaw, queries, type InferInput, type InferOutput } from "$lib/backendClient";
 import { dev } from "$app/environment";
 
-export const createCommentMutation = <A>(
-  utils: EdenTreatySvelteQueryUtils<App, A>,
+export const createCommentMutation = (
+  queryClient: QueryClient,
   vals: () => { postId: string; teamSlug: string },
   onMutate?: () => void
 ) =>
   createMutation<
     InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["comment"]["post"],
     Error,
-    InferInput["team"][":slug"]["messageBoardPost"][":postId"]["comment"]["post"]["0"]
+    InferInput["team"][":slug"]["messageBoardPost"][":postId"]["comment"]["post"]["body"]
   >({
     mutationKey: ["messageBoardPost", "post", "comment", "create", vals().teamSlug, vals().postId],
     mutationFn: async ({ content }) => {
-      const { data, error } = await edenMutate
+      const { data, error } = await edenRaw
         .team({ slug: vals().teamSlug })
         .messageBoardPost({ postId: vals().postId })
         .comment.post({
@@ -31,15 +29,21 @@ export const createCommentMutation = <A>(
       return data;
     },
     onMutate: async ({ content }) => {
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        // @ts-expect-error - badly typed
-        .infiniteComments.get.setData({ limit: 50 }, (data) => {
-          const oldData = data as unknown as {
-            pages: { nextCursor: string; comments: { id: string }[] }[];
-            pageParams: null[];
-          };
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.queryOptions({
+            query: {
+              limit: 50,
+            },
+          }).queryKey,
+        (data) => {
+          if (!data) return data;
 
           const newComment = {
             id: "PENDING_COMMENT_ID",
@@ -54,70 +58,85 @@ export const createCommentMutation = <A>(
                 lastName: "User",
               },
             },
-          };
+          } as unknown as InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number];
 
-          if (oldData.pages?.[0]?.comments.length === 50) {
+          if (data?.pages?.[0]?.comments.length === 50) {
             return {
               pages: [
                 {
-                  nextCursor: null,
-                  comments: [newComment, ...oldData.pages[0].comments],
+                  nextCursor: undefined,
+                  comments: [newComment, ...data.pages[0].comments],
                 },
-                ...oldData.pages,
+                ...data.pages,
               ],
-              pageParams: [null, ...oldData.pageParams],
+              pageParams: [undefined, ...data.pageParams],
             };
           }
 
           return {
             pages: [
               {
-                nextCursor: oldData.pages[0].nextCursor,
-                comments: [newComment, ...oldData.pages[0].comments],
+                nextCursor: data.pages[0].nextCursor,
+                comments: [newComment, ...data.pages[0].comments],
               },
-              ...oldData.pages.slice(1),
+              ...data.pages.slice(1),
             ],
-            pageParams: [null, ...oldData.pageParams.slice(1)],
+            pageParams: [undefined, ...data.pageParams.slice(1)],
           };
-        });
+        }
+      );
 
       onMutate?.();
     },
     onError: async (error) => {
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        // @ts-expect-error - badly typed
-        .infiniteComments.get.setData({ limit: 50 }, (data) => {
-          const oldData = data as unknown as {
-            pages: { nextCursor: string; comments: { id: string }[] }[];
-            pageParams: null[];
-          };
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.queryOptions({
+            query: {
+              limit: 50,
+            },
+          }).queryKey,
+        (data) => {
+          if (!data) return data;
 
           return {
-            pages: oldData?.pages?.map((page) => ({
+            pages: data?.pages?.map((page) => ({
               ...page,
               comments: page.comments.filter((comment) => comment.id !== "PENDING_COMMENT_ID"),
             })),
-            pageParams: oldData?.pageParams,
+            pageParams: data?.pageParams,
           };
-        });
+        }
+      );
       toast.error("Failed to create comment", {
         description: dev ? error.message : undefined,
       });
     },
     onSuccess: async (newComment) => {
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        // @ts-expect-error - badly typed
-        .infiniteComments.get.setData({ limit: 50 }, (data) => {
-          const oldData = data as unknown as {
-            pages: { nextCursor: string; comments: { id: string }[] }[];
-            pageParams: null[];
-          };
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.queryOptions({
+            query: {
+              limit: 50,
+            },
+          }).queryKey,
+        (data) => {
+          if (!data) return data;
+
           return {
-            pages: oldData?.pages?.map((page) => ({
+            pages: data?.pages?.map((page) => ({
               ...page,
               comments: page.comments.map((comment) => {
                 if (comment.id === "PENDING_COMMENT_ID") {
@@ -126,30 +145,43 @@ export const createCommentMutation = <A>(
                 return comment;
               }),
             })),
-            pageParams: oldData?.pageParams,
+            pageParams: data?.pageParams,
           };
-        });
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        .get.invalidate();
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        .get.refetch();
+        }
+      );
+      queryClient.invalidateQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
+      queryClient.refetchQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
     },
     onSettled: async () => {
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        .infiniteComments.get.invalidate({
-          limit: 50,
-        });
-      utils
-        .team({ slug: vals().teamSlug })
-        .messageBoardPost({ postId: vals().postId })
-        .infiniteComments.get.refetch({
-          limit: 50,
-        });
+      queryClient.invalidateQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.queryOptions({
+            query: {
+              limit: 50,
+            },
+          }).queryKey,
+      });
+      queryClient.refetchQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.queryOptions({
+            query: {
+              limit: 50,
+            },
+          }).queryKey,
+      });
     },
   });

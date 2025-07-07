@@ -7,14 +7,14 @@
   import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
-  import { eden, type InferOutput } from "$lib/backendClient";
+  import { eden, queries, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
   import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
-
+  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
       pending?: true;
@@ -70,11 +70,11 @@
     element: containerDiv!,
   }));
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
 
   let commentContent = $state<JSONContent | null>(null);
   const commentMutation = createCommentMutation(
-    utils,
+    queryClient,
     () => ({
       postId: post.id,
       teamSlug,
@@ -92,13 +92,18 @@
     $commentMutation.mutate({ content: commentContent });
   };
 
-  const commentsQuery = eden
-    .team(reactiveQueryArgs(() => ({ slug: teamSlug })))
-    .messageBoardPost(reactiveQueryArgs(() => ({ postId: post.id })))
-    .infiniteComments.get.createInfiniteQuery(
-      reactiveQueryArgs(() => ({ limit: expandComments ? 4 : 1 })),
-      { getNextPageParam: (lastPage) => lastPage?.nextCursor }
-    );
+  const commentsOptions = $derived(
+    queries
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId: post.id })
+      .infiniteComments.get.infiniteQueryOptions({ query: { limit: expandComments ? 4 : 1 } })
+  );
+  const commentsQuery = createInfiniteQuery(
+    reactiveQueryArgs(() => ({
+      ...commentsOptions,
+      getNextPageParam: (lastPage) => lastPage?.nextCursor,
+    }))
+  );
 
   let lastViewingComment = $state<HTMLElement>();
   let observer = $state<IntersectionObserver | null>(null);
@@ -154,11 +159,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-muted-foreground text-sm">Posting...</p>
+          <p class="text-sm text-muted-foreground">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -166,7 +171,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
+          <p class="text-sm text-muted-foreground">{timestamp.time}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />

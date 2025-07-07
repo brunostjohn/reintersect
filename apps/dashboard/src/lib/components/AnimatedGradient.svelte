@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-
+  import { IsMounted } from "runed";
   let canvas: HTMLCanvasElement = $state(null)!;
+
+  const isMounted = new IsMounted();
 
   onMount(() => {
     const context = canvas.getContext("2d");
@@ -31,6 +33,8 @@
       );
 
     const startAnimation = () => {
+      if (!isMounted.current) return;
+
       for (let x = 0; x <= 30; x++) {
         for (let y = 0; y <= 30; y++) {
           color(x, y, R(x, y, time), G(x, y, time), B(x, y, time));
@@ -41,6 +45,10 @@
     };
 
     startAnimation();
+
+    return () => {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    };
   });
 
   interface Props {

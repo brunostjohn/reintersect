@@ -1,23 +1,28 @@
 import type { App } from "@reintersect/backend";
-import {
-  createEdenTreatySvelteQuery,
-  type InferTreatyQueryInput,
-  type InferTreatyQueryOutput,
-} from "@ap0nia/eden-svelte-query";
+import { edenTreatySvelteQuery } from "@ap0nia/eden-svelte-query";
+import { edenTreatyTanstackQuery } from "@ap0nia/eden-tanstack-query";
+import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
 import { treaty } from "@elysiajs/eden";
 import SuperJSON from "superjson";
 import { API_URL } from "./constants";
 
-export const eden = createEdenTreatySvelteQuery<App>({
-  domain: API_URL,
+export const eden = edenTreatySvelteQuery<App>(API_URL, {
   abortOnUnmount: true,
 });
-export const edenMutate = treaty<App>(API_URL, {
+
+export const queries = edenTreatyTanstackQuery<App>(API_URL, {
+  abortOnUnmount: true,
+});
+
+export const edenRaw = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
     if (options && options?.body) {
+      console.log("body", options.body);
       const bodyRead = JSON.parse(options.body as string);
+      console.log("bodyRead", bodyRead);
 
       options.body = SuperJSON.stringify(bodyRead);
+      console.log("options.body", options.body);
     }
 
     if (options) {
@@ -32,5 +37,5 @@ export const edenMutate = treaty<App>(API_URL, {
   },
 });
 
-export type InferInput = InferTreatyQueryInput<App>;
-export type InferOutput = InferTreatyQueryOutput<App>;
+export type InferInput = EdenTreatyInferInput<App>;
+export type InferOutput = EdenTreatyInferOutput<App>;

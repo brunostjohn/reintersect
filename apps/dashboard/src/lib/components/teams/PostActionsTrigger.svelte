@@ -13,7 +13,7 @@
             variant="ghost"
             class="group size-8 rounded-full p-1"
           >
-            <Ellipsis class="text-muted-foreground group-hover:text-foreground transition-all" />
+            <Ellipsis class="text-muted-foreground transition-all group-hover:text-foreground" />
           </Button>
         {/snippet}
       </Tooltip.Trigger>

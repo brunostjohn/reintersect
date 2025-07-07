@@ -39,7 +39,7 @@
       <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
     </li>
   </ul> -->
-  <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Members</p>
+  <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
   <ul class="mb-6 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">
       <Avatar.Root class="h-4 w-4">
@@ -50,7 +50,7 @@
       </Avatar.Root>
       <p class="text-sm">{user?.firstName} {user?.lastName}</p>
     </li>
-    {#each members ?? [] as member}
+    {#each members ?? [] as member (member.id)}
       <li class="align-center flex flex-row items-center gap-2">
         <Avatar.Root class="h-4 w-4">
           <Avatar.Image
@@ -71,7 +71,7 @@
             +{memberCount - (members?.length ?? 0)}
           </Avatar.Fallback>
         </Avatar.Root>
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           {memberCount - (members?.length ?? 0)} more {memberCount - (members?.length ?? 0) === 1
             ? "member"
             : "members"}

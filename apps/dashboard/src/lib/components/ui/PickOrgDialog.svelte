@@ -12,7 +12,6 @@
   }
 
   const orgs = eden.organisations.get.createQuery();
-  const utils = eden.getUtils();
   const qc = useQueryClient();
 
   let { open = $bindable(false) }: Props = $props();
@@ -29,7 +28,6 @@
       return;
     }
 
-    await utils.invalidate();
     await qc.invalidateQueries();
     window.location.reload();
     settingActive = false;

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { Separator, Skeleton } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import { eden, type InferOutput } from "$lib/backendClient";
+  import { eden, queries, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
+  import { createQuery } from "@tanstack/svelte-query";
 
   interface Props {
     teamSlug: string;
@@ -16,7 +17,8 @@
 
   const { teamSlug: slug, children, child }: Props = $props();
 
-  const teamQuery = eden.team(reactiveQueryArgs(() => ({ slug }))).get.createQuery();
+  const options = $derived(queries.team({ slug }).get.queryOptions());
+  const teamQuery = createQuery(reactiveQueryArgs(() => options));
 </script>
 
 {#if $teamQuery.data}
