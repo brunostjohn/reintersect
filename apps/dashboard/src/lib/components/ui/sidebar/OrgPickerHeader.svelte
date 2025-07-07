@@ -10,6 +10,7 @@
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
+  import { goto } from "$app/navigation";
 
   const orgsQuery = eden.organisations.get.createQuery();
   const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
@@ -31,6 +32,8 @@
       });
       return;
     }
+    // navigate to the home page
+    goto("/");
 
     // mega data nuke
     await qc.invalidateQueries({ queryKey: ["session"] });
@@ -60,7 +63,7 @@
             <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
             <Skeleton class="h-4 w-24" />
           {/if}
-          <ChevronsUpDown class="ml-auto size-4 text-muted-foreground" />
+          <ChevronsUpDown class="text-muted-foreground ml-auto size-4" />
         </Button>
       {/snippet}
     </Dropdown.Trigger>
@@ -75,7 +78,7 @@
           </Avatar.Root>
           <p class="font-medium">{org.name}</p>
           {#if org.active}
-            <Check class="ml-auto size-4 text-muted-foreground" />
+            <Check class="text-muted-foreground ml-auto size-4" />
           {/if}
         </Dropdown.Item>
       {/each}
@@ -90,7 +93,7 @@
       onclick={() => (composerState.open = true)}
     >
       New Post
-      <span class="text-xs text-muted-foreground">⎇N</span>
+      <span class="text-muted-foreground text-xs">⎇N</span>
     </Button>
     <!-- <Button variant="secondary" class="aspect-square h-full w-auto p-2">
       <Search class="size-4" />
