@@ -67,8 +67,8 @@
   )}
   bind:this={containerDiv}
 >
-  <Avatar.Root class="my-auto">
-    <Avatar.Image src={imageUrl} />
+  <Avatar.Root class="my-1">
+    <Avatar.Image class="" src={imageUrl} />
     <Avatar.Fallback class="">
       {firstName?.[0]}{lastName?.[0]}
     </Avatar.Fallback>
