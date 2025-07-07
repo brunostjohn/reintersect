@@ -96,16 +96,14 @@
     </Command.Input>
     <Command.List>
       <Command.Empty class="p-4">No results found.</Command.Empty>
-      <Command.Group>
-        {#if $teamsQuery.data}
-          {#each $teamsQuery.data as team (team.id)}
-            <Command.Item value={team.slug} onSelect={() => handleItemSelected(team.slug)}>
-              <span>{team.emoji}</span>
-              <p>{team.name}</p>
-            </Command.Item>
-          {/each}
-        {/if}
-      </Command.Group>
+      {#if $teamsQuery.data}
+        {#each $teamsQuery.data as team (team.id)}
+          <Command.Item value={team.slug} onSelect={() => handleItemSelected(team.slug)}>
+            <span>{team.emoji}</span>
+            <p>{team.name}</p>
+          </Command.Item>
+        {/each}
+      {/if}
     </Command.List>
   </Command.Root>
 </div>
