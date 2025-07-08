@@ -107,6 +107,7 @@ export class TimestampStore<E extends HTMLElement> {
         this.#inViewport = new IsInViewport(() => this.element);
       }
     );
+
     watch(
       () => this.#getOptions().element,
       () => {
