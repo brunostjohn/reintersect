@@ -25,16 +25,17 @@
     const trimmedContent = editor?.getTrimmedContent();
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
+
     socket?.send({ type: "message", content: trimmedContent });
     editor?.clearContent();
   };
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
-  let content = $state<JSONContent | null>(null);
-  let readyToSend = $derived.by(() => {
-    content;
-    return !editor?.isContentEmpty();
-  });
+  let readyToSend = $state(false);
+
+  const updateReadyToSend = useDebounce(() => {
+    readyToSend = !editor?.isContentEmpty();
+  }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && readyToSend) {
@@ -240,7 +241,7 @@
           placeholderOnlyFirstLine
           ignoreEnter
           onFocusChange={(focus) => (editorFocused = focus)}
-          onContentChange={(newContent) => (content = newContent)}
+          onContentChange={updateReadyToSend}
           class="p-3"
           bind:this={editor}
         />
