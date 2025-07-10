@@ -22,18 +22,12 @@
     Effect.tryPromise(() => $deleteCircleMutation.mutateAsync(slug)).pipe((e) =>
       Effect.match(e, {
         onSuccess: async () => {
-          await queryClient.cancelQueries({
-            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
-          });
+          console.log(queries.team.get.queryOptions().queryKey);
           await queryClient.invalidateQueries({
-            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+            queryKey: queries.team.get.queryOptions().queryKey,
           });
-          queryClient.setQueryData<InferOutput["team"]["get"]>(
-            queries.team({ slug }).get.queryOptions().queryKey,
-            (data) => data?.filter((team) => team.slug !== slug)
-          );
           await queryClient.refetchQueries({
-            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+            queryKey: queries.team.get.queryOptions().queryKey,
           });
           open = false;
           onSuccess();

@@ -10,6 +10,7 @@
   import { eden } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
   import { goto } from "$app/navigation";
+  import { auth } from "$lib/authClient";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -42,7 +43,15 @@
         profilePic: data.profile,
       });
       await session.updateUser({ firstName: $formData.firstName, lastName: $formData.lastName });
-      await goto("/");
+      const { data: orgs, error } = await auth.organization.list();
+      if (error) {
+        captureException(error);
+      }
+      if (orgs?.length) {
+        await goto("/");
+      } else {
+        await goto("/onboarding/organisation");
+      }
     },
   });
 

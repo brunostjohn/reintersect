@@ -3,10 +3,16 @@
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { toast } from "svelte-sonner";
-  import { eden, queries } from "$lib/backendClient";
+  import { queries, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { dev } from "$app/environment";
-  import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createInfiniteQuery,
+    createMutation,
+    useQueryClient,
+    type InfiniteData,
+  } from "@tanstack/svelte-query";
+
   interface Props {
     disabled?: boolean;
     slug: string;
@@ -38,19 +44,23 @@
     }))
   );
 
-  const pages = $derived($searchMembers?.data?.pages?.map((page) => page.members).flat());
+  const pages = $derived(
+    $searchMembers?.data?.pages
+      ?.map((page) => page.members)
+      .flat()
+      .filter((member) => !member.__exclude)
+  );
 
   const queryClient = useQueryClient();
   const options = $derived(queries.team({ slug }).members.post.mutationOptions());
   const inviteMemberMutation = createMutation(reactiveQueryArgs(() => options));
 
   const handleItemSelect = (memberId: string) => {
-    console.log("Inviting member", memberId);
     $inviteMemberMutation.mutate(
       { memberId },
       {
         onSuccess: async () => {
-          queryClient.invalidateQueries({
+          await queryClient.invalidateQueries({
             queryKey: queries.team({ slug }).members.get.queryOptions({
               query: { page, limit },
             }).queryKey,
@@ -67,8 +77,58 @@
             queryKey: queries.team({ slug }).get.queryOptions().queryKey,
           });
 
-          search = "";
-          popoverOpen.current = false;
+          await queryClient.cancelQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+          });
+
+          await queryClient.cancelQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+              },
+            }).queryKey,
+          });
+
+          queryClient.setQueryData<InfiniteData<InferOutput["search"]["people"]["get"]>>(
+            queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+            (data) => {
+              if (!data) return data;
+
+              data.pages = data.pages.map((page) => ({
+                ...page,
+                members: page.members.map((member) =>
+                  member.id === memberId ? { ...member, __exclude: true } : member
+                ),
+              }));
+
+              return data;
+            }
+          );
+
+          await queryClient.invalidateQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+          });
         },
         onError: (e) => {
           toast.error("Failed to invite member", {

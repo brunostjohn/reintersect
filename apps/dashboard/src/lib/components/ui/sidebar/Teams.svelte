@@ -7,7 +7,7 @@
   import TeamsForm from "./TeamsForm.svelte";
   import { auth } from "$lib/authClient";
 
-  const teamsQuery = eden.team.get.createQuery(undefined, { refetchInterval: 5000 });
+  const teamsQuery = eden.team.get.createQuery({ params: {} }, { refetchInterval: 5000 });
 
   const hasCreateCirclePermissionQuery = createQuery({
     queryKey: ["hasCreateCirclePermission", "session"],

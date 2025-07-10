@@ -7,19 +7,17 @@
 
   const session = useSession();
   const orgsQuery = eden.organisations.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find(({ active }) => active));
+  const activeOrg = $derived($orgsQuery.data?.find?.(({ active }) => active));
   const intercomQuery = eden.member.intercom.get.createQuery();
 
   onMount(() => {
     Intercom({
       app_id: PUBLIC_INTERCOM_APP_ID,
-
       hide_default_launcher: true,
     });
 
     boot({
       app_id: PUBLIC_INTERCOM_APP_ID,
-
       hide_default_launcher: true,
     });
 
@@ -49,6 +47,11 @@
       : undefined
   );
   $effect(() => {
-    if (intercomUser) update(intercomUser);
+    if (intercomUser && $intercomQuery.data?.token)
+      try {
+        update(intercomUser);
+      } catch (e) {
+        console.error(e);
+      }
   });
 </script>

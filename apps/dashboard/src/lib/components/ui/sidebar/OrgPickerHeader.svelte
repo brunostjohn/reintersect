@@ -11,7 +11,7 @@
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
 
-  const orgsQuery = eden.organisations.get.createQuery();
+  const orgsQuery = eden.organisations.get.createQuery({ params: {} });
   const activeOrg = $derived($orgsQuery.data?.find?.((org) => org.active));
 
   let orgDropdownOpen = $state(false);
@@ -33,7 +33,7 @@
 
     // mega data nuke
     await qc.invalidateQueries({ queryKey: ["session"] });
-    await qc.invalidateQueries();
+    await qc.invalidateQueries({ refetchType: "all" });
   };
 </script>
 

@@ -17,12 +17,9 @@ export const queries = edenTreatyTanstackQuery<App>(API_URL, {
 export const edenRaw = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
     if (options && options?.body) {
-      console.log("body", options.body);
       const bodyRead = JSON.parse(options.body as string);
-      console.log("bodyRead", bodyRead);
 
       options.body = SuperJSON.stringify(bodyRead);
-      console.log("options.body", options.body);
     }
 
     if (options) {

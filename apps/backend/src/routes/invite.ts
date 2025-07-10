@@ -44,7 +44,7 @@ export const inviteHandle = createElysia({ guardUser: true, guardOrg: false }).p
       },
     });
 
-    return { SUCCESS: "OK" };
+    return { SUCCESS: "OK", invitation: { organizationId: member.organizationId } };
   },
   { body: t.Object({ inviteId: t.String() }) }
 );

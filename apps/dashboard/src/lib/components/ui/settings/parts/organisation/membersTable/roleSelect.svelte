@@ -10,9 +10,12 @@
   interface Props {
     value: "admin" | "member";
     id: string;
+    limit: number;
+    page: number;
+    search: string;
   }
 
-  const { value, id }: Props = $props();
+  const { value, id, limit, page, search }: Props = $props();
 
   const handleValueChange = (value: string) => {
     $updateRoleMutation.mutateAsync({ id, role: value as "admin" | "member" });
@@ -27,18 +30,27 @@
   const updateRoleMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async ({ id, role }: { id: string; role: "admin" | "member" }) => {
-        const { data, error } = await edenRaw.member({ id }).patch({ role });
+        const { data, error } = await edenRaw.member({ id }).patch(
+          { role },
+          {
+            headers: {
+              transformed: true,
+            },
+          }
+        );
         if (error) throw error;
         return data;
       },
       onSuccess: async () => {
         await queryClient.invalidateQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit: 10, page: 1 } })
-            .queryKey,
+          queryKey: queries.workspace.members.get.queryOptions({
+            query: { limit, page, search },
+          }).queryKey,
         });
         await queryClient.refetchQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit: 10, page: 1 } })
-            .queryKey,
+          queryKey: queries.workspace.members.get.queryOptions({
+            query: { limit, page, search },
+          }).queryKey,
         });
       },
       onError: (e) => {

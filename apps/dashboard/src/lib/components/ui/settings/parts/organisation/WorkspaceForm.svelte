@@ -30,6 +30,8 @@
       validators: zod(workspaceFormSchema),
       SPA: true,
       resetForm: false,
+      applyAction: false,
+      invalidateAll: false,
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 

@@ -7,7 +7,11 @@ import RoleSelect from "./roleSelect.svelte";
 
 type WorkspaceMembers = InferOutput["workspace"]["members"]["get"];
 
-export const membersTableColumns: ColumnDef<WorkspaceMembers["members"][number]>[] = [
+export const membersTableColumns: (
+  limit: number,
+  page: number,
+  search: string
+) => ColumnDef<WorkspaceMembers["members"][number]>[] = (limit, page, search) => [
   {
     accessorKey: "user",
     header: "User",
@@ -31,6 +35,9 @@ export const membersTableColumns: ColumnDef<WorkspaceMembers["members"][number]>
       renderComponent(RoleSelect, {
         value: row.original.role,
         id: row.original.id,
+        limit,
+        page,
+        search,
       }),
   },
   {
@@ -39,7 +46,7 @@ export const membersTableColumns: ColumnDef<WorkspaceMembers["members"][number]>
       row: {
         original: { id },
       },
-    }) => renderComponent(DataTableActions, { id }),
+    }) => renderComponent(DataTableActions, { id, limit, page, search }),
   },
 ];
 

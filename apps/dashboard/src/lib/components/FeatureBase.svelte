@@ -5,7 +5,7 @@
   const session = useSession();
   const orgsQuery = eden.organisations.get.createQuery();
   const featurebaseQuery = eden.member.featurebase.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find(({ active }) => active));
+  const activeOrg = $derived($orgsQuery.data?.find?.(({ active }) => active));
 
   let featurebaseIsIdentified = $state(false);
 

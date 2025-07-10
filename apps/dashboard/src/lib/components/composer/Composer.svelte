@@ -159,7 +159,7 @@
 
   const handleSubmit = async () => {
     if (!isSubmittable) return;
-    await $postMutation.mutateAsync({ title, content: content! });
+    await $postMutation.mutateAsync({ title, content: $state.snapshot(content)! });
   };
 
   const queryClient = useQueryClient();

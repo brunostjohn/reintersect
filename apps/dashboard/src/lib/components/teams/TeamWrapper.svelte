@@ -23,7 +23,7 @@
 
 {#if $teamQuery.data}
   {@const { emoji, name, memberCount, members, imageUrl, myRole } = $teamQuery.data}
-  <div class="relative m-4 mx-auto w-full max-w-screen-2xl bg-background px-8 pb-4">
+  <div class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4">
     <div
       class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
     >
