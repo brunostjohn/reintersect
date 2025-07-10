@@ -18,8 +18,12 @@
 
   const inviteMemberMutation = createMutation(
     reactiveQueryArgs(() => ({
-      mutationFn: async (member: InferInput["member"]["post"]["0"]) => {
-        const { data, error } = await edenRaw.member.post(member);
+      mutationFn: async (member: InferInput["member"]["post"]["body"]) => {
+        const { data, error } = await edenRaw.member.post(member, {
+          headers: {
+            transformed: true,
+          },
+        });
         if (error) throw error;
 
         return data;

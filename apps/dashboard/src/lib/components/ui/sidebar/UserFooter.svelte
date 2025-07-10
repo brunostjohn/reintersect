@@ -28,7 +28,7 @@
 
     await qc.invalidateQueries({ queryKey: ["session"] });
     await qc.refetchQueries({ queryKey: ["session"] });
-    await qc.invalidateQueries();
+    await qc.invalidateQueries({ refetchType: "all" });
   };
 
   let intercomOpen = $state(false);

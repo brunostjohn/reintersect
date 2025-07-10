@@ -28,7 +28,7 @@
       return;
     }
 
-    await qc.invalidateQueries();
+    await qc.invalidateQueries({ refetchType: "all" });
     window.location.reload();
     settingActive = false;
   };

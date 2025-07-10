@@ -450,6 +450,8 @@ export const teamMessageBoardPostHandle = createElysia({
         `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "delete", postId })
       );
+
+      return { success: true };
     },
     {
       params: t.Object({

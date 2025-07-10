@@ -34,7 +34,7 @@ export const createDeletePostMutation = (
         queryClient.cancelQueries({
           queryKey: queries
             .team({ slug: vals().teamSlug })
-            .infiniteMessageBoardPost.get.queryOptions({
+            .infiniteMessageBoardPost.get.infiniteQueryOptions({
               query: {
                 limit: 10,
               },
@@ -43,11 +43,13 @@ export const createDeletePostMutation = (
         queryClient.setQueryData<
           InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
         >(
-          queries.team({ slug: vals().teamSlug }).infiniteMessageBoardPost.get.queryOptions({
-            query: {
-              limit: 10,
-            },
-          }).queryKey,
+          queries
+            .team({ slug: vals().teamSlug })
+            .infiniteMessageBoardPost.get.infiniteQueryOptions({
+              query: {
+                limit: 10,
+              },
+            }).queryKey,
           (data) => {
             if (!data) return data;
 
@@ -77,7 +79,7 @@ export const createDeletePostMutation = (
         queryClient.invalidateQueries({
           queryKey: queries
             .team({ slug: vals().teamSlug })
-            .infiniteMessageBoardPost.get.queryOptions({
+            .infiniteMessageBoardPost.get.infiniteQueryOptions({
               query: {
                 limit: 10,
               },
@@ -86,7 +88,7 @@ export const createDeletePostMutation = (
         queryClient.refetchQueries({
           queryKey: queries
             .team({ slug: vals().teamSlug })
-            .infiniteMessageBoardPost.get.queryOptions({
+            .infiniteMessageBoardPost.get.infiniteQueryOptions({
               query: {
                 limit: 10,
               },

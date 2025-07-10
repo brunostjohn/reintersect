@@ -11,9 +11,12 @@
     id: string;
     open?: boolean;
     onSuccess?: () => void;
+    limit: number;
+    page: number;
+    search: string;
   }
 
-  let { id, open = $bindable(false), onSuccess }: Props = $props();
+  let { id, open = $bindable(false), onSuccess, limit, page, search }: Props = $props();
 
   let openDeleteDialog = $state(false);
 
@@ -28,11 +31,11 @@
       },
       onSuccess: async () => {
         await queryClient.invalidateQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit: 10, page: 1 } })
+          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
             .queryKey,
         });
         await queryClient.refetchQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit: 10, page: 1 } })
+          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
             .queryKey,
         });
         toast.success("Member removed");

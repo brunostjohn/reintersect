@@ -28,10 +28,14 @@
       otp,
     });
     if (page.state.inviteId) {
-      await $acceptInviteMutation.mutateAsync({ inviteId: page.state.inviteId });
+      const result = await $acceptInviteMutation.mutateAsync({ inviteId: page.state.inviteId });
+      if (result.invitation?.organizationId) {
+        await auth.organization.setActive({ organizationId: result.invitation.organizationId });
+      }
     }
     await queryClient.invalidateQueries({ queryKey: ["session"] });
     await queryClient.refetchQueries({ queryKey: ["session"] });
+    await queryClient.invalidateQueries({ refetchType: "all" });
     loading = false;
     await goto("/");
   };

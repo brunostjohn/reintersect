@@ -29,22 +29,25 @@
   const mutate = (role: "Admin" | "Member") =>
     Effect.runPromise(
       Effect.tryPromise(() => $updateRoleMutation.mutateAsync({ role })).pipe((e) =>
-        Effect.andThen(e, {
+        Effect.match(e, {
           onSuccess: async () => {
             await queryClient.invalidateQueries({
               queryKey: queries.team({ slug }).members.get.queryOptions({
-                query: { limit, page },
+                query: { limit, page, search: "" },
               }).queryKey,
             });
             await queryClient.refetchQueries({
               queryKey: queries.team({ slug }).members.get.queryOptions({
-                query: { limit, page },
+                query: { limit, page, search: "" },
               }).queryKey,
             });
           },
+          onFailure: (e) => {
+            console.error(e);
+          },
         })
       )
-    );
+    ).then(console.log);
 
   const handleValueChange = (value: string) => {
     mutate(value as "Admin" | "Member");

@@ -1,10 +1,10 @@
 import { t, error } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
-import { TeamRole } from "@reintersect/database/generatedClient/client";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { TeamRole } from "@reintersect/database/generatedClient/client";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,

@@ -12,6 +12,8 @@
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
+  const { slug }: DataTableProps = $props();
+
   const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
   const membersOptions = $derived(
     queries.team({ slug: slug }).members.get.queryOptions({
@@ -28,8 +30,6 @@
   type DataTableProps = {
     slug: string;
   };
-
-  const { slug }: DataTableProps = $props();
 
   const columns = $derived(
     membersTableColumns(slug, pagination.pageSize, pagination.pageIndex + 1)

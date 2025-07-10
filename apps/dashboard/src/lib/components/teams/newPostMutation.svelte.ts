@@ -13,7 +13,7 @@ export const createPostMutation = (
 ) =>
   createMutation<
     InferOutput["team"][":slug"]["messageBoardPost"]["post"],
-    E,
+    Error,
     { title: string; content: JSONContent }
   >(
     reactiveQueryArgs(() => ({

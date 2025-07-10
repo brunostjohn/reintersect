@@ -39,7 +39,7 @@
 
       await auth.organization.setActive({ organizationId: org.id });
 
-      await qc.invalidateQueries();
+      await qc.invalidateQueries({ refetchType: "all" });
       await qc.invalidateQueries({ queryKey: ["session"] });
 
       if (renderInCard) {
