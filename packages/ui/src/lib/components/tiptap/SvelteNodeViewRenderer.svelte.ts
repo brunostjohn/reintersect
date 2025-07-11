@@ -9,7 +9,7 @@ import type { Decoration, DecorationSource } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type Component, mount } from "svelte";
 
-import { SvelteRenderer } from "./SvelteRenderer";
+import { SvelteRenderer } from "./SvelteRenderer.svelte";
 import { TIPTAP_NODE_VIEW } from "./context";
 import { invariant } from "./utils";
 
