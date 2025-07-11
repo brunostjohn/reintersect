@@ -73,9 +73,11 @@ export class TimestampStore<E extends HTMLElement> {
 
   #currentTime: Date = $state(new Date());
   timestampInfo = $derived.by(() =>
-    this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
+    this.#inViewport.current
+      ? this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
+      : null
   );
-  time = $derived.by(() => this.timestampInfo.time);
+  time = $derived.by(() => this.timestampInfo?.time);
 
   element = $state<E>();
   #inViewport = new IsInViewport(() => this.element);
@@ -93,7 +95,7 @@ export class TimestampStore<E extends HTMLElement> {
     this.#currentTime = new Date();
   }
 
-  constructor(options: () => UseTimestampOptions<E>) {
+  constructor(options: () => UseTimestampOptions<E>, onInViewport?: () => void) {
     this.#getOptions = options;
     this.#currentTime = new Date();
 
@@ -105,11 +107,15 @@ export class TimestampStore<E extends HTMLElement> {
     );
 
     watch(
-      () => [this.#inViewport.current, this.timestampInfo.nextUpdate],
+      () => [this.#inViewport.current, this.timestampInfo?.nextUpdate],
       () => {
         this.#clearTimeout();
 
-        if (!this.#inViewport.current || !this.timestampInfo.nextUpdate) {
+        if (this.#inViewport.current) {
+          onInViewport?.();
+        }
+
+        if (!this.#inViewport.current || !this.timestampInfo?.nextUpdate) {
           return;
         }
 
@@ -132,5 +138,7 @@ export class TimestampStore<E extends HTMLElement> {
   }
 }
 
-export const useTimestamp = <E extends HTMLElement>(options: () => UseTimestampOptions<E>) =>
-  new TimestampStore<E>(options);
+export const useTimestamp = <E extends HTMLElement>(
+  options: () => UseTimestampOptions<E>,
+  onInViewport?: () => void
+) => new TimestampStore<E>(options, onInViewport);

@@ -3,9 +3,15 @@
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { toast } from "svelte-sonner";
-  import { eden } from "$lib/backendClient";
+  import { queries, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { dev } from "$app/environment";
+  import {
+    createInfiniteQuery,
+    createMutation,
+    useQueryClient,
+    type InfiniteData,
+  } from "@tanstack/svelte-query";
 
   interface Props {
     disabled?: boolean;
@@ -21,40 +27,108 @@
 
   const searchValue = new Debounced(() => search, 500);
 
-  const searchMembers = eden.search.people.get.createInfiniteQuery(
+  const searchOptions = $derived(
+    queries.search.people.get.infiniteQueryOptions({
+      query: {
+        search: searchValue.current,
+        limit: 10,
+        excludeInactive: true,
+        excludeMembersOfCircle: slug,
+      },
+    })
+  );
+  const searchMembers = createInfiniteQuery(
     reactiveQueryArgs(() => ({
-      search: searchValue.current,
-      limit: 10,
-      excludeInactive: true,
-      excludeMembersOfCircle: slug,
-    })),
-    {
+      ...searchOptions,
       getNextPageParam: (lastPage) => lastPage?.cursor,
-    }
+    }))
   );
 
-  const pages = $derived($searchMembers?.data?.pages?.map((page) => page.members).flat());
+  const pages = $derived(
+    $searchMembers?.data?.pages
+      ?.map((page) => page.members)
+      .flat()
+      .filter((member) => !member.__exclude)
+  );
 
-  const utils = eden.getUtils();
-
-  const inviteMemberMutation = eden
-    .team(reactiveQueryArgs(() => ({ slug })))
-    .members.post.createMutation();
+  const queryClient = useQueryClient();
+  const options = $derived(queries.team({ slug }).members.post.mutationOptions());
+  const inviteMemberMutation = createMutation(reactiveQueryArgs(() => options));
 
   const handleItemSelect = (memberId: string) => {
-    console.log("Inviting member", memberId);
     $inviteMemberMutation.mutate(
       { memberId },
       {
-        success: true,
         onSuccess: async () => {
-          await utils.team({ slug }).members.get.invalidate({ limit, page });
-          await utils.team({ slug }).members.get.refetch({ limit, page });
-          await utils.team({ slug }).get.invalidate();
-          await utils.team({ slug }).get.refetch();
+          await queryClient.invalidateQueries({
+            queryKey: queries.team({ slug }).members.get.queryOptions({
+              query: { page, limit },
+            }).queryKey,
+          });
+          await queryClient.refetchQueries({
+            queryKey: queries.team({ slug }).members.get.queryOptions({
+              query: { page, limit },
+            }).queryKey,
+          });
+          await queryClient.invalidateQueries({
+            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+          });
+          await queryClient.refetchQueries({
+            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+          });
 
-          search = "";
-          popoverOpen.current = false;
+          await queryClient.cancelQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+          });
+
+          await queryClient.cancelQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+              },
+            }).queryKey,
+          });
+
+          queryClient.setQueryData<InfiniteData<InferOutput["search"]["people"]["get"]>>(
+            queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+            (data) => {
+              if (!data) return data;
+
+              data.pages = data.pages.map((page) => ({
+                ...page,
+                members: page.members.map((member) =>
+                  member.id === memberId ? { ...member, __exclude: true } : member
+                ),
+              }));
+
+              return data;
+            }
+          );
+
+          await queryClient.invalidateQueries({
+            queryKey: queries.search.people.get.infiniteQueryOptions({
+              query: {
+                search: searchValue.current,
+                limit: 10,
+                excludeInactive: true,
+                excludeMembersOfCircle: slug,
+              },
+            }).queryKey,
+          });
         },
         onError: (e) => {
           toast.error("Failed to invite member", {
@@ -76,7 +150,7 @@
     <div class="grid gap-4 p-1">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Add member</h4>
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           Add a member to your Circle. They will be able to access it immediately.
         </p>
       </div>
@@ -98,7 +172,7 @@
                   {member.user.firstName}
                   {member.user.lastName}
                 </span>
-                <span class="text-muted-foreground text-xs">
+                <span class="text-xs text-muted-foreground">
                   {member.user.email}
                 </span>
               </div>

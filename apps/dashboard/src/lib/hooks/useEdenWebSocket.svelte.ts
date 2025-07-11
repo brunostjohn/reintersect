@@ -65,7 +65,9 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   #reopenTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
-  #cleanupFunctions = $state<(() => void)[]>([]);
+  #cleanupFunctions: (() => void)[] = [];
+
+  #componentDestroyed = false;
 
   #createWebSocket() {
     if (!this.#getEdenWs || typeof this.#getEdenWs !== "function") {
@@ -86,6 +88,9 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
   }
 
   #dispatchUnlisteners() {
+    if (!this.#cleanupFunctions || this.#cleanupFunctions.length === 0) return;
+    console.log("Dispatching unlisteners", this.#cleanupFunctions);
+
     while (this.#cleanupFunctions.length > 0) {
       const cleanup = this.#cleanupFunctions.shift();
       if (cleanup) {
@@ -104,8 +109,10 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     watch(
       () => getEdenWs(),
       () => {
+        if (this.#closedCleanly || this.#componentDestroyed) return;
         this.#dispatchUnlisteners();
         this.#getEdenWs = getEdenWs();
+
         if (!this.#getEdenWs) {
           if (dev) console.error("GET EDEN WS IS UNDEFINED!!!!");
           return;
@@ -134,11 +141,17 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     );
 
     onDestroy(() => {
+      this.#componentDestroyed = true;
+      if (this.#reopenTimeoutId) {
+        clearTimeout(this.#reopenTimeoutId);
+      }
+      this.#clearHeartbeatInterval();
       this.#dispatchUnlisteners();
       this.#cleanupFunctions = [];
-      this.#clearHeartbeatInterval();
       this.#closedCleanly = true;
-      this.#ws?.close();
+      if (this.#ws?.ws.readyState === WebSocket.OPEN) {
+        this.#ws.close();
+      }
     });
   }
 
@@ -161,6 +174,15 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
   }
 
   #handleHeartbeat(ws: WS, interval: number, timeout: number, message: HeartbeatMessage) {
+    if (this.#componentDestroyed) {
+      clearInterval(this.#heartbeatIntervalId);
+      return;
+    }
+
+    if (this.#ws?.ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
     const timeNow = Date.now();
 
     if (this.#lastMessageReceivedAt + timeout <= timeNow) {
@@ -196,6 +218,12 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     }
 
     this.#reopenTimeoutId = setTimeout(() => {
+      if (this.#componentDestroyed) {
+        if (this.#reopenTimeoutId) {
+          clearTimeout(this.#reopenTimeoutId);
+        }
+        return;
+      }
       this.#dispatchUnlisteners();
       this.#cleanupFunctions = [];
       this.#createWebSocket();

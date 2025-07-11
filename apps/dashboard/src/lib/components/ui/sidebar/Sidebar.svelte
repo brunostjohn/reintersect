@@ -9,8 +9,8 @@
 </script>
 
 <Sidebar.Root
-  class="h-full"
-  sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag"
+  class="h-full desktop:border-none"
+  sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag desktop:!border-none desktop:!border-transparent"
 >
   <OrgPickerHeader />
   <Sidebar.Content class="desktop:no-drag">

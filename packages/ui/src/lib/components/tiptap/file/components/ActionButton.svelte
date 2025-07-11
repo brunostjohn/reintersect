@@ -18,7 +18,7 @@
         {...mergeProps(tooltipProps, props)}
         variant="ghost"
         class={cn(
-          "text-muted-foreground hover:text-foreground flex h-7 w-7 flex-row rounded-none p-0",
+          "flex h-7 w-7 flex-row rounded-none p-0 text-muted-foreground hover:text-foreground",
           "bg-transparent hover:bg-transparent",
           className
         )}

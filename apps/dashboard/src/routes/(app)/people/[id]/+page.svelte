@@ -5,11 +5,11 @@
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
   import { Tiptap } from "@reintersect/ui";
-  import { eden, edenMutate } from "$lib/backendClient";
+  import { edenRaw, queries, eden } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick, untrack } from "svelte";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
@@ -17,7 +17,8 @@
   let editorFocused = $state(false);
 
   const toMemberId = $derived(data.id);
-  const personQuery = eden.people(reactiveQueryArgs(() => ({ id: toMemberId }))).get.createQuery();
+  const personOptions = $derived(queries.people({ id: toMemberId }).get.queryOptions());
+  const personQuery = createQuery(reactiveQueryArgs(() => personOptions));
 
   const ACCEPTED_TYPES = ["paragraph", "text", "hardBreak"];
 
@@ -115,14 +116,13 @@
     }
   };
 
-  const utils = eden.getUtils();
   const limit = $state(50);
 
-  let getSocket = $state(() => edenMutate.message({ toMemberId }).index.subscribe());
+  let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
   $effect(() => {
     if (toMemberId) {
       untrack(() => {
-        getSocket = () => edenMutate.message({ toMemberId }).index.subscribe();
+        getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
       });
     }
   });
@@ -266,8 +266,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
+        <Sticker class="size-10 text-muted-foreground" />
+        <p class="max-w-sm text-center text-muted-foreground">
           {#if $personQuery?.error.status === 404}
             This person does not exist or has been deleted.
           {:else}
@@ -291,8 +291,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={cn(
-      "align-center border-muted-foreground/30 bg-muted/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
-      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+      "align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 border-muted-foreground/30 bg-muted/30",
+      "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
       "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
       {
         "border-muted-foreground/30": editorFocused,
@@ -304,7 +304,7 @@
   >
     <TopAccessories editorRef={editor} />
     <div class="w-full px-2">
-      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+      <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
         <Tiptap
           placeholder="Type a message"
           disableDefaultExtensions

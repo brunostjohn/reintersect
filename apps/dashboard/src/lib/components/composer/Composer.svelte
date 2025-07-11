@@ -8,9 +8,9 @@
   import SelectedTeam from "./SelectedTeam.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { createPostMutation } from "../teams/newPostMutation.svelte";
-  import { eden } from "$lib/backendClient";
   import { useDebounce } from "runed";
   import { posthog } from "$lib/posthog";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
@@ -119,8 +119,6 @@
     }
   };
 
-  const utils = eden.getUtils();
-
   let selectedTeam = $state<string | null>(null);
   let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
@@ -161,10 +159,11 @@
 
   const handleSubmit = async () => {
     if (!isSubmittable) return;
-    await $postMutation.mutateAsync({ title, content: content! });
+    await $postMutation.mutateAsync({ title, content: $state.snapshot(content)! });
   };
 
-  const postMutation = createPostMutation(utils, () => ({
+  const queryClient = useQueryClient();
+  const postMutation = createPostMutation(queryClient, () => ({
     teamSlug: selectedTeam!,
     onsubmit: () => {
       title = "";
@@ -213,7 +212,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
-        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

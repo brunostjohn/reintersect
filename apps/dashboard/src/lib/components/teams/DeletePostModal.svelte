@@ -3,6 +3,7 @@
   import { Ellipsis, LoaderCircle, Trash } from "@reintersect/ui/icons";
   import { eden } from "$lib/backendClient";
   import { createDeletePostMutation } from "./messageBoardPostActions";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     postId: string;
@@ -13,9 +14,9 @@
 
   let dialogOpen = $state(false);
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
   const deletePostMutation = createDeletePostMutation(
-    utils,
+    queryClient,
     () => ({
       teamSlug,
       postId,

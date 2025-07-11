@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
   import { Separator, Tooltip, Button, Tiptap } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import { createCommentMutation } from "./commentMutation";
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { UserAvatar } from "../ui";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   interface Props {
     teamSlug: string;
@@ -14,9 +14,9 @@
   const { teamSlug, postId }: Props = $props();
 
   let editorRef: ReturnType<typeof Tiptap> = $state(null)!;
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
   const messageBoardPostCommentMutation = createCommentMutation(
-    utils,
+    queryClient,
     () => ({
       teamSlug,
       postId,
@@ -67,7 +67,7 @@
               $messageBoardPostCommentMutation.mutateAsync({ content });
             }}
             disabled={!canSubmit}
-            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
+            class="mb-auto aspect-square size-8 w-fit rounded-full bg-brand-600 text-white transition-all hover:bg-brand-500 disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>

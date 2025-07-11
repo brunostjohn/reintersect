@@ -1,5 +1,5 @@
-import {config} from 'dotenv';
-import {nonEmpty, object, parse, pipe, string, transform} from 'valibot';
+import { config } from "dotenv";
+import { nonEmpty, object, parse, pipe, string, transform } from "valibot";
 
 config();
 
@@ -8,7 +8,7 @@ const schema = object({
   REDIS_PORT: pipe(
     string(),
     nonEmpty(),
-    transform(input => Number(input)),
+    transform((input) => Number(input))
   ),
 });
 

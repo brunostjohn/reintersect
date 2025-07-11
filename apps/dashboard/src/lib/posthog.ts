@@ -17,6 +17,9 @@ const hog = (
         debug: dev,
         api_host: `${API_URL}/events`,
         person_profiles: "identified_only",
+        defaults: "2025-05-24",
+        persistence: "localStorage",
+        persistence_name: "reintersect::hog",
       })
     : null
 )!;

@@ -10,21 +10,13 @@
   import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
   import { eden } from "$lib/backendClient";
+  import { toast } from "svelte-sonner";
 
   const session = useSession();
   const { user } = $derived(session);
 
   const qc = useQueryClient();
-  const memberMutation = eden.member.me.patch.createMutation({
-    onSuccess: async () => {
-      await qc.cancelQueries({ queryKey: ["session"] });
-      await qc.invalidateQueries({ queryKey: ["session"] });
-      await qc.refetchQueries({ queryKey: ["session"] });
-    },
-    onError: async (e) => {
-      captureException(e);
-    },
-  });
+  const memberMutation = eden.member.me.patch.createMutation();
 
   const form = superForm(
     {
@@ -38,6 +30,8 @@
       validators: zodClient(profileFormSchema),
       SPA: true,
       resetForm: false,
+      applyAction: false,
+      invalidateAll: false,
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
@@ -49,6 +43,14 @@
         await session.updateUser({
           firstName: $formData.firstName ?? undefined,
           lastName: $formData.lastName ?? undefined,
+        });
+
+        await qc.cancelQueries({ queryKey: ["session"] });
+        await qc.invalidateQueries({ queryKey: ["session"] });
+        await qc.refetchQueries({ queryKey: ["session"] });
+
+        toast.success("Profile updated", {
+          description: "Your profile has been updated successfully.",
         });
       },
     }
@@ -63,7 +65,7 @@
     form.submit();
   };
 
-  const debouncedInput = useDebounce(() => form.submit(), 100);
+  const debouncedInput = useDebounce(() => form.submit(), 300);
 </script>
 
 <div class="flex flex-row items-center justify-start gap-4 align-middle">

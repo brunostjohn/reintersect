@@ -98,6 +98,11 @@ export const auth = betterAuth({
       }) => {
         const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(id)}`;
 
+        if (dev) {
+          log.debug({ email, inviteLink, firstName, lastName, organization });
+          return;
+        }
+
         await sendOrgInviteEmail(email, inviteLink, `${firstName} ${lastName}`, organization.name);
       },
     }),

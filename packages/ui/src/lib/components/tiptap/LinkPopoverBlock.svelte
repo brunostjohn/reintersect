@@ -33,7 +33,7 @@
   };
 </script>
 
-<div class="bg-background flex h-10 overflow-hidden rounded p-2 shadow-lg">
+<div class="flex h-10 overflow-hidden rounded bg-background p-2 shadow-lg">
   <div class="inline-flex items-center gap-1">
     <ToolbarButton
       tooltip="Edit link"

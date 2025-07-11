@@ -1,5 +1,6 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
+  import { RenderScan } from "svelte-render-scan";
   import {
     hydrate,
     dehydrate,
@@ -10,12 +11,12 @@
   } from "@tanstack/svelte-query";
   import { Toaster, Tooltip } from "@reintersect/ui";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
-  import { httpBatchLink, loggerLink } from "@ap0nia/eden-svelte-query";
+  import type { App } from "@reintersect/backend";
   import { captureException, startSpan, withScope } from "@sentry/sveltekit";
   import SuperJSON from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
-  import { posthog, eden } from "$lib";
+  import { posthog, eden, queries } from "$lib";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
   import { useSession } from "$lib/hooks";
   import { API_URL } from "$lib/constants";
@@ -23,6 +24,7 @@
   import type { LayoutProps } from "./$types";
   import { page } from "$app/state";
   import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
+  import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
 
   const { children }: LayoutProps = $props();
 
@@ -31,7 +33,7 @@
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
-        refetchOnMount: true,
+        refetchOnMount: false,
         gcTime: MAX_AGE,
       },
     },
@@ -88,9 +90,8 @@
     }),
   });
 
-  const client = eden.createClient({
+  const edenClient = new EdenClient<App>({
     links: [
-      // @ts-expect-error - weird error, no idea
       loggerLink({
         logger: defaultLogger({
           colorMode: "css",
@@ -101,7 +102,12 @@
             return true;
           }
 
-          if (opts.direction === "down" && opts.result && opts.result.error) {
+          if (
+            opts.direction === "down" &&
+            opts.result &&
+            "error" in opts.result &&
+            opts.result.error
+          ) {
             captureException(opts.result);
             return false;
           }
@@ -109,35 +115,39 @@
           return false;
         },
       }),
-      // @ts-expect-error - weird error, no idea
-      httpBatchLink({
+      httpBatchSubscriptionLink({
         endpoint: `${API_URL}/batch`,
         transformer: SuperJSON,
+        types: false,
+        stream: true,
         fetcher: (url, options) => fetch(url, { ...options, credentials: "include" }),
       }),
     ],
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const edenUtils = eden.createUtils({ client, queryClient });
+  eden.treaty.client = edenClient;
+  queries.treaty.client = edenClient;
 
-  beforeNavigate(() => posthog.capture("$pageleave"));
   afterNavigate(() => posthog.capture("$pageview"));
-
-  eden.setContext({ queryClient, client });
 
   setContext("$$_queryClient", queryClient);
 
   const LOCALSTORAGE_CACHE_KEY = "reintersect::queryCache";
   const hydrateClient = () =>
     startSpan({ name: "cache.hydrateClient" }, (span) => {
+      if (dev) console.log("REHYDRATING CLIENT!");
+
       span.setAttribute("build", import.meta.env.VITE_APP_VERSION);
 
       try {
         const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
         if (!storeValue) return;
 
-        const persistedValue = SuperJSON.parse(storeValue);
+        const persistedValue = SuperJSON.parse(storeValue) as {
+          build: string;
+          timestamp: number;
+          clientState: unknown;
+        };
 
         if (
           persistedValue?.build === import.meta.env.VITE_APP_VERSION &&
@@ -157,6 +167,8 @@
 
   const saveClient = () =>
     startSpan({ name: "cache.saveClient" }, (span) => {
+      if (dev) console.log("SAVING CLIENT!");
+
       span.setAttribute("build", import.meta.env.VITE_APP_VERSION);
 
       localStorage.setItem(
@@ -254,6 +266,10 @@
 <svelte:head>
   <title>Reintersect</title>
 </svelte:head>
+
+<!-- {#if dev}
+  <RenderScan />
+{/if} -->
 
 <svelte:window onbeforeunload={unload} />
 <!-- <ModeWatcher /> -->

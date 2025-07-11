@@ -1,18 +1,21 @@
 <script lang="ts">
   import { cn, Select } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { createMutation } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
-  import { eden, edenMutate } from "$lib/backendClient";
+  import { edenRaw, queries } from "$lib/backendClient";
   import { reactiveQueryArgs, useSession } from "$lib/hooks";
 
   interface Props {
     value: "admin" | "member";
     id: string;
+    limit: number;
+    page: number;
+    search: string;
   }
 
-  const { value, id }: Props = $props();
+  const { value, id, limit, page, search }: Props = $props();
 
   const handleValueChange = (value: string) => {
     $updateRoleMutation.mutateAsync({ id, role: value as "admin" | "member" });
@@ -22,18 +25,33 @@
   const { member } = $derived(session);
   const isMe = $derived(member?.id === id);
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
 
   const updateRoleMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async ({ id, role }: { id: string; role: "admin" | "member" }) => {
-        const { data, error } = await edenMutate.member({ id }).patch({ role });
+        const { data, error } = await edenRaw.member({ id }).patch(
+          { role },
+          {
+            headers: {
+              transformed: true,
+            },
+          }
+        );
         if (error) throw error;
         return data;
       },
       onSuccess: async () => {
-        await utils.workspace.members.get.invalidate();
-        await utils.workspace.members.get.refetch();
+        await queryClient.invalidateQueries({
+          queryKey: queries.workspace.members.get.queryOptions({
+            query: { limit, page, search },
+          }).queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries.workspace.members.get.queryOptions({
+            query: { limit, page, search },
+          }).queryKey,
+        });
       },
       onError: (e) => {
         captureException(e);

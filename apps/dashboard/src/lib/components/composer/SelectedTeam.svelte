@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { Skeleton } from "@reintersect/ui";
   import { X } from "@reintersect/ui/icons";
   import { onMount } from "svelte";
   import { slide } from "svelte/transition";
+  import { createQuery } from "@tanstack/svelte-query";
 
   interface Props {
     slug: string;
@@ -14,7 +15,8 @@
 
   const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
 
-  const teamQuery = eden.team(reactiveQueryArgs(() => ({ slug }))).get.createQuery();
+  const teamOptions = $derived(queries.team({ slug }).get.queryOptions({ params: { slug } }));
+  const teamQuery = createQuery(reactiveQueryArgs(() => teamOptions));
 
   onMount(() => {
     const unlisten = teamQuery.subscribe(({ data, isLoading }) => {

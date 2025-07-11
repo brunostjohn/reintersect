@@ -3,35 +3,48 @@
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import InvitePopover from "./invitePopover.svelte";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { membersTableColumns } from "./index";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersQuery = eden.workspace.members.get.createQuery(
-    reactiveQueryArgs(() => ({
-      limit: pagination.pageSize,
-      page: pagination.pageIndex + 1,
-      search: debouncedSearchValue.current.trim(),
-    }))
+  const membersOptions = $derived(
+    queries.workspace.members.get.queryOptions({
+      query: {
+        limit: pagination.pageSize,
+        page: pagination.pageIndex + 1,
+        search: debouncedSearchValue.current.trim(),
+      },
+    })
   );
+  const membersQuery = createQuery(reactiveQueryArgs(() => membersOptions));
 
   type DataTableProps<TValue> = {
     columns: ColumnDef<TValue>[];
   };
 
-  const { columns }: DataTableProps<TValue> = $props();
+  const columns = $derived(
+    membersTableColumns(
+      pagination.pageSize,
+      pagination.pageIndex + 1,
+      debouncedSearchValue.current.trim()
+    )
+  );
 
-  const table = createSvelteTable({
-    get data() {
-      return $membersQuery.data?.members as TData[];
-    },
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
+  const table = $derived(
+    createSvelteTable({
+      get data() {
+        return $membersQuery.data?.members as TData[];
+      },
+      columns,
+      getCoreRowModel: getCoreRowModel(),
+    })
+  );
 </script>
 
 <div>

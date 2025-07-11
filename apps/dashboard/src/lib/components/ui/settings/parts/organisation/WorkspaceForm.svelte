@@ -8,10 +8,11 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
   import { workspaceFormSchema } from "./workspaceFormSchema";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import { dev } from "$app/environment";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
-  const workspaceMutation = eden.organisation.patch.createMutation({
+  const workspaceMutation = eden.organisation.patch.createMutation(undefined, {
     onError: (e) => {
       captureException(e);
       toast.error("Failed to update workspace", {
@@ -20,7 +21,7 @@
     },
   });
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
   const orgsQuery = eden.organisations.get.createQuery();
   const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
   const form = superForm(
@@ -29,6 +30,8 @@
       validators: zod(workspaceFormSchema),
       SPA: true,
       resetForm: false,
+      applyAction: false,
+      invalidateAll: false,
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
@@ -37,8 +40,12 @@
           logo: $formData.image,
         });
 
-        await utils.organisations.get.invalidate();
-        await utils.organisations.get.refetch();
+        await queryClient.invalidateQueries({
+          queryKey: queries.organisations.get.queryOptions().queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries.organisations.get.queryOptions().queryKey,
+        });
 
         toast.success("Workspace updated", {
           description: "Your workspace has been updated successfully.",

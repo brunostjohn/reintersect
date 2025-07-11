@@ -3,39 +3,50 @@
   import { toast } from "svelte-sonner";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import type { EditModalChildProps } from "./editModalTypes";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
 
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 
   let open = $state(false);
 
-  const utils = eden.getUtils();
-  const deleteCircleMutation = eden
-    .team(reactiveQueryArgs(() => ({ slug })))
-    .delete.createMutation({
-      onSuccess: async () => {
-        utils.team.get.cancel();
-        utils.team.get.invalidate(undefined);
-        utils.team.get.setData(undefined, (data) => data?.filter((team) => team.slug !== slug));
-        utils.team.get.refetch(undefined);
-        open = false;
-        onSuccess();
-        toast.success("Circle deleted");
-        try {
-          await goto("/");
-        } catch (e) {
-          if (dev) console.error("Failed to navigate to home", e);
-        }
-      },
-      onError: (e) => {
-        toast.error("Failed to delete circle", {
-          description: dev ? e.message : undefined,
-        });
-      },
-    });
+  const queryClient = useQueryClient();
+  const options = $derived(queries.team({ slug }).delete.mutationOptions());
+  const deleteCircleMutation = createMutation(reactiveQueryArgs(() => options));
+
+  const mutateEffect = (slug: string) =>
+    Effect.tryPromise(() => $deleteCircleMutation.mutateAsync(slug)).pipe((e) =>
+      Effect.match(e, {
+        onSuccess: async () => {
+          console.log(queries.team.get.queryOptions().queryKey);
+          await queryClient.invalidateQueries({
+            queryKey: queries.team.get.queryOptions().queryKey,
+          });
+          await queryClient.refetchQueries({
+            queryKey: queries.team.get.queryOptions().queryKey,
+          });
+          open = false;
+          onSuccess();
+          toast.success("Circle deleted");
+          try {
+            await goto("/");
+          } catch (e) {
+            if (dev) console.error("Failed to navigate to home", e);
+          }
+        },
+        onFailure: (e) => {
+          toast.error("Failed to delete circle", {
+            description: dev ? e.message : undefined,
+          });
+        },
+      })
+    );
+
+  const mutate = (slug: string) => Effect.runPromiseExit(mutateEffect(slug));
 </script>
 
 <AlertDialog.Root bind:open>
@@ -58,31 +69,7 @@
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={$deleteCircleMutation.isPending}
-        onclick={() =>
-          $deleteCircleMutation.mutateAsync(slug, {
-            success: true,
-            onSuccess: async () => {
-              utils.team.get.cancel();
-              utils.team.get.invalidate(undefined);
-              utils.team.get.setData(undefined, (data) =>
-                data?.filter((team) => team.slug !== slug)
-              );
-              utils.team.get.refetch(undefined);
-              open = false;
-              onSuccess();
-              toast.success("Circle deleted");
-              try {
-                await goto("/");
-              } catch (e) {
-                if (dev) console.error("Failed to navigate to home", e);
-              }
-            },
-            onError: (e) => {
-              toast.error("Failed to delete circle", {
-                description: dev ? e.message : undefined,
-              });
-            },
-          })}
+        onclick={() => mutate(slug)}
       >
         {#if $deleteCircleMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" /> Please wait...

@@ -3,32 +3,41 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { eden, edenMutate } from "$lib/backendClient";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { edenRaw, queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
 
   interface Props {
     id: string;
     open?: boolean;
     onSuccess?: () => void;
+    limit: number;
+    page: number;
+    search: string;
   }
 
-  let { id, open = $bindable(false), onSuccess }: Props = $props();
-
-  const utils = eden.getUtils();
+  let { id, open = $bindable(false), onSuccess, limit, page, search }: Props = $props();
 
   let openDeleteDialog = $state(false);
+
+  const queryClient = useQueryClient();
 
   const deleteMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async (id: string) => {
-        const { data, error } = await edenMutate.member({ id }).delete({ id });
+        const { data, error } = await edenRaw.member({ id }).delete({ id });
         if (error) throw error;
         return data;
       },
       onSuccess: async () => {
-        await utils.workspace.members.get.invalidate();
-        await utils.workspace.members.get.refetch();
+        await queryClient.invalidateQueries({
+          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
+            .queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
+            .queryKey,
+        });
         toast.success("Member removed");
         openDeleteDialog = false;
         onSuccess?.();

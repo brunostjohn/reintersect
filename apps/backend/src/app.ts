@@ -1,7 +1,6 @@
 import { Elysia } from "elysia";
 import cors from "@elysiajs/cors";
-import { edenPlugin } from "@ap0nia/eden-svelte-query/server";
-import SuperJSON from "superjson";
+import { createBatchResolver, BatchPluginConfig, transformPlugin } from "@ap0nia/eden/plugins";
 import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
@@ -22,8 +21,9 @@ import {
   peopleHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
-import { sentry } from "./sentry";
 import { dev } from "./utils";
+import { sentry } from "./sentry";
+import SuperJSON from "superjson";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -39,8 +39,9 @@ export const app = new Elysia()
   .use(
     cors({
       origin: dev ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/ : /.*\.reintersect\.com$/,
-      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE"],
       credentials: true,
+      preflight: true,
     })
   )
   .all("/auth/*", betterAuthView, { parse: () => 1 })
@@ -76,12 +77,26 @@ export const app = new Elysia()
       return new Response("Not Found", { status: 404 });
     }
 
-    log.error(error, "An error occurred");
-    captureException(error);
+    log.error(error.error, "An error occurred");
+    captureException(error.error, {
+      extra: {
+        ...error,
+      },
+    });
     return new Response(error.toString());
   })
   .use(proxies)
-  .use(edenPlugin({ batch: { endpoint: "/batch" }, transformer: SuperJSON }))
+  .use(
+    transformPlugin({
+      transformer: SuperJSON,
+    })
+  )
+  .use((app) => {
+    const batchConfig = {} satisfies BatchPluginConfig;
+    const resolver = createBatchResolver(app, batchConfig);
+
+    return app.get("/batch", resolver).post("/batch", resolver, { parse: () => null });
+  })
   .get("/healthz", async () => {
     try {
       await redis.ping();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Virtualizer } from "virtua/svelte";
   import { Sticker } from "@reintersect/ui/icons";
-  import { eden, edenMutate, type InferOutput } from "$lib/backendClient";
+  import { eden, edenRaw, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
   import { createInfiniteQuery } from "@tanstack/svelte-query";
@@ -19,7 +19,7 @@
     reactiveQueryArgs(() => ({
       queryKey: ["messages", id],
       queryFn: async ({ pageParam }) => {
-        const { data, error } = await edenMutate.message({ toMemberId: id }).get({
+        const { data, error } = await edenRaw.message({ toMemberId: id }).get({
           query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
         });
 
@@ -117,8 +117,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
+        <Sticker class="size-10 text-muted-foreground" />
+        <p class="max-w-sm text-center text-muted-foreground">
           This is the start of your conversation with {name}. Why not send them a message?
         </p>
       </div>

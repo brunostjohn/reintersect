@@ -2,12 +2,13 @@
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle, Trash } from "@reintersect/ui/icons";
 
-  import { eden, edenMutate } from "$lib/backendClient";
+  import { eden, edenRaw, queries, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
-  import { createMutation } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
   import { tick } from "svelte";
+  import type { InfiniteData } from "@tanstack/svelte-query";
 
   interface Props {
     commentId: string;
@@ -22,12 +23,12 @@
 
   let open = $state(false);
 
-  const utils = eden.getUtils();
+  const queryClient = useQueryClient();
   const deleteCommentMutation = createMutation(
     reactiveQueryArgs(() => ({
       key: ["deleteComment", commentId, teamSlug, postId],
       mutationFn: async () => {
-        const { error } = await edenMutate
+        const { error } = await edenRaw
           .team({ slug: teamSlug })
           .messageBoardPost({ postId })
           .comment({ commentId })
@@ -40,12 +41,25 @@
         return { success: true };
       },
       onSettled: async () => {
-        utils
-          .team({ slug: teamSlug })
-          .messageBoardPost({ postId })
-          .infiniteComments.get.invalidate({ limit: 50 });
-        utils.team({ slug: teamSlug }).messageBoardPost({ postId }).infiniteComments.get.refetch({
-          limit: 50,
+        queryClient.invalidateQueries({
+          queryKey: queries
+            .team({ slug: teamSlug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions({
+              query: {
+                limit: 50,
+              },
+            }).queryKey,
+        });
+        await queryClient.refetchQueries({
+          queryKey: queries
+            .team({ slug: teamSlug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions({
+              query: {
+                limit: 50,
+              },
+            }).queryKey,
         });
 
         open = false;
@@ -56,30 +70,42 @@
         onSuccess();
       },
       onSuccess: async () => {
-        utils
-          .team({ slug: teamSlug })
-          .messageBoardPost({ postId })
-          .infiniteComments.get.setData(
-            { limit: 50 },
-            // @ts-expect-error - badly typed
-            (data) => {
-              const oldData = data as unknown as {
-                pages: {
-                  comments: { id: string }[];
-                  nextCursor: string | null;
-                }[];
-                pageParams: null[];
-              };
+        queryClient.setQueryData<
+          InfiniteData<
+            InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+          >
+        >(
+          queries
+            .team({ slug: teamSlug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions({
+              query: {
+                limit: 50,
+              },
+            }).queryKey,
 
-              return {
-                pages: oldData.pages.map((page) => ({
-                  ...page,
-                  comments: page.comments.filter((comment) => comment.id !== commentId),
-                })),
-                pageParams: oldData.pageParams,
-              };
-            }
-          );
+          (data) => {
+            if (!data) return data;
+
+            return {
+              pages: data.pages.map((page) => ({
+                ...page,
+                comments: page.comments.filter((comment) => comment.id !== commentId),
+              })),
+              pageParams: data.pageParams,
+            };
+          }
+        );
+        await queryClient.refetchQueries({
+          queryKey: queries
+            .team({ slug: teamSlug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions({
+              query: {
+                limit: 50,
+              },
+            }).queryKey,
+        });
       },
       onError: (e) => {
         toast.error("Failed to delete comment", {
