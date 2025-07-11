@@ -22,7 +22,14 @@ export const createDeletePostMutation = (
         const { data, error } = await edenRaw
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .delete({});
+          .delete(
+            {},
+            {
+              headers: {
+                transformed: true,
+              },
+            }
+          );
 
         if (error) {
           throw error;

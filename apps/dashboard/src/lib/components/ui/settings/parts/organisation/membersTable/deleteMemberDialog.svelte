@@ -25,7 +25,14 @@
   const deleteMutation = createMutation(
     reactiveQueryArgs(() => ({
       mutationFn: async (id: string) => {
-        const { data, error } = await edenRaw.member({ id }).delete({ id });
+        const { data, error } = await edenRaw.member({ id }).delete(
+          { id },
+          {
+            headers: {
+              transformed: true,
+            },
+          }
+        );
         if (error) throw error;
         return data;
       },
