@@ -1063,6 +1063,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0))
+      '@tiptap/extension-emoji':
+        specifier: 'catalog:'
+        version: 2.26.0(@tiptap/core@2.11.5(@tiptap/pm@2.11.5))(@tiptap/pm@2.11.5)(@tiptap/suggestion@2.11.5(@tiptap/core@2.11.5(@tiptap/pm@2.11.5))(@tiptap/pm@2.11.5))(emojibase@16.0.0)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.2.2
@@ -1072,6 +1075,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.29.0(jiti@2.4.2)
+      fuse.js:
+        specifier: 'catalog:'
+        version: 7.1.0
       mode-watcher:
         specifier: 'catalog:'
         version: 0.5.1(svelte@5.33.1)
