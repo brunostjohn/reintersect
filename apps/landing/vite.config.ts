@@ -32,6 +32,11 @@ export default defineConfig({
   build: {
     sourcemap: false,
   },
+  resolve: {
+    alias: {
+      frecency: "node_modules/frecency/dist/browser/index.js",
+    },
+  },
   plugins: [enhancedImages(), sveltekit(), fuseEmojiIndexPlugin()],
   optimizeDeps: {
     include: ["@reintersect/ui"],
