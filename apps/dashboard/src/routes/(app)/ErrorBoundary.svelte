@@ -7,10 +7,10 @@
   const { error, reset }: Props = $props();
 </script>
 
-<div>
+<!-- <div>
   <h1>Error</h1>
   <button onclick={reset}>Try again</button>
   <p>{error.message}</p>
   <pre>{JSON.stringify(error, null, 2)}</pre>
   <p>{error}</p>
-</div>
+</div> -->
