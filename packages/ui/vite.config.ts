@@ -25,5 +25,5 @@ const fuseEmojiIndexPlugin = () => {
 };
 
 export default defineConfig({
-  plugins: [fuseEmojiIndexPlugin(), sveltekit()],
+  plugins: [sveltekit(), fuseEmojiIndexPlugin()],
 });

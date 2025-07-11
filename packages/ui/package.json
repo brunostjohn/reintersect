@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "scripts": {
     "build": "vite build && npm run prepack",
+    "build-storybook": "storybook build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "components:dev": "bun run --bun vite dev",
@@ -11,8 +12,7 @@
     "prepack": "svelte-kit sync && svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "storybook": "storybook dev -p 6006"
   },
   "files": [
     "dist",
@@ -68,7 +68,7 @@
     "@tiptap/extension-bubble-menu": "catalog:",
     "@tiptap/extension-code-block-lowlight": "^2.11.7",
     "@tiptap/extension-collaboration": "catalog:",
-    "@tiptap/extension-emoji": "^2.26.0",
+    "@tiptap/extension-emoji": "catalog:",
     "@tiptap/extension-image": "^2.12.0",
     "@tiptap/extension-link": "^2.12.0",
     "@tiptap/extension-placeholder": "catalog:",
@@ -114,7 +114,7 @@
   },
   "dependencies": {
     "@tanstack/table-core": "^8.21.3",
-    "frecency": "^1.0.5",
+    "frecency": "catalog:",
     "lucide-svelte": "catalog:"
   }
 }

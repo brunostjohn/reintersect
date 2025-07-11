@@ -6,7 +6,7 @@ import { SvelteRenderer } from "../SvelteRenderer.svelte";
 import { EmojiList } from ".";
 import tippy, { type Instance } from "tippy.js";
 import type { ComponentProps } from "svelte";
-import Frecency from "frecency";
+import Frecency from "frecency/index.js";
 
 export const emojiFrecency = new Frecency({
   key: "emoji-picker",
