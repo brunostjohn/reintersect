@@ -18,9 +18,16 @@ export const createCommentMutation = (
       const { data, error } = await edenRaw
         .team({ slug: vals().teamSlug })
         .messageBoardPost({ postId: vals().postId })
-        .comment.post({
-          content,
-        });
+        .comment.post(
+          {
+            content,
+          },
+          {
+            headers: {
+              transformed: true,
+            },
+          }
+        );
 
       if (error) {
         throw error as unknown as Error;
@@ -37,11 +44,7 @@ export const createCommentMutation = (
         queries
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .infiniteComments.get.queryOptions({
-            query: {
-              limit: 50,
-            },
-          }).queryKey,
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
         (data) => {
           if (!data) return data;
 
@@ -97,11 +100,7 @@ export const createCommentMutation = (
         queries
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .infiniteComments.get.queryOptions({
-            query: {
-              limit: 50,
-            },
-          }).queryKey,
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
         (data) => {
           if (!data) return data;
 
@@ -127,11 +126,7 @@ export const createCommentMutation = (
         queries
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .infiniteComments.get.queryOptions({
-            query: {
-              limit: 50,
-            },
-          }).queryKey,
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
         (data) => {
           if (!data) return data;
 
@@ -167,21 +162,13 @@ export const createCommentMutation = (
         queryKey: queries
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .infiniteComments.get.queryOptions({
-            query: {
-              limit: 50,
-            },
-          }).queryKey,
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
       });
       queryClient.refetchQueries({
         queryKey: queries
           .team({ slug: vals().teamSlug })
           .messageBoardPost({ postId: vals().postId })
-          .infiniteComments.get.queryOptions({
-            query: {
-              limit: 50,
-            },
-          }).queryKey,
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
       });
     },
   });

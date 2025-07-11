@@ -32,7 +32,14 @@
           .team({ slug: teamSlug })
           .messageBoardPost({ postId })
           .comment({ commentId })
-          .delete({});
+          .delete(
+            {},
+            {
+              headers: {
+                transformed: true,
+              },
+            }
+          );
 
         if (error) {
           throw error;
