@@ -1,6 +1,6 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
-  import { RenderScan } from "svelte-render-scan";
+  // import { RenderScan } from "svelte-render-scan";
   import {
     hydrate,
     dehydrate,

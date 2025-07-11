@@ -1,5 +1,4 @@
 import adapterStatic from "@sveltejs/adapter-static";
-import adapterCloudflare from "@sveltejs/adapter-cloudflare";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 
 /** @type {import('@sveltejs/kit').Config} */
@@ -11,7 +10,8 @@ const config = {
     sourcemap: true,
   },
   kit: {
-    adapter: process.env.CF_PAGES ? adapterCloudflare() : adapterStatic({ fallback: "index.html" }),
+    // adapter: process.env.CF_PAGES ? adapterCloudflare() : adapterStatic({ fallback: "index.html" }),
+    adapter: adapterStatic({ fallback: "index.html" }),
   },
 };
 
