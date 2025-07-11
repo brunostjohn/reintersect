@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { queries } from "$lib/backendClient";
+  import { edenRaw, queries } from "$lib/backendClient";
 
   interface Props {
     firstName: string;
@@ -30,7 +30,18 @@
     isPrefetching = true;
 
     const personOptions = queries.people({ id }).get.queryOptions();
-    const personInfiniteOptions = { queryKey: ["messages", id] };
+    const personInfiniteOptions = {
+      queryKey: ["messages", id],
+      queryFn: async ({ pageParam }) => {
+        const { data, error } = await edenRaw.message({ toMemberId: id }).get({
+          query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+        });
+
+        if (error) throw error;
+
+        return data;
+      },
+    };
 
     await Promise.all([
       queryClient.prefetchQuery(personOptions),
