@@ -41,7 +41,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      frecency: "node_modules/frecency/dist/browser/index.js",
+      frecency: "node_modules/frecency/dist/browser",
     },
   },
   plugins: [
