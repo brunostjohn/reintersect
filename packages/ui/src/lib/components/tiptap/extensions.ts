@@ -17,6 +17,8 @@ import { FileHandler, File as FileNode } from "./file";
 import { HandleFileInsertion, HandleFilePaste } from "./file/handers";
 import type { TiptapProps } from "./Tiptap.svelte";
 import { createLowlight, all } from "lowlight";
+import Emoji from "@tiptap/extension-emoji";
+import { emojiSuggestion } from "./emoji";
 
 export const getExtensionsWithPropSet = ({
   autofocus = false,
@@ -72,6 +74,7 @@ export const getExtensionsWithPropSet = ({
         });
       },
     }),
+    Emoji.configure({ suggestion: emojiSuggestion }),
     ...appendIf(shiftEnterIsNewLine, shiftEnter),
     ...appendIf(ignoreEnter, IgnoreEnterExtension),
     ...appendIf(!disableDefaultExtensions, SlashCommandExtension.configure({})),
