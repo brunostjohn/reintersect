@@ -22,7 +22,6 @@
     Effect.tryPromise(() => $deleteCircleMutation.mutateAsync(slug)).pipe((e) =>
       Effect.match(e, {
         onSuccess: async () => {
-          console.log(queries.team.get.queryOptions().queryKey);
           await queryClient.invalidateQueries({
             queryKey: queries.team.get.queryOptions().queryKey,
           });

@@ -1,12 +1,13 @@
 import type { EmojiItem } from "@tiptap/extension-emoji";
 import type { SuggestionOptions } from "@tiptap/suggestion";
-import { index } from "virtual:emoji-index";
+import index from "$lib/emojiIndex.json" with { type: "json" };
 import Fuse, { type FuseIndex } from "fuse.js";
 import { SvelteRenderer } from "../SvelteRenderer.svelte";
 import { EmojiList } from ".";
 import tippy, { type Instance } from "tippy.js";
 import type { ComponentProps } from "svelte";
 import Frecency from "frecency/index.js";
+import { useSuggestionState } from "../suggestionState.svelte";
 
 export const emojiFrecency = new Frecency({
   key: "emoji-picker",
@@ -49,8 +50,10 @@ export const emojiSuggestion = {
     let renderer: SvelteRenderer<typeof EmojiList, ComponentProps<typeof EmojiList>> | null = null;
     let popup: Instance | null = null;
 
+    const suggestionState = useSuggestionState();
+
     return {
-      onStart: ({ items, clientRect, command, query }) => {
+      onStart: ({ items, clientRect, command, query, editor }) => {
         if (query.trim().length < 3) return;
 
         renderer = new SvelteRenderer(EmojiList, {
@@ -71,6 +74,8 @@ export const emojiSuggestion = {
           trigger: "manual",
           placement: "bottom-start",
         });
+
+        suggestionState.attachSuggestion(`${editor.commands.getEditorId()}-emojilist`, true);
       },
 
       onUpdate(props) {
@@ -86,7 +91,7 @@ export const emojiSuggestion = {
       },
 
       onKeyDown(props) {
-        if (!renderer || !popup) return;
+        if (!renderer || !popup) return false;
 
         if (props.event.key === "Escape") {
           popup.hide();
@@ -98,7 +103,7 @@ export const emojiSuggestion = {
         return renderer.component.onKeyDown(props);
       },
 
-      onExit() {
+      onExit({ editor }) {
         if (popup) {
           popup.destroy();
           popup = null;
@@ -107,6 +112,7 @@ export const emojiSuggestion = {
           renderer.destroy();
           renderer = null;
         }
+        suggestionState.detachSuggestion(`${editor.commands.getEditorId()}-emojilist`);
       },
     };
   },

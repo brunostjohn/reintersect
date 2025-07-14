@@ -3,34 +3,11 @@ import { defineConfig } from "vite";
 import { sentrySvelteKit } from "@sentry/sveltekit";
 import { execSync } from "child_process";
 import devtoolsJson from "vite-plugin-devtools-json";
-import Fuse from "fuse.js";
-import { emojis } from "@tiptap/extension-emoji";
 
 const commitHash =
   process.env.CF_PAGES === "1"
     ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
     : "";
-
-const fuseEmojiIndexPlugin = () => {
-  const virtualModuleId = "virtual:emoji-index";
-  const resolvedVirtualModuleId = "\0" + virtualModuleId;
-
-  const index = Fuse.createIndex(["shortcodes", "tags"], emojis);
-
-  return {
-    name: "fuse-emoji-index",
-    resolveId(id: string) {
-      if (id === virtualModuleId) {
-        return resolvedVirtualModuleId;
-      }
-    },
-    load(id: string) {
-      if (id === resolvedVirtualModuleId) {
-        return `export const index = ${JSON.stringify(index)}`;
-      }
-    },
-  };
-};
 
 export default defineConfig({
   server: {
@@ -60,7 +37,6 @@ export default defineConfig({
     }),
     sveltekit(),
     devtoolsJson(),
-    fuseEmojiIndexPlugin(),
   ],
   optimizeDeps: {
     include: ["@reintersect/ui", "frecency"],
