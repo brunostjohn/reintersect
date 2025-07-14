@@ -1,29 +1,25 @@
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
-import Fuse from "fuse.js";
-import { emojis } from "@tiptap/extension-emoji";
+import { writeFile } from "fs/promises";
+import { existsSync } from "fs";
 
-const fuseEmojiIndexPlugin = () => {
-  const virtualModuleId = "virtual:emoji-index";
-  const resolvedVirtualModuleId = "\0" + virtualModuleId;
+const initTasks = async () => {
+  if (existsSync("./src/lib/emojiIndex.json")) return;
+
+  const { default: Fuse } = await import("fuse.js");
+  const { emojis } = await import("@tiptap/extension-emoji");
 
   const index = Fuse.createIndex(["shortcodes", "tags"], emojis);
+  const indexStringified = JSON.stringify(index);
 
-  return {
-    name: "fuse-emoji-index",
-    resolveId(id: string) {
-      if (id === virtualModuleId) {
-        return resolvedVirtualModuleId;
-      }
-    },
-    load(id: string) {
-      if (id === resolvedVirtualModuleId) {
-        return `export const index = ${JSON.stringify(index)}`;
-      }
-    },
-  };
+  await writeFile("./src/lib/emojiIndex.json", indexStringified);
 };
 
+initTasks().catch((e) => {
+  console.error("SOME SHIT IS FUCKED UP!", e);
+  process.exit(1);
+});
+
 export default defineConfig({
-  plugins: [sveltekit(), fuseEmojiIndexPlugin()],
+  plugins: [sveltekit()],
 });

@@ -19,6 +19,7 @@ import type { TiptapProps } from "./Tiptap.svelte";
 import { createLowlight, all } from "lowlight";
 import Emoji from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "./emoji";
+import { EditorIdExtension } from "./editorIdExtension";
 
 export const getExtensionsWithPropSet = ({
   autofocus = false,
@@ -35,10 +36,14 @@ export const getExtensionsWithPropSet = ({
   ignoreEnter = false,
   shiftEnterIsNewLine = false,
   bubbleMenuContainer = undefined,
-}: TiptapProps & { bubbleMenuContainer?: HTMLElement }) => {
+  editorId = "",
+}: TiptapProps & { bubbleMenuContainer?: HTMLElement; editorId?: string }) => {
   const lowlight = createLowlight(all);
 
   return [
+    EditorIdExtension.configure({
+      editorId,
+    }),
     Placeholder.configure({
       placeholder: () => placeholder,
     }),

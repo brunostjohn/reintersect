@@ -1,9 +1,16 @@
 import { Extension } from "@tiptap/core";
+import { useSuggestionState } from "./suggestionState.svelte";
 
 export const ignoreEnter = Extension.create({
   addKeyboardShortcuts() {
     return {
-      Enter: () => true,
+      Enter: ({ editor }) => {
+        const suggestionState = useSuggestionState();
+
+        if (suggestionState.checkOpenByPrefix(`${editor.commands.getEditorId()}`)) return false;
+
+        return true;
+      },
     };
   },
 });
