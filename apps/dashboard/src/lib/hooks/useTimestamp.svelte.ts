@@ -82,6 +82,7 @@ export class TimestampStore<E extends HTMLElement> {
 
   time = $derived(this.timestampInfo?.time);
 
+
   element = $state<E>();
 
   #timeout: ReturnType<typeof setTimeout> | null = null;
