@@ -1,41 +1,23 @@
 <script lang="ts">
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { Button, Tooltip } from "@reintersect/ui";
-  import type { Tiptap } from "@reintersect/ui";
 
   interface Props {
-    editorRef: ReturnType<typeof Tiptap> | null;
+    readyToSend: boolean;
+    onSendMessage: () => void;
   }
 
-  const { editorRef }: Props = $props();
-
-  let canSubmit = $state(false);
-
-  $effect(() => {
-    const editor = editorRef?.get();
-    if (!editor) return;
-
-    const handleUpdateOrTransaction = () => {
-      canSubmit = !editor.isEmpty;
-    };
-
-    editor.on("update", handleUpdateOrTransaction);
-    editor.on("transaction", handleUpdateOrTransaction);
-
-    return () => {
-      editor.off("update", handleUpdateOrTransaction);
-      editor.off("transaction", handleUpdateOrTransaction);
-    };
-  });
+  const { readyToSend, onSendMessage }: Props = $props();
 </script>
 
-<Tooltip.Root delayDuration={700} disabled={!canSubmit}>
+<Tooltip.Root delayDuration={700} disabled={!readyToSend}>
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <Button
         {...props}
         class="ml-auto h-8 w-8 rounded-full bg-[#9068f7aa] text-white transition-all hover:bg-[#9068f7ff]"
-        disabled={!canSubmit}
+        disabled={!readyToSend}
+        onclick={onSendMessage}
       >
         <SendHorizonal />
       </Button>

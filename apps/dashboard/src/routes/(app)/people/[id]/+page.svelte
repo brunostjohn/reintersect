@@ -20,96 +20,26 @@
   const personOptions = $derived(queries.people({ id: toMemberId }).get.queryOptions());
   const personQuery = createQuery(reactiveQueryArgs(() => personOptions));
 
-  const ACCEPTED_TYPES = ["paragraph", "text", "hardBreak"];
-
-  const isEmptyBlock = (block: JSONContent) => {
-    if (!ACCEPTED_TYPES.includes(block.type ?? "")) return false;
-    if (
-      !("content" in block) ||
-      !block.content?.length ||
-      (block.type === "text" && (!("text" in block) || block.text?.trim().length === 0))
-    )
-      return true;
-    // Check if content is just a single hard break
-    return block.content.length === 1 && block.content[0].type === "hardBreak";
-  };
-
-  const trimContentArray = (contentArray: JSONContent[]) => {
-    if (!contentArray?.length) return contentArray;
-
-    // Find first non-empty block from start
-    let startIndex = 0;
-    while (startIndex < contentArray.length && isEmptyBlock(contentArray[startIndex])) {
-      startIndex += 1;
-    }
-
-    // Find first non-empty block from end
-    let endIndex = contentArray.length - 1;
-    while (endIndex > startIndex && isEmptyBlock(contentArray[endIndex])) {
-      endIndex -= 1;
-    }
-
-    return contentArray.slice(startIndex, endIndex + 1);
-  };
-
-  const trimBlock = (blockToTrim: JSONContent) => {
-    const block = structuredClone($state.snapshot(blockToTrim));
-
-    if (block.type !== "paragraph" || !block.content?.length) {
-      return block;
-    }
-
-    while (
-      block.content.at(-1)?.type === "hardBreak" ||
-      block.content.at(-1)?.text?.trim() === ""
-    ) {
-      block.content.pop();
-    }
-
-    const lastContent = block.content.at(-1);
-    if (lastContent?.type === "text") {
-      lastContent.text = lastContent.text?.trim();
-    }
-
-    return block;
-  };
-
-  const trimJsonContent = (content: JSONContent) => {
-    if (!content?.content) return content;
-
-    const trimmedContent = trimContentArray(content.content);
-
-    if (trimmedContent.at(-1)) {
-      trimmedContent[trimmedContent.length - 1] = trimBlock(trimmedContent.at(-1)!);
-
-      // If the last block is empty after trimming, remove it
-      if (isEmptyBlock(trimmedContent.at(-1)!)) {
-        trimmedContent.pop();
-      }
-    }
-
-    return {
-      ...content,
-      content: trimmedContent,
-    };
-  };
-
   const handleSendMessage = () => {
-    if (!readyToSend) return;
+    if (editor?.isContentEmpty()) return;
+
+    const trimmedContent = editor?.getTrimmedContent();
+
+    if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
     socket?.send({ type: "message", content: trimmedContent });
     editor?.clearContent();
   };
-  let content = $state<JSONContent | null>(null);
-  const trimmedContent = $derived(trimJsonContent(content ?? {}));
-  const readyToSend = $derived(
-    content !== null && trimmedContent?.content && trimmedContent?.content?.length !== 0
-  );
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
+  let readyToSend = $state(false);
+
+  const updateReadyToSend = useDebounce(() => {
+    readyToSend = !editor?.isContentEmpty();
+  }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && readyToSend) {
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       e.stopPropagation();
       handleSendMessage();
@@ -312,11 +242,11 @@
           placeholderOnlyFirstLine
           ignoreEnter
           onFocusChange={(focus) => (editorFocused = focus)}
-          onContentChange={(newContent) => (content = newContent)}
+          onContentChange={updateReadyToSend}
           class="p-3"
           bind:this={editor}
         />
-        <BottomAccessories editorRef={editor} />
+        <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
       </div>
     </div>
   </div>
