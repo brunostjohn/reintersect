@@ -1,0 +1,44 @@
+# Reintersect Monorepo Overview
+
+This is a monorepo containing all company code with the following structure:
+
+## Apps
+
+- [apps/dashboard/](mdc:apps/dashboard/) - Main SaaS application (Svelte 5)
+- [apps/backend/](mdc:apps/backend/) - API server (Elysia/Bun)
+- [apps/landing/](mdc:apps/landing/) - Marketing website (Svelte)
+- [apps/desktop/](mdc:apps/desktop/) - Electron wrapper for the SaaS app
+
+## Shared Packages
+
+- [packages/ui/](mdc:packages/ui/) - Shared UI components and design system
+- [packages/database/](mdc:packages/database/) - Shared Prisma schema and database utilities
+- [packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/) - Redis caching extension for Prisma
+
+## Configuration
+
+- [config/](mdc:config/) - Shared configs (ESLint, Prettier, Tailwind, TypeScript)
+- [infra/](mdc:infra/) - Terraform infrastructure as code
+
+## Key Conventions
+
+- Use `camelCase` for files, routes, variables
+- Use `PascalCase` for types, classes, components
+- Use `snake_case` in Terraform
+- Use `BIG_ASS_SNAKE_CASE` for env variables and shared constants
+- Prefer arrow functions over regular functions
+- Avoid classes unless absolutely necessary (Svelte 5 stores are okay)
+- Use `const` over `let` - mutability should be last resort
+- Prefer array methods (map, filter, reduce, find) over loops
+- Use TypeScript with proper types (avoid `any`, prefer `unknown` if unsure)
+- Use Svelte 5 components, not Svelte 4
+
+## Package Management
+
+- Use `pnpm` as package manager
+- Use `turbo` for monorepo task management
+- Use `catalog:` in package.json for shared dependencies
+- Run `pnpm dev` to start all dev servers and containers
+  alwaysApply: true
+
+---

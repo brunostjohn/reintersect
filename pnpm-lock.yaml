@@ -157,14 +157,14 @@ catalogs:
       specifier: ^5.78.0
       version: 5.78.0
     '@tanstack/query-core':
-      specifier: ^5.66.11
-      version: 5.66.11
+      specifier: ^5.77.2
+      version: 5.81.5
     '@tanstack/svelte-query':
-      specifier: 5.51.15
-      version: 5.51.15
+      specifier: 5.77.2
+      version: 5.77.2
     '@tanstack/svelte-query-devtools':
-      specifier: 5.51.15
-      version: 5.51.15
+      specifier: 5.77.2
+      version: 5.77.2
     '@tiptap/core':
       specifier: ^2.11.5
       version: 2.11.5
@@ -802,13 +802,13 @@ importers:
         version: 5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0))
       '@tanstack/query-core':
         specifier: 'catalog:'
-        version: 5.66.11
+        version: 5.81.5
       '@tanstack/svelte-query':
         specifier: 'catalog:'
-        version: 5.51.15(svelte@5.33.1)
+        version: 5.77.2(svelte@5.33.1)
       '@tanstack/svelte-query-devtools':
         specifier: 'catalog:'
-        version: 5.51.15(@tanstack/svelte-query@5.51.15(svelte@5.33.1))(svelte@5.33.1)
+        version: 5.77.2(@tanstack/svelte-query@5.77.2(svelte@5.33.1))(svelte@5.33.1)
       '@tanstack/svelte-virtual':
         specifier: ^3.13.8
         version: 3.13.8(svelte@5.33.1)
@@ -5778,31 +5778,23 @@ packages:
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0
 
-  '@tanstack/query-core@5.51.15':
-    resolution: {integrity: sha512-xyobHDJ0yhPE3+UkSQ2/4X1fLSg7ICJI5J1JyU9yf7F3deQfEwSImCDrB1WSRrauJkMtXW7YIEcC0oA6ZZWt5A==}
-
-  '@tanstack/query-core@5.66.11':
-    resolution: {integrity: sha512-ZEYxgHUcohj3sHkbRaw0gYwFxjY5O6M3IXOYXEun7E1rqNhsP8fOtqjJTKPZpVHcdIdrmX4lzZctT4+pts0OgA==}
+  '@tanstack/query-core@5.77.2':
+    resolution: {integrity: sha512-1lqJwPsR6GX6nZFw06erRt518O19tWU6Q+x0fJUygl4lxHCYF2nhzBPwLKk2NPjYOrpR0K567hxPc5K++xDe9Q==}
 
   '@tanstack/query-core@5.81.5':
     resolution: {integrity: sha512-ZJOgCy/z2qpZXWaj/oxvodDx07XcQa9BF92c0oINjHkoqUPsmm3uG08HpTaviviZ/N9eP1f9CM7mKSEkIo7O1Q==}
 
-  '@tanstack/query-devtools@5.51.15':
-    resolution: {integrity: sha512-1oSCl+PsCa/aBCGVM2ZdcQLuQ0QYmKXJJB264twEMVM1M0n5CI40trtywORPF+wLGuZNIZzkKL7j/98mOLAIag==}
+  '@tanstack/query-devtools@5.76.0':
+    resolution: {integrity: sha512-1p92nqOBPYVqVDU0Ua5nzHenC6EGZNrLnB2OZphYw8CNA1exuvI97FVgIKON7Uug3uQqvH/QY8suUKpQo8qHNQ==}
 
-  '@tanstack/svelte-query-devtools@5.51.15':
-    resolution: {integrity: sha512-RCldkn3SJnCUnTowL7AcuwMEdkBBJw7QHUBg+RZ9rwVOzpltjDx9xDQyr2FN4GsICiCN1iDQdbbigro1WffF/Q==}
+  '@tanstack/svelte-query-devtools@5.77.2':
+    resolution: {integrity: sha512-AEx39x1jBtXSoOqaUximn7fXsdARnXFcY6tR4qOwBa0UHkqAeKYsvrQsSOOv8DX+wiAhHQeJVxhwsI5hATC7PA==}
     peerDependencies:
-      '@tanstack/svelte-query': ^5.51.15
-      svelte: ^3.54.0 || ^4.0.0 || ^5.0.0-next.0
+      '@tanstack/svelte-query': ^5.77.2
+      svelte: ^3.54.0 || ^4.0.0 || ^5.0.0
 
-  '@tanstack/svelte-query@5.51.15':
-    resolution: {integrity: sha512-aeVaAfe4/2+G9uy724yT6VF55zryGV4gL5hRLoLDxn3Egf5YA89ivaRhYpVv9GjThJvDp0k9JKpuAzdn203Lig==}
-    peerDependencies:
-      svelte: ^3.54.0 || ^4.0.0 || ^5.0.0-next.0
-
-  '@tanstack/svelte-query@5.81.5':
-    resolution: {integrity: sha512-P2TaL+dGHWwQ83CyX8I9icb/1lYUSFwqQvGHI8jzFbacOEtVtQQXB0N12fotvn/BDn7Eh+tyCNiiMN56tFuFJw==}
+  '@tanstack/svelte-query@5.77.2':
+    resolution: {integrity: sha512-bMBtg5xWgK1UQvDBa3HQ0YOwhNC7TlNhWdOxgPSDCs2v4nfvXZW7BhW++bkjwbbONhXF3DEgjeWs7WWS6Xnvjg==}
     peerDependencies:
       svelte: ^3.54.0 || ^4.0.0 || ^5.0.0
 
@@ -13037,7 +13029,7 @@ snapshots:
 
   '@ap0nia/eden-svelte-query@0.1.0-next.21(svelte@5.33.1)':
     dependencies:
-      '@tanstack/svelte-query': 5.81.5(svelte@5.33.1)
+      '@tanstack/svelte-query': 5.77.2(svelte@5.33.1)
     transitivePeerDependencies:
       - svelte
 
@@ -18483,29 +18475,22 @@ snapshots:
       - supports-color
       - typescript
 
-  '@tanstack/query-core@5.51.15': {}
-
-  '@tanstack/query-core@5.66.11': {}
+  '@tanstack/query-core@5.77.2': {}
 
   '@tanstack/query-core@5.81.5': {}
 
-  '@tanstack/query-devtools@5.51.15': {}
+  '@tanstack/query-devtools@5.76.0': {}
 
-  '@tanstack/svelte-query-devtools@5.51.15(@tanstack/svelte-query@5.51.15(svelte@5.33.1))(svelte@5.33.1)':
+  '@tanstack/svelte-query-devtools@5.77.2(@tanstack/svelte-query@5.77.2(svelte@5.33.1))(svelte@5.33.1)':
     dependencies:
-      '@tanstack/query-devtools': 5.51.15
-      '@tanstack/svelte-query': 5.51.15(svelte@5.33.1)
+      '@tanstack/query-devtools': 5.76.0
+      '@tanstack/svelte-query': 5.77.2(svelte@5.33.1)
       esm-env: 1.2.2
       svelte: 5.33.1
 
-  '@tanstack/svelte-query@5.51.15(svelte@5.33.1)':
+  '@tanstack/svelte-query@5.77.2(svelte@5.33.1)':
     dependencies:
-      '@tanstack/query-core': 5.51.15
-      svelte: 5.33.1
-
-  '@tanstack/svelte-query@5.81.5(svelte@5.33.1)':
-    dependencies:
-      '@tanstack/query-core': 5.81.5
+      '@tanstack/query-core': 5.77.2
       svelte: 5.33.1
 
   '@tanstack/svelte-virtual@3.13.8(svelte@5.33.1)':

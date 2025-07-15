@@ -21,6 +21,7 @@
       queryFn: async ({ pageParam }) => {
         const { data, error } = await edenRaw.message({ toMemberId: id }).get({
           query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+          headers: { transformed: true },
         });
 
         if (error) throw error;
@@ -117,8 +118,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="size-10 text-muted-foreground" />
-        <p class="max-w-sm text-center text-muted-foreground">
+        <Sticker class="text-muted-foreground size-10" />
+        <p class="text-muted-foreground max-w-sm text-center">
           This is the start of your conversation with {name}. Why not send them a message?
         </p>
       </div>

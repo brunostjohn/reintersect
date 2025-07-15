@@ -1,0 +1,670 @@
+---
+globs: **/*.svelte,**/*.svelte.ts
+alwaysApply: false
+---
+
+# Svelte 5 & SvelteKit Conventions
+
+## Overview
+
+This project uses Svelte 5 with the new runes system and SvelteKit for routing. The codebase follows modern Svelte patterns with heavy integration of TanStack Query and Eden for API management.
+
+## Key Principles
+
+- **Prefer `$derived` over `$effect`** - Use `$derived` for all computed values and transformations
+- **Minimize `$effect` usage** - Only use `$effect` for true side effects in response to reactive value changes
+- **Externalize complex state** - Move state to class-based stores when components have 3+ `$state` variables
+- **Use TypeScript throughout** - All components should be typed with interfaces for props
+- **Leverage SvelteKit's CSR mode** - This project uses client-side rendering only
+
+## Svelte Runes
+
+### `$state` - Reactive State
+
+Declare reactive state variables:
+
+```typescript
+// Basic state
+let count = $state(0);
+let isLoading = $state(false);
+let user = $state<User | null>(null);
+
+// Typed state
+let list = $state<ReturnType<typeof Virtualizer> | undefined>();
+let editor = $state<ReturnType<typeof Tiptap> | null>(null);
+```
+
+### `$derived` - Computed Values
+
+**Preferred for all computed values and transformations:**
+
+```typescript
+// Simple computed values
+let doubled = $derived(count * 2);
+let isReady = $derived(!isLoading && user !== null);
+
+// Complex transformations (from MessageDisplay.svelte)
+const processedMessages = $derived(
+  $messages.data?.pages
+    .map(({ messages }) => messages)
+    .flat()
+    .map((message, index, array) => {
+      // Complex message processing logic
+      return {
+        fromUser: message.fromMember,
+        time: message.createdAt,
+        contents: message.content,
+        isFullMessage: /* logic */,
+        // ... more transformations
+      };
+    })
+    .reverse()
+);
+
+// Derived from props
+const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
+const authorImage = $derived(
+  post.pending ? sessionStore?.user?.image : post.author?.user.imageUrl
+);
+```
+
+### `$derived.by` - Closure-Based Evaluation
+
+Use `$derived.by` when you need to evaluate a value using a closure that captures the current reactive context:
+
+```typescript
+// From useTimestamp.svelte.ts
+timestampInfo = $derived.by(() =>
+  this.#inViewport.current ? this.#getDisplayTime(this.#getOptions().time, this.#currentTime) : null
+);
+
+time = $derived.by(() => this.timestampInfo?.time);
+```
+
+**Key differences:**
+
+- `$derived` - For expressions that directly reference reactive values
+- `$derived.by` - For closures that need to capture and evaluate reactive context
+
+### `$effect` - Side Effects Only
+
+**Use sparingly - only for true side effects in response to reactive value changes:**
+
+```typescript
+// ✅ Correct - DOM manipulation in response to state changes
+$effect(() => {
+  if (!processedMessages || !list || !shouldStickToBottom) return;
+  if (processedMessages.length === processedMessagesLengthOld) return;
+
+  processedMessagesLengthOld = processedMessages.length;
+  list.scrollToIndex(processedMessages.length - 1, { align: "end" });
+});
+
+// ✅ Correct - Subscription management
+$effect(() => {
+  const editor = editorRef?.get();
+  if (!editor) return;
+
+  const handleUpdateOrTransaction = () => {
+    active = getActive(editor) ?? false;
+  };
+
+  editor.on("update", handleUpdateOrTransaction);
+  editor.on("transaction", handleUpdateOrTransaction);
+
+  return () => {
+    editor.off("update", handleUpdateOrTransaction);
+    editor.off("transaction", handleUpdateOrTransaction);
+  };
+});
+
+// ❌ Incorrect - Use $derived instead
+$effect(() => {
+  doubled = count * 2; // Should be $derived
+});
+```
+
+### `$effect.pre` - Pre-DOM Updates
+
+Use when you need to run effects **before** DOM updates:
+
+```typescript
+// From data-table.svelte.ts
+$effect.pre(() => {
+  updateOptions();
+});
+
+// Use for measurements or DOM state that needs to be captured before updates
+$effect.pre(() => {
+  if (messages) {
+    // Capture scroll position before new messages are added
+    const wasAtBottom = isAtBottom();
+    // ... handle scroll behavior
+  }
+});
+```
+
+### `$props` - Component Props
+
+Declare component props with TypeScript interfaces:
+
+```typescript
+interface Props {
+  id: string;
+  limit: number;
+  name: string;
+  isFetching?: boolean;
+  onSuccess?: () => void;
+}
+
+const { id, limit, name, isFetching = false, onSuccess }: Props = $props();
+```
+
+### `$bindable` - Two-Way Binding
+
+Create two-way bindable props:
+
+```typescript
+interface Props {
+  open?: boolean;
+  value?: string;
+}
+
+let { open = $bindable(false), value = $bindable("") }: Props = $props();
+
+// Usage in parent component
+<MyComponent bind:open bind:value />
+```
+
+### `$inspect` - Debugging
+
+Debug reactive state (development only):
+
+```typescript
+$inspect(count); // Logs count changes in dev tools
+```
+
+## Component Structure
+
+### Module-Level Exports
+
+Use `<script lang="ts" module>` for exports that should be available at module level:
+
+```svelte
+<script lang="ts" module>
+  import { Pencil, Users } from "@reintersect/ui/icons";
+  import EditModalGeneral from "./EditModalGeneral.svelte";
+  import EditModalMembers from "./EditModalMembers.svelte";
+
+  // Export types, constants, and reusable logic
+  export const PAGES = {
+    general: {
+      name: "General",
+      icon: Pencil,
+      contents: EditModalGeneral,
+    },
+    members: {
+      name: "Members",
+      icon: Users,
+      contents: EditModalMembers,
+    },
+  } as const;
+
+  export type PageKey = keyof typeof PAGES;
+</script>
+
+<script lang="ts">
+  // Component logic goes here
+  const { name, slug, imageUrl, onSuccess }: Props = $props();
+  const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
+</script>
+```
+
+### Component Logic
+
+Separate component logic in a second `<script>` block:
+
+```svelte
+<script lang="ts">
+  import { eden, queries } from "$lib/backendClient";
+  import { reactiveQueryArgs } from "$lib/hooks";
+  import { createQuery } from "@tanstack/svelte-query";
+
+  interface Props {
+    slug: string;
+    onRemove?: () => void;
+  }
+
+  const { slug, onRemove }: Props = $props();
+
+  // API integration with reactive queries
+  const teamOptions = $derived(queries.team({ slug }).get.queryOptions({ params: { slug } }));
+  const teamQuery = createQuery(reactiveQueryArgs(() => teamOptions));
+
+  // Local state
+  let hover = $state(false);
+  let buttonRef: HTMLButtonElement = $state(null)!;
+
+  // Computed values
+  const teamData = $derived($teamQuery.data);
+  const isLoading = $derived($teamQuery.isLoading);
+</script>
+```
+
+## State Management
+
+### Component-Level State (Default)
+
+Use `$state` for simple component state:
+
+```typescript
+let count = $state(0);
+let isLoading = $state(false);
+let user = $state<User | null>(null);
+```
+
+### Class-Based Stores (Complex State)
+
+**Ask the user before externalizing state.** Move to class-based stores when components have 3+ `$state` variables:
+
+```typescript
+// useTimestamp.svelte.ts
+export class TimestampStore<E extends HTMLElement> {
+  #getOptions = $state(() => ({
+    time: new Date(),
+    element: undefined,
+  }));
+
+  #currentTime: Date = $state(new Date());
+
+  timestampInfo = $derived.by(() =>
+    this.#inViewport.current
+      ? this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
+      : null
+  );
+
+  time = $derived.by(() => this.timestampInfo?.time);
+  element = $state<E>();
+
+  // Methods
+  updateTime() {
+    this.#currentTime = new Date();
+  }
+}
+
+export const useTimestamp = <E extends HTMLElement>() => {
+  return new TimestampStore<E>();
+};
+```
+
+### Usage in Components
+
+```svelte
+<script lang="ts">
+  import { useTimestamp } from "$lib/hooks";
+
+  const timestamp = useTimestamp();
+</script>
+
+<!-- From MessageBoardPost.svelte -->
+<div bind:this={timestamp.element}>
+  {timestamp.time}
+</div>
+```
+
+## API Integration Patterns
+
+### TanStack Query + Eden Integration
+
+Use `reactiveQueryArgs` with `$derived` for reactive API calls:
+
+```typescript
+// Static queries
+const query = eden.people({ id: "123" }).get.createQuery();
+
+// Reactive queries (when params come from props)
+const teamOptions = $derived(queries.team({ slug }).get.queryOptions({ params: { slug } }));
+const teamQuery = createQuery(reactiveQueryArgs(() => teamOptions));
+
+// Infinite queries
+const messages = createInfiniteQuery<InferOutput["message"][":toMemberId"]["get"]>(
+  reactiveQueryArgs(() => ({
+    queryKey: ["messages", id],
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await edenRaw.message({ toMemberId: id }).get({
+        query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+        headers: { transformed: true },
+      });
+      if (error) throw error;
+      return data;
+    },
+    initialPageParam: undefined,
+    getNextPageParam: (lastPage) => lastPage?.nextCursor,
+  }))
+);
+```
+
+### Store Access Patterns
+
+**Inside `.svelte` files** - Use `$` prefix:
+
+```typescript
+const data = $query.data;
+const isLoading = $query.isLoading;
+const error = $query.error;
+```
+
+**Outside `.svelte` files** - Use store methods:
+
+```typescript
+import { get } from "svelte/store";
+
+const data = get(query).data;
+const isLoading = get(query).isLoading;
+```
+
+## Component Composition
+
+### `{#snippet}` Blocks
+
+Use `{#snippet}` for component composition, especially with UI library components:
+
+```svelte
+<script lang="ts">
+  import { Tooltip, Button, Dialog } from "@reintersect/ui";
+  import { mergeProps } from "@reintersect/ui";
+</script>
+
+<!-- From EditModal.svelte - Nested child snippets -->
+<Dialog.Root bind:open={isOpen.current}>
+  <Dialog.Trigger>
+    {#snippet child({ props: dialogProps })}
+      <Tooltip.Root delayDuration={700}>
+        <Tooltip.Trigger>
+          {#snippet child({ props: tooltipProps })}
+            <Button {...mergeProps(tooltipProps, dialogProps)} variant="outline">
+              <Pencil />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content>
+          <p>{name} Settings</p>
+        </Tooltip.Content>
+      </Tooltip.Root>
+    {/snippet}
+  </Dialog.Trigger>
+  <Dialog.Content>
+    <!-- Dialog content -->
+  </Dialog.Content>
+</Dialog.Root>
+```
+
+### Dynamic Components
+
+```svelte
+<script lang="ts">
+  const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
+</script>
+
+<currentPageData.contents {slug} {name} {imageUrl} {onSuccess} />
+```
+
+## Event Handling
+
+### Use `onclick` (Not `on:click`)
+
+**Important**: `on:click` is deprecated in Svelte 5. Use `onclick` for all event handlers:
+
+```svelte
+<!-- ✅ Correct -->
+<button onclick={() => handleClick()}>Click me</button>
+<input oninput={(e) => handleInput(e)} />
+<form onsubmit={(e) => handleSubmit(e)}>
+<div onkeydown={(e) => handleKeyDown(e)}>
+<textarea onkeyup={(e) => handleKeyUp(e)}>
+
+<!-- ❌ Incorrect -->
+<button on:click={() => handleClick()}>Click me</button>
+<input on:input={(e) => handleInput(e)} />
+```
+
+### Event Handler Patterns
+
+```typescript
+// Simple handlers
+const handleClick = () => {
+  count++;
+};
+
+// With parameters
+const handleKeyDown = (e: KeyboardEvent) => {
+  if (e.key === "Enter" && !e.shiftKey && readyToSend) {
+    e.preventDefault();
+    handleSendMessage();
+  }
+};
+
+// Async handlers
+const handleSubmit = async () => {
+  isLoading = true;
+  try {
+    await submitData();
+    onSuccess?.();
+  } catch (error) {
+    toast.error("Failed to submit");
+  } finally {
+    isLoading = false;
+  }
+};
+```
+
+### onMount vs $effect for Event Listeners
+
+**Prefer `onMount` for event listeners when possible:**
+
+```typescript
+// ✅ Better - Use onMount for simple event listeners
+onMount(() => {
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.altKey && (e.key === "N" || e.key === "n")) {
+      e.preventDefault();
+      open.current = !open.current;
+    }
+  };
+
+  window.addEventListener("keydown", handleKeyDown);
+  return () => window.removeEventListener("keydown", handleKeyDown);
+});
+
+// ✅ Use $effect when you need reactive values (from Composer.svelte)
+onMount(() => {
+  composerState.subscribe(handleComposerStateChange);
+  return () => composerState.unsubscribe(handleComposerStateChange);
+});
+```
+
+## Template Syntax
+
+### Conditional Rendering
+
+```svelte
+{#if isLoading}
+  <LoadingSpinner />
+{:else if error}
+  <ErrorMessage {error} />
+{:else if data}
+  <DataDisplay {data} />
+{:else}
+  <EmptyState />
+{/if}
+```
+
+### Iteration with Keys
+
+**Always use keys to avoid re-rendering entire lists:**
+
+```svelte
+{#each items as item (item.id)}
+  <ItemComponent {item} />
+{:else}
+  <EmptyState />
+{/each}
+
+{#each Object.entries(PAGES) as [name, { name: pageName, icon: Icon }] (name)}
+  <Sidebar.MenuItem>
+    <Icon />
+    <span>{pageName}</span>
+  </Sidebar.MenuItem>
+{:else}
+  <p>No pages available</p>
+{/each}
+```
+
+### Key Blocks
+
+Force re-rendering when needed:
+
+```svelte
+{#key selectedTab}
+  <TabContent tab={selectedTab} />
+{/key}
+```
+
+## Performance Optimization
+
+### `{#key}` for Forced Re-renders
+
+```svelte
+{#key user.id}
+  <UserProfile {user} />
+{/key}
+```
+
+### Lazy Loading
+
+```svelte
+{#await import("./HeavyComponent.svelte")}
+  <LoadingSpinner />
+{:then module}
+  <svelte:component this={module.default} />
+{:catch error}
+  <ErrorMessage {error} />
+{/await}
+```
+
+### Virtual Lists
+
+```svelte
+<Virtualizer
+  data={processedMessages}
+  getKey={({ id: messageId }) => messageId}
+  bind:this={list}
+  onscroll={handleScroll}
+  shift={isPrepend}
+>
+  {#snippet children(item)}
+    <MessageGroup {...item} />
+  {/snippet}
+</Virtualizer>
+```
+
+## Best Practices
+
+### 1. Prefer `$derived` Over `$effect`
+
+```typescript
+// ✅ Good - Use $derived for computed values
+const processedData = $derived(rawData.map(transform));
+
+// ❌ Bad - Don't use $effect for computations
+$effect(() => {
+  processedData = rawData.map(transform);
+});
+```
+
+### 2. Externalize Complex State
+
+When a component has 3+ `$state` variables, consider moving to a class-based store.
+
+### 3. Use TypeScript Interfaces
+
+```typescript
+interface Props {
+  id: string;
+  name: string;
+  onSuccess?: () => void;
+}
+
+const { id, name, onSuccess }: Props = $props();
+```
+
+### 4. Handle Loading States
+
+```svelte
+{#if $query.isLoading}
+  <Skeleton />
+{:else if $query.isError}
+  <ErrorMessage error={$query.error} />
+{:else}
+  <DataDisplay data={$query.data} />
+{/if}
+```
+
+### 5. Use Proper Event Handling
+
+```svelte
+<button onclick={() => handleClick()} disabled={isLoading}>
+  {isLoading ? "Loading..." : "Click me"}
+</button>
+```
+
+### 6. Leverage Module Exports
+
+Use `<script lang="ts" module>` for types, constants, and reusable logic that shouldn't be recreated per component instance.
+
+## Common Patterns
+
+### Debounced Input
+
+```typescript
+let searchTerm = $state("");
+let debouncedSearch = $derived(searchTerm); // Add debouncing logic if needed
+```
+
+### Conditional Rendering
+
+```typescript
+const shouldShow = $derived(user && user.permissions.includes("admin"));
+```
+
+### API State Management
+
+```typescript
+const query = eden.data.get.createQuery();
+const data = $derived($query.data);
+const isLoading = $derived($query.isLoading);
+const error = $derived($query.error);
+```
+
+## Important Notes
+
+- **Always use TypeScript** for better type safety and developer experience
+- **Prefer `$derived` for all computed values** - `$effect` should be the last resort
+- **Use `onclick` instead of `on:click`** - the latter is deprecated in Svelte 5
+- **Externalize complex state** to class-based stores when components become unwieldy
+- **Use module-level exports** for types, constants, and expensive immutable data
+- **Always include keys in `{#each}` blocks** to prevent unnecessary re-renders
+- **Leverage `{#snippet}` for component composition** with UI library components
+- **Use `onMount` for event listeners** when you don't need reactive values
+- **Use `{#await}` blocks for lazy loading** - there's no `lazy()` function in Svelte
+
+## References
+
+- [Svelte 5 Documentation](https://svelte.dev/docs)
+- [SvelteKit Documentation](https://kit.svelte.dev/docs)
+- [TanStack Query Documentation](https://tanstack.com/query/latest)
+- [Eden Treaty Documentation](https://elysiajs.com/plugins/eden.html)
+
+- SvelteKit Documentation: https://kit.svelte.dev/docs
+
+Refer to Svelte and SvelteKit documentation for detailed information on components, internationalization, and best practices.

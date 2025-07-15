@@ -1,0 +1,92 @@
+---
+globs: apps/dashboard/**/*
+alwaysApply: false
+---
+
+# Dashboard (Svelte 5 SaaS App) Conventions
+
+## Framework
+
+- Use Svelte 5 for all components
+- Use SvelteKit for routing. It's used in CSR only mode.
+- Use TypeScript throughout.
+
+## Project Structure
+
+- [apps/dashboard/src/routes/](mdc:apps/dashboard/src/routes/) - SvelteKit routes and pages
+- [apps/dashboard/src/lib/components/](mdc:apps/dashboard/src/lib/components/) - Reusable components
+- [apps/dashboard/src/lib/hooks/](mdc:apps/dashboard/src/lib/hooks/) - Custom Svelte hooks
+- [apps/dashboard/src/lib/authClient.ts](mdc:apps/dashboard/src/lib/authClient.ts) - Authentication client
+- [apps/dashboard/src/lib/backendClient.ts](mdc:apps/dashboard/src/lib/backendClient.ts) - API client
+
+## Component Organization
+
+- [apps/dashboard/src/lib/components/auth/](mdc:apps/dashboard/src/lib/components/auth/) - Authentication components
+- [apps/dashboard/src/lib/components/teams/](mdc:apps/dashboard/src/lib/components/teams/) - Team management components
+- [apps/dashboard/src/lib/components/onboarding/](mdc:apps/dashboard/src/lib/components/onboarding/) - Onboarding flow components
+- [apps/dashboard/src/lib/components/ui/](mdc:apps/dashboard/src/lib/components/ui/) - Base UI components
+- [apps/dashboard/src/lib/components/sidebar/](mdc:apps/dashboard/src/lib/components/sidebar/) - Navigation components
+
+## UI Components
+
+- Use shared UI components from [packages/ui/](mdc:packages/ui/)
+- Follow the design system patterns
+- Use Tailwind CSS for styling
+- Implement responsive design
+
+## State Management
+
+- Use Svelte 5 reactive stores for global state
+- Use local component state when possible
+- Follow unidirectional data flow patterns
+
+## Routing
+
+- Use SvelteKit file-based routing
+- Implement proper loading states
+- Handle authentication guards in layout files
+- Use dynamic routes for user-specific content
+
+# Dashboard (Svelte 5 SaaS App) Conventions
+
+## Framework
+
+- Use Svelte 5 for all components
+- Use SvelteKit for routing. It's used in CSR only mode.
+- Use TypeScript throughout.
+
+## Project Structure
+
+- [apps/dashboard/src/routes/](mdc:apps/dashboard/src/routes/) - SvelteKit routes and pages
+- [apps/dashboard/src/lib/components/](mdc:apps/dashboard/src/lib/components/) - Reusable components
+- [apps/dashboard/src/lib/hooks/](mdc:apps/dashboard/src/lib/hooks/) - Custom Svelte hooks
+- [apps/dashboard/src/lib/authClient.ts](mdc:apps/dashboard/src/lib/authClient.ts) - Authentication client
+- [apps/dashboard/src/lib/backendClient.ts](mdc:apps/dashboard/src/lib/backendClient.ts) - API client
+
+## Component Organization
+
+- [apps/dashboard/src/lib/components/auth/](mdc:apps/dashboard/src/lib/components/auth/) - Authentication components
+- [apps/dashboard/src/lib/components/teams/](mdc:apps/dashboard/src/lib/components/teams/) - Team management components
+- [apps/dashboard/src/lib/components/onboarding/](mdc:apps/dashboard/src/lib/components/onboarding/) - Onboarding flow components
+- [apps/dashboard/src/lib/components/ui/](mdc:apps/dashboard/src/lib/components/ui/) - Base UI components
+- [apps/dashboard/src/lib/components/sidebar/](mdc:apps/dashboard/src/lib/components/sidebar/) - Navigation components
+
+## UI Components
+
+- Use shared UI components from [packages/ui/](mdc:packages/ui/)
+- Follow the design system patterns
+- Use Tailwind CSS for styling
+- Implement responsive design
+
+## State Management
+
+- Use Svelte 5 reactive stores for global state
+- Use local component state when possible
+- Follow unidirectional data flow patterns
+
+## Routing
+
+- Use SvelteKit file-based routing
+- Implement proper loading states
+- Handle authentication guards in layout files
+- Use dynamic routes for user-specific content

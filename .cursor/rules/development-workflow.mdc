@@ -1,0 +1,99 @@
+---
+alwaysApply: true
+---
+
+# Development Workflow & Tooling
+
+## Getting Started
+
+1. Install Corepack, Node.js, Bun, and Docker (or OrbStack on macOS)
+2. Run `corepack enable`
+3. Build UI package: `cd packages/ui && pnpm build`
+4. Install dependencies: `pnpm install`
+5. Login to Infisical: `pnpm infisical login`
+6. Start development: `pnpm dev`
+
+## Package Management
+
+- Use `pnpm` as the package manager
+- Use `turbo` for monorepo task management
+- Use `catalog:` in package.json for shared dependencies
+- Avoid using `pnpm run` directly - use `pnpm turbo` instead
+
+## Development Commands
+
+- `pnpm dev` - Start all dev servers and containers
+- `pnpm build` - Build all packages and apps
+- `pnpm lint` - Run ESLint with auto-fix
+- `pnpm format` - Run Prettier formatting
+- `pnpm commit` - Use commitizen for conventional commits
+
+## Infrastructure
+
+- Use Terraform for infrastructure as code ([infra/](mdc:infra/))
+- Use Docker Compose for local development ([compose.yml](mdc:compose.yml))
+- Use Infisical for secrets management
+- Use Stripe CLI for webhook forwarding
+
+## Code Quality
+
+- Use ESLint for linting ([eslint.config.js](mdc:eslint.config.js))
+- Use Prettier for formatting (shared config in [config/prettier-config/](mdc:config/prettier-config/))
+- Use commitlint for commit message validation ([commitlint.config.js](mdc:commitlint.config.js))
+- Use Husky for git hooks
+
+## Important Notes
+
+- Main branch is production - PRs merge directly to production
+- No tests currently (MVP stage)
+- ESLint config needs updating to flat style
+- Tailwind 3 (not 4) is currently used
+- CI runs on "thoughts and prayers" - needs proper setup
+
+# Development Workflow & Tooling
+
+## Getting Started
+
+1. Install Corepack, Node.js, Bun, and Docker (or OrbStack on macOS)
+2. Run `corepack enable`
+3. Build UI package: `cd packages/ui && pnpm build`
+4. Install dependencies: `pnpm install`
+5. Login to Infisical: `pnpm infisical login`
+6. Start development: `pnpm dev`
+
+## Package Management
+
+- Use `pnpm` as the package manager
+- Use `turbo` for monorepo task management
+- Use `catalog:` in package.json for shared dependencies
+- Avoid using `pnpm run` directly - use `pnpm turbo` instead
+
+## Development Commands
+
+- `pnpm dev` - Start all dev servers and containers
+- `pnpm build` - Build all packages and apps
+- `pnpm lint` - Run ESLint with auto-fix
+- `pnpm format` - Run Prettier formatting
+- `pnpm commit` - Use commitizen for conventional commits
+
+## Infrastructure
+
+- Use Terraform for infrastructure as code ([infra/](mdc:infra/))
+- Use Docker Compose for local development ([compose.yml](mdc:compose.yml))
+- Use Infisical for secrets management
+- Use Stripe CLI for webhook forwarding
+
+## Code Quality
+
+- Use ESLint for linting ([eslint.config.js](mdc:eslint.config.js))
+- Use Prettier for formatting (shared config in [config/prettier-config/](mdc:config/prettier-config/))
+- Use commitlint for commit message validation ([commitlint.config.js](mdc:commitlint.config.js))
+- Use Husky for git hooks
+
+## Important Notes
+
+- Main branch is production - PRs merge directly to production
+- No tests currently (MVP stage)
+- ESLint config needs updating to flat style
+- Tailwind 3 (not 4) is currently used
+- CI runs on "thoughts and prayers" - needs proper setup

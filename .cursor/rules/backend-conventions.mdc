@@ -1,0 +1,76 @@
+---
+globs: apps/backend/**/*
+alwaysApply: false
+---
+
+# Backend (Elysia/Bun) Conventions
+
+## Framework
+
+- Use [Elysia](https://elysiajs.com/) as the web framework
+- Use Bun as the JavaScript runtime
+- Follow Elysia patterns for routes, guards, and middleware
+
+## Project Structure
+
+- [apps/backend/src/routes/](mdc:apps/backend/src/routes/) - API route handlers
+- [apps/backend/src/auth/](mdc:apps/backend/src/auth/) - Authentication logic
+- [apps/backend/src/db.ts](mdc:apps/backend/src/db.ts) - Database connection
+- [apps/backend/src/ai.ts](mdc:apps/backend/src/ai.ts) - AI integration
+- [apps/backend/src/emails/](mdc:apps/backend/src/emails/) - Email templates and logic
+
+## Database
+
+- Use Prisma with the shared schema from [packages/database/](mdc:packages/database/)
+- Use Redis for caching and session storage
+- Use the Redis extension from [packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/)
+
+## Authentication
+
+- Use Better Auth for authentication
+- Implement role-based access control (RBAC)
+- Use magic links for passwordless authentication
+
+## Code Patterns
+
+- Use arrow functions for route handlers
+- Use TypeScript with proper typing
+- Follow RESTful API conventions
+- Use proper error handling and status codes
+- Implement proper validation for request data
+
+# Backend (Elysia/Bun) Conventions
+
+## Framework
+
+- Use [Elysia](https://elysiajs.com/) as the web framework
+- Use Bun as the JavaScript runtime
+- Follow Elysia patterns for routes, guards, and middleware
+
+## Project Structure
+
+- [apps/backend/src/routes/](mdc:apps/backend/src/routes/) - API route handlers
+- [apps/backend/src/auth/](mdc:apps/backend/src/auth/) - Authentication logic
+- [apps/backend/src/db.ts](mdc:apps/backend/src/db.ts) - Database connection
+- [apps/backend/src/ai.ts](mdc:apps/backend/src/ai.ts) - AI integration
+- [apps/backend/src/emails/](mdc:apps/backend/src/emails/) - Email templates and logic
+
+## Database
+
+- Use Prisma with the shared schema from [packages/database/](mdc:packages/database/)
+- Use Redis for caching and session storage
+- Use the Redis extension from [packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/)
+
+## Authentication
+
+- Use Better Auth for authentication
+- Implement role-based access control (RBAC)
+- Use magic links for passwordless authentication
+
+## Code Patterns
+
+- Use arrow functions for route handlers
+- Use TypeScript with proper typing
+- Follow RESTful API conventions
+- Use proper error handling and status codes
+- Implement proper validation for request data

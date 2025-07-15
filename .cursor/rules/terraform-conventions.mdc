@@ -1,0 +1,72 @@
+---
+globs: infra/**/*
+alwaysApply: false
+---
+
+# Terraform Infrastructure Conventions
+
+## File Organization
+
+- [infra/](mdc:infra/) - All Terraform infrastructure code
+- Use `snake_case` for all Terraform resources and variables
+- Use `BIG_ASS_SNAKE_CASE` for environment variables
+- Organize by service/component (alb.tf, autoscaling.tf, etc.)
+
+## Current Infrastructure
+
+- ALB (Application Load Balancer) - [infra/alb.tf](mdc:infra/alb.tf)
+- Apollo GraphQL - [infra/apollo.tf](mdc:infra/apollo.tf)
+- Auto Scaling - [infra/autoscaling.tf](mdc:infra/autoscaling.tf)
+- ECS (Elastic Container Service) - [infra/ecs.tf](mdc:infra/ecs.tf)
+- RDS (Relational Database Service) - [infra/rds.tf](mdc:infra/rds.tf)
+- Redis - [infra/redis.tf](mdc:infra/redis.tf)
+- VPC and networking - [infra/vpc.tf](mdc:infra/vpc.tf)
+
+## Important Notes
+
+- Infrastructure is currently a mess and needs cleanup
+- Resources need to be imported properly
+- This is MVP stage - focus on functionality over perfection
+- Will need proper organization and documentation later
+
+## Best Practices
+
+- Use consistent naming conventions
+- Implement proper tagging for resources
+- Use variables for environment-specific values
+- Implement proper state management
+- Use modules for reusable infrastructure components
+
+# Terraform Infrastructure Conventions
+
+## File Organization
+
+- [infra/](mdc:infra/) - All Terraform infrastructure code
+- Use `snake_case` for all Terraform resources and variables
+- Use `BIG_ASS_SNAKE_CASE` for environment variables
+- Organize by service/component (alb.tf, autoscaling.tf, etc.)
+
+## Current Infrastructure
+
+- ALB (Application Load Balancer) - [infra/alb.tf](mdc:infra/alb.tf)
+- Apollo GraphQL - [infra/apollo.tf](mdc:infra/apollo.tf)
+- Auto Scaling - [infra/autoscaling.tf](mdc:infra/autoscaling.tf)
+- ECS (Elastic Container Service) - [infra/ecs.tf](mdc:infra/ecs.tf)
+- RDS (Relational Database Service) - [infra/rds.tf](mdc:infra/rds.tf)
+- Redis - [infra/redis.tf](mdc:infra/redis.tf)
+- VPC and networking - [infra/vpc.tf](mdc:infra/vpc.tf)
+
+## Important Notes
+
+- Infrastructure is currently a mess and needs cleanup
+- Resources need to be imported properly
+- This is MVP stage - focus on functionality over perfection
+- Will need proper organization and documentation later
+
+## Best Practices
+
+- Use consistent naming conventions
+- Implement proper tagging for resources
+- Use variables for environment-specific values
+- Implement proper state management
+- Use modules for reusable infrastructure components

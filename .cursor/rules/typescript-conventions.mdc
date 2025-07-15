@@ -1,0 +1,69 @@
+---
+alwaysApply: true
+---
+
+# TypeScript & Svelte Conventions
+
+## TypeScript Rules
+
+- Use proper TypeScript types - avoid `any`, prefer `unknown` if unsure
+- Use generics when needed, even if it takes time to get right
+- Use arrow functions by default: `const myFunction = () => {}`
+- Only use regular functions when you need `this` context
+- Prefer `const` over `let` - mutability should be last resort
+- Use array methods over loops: `map`, `filter`, `reduce`, `find`
+- Avoid classes unless absolutely necessary (Svelte 5 stores are exceptions)
+
+## Svelte Rules
+
+- Use Svelte 5 components, not Svelte 4
+- Use `camelCase` for component files and props
+- Use `PascalCase` for component names
+- Prefer reactive statements over complex watchers
+- Use TypeScript in Svelte files with proper typing
+
+## File Naming
+
+- Use `camelCase` for files, routes, variables
+- Use `PascalCase` for types, classes, components
+- Use `BIG_ASS_SNAKE_CASE` for env variables and shared constants
+
+## Code Style
+
+- Avoid object-oriented programming patterns
+- Use DTOs and arrow functions
+- Prefer functional programming approaches
+- Write modern code - no jQuery, Bootstrap, or legacy patterns
+
+# TypeScript & Svelte Conventions
+
+## TypeScript Rules
+
+- Use proper TypeScript types - avoid `any`, prefer `unknown` if unsure
+- Use generics when needed, even if it takes time to get right
+- Use arrow functions by default: `const myFunction = () => {}`
+- Only use regular functions when you need `this` context
+- Prefer `const` over `let` - mutability should be last resort
+- Use array methods over loops: `map`, `filter`, `reduce`, `find`
+- Avoid classes unless absolutely necessary (Svelte 5 stores are exceptions)
+
+## Svelte Rules
+
+- Use Svelte 5 components, not Svelte 4
+- Use `camelCase` for component files and props
+- Use `PascalCase` for component names
+- Prefer reactive statements over complex watchers
+- Use TypeScript in Svelte files with proper typing
+
+## File Naming
+
+- Use `camelCase` for files, routes, variables
+- Use `PascalCase` for types, classes, components
+- Use `BIG_ASS_SNAKE_CASE` for env variables and shared constants
+
+## Code Style
+
+- Avoid object-oriented programming patterns
+- Use DTOs and arrow functions
+- Prefer functional programming approaches
+- Write modern code - no jQuery, Bootstrap, or legacy patterns

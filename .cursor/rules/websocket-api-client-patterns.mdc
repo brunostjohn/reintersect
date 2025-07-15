@@ -1,0 +1,500 @@
+---
+globs: apps/dashboard/**/*
+alwaysApply: false
+---
+
+# WebSocket API Client Patterns (Eden + useEdenWebSocket)
+
+## Overview
+
+WebSocket connections use the `useEdenWebSocket` hook to handle real-time communication with the backend. This hook provides automatic reconnection, heartbeat management, and proper cleanup.
+
+## Route Mapping
+
+WebSocket routes use `edenRaw` exclusively and follow the same pattern as regular API routes, but with `.subscribe()` instead of `.createQuery()` or `.createMutation()` and the method:
+
+- **Static routes**: `GET /something/listen` → `edenRaw.something.listen.subscribe()`
+- **Routes with params**: `GET /something/:id/listen` → `edenRaw.something({ id }).listen.subscribe()`
+- **Complex routes**: `GET /team/:slug/listenMessageBoardPost` → `edenRaw.team({ slug }).listenMessageBoardPost.subscribe()`
+
+## Basic WebSocket Setup
+
+### Using useEdenWebSocket Hook
+
+```typescript
+import { useEdenWebSocket } from "$lib/hooks/useEdenWebSocket.svelte";
+import { edenRaw } from "$lib/backendClient";
+import SuperJSON from "superjson";
+
+// Inside a Svelte component
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedMessage = SuperJSON.parse(message);
+      // Handle the parsed message
+    },
+    onOpen: (ws) => {
+      console.log("WebSocket connected");
+    },
+    onClose: (ws) => {
+      console.log("WebSocket disconnected");
+    },
+    onError: (ws, data) => {
+      console.error("WebSocket error:", data);
+    },
+  })
+);
+```
+
+### WebSocket Options
+
+```typescript
+interface EdenWebSocketOptions<WS extends EdenWS> {
+  onMessage?: (ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["response"]>) => void;
+  onOpen?: (ws: WS) => void;
+  onClose?: (ws: WS) => void;
+  onError?: (ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["response"]>) => void;
+  sendHeartbeat?: boolean; // Default: true
+  heartbeatMessage?: object; // Default: { type: "heartbeat" }
+  heartbeatTimeout?: number; // Default: 2000ms
+  heartbeatInterval?: number; // Default: 1000ms
+}
+```
+
+## Message Handling Patterns
+
+### Message Structure
+
+Backend messages are wrapped in a `{ message: string }` structure and need to be parsed with SuperJSON:
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedMessage = SuperJSON.parse(message);
+      // parsedMessage is now the actual data
+    },
+  })
+);
+```
+
+### Typing Indicators
+
+Typing indicators are simple objects sent directly:
+
+```typescript
+// Send typing indicator
+socket?.send({ type: "typing" });
+
+// Send end typing indicator
+socket?.send({ type: "endTyping" });
+
+// Send heartbeat (automatic, but can be manual)
+socket?.send({ type: "heartbeat" });
+```
+
+### Message Types
+
+Different WebSocket endpoints handle different message types:
+
+```typescript
+// Chat messages
+socket?.send({ type: "message", content: messageContent });
+
+// Team post updates
+// (handled automatically by backend, no manual sending needed)
+
+// Typing indicators
+socket?.send({ type: "typing" });
+socket?.send({ type: "endTyping" });
+```
+
+## Optimistic Updates with WebSockets
+
+### Real-time Message Updates
+
+When receiving new messages via WebSocket, update infinite queries optimistically:
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedMessage = SuperJSON.parse(message);
+
+      if (parsedMessage.type === "message") {
+        // Cancel existing queries to prevent race conditions
+        await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
+
+        // Update cache optimistically
+        queryClient.setQueryData(
+          ["messages", toMemberId],
+          (oldData: {
+            pages: { nextCursor: string; messages: { id: string }[] }[];
+            pageParams: null[];
+          }) => {
+            const newMessage = parsedMessage.message;
+            const firstPage = oldData.pages[0];
+
+            // Check if message already exists
+            if (firstPage.messages.some((message) => message.id === newMessage.id)) {
+              return oldData;
+            }
+
+            // Add to first page if under limit
+            if (firstPage && firstPage.messages.length < limit) {
+              return {
+                pages: [
+                  {
+                    messages: [newMessage, ...firstPage.messages],
+                    nextCursor: null,
+                  },
+                  ...oldData.pages.slice(1),
+                ],
+                pageParams: oldData.pageParams,
+              };
+            }
+
+            // Create new page if needed
+            return {
+              pages: [
+                {
+                  messages: [newMessage],
+                  nextCursor: null,
+                },
+                {
+                  messages: oldData.pages[0].messages,
+                  nextCursor: oldData.pages[0].messages[0].id,
+                },
+                ...oldData.pages.slice(1),
+              ],
+              pageParams: [null, ...oldData.pageParams],
+            };
+          }
+        );
+
+        // Invalidate and refetch to ensure consistency
+        await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
+      }
+    },
+  })
+);
+```
+
+### Team Post Updates
+
+For team message board posts, handle create/update/delete operations:
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.team({ slug }).listenMessageBoardPost.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedData = SuperJSON.parse(message) as Message;
+
+      // Handle different message types
+      await handleNewTeamPost(parsedData, vals);
+      await handleDeleteTeamPost(parsedData, vals);
+      await handleUpdateTeamPost(parsedData, vals);
+    },
+  })
+);
+```
+
+## Virtual List Integration
+
+When using virtualized lists (like Virtua), handle prepending for new messages:
+
+```typescript
+let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
+
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedMessage = SuperJSON.parse(message);
+
+      if (parsedMessage.type === "message") {
+        // Set prepend mode for virtual list
+        display?.setPrepend(true);
+
+        // Update cache...
+        queryClient.setQueryData(/* ... */);
+
+        // Reset prepend mode
+        display?.setPrepend(false);
+
+        // Invalidate queries
+        await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
+      }
+    },
+  })
+);
+```
+
+## Typing Indicators with Debouncing
+
+Implement typing indicators with debouncing:
+
+```typescript
+import { useDebounce } from "runed";
+
+let hasSentTyping = $state(false);
+
+const untype = useDebounce(() => {
+  if (hasSentTyping) {
+    socket?.send({ type: "endTyping" });
+    hasSentTyping = false;
+  }
+}, 1000);
+
+const onKeyPress = () => {
+  if (editorFocused && !hasSentTyping) {
+    socket?.send({ type: "typing" });
+    hasSentTyping = true;
+  }
+};
+
+const onKeyUp = () => {
+  if (hasSentTyping) {
+    untype();
+  }
+};
+```
+
+## Query Client Access
+
+### Inside Svelte Components
+
+```typescript
+import { useQueryClient } from "@tanstack/svelte-query";
+
+const queryClient = useQueryClient();
+
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      // Use queryClient directly
+      await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
+      // ... rest of message handling
+    },
+  })
+);
+```
+
+### Outside Svelte Components
+
+```typescript
+export const useNewTeamPost = (
+  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
+) => {
+  useEdenWebSocket(
+    () => edenRaw.team({ slug: vals().slug }).listenMessageBoardPost.subscribe(),
+    () => ({
+      onMessage: async (_, { data }) => {
+        // Access queryClient through vals
+        await vals().queryClient.cancelQueries({
+          queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+            query: { limit: 10 },
+          }).queryKey,
+        });
+        // ... rest of message handling
+      },
+    })
+  );
+};
+```
+
+## Error Handling
+
+### WebSocket Connection Errors
+
+The `useEdenWebSocket` hook handles automatic reconnection, but you can add custom error handling:
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onError: (ws, data) => {
+      console.error("WebSocket error:", data);
+      // Add custom error handling (toast notifications, etc.)
+    },
+    onClose: (ws) => {
+      console.log("WebSocket closed, attempting to reconnect...");
+    },
+  })
+);
+```
+
+### Message Processing Errors
+
+Handle errors in message processing:
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      try {
+        const { message } = data as { message: string };
+        if (!(typeof message === "string")) return;
+
+        const parsedMessage = SuperJSON.parse(message);
+        // Process message...
+      } catch (error) {
+        console.error("Error processing WebSocket message:", error);
+        // Handle parsing errors or invalid message format
+      }
+    },
+  })
+);
+```
+
+## Best Practices
+
+### 1. Always Parse Messages
+
+```typescript
+// ✅ Correct
+const { message } = data as { message: string };
+if (!(typeof message === "string")) return;
+const parsedMessage = SuperJSON.parse(message);
+
+// ❌ Incorrect - don't assume message structure
+const parsedMessage = data.message;
+```
+
+### 2. Cancel Queries Before Updating Cache
+
+```typescript
+// ✅ Correct
+await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
+queryClient.setQueryData(/* ... */);
+
+// ❌ Incorrect - can cause race conditions
+queryClient.setQueryData(/* ... */);
+```
+
+### 3. Invalidate After Cache Updates
+
+```typescript
+// ✅ Correct
+queryClient.setQueryData(/* ... */);
+await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
+
+// ❌ Incorrect - cache may become stale
+queryClient.setQueryData(/* ... */);
+```
+
+### 4. Use Type Guards for Message Types
+
+```typescript
+// ✅ Correct
+if (parsedMessage.type === "message") {
+  // Handle message
+} else if (parsedMessage.type === "typing") {
+  // Handle typing
+}
+
+// ❌ Incorrect - don't assume message type
+const message = parsedMessage.message;
+```
+
+### 5. Handle Virtual List Prepend
+
+```typescript
+// ✅ Correct - for virtualized lists
+display?.setPrepend(true);
+// Update cache...
+display?.setPrepend(false);
+
+// ❌ Incorrect - don't use prepend for non-virtualized lists
+```
+
+## Common Patterns
+
+### Chat Messages
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.message({ toMemberId }).listen.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedMessage = SuperJSON.parse(message);
+
+      if (parsedMessage.type === "message") {
+        await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
+
+        queryClient.setQueryData(["messages", toMemberId], (oldData) => {
+          // Add new message to cache
+          const newMessage = parsedMessage.message;
+          // ... cache update logic
+        });
+
+        await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
+      }
+    },
+  })
+);
+```
+
+### Team Posts
+
+```typescript
+const socket = useEdenWebSocket(
+  () => edenRaw.team({ slug }).listenMessageBoardPost.subscribe(),
+  () => ({
+    onMessage: async (_, { data }) => {
+      const { message } = data as { message: string };
+      if (!(typeof message === "string")) return;
+
+      const parsedData = SuperJSON.parse(message) as Message;
+
+      // Handle different operation types
+      switch (parsedData.type) {
+        case "create":
+          await handleNewTeamPost(parsedData, vals);
+          break;
+        case "update":
+          await handleUpdateTeamPost(parsedData, vals);
+          break;
+        case "delete":
+          await handleDeleteTeamPost(parsedData, vals);
+          break;
+      }
+    },
+  })
+);
+```
+
+## Important Notes
+
+- **Always use `edenRaw`** for WebSocket connections - other clients don't support WebSockets
+- **Messages are wrapped** in `{ message: string }` structure and need SuperJSON parsing
+- **Typing indicators** are simple objects sent directly
+- **Heartbeat is automatic** by default (1000ms interval, 2000ms timeout)
+- **Reconnection is automatic** - the hook handles disconnections and reconnections
+- **Query client access** follows the same patterns as regular API client usage
+- **Virtual list prepend** is specific to virtualized lists using Virtua
+- **Error handling** should be implemented per-use-case as there's no one-size-fits-all solution

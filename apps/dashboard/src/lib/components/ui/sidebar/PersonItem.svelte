@@ -2,7 +2,11 @@
   import { Avatar, Sidebar } from "@reintersect/ui";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import {
+    useQueryClient,
+    type CreateInfiniteQueryOptions,
+    type QueryOptions,
+  } from "@tanstack/svelte-query";
   import { edenRaw, queries } from "$lib/backendClient";
 
   interface Props {
@@ -34,14 +38,19 @@
       queryKey: ["messages", id],
       queryFn: async ({ pageParam }) => {
         const { data, error } = await edenRaw.message({ toMemberId: id }).get({
-          query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+          query: {
+            limit: 10,
+            ...((pageParam as string | undefined)
+              ? { cursor: pageParam as string | undefined }
+              : {}),
+          },
         });
 
         if (error) throw error;
 
         return data;
       },
-    };
+    } satisfies Omit<CreateInfiniteQueryOptions, "getNextPageParam" | "initialPageParam">;
 
     await Promise.all([
       queryClient.prefetchQuery(personOptions),

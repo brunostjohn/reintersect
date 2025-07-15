@@ -1,0 +1,415 @@
+---
+globs: apps/dashboard/**/*
+alwaysApply: false
+---
+
+# API Client Patterns (Eden + TanStack Query)
+
+## Overview
+
+The API client uses Eden Treaty to automatically generate type-safe client methods from the backend routes. Every backend route maps directly to a client method.
+
+## Route Mapping
+
+- **Static routes**: `GET /something/anotherThing` → `eden.something.anotherThing.get.createQuery()`
+- **Routes with params**: `DELETE /something/:anId/anotherThing/:anotherId` → `eden.something({ anId }).anotherThing({ anotherId }).delete.createMutation()`
+- **Query params**: Added to the final method call (e.g., `get({ query: { limit: 10 } })`)
+
+## Store Access & Reactivity
+
+All API client methods return Svelte stores. Access data using the `$` prefix **only inside `.svelte` files**:
+
+```typescript
+// Inside .svelte files - ✅ Correct
+const query = eden.people({ id: "123" }).get.createQuery();
+const data = $query.data;
+const isLoading = $query.isLoading;
+
+const mutation = eden.team({ slug }).delete.createMutation();
+const isPending = $mutation.isPending;
+const error = $mutation.error;
+```
+
+**Outside `.svelte` files** (in `.ts`, `.js` files), you must use store subscription methods:
+
+```typescript
+// Outside .svelte files - ✅ Correct
+import { get } from "svelte/store";
+
+// One-time value access (not recommended in hot code paths)
+const query = eden.people({ id: "123" }).get.createQuery();
+const data = get(query).data;
+const isLoading = get(query).isLoading;
+
+// Subscribe to store changes
+const unsubscribe = query.subscribe(($query) => {
+  console.log("Query data:", $query.data);
+  console.log("Query loading:", $query.isLoading);
+});
+
+// Don't forget to unsubscribe when done
+unsubscribe();
+
+// Store composition and derivation
+import { derived } from "svelte/store";
+const derivedQuery = derived(query, ($query) => ({
+  hasData: !!$query.data,
+  isReady: !$query.isLoading && !$query.isError,
+}));
+```
+
+### Template Usage (Inside .svelte files)
+
+```svelte
+<script>
+  const query = eden.people({ id: "123" }).get.createQuery();
+</script>
+
+<div>
+  {#if $query.isLoading}
+    <p>Loading...</p>
+  {:else if $query.isError}
+    <p>Error: {$query.error.message}</p>
+  {:else if $query.isSuccess}
+    {#each $query.data as person}
+      <p>{person.name}</p>
+    {/each}
+  {/if}
+</div>
+```
+
+### Reactivity Requirements
+
+If your query or mutation depends on variables, you must use a store for the options. This is why we use `queries` + `reactiveQueryArgs` for reactive parameters.
+
+### Store Composition
+
+Stores can be composed and derived from other stores:
+
+```typescript
+import { derived } from "svelte/store";
+
+// Derive a computed store from a query
+const query = eden.people({ id: "123" }).get.createQuery();
+const peopleCount = derived(query, ($query) => $query.data?.length ?? 0);
+
+// Combine multiple stores
+const mutation = eden.team({ slug }).delete.createMutation();
+const canDelete = derived(
+  [query, mutation],
+  ([$query, $mutation]) => $query.isSuccess && !$mutation.isPending
+);
+```
+
+## Three Client Types
+
+### 1. `eden` (Default)
+
+- **Use when**: Params are static/immutable
+- **Pattern**: Direct method chaining with `createQuery()` or `createMutation()`
+- **Example**:
+  ```typescript
+  const mutation = eden.team({ slug }).delete.createMutation();
+  // Access: $mutation.isPending, $mutation.error, $mutation.data
+  ```
+
+### 2. `queries` (Reactive)
+
+- **Use when**: Params are reactive (from `$props()`, `$derived`, etc.)
+- **Pattern**: Wrap in `$derived()` + `reactiveQueryArgs()` + `createQuery()`/`createMutation()`
+- **Example**:
+  ```typescript
+  const options = $derived(queries.team({ slug }).delete.mutationOptions());
+  const mutation = createMutation(reactiveQueryArgs(() => options));
+  // Access: $mutation.isPending, $mutation.error, $mutation.data
+  ```
+
+### 3. `edenRaw` (Special Cases)
+
+- **Use when**: Custom logic needed, manual TanStack Query wrapping
+- **Pattern**: Manual `createQuery()`/`createMutation()` with `edenRaw` calls
+- **Important**: Always include `{ headers: { transformed: true } }` for SuperJSON serialization
+
+## Query Patterns
+
+### Basic Queries
+
+```typescript
+// Static params
+const query = eden.people({ id: "123" }).get.createQuery();
+// Access: $query.data, $query.isLoading, $query.error, $query.isSuccess, $query.isError
+
+// Reactive params
+const options = $derived(queries.people({ id: toMemberId }).get.queryOptions());
+const query = createQuery(reactiveQueryArgs(() => options));
+// Access: $query.data, $query.isLoading, $query.error, $query.isSuccess, $query.isError
+```
+
+### Query States
+
+- `$query.isLoading` - Query is fetching for the first time
+- `$query.isFetching` - Query is fetching (including background refetches)
+- `$query.isSuccess` - Query has successfully fetched data
+- `$query.isError` - Query has encountered an error
+- `$query.data` - The successful data
+- `$query.error` - The error object
+
+### Infinite Queries
+
+```typescript
+// Static params
+const query = eden.message({ toMemberId: "123" }).get.createInfiniteQuery({
+  getNextPageParam: (lastPage) => lastPage?.nextCursor,
+});
+// Access: $query.data, $query.isLoading, $query.hasNextPage, $query.isFetchingNextPage
+
+// Reactive params
+const options = $derived(queries.message({ toMemberId }).get.infiniteQueryOptions());
+const query = createInfiniteQuery(
+  reactiveQueryArgs(() => ({
+    ...options,
+    getNextPageParam: (lastPage) => lastPage?.nextCursor,
+  }))
+);
+// Access: $query.data, $query.isLoading, $query.hasNextPage, $query.isFetchingNextPage
+```
+
+### Infinite Query Data Structure
+
+```typescript
+// $query.data structure:
+{
+  pages: [
+    { messages: [...], nextCursor: "cursor1" },
+    { messages: [...], nextCursor: "cursor2" },
+    { messages: [...], nextCursor: null }
+  ],
+  pageParams: [undefined, "cursor1", "cursor2"]
+}
+```
+
+## Mutation Patterns
+
+### Basic Mutations
+
+```typescript
+// Static params
+const mutation = eden.team({ slug }).delete.createMutation();
+// Access: $mutation.isPending, $mutation.error, $mutation.data, $mutation.isSuccess, $mutation.isError
+
+// Reactive params
+const options = $derived(queries.team({ slug }).delete.mutationOptions());
+const mutation = createMutation(reactiveQueryArgs(() => options));
+// Access: $mutation.isPending, $mutation.error, $mutation.data, $mutation.isSuccess, $mutation.isError
+```
+
+### Mutation States
+
+- `$mutation.isPending` - Mutation is currently executing
+- `$mutation.isSuccess` - Mutation has completed successfully
+- `$mutation.isError` - Mutation has encountered an error
+- `$mutation.data` - The successful response data
+- `$mutation.error` - The error object
+
+### Mutation with Callbacks
+
+```typescript
+const mutation = eden.team({ slug }).delete.createMutation({
+  onSuccess: (data) => {
+    toast.success("Team deleted successfully");
+    // Invalidate related queries
+    queryClient.invalidateQueries({ queryKey: ["teams"] });
+  },
+  onError: (error) => {
+    toast.error("Failed to delete team");
+  },
+  onSettled: () => {
+    // Always runs after success or error
+    console.log("Mutation completed");
+  },
+});
+```
+
+### Query Invalidation After Mutations
+
+**Critical**: When mutations modify data that other queries fetch, you must invalidate those queries to ensure UI consistency. This is especially important for mutations that create, update, or delete resources.
+
+#### Basic Invalidation Pattern
+
+```typescript
+const mutation = eden.team({ slug }).delete.createMutation({
+  onSuccess: async () => {
+    // Invalidate and refetch related queries
+    await queryClient.invalidateQueries({
+      queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+    });
+    await queryClient.refetchQueries({
+      queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+    });
+  },
+});
+```
+
+#### Complex Invalidation Example (from DeleteMemberDialog.svelte)
+
+When removing a team member, you need to invalidate multiple related queries:
+
+```typescript
+const deleteMutation = createMutation(
+  reactiveQueryArgs(() => ({
+    mutationFn: async (teamMemberId: string) => {
+      const { data, error } = await edenRaw
+        .team({ slug })
+        .members({ teamMemberId })
+        .delete({}, { headers: { transformed: true } });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: async () => {
+      // Invalidate the specific members list query
+      await queryClient.invalidateQueries({
+        queryKey: queries.team({ slug }).members.get.queryOptions({
+          query: { page, limit },
+        }).queryKey,
+      });
+      // Refetch to get updated data immediately
+      await queryClient.refetchQueries({
+        queryKey: queries.team({ slug }).members.get.queryOptions({
+          query: { page, limit },
+        }).queryKey,
+      });
+      // Invalidate the team details query (member count, etc.)
+      await queryClient.invalidateQueries({
+        queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+      });
+      // Refetch team details
+      await queryClient.refetchQueries({
+        queryKey: queries.team({ slug }).get.queryOptions().queryKey,
+      });
+      toast.success("Member removed");
+      onSuccess?.();
+    },
+  }))
+);
+```
+
+#### Invalidation Best Practices
+
+1. **Always invalidate queries that fetch the modified data**
+2. **Use `queries.route().method.queryOptions().queryKey` for type-safe query keys**
+3. **Invalidate both specific queries and related parent queries**
+4. **Consider pagination parameters when invalidating list queries**
+5. **Use `refetchQueries` after invalidation for immediate UI updates**
+6. **Invalidate queries that might show stale data (e.g., counts, summaries)**
+
+#### Common Invalidation Patterns
+
+```typescript
+// After creating a new resource
+onSuccess: async () => {
+  await queryClient.invalidateQueries({
+    queryKey: queries.resource().list.get.queryOptions().queryKey,
+  });
+};
+
+// After updating a resource
+onSuccess: async () => {
+  await queryClient.invalidateQueries({
+    queryKey: queries.resource({ id }).get.queryOptions().queryKey,
+  });
+  await queryClient.invalidateQueries({
+    queryKey: queries.resource().list.get.queryOptions().queryKey,
+  });
+};
+
+// After deleting a resource
+onSuccess: async () => {
+  await queryClient.invalidateQueries({
+    queryKey: queries.resource().list.get.queryOptions().queryKey,
+  });
+  await queryClient.invalidateQueries({
+    queryKey: queries.resource({ id }).get.queryOptions().queryKey,
+  });
+};
+```
+
+### Custom Mutations (edenRaw)
+
+```typescript
+const mutation = createMutation({
+  mutationFn: async ({ content }) => {
+    const { data, error } = await edenRaw
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId })
+      .comment.post({ content }, { headers: { transformed: true } });
+
+    if (error) throw error;
+    return data;
+  },
+});
+// Access: $mutation.isPending, $mutation.error, $mutation.data, $mutation.isSuccess, $mutation.isError
+```
+
+## Type Inference
+
+- **Output types**: `InferOutput["route"]["path"]["method"]`
+- **Input types**: `InferInput["route"]["path"]["method"]["body"]`
+- **Example**: `InferOutput["team"][":slug"]["delete"]`
+
+## Error Handling & Loading States
+
+### Query Error Handling
+
+```typescript
+const query = eden.people({ id: "123" }).get.createQuery({
+  retry: 3, // Retry failed requests 3 times
+  retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+});
+```
+
+### Mutation Error Handling
+
+```typescript
+const mutation = eden.team({ slug }).delete.createMutation({
+  onError: (error) => {
+    toast.error("Failed to delete team");
+  },
+  retry: false, // Don't retry mutations by default
+});
+```
+
+### Template Error Handling (Inside .svelte files)
+
+```svelte
+<script>
+  const query = eden.people({ id: "123" }).get.createQuery();
+</script>
+
+{#if $query.isError}
+  <div class="error">
+    <p>Error: {$query.error.message}</p>
+    <button onclick={() => $query.refetch()}>Retry</button>
+  </div>
+{:else if $query.isLoading}
+  <div class="loading">Loading...</div>
+{:else}
+  <!-- Success state -->
+{/if}
+```
+
+## Important Notes
+
+- `$props()` values are reactive - always use `queries` + `$derived` for them
+- Query keys are auto-generated by the client wrappers
+- SuperJSON handles Date/BigInt serialization automatically
+- Use `edenRaw` sparingly - prefer the typed clients when possible
+- **All API client returns are Svelte stores - always use `$` prefix to access data**
+- **The `$` prefix only works inside `.svelte` files - use `get()`, `subscribe()`, or `derived()` from `svelte/store` outside**
+- Queries automatically cache data and provide background refetching
+- **Mutations that modify data must invalidate related queries to maintain UI consistency**
+- Use `$query.refetch()` to manually refetch data (inside .svelte files)
+- Use `$mutation.reset()` to reset mutation state (inside .svelte files)
+
+- Query keys are auto-generated by the client wrappers
+- SuperJSON handles Date/BigInt serialization automatically
+- Use `edenRaw` sparingly - prefer the typed clients when possible

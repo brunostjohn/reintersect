@@ -1,0 +1,840 @@
+---
+globs: apps/dashboard/**/*
+alwaysApply: false
+---
+
+# Advanced API Client Patterns
+
+## Optimistic Updates
+
+### When to Ask
+
+**ALWAYS ask the user if they want optimistic updates before implementing any mutation with `createMutation`.**
+
+### Implementation Patterns
+
+#### Getting Query Client
+
+- **In Svelte components**: Import `useQueryClient` from `@tanstack/svelte-query`
+- **Outside Svelte components**: Pass `queryClient` as argument to mutation creation function
+
+#### Infinite Queries (Most Common)
+
+**Critical**: Before calling `$queryStore.fetchNextPage()` or `$queryStore.fetchPreviousPage()`, **always** check that the query `hasNextPage`/`hasPreviousPage` and isn't currently fetching. This prevents duplicate requests and race conditions.
+
+**Safety Check Pattern (from MessageDisplay.svelte):**
+
+```typescript
+export const fetchMore = () => {
+  if (!$messages.hasNextPage || $messages.isFetching) return;
+  $messages.fetchNextPage();
+};
+```
+
+**Complete Safety Check Examples:**
+
+```typescript
+// ✅ Correct - Always check before fetching next page
+const loadNextPage = () => {
+  if (!$infiniteQuery.hasNextPage || $infiniteQuery.isFetching) return;
+  $infiniteQuery.fetchNextPage();
+};
+
+// ✅ Correct - Always check before fetching previous page
+const loadPreviousPage = () => {
+  if (!$infiniteQuery.hasPreviousPage || $infiniteQuery.isFetching) return;
+  $infiniteQuery.fetchPreviousPage();
+};
+
+// ✅ Correct - In scroll handlers
+const handleScroll = (offset: number) => {
+  if (offset > 500) return;
+
+  if (!$infiniteQuery.hasNextPage || $infiniteQuery.isFetching) return;
+  $infiniteQuery.fetchNextPage();
+};
+
+// ❌ Incorrect - No safety checks
+const loadNextPage = () => {
+  $infiniteQuery.fetchNextPage(); // Can cause duplicate requests
+};
+
+// ❌ Incorrect - Only checking hasNextPage
+const loadNextPage = () => {
+  if (!$infiniteQuery.hasNextPage) return;
+  $infiniteQuery.fetchNextPage(); // Can still cause race conditions if already fetching
+};
+```
+
+**Outside Svelte Components (TypeScript files):**
+
+```typescript
+import { createMutation, type InfiniteData, type QueryClient } from "@tanstack/svelte-query";
+import { toast } from "svelte-sonner";
+import { edenRaw, queries, type InferInput, type InferOutput } from "$lib/backendClient";
+
+export const createCommentMutation = (
+  queryClient: QueryClient,
+  vals: () => { postId: string; teamSlug: string },
+  onMutate?: () => void
+) =>
+  createMutation<
+    InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["comment"]["post"],
+    Error,
+    InferInput["team"][":slug"]["messageBoardPost"][":postId"]["comment"]["post"]["body"]
+  >({
+    mutationKey: ["messageBoardPost", "post", "comment", "create", vals().teamSlug, vals().postId],
+    mutationFn: async ({ content }) => {
+      const { data, error } = await edenRaw
+        .team({ slug: vals().teamSlug })
+        .messageBoardPost({ postId: vals().postId })
+        .comment.post({ content }, { headers: { transformed: true } });
+
+      if (error) throw error as unknown as Error;
+      return data;
+    },
+    onMutate: async ({ content }) => {
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
+        (data) => {
+          if (!data) return data;
+
+          const newComment = {
+            id: "PENDING_COMMENT_ID",
+            content,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            isPending: true,
+            author: {
+              user: {
+                id: "PENDING_USER_ID",
+                firstName: "Pending",
+                lastName: "User",
+              },
+            },
+          } as unknown as InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number];
+
+          if (data?.pages?.[0]?.comments.length === 50) {
+            return {
+              pages: [
+                {
+                  nextCursor: undefined,
+                  comments: [newComment, ...data.pages[0].comments],
+                },
+                ...data.pages,
+              ],
+              pageParams: [undefined, ...data.pageParams],
+            };
+          }
+
+          return {
+            pages: [
+              {
+                nextCursor: data.pages[0].nextCursor,
+                comments: [newComment, ...data.pages[0].comments],
+              },
+              ...data.pages.slice(1),
+            ],
+            pageParams: [undefined, ...data.pageParams.slice(1)],
+          };
+        }
+      );
+
+      onMutate?.();
+    },
+    onError: async (error) => {
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
+        (data) => {
+          if (!data) return data;
+
+          return {
+            pages: data?.pages?.map((page) => ({
+              ...page,
+              comments: page.comments.filter((comment) => comment.id !== "PENDING_COMMENT_ID"),
+            })),
+            pageParams: data?.pageParams,
+          };
+        }
+      );
+      toast.error("Failed to create comment", {
+        description: dev ? error.message : undefined,
+      });
+    },
+    onSuccess: async (newComment) => {
+      queryClient.setQueryData<
+        InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >
+      >(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
+        (data) => {
+          if (!data) return data;
+
+          return {
+            pages: data?.pages?.map((page) => ({
+              ...page,
+              comments: page.comments.map((comment) => {
+                if (comment.id === "PENDING_COMMENT_ID") {
+                  return newComment;
+                }
+                return comment;
+              }),
+            })),
+            pageParams: data?.pageParams,
+          };
+        }
+      );
+      queryClient.invalidateQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
+      queryClient.refetchQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
+    },
+    onSettled: async () => {
+      queryClient.invalidateQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
+      });
+      queryClient.refetchQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .infiniteComments.get.infiniteQueryOptions().queryKey,
+      });
+    },
+  });
+```
+
+**Inside Svelte Components:**
+
+```svelte
+<script>
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, reactiveQueryArgs } from "@tanstack/svelte-query";
+  import { queries, eden } from "$lib/backendClient";
+  import { toast } from "svelte-sonner";
+
+  const queryClient = useQueryClient();
+
+  // Using eden for static params
+  const mutation = eden
+    .team({ slug })
+    .messageBoardPost({ postId })
+    .comment.post.createMutation({
+      onMutate: async ({ content }) => {
+        // Cancel outgoing refetches
+        await queryClient.cancelQueries({
+          queryKey: queries
+            .team({ slug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions().queryKey,
+        });
+
+        // Create optimistic comment
+        const optimisticComment = {
+          id: "PENDING_COMMENT_ID",
+          content,
+          createdAt: new Date().toISOString(),
+          isPending: true,
+          // ... other required fields
+        };
+
+        // Update cache optimistically
+        queryClient.setQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).infiniteComments.get.queryOptions()
+            .queryKey,
+          (data) => {
+            if (!data) return data;
+            return {
+              pages: data.pages.map((page, index) =>
+                index === 0 ? { ...page, comments: [optimisticComment, ...page.comments] } : page
+              ),
+              pageParams: data.pageParams,
+            };
+          }
+        );
+
+        return { optimisticComment };
+      },
+      onSuccess: (data, variables, context) => {
+        // Replace optimistic comment with real data
+        queryClient.setQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).infiniteComments.get.queryOptions()
+            .queryKey,
+          (queryData) => {
+            if (!queryData) return queryData;
+            return {
+              pages: queryData.pages.map((page) => ({
+                ...page,
+                comments: page.comments.map((comment) =>
+                  comment.id === "PENDING_COMMENT_ID" ? data : comment
+                ),
+              })),
+              pageParams: queryData.pageParams,
+            };
+          }
+        );
+      },
+      onError: (error, variables, context) => {
+        // Remove failed optimistic update
+        queryClient.setQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).infiniteComments.get.queryOptions()
+            .queryKey,
+          (data) => {
+            if (!data) return data;
+            return {
+              pages: data.pages.map((page) => ({
+                ...page,
+                comments: page.comments.filter((comment) => comment.id !== "PENDING_COMMENT_ID"),
+              })),
+              pageParams: data.pageParams,
+            };
+          }
+        );
+        toast.error("Failed to create comment");
+      },
+      onSettled: () => {
+        // Invalidate and refetch to ensure data consistency
+        queryClient.invalidateQueries({
+          queryKey: queries
+            .team({ slug })
+            .messageBoardPost({ postId })
+            .infiniteComments.get.queryOptions().queryKey,
+        });
+      },
+    });
+</script>
+
+<!-- Access mutation state with $ prefix -->
+<button onclick={() => $mutation.mutate({ content: "New comment" })} disabled={$mutation.isPending}>
+  {$mutation.isPending ? "Creating..." : "Add Comment"}
+</button>
+```
+
+#### Non-Infinite Queries
+
+**Outside Svelte Components:**
+
+```typescript
+import { createMutation, type QueryClient } from "@tanstack/svelte-query";
+import { toast } from "svelte-sonner";
+import { edenRaw, queries, type InferInput, type InferOutput } from "$lib/backendClient";
+
+export const updatePostMutation = (
+  queryClient: QueryClient,
+  vals: () => { postId: string; teamSlug: string }
+) =>
+  createMutation<
+    InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["patch"],
+    Error,
+    InferInput["team"][":slug"]["messageBoardPost"][":postId"]["patch"]["body"]
+  >({
+    mutationFn: async (updates) => {
+      const { data, error } = await edenRaw
+        .team({ slug: vals().teamSlug })
+        .messageBoardPost({ postId: vals().postId })
+        .patch(updates, { headers: { transformed: true } });
+
+      if (error) throw error as unknown as Error;
+      return data;
+    },
+    onMutate: async (updates) => {
+      await queryClient.cancelQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
+
+      // Store previous data for rollback
+      const previousData = queryClient.getQueryData(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey
+      );
+
+      // Optimistically update
+      queryClient.setQueryData(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+        (old) => (old ? { ...old, ...updates } : old)
+      );
+
+      return { previousData };
+    },
+    onError: (error, variables, context) => {
+      // Rollback on error
+      queryClient.setQueryData(
+        queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+        context.previousData
+      );
+      toast.error("Failed to update post");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({
+        queryKey: queries
+          .team({ slug: vals().teamSlug })
+          .messageBoardPost({ postId: vals().postId })
+          .get.queryOptions().queryKey,
+      });
+    },
+  });
+```
+
+**Inside Svelte Components:**
+
+```svelte
+<script>
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { eden } from "$lib/backendClient";
+  import { toast } from "svelte-sonner";
+
+  const queryClient = useQueryClient();
+
+  const mutation = eden
+    .team({ slug })
+    .messageBoardPost({ postId })
+    .patch.createMutation({
+      onMutate: async (updates) => {
+        await queryClient.cancelQueries({
+          queryKey: queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey,
+        });
+
+        // Store previous data for rollback
+        const previousData = queryClient.getQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey
+        );
+
+        // Optimistically update
+        queryClient.setQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey,
+          (old) => (old ? { ...old, ...updates } : old)
+        );
+
+        return { previousData };
+      },
+      onError: (error, variables, context) => {
+        // Rollback on error
+        queryClient.setQueryData(
+          queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey,
+          context.previousData
+        );
+        toast.error("Failed to update post");
+      },
+      onSettled: () => {
+        queryClient.invalidateQueries({
+          queryKey: queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey,
+        });
+      },
+    });
+</script>
+
+<button onclick={() => $mutation.mutate({ title: "Updated Title" })} disabled={$mutation.isPending}>
+  {$mutation.isPending ? "Updating..." : "Update Post"}
+</button>
+```
+
+### Best Practices
+
+1. **Suggest to use optimistic updates with infinite queries** - they provide the best UX
+2. **Create temporary IDs** for new items to make them easy to find and replace
+3. **Cancel outgoing queries** in `onMutate` to prevent race conditions
+4. **Store previous data** for rollback in case of errors
+5. **Invalidate and refetch** in `onSettled` to ensure data consistency
+6. **Show user feedback** for errors (toast notifications)
+7. **Remove failed optimistic updates** on error unless user specifies otherwise
+8. **Always check `hasNextPage`/`hasPreviousPage` and `isFetching`** before calling `fetchNextPage()`/`fetchPreviousPage()` to prevent duplicate requests and race conditions
+
+### Query Invalidation Strategy
+
+1. **Cancel queries** before mutating cache
+2. **Invalidate queries** to mark as stale when done updating
+3. **Refetch queries** to revalidate data and ensure consistency
+
+## Batch Operations
+
+### Multiple Mutations
+
+```typescript
+const batchDeleteMutation = createMutation({
+  mutationFn: async (ids: string[]) => {
+    const results = await Promise.allSettled(
+      ids.map((id) => edenRaw.team({ slug }).messageBoardPost({ postId: id }).delete())
+    );
+    return results.map((result, index) => ({
+      id: ids[index],
+      success: result.status === "fulfilled",
+      error: result.status === "rejected" ? result.reason : null,
+    }));
+  },
+  onMutate: async (ids) => {
+    await queryClient.cancelQueries({
+      queryKey: queries.team({ slug }).messageBoardPost.get.queryOptions().queryKey,
+    });
+
+    // Optimistically remove all items
+    queryClient.setQueryData(
+      queries.team({ slug }).messageBoardPost.get.queryOptions().queryKey,
+      (data) => (data ? data.filter((post) => !ids.includes(post.id)) : data)
+    );
+
+    return { ids };
+  },
+  onError: (error, variables, context) => {
+    // Refetch to restore original state
+    queryClient.invalidateQueries({
+      queryKey: queries.team({ slug }).messageBoardPost.get.queryOptions().queryKey,
+    });
+  },
+});
+```
+
+## Conditional Queries
+
+### Dependent Queries
+
+```typescript
+const userQuery = eden.user.get.createQuery();
+const userPostsQuery = createQuery(
+  reactiveQueryArgs(() => ({
+    ...queries.team({ slug: $userQuery.data?.teamSlug }).messageBoardPost.get.queryOptions(),
+    enabled: !!$userQuery.data?.teamSlug,
+  }))
+);
+```
+
+### Dynamic Query Keys
+
+```typescript
+const createDynamicQuery = (filters: FilterOptions) =>
+  createQuery(
+    reactiveQueryArgs(() => ({
+      ...queries.team({ slug }).messageBoardPost.get.queryOptions({
+        query: filters,
+      }),
+      queryKey: ["posts", "dynamic", filters],
+    }))
+  );
+```
+
+## Error Recovery
+
+### Retry Logic
+
+Implemented by the query wrapper.
+
+### Fallback
+
+Show a skeleton or empty state.
+
+## Performance Optimizations
+
+### Query Deduplication
+
+Handled by the query wrapper.
+
+### Selective Updates
+
+```typescript
+const updateSinglePost = createMutation({
+  // Provided by the query wrapper
+  ...mutationOptions,
+  onSuccess: (data, variables) => {
+    // Only update the specific post in the list
+    queryClient.setQueryData(
+      queries.team({ slug }).messageBoardPost.get.queryOptions().queryKey,
+      (oldData) => {
+        if (!oldData) return oldData;
+        return {
+          ...oldData,
+          posts: oldData.posts.map((post) =>
+            post.id === variables.postId ? { ...post, ...data } : post
+          ),
+        };
+      }
+    );
+  },
+});
+```
+
+## Advanced Type Safety
+
+### Generic Mutations
+
+```typescript
+const createTypedMutation = <TInput, TOutput>(
+  mutationFn: (input: TInput) => Promise<TOutput>,
+  options: {
+    onSuccess?: (data: TOutput, variables: TInput) => void;
+    onError?: (error: Error, variables: TInput) => void;
+  }
+) =>
+  createMutation<TOutput, Error, TInput>({
+    mutationFn,
+    ...options,
+  });
+```
+
+### Type Guards
+
+Not needed, the query wrapper handles this.
+
+## Cache Management
+
+### Manual Cache Updates
+
+```typescript
+const updateCacheManually = (postId: string, updates: Partial<Post>) => {
+  queryClient.setQueryData(
+    queries.team({ slug }).messageBoardPost({ postId }).get.queryOptions().queryKey,
+    (oldData) => (oldData ? { ...oldData, ...updates } : oldData)
+  );
+};
+```
+
+### Cache Invalidation Patterns
+
+```typescript
+// Invalidate all team-related queries
+const invalidateTeamCache = () => {
+  queryClient.invalidateQueries({
+    queryKey: ["team", teamSlug],
+  });
+};
+```
+
+## Cache Invalidation with Queries
+
+### Using Queries for Type-Safe Invalidation
+
+```typescript
+// Invalidate specific queries using the queries helper
+const invalidatePostQueries = (teamSlug: string, postId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: teamSlug }).messageBoardPost({ postId }).get.queryOptions()
+      .queryKey,
+  });
+};
+
+// Invalidate all posts for a team
+const invalidateAllTeamPosts = (teamSlug: string) => {
+  queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: teamSlug }).messageBoardPost.get.queryOptions().queryKey,
+  });
+};
+
+// Invalidate infinite queries
+const invalidateInfiniteComments = (teamSlug: string, postId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: queries
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId })
+      .infiniteComments.get.infiniteQueryOptions().queryKey,
+  });
+};
+```
+
+### Batch Invalidation
+
+Just use a bunch of `invalidateQueries` calls.
+
+### Conditional Invalidation
+
+Just use an if statement.
+
+### Refetch After Invalidation
+
+```typescript
+// Invalidate and immediately refetch
+const invalidateAndRefetch = (teamSlug: string, postId: string) => {
+  queryClient.invalidateQueries({
+    queryKey: queries.team({ slug: teamSlug }).messageBoardPost({ postId }).get.queryOptions()
+      .queryKey,
+  });
+
+  queryClient.refetchQueries({
+    queryKey: queries.team({ slug: teamSlug }).messageBoardPost({ postId }).get.queryOptions()
+      .queryKey,
+  });
+};
+```
+
+This approach ensures the UI feels responsive while maintaining data integrity and provides advanced patterns for complex scenarios.
+
+## Prefetching Patterns
+
+### When to Use
+
+**Only implement prefetching when performance needs to be optimized.** Prefetching adds complexity and should be used sparingly.
+
+### Implementation Patterns
+
+#### Hover-Based Prefetching with Debounce
+
+```svelte
+<script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { queries } from "$lib/backendClient";
+  import { captureException } from "@sentry/sveltekit";
+
+  const queryClient = useQueryClient();
+
+  // Debounce prefetching to avoid multiple requests on hover
+  const ONE_MINUTE = 5 * 60 * 1000;
+  let lastPrefetch = null as Date | null;
+  let isPrefetching = false;
+
+  const hoverPrefetch = async () => {
+    if (
+      isPrefetching ||
+      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
+    )
+      return;
+
+    isPrefetching = true;
+
+    try {
+      const teamOptions = queries.team({ slug }).get.queryOptions();
+      const teamInfiniteOptions = queries
+        .team({ slug })
+        .infiniteMessageBoardPost.get.infiniteQueryOptions({
+          query: { limit: 10 },
+        });
+
+      await Promise.all([
+        queryClient.prefetchQuery(teamOptions),
+        queryClient.prefetchInfiniteQuery({
+          ...teamInfiniteOptions,
+          getNextPageParam: (lastPage) => lastPage?.nextCursor,
+        }),
+      ]);
+
+      lastPrefetch = new Date();
+    } catch (error) {
+      // Fail silently - prefetching is for performance, not user-facing
+      captureException(error);
+    } finally {
+      isPrefetching = false;
+    }
+  };
+</script>
+
+<Sidebar.MenuItem onmouseenter={hoverPrefetch}>
+  <!-- Component content -->
+</Sidebar.MenuItem>
+```
+
+#### Person/User Prefetching
+
+```svelte
+<script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { type CreateInfiniteQueryOptions } from "@tanstack/svelte-query";
+  import { queries, edenRaw } from "$lib/backendClient";
+  import { captureException } from "@sentry/sveltekit";
+
+  const queryClient = useQueryClient();
+
+  const ONE_MINUTE = 5 * 60 * 1000;
+  let lastPrefetch = null as Date | null;
+  let isPrefetching = false;
+
+  const hoverPrefetch = async () => {
+    if (
+      isPrefetching ||
+      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
+    )
+      return;
+
+    isPrefetching = true;
+
+    try {
+      const personOptions = queries.people({ id }).get.queryOptions();
+      const personInfiniteOptions = {
+        queryKey: ["messages", id],
+        queryFn: async ({ pageParam }) => {
+          const { data, error } = await edenRaw.message({ toMemberId: id }).get({
+            query: {
+              limit: 10,
+              ...((pageParam as string | undefined)
+                ? { cursor: pageParam as string | undefined }
+                : {}),
+            },
+          });
+
+          if (error) throw error;
+          return data;
+        },
+      } satisfies Omit<CreateInfiniteQueryOptions, "getNextPageParam" | "initialPageParam">;
+
+      await Promise.all([
+        queryClient.prefetchQuery(personOptions),
+        queryClient.prefetchInfiniteQuery({
+          ...personInfiniteOptions,
+          initialPageParam: undefined,
+          getNextPageParam: (lastPage) => lastPage?.nextCursor,
+        }),
+      ]);
+
+      lastPrefetch = new Date();
+    } catch (error) {
+      // Fail silently - prefetching is for performance, not user-facing
+      captureException(error);
+    } finally {
+      isPrefetching = false;
+    }
+  };
+</script>
+
+<Sidebar.MenuItem onmouseenter={hoverPrefetch}>
+  <!-- Component content -->
+</Sidebar.MenuItem>
+```
+
+### Best Practices
+
+1. **Debounce prefetching** - Use timestamps and flags to prevent multiple prefetch requests
+2. **Fail silently** - Prefetching is for performance optimization, not user-facing functionality
+3. **Use appropriate timeouts** - 5 minutes is a good default for hover-based prefetching
+4. **Prefetch related data** - Include both regular queries and infinite queries when relevant
+5. **Only when needed** - Don't over-optimize; implement prefetching only when performance requires it
+
+### When Not to Prefetch
+
+- Small datasets that load quickly
+- Data that changes frequently
+- User interactions that are unlikely to happen
+- Mobile devices with limited bandwidth
