@@ -29,6 +29,7 @@
 
     socket?.send({ type: "message", content: trimmedContent });
     editor?.clearContent();
+    display?.scrollToBottom();
   };
 
   let editor: ReturnType<typeof Tiptap> | null = $state(null);
