@@ -20,7 +20,7 @@
   const personQuery = eden.people(reactiveQueryArgs(() => ({ id: toMemberId }))).get.createQuery();
 
   const handleSendMessage = () => {
-    if (!readyToSend) return;
+    if (editor?.isContentEmpty()) return;
 
     const trimmedContent = editor?.getTrimmedContent();
 
@@ -38,7 +38,7 @@
   }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && readyToSend) {
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       e.stopPropagation();
       handleSendMessage();
