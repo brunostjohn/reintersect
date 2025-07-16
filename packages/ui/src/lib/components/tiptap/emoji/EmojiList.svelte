@@ -41,11 +41,14 @@
     }
 
     if (props.event.key === "Enter") {
-      const item = commandRef?.getValidItems().find((item) => "selected" in item.dataset);
       props.event.preventDefault();
+      props.event.stopPropagation();
+
+      const item = commandRef?.getValidItems().find((item) => "selected" in item.dataset);
       if (item) {
         item.click();
       }
+
       return true;
     }
 
