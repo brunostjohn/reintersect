@@ -8,7 +8,7 @@
     element?: HTMLParagraphElement;
   }
 
-  const { time, class: className, element = $bindable(undefined), ...rest }: Props = $props();
+  let { time, class: className, element = $bindable(undefined), ...rest }: Props = $props();
 
   const timestamp = useTimestamp(() => ({ time, element }));
 </script>
