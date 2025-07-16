@@ -10,11 +10,11 @@
 
   const { time, class: className, element = $bindable(undefined), ...rest }: Props = $props();
 
-  let timestamp = useTimestamp(() => ({ time }));
+  const timestamp = useTimestamp(() => ({ time, element }));
 </script>
 
 <p
-  bind:this={timestamp.element}
+  bind:this={element}
   class={cn("text-muted-foreground text-xs leading-none", className)}
   {...rest}
 >
