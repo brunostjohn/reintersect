@@ -65,10 +65,10 @@ export class TimestampStore<E extends HTMLElement> {
     }
 
     if (postDate.isSame(now, "week")) {
-      return { time: postDate.format("dddd at HH:MM"), nextUpdate: undefined };
+      return { time: postDate.format("dddd \\at HH:MM"), nextUpdate: undefined };
     }
 
-    return { time: postDate.format("MMM D, YYYY at HH:MM"), nextUpdate: undefined };
+    return { time: postDate.format("MMM D, YYYY \\at HH:MM"), nextUpdate: undefined };
   };
 
   #currentTime: Date = $state(new Date());
