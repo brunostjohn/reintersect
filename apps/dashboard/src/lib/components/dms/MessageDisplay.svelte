@@ -82,6 +82,13 @@
   let shouldStickToBottom = $state(true);
   let isPrepend = $state(false);
 
+  export const scrollToBottom = () => {
+    if (!list || !processedMessages) return;
+    list.scrollToIndex(processedMessages.length - 1, {
+      align: "end",
+    });
+  };
+
   export const setPrepend = (value: boolean) => {
     isPrepend = value;
   };
