@@ -72,7 +72,7 @@
               $messageBoardPostCommentMutation.mutateAsync({ content });
             }}
             disabled={!canSubmit}
-            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
+            class="mb-auto aspect-square size-8 w-fit rounded-full bg-brand-600 text-white transition-all hover:bg-brand-500 disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>

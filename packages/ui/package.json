@@ -115,6 +115,7 @@
   "dependencies": {
     "@tanstack/table-core": "^8.21.3",
     "frecency": "catalog:",
-    "lucide-svelte": "catalog:"
+    "lucide-svelte": "catalog:",
+    "motion": "^12.18.1"
   }
 }

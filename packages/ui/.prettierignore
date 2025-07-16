@@ -6,3 +6,6 @@ dist
 package
 storybook-static
 coverage
+
+emojiIndex.json
+emojiPickerIndex.json
