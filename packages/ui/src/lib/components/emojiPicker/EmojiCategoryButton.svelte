@@ -39,7 +39,7 @@
       >
         <Icon
           class={cn(
-            "group-hover:text-foreground size-4 transition-colors",
+            "size-4 transition-colors group-hover:text-foreground",
             active ? "text-foreground" : "text-muted-foreground"
           )}
         />
@@ -49,7 +49,7 @@
             aria-hidden="true"
             in:send={{}}
             out:receive={{}}
-            class="bg-primary pointer-events-none absolute -bottom-3 -left-[25%] h-0.5 w-[150%]"
+            class="pointer-events-none absolute -bottom-3 -left-[25%] h-0.5 w-[150%] bg-primary"
           ></div>
         {/if}
       </button>

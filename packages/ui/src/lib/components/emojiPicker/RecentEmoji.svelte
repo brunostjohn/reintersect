@@ -32,12 +32,12 @@
 </script>
 
 <div class="flex flex-col pb-1 pt-1" id="recent" {@attach emojiStore.spy}>
-  <p class="text-muted-foreground sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium">Recent</p>
+  <p class="sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium text-muted-foreground">Recent</p>
 
   <div class="grid max-w-fit grid-cols-9 px-2">
     {#each recentEmoji as emoji (emoji.id)}
       <button
-        class="hover:bg-muted aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all"
+        class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
         onclick={() => handleClick(emoji)}>{emoji.skins[0].native}</button
       >
     {/each}

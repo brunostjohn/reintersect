@@ -26,7 +26,7 @@
 </script>
 
 <div class="flex scroll-mt-12 flex-col pb-4 pt-1" id={category.id} {@attach emojiStore.spy}>
-  <p class="text-muted-foreground sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium">
+  <p class="sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium text-muted-foreground">
     {prettyName}
   </p>
 
@@ -35,7 +35,7 @@
       {@const emoji = emojis.emojis[emojiCode]}
 
       <button
-        class="hover:bg-muted aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all"
+        class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
         onclick={() => handleClick(emoji)}>{emoji.skins[0].native}</button
       >
     {/each}

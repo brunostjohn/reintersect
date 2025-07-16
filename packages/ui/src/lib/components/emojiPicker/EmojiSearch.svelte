@@ -14,9 +14,9 @@
 <div class="sticky top-0 z-10 p-2">
   <div class="mx-auto px-1">
     <div
-      class="bg-background/50 mx-auto flex items-center rounded-md border px-3 backdrop-blur-xl backdrop-saturate-150"
+      class="mx-auto flex items-center rounded-md border bg-background/50 px-3 backdrop-blur-xl backdrop-saturate-150"
     >
-      <Search class="text-muted-foreground size-4" />
+      <Search class="size-4 text-muted-foreground" />
       <Input
         type="text"
         placeholder="Search for an emoji..."
@@ -27,8 +27,8 @@
         <Tooltip.Root delayDuration={700}>
           <Tooltip.Trigger>
             {#snippet child({ props })}
-              <button {...props} class="hover:bg-muted aspect-square rounded-md p-1 transition-all">
-                <X class="text-muted-foreground size-4" onclick={() => (value = "")} />
+              <button {...props} class="aspect-square rounded-md p-1 transition-all hover:bg-muted">
+                <X class="size-4 text-muted-foreground" onclick={() => (value = "")} />
               </button>
             {/snippet}
           </Tooltip.Trigger>

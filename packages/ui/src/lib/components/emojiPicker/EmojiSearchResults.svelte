@@ -21,7 +21,7 @@
 </script>
 
 <div class="flex flex-col pb-4 pt-1">
-  <p class="text-muted-foreground sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium">
+  <p class="sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium text-muted-foreground">
     Search Results
   </p>
 
@@ -29,7 +29,7 @@
     {#each searchResults as emoji (emoji.id)}
       <button
         onclick={() => handleClick(emoji)}
-        class="hover:bg-muted aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all"
+        class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
         >{emoji.skins[0].native}</button
       >
     {/each}
