@@ -1,14 +1,10 @@
 <script lang="ts">
-  import { Picker } from "emoji-picker-element";
-  import { Popover, Button, cn } from "@reintersect/ui";
-  import type { EmojiClickEvent } from "emoji-picker-element/shared";
+  import { Popover, Button, EmojiPicker, type Emoji } from "@reintersect/ui";
   import { onMount } from "svelte";
 
-  type PickerOptions = NonNullable<ConstructorParameters<typeof Picker>[0]>;
-
-  interface Props extends PickerOptions {
+  interface Props {
     class?: string;
-    onEmojiClick?: (e: EmojiClickEvent) => void;
+    onEmojiClick?: (e: Emoji) => void;
     randomDefaultEmoji?: boolean;
     open?: boolean;
     value?: string | undefined;
@@ -22,15 +18,12 @@
     randomDefaultEmoji = true,
     value = $bindable(undefined),
     open = $bindable(false),
-    ...props
   }: Props = $props();
 
-  let pickerContainer: HTMLDivElement | undefined = $state();
-
-  const handleEmojiClick = (e: EmojiClickEvent) => {
-    value = e.detail.unicode;
+  const handleEmojiClick = (e: Emoji) => {
     onEmojiClick?.(e);
     open = false;
+    value = e.skins[0].native;
   };
 
   const DEFAULT_EMOJIS = ["👋", "👍", "👏", "👐", "👋", "👾", "💻", "👫", "🌎", "📈"];
@@ -41,21 +34,6 @@
       value = randomEmoji;
     }
   });
-
-  $effect(() => {
-    const picker = new Picker({ ...props });
-
-    if (pickerContainer) {
-      pickerContainer.appendChild(picker);
-    }
-
-    picker.addEventListener("emoji-click", handleEmojiClick);
-
-    return () => {
-      picker.removeEventListener("emoji-click", handleEmojiClick);
-      picker.remove();
-    };
-  });
 </script>
 
 <Popover.Root bind:open>
@@ -65,19 +43,12 @@
       >
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content class="w-96 min-w-96">
-    <div
-      class={cn("h-full w-full", className)}
-      bind:this={pickerContainer}
-      id="emoji-picker-container-team"
-    ></div>
+  <Popover.Content
+    class="w-fit p-0"
+    onOpenAutoFocus={(e) => {
+      e.preventDefault();
+    }}
+  >
+    <EmojiPicker onSelect={handleEmojiClick} />
   </Popover.Content>
 </Popover.Root>
-
-<style>
-  #emoji-picker-container-team :global(emoji-picker) {
-    width: 100%;
-    --background: transparent;
-    --border-color: transparent;
-  }
-</style>
