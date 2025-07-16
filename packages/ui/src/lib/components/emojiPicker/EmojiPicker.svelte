@@ -134,6 +134,10 @@
       window.localStorage.setItem("reintersect::recentEmoji", JSON.stringify([emoji]));
     } else {
       const recentEmojiArray = JSON.parse(recentEmoji) as Emoji[];
+      const index = recentEmojiArray.findIndex((e) => e.id === emoji.id);
+      if (index !== -1) {
+        recentEmojiArray.splice(index, 1);
+      }
       recentEmojiArray.unshift(emoji);
       while (recentEmojiArray.length > 10) {
         recentEmojiArray.pop();
