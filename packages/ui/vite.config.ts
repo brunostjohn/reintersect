@@ -4,7 +4,8 @@ import { writeFile } from "fs/promises";
 import { existsSync } from "fs";
 
 const initTasks = async () => {
-  if (existsSync("./src/lib/emojiIndex.json")) return;
+  if (existsSync("./src/lib/emojiIndex.json") && existsSync("./src/lib/emojiPickerIndex.json"))
+    return;
 
   const { default: Fuse } = await import("fuse.js");
   const { emojis } = await import("@tiptap/extension-emoji");
@@ -13,6 +14,17 @@ const initTasks = async () => {
   const indexStringified = JSON.stringify(index);
 
   await writeFile("./src/lib/emojiIndex.json", indexStringified);
+
+  const { default: emojiData } = await import("./src/lib/components/emojiPicker/emojiData.json", {
+    with: { type: "json" },
+  });
+  const pickerIndex = Fuse.createIndex(
+    ["name", "keywords", "emoticons"],
+    Object.values(emojiData.emojis)
+  );
+  const pickerIndexStringified = JSON.stringify(pickerIndex);
+
+  await writeFile("./src/lib/emojiPickerIndex.json", pickerIndexStringified);
 };
 
 initTasks().catch((e) => {

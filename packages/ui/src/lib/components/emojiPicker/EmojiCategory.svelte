@@ -1,15 +1,16 @@
 <script lang="ts">
   import { useScrollSpy } from "./scrollSpy.svelte";
   import { getContext } from "svelte";
-  import type { Category, EmojiMartData } from "./types";
+  import type { Category, Emoji, EmojiMartData } from "./types";
   import { getEmojiCategoryPrettyName } from "./utils";
 
   interface Props {
     category: Category;
     emojis: EmojiMartData;
+    onSelect: (emoji: Emoji) => void;
   }
 
-  const { category, emojis }: Props = $props();
+  const { category, emojis, onSelect }: Props = $props();
 
   const prettyName = $derived(getEmojiCategoryPrettyName(category));
 
@@ -18,9 +19,13 @@
   );
 
   const emojiStore = $derived(emojiPickerScrollSpy.current);
+
+  const handleClick = (emoji: Emoji) => {
+    onSelect(emoji);
+  };
 </script>
 
-<div class="flex flex-col pb-4 pt-1" id={category.id} {@attach emojiStore.spy}>
+<div class="flex scroll-mt-12 flex-col pb-4 pt-1" id={category.id} {@attach emojiStore.spy}>
   <p class="text-muted-foreground sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium">
     {prettyName}
   </p>
@@ -31,7 +36,7 @@
 
       <button
         class="hover:bg-muted aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all"
-        >{emoji.skins[0].native}</button
+        onclick={() => handleClick(emoji)}>{emoji.skins[0].native}</button
       >
     {/each}
   </div>

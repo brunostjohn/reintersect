@@ -27,3 +27,4 @@ vite.config.ts.timestamp-*
 storybook-static
 
 src/lib/emojiIndex.json
+src/lib/emojiPickerIndex.json
