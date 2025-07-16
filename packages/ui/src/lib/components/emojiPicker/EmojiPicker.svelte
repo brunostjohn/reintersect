@@ -2,6 +2,7 @@
   import type { FuseIndex, default as FuseType } from "fuse.js";
   import emojiIndexJson from "$lib/emojiPickerIndex.json" with { type: "json" };
   import emojisJson from "./emojiData.json" with { type: "json" };
+  import Frecency from "frecency/index.js";
 
   const indexMemo = { current: null } as { current: FuseIndex<Emoji> | null };
   const emojisMemo = { current: null } as { current: EmojiMartData | null };
@@ -68,8 +69,6 @@
   import Fuse from "fuse.js";
   import { Debounced } from "runed";
   import EmojiSearchResults from "./EmojiSearchResults.svelte";
-  import Frecency from "frecency";
-  import RecentEmojiButton from "./RecentEmojiButton.svelte";
   import RecentEmoji from "./RecentEmoji.svelte";
 
   interface Props {
