@@ -41,7 +41,7 @@
         ],
         shouldSort: true,
         threshold: 0.3,
-        isCaseSensitive: true,
+        isCaseSensitive: false,
         includeScore: true,
         minMatchCharLength: 1,
       },
