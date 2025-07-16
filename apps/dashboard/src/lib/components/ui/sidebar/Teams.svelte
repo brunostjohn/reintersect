@@ -31,7 +31,7 @@
     <Dialog.Root bind:open={createNewOpen}>
       <Dialog.Trigger>
         {#snippet child({ props: dialogProps })}
-          <Tooltip.Root>
+          <Tooltip.Root delayDuration={700}>
             <Tooltip.Trigger>
               {#snippet child({ props: tooltipProps })}
                 <Sidebar.GroupAction {...mergeProps(dialogProps, tooltipProps)} title="Add Circle">
@@ -43,7 +43,7 @@
           </Tooltip.Root>
         {/snippet}
       </Dialog.Trigger>
-      <Dialog.Content>
+      <Dialog.Content onCloseAutoFocus={(e) => e.preventDefault()}>
         <Dialog.Header>
           <Dialog.Title>Create New Circle</Dialog.Title>
           <Dialog.Description>Create a new circle for your team to collaborate.</Dialog.Description>
