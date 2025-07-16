@@ -44,9 +44,9 @@
       props.event.preventDefault();
       props.event.stopPropagation();
 
-      const index = commandRef?.getValidItems().findIndex((item) => "selected" in item.dataset);
-      if (index !== -1) {
-        selectItem(index);
+      const item = commandRef?.getValidItems().find((item) => "selected" in item.dataset);
+      if (item) {
+        item.click();
       }
 
       return true;
