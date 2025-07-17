@@ -72,15 +72,18 @@ export class TimestampStore<E extends HTMLElement> {
   };
 
   #currentTime: Date = $state(new Date());
-  timestampInfo = $derived.by(() =>
+  #inViewport = new IsInViewport(() => this.element);
+
+  timestampInfo = $derived(
     this.#inViewport.current
       ? this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
       : null
   );
-  time = $derived.by(() => this.timestampInfo?.time);
+
+  time = $derived(this.timestampInfo?.time);
+
 
   element = $state<E>();
-  #inViewport = new IsInViewport(() => this.element);
 
   #timeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -100,9 +103,19 @@ export class TimestampStore<E extends HTMLElement> {
     this.#currentTime = new Date();
 
     watch(
+      () => this.element,
+      () => {
+        this.#inViewport = new IsInViewport(() => this.element);
+      }
+    );
+
+    watch(
       () => this.#getOptions().element,
       () => {
-        this.element = this.#getOptions().element;
+        let values = this.#getOptions();
+        if (values.element) {
+          this.element = values.element;
+        }
       }
     );
 
@@ -131,6 +144,9 @@ export class TimestampStore<E extends HTMLElement> {
         }, delay);
       }
     );
+
+    this.#getOptions = options;
+    this.#currentTime = new Date();
 
     onDestroy(() => {
       this.#clearTimeout();

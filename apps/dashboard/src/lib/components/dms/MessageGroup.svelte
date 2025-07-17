@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
+  import Timestamp from "./Timestamp.svelte";
 
   interface Props {
     fromUser: {
@@ -31,12 +31,9 @@
     isLastMessage,
     isNextFullMessage,
   }: Props = $props();
-
-  let timestamp = useTimestamp(() => ({ time }));
 </script>
 
 <div
-  bind:this={timestamp.element}
   class="flex max-w-full flex-col overflow-hidden"
   class:pt-20={isFirstMessage}
   class:pb-40={isLastMessage}
@@ -59,9 +56,7 @@
             {fromUser.user.firstName}
             {fromUser.user.lastName}
           </p>
-          <p class="text-xs leading-none text-muted-foreground">
-            {timestamp.time}
-          </p>
+          <Timestamp {time} />
         </div>
         {#key contents}
           <Tiptap
