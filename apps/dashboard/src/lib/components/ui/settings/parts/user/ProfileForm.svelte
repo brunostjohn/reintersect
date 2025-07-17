@@ -13,7 +13,7 @@
   import { toast } from "svelte-sonner";
 
   const session = useSession();
-  const { user } = $derived(session);
+  const { user, member } = $derived(session);
 
   const qc = useQueryClient();
   const memberMutation = eden.member.me.patch.createMutation();
@@ -23,7 +23,7 @@
       firstName: session?.user?.firstName,
       lastName: session?.user?.lastName,
       email: session?.user?.email,
-      subtitle: session?.member?.subtitle,
+      subtitle: $session.data?.member?.subtitle,
       image: undefined as File | undefined,
     },
     {
