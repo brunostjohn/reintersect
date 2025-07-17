@@ -10,9 +10,11 @@
 
   let { group, timeToShowMs, children }: SkeletonContextProps = $props();
 
-  setContext("skeletonGroup", group);
+  let _group = $state(group);
+  setContext("skeletonGroup", _group);
 
   let skeletonManager = useSkeletonManager();
+
   skeletonManager.setSkeleton(group, timeToShowMs);
 </script>
 
