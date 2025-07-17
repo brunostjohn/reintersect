@@ -170,12 +170,12 @@
         </Avatar.Fallback>
       </Avatar.Root>
       <div>
-        <p class="text-xl font-semibold leading-none">
+        <p class="mb-1 text-xl font-semibold leading-none">
           {$personQuery?.data.user.firstName}
           {$personQuery?.data.user.lastName}
         </p>
         {#if $personQuery?.data.subtitle}
-          <p class="text-muted-foreground text-sm">{$personQuery?.data.subtitle}</p>
+          <p class="text-muted-foreground text-sm leading-none">{$personQuery?.data.subtitle}</p>
         {/if}
       </div>
     {:else}
