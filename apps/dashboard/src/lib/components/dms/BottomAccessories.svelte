@@ -3,16 +3,15 @@
   import type { Tiptap } from "@reintersect/ui";
   import SendMessageButton from "./SendMessageButton.svelte";
   import ActionTrigger from "./ActionTrigger.svelte";
-  import TypersWrapper from "../TypersWrapper.svelte";
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
-    typers: string[];
+
     readyToSend: boolean;
     onSendMessage: () => void;
   }
 
-  const { editorRef, typers, readyToSend, onSendMessage }: Props = $props();
+  const { editorRef, readyToSend, onSendMessage }: Props = $props();
 </script>
 
 <div class="flex w-full flex-row items-center gap-2 p-1">
@@ -26,7 +25,6 @@
   >
     Attach
   </ActionTrigger>
-  <TypersWrapper {typers} />
 
   <SendMessageButton {readyToSend} {onSendMessage} />
 </div>

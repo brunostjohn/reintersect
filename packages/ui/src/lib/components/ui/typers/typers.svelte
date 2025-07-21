@@ -28,12 +28,12 @@
 
 {#if memberCount > 0}
   <div
-    class={cn("text-muted-foreground flex items-center gap-2 text-xs", className)}
+    class={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}
     {...restProps}
   >
     <div class="flex -space-x-2">
       {#each avatarsToShow as member}
-        <Avatar.Root class="border-background h-6 w-6 border-2">
+        <Avatar.Root class="h-6 w-6 border-2 border-background">
           <Avatar.Image src={member.image} alt={`${member.firstName} ${member.lastName}`} />
           <Avatar.Fallback class="text-xs">
             {member.firstName.charAt(0).toUpperCase()}{member.lastName.charAt(0).toUpperCase()}
