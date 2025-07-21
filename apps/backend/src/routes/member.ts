@@ -126,6 +126,42 @@ export const memberHandle = createElysia({
       }),
     }
   )
+  .get(
+    "/member/batch",
+    async ({ query: { ids }, org }) => {
+      if (!org) return error(404, "Organization not found");
+
+      const { result: members } = await db.member.findMany({
+        where: {
+          id: { in: ids },
+          organizationId: org.id,
+          deactivated: false,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              image: true,
+            },
+          },
+        },
+      });
+
+      return members.map((member) => ({
+        id: member.id,
+        firstName: member.user.firstName || "",
+        lastName: member.user.lastName || "",
+        image: member.user.image ? getFile({ key: member.user.image, cdn: "apollo" }) : undefined,
+      }));
+    },
+    {
+      query: t.Object({
+        ids: t.Array(t.String()),
+      }),
+    }
+  )
   .patch(
     "/member/:id",
     async ({ body: { role }, params: { id }, org, request: { headers } }) => {

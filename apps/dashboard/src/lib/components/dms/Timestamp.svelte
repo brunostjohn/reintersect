@@ -15,7 +15,7 @@
 
 <p
   bind:this={element}
-  class={cn("text-muted-foreground text-xs leading-none", className)}
+  class={cn("text-xs leading-none text-muted-foreground", className)}
   {...rest}
 >
   {timestamp.time}

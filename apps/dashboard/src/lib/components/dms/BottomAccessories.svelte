@@ -6,6 +6,7 @@
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
+
     readyToSend: boolean;
     onSendMessage: () => void;
   }
@@ -24,5 +25,6 @@
   >
     Attach
   </ActionTrigger>
+
   <SendMessageButton {readyToSend} {onSendMessage} />
 </div>

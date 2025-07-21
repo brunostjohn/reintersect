@@ -5,11 +5,13 @@
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
   import { edenRaw, queries, eden } from "$lib/backendClient";
-  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
+  import { reactiveQueryArgs, useEdenWebSocket, useSession, useTyping } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
+  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  import { fly } from "svelte/transition";
 
   const { data }: PageProps = $props();
 
@@ -18,6 +20,11 @@
   const toMemberId = $derived(data.id);
   const personOptions = $derived(queries.people({ id: toMemberId }).get.queryOptions());
   const personQuery = createQuery(reactiveQueryArgs(() => personOptions));
+  const sessionQuery = useSession();
+  const typers = useTyping();
+  const activeTypers = $derived(
+    typers.getTypers().filter((typer) => typer != $sessionQuery.data?.member?.id)
+  );
 
   const handleSendMessage = () => {
     if (editor?.isContentEmpty()) return;
@@ -49,13 +56,14 @@
   const limit = $state(50);
 
   let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
-  $effect(() => {
-    if (toMemberId) {
-      untrack(() => {
-        getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
-      });
+
+  watch(
+    () => toMemberId,
+    () => {
+      typers.clear();
+      getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
     }
-  });
+  );
 
   const queryClient = useQueryClient();
 
@@ -66,6 +74,12 @@
         const parsedMessage = SuperJSON.parse(message);
         if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
           return;
+
+        if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
+          // @ts-expect-error - badly typed
+          typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+          return;
+        }
 
         if (parsedMessage.type === "message") {
           await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
@@ -128,7 +142,8 @@
       socket?.send({ type: "endTyping" });
       hasSentTyping = false;
     }
-  }, 1000);
+  }, 3000);
+
   let hasSentTyping = $state(false);
 
   const onKeyPress = () => {
@@ -174,7 +189,7 @@
           {$personQuery?.data.user.lastName}
         </p>
         {#if $personQuery?.data.subtitle}
-          <p class="text-muted-foreground text-sm leading-none">{$personQuery?.data.subtitle}</p>
+          <p class="text-sm leading-none text-muted-foreground">{$personQuery?.data.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -203,8 +218,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
+        <Sticker class="size-10 text-muted-foreground" />
+        <p class="max-w-sm text-center text-muted-foreground">
           {#if $personQuery?.error.status === 404}
             This person does not exist or has been deleted.
           {:else}
@@ -227,33 +242,44 @@
   <!-- eslint-disable-next-line svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class={cn(
-      "align-center border-muted-foreground/30 bg-muted/30 absolute bottom-0 left-0 right-0 z-10 m-4 mb-0",
-      "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
-      "backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
-      {
-        "border-muted-foreground/30": editorFocused,
-      }
-    )}
+    class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
     onkeydown={handleKeyDown}
     onkeypress={onKeyPress}
     onkeyup={onKeyUp}
   >
-    <TopAccessories editorRef={editor} />
-    <div class="w-full px-2">
-      <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
-        <Tiptap
-          placeholder="Type a message"
-          disableDefaultExtensions
-          fuckYourPadding
-          placeholderOnlyFirstLine
-          ignoreEnter
-          onFocusChange={(focus) => (editorFocused = focus)}
-          onContentChange={updateReadyToSend}
-          class="p-3"
-          bind:this={editor}
-        />
-        <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+    {#if activeTypers.length > 0}
+      <div
+        class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
+        transition:fly={{ y: 100 }}
+      >
+        <TypersWrapper typers={activeTypers} />
+      </div>
+    {/if}
+    <div
+      class={cn(
+        "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
+        "w-full bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+        {
+          "border-muted-foreground/30": editorFocused,
+        }
+      )}
+    >
+      <TopAccessories editorRef={editor} />
+      <div class="w-full px-2">
+        <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
+          <Tiptap
+            placeholder="Type a message"
+            disableDefaultExtensions
+            fuckYourPadding
+            placeholderOnlyFirstLine
+            ignoreEnter
+            onFocusChange={(focus) => (editorFocused = focus)}
+            onContentChange={updateReadyToSend}
+            class="p-3"
+            bind:this={editor}
+          />
+          <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+        </div>
       </div>
     </div>
   </div>
