@@ -1,6 +1,14 @@
 {
   "eslint.validate": ["svelte", "typescript", "typescriptreact", "javascript", "javascriptreact"],
   "editor.formatOnSave": true,
+  "typescript.inlayHints.enumMemberValues.enabled": true,
+  "typescript.inlayHints.functionLikeReturnTypes.enabled": true,
+  "typescript.inlayHints.parameterTypes.enabled": true,
+  "typescript.inlayHints.variableTypes.enabled": true,
+  "typescript.inlayHints.parameterNames.enabled": "literals",
+  "typescript.inlayHints.parameterNames.suppressWhenArgumentMatchesName": true,
+  "typescript.inlayHints.propertyDeclarationTypes.enabled": true,
+  "typescript.inlayHints.variableTypes.suppressWhenTypeMatchesName": true,
   "[svelte]": {
     "editor.defaultFormatter": "svelte.svelte-vscode"
   },

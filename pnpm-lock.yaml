@@ -157,8 +157,8 @@ catalogs:
       specifier: ^5.78.0
       version: 5.78.0
     '@tanstack/query-core':
-      specifier: ^5.77.2
-      version: 5.81.5
+      specifier: 5.77.2
+      version: 5.77.2
     '@tanstack/svelte-query':
       specifier: 5.77.2
       version: 5.77.2
@@ -802,7 +802,7 @@ importers:
         version: 5.0.3(svelte@5.33.1)(vite@6.2.0(@types/node@22.13.1)(jiti@2.4.2)(tsx@4.19.2)(yaml@2.7.0))
       '@tanstack/query-core':
         specifier: 'catalog:'
-        version: 5.81.5
+        version: 5.77.2
       '@tanstack/svelte-query':
         specifier: 'catalog:'
         version: 5.77.2(svelte@5.33.1)
@@ -5783,9 +5783,6 @@ packages:
 
   '@tanstack/query-core@5.77.2':
     resolution: {integrity: sha512-1lqJwPsR6GX6nZFw06erRt518O19tWU6Q+x0fJUygl4lxHCYF2nhzBPwLKk2NPjYOrpR0K567hxPc5K++xDe9Q==}
-
-  '@tanstack/query-core@5.81.5':
-    resolution: {integrity: sha512-ZJOgCy/z2qpZXWaj/oxvodDx07XcQa9BF92c0oINjHkoqUPsmm3uG08HpTaviviZ/N9eP1f9CM7mKSEkIo7O1Q==}
 
   '@tanstack/query-devtools@5.76.0':
     resolution: {integrity: sha512-1p92nqOBPYVqVDU0Ua5nzHenC6EGZNrLnB2OZphYw8CNA1exuvI97FVgIKON7Uug3uQqvH/QY8suUKpQo8qHNQ==}
@@ -18479,8 +18476,6 @@ snapshots:
       - typescript
 
   '@tanstack/query-core@5.77.2': {}
-
-  '@tanstack/query-core@5.81.5': {}
 
   '@tanstack/query-devtools@5.76.0': {}
 
