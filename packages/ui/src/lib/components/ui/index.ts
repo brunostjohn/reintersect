@@ -43,7 +43,7 @@ export { Input } from "./input";
 export { Label } from "./label";
 export { Progress } from "./progress";
 export { Separator } from "./separator";
-export { Skeleton } from "./skeleton";
+export { Skeleton, SkeletonContext } from "./skeleton";
 export { Slider } from "./slider";
 export { Toaster } from "./sonner";
 export { Switch } from "./switch";

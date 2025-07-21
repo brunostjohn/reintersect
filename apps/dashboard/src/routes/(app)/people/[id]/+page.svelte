@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Avatar, cn, Skeleton } from "@reintersect/ui";
+  import { Avatar, Tiptap, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
+  import type { JSONContent } from "@tiptap/core";
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { Tiptap } from "@reintersect/ui";
-  import { edenRaw, queries } from "$lib/backendClient";
+  import { edenRaw, queries, eden } from "$lib/backendClient";
   import { reactiveQueryArgs, useEdenWebSocket, useSession, useTyping } from "$lib/hooks";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick } from "svelte";
@@ -198,18 +198,20 @@
     {/if}
   </div>
 
-  {#if $personQuery?.isFetching}
+  {#if $personQuery?.isLoading}
     <div class="relative flex w-full flex-col">
-      {#each Array(5) as _, i}
-        <div class="flex items-start gap-3 px-4 py-3">
-          <Skeleton class="size-8 flex-shrink-0 rounded-full" />
-          <div class="flex flex-1 flex-col gap-2">
-            <Skeleton class="h-4 w-1/3 rounded" />
-            <Skeleton class="h-3 w-2/3 rounded" />
-            <Skeleton class="h-3 w-1/2 rounded" />
+      <SkeletonContext group={"people-conversation-skeleton"} timeToShowMs={1000}>
+        {#each Array(5) as _, i (i)}
+          <div class="flex items-start gap-3 px-4 py-3">
+            <Skeleton class="size-8 flex-shrink-0 rounded-full" />
+            <div class="flex flex-1 flex-col gap-2">
+              <Skeleton class="h-4 w-1/3 rounded" />
+              <Skeleton class="h-3 w-2/3 rounded" />
+              <Skeleton class="h-3 w-1/2 rounded" />
+            </div>
           </div>
-        </div>
-      {/each}
+        {/each}
+      </SkeletonContext>
     </div>
   {:else if $personQuery?.isError}
     <div
