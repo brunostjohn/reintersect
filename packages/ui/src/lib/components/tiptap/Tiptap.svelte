@@ -65,6 +65,7 @@
   export const isActive = (name: string) => editor?.isActive(name);
   export const isEmpty = () => editor?.isEmpty;
   export const getEditorId = () => editorId;
+  export const scollIntoView = () => editorContainer?.scrollIntoView({ behavior: "smooth" });
 
   onMount(() => {
     if (!editorContainer) return;

@@ -147,7 +147,7 @@ export const teamMessageBoardPostHandle = createElysia({
           cursor: cursor ? { id: cursor } : undefined,
         });
 
-        const postsWithCommenters = await Promise.all(
+        const postsWithCommentersAndReactions = await Promise.all(
           posts.map(async (post) => {
             const { result: comments } = await tx.teamMessageBoardPostComment.groupBy({
               by: ["authorId"],
@@ -165,7 +165,7 @@ export const teamMessageBoardPostHandle = createElysia({
               },
               cache: {
                 ttl: 60 * 60,
-                key: `teamMessageBoardPostCommentGroupBy:${post.id}`,
+                key: `teamMessageBoardPostCommentGroupBy::${post.id}`,
               },
             });
 
@@ -201,15 +201,82 @@ export const teamMessageBoardPostHandle = createElysia({
               },
               cache: {
                 ttl: 60 * 60,
-                key: `teamMessageBoardPostCommentCount:${post.id}`,
+                key: `teamMessageBoardPostCommentCount::${post.id}`,
               },
             });
 
-            return { ...post, highCommenters: authors, commentCount };
+            const { result: reactions } = await tx.teamMessageBoardPostReaction.groupBy({
+              by: ["emoji"],
+              where: {
+                postId: post.id,
+              },
+              _count: {
+                emoji: true,
+              },
+              orderBy: {
+                _count: {
+                  emoji: "desc",
+                },
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostReactionGroupBy::${post.id}`,
+              },
+            });
+
+            const reactionUsers = await Promise.all(
+              reactions.map(async (reaction) => {
+                const { result: reactionWithUsers } =
+                  await tx.teamMessageBoardPostReaction.findMany({
+                    where: {
+                      emoji: reaction.emoji,
+                      postId: post.id,
+                    },
+                    select: {
+                      emoji: true,
+                      createdByMember: {
+                        include: {
+                          user: true,
+                        },
+                      },
+                    },
+                    cache: {
+                      ttl: 60 * 60,
+                      key: `teamMessageBoardPostReactionGroupBy::${post.id}::${reaction.emoji}`,
+                    },
+                  });
+
+                return {
+                  emoji: reaction.emoji,
+                  users: reactionWithUsers.map((reaction) => {
+                    reaction.createdByMember.user.imageUrl = reaction.createdByMember.user.image
+                      ? getFile({ key: reaction.createdByMember.user.image })
+                      : null;
+
+                    return reaction;
+                  }),
+                };
+              })
+            );
+
+            const reactionsWithUsers = reactions.map((reaction) => {
+              return {
+                ...reaction,
+                users: reactionUsers.find((reactionUser) => reactionUser.emoji === reaction.emoji)
+                  ?.users,
+              };
+            });
+
+            return {
+              ...post,
+              highCommenters: authors,
+              commentCount,
+              reactions: reactionsWithUsers,
+            };
           })
         );
 
-        return postsWithCommenters;
+        return postsWithCommentersAndReactions;
       });
 
       posts.forEach((post) => {
@@ -276,7 +343,7 @@ export const teamMessageBoardPostHandle = createElysia({
           },
           cache: {
             ttl: 60 * 60,
-            key: `teamMessageBoardPostCommentCount:${postId}`,
+            key: `teamMessageBoardPostCommentCount::${postId}`,
           },
         });
 
@@ -296,7 +363,7 @@ export const teamMessageBoardPostHandle = createElysia({
           },
           cache: {
             ttl: 60 * 60,
-            key: `teamMessageBoardPostCommentGroupBy:${postId}`,
+            key: `teamMessageBoardPostCommentGroupBy::${postId}`,
           },
         });
 
@@ -318,7 +385,7 @@ export const teamMessageBoardPostHandle = createElysia({
               },
               cache: {
                 ttl: 60 * 60,
-                key: `teamMessageBoardPostCommentGroupBy::${postId}::${comment.authorId}`,
+                key: `teamMessageBoardPostCommentGroupBy::${postId}::${comment.authorId}::author`,
               },
             });
 
@@ -332,7 +399,68 @@ export const teamMessageBoardPostHandle = createElysia({
           })
         );
 
-        return { ...post, highCommenters: authors, commentCount };
+        const { result: reactions } = await tx.teamMessageBoardPostReaction.groupBy({
+          by: ["emoji"],
+          where: {
+            postId: post.id,
+          },
+          _count: {
+            emoji: true,
+          },
+          orderBy: {
+            _count: {
+              emoji: "desc",
+            },
+          },
+          cache: {
+            ttl: 60 * 60,
+            key: `teamMessageBoardPostReactionGroupBy::${post.id}`,
+          },
+        });
+
+        const reactionUsers = await Promise.all(
+          reactions.map(async (reaction) => {
+            const { result: reactionWithUsers } = await tx.teamMessageBoardPostReaction.findMany({
+              where: {
+                emoji: reaction.emoji,
+                postId: post.id,
+              },
+              select: {
+                emoji: true,
+                createdByMember: {
+                  include: {
+                    user: true,
+                  },
+                },
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostReactionGroupBy::${post.id}::${reaction.emoji}`,
+              },
+            });
+
+            return {
+              emoji: reaction.emoji,
+              users: reactionWithUsers.map((reaction) => {
+                reaction.createdByMember.user.imageUrl = reaction.createdByMember.user.image
+                  ? getFile({ key: reaction.createdByMember.user.image })
+                  : null;
+
+                return reaction;
+              }),
+            };
+          })
+        );
+
+        const reactionsWithUsers = reactions.map((reaction) => {
+          return {
+            ...reaction,
+            users: reactionUsers.find((reactionUser) => reactionUser.emoji === reaction.emoji)
+              ?.users,
+          };
+        });
+
+        return { ...post, highCommenters: authors, commentCount, reactions: reactionsWithUsers };
       });
 
       post.author.user.imageUrl = post.author.user.image

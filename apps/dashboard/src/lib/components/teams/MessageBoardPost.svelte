@@ -3,7 +3,7 @@
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
   import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
@@ -15,6 +15,10 @@
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { page } from "$app/state";
+  import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
+  import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
+
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
       pending?: true;
@@ -133,6 +137,18 @@
       observer?.disconnect();
     };
   });
+
+  let replyEditor = $state<Tiptap | null>(null);
+
+  onMount(async () => {
+    await tick();
+    if (page.state.focusReply) {
+      replyEditor?.scollIntoView();
+      await tick();
+      replyEditor?.focusEditor();
+      page.state.focusReply = false;
+    }
+  });
 </script>
 
 {#if expandComments}
@@ -184,14 +200,19 @@
       json={post.content as JSONContent}
       editable={false}
       autofocus={false}
+      bind:this={replyEditor}
       class="mb-6 px-6"
     />
 
-    {#if post?.highCommenters?.length > 0}
-      <div class="px-6" class:mb-6={!expandComments}>
+    <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
+      <MessageBoardPostActions {post} {teamSlug} viewingInfinite={false} />
+      {#if post?.highCommenters?.length > 0}
         <HighCommenters {post} />
-      </div>
-    {/if}
+      {/if}
+      {#if post?.reactions?.length > 0}
+        <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={false} />
+      {/if}
+    </div>
 
     {#if expandComments}
       <MessageBoardPostCommentFields {teamSlug} postId={post.id} />

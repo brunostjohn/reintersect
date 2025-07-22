@@ -8,3 +8,4 @@ export * from "./isMac.svelte";
 export * from "./useTippy.svelte";
 export * from "./useTimestamp.svelte";
 export * from "./useTyping.svelte";
+export * from "./useEmojiColour.svelte";

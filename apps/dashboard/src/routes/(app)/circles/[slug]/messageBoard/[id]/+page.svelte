@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Skeleton } from "@reintersect/ui";
+  import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
@@ -26,5 +26,7 @@
 {#if $postQuery.data}
   <MessageBoardPost post={$postQuery.data} teamSlug={data.teamSlug} expandComments />
 {:else}
-  <Skeleton class="h-96 w-full" />
+  <SkeletonContext group="messageBoardPost" timeToShowMs={400}>
+    <Skeleton class="h-96 w-full" />
+  </SkeletonContext>
 {/if}

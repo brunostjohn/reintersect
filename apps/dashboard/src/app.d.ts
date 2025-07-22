@@ -58,6 +58,7 @@ declare global {
     interface PageState {
       email?: string;
       inviteId?: string;
+      focusReply?: boolean;
     }
     // interface Platform {}
   }
