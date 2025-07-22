@@ -21,7 +21,7 @@
 {#if skeleton.showSkeleton}
   <div
     bind:this={ref}
-    class={cn("bg-muted animate-pulse rounded-md", className)}
+    class={cn("animate-pulse rounded-md bg-muted", className)}
     {...restProps}
   ></div>
 {/if}

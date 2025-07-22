@@ -10,7 +10,7 @@
 </script>
 
 <div
-  class="border-muted-foreground/20 flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border px-3 py-2"
+  class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border border-muted-foreground/20 px-3 py-2"
 >
   <div class="flex items-center -space-x-2">
     {#each post.highCommenters as commenter (commenter.id)}
@@ -22,7 +22,7 @@
       </Avatar.Root>
     {/each}
   </div>
-  <p class="text-muted-foreground text-sm">
+  <p class="text-sm text-muted-foreground">
     {post.commentCount} replies
   </p>
 </div>

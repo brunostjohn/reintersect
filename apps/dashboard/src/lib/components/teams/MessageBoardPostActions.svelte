@@ -5,8 +5,16 @@
   import { Button, cn, mergeProps, Popover, Tooltip, type Emoji } from "@reintersect/ui";
   import { MessageCircle, Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs } from "$lib/hooks";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import {
+    optimisticCreateReactionInfinite,
+    optimisticCreateReactionNonInfinite,
+    optimisticRevertReactionInfinite,
+    optimisticRevertReactionNonInfinite,
+  } from "./reactionMutations";
+  import { toast } from "svelte-sonner";
+  import { captureException } from "@sentry/sveltekit";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
@@ -14,9 +22,10 @@
     };
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
+    viewingInfinite?: boolean;
   }
 
-  const { post, teamSlug, onSubmitReaction }: Props = $props();
+  const { post, teamSlug, onSubmitReaction, viewingInfinite = false }: Props = $props();
 
   const shouldDisable = $derived(post.pending);
 
@@ -41,9 +50,76 @@
   );
   const reactionMutation = createMutation(reactiveQueryArgs(() => reactionMutationOptions));
 
+  const infiniteQueryOptions = $derived(
+    queries.team({ slug: teamSlug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
+      query: { limit: 10 },
+    })
+  );
+
+  const nonInfiniteQueryOptions = $derived(
+    queries.team({ slug: teamSlug }).messageBoardPost({ postId: post.id }).get.queryOptions()
+  );
+
+  const queryStoreOptions = $derived(
+    viewingInfinite
+      ? queries.team({ slug: teamSlug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
+          query: { limit: 10 },
+        })
+      : queries.team({ slug: teamSlug }).messageBoardPost({ postId: post.id }).get.queryOptions()
+  );
+  const queryClient = useQueryClient();
+  const session = useSession();
   const handleSubmitReaction = async (e: Emoji) => {
     reactionPickerOpen = false;
-    await $reactionMutation.mutateAsync({ emoji: e.skins[0].native });
+    await queryClient.cancelQueries(queryStoreOptions);
+    if (!viewingInfinite) {
+      optimisticCreateReactionNonInfinite(
+        e.skins[0].native,
+        queryClient,
+        session,
+        teamSlug,
+        post.id
+      );
+    } else {
+      optimisticCreateReactionInfinite(e.skins[0].native, queryClient, session, teamSlug, post.id);
+    }
+    await $reactionMutation.mutateAsync(
+      { emoji: e.skins[0].native },
+      {
+        onSuccess: async () => {
+          await queryClient.invalidateQueries(infiniteQueryOptions);
+          await queryClient.invalidateQueries(nonInfiniteQueryOptions);
+          await queryClient.refetchQueries(infiniteQueryOptions);
+          await queryClient.refetchQueries(nonInfiniteQueryOptions);
+        },
+        onError: async (error) => {
+          if (!viewingInfinite) {
+            optimisticRevertReactionNonInfinite(
+              e.skins[0].native,
+              queryClient,
+              session,
+              teamSlug,
+              post.id
+            );
+          } else {
+            optimisticRevertReactionInfinite(
+              e.skins[0].native,
+              queryClient,
+              session,
+              teamSlug,
+              post.id
+            );
+          }
+          toast.error("Failed to add reaction");
+          captureException(error);
+
+          await queryClient.invalidateQueries(infiniteQueryOptions);
+          await queryClient.invalidateQueries(nonInfiniteQueryOptions);
+          await queryClient.refetchQueries(infiniteQueryOptions);
+          await queryClient.refetchQueries(nonInfiniteQueryOptions);
+        },
+      }
+    );
     onSubmitReaction?.(e);
   };
 </script>
@@ -58,7 +134,7 @@
           })}
           variant="ghost"
           disabled={shouldDisable}
-          class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+          class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
         >
           <MessageCircle class="!size-5" />
         </Button>
@@ -84,7 +160,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
