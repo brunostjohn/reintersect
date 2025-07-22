@@ -1,0 +1,10 @@
+model TeamMessageBoardPostReaction {
+    id                String               @id @default(cuid())
+    createdAt         DateTime             @default(now())
+    updatedAt         DateTime             @updatedAt
+    createdByMemberId String
+    createdByMember   Member               @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
+    postId            String
+    post              TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+    emoji             String
+}

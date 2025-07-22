@@ -26,6 +26,8 @@ model TeamMessageBoardPost {
   authorId           String
   author             Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments           TeamMessageBoardPostComment[]
+
+  TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
 }
 
 model TeamMessageBoardPostComment {
