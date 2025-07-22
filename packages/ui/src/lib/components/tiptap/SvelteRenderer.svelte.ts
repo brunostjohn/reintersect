@@ -1,14 +1,19 @@
 import { mount, unmount, type Component } from "svelte";
 import type { NodeViewProps } from "@tiptap/core";
 
-interface RendererOptions<Props extends Record<string, any> = NodeViewProps> {
+interface RendererOptions<
+  Props extends Record<string, any> = NodeViewProps,
+  Context extends Map<any, any> = Map<any, any>,
+> {
   element: HTMLElement;
   props: Props;
+  context: Context;
 }
 
 export class SvelteRenderer<
   C extends Component<Props>,
   Props extends Record<string, any> = NodeViewProps,
+  Context extends Map<any, any> = Map<any, any>,
 > {
   component: ReturnType<C>;
 
@@ -16,7 +21,7 @@ export class SvelteRenderer<
 
   dom: HTMLElement;
 
-  constructor(component: C, { element, props }: RendererOptions<Props>) {
+  constructor(component: C, { element, props, context }: RendererOptions<Props, Context>) {
     const target = element.appendChild(document.createElement("div"));
     const propsState = $state(props);
     this.props = propsState;
@@ -24,6 +29,7 @@ export class SvelteRenderer<
     this.component = mount(component, {
       target,
       props: propsState,
+      context,
     }) as ReturnType<C>;
 
     this.dom = target;

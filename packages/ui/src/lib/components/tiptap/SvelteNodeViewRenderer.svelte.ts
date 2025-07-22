@@ -7,7 +7,7 @@ import type {
 } from "@tiptap/core";
 import type { Decoration, DecorationSource } from "@tiptap/pm/view";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type Component, mount } from "svelte";
+import { type Component } from "svelte";
 
 import { SvelteRenderer } from "./SvelteRenderer.svelte";
 import { TIPTAP_NODE_VIEW } from "./context";
@@ -42,7 +42,7 @@ class SvelteNodeView extends NodeView<
   Editor,
   SvelteNodeViewRendererOptions
 > {
-  declare renderer: SvelteRenderer;
+  declare renderer: SvelteRenderer<Component<NodeViewProps>, NodeViewProps>;
 
   declare contentDOMElement: HTMLElement | null;
 
@@ -86,11 +86,10 @@ class SvelteNodeView extends NodeView<
     this.handleSelectionUpdate = this.handleSelectionUpdate.bind(this);
     this.editor.on("selectionUpdate", this.handleSelectionUpdate);
 
-    const svelteComponent = mount(Component, { target, props, context });
-
-    this.renderer = new SvelteRenderer(svelteComponent, {
+    this.renderer = new SvelteRenderer(Component, {
       element: target,
       props,
+      context,
     });
 
     this.appendContendDom();
