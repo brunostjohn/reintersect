@@ -29,8 +29,10 @@
     sessionStore,
   }: Props = $props();
 
-  const authorImage = $derived(post.author?.user?.imageUrl ?? sessionStore?.user?.image);
-  const author = $derived(post.author?.user ?? sessionStore?.user);
+  const authorImage = $derived(
+    post.pending ? post.author?.user?.imageUrl : sessionStore?.user?.image
+  );
+  const author = $derived(post.pending ? post.author?.user : sessionStore?.user);
   const initials = $derived(
     author?.firstName && author?.lastName ? `${author.firstName[0]}${author.lastName[0]}` : ""
   );
@@ -54,7 +56,7 @@
 
 <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
   <div
-    class="overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
+    class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:pointer-events-none={post.pending}
     class:animate-pulse={post.pending}
     class:border-muted-foreground={!post.pending && !expandComments}
@@ -68,11 +70,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-sm text-muted-foreground">Posting...</p>
+          <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
             </p>
           {/if}
