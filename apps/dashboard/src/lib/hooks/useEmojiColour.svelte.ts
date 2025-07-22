@@ -1,4 +1,5 @@
 import { watch } from "runed";
+import type { ColourMap } from "../../../scripts/generateEmojiColourMaps";
 
 const fetchStore = async () => {
   const { default: emojiMaps } = await import("../../../scripts/emojiMaps.json");
@@ -7,8 +8,8 @@ const fetchStore = async () => {
 };
 
 class EmojiColourStore {
-  #storeMemo: Record<string, string[]> | null = $state(null);
-  #storePromise: Promise<Record<string, string[]>> | null = $state(null);
+  #storeMemo: Record<string, ColourMap> | null = $state(null);
+  #storePromise: Promise<Record<string, ColourMap>> | null = $state(null);
 
   constructor() {}
 
@@ -46,7 +47,7 @@ const emojiColourStore = new EmojiColourStore();
 class LocalEmojiColourStore {
   #globalStore: EmojiColourStore;
   #opts: EmojiColourStoreOptions | null = $state(null);
-  #emojiColours: string[] | null = $state(null);
+  #emojiColours: ColourMap | null = $state(null);
 
   constructor(opts: () => EmojiColourStoreOptions, globalStore: EmojiColourStore) {
     this.#globalStore = globalStore;
@@ -71,6 +72,22 @@ class LocalEmojiColourStore {
 
   get colours() {
     return this.#emojiColours;
+  }
+
+  get backgroundStyle() {
+    return this.#emojiColours?.backgroundStyle || "";
+  }
+
+  get textStyle() {
+    return this.#emojiColours?.textStyle || "";
+  }
+
+  get borderStyleReacted() {
+    return this.#emojiColours?.borderStyleReacted || "";
+  }
+
+  get borderStyleUnreacted() {
+    return this.#emojiColours?.borderStyleUnreacted || "";
   }
 }
 

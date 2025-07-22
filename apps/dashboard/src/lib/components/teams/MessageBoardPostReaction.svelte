@@ -25,53 +25,7 @@
     }
   };
 
-  const colorLuminance = (hex: string, lum: number) => {
-    hex = String(hex).replace(/[^0-9a-f]/gi, "");
-    if (hex.length < 6) {
-      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-    }
-    lum = lum || 0;
-
-    let rgb = "#";
-    let c: number;
-    let i: number;
-    for (i = 0; i < 3; i++) {
-      c = parseInt(hex.substr(i * 2, 2), 16);
-      c = Math.round(Math.min(Math.max(0, c + c * lum), 255)).toString(16);
-      rgb += ("00" + c).substr(c.length);
-    }
-
-    return rgb;
-  };
-
   const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
-
-  const borderStyle = $derived(
-    colourStore.colours
-      ? [
-          `background: linear-gradient(to left bottom, ${colourStore.colours
-            .slice(0, 3)
-            .map((c) => (isReacted ? colorLuminance(c, -0.2) : `${c}a0`))
-            .join(", ")})`,
-        ].join(";")
-      : ""
-  );
-
-  const backgroundStyle = $derived(
-    isReacted
-      ? `background: linear-gradient(to right bottom, ${colourStore.colours
-          ?.slice(0, 3)
-          .map((c) => colorLuminance(c, -0.2))
-          .sort()
-          .join(", ")})`
-      : ""
-  );
-
-  const textStyle = $derived(
-    isReacted
-      ? `color: ${colorLuminance(colourStore.colours?.toSorted()?.[Math.round((colourStore.colours.length / 4) * 3)] ?? "#000000", 0.9)}`
-      : ""
-  );
 </script>
 
 <Tooltip.Root delayDuration={700}>
@@ -79,14 +33,15 @@
     {#snippet child({ props })}
       <button
         {...mergeProps(props, { onclick: createNonPropagatingHandler(handleClick) })}
-        class:border-muted-foreground={(colourStore.colours?.length ?? 0) > 0}
-        class:border-opacity-20={(colourStore.colours?.length ?? 0) === 0}
-        style={borderStyle}
+        class:bg-muted-foreground={colourStore.isLoading}
+        class:bg-opacity-20={colourStore.isLoading && !isReacted}
+        class:bg-opacity-50={colourStore.isLoading && isReacted}
+        style={isReacted ? colourStore.borderStyleReacted : colourStore.borderStyleUnreacted}
         class="relative flex items-center justify-center rounded-full p-0.5"
       >
         <div
           class="group relative flex h-full w-full items-center gap-2 rounded-full px-3 py-2 text-sm"
-          style={backgroundStyle}
+          style={colourStore.backgroundStyle}
         >
           <div
             class={cn(
@@ -100,7 +55,7 @@
           <p class="relative leading-none">
             {reaction.emoji}
           </p>
-          <p class="text-muted-foreground relative leading-none" style={textStyle}>
+          <p class="text-muted-foreground relative leading-none" style={colourStore.textStyle}>
             {reaction._count.emoji}
           </p>
         </div>

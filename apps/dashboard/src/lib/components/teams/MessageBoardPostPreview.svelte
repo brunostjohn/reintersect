@@ -96,7 +96,7 @@
       class="mb-6 px-6"
     />
 
-    <div class="flex items-center gap-2 px-6" class:mb-6={!expandComments}>
+    <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} />
       {#if post?.highCommenters?.length > 0}
         <HighCommenters {post} />

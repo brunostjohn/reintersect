@@ -14,8 +14,6 @@
   const session = useSession();
 </script>
 
-<div class="flex items-center gap-2">
-  {#each post.reactions as reaction (reaction.emoji)}
-    <MessageBoardPostReaction {reaction} {session} />
-  {/each}
-</div>
+{#each post.reactions as reaction (reaction.emoji)}
+  <MessageBoardPostReaction {reaction} {session} />
+{/each}
