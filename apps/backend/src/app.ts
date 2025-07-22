@@ -19,6 +19,7 @@ import {
   messageHandle,
   searchHandle,
   peopleHandle,
+  teamMessageBoardPostReactionHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { dev } from "./utils";
@@ -111,6 +112,7 @@ export const app = new Elysia()
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)
+  .use(teamMessageBoardPostReactionHandle)
   .use(memberHandle)
   .use(workspaceHandle)
   .use(inviteHandle)

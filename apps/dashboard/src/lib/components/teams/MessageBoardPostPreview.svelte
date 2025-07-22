@@ -6,6 +6,8 @@
   import { type InferOutput } from "$lib/backendClient";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
+  import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
+  import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
@@ -52,7 +54,7 @@
 
 <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
   <div
-    class="overflow-hidden rounded-xl border border-muted-foreground/30 border-opacity-30 transition-all hover:border-opacity-30"
+    class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:pointer-events-none={post.pending}
     class:animate-pulse={post.pending}
     class:border-muted-foreground={!post.pending && !expandComments}
@@ -66,11 +68,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-sm text-muted-foreground">Posting...</p>
+          <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -94,10 +96,14 @@
       class="mb-6 px-6"
     />
 
-    {#if post?.highCommenters?.length > 0}
-      <div class="px-6" class:mb-6={!expandComments}>
+    <div class="flex items-center gap-2 px-6" class:mb-6={!expandComments}>
+      <MessageBoardPostActions {post} {teamSlug} />
+      {#if post?.highCommenters?.length > 0}
         <HighCommenters {post} />
-      </div>
-    {/if}
+      {/if}
+      {#if post?.reactions?.length > 0}
+        <MessageBoardPostReactionList {post} />
+      {/if}
+    </div>
   </div>
 </a>

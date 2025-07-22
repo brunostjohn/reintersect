@@ -181,3 +181,5 @@ export function useSession<TAuthClient extends Omit<typeof auth, "signUp">>(
     },
   };
 }
+
+export type SessionStore = ReturnType<typeof useSession>;

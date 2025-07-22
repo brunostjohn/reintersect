@@ -3,7 +3,7 @@
   import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
   import { useIntersectionObserver } from "runed";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
@@ -15,6 +15,10 @@
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { page } from "$app/state";
+  import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
+  import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
+
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
       pending?: true;
@@ -133,6 +137,18 @@
       observer?.disconnect();
     };
   });
+
+  let replyEditor = $state<Tiptap | null>(null);
+
+  onMount(async () => {
+    await tick();
+    if (page.state.focusReply) {
+      replyEditor?.scollIntoView();
+      await tick();
+      replyEditor?.focusEditor();
+      page.state.focusReply = false;
+    }
+  });
 </script>
 
 {#if expandComments}
@@ -159,11 +175,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-sm text-muted-foreground">Posting...</p>
+          <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -171,7 +187,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-sm text-muted-foreground">{timestamp.time}</p>
+          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />
@@ -184,14 +200,19 @@
       json={post.content as JSONContent}
       editable={false}
       autofocus={false}
+      bind:this={replyEditor}
       class="mb-6 px-6"
     />
 
-    {#if post?.highCommenters?.length > 0}
-      <div class="px-6" class:mb-6={!expandComments}>
+    <div class="flex items-center gap-2 px-6" class:mb-6={!expandComments}>
+      <MessageBoardPostActions {post} {teamSlug} />
+      {#if post?.highCommenters?.length > 0}
         <HighCommenters {post} />
-      </div>
-    {/if}
+      {/if}
+      {#if post?.reactions?.length > 0}
+        <MessageBoardPostReactionList {post} />
+      {/if}
+    </div>
 
     {#if expandComments}
       <MessageBoardPostCommentFields {teamSlug} postId={post.id} />

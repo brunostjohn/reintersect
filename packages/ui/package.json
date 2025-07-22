@@ -42,6 +42,11 @@
       "types": "./dist/utils.d.ts",
       "svelte": "./dist/utils.js",
       "import": "./dist/utils.js"
+    },
+    "./emoji": {
+      "types": "./dist/components/emoji.d.ts",
+      "svelte": "./dist/components/emoji.js",
+      "import": "./dist/components/emoji.js"
     }
   },
   "peerDependencies": {
