@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Typers } from "@reintersect/ui";
-  import { eden, queries } from "$lib/backendClient";
+  import { queries } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import { createQuery } from "@tanstack/svelte-query";
 
@@ -18,18 +18,10 @@
   );
   const membersQuery = createQuery(reactiveQueryArgs(() => membersOptions));
 
-  // const members = $derived.by(() => {
-  //   const data = $membersQuery.data;
-  //   return data ? Object.values(data) : [];
-  // });
-  const members = [
-    {
-      id: "cmdcyadi00003slmy94gclyin",
-      firstName: "John",
-      lastName: "Doe",
-      image: "https://avatar.vercel.sh/john.doe",
-    },
-  ];
+  const members = $derived.by(() => {
+    const data = $membersQuery.data;
+    return data ? Object.values(data) : [];
+  });
 </script>
 
 <Typers {members} class={className} />
