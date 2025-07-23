@@ -14,7 +14,7 @@ model TeamMessageBoardPostCommentReaction {
     createdAt         DateTime                    @default(now())
     updatedAt         DateTime                    @updatedAt
     createdByMemberId String
-    createdByMember   Member                      @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
+    createdByMember   TeamMember                  @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
     commentId         String
     comment           TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
     emoji             String

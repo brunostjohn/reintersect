@@ -66,6 +66,8 @@ model TeamMember {
   memberId  String
   member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
   role      TeamRole
+
+  TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
 }
 
 enum TeamRole {
