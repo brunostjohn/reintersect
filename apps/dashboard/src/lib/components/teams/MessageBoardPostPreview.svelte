@@ -30,9 +30,9 @@
   }: Props = $props();
 
   const authorImage = $derived(
-    post.pending ? post.author?.user?.imageUrl : sessionStore?.user?.image
+    post.pending ? sessionStore?.user?.image : post.author?.user?.imageUrl
   );
-  const author = $derived(post.pending ? post.author?.user : sessionStore?.user);
+  const author = $derived(post.pending ? sessionStore?.user : post.author?.user);
   const initials = $derived(
     author?.firstName && author?.lastName ? `${author.firstName[0]}${author.lastName[0]}` : ""
   );
