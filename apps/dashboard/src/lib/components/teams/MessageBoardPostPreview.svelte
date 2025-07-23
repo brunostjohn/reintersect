@@ -42,16 +42,16 @@
       : `${author?.firstName} ${author?.lastName}`
   );
 
-  //   const timestamp = useTimestamp(
-  //     () => ({
-  //       time: post.createdAt,
-  //     }),
-  //     () => {
-  //       if (isLastPost) {
-  //         fetchNextPage();
-  //       }
-  //     }
-  //   );
+  const timestamp = useTimestamp(
+    () => ({
+      time: post.createdAt,
+    }),
+    () => {
+      if (isLastPost) {
+        fetchNextPage();
+      }
+    }
+  );
 </script>
 
 <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
@@ -81,9 +81,9 @@
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        <!-- {#if !post.pending}
+        {#if !post.pending}
           <p class="text-muted-foreground text-sm">{timestamp.time}</p>
-        {/if} -->
+        {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
