@@ -298,6 +298,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
                   await tx.teamMessageBoardPostCommentReaction.findMany({
                     where: {
                       emoji: reaction.emoji,
+                      commentId: comment.id,
                     },
                     select: {
                       emoji: true,
