@@ -97,6 +97,7 @@ model Member {
   isFavourite                  MemberFavourite[]              @relation(name: "person")
   favourites                   MemberFavourite[]              @relation(name: "owner")
   TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
+  MemberChatMessageReaction    MemberChatMessageReaction[]
 
   @@map("member")
 }

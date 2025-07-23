@@ -1,12 +1,22 @@
 model MemberChatMessage {
-    id           String   @id @default(cuid())
+    id           String                      @id @default(cuid())
     content      Json
-    createdAt    DateTime @default(now())
-    updatedAt    DateTime @updatedAt
+    createdAt    DateTime                    @default(now())
+    updatedAt    DateTime                    @updatedAt
     fromMemberId String
-    fromMember   Member   @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+    fromMember   Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
     toMemberId   String
-    toMember     Member   @relation(fields: [toMemberId], references: [id], name: "toMember")
+    toMember     Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
+    reactions    MemberChatMessageReaction[] @relation("message")
+}
+
+model MemberChatMessageReaction {
+    id        String            @id @default(cuid())
+    messageId String
+    message   MemberChatMessage @relation(fields: [messageId], references: [id], name: "message")
+    emoji     String
+    memberId  String
+    member    Member            @relation(fields: [memberId], references: [id])
 }
 
 model MemberFavourite {
