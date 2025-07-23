@@ -7,6 +7,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useSession, useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
+  import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";
 
   interface Props {
     comment: Exclude<
@@ -80,7 +81,7 @@
         {lastName}
       </p>
       <div class="flex items-center gap-2">
-        <p class="text-xs text-muted-foreground">
+        <p class="text-muted-foreground text-xs">
           {#if comment.isPending}
             <LoaderCircle class="size-4 animate-spin" />
           {:else}
@@ -96,6 +97,9 @@
       {#key comment.content}
         <Tiptap json={comment.content as JSONContent} editable={false} autofocus={false} />
       {/key}
+    </div>
+    <div class="relative -left-1 mt-1 flex flex-wrap items-center gap-2">
+      <MessageBoardPostCommentActions {comment} {postId} {teamSlug} />
     </div>
   </div>
 </div>

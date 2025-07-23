@@ -87,4 +87,14 @@ export const teamMessageBoardPostReactionHandle = createElysia({
         emoji: t.String(),
       }),
     }
-  );
+  )
+  .post("/team/:slug/messageBoardPost/:postId/comment/:commentId/reaction", async () => {}, {
+    params: t.Object({
+      slug: t.String(),
+      postId: t.String(),
+      commentId: t.String(),
+    }),
+    body: t.Object({
+      emoji: t.String(),
+    }),
+  });

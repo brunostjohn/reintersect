@@ -42,6 +42,8 @@ model TeamMessageBoardPostComment {
   repliesTo   TeamMessageBoardPostComment?  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
   replies     TeamMessageBoardPostComment[] @relation("RepliesTo")
   author      Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
 }
 
 model TeamPin {
