@@ -12,6 +12,9 @@ const config = {
   kit: {
     // adapter: process.env.CF_PAGES ? adapterCloudflare() : adapterStatic({ fallback: "index.html" }),
     adapter: adapterStatic({ fallback: "index.html" }),
+    version: {
+      pollInterval: 10 * 1000,
+    },
   },
 };
 

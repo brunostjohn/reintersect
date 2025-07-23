@@ -4,3 +4,4 @@ export { default as LogoWithText } from "./LogoWithText.svelte";
 export { default as FeatureBaseSDK } from "./FeatureBaseSDK.svelte";
 export { default as FabiaSignature } from "./FabiaSignature.svelte";
 export { default as BrunoSignature } from "./BrunoSignature.svelte";
+export { default as UpdatePlease } from "./UpdatePlease.svelte";

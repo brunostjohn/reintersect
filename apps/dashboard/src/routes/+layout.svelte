@@ -25,6 +25,7 @@
   import { page } from "$app/state";
   import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
   import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
+  import { UpdatePlease } from "$lib/components";
 
   const { children }: LayoutProps = $props();
 
@@ -274,6 +275,7 @@
 <svelte:window onbeforeunload={unload} />
 <!-- <ModeWatcher /> -->
 <Toaster />
+<UpdatePlease />
 <NuqsAdapter>
   <Tooltip.Provider delayDuration={700}>
     <QueryClientProvider client={queryClient}>
