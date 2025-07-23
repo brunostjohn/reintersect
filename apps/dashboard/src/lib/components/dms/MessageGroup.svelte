@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Avatar } from "@reintersect/ui";
+  import { Avatar, Button, Tooltip } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import { Tiptap } from "@reintersect/ui";
   import Timestamp from "./Timestamp.svelte";
+  import MessageGroupActions from "./MessageGroupActions.svelte";
 
   interface Props {
     fromUser: {
@@ -19,6 +20,7 @@
     isLastMessage: boolean;
     isNextFullMessage: boolean;
     isPrevFullMessage: boolean;
+    id: string;
   }
 
   // eslint-disable-next-line svelte/no-unused-props
@@ -30,7 +32,14 @@
     isFirstMessage,
     isLastMessage,
     isNextFullMessage,
+    id,
   }: Props = $props();
+
+  let mouseInTooltip = $state(false);
+  let mouseInTrigger = $state(false);
+  let emojiPickerOpen = $state(false);
+  const triggerOpenActions = $derived(mouseInTooltip || mouseInTrigger || emojiPickerOpen);
+  let tooltipTrigger = $state<HTMLDivElement | null>(null);
 </script>
 
 <div
@@ -38,10 +47,19 @@
   class:pt-20={isFirstMessage}
   class:pb-40={isLastMessage}
 >
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="flex max-w-full gap-2 overflow-hidden px-4 hover:bg-muted/50"
+    onmouseenter={() => {
+      mouseInTrigger = true;
+    }}
+    onmouseleave={() => {
+      mouseInTrigger = false;
+    }}
+    class="flex max-w-full gap-2 overflow-hidden bg-opacity-30 px-4 transition-colors"
+    class:bg-muted={triggerOpenActions}
     class:pt-2={isFullMessage}
     class:pb-2={isNextFullMessage}
+    bind:this={tooltipTrigger}
   >
     {#if isFullMessage}
       <Avatar.Root>
@@ -84,4 +102,33 @@
       </div>
     {/if}
   </div>
+  <Tooltip.Root
+    delayDuration={0}
+    disableCloseOnTriggerClick
+    onOpenChange={(open) => {
+      if (!open) {
+        emojiPickerOpen = false;
+      }
+    }}
+    open={triggerOpenActions}
+  >
+    <Tooltip.Portal to={document.body}>
+      <Tooltip.Content
+        customAnchor={tooltipTrigger}
+        side="right"
+        align="center"
+        class="!animate-none rounded-full"
+        avoidCollisions={false}
+        sideOffset={-80}
+        onmouseenter={() => {
+          mouseInTooltip = true;
+        }}
+        onmouseleave={() => {
+          mouseInTooltip = false;
+        }}
+      >
+        <MessageGroupActions messageId={id} bind:open={emojiPickerOpen} />
+      </Tooltip.Content>
+    </Tooltip.Portal>
+  </Tooltip.Root>
 </div>
