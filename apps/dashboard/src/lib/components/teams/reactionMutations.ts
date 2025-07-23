@@ -109,7 +109,7 @@ export const optimisticCreateReactionInfinite = (
     if (!old) return old;
 
     const alreadyExists = old.pages.some((page) =>
-      page.posts.find((post) => post.id === postId)?.reactions.some((r) => r.emoji === emoji)
+      page.posts.find((post) => post.id === postId)?.reactions?.some((r) => r.emoji === emoji)
     );
     if (alreadyExists)
       return {
