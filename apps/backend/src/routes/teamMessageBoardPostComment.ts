@@ -249,40 +249,118 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   .get(
     "/team/:slug/messageBoardPost/:postId/infiniteComments",
     async ({ params: { postId, slug }, member: { id }, query: { cursor, limit } }) => {
-      const { result: comments } = await db.teamMessageBoardPostComment.findMany({
-        where: {
-          post: {
-            ...postInTeamWithMemberIdAndSlug(postId, slug, id),
+      const commentsWithReactions = await db.$transaction(async (tx) => {
+        const { result: comments } = await tx.teamMessageBoardPostComment.findMany({
+          where: {
+            post: {
+              ...postInTeamWithMemberIdAndSlug(postId, slug, id),
+            },
+            repliesToId: null,
           },
-          repliesToId: null,
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: limit + 1,
-        cursor: cursor ? { id: cursor } : undefined,
-        include: {
-          author: {
-            include: {
-              user: true,
+          orderBy: {
+            createdAt: "desc",
+          },
+          take: limit + 1,
+          cursor: cursor ? { id: cursor } : undefined,
+          include: {
+            author: {
+              include: {
+                user: true,
+              },
             },
           },
-        },
+        });
+
+        const commentsWithReactions = await Promise.all(
+          comments.map(async (comment) => {
+            const { result: reactions } = await tx.teamMessageBoardPostCommentReaction.groupBy({
+              by: ["emoji"],
+              where: {
+                commentId: comment.id,
+              },
+              _count: {
+                emoji: true,
+              },
+              orderBy: {
+                _count: {
+                  emoji: "desc",
+                },
+              },
+              cache: {
+                ttl: 60 * 60,
+                key: `teamMessageBoardPostCommentReactionGroupBy::${comment.id}`,
+              },
+            });
+
+            const reactionUsers = await Promise.all(
+              reactions.map(async (reaction) => {
+                const { result: reactionWithUsers } =
+                  await tx.teamMessageBoardPostCommentReaction.findMany({
+                    where: {
+                      emoji: reaction.emoji,
+                      commentId: comment.id,
+                    },
+                    select: {
+                      emoji: true,
+                      createdByMember: {
+                        include: {
+                          member: {
+                            include: {
+                              user: true,
+                            },
+                          },
+                        },
+                      },
+                    },
+                    cache: {
+                      ttl: 60 * 60,
+                      key: `teamMessageBoardPostCommentReactionFindMany::${comment.id}::${reaction.emoji}`,
+                    },
+                  });
+
+                return {
+                  emoji: reaction.emoji,
+                  count: reaction._count.emoji,
+                  users: reactionWithUsers.map((reaction) => {
+                    reaction.createdByMember.member.user.imageUrl = reaction.createdByMember.member
+                      .user.image
+                      ? getFile({ key: reaction.createdByMember.member.user.image })
+                      : null;
+
+                    return reaction.createdByMember.member.user;
+                  }),
+                };
+              })
+            );
+
+            return {
+              ...comment,
+              reactions: reactions.map((reaction) => ({
+                emoji: reaction.emoji,
+                users: reactionUsers.find((reactionUser) => reactionUser.emoji === reaction.emoji)
+                  ?.users,
+                count: reaction._count.emoji,
+              })),
+            };
+          })
+        );
+
+        return commentsWithReactions;
       });
 
-      comments.forEach((comment) => {
+      commentsWithReactions.forEach((comment) => {
         comment.author.user.imageUrl = comment.author.user.image
           ? getFile({ key: comment.author.user.image })
           : null;
       });
 
       let nextCursor: typeof cursor | undefined;
-      if (comments.length > limit) {
-        const nextItem = comments.pop();
+      if (commentsWithReactions.length > limit) {
+        const nextItem = commentsWithReactions.pop();
         nextCursor = nextItem!.id;
       }
 
-      return { comments, nextCursor };
+      return { comments: commentsWithReactions, nextCursor };
     },
     {
       params: t.Object({ slug: t.String(), postId: t.String() }),

@@ -26,7 +26,7 @@
 {#if $postQuery.data}
   <MessageBoardPost post={$postQuery.data} teamSlug={data.teamSlug} expandComments />
 {:else}
-  <SkeletonContext group="messageBoardPost" timeToShowMs={400}>
-    <Skeleton class="h-96 w-full" />
+  <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
+    <Skeleton class="h-[32rem] w-full" />
   </SkeletonContext>
 {/if}
