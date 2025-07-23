@@ -204,7 +204,7 @@ export const optimisticCreateReactionNonInfinite = (
     (old) => {
       if (!old) return old;
 
-      const reaction = old.reactions.find((r) => r.emoji === emoji);
+      const reaction = old.reactions?.find((r) => r.emoji === emoji);
 
       if (!reaction) {
         const newReaction = {
@@ -234,14 +234,14 @@ export const optimisticCreateReactionNonInfinite = (
       }
 
       if (
-        old.reactions.filter((r) =>
+        old.reactions?.filter((r) =>
           r.users?.some((u) => u.createdByMember.user.id === session.user?.id)
         ).length > 0
       ) {
         return old;
       }
 
-      const newReactions = old.reactions.map((r) =>
+      const newReactions = old.reactions?.map((r) =>
         r.emoji === emoji
           ? {
               ...r,
