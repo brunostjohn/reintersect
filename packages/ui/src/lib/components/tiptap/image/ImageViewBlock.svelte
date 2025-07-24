@@ -9,6 +9,7 @@
   import { cn } from "$lib/utils";
   import { Info, LoaderCircle, Trash } from "lucide-svelte";
   import Zoom from "svelte-medium-image-zoom";
+  import "svelte-medium-image-zoom/dist/styles.css";
   import { blobUrlToBase64, isUrl, type ElementDimensions, type ImageState } from "./utils";
   import { useDragResize } from "./dragResize.svelte";
   import { normalizeUploadResponse } from "../utils";
@@ -216,7 +217,7 @@
   >
     <div
       class={cn("relative flex h-full cursor-default flex-col items-center gap-2 rounded", {
-        "outline outline-2 outline-offset-1 outline-primary": selected || dragResize.isResizing,
+        "outline-primary outline outline-2 outline-offset-1": selected || dragResize.isResizing,
       })}
     >
       <div class="h-full">
@@ -229,16 +230,12 @@
 
           {#if imageState.error}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
-              <Info class="size-8 text-destructive" />
-              <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
+              <Info class="text-destructive size-8" />
+              <p class="text-muted-foreground mt-2 text-sm">Failed to load image</p>
             </div>
           {/if}
 
-          <Zoom
-            is_zoomed={imageState.isZoomed}
-            on_zoom_change={() => (imageState.isZoomed = false)}
-            style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_WIDTH}px; max-height: ${MAX_HEIGHT}px;`}
-          >
+          <Zoom is_zoomed={imageState.isZoomed} on_zoom_change={onViewClick}>
             <img
               class={cn("h-auto rounded object-contain transition-shadow", {
                 "opacity-0": !imageState.imageLoaded || imageState.error,
