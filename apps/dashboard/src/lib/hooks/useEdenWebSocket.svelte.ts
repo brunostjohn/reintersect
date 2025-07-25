@@ -200,6 +200,10 @@ class EdenWebSocket<
       return;
     }
 
+    if (!this.#ws || !this.#ws.ws) {
+      return;
+    }
+
     if (this.#ws?.ws.readyState !== WebSocket.OPEN) {
       return;
     }
