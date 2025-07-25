@@ -27,7 +27,7 @@
         variant="ghost"
         disabled={false}
         class={cn(
-          "hover:text-primary aspect-square h-fit w-fit rounded-full p-1 transition-colors",
+          "aspect-square h-fit w-fit rounded-full p-1 transition-colors hover:text-primary",
           open ? "text-primary" : "text-muted-foreground"
         )}
       >

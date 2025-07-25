@@ -23,7 +23,7 @@
     isNextFullMessage: boolean;
     isPrevFullMessage: boolean;
     id: string;
-    reactions: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
+    reactions?: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
   }
@@ -38,7 +38,7 @@
     isLastMessage,
     isNextFullMessage,
     id,
-    reactions,
+    reactions = [],
     createReaction,
     removeReaction,
   }: Props = $props();

@@ -113,7 +113,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-1 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-1 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

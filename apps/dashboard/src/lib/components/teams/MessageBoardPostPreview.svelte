@@ -56,7 +56,7 @@
 
 <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
   <div
-    class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
+    class="overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
     class:pointer-events-none={post.pending}
     class:animate-pulse={post.pending}
     class:border-muted-foreground={!post.pending && !expandComments}
@@ -71,11 +71,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-muted-foreground text-sm">Posting...</p>
+          <p class="text-sm text-muted-foreground">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -83,7 +83,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
+          <p class="text-sm text-muted-foreground">{timestamp.time}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />

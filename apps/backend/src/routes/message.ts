@@ -152,6 +152,11 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               messageId: t.String(),
               reaction: t.String(),
             }),
+            t.Object({
+              type: t.Literal("removeReaction"),
+              messageId: t.String(),
+              reaction: t.String(),
+            }),
           ]),
           response: t.Union([
             t.Object({
@@ -167,14 +172,37 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }),
             t.Object({
               type: t.Literal("reaction"),
-              messageId: t.String(),
-              reaction: t.String(),
+              reaction: t.Object({
+                messageId: t.String(),
+                emoji: t.String(),
+                member: t.Object({
+                  id: t.String(),
+                  user: t.Object({
+                    id: t.String(),
+                  }),
+                }),
+              }),
+            }),
+            t.Object({
+              type: t.Literal("removeReaction"),
+              reaction: t.Object({
+                emoji: t.String(),
+                messageId: t.String(),
+                member: t.Object({
+                  id: t.String(),
+                  user: t.Object({
+                    id: t.String(),
+                  }),
+                }),
+              }),
             }),
             t.Object({
               type: t.Literal("typing"),
+              memberId: t.String(),
             }),
             t.Object({
               type: t.Literal("endTyping"),
+              memberId: t.String(),
             }),
           ]),
           closeOnBackpressureLimit: true,
@@ -240,6 +268,27 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             }
 
             if (type === "reaction" && "messageId" in message && "reaction" in message) {
+              const { result: reactionExists } = await db.memberChatMessageReaction.count({
+                where: {
+                  messageId: message.messageId,
+                  memberId: ws.data.member.id,
+                  emoji: message.reaction,
+                },
+              });
+
+              if (reactionExists > 0) {
+                log.error(
+                  {
+                    memberId: ws.data.member.id,
+                    toMemberId: ws.data.params.toMemberId,
+                    messageId: message.messageId,
+                    reaction: message.reaction,
+                  },
+                  "Reaction already exists"
+                );
+                return;
+              }
+
               const { result: reaction } = await db.memberChatMessageReaction.create({
                 data: {
                   messageId: message.messageId,
@@ -259,8 +308,49 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
                 `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
                 SuperJSON.stringify({
                   type: "reaction",
-                  ...reaction,
+                  reaction,
                 })
+              );
+            }
+
+            if (type === "removeReaction" && "messageId" in message && "reaction" in message) {
+              const { result: reaction } = await db.memberChatMessageReaction.findFirst({
+                where: {
+                  messageId: message.messageId,
+                  memberId: ws.data.member.id,
+                  emoji: message.reaction,
+                },
+              });
+
+              if (!reaction) {
+                log.error(
+                  {
+                    memberId: ws.data.member.id,
+                    toMemberId: ws.data.params.toMemberId,
+                    messageId: message.messageId,
+                    reaction: message.reaction,
+                  },
+                  "Reaction not found"
+                );
+                return;
+              }
+
+              await db.memberChatMessageReaction.delete({
+                where: {
+                  id: reaction.id,
+                },
+                include: {
+                  member: {
+                    include: {
+                      user: true,
+                    },
+                  },
+                },
+              });
+
+              await ws.data.pub.publish(
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                SuperJSON.stringify({ type: "removeReaction", reaction })
               );
             }
 

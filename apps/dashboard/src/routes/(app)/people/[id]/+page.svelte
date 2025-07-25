@@ -4,10 +4,10 @@
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { edenRaw, queries } from "$lib/backendClient";
+  import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick } from "svelte";
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { fly } from "svelte/transition";
@@ -75,13 +75,80 @@
 
         if (message.length === 0) return;
 
-        const parsedMessage = SuperJSON.parse(message);
+        // the types here are comically bad so i'll fix it in the silliest way possible
+        const parsedMessage = SuperJSON.parse(message) as Parameters<
+          Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
+        >[0]["data"];
         if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
           return;
 
         if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
-          // @ts-expect-error - badly typed
           typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+          return;
+        }
+
+        if (parsedMessage.type === "reaction") {
+          const { reaction } = parsedMessage;
+          const queryKey = ["messages", toMemberId];
+
+          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
+            queryKey,
+            (oldData) => {
+              if (!oldData) return oldData;
+
+              return {
+                pages: oldData.pages.map((page) => {
+                  return {
+                    ...page,
+                    messages: page.messages.map((message) =>
+                      message.id === reaction.messageId
+                        ? {
+                            ...message,
+                            reactions: [...message.reactions, reaction],
+                          }
+                        : message
+                    ),
+                  };
+                }),
+                pageParams: oldData.pageParams,
+              };
+            }
+          );
+
+          return;
+        }
+
+        if (parsedMessage.type === "removeReaction") {
+          const { reaction } = parsedMessage;
+          const queryKey = ["messages", toMemberId];
+
+          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
+            queryKey,
+            (oldData) => {
+              if (!oldData) return oldData;
+
+              return {
+                pages: oldData.pages.map((page) => {
+                  return {
+                    ...page,
+                    messages: page.messages.map((message) =>
+                      message.id === reaction.messageId
+                        ? {
+                            ...message,
+                            reactions: message.reactions.filter(
+                              (r) =>
+                                r.emoji !== reaction.emoji && r.member.id !== reaction.member.id
+                            ),
+                          }
+                        : message
+                    ),
+                  };
+                }),
+                pageParams: oldData.pageParams,
+              };
+            }
+          );
+
           return;
         }
 
@@ -94,7 +161,6 @@
               pages: { nextCursor: string; messages: { id: string }[] }[];
               pageParams: null[];
             }) => {
-              // @ts-expect-error - badly typed
               const newMessage = parsedMessage.message;
               const firstPage = oldData.pages[0];
 
@@ -173,6 +239,10 @@
   const createReaction = (messageId: string, reaction: string) => {
     socket?.send({ type: "reaction", messageId, reaction });
   };
+
+  const removeReaction = (messageId: string, reaction: string) => {
+    socket?.send({ type: "removeReaction", messageId, reaction });
+  };
 </script>
 
 <div class="relative flex h-full w-full flex-col">
@@ -197,7 +267,7 @@
           {$personQuery?.data.user.lastName}
         </p>
         {#if $personQuery?.data.subtitle}
-          <p class="text-muted-foreground text-sm leading-none">{$personQuery?.data.subtitle}</p>
+          <p class="text-sm leading-none text-muted-foreground">{$personQuery?.data.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -226,8 +296,8 @@
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
+        <Sticker class="size-10 text-muted-foreground" />
+        <p class="max-w-sm text-center text-muted-foreground">
           {#if $personQuery?.error.status === 404}
             This person does not exist or has been deleted.
           {:else}
@@ -245,6 +315,7 @@
       name={$personQuery?.data?.user.firstName ?? ""}
       isFetching={$personQuery?.isFetching}
       {createReaction}
+      {removeReaction}
     />
   {/if}
 
@@ -258,7 +329,7 @@
   >
     {#if activeTypers.length > 0}
       <div
-        class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
+        class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
         transition:fly={{ y: 100 }}
       >
         <TypersWrapper typers={activeTypers} />
@@ -266,8 +337,8 @@
     {/if}
     <div
       class={cn(
-        "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
-        "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+        "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
+        "w-full bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
         {
           "border-muted-foreground/30": editorFocused,
         }
@@ -275,7 +346,7 @@
     >
       <TopAccessories editorRef={editor} />
       <div class="w-full px-2">
-        <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+        <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
           <Tiptap
             placeholder="Type a message"
             disableDefaultExtensions

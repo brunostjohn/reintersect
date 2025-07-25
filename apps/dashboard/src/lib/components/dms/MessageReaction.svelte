@@ -46,7 +46,7 @@
         >
           <div
             class={cn(
-              "bg-background pointer-events-none absolute inset-0 rounded-full transition-all",
+              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"
@@ -56,7 +56,7 @@
           <p class="relative leading-none">
             {emoji}
           </p>
-          <p class="text-muted-foreground relative leading-none" style={colourStore.textStyle}>
+          <p class="relative leading-none text-muted-foreground" style={colourStore.textStyle}>
             {reactions.length}
           </p>
         </div>
