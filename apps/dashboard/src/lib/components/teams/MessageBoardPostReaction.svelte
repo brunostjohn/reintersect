@@ -3,6 +3,8 @@
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
   import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { useDebounce } from "runed";
+  import { fly, type FlyParams } from "svelte/transition";
 
   interface Props {
     session: SessionStore;
@@ -17,12 +19,19 @@
     reaction.users?.some((user) => user.createdByMember.user.id === session.user?.id)
   );
 
+  let userClicked = $state(false);
+  const debouncedClicked = useDebounce(() => {
+    userClicked = false;
+  }, 50);
+
   const handleClick = () => {
+    userClicked = true;
     if (isReacted) {
       onUnreact?.(reaction.emoji);
     } else {
       onReact?.(reaction.emoji);
     }
+    debouncedClicked();
   };
 
   const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
@@ -55,9 +64,20 @@
           <p class="relative leading-none">
             {reaction.emoji}
           </p>
-          <p class="relative leading-none text-muted-foreground" style={colourStore.textStyle}>
-            {reaction._count.emoji}
-          </p>
+          <div class="relative">
+            <p class="relative leading-none text-transparent">
+              {reaction._count.emoji}
+            </p>
+            {#key reaction._count.emoji}
+              <p
+                class="absolute inset-0 leading-none text-muted-foreground"
+                style={colourStore.textStyle}
+                transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
+              >
+                {reaction._count.emoji}
+              </p>
+            {/key}
+          </div>
         </div>
       </button>
     {/snippet}

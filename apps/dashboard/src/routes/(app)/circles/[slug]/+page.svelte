@@ -39,7 +39,7 @@
     );
 </script>
 
-<NewPost teamName={$teamQuery.data?.name} teamSlug={data.slug} />
+<NewPost teamName={$teamQuery.data?.name!} teamSlug={data.slug} />
 <div class="mt-8 flex flex-col gap-4">
   {#if $teamMessageBoardPostQuery.data}
     {#each $teamMessageBoardPostQuery.data?.pages ?? [] as page (page.nextCursor)}

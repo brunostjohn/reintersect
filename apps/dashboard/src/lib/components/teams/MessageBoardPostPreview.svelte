@@ -8,6 +8,8 @@
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { edenRaw, queries } from "$lib/backendClient";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
@@ -52,6 +54,42 @@
       }
     }
   );
+
+  const queryClient = useQueryClient();
+  const ONE_MINUTE = 5 * 60 * 1000;
+  let lastPrefetch = null as Date | null;
+  let isPrefetching = false;
+  const hoverPrefetch = async () => {
+    if (
+      isPrefetching ||
+      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
+    )
+      return;
+
+    isPrefetching = true;
+
+    const postOptions = queries
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId: post.id })
+      .get.queryOptions();
+
+    const commentOptions = queries
+      .team({ slug: teamSlug })
+      .messageBoardPost({ postId: post.id })
+      .infiniteComments.get.infiniteQueryOptions({ query: { limit: 50 } });
+
+    await Promise.all([
+      queryClient.prefetchQuery(postOptions),
+      queryClient.prefetchInfiniteQuery({
+        ...commentOptions,
+        initialPageParam: undefined,
+        getNextPageParam: (lastPage) => lastPage?.nextCursor,
+      }),
+    ]);
+
+    lastPrefetch = new Date();
+    isPrefetching = false;
+  };
 </script>
 
 <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">

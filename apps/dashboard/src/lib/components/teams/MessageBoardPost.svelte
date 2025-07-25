@@ -1,13 +1,11 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
-  import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
+  import { Avatar, cn } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
-  import { eden, queries, type InferOutput } from "$lib/backendClient";
+  import { queries, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";

@@ -135,10 +135,7 @@
                       message.id === reaction.messageId
                         ? {
                             ...message,
-                            reactions: message.reactions.filter(
-                              (r) =>
-                                r.emoji !== reaction.emoji && r.member.id !== reaction.member.id
-                            ),
+                            reactions: message.reactions.filter((r) => r.id !== reaction.id),
                           }
                         : message
                     ),

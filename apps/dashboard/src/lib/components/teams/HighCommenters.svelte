@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { InferOutput } from "$lib/backendClient";
   import { Avatar } from "@reintersect/ui";
+  import { fly } from "svelte/transition";
 
   interface Props {
     post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number];
@@ -22,7 +23,17 @@
       </Avatar.Root>
     {/each}
   </div>
-  <p class="text-sm text-muted-foreground">
-    {post.commentCount} replies
-  </p>
+  <div class="relative">
+    <p class="text-sm text-transparent">
+      {post.commentCount} <span class="text-muted-foreground">replies</span>
+    </p>
+    {#key post.commentCount}
+      <p
+        class="absolute inset-0 text-nowrap text-sm text-muted-foreground"
+        transition:fly={{ y: 10, duration: 100 }}
+      >
+        {post.commentCount}
+      </p>
+    {/key}
+  </div>
 </div>

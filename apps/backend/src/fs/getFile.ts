@@ -10,8 +10,11 @@ export interface GetFileOptions {
 
 export const getFile = ({ key, cdn = "apollo", expireIn = 60 * 60 * 24 * 30 }: GetFileOptions) =>
   startSpan({ op: "cloudfront.sign", name: "getFile" }, (span) => {
-    const url = `https://${cdn}.cdn.reintersect.com/${key}`;
+    const cdnUrl = `https://${cdn}.cdn.reintersect.com/`;
+    const url = `${cdnUrl}${key}`;
+    if (key.startsWith(cdnUrl)) return key;
     if (cdn === "apollo") return url;
+
     const signedUrl = getSignedUrl({
       keyPairId: env.CLOUDFRONT_KEYPAIR_ID,
       privateKey: env.AWS_SIGN_KEY,

@@ -3,9 +3,10 @@
   import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
-  import { eden, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
+  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
+  import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
+  import SuperJSON from "superjson";
 
   const { data }: PageProps = $props();
   const options = $derived(
@@ -15,6 +16,134 @@
       .get.queryOptions()
   );
   const postQuery = createQuery(reactiveQueryArgs(() => options));
+
+  let getSocket = $state(() =>
+    edenRaw.team({ slug: data.teamSlug }).listenMessageBoardPost.subscribe()
+  );
+
+  $effect(() => {
+    getSocket = () => edenRaw.team({ slug: data.teamSlug }).listenMessageBoardPost.subscribe();
+  });
+
+  const queryClient = useQueryClient();
+
+  const postSocket = useEdenWebSocket(
+    () => getSocket,
+    () => ({
+      onMessage: async (_, { data }) => {
+        const { message } = data as { message: string };
+        if (!(typeof message === "string")) return;
+        const parsedData = SuperJSON.parse(message) as {
+          type: "update";
+          post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+        };
+        if (parsedData.type !== "update") return;
+
+        queryClient.setQueryData(options.queryKey, (oldData) => {
+          if (!oldData) return oldData;
+
+          return parsedData.post;
+        });
+      },
+    })
+  );
+
+  let getCommentSocket = $state(() =>
+    edenRaw
+      .team({ slug: data.teamSlug })
+      .messageBoardPost({ postId: data.postId })
+      .listenComments.subscribe()
+  );
+
+  $effect(() => {
+    getCommentSocket = () =>
+      edenRaw
+        .team({ slug: data.teamSlug })
+        .messageBoardPost({ postId: data.postId })
+        .listenComments.subscribe();
+  });
+
+  const commentSocket = useEdenWebSocket(
+    () => getCommentSocket,
+    () => ({
+      onMessage: async (_, { data: newData }) => {
+        if (newData.type !== "comment") return;
+
+        type Comment =
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number];
+        type InfiniteComments = InfiniteData<
+          InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
+        >;
+        const queryKey = queries
+          .team({ slug: data.teamSlug })
+          .messageBoardPost({ postId: data.postId })
+          .infiniteComments.get.infiniteQueryOptions({ query: { limit: 50 } }).queryKey;
+
+        type CommentMessage =
+          | { type: "deleteComment"; commentId: string }
+          | { type: "updateComment"; comment: Comment }
+          | { type: "createComment"; comment: Comment };
+
+        const parsedData = SuperJSON.parse(newData.content) as CommentMessage;
+
+        if (parsedData.type === "deleteComment") {
+          queryClient.setQueryData<InfiniteComments>(queryKey, (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+              pages: oldData.pages.map((page) => ({
+                ...page,
+                comments: page.comments.filter((comment) => comment.id !== parsedData.commentId),
+              })),
+            };
+          });
+
+          await queryClient.invalidateQueries({ queryKey });
+          await queryClient.refetchQueries({ queryKey });
+
+          return;
+        }
+
+        if (parsedData.type === "updateComment") {
+          queryClient.setQueryData<InfiniteComments>(queryKey, (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+              pages: oldData.pages.map((page) => ({
+                ...page,
+                comments: page.comments.map((comment) =>
+                  comment.id === parsedData.comment.id ? parsedData.comment : comment
+                ),
+              })),
+            };
+          });
+
+          await queryClient.invalidateQueries({ queryKey });
+          await queryClient.refetchQueries({ queryKey });
+
+          return;
+        }
+
+        if (parsedData.type === "createComment") {
+          queryClient.setQueryData<InfiniteComments>(queryKey, (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+              pages: [...oldData.pages, { nextCursor: null, comments: [parsedData.comment] }],
+            };
+          });
+
+          await queryClient.invalidateQueries({ queryKey });
+          await queryClient.refetchQueries({ queryKey });
+
+          return;
+        }
+      },
+    })
+  );
 </script>
 
 <a
