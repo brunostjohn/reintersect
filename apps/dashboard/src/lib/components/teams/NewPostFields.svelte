@@ -56,7 +56,7 @@
 
 <div class="mb-4 flex items-center justify-between">
   <button
-    class="-ml-1 flex items-center gap-1 text-sm text-muted-foreground transition-all hover:text-primary"
+    class="text-muted-foreground hover:text-primary -ml-1 flex items-center gap-1 text-sm transition-all"
     {onclick}
   >
     <ChevronLeft class="h-4 w-4" /> Go back
@@ -91,5 +91,5 @@
   onblur={() => (titleFocused = false)}
 />
 <div class="mb-6 mr-4 flex gap-2">
-  <Tiptap bind:json={content} onFocusChange={handleFocusChange} />
+  <Tiptap bind:json={content} onFocusChange={handleFocusChange} type="posts" />
 </div>

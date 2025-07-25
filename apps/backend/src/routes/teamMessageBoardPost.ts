@@ -557,7 +557,7 @@ export const teamMessageBoardPostHandle = createElysia({
         slug: t.String(),
       }),
       body: t.Object({
-        title: t.String(),
+        title: t.Any(),
         content: t.Any(),
       }),
     }
@@ -645,7 +645,7 @@ export const teamMessageBoardPostHandle = createElysia({
         postId: t.String(),
       }),
       body: t.Object({
-        title: t.Optional(t.String()),
+        title: t.Optional(t.Any()),
         content: t.Optional(t.Any()),
       }),
     }

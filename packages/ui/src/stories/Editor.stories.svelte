@@ -12,6 +12,6 @@
 
 <Story name="Default" asChild>
   <TooltipProvider>
-    <Tiptap />
+    <Tiptap type="messages" />
   </TooltipProvider>
 </Story>

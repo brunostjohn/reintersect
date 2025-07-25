@@ -16,6 +16,7 @@
     fuckYourPadding?: boolean;
     placeholderOnlyFirstLine?: boolean;
     shiftEnterIsNewLine?: boolean;
+    type: ExtensionType;
   }
 </script>
 
@@ -25,7 +26,7 @@
   import { cn } from "$lib/components/ui";
   import BubbleMenu from "./BubbleMenu.svelte";
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
-  import { getExtensionsWithPropSet } from "./extensions";
+  import { getExtensions, type ExtensionType } from "./extensions/extensions";
   import { isEmptyContent, trimJsonContent } from "./utils";
 
   let {
@@ -44,6 +45,7 @@
     placeholderOnlyFirstLine = false,
     ignoreEnter = false,
     shiftEnterIsNewLine = false,
+    type,
   }: TiptapProps = $props();
 
   const editorId = $props.id();
@@ -72,22 +74,17 @@
 
     editor = new Editor({
       element: editorContainer,
-      extensions: getExtensionsWithPropSet({
+      extensions: getExtensions(type, {
         bubbleMenuContainer: bubbleMenuContainer!,
-        autofocus,
         editable,
-        smallerHeadings,
         disableDragHandle,
         placeholder,
-        onFocusChange,
-        onContentChange,
         ignoreCmdEnter,
         disableDefaultExtensions,
-        fuckYourPadding,
-        placeholderOnlyFirstLine,
         ignoreEnter,
         shiftEnterIsNewLine,
         editorId,
+        type,
       }),
       autofocus,
       editable,
@@ -228,7 +225,7 @@
   }
 
   .tiptapEditor :global(.tiptap blockquote) {
-    @apply border-l-4 border-muted-foreground/50 pl-4 italic;
+    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
   }
 
   .tiptapEditor :global(ol) {
@@ -248,11 +245,11 @@
   }
 
   .tiptapEditor :global(pre) {
-    @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
+    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
   }
 
   .tiptapEditor :global(hr) {
-    @apply my-2 border-primary/30;
+    @apply border-primary/30 my-2;
   }
 
   .tiptapEditor :global(a) {

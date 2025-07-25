@@ -82,7 +82,7 @@
         {lastName}
       </p>
       <div class="flex items-center gap-2">
-        <p class="text-xs text-muted-foreground">
+        <p class="text-muted-foreground text-xs">
           {#if comment.isPending}
             <LoaderCircle class="size-4 animate-spin" />
           {:else}
@@ -96,7 +96,12 @@
     </div>
     <div>
       {#key comment.content}
-        <Tiptap json={comment.content as JSONContent} editable={false} autofocus={false} />
+        <Tiptap
+          json={comment.content as JSONContent}
+          editable={false}
+          autofocus={false}
+          type="comments"
+        />
       {/key}
     </div>
     <div class="relative -left-1 mt-1 flex flex-wrap items-center gap-1">

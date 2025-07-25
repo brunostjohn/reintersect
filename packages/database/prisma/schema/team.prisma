@@ -15,7 +15,7 @@ model Team {
 
 model TeamMessageBoardPost {
   id                 String                        @id @default(cuid())
-  title              String
+  title              Json
   aiGeneratedTitle   String?
   aiGeneratedSummary String?
   content            Json

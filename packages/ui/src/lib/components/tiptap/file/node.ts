@@ -15,7 +15,7 @@ declare module "@tiptap/core" {
   }
 }
 
-interface FileOptions {
+export interface FileOptions {
   inline: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   HTMLAttributes: Record<string, any>;

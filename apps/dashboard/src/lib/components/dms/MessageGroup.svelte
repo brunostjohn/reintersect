@@ -92,6 +92,7 @@
             editable={false}
             autofocus={false}
             class=""
+            type="messages"
           />
         {/key}
         {#if reactions.length > 0}
@@ -108,6 +109,7 @@
             editable={false}
             autofocus={false}
             class="max-w-full overflow-hidden"
+            type="messages"
           />
         {/key}
         {#if reactions.length > 0}
