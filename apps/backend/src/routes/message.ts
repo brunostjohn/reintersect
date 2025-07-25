@@ -35,6 +35,15 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               user: true,
             },
           },
+          reactions: {
+            include: {
+              member: {
+                include: {
+                  user: true,
+                },
+              },
+            },
+          },
         },
         take: limit + 1,
         cursor: cursor ? { id: cursor } : undefined,
@@ -138,6 +147,11 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             t.Object({
               type: t.Literal("heartbeat"),
             }),
+            t.Object({
+              type: t.Literal("reaction"),
+              messageId: t.String(),
+              reaction: t.String(),
+            }),
           ]),
           response: t.Union([
             t.Object({
@@ -145,7 +159,22 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               message: t.String(),
             }),
             t.Object({
+              type: t.Literal("message"),
+              message: t.String(),
+            }),
+            t.Object({
               type: t.Literal("heartbeat"),
+            }),
+            t.Object({
+              type: t.Literal("reaction"),
+              messageId: t.String(),
+              reaction: t.String(),
+            }),
+            t.Object({
+              type: t.Literal("typing"),
+            }),
+            t.Object({
+              type: t.Literal("endTyping"),
             }),
           ]),
           closeOnBackpressureLimit: true,
@@ -207,6 +236,31 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
               );
               await ws.data.pub.del(
                 `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}::typing::${ws.data.member.id}`
+              );
+            }
+
+            if (type === "reaction" && "messageId" in message && "reaction" in message) {
+              const { result: reaction } = await db.memberChatMessageReaction.create({
+                data: {
+                  messageId: message.messageId,
+                  memberId: ws.data.member.id,
+                  emoji: message.reaction,
+                },
+                include: {
+                  member: {
+                    include: {
+                      user: true,
+                    },
+                  },
+                },
+              });
+
+              await ws.data.pub.publish(
+                `reintersect::chat::${ws.data.idOne}::${ws.data.idTwo}`,
+                SuperJSON.stringify({
+                  type: "reaction",
+                  ...reaction,
+                })
               );
             }
 

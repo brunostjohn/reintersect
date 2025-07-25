@@ -11,9 +11,11 @@
     limit: number;
     name: string;
     isFetching: boolean;
+    createReaction: (messageId: string, reaction: string) => void;
+    removeReaction: (messageId: string, reaction: string) => void;
   }
 
-  const { id, limit, name }: Props = $props();
+  const { id, limit, name, createReaction, removeReaction }: Props = $props();
 
   const messages = createInfiniteQuery<InferOutput["message"][":toMemberId"]["get"]>(
     reactiveQueryArgs(() => ({
@@ -78,6 +80,7 @@
           isLastMessage: index === 0,
           isNextFullMessage,
           isPrevFullMessage,
+          reactions: message.reactions,
         };
       })
       .reverse()
@@ -148,7 +151,7 @@
         shift={isPrepend}
       >
         {#snippet children(item)}
-          <MessageGroup {...item} />
+          <MessageGroup {...item} {createReaction} {removeReaction} />
         {/snippet}
       </Virtualizer>
     </div>

@@ -4,6 +4,8 @@
   import { Tiptap } from "@reintersect/ui";
   import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
+  import type { InferOutput } from "$lib/backendClient";
+  import MessageReactionList from "./MessageReactionList.svelte";
 
   interface Props {
     fromUser: {
@@ -21,6 +23,9 @@
     isNextFullMessage: boolean;
     isPrevFullMessage: boolean;
     id: string;
+    reactions: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
+    createReaction: (messageId: string, reaction: string) => void;
+    removeReaction: (messageId: string, reaction: string) => void;
   }
 
   // eslint-disable-next-line svelte/no-unused-props
@@ -33,6 +38,9 @@
     isLastMessage,
     isNextFullMessage,
     id,
+    reactions,
+    createReaction,
+    removeReaction,
   }: Props = $props();
 
   let mouseInTooltip = $state(false);
@@ -86,6 +94,9 @@
             class=""
           />
         {/key}
+        {#if reactions.length > 0}
+          <MessageReactionList {reactions} {createReaction} {removeReaction} messageId={id} />
+        {/if}
       </div>
     {:else}
       <div class="max-w-full overflow-hidden pl-12">
@@ -99,6 +110,9 @@
             class="max-w-full overflow-hidden"
           />
         {/key}
+        {#if reactions.length > 0}
+          <MessageReactionList {reactions} {createReaction} {removeReaction} messageId={id} />
+        {/if}
       </div>
     {/if}
   </div>
@@ -127,7 +141,7 @@
           mouseInTooltip = false;
         }}
       >
-        <MessageGroupActions messageId={id} bind:open={emojiPickerOpen} />
+        <MessageGroupActions messageId={id} bind:open={emojiPickerOpen} {createReaction} />
       </Tooltip.Content>
     </Tooltip.Portal>
   </Tooltip.Root>
