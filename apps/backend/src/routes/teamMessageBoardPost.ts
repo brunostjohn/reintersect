@@ -7,7 +7,7 @@ import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import type { Cluster } from "ioredis";
 
-const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
+export const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
   members: {
     some: {

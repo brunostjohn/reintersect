@@ -47,15 +47,17 @@ const handleNewTeamPost = async (
   if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
 
   await vals().queryClient.cancelQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
 
   vals().queryClient.setQueryData<
     InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
   >(
-    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
       query: { limit: 10 },
     }).queryKey,
     (data) => {
@@ -68,14 +70,18 @@ const handleNewTeamPost = async (
     }
   );
   await vals().queryClient.invalidateQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
   await vals().queryClient.refetchQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
 };
 
@@ -86,14 +92,16 @@ const handleDeleteTeamPost = (
   if (type !== "delete") return;
 
   vals().queryClient.cancelQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
   vals().queryClient.setQueryData<
     InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
   >(
-    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
       query: { limit: 10 },
     }).queryKey,
     (data) => {
@@ -122,14 +130,18 @@ const handleDeleteTeamPost = (
     }
   );
   vals().queryClient.invalidateQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
   vals().queryClient.refetchQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
 };
 
@@ -138,17 +150,18 @@ const handleUpdateTeamPost = (
   vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   if (type !== "update") return;
-  if (post?.author.user.id === vals().userId || post?.author.user.id === undefined) return;
 
   vals().queryClient.cancelQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
   vals().queryClient.setQueryData<
     InfiniteData<InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]>
   >(
-    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
+    queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
       query: { limit: 10 },
     }).queryKey,
     (data) => {
@@ -165,14 +178,18 @@ const handleUpdateTeamPost = (
     }
   );
   vals().queryClient.invalidateQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
   vals().queryClient.refetchQueries({
-    queryKey: queries.team({ slug: vals().slug }).infiniteMessageBoardPost.get.queryOptions({
-      query: { limit: 10 },
-    }).queryKey,
+    queryKey: queries
+      .team({ slug: vals().slug })
+      .infiniteMessageBoardPost.get.infiniteQueryOptions({
+        query: { limit: 10 },
+      }).queryKey,
   });
 };
 
@@ -180,7 +197,7 @@ export const useNewTeamPost = (
   vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
   useEdenWebSocket(
-    () => edenRaw.team({ slug: vals().slug }).listenMessageBoardPost.subscribe(),
+    () => edenRaw.team({ slug: vals().slug }).listenMessageBoardPost.subscribe,
     () => ({
       onMessage: async (_, { data }) => {
         const { message } = data as { message: string };

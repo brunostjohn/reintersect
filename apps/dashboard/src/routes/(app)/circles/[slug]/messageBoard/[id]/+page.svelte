@@ -3,9 +3,10 @@
   import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
-  import { eden, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
+  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import SuperJSON from "superjson";
 
   const { data }: PageProps = $props();
   const options = $derived(
@@ -15,11 +16,42 @@
       .get.queryOptions()
   );
   const postQuery = createQuery(reactiveQueryArgs(() => options));
+
+  let getSocket = $state(() =>
+    edenRaw.team({ slug: data.teamSlug }).listenMessageBoardPost.subscribe()
+  );
+
+  $effect(() => {
+    getSocket = () => edenRaw.team({ slug: data.teamSlug }).listenMessageBoardPost.subscribe();
+  });
+
+  const queryClient = useQueryClient();
+
+  useEdenWebSocket(
+    () => getSocket,
+    () => ({
+      onMessage: async (_, { data }) => {
+        const { message } = data as { message: string };
+        if (!(typeof message === "string")) return;
+        const parsedData = SuperJSON.parse(message) as {
+          type: "update";
+          post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"];
+        };
+        if (parsedData.type !== "update") return;
+
+        queryClient.setQueryData(options.queryKey, (oldData) => {
+          if (!oldData) return oldData;
+
+          return parsedData.post;
+        });
+      },
+    })
+  );
 </script>
 
 <a
   href="../"
-  class="mb-4 flex items-center text-sm text-muted-foreground transition-all hover:text-primary"
+  class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
 >
   <ChevronLeft class="size-4" />Go back
 </a>

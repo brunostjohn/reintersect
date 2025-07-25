@@ -1,13 +1,11 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, Button, cn, Dialog, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
-  import { Ellipsis, LoaderCircle, Send, Trash } from "@reintersect/ui/icons";
+  import { Avatar, cn } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { createDeletePostMutation } from "./messageBoardPostActions";
   import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui";
-  import { eden, queries, type InferOutput } from "$lib/backendClient";
+  import { queries, type InferOutput } from "$lib/backendClient";
   import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
@@ -175,11 +173,11 @@
       </Avatar.Root>
       <div class="flex flex-col gap-1">
         {#if post.pending}
-          <p class="text-sm text-muted-foreground">Posting...</p>
+          <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
           <p class="tracking-tigher leading-none">{authorName} posted...</p>
           {#if post.author?.subtitle}
-            <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
             </p>
           {/if}
@@ -187,7 +185,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         {#if !post.pending}
-          <p class="text-sm text-muted-foreground">{timestamp.time}</p>
+          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {/if}
         {#if post.author?.user.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />

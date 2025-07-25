@@ -39,7 +39,7 @@
     );
 </script>
 
-<NewPost teamName={$teamQuery.data?.name} teamSlug={data.slug} />
+<NewPost teamName={$teamQuery.data?.name!} teamSlug={data.slug} />
 <div class="mt-8 flex flex-col gap-4">
   {#if $teamMessageBoardPostQuery.data}
     {#each $teamMessageBoardPostQuery.data?.pages ?? [] as page (page.nextCursor)}
@@ -67,7 +67,7 @@
   {/if}
   {#if $teamMessageBoardPostQuery.isFetchingNextPage}
     <div
-      class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
+      class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
     >
       <LoaderCircle class="size-4 animate-spin" />
       <p class="text-sm">Loading more posts...</p>
