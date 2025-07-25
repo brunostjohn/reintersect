@@ -3,6 +3,8 @@
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
   import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { useDebounce } from "runed";
+  import { fly } from "svelte/transition";
 
   interface Props {
     session: SessionStore;
@@ -15,12 +17,19 @@
 
   const isReacted = $derived(reaction.users?.some((user) => user.id === session.user?.id));
 
+  let userClicked = $state(false);
+  const debouncedClicked = useDebounce(() => {
+    userClicked = false;
+  }, 50);
+
   const handleClick = () => {
+    userClicked = true;
     if (isReacted) {
       onUnreact?.(reaction.emoji);
     } else {
       onReact?.(reaction.emoji);
     }
+    debouncedClicked();
   };
 
   const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
@@ -43,7 +52,7 @@
         >
           <div
             class={cn(
-              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
+              "bg-background pointer-events-none absolute inset-0 rounded-full transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"
@@ -53,9 +62,20 @@
           <p class="relative leading-none">
             {reaction.emoji}
           </p>
-          <p class="relative leading-none text-muted-foreground" style={colourStore.textStyle}>
-            {reaction.count}
-          </p>
+          <div class="relative">
+            <p class="leading-none text-transparent">
+              {reaction.count}
+            </p>
+            {#key reaction.count}
+              <p
+                class="text-muted-foreground absolute inset-0 leading-none"
+                style={colourStore.textStyle}
+                transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
+              >
+                {reaction.count}
+              </p>
+            {/key}
+          </div>
         </div>
       </button>
     {/snippet}

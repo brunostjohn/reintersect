@@ -1,14 +1,16 @@
 import { error, t } from "elysia";
 import { createElysia } from "./elysia";
-import { db } from "@/db";
+import { db, redis } from "@/db";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { createPubSub } from "@/utils";
 import { log } from "@/log";
 import { Cluster } from "ioredis";
 import SuperJSON from "superjson";
+import { getComment } from "./teamMessageBoardPostReaction";
+import { getPost } from "./teamMessageBoardPost";
 
-const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
+export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
   team: {
     slug,
@@ -46,7 +48,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
 
         return { post, pub, sub };
       })
-      .ws("/", {
+      .ws("/listenComments", {
         body: t.Union([
           t.Object({
             type: t.Literal("heartbeat"),
@@ -67,6 +69,9 @@ export const teamMessageBoardPostCommentHandle = createElysia({
             type: t.Literal("heartbeat"),
           }),
         ]),
+        error: ({ error }) => {
+          log.error({ error }, "Error creating pubsub");
+        },
         open: async (ws) => {
           const {
             post,
@@ -183,11 +188,14 @@ export const teamMessageBoardPostCommentHandle = createElysia({
               user: true,
             },
           },
+          post: {
+            select: { teamId: true },
+          },
         },
         uncache: {
           uncacheKeys: [
-            `teamMessageBoardPostCommentGroupBy:${postId}`,
-            `teamMessageBoardPostCommentCount:${postId}`,
+            `teamMessageBoardPostCommentGroupBy::${postId}`,
+            `teamMessageBoardPostCommentCount::${postId}`,
           ],
           hasPattern: true,
         },
@@ -208,6 +216,22 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         },
       });
 
+      await redis.publish(
+        `reintersect::teamMessageBoardPostComment::${postId}`,
+        SuperJSON.stringify({
+          type: "createComment",
+          comment,
+        })
+      );
+
+      await redis.publish(
+        `reintersect::team::${comment.post.teamId}::messageBoardPost`,
+        SuperJSON.stringify({
+          type: "update",
+          post: await getPost(postId, slug, member.id),
+        })
+      );
+
       return comment;
     },
     {
@@ -222,23 +246,8 @@ export const teamMessageBoardPostCommentHandle = createElysia({
     "/team/:slug/messageBoardPost/:postId/comment/:commentId",
     async ({ params: { slug, postId, commentId }, member }) => {
       const { id } = member;
-      const { result: comment } = await db.teamMessageBoardPostComment.findUnique({
-        where: {
-          ...postInTeamWithMemberIdAndSlug(postId, slug, id),
-          id: commentId,
-        },
-        include: {
-          author: {
-            include: {
-              user: true,
-            },
-          },
-        },
-      });
 
-      if (!comment) {
-        return error(404, "Comment not found");
-      }
+      const comment = await getComment(commentId);
 
       return comment;
     },
@@ -372,7 +381,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
   )
   .delete(
     "/team/:slug/messageBoardPost/:postId/comment/:commentId",
-    async ({ params: { slug, postId, commentId }, user, org }) => {
+    async ({ params: { slug, postId, commentId }, user, org, member }) => {
       const { id } = user;
       const { result: comment } = await db.teamMessageBoardPostComment.delete({
         where: {
@@ -381,10 +390,15 @@ export const teamMessageBoardPostCommentHandle = createElysia({
             userId: id,
           },
         },
+        include: {
+          post: {
+            select: { teamId: true },
+          },
+        },
         uncache: {
           uncacheKeys: [
-            `teamMessageBoardPostCommentGroupBy:${postId}`,
-            `teamMessageBoardPostCommentCount:${postId}`,
+            `teamMessageBoardPostCommentGroupBy::${postId}`,
+            `teamMessageBoardPostCommentCount::${postId}`,
           ],
           hasPattern: true,
         },
@@ -400,6 +414,22 @@ export const teamMessageBoardPostCommentHandle = createElysia({
           commentId,
         },
       });
+
+      await redis.publish(
+        `reintersect::teamMessageBoardPostComment::${postId}`,
+        SuperJSON.stringify({
+          type: "deleteComment",
+          commentId,
+        })
+      );
+
+      await redis.publish(
+        `reintersect::team::${comment.post.teamId}::messageBoardPost`,
+        SuperJSON.stringify({
+          type: "update",
+          post: await getPost(postId, slug, member.id),
+        })
+      );
 
       return comment;
     },

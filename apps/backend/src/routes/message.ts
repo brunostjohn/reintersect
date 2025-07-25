@@ -173,6 +173,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             t.Object({
               type: t.Literal("reaction"),
               reaction: t.Object({
+                id: t.String(),
                 messageId: t.String(),
                 emoji: t.String(),
                 member: t.Object({
@@ -186,6 +187,7 @@ export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
             t.Object({
               type: t.Literal("removeReaction"),
               reaction: t.Object({
+                id: t.String(),
                 emoji: t.String(),
                 messageId: t.String(),
                 member: t.Object({

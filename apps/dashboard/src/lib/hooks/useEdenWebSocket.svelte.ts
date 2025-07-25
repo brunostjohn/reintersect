@@ -192,6 +192,9 @@ class EdenWebSocket<
   }
 
   #handleHeartbeat(ws: WS, interval: number, timeout: number, message: HeartbeatMessage) {
+    const timeNow = Date.now();
+    const timeSinceLastHeartbeatResponse = this.#lastPingSentAt - this.#lastMessageReceivedAt;
+
     if (this.#componentDestroyed) {
       clearInterval(this.#heartbeatIntervalId);
       return;
@@ -201,12 +204,10 @@ class EdenWebSocket<
       return;
     }
 
-    const timeNow = Date.now();
-
-    if (this.#lastMessageReceivedAt + timeout <= timeNow) {
+    if (timeSinceLastHeartbeatResponse >= timeout) {
       if (dev)
         console.warn(
-          `Heartbeat timed out, closing connection, last message received ${timeNow - this.#lastMessageReceivedAt}ms ago, last ping sent ${timeNow - this.#lastPingSentAt}ms ago, interval: ${interval}ms, timeout: ${timeout}ms`
+          `Heartbeat timed out, closing connection, last message received ${timeSinceLastHeartbeatResponse}ms ago, last ping sent ${this.#lastPingSentAt}ms ago, interval: ${interval}ms, timeout: ${timeout}ms, missed by ${timeSinceLastHeartbeatResponse - timeout}ms`
         );
       ws.close();
       return;
@@ -295,7 +296,6 @@ class EdenWebSocket<
   #onMessage(ws: WS, data: Treaty.OnMessage<SchemaResponse>) {
     this.#lastMessageReceivedAt = Date.now();
     if (data.data?.type === "heartbeat") {
-      this.#lastPingSentAt = Date.now();
       return;
     }
     this.#onMessageHandler(ws, data);
