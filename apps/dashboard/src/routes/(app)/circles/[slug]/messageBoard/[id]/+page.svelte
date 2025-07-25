@@ -148,7 +148,7 @@
 
 <a
   href="../"
-  class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
+  class="mb-4 flex items-center text-sm text-muted-foreground transition-all hover:text-primary"
 >
   <ChevronLeft class="size-4" />Go back
 </a>

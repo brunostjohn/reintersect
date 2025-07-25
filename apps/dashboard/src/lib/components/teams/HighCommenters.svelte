@@ -11,7 +11,7 @@
 </script>
 
 <div
-  class="border-muted-foreground/20 flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border px-3 py-2"
+  class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border border-muted-foreground/20 px-3 py-2"
 >
   <div class="flex items-center -space-x-2">
     {#each post.highCommenters as commenter (commenter.id)}
@@ -29,7 +29,7 @@
     </p>
     {#key post.commentCount}
       <p
-        class="text-muted-foreground absolute inset-0 text-nowrap text-sm"
+        class="absolute inset-0 text-nowrap text-sm text-muted-foreground"
         transition:fly={{ y: 10, duration: 100 }}
       >
         {post.commentCount}

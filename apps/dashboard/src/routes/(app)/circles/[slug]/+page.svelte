@@ -67,7 +67,7 @@
   {/if}
   {#if $teamMessageBoardPostQuery.isFetchingNextPage}
     <div
-      class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
+      class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
     >
       <LoaderCircle class="size-4 animate-spin" />
       <p class="text-sm">Loading more posts...</p>
