@@ -54,7 +54,8 @@
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",
     "lint:check": "eslint .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "restart": "rm -rf ./apps/dashboard/node_modules ./apps/dashboard/.svelte-kit && pnpm install && pnpm dev"
   },
   "config": {
     "commitizen": {

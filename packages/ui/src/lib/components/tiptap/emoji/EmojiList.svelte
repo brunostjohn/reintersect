@@ -8,9 +8,10 @@
     items: EmojiItem[];
     command: SuggestionProps["command"];
     query: SuggestionProps["query"];
+    maxResults?: number;
   }
 
-  const { items, command, query }: Props = $props();
+  const { items, command, query, maxResults = 20 }: Props = $props();
 
   let commandRef: CommandRef = $state(null)!;
 
@@ -60,7 +61,9 @@
   <Command.List class="h-fit max-h-40 max-w-96">
     <Command.Empty class="p-0">No emoji found.</Command.Empty>
 
-    {#each emojiFrecency.sort( { results: $state.snapshot(items), searchQuery: query } ) as { emoji, shortcodes }, index (shortcodes[0])}
+    {#each emojiFrecency
+      .sort({ results: $state.snapshot(items), searchQuery: query })
+      .slice(0, maxResults) as { emoji, shortcodes }, index (shortcodes[0])}
       <Command.Item onSelect={() => selectItem(index)}>
         <span>{emoji}</span>
         <p>:{shortcodes[0]}:</p>
