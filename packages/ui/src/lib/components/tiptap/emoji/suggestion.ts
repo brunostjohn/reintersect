@@ -25,7 +25,7 @@ const getEmojiIndex = () => {
 export const emojiSuggestion = {
   allowSpaces: false,
   items: ({ editor, query }) => {
-    if (query.trim().length < 3) return [];
+    if (query.trim().length < 2) return [];
 
     const fuse = new Fuse<EmojiItem>(
       editor.storage.emoji.emojis,
@@ -54,7 +54,7 @@ export const emojiSuggestion = {
 
     return {
       onStart: ({ items, clientRect, command, query, editor }) => {
-        if (query.trim().length < 3) return;
+        if (query.trim().length < 2) return;
 
         renderer = new SvelteRenderer(EmojiList, {
           props: {
@@ -79,7 +79,7 @@ export const emojiSuggestion = {
       },
 
       onUpdate(props) {
-        if (props.query.trim().length < 3) return;
+        if (props.query.trim().length < 2) return;
 
         if (!renderer || !popup) this?.onStart?.(props);
 
