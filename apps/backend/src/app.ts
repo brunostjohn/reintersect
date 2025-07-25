@@ -40,7 +40,7 @@ export const app = new Elysia()
   .use(
     cors({
       origin: dev ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/ : /.*\.reintersect\.com$/,
-      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE"],
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,
     })
