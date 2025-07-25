@@ -172,101 +172,109 @@ export const teamMessageBoardPostHandle = createElysia({
   guardOrg: true,
   guardUser: true,
 })
-  .group("/team/:slug/listenMessageBoardPost", { parse: () => null }, (group) =>
-    group.ws("/", {
-      params: t.Object({ slug: t.String() }),
-      // for some god awful reason, now we NEED to use parse to get it to work.
-      // could be the data fetching library but id rather refactor now and deal with the bugs than
-      // do it later and make life miserable
-      open: async (ws) => {
-        const { slug } = ws.data.params;
-        const { id } = ws.data.member;
+  .group(
+    "/team/:slug/listenMessageBoardPost",
+    { parse: () => null, params: t.Object({ slug: t.String() }) },
+    (group) =>
+      group
+        .onError(({ error }) => {
+          log.error({ error }, "Error in team message board post group");
+        })
+        .ws("/", {
+          closeOnBackpressureLimit: true,
+          params: t.Object({ slug: t.String() }),
+          // for some god awful reason, now we NEED to use parse to get it to work.
+          // could be the data fetching library but id rather refactor now and deal with the bugs than
+          // do it later and make life miserable
+          open: async (ws) => {
+            const { slug } = ws.data.params;
+            const { id } = ws.data.member;
 
-        const { result: team } = await db.team.findFirst({
-          where: {
-            slug,
+            const { result: team } = await db.team.findFirst({
+              where: {
+                slug,
+              },
+            });
+
+            if (!team) {
+              ws.send({ error: "Team not found" });
+              ws.close();
+              return;
+            }
+
+            const posts = await db.teamMessageBoardPost.findMany({
+              where: { team: teamWithMemberIdAndSlug(slug, id) },
+            });
+
+            if (!posts) {
+              ws.send({ error: "No posts found" });
+              ws.close();
+              return;
+            }
+
+            const subRedis = createRedis();
+            await subRedis.subscribe(`reintersect::team::${team.id}::messageBoardPost`, (err) => {
+              if (err) {
+                ws.send({ error: err.message });
+                ws.close();
+              }
+            });
+
+            (subRedis as Cluster).on("message", (channel, message) => {
+              if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
+                ws.send({ message });
+              }
+            });
+
+            // @ts-expect-error - we're doing some bullshit, it's fine
+            ws.data.subRedis = subRedis;
+
+            log.debug({ slug, id }, "team message board post ws opened");
           },
-        });
+          message: async (ws, data) => {
+            const { type } = data ?? { type: undefined };
+            if (!type) return;
 
-        if (!team) {
-          ws.send({ error: "Team not found" });
-          ws.close();
-          return;
-        }
-
-        const posts = await db.teamMessageBoardPost.findMany({
-          where: { team: teamWithMemberIdAndSlug(slug, id) },
-        });
-
-        if (!posts) {
-          ws.send({ error: "No posts found" });
-          ws.close();
-          return;
-        }
-
-        const subRedis = createRedis();
-        await subRedis.subscribe(`reintersect::team::${team.id}::messageBoardPost`, (err) => {
-          if (err) {
-            ws.send({ error: err.message });
-            ws.close();
-          }
-        });
-
-        (subRedis as Cluster).on("message", (channel, message) => {
-          if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
-            ws.send({ message });
-          }
-        });
-
-        // @ts-expect-error - we're doing some bullshit, it's fine
-        ws.data.subRedis = subRedis;
-
-        log.debug({ slug, id }, "team message board post ws opened");
-      },
-      message: async (ws, data) => {
-        const { type } = data ?? { type: undefined };
-        if (!type) return;
-
-        if (type === "heartbeat") {
-          ws.send({ type: "heartbeat" });
-          return;
-        }
-      },
-      close: async (ws) => {
-        const { slug } = ws.data.params;
-
-        const { result: team } = await db.team.findFirst({
-          where: {
-            slug,
+            if (type === "heartbeat") {
+              ws.send({ type: "heartbeat" });
+              return;
+            }
           },
-        });
+          close: async (ws) => {
+            const { slug } = ws.data.params;
 
-        if (!team) {
-          ws.send({ error: "Team not found" });
-          ws.close();
-          return;
-        }
+            const { result: team } = await db.team.findFirst({
+              where: {
+                slug,
+              },
+            });
 
-        // @ts-expect-error - we're doing some bullshit, it's fine
-        if (!ws.data.subRedis) {
-          ws.send({ error: "unrecoverable" });
-          ws.close();
-          return;
-        }
+            if (!team) {
+              ws.send({ error: "Team not found" });
+              ws.close();
+              return;
+            }
 
-        // @ts-expect-error - we're doing some bullshit, it's fine
-        await ws.data.subRedis.unsubscribe(`reintersect::team::${team.id}::messageBoardPost`);
-        // @ts-expect-error - we're doing some bullshit, it's fine
-        ws.data.subRedis.off("message", (channel, message) => {
-          if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
-            ws.send({ message });
-          }
-        });
-        // @ts-expect-error - we're doing some bullshit, it's fine
-        await ws.data.subRedis.quit();
-        log.debug("team message board post ws closed", { slug });
-      },
-    })
+            // @ts-expect-error - we're doing some bullshit, it's fine
+            if (!ws.data.subRedis) {
+              ws.send({ error: "unrecoverable" });
+              ws.close();
+              return;
+            }
+
+            // @ts-expect-error - we're doing some bullshit, it's fine
+            await ws.data.subRedis.unsubscribe(`reintersect::team::${team.id}::messageBoardPost`);
+            // @ts-expect-error - we're doing some bullshit, it's fine
+            ws.data.subRedis.off("message", (channel, message) => {
+              if (channel === `reintersect::team::${team.id}::messageBoardPost`) {
+                ws.send({ message });
+              }
+            });
+            // @ts-expect-error - we're doing some bullshit, it's fine
+            await ws.data.subRedis.quit();
+            log.debug("team message board post ws closed", { slug });
+          },
+        })
   )
   .get(
     "/team/:slug/infiniteMessageBoardPost",

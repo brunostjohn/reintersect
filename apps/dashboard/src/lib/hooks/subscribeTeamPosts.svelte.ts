@@ -1,6 +1,5 @@
 import SuperJSON from "superjson";
 import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
-import { useEdenWebSocket } from "./useEdenWebSocket.svelte";
 import type { InfiniteData, QueryClient } from "@tanstack/svelte-query";
 
 interface BaseMessage {
@@ -39,7 +38,7 @@ export const subscribeTeamPosts = (slug: string, handler: (data: Message) => Pro
   return () => s.close();
 };
 
-const handleNewTeamPost = async (
+export const handleNewTeamPost = async (
   { type, post }: Message,
   vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
@@ -85,7 +84,7 @@ const handleNewTeamPost = async (
   });
 };
 
-const handleDeleteTeamPost = (
+export const handleDeleteTeamPost = (
   { type, postId }: Message,
   vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
@@ -145,7 +144,7 @@ const handleDeleteTeamPost = (
   });
 };
 
-const handleUpdateTeamPost = (
+export const handleUpdateTeamPost = (
   { type, post }: Message,
   vals: () => { slug: string; queryClient: QueryClient; userId?: string }
 ) => {
@@ -191,22 +190,4 @@ const handleUpdateTeamPost = (
         query: { limit: 10 },
       }).queryKey,
   });
-};
-
-export const useNewTeamPost = (
-  vals: () => { slug: string; queryClient: QueryClient; userId?: string }
-) => {
-  useEdenWebSocket(
-    () => edenRaw.team({ slug: vals().slug }).listenMessageBoardPost.subscribe,
-    () => ({
-      onMessage: async (_, { data }) => {
-        const { message } = data as { message: string };
-        if (!(typeof message === "string")) return;
-        const parsedData = SuperJSON.parse(message) as Message;
-        await handleNewTeamPost(parsedData, vals);
-        await handleDeleteTeamPost(parsedData, vals);
-        await handleUpdateTeamPost(parsedData, vals);
-      },
-    })
-  );
 };

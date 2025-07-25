@@ -4,8 +4,15 @@
   import { queries, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
   import { NewPost, MessageBoardEmptyState } from "$lib/components/teams";
-  import { useNewTeamPost, useSession } from "$lib/hooks";
+  import { useSession, useEdenWebSocket } from "$lib/hooks";
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { edenRaw } from "$lib/backendClient";
+  import SuperJSON from "superjson";
+  import {
+    handleNewTeamPost,
+    handleDeleteTeamPost,
+    handleUpdateTeamPost,
+  } from "$lib/hooks/subscribeTeamPosts.svelte";
 
   const { data }: PageProps = $props();
 
@@ -26,7 +33,27 @@
   const teamOptions = $derived(queries.team({ slug: data.slug }).get.queryOptions());
   const teamQuery = createQuery(reactiveQueryArgs(() => teamOptions));
 
-  useNewTeamPost(() => ({ slug: data.slug, queryClient, userId }));
+  let getSocket = $state(() =>
+    edenRaw.team({ slug: data.slug }).listenMessageBoardPost.subscribe()
+  );
+  $effect(() => {
+    getSocket = () => edenRaw.team({ slug: data.slug }).listenMessageBoardPost.subscribe();
+  });
+
+  const teamPostSocket = useEdenWebSocket(
+    () => getSocket,
+    () => ({
+      onMessage: async (_, { data: newData }) => {
+        const { message } = newData as { message: string };
+        if (!(typeof message === "string")) return;
+        const parsedData = SuperJSON.parse(message) as Message;
+        const vals = () => ({ slug: data.slug, queryClient, userId });
+        await handleNewTeamPost(parsedData, vals);
+        await handleDeleteTeamPost(parsedData, vals);
+        await handleUpdateTeamPost(parsedData, vals);
+      },
+    })
+  );
 
   const fetchNextPage = () =>
     $teamMessageBoardPostQuery.hasNextPage &&
@@ -67,7 +94,7 @@
   {/if}
   {#if $teamMessageBoardPostQuery.isFetchingNextPage}
     <div
-      class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
+      class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
     >
       <LoaderCircle class="size-4 animate-spin" />
       <p class="text-sm">Loading more posts...</p>
