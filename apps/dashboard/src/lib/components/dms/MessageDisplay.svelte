@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Virtualizer } from "virtua/svelte";
   import { Sticker } from "@reintersect/ui/icons";
-  import { eden, edenRaw, type InferOutput } from "$lib/backendClient";
+  import { edenRaw, type InferOutput } from "$lib/backendClient";
   import { reactiveQueryArgs } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
   import { createInfiniteQuery } from "@tanstack/svelte-query";
@@ -11,16 +11,23 @@
     limit: number;
     name: string;
     isFetching: boolean;
+    createReaction: (messageId: string, reaction: string) => void;
+    removeReaction: (messageId: string, reaction: string) => void;
   }
 
-  const { id, limit, name }: Props = $props();
+  const { id, limit, name, createReaction, removeReaction }: Props = $props();
 
   const messages = createInfiniteQuery<InferOutput["message"][":toMemberId"]["get"]>(
     reactiveQueryArgs(() => ({
       queryKey: ["messages", id],
       queryFn: async ({ pageParam }) => {
         const { data, error } = await edenRaw.message({ toMemberId: id }).get({
-          query: { limit, ...((pageParam as string | undefined) ? { cursor: pageParam } : {}) },
+          query: {
+            limit,
+            ...((pageParam as string | undefined)
+              ? { cursor: pageParam as string | undefined }
+              : {}),
+          },
           headers: { transformed: true },
         });
 
@@ -73,6 +80,7 @@
           isLastMessage: index === 0,
           isNextFullMessage,
           isPrevFullMessage,
+          reactions: message.reactions,
         };
       })
       .reverse()
@@ -143,7 +151,7 @@
         shift={isPrepend}
       >
         {#snippet children(item)}
-          <MessageGroup {...item} />
+          <MessageGroup {...item} {createReaction} {removeReaction} />
         {/snippet}
       </Virtualizer>
     </div>

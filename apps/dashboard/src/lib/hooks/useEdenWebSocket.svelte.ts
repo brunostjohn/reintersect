@@ -3,35 +3,53 @@
 // MAINLY FROM THE TYPESCRIPT SIDE BUT HOLY FUCK
 // ---
 // INCREMENT THIS COUNTER FOR EVERY HOUR WASTED FUCKING WITH THE TYPES
-// Counter: 7
+// Counter: 9
+//
+// IT FUCKING WORKS HOLY SHIT!
 
 import type { Treaty } from "@elysiajs/eden";
 import type { EdenWS } from "@elysiajs/eden/treaty";
 import { watch } from "runed";
 import { onDestroy } from "svelte";
 import { dev } from "$app/environment";
+import type { InputSchema, MaybeArray } from "elysia";
 
-type ExtractGeneric<Type> = Type extends EdenWS<infer X> ? X : never;
+type ExtractSchema<WS> = WS extends EdenWS<infer Schema> ? Schema : never;
 
 interface EdenWebSocketOptions<
-  WS extends EdenWS,
+  WS extends EdenWS<Schema>,
+  Schema extends InputSchema<any>,
+  SchemaBody extends Parameters<WS["send"]>[0] = Parameters<WS["send"]>[0],
+  SchemaResponse extends Parameters<Parameters<WS["subscribe"]>[0]>[0]["data"] = Parameters<
+    Parameters<WS["subscribe"]>[0]
+  >[0]["data"],
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   HeartbeatMessage extends object = {},
 > {
-  onMessage?: (ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["response"]>) => void;
+  onMessage?: (ws: WS, data: Treaty.OnMessage<SchemaResponse>) => void;
   onOpen?: (ws: WS) => void;
   onClose?: (ws: WS) => void;
-  onError?: (ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["response"]>) => void;
+  onError?: (ws: WS, data: Treaty.OnMessage<SchemaResponse>) => void;
   sendHeartbeat?: boolean;
   heartbeatMessage?: HeartbeatMessage;
   heartbeatTimeout?: number;
   heartbeatInterval?: number;
 }
 
-class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type: "heartbeat" }> {
+class EdenWebSocket<
+  WS extends EdenWS<Schema>,
+  Schema extends InputSchema<any>,
+  SchemaBody extends Parameters<WS["send"]>[0] = Parameters<WS["send"]>[0],
+  SchemaResponse extends Parameters<Parameters<WS["subscribe"]>[0]>[0]["data"] = Parameters<
+    Parameters<WS["subscribe"]>[0]
+  >[0]["data"],
+  HeartbeatMessage extends object = { type: "heartbeat" },
+> {
   #getEdenWs: () => WS;
 
-  #getOptions = $state<() => EdenWebSocketOptions<WS, HeartbeatMessage>>(() => ({}));
+  #getOptions = $state<
+    () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>
+  >(() => ({}));
 
   #onMessageHandler = $derived(this.#getOptions().onMessage ?? (() => {}));
 
@@ -61,7 +79,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   #lastPingSentAt = $state<number>(Date.now());
 
-  #unsentQueue = $state<ExtractGeneric<WS>["body"][]>([]);
+  #unsentQueue = $state<Schema["body"][]>([]);
 
   #reopenTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
@@ -89,7 +107,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   #dispatchUnlisteners() {
     if (!this.#cleanupFunctions || this.#cleanupFunctions.length === 0) return;
-    console.log("Dispatching unlisteners", this.#cleanupFunctions);
+    if (dev) console.log("Dispatching unlisteners", this.#cleanupFunctions);
 
     while (this.#cleanupFunctions.length > 0) {
       const cleanup = this.#cleanupFunctions.shift();
@@ -101,7 +119,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   constructor(
     getEdenWs: () => () => WS,
-    options: () => EdenWebSocketOptions<WS, HeartbeatMessage>
+    options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>
   ) {
     this.#getEdenWs = getEdenWs();
     this.#getOptions = options;
@@ -246,7 +264,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 
   #attachEventHandlers(ws: WS) {
     const createWebSocketCb =
-      <T extends Treaty.OnMessage<ExtractGeneric<WS>["body"]> | Event | CloseEvent | ErrorEvent>(
+      <T extends Treaty.OnMessage<SchemaResponse> | Event | CloseEvent | ErrorEvent>(
         cb: (ws: WS, data: T) => void,
         ws: WS
       ) =>
@@ -258,7 +276,6 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     const onClose = createWebSocketCb(this.#onClose.bind(this), ws);
     const onError = createWebSocketCb(this.#onError.bind(this), ws);
 
-    // @ts-expect-error - badly typed
     ws.on("message", onMessage);
     ws.on("open", onOpen);
     ws.on("close", onClose);
@@ -275,7 +292,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     };
   }
 
-  #onMessage(ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["body"]>) {
+  #onMessage(ws: WS, data: Treaty.OnMessage<SchemaResponse>) {
     this.#lastMessageReceivedAt = Date.now();
     if (data.data?.type === "heartbeat") {
       this.#lastPingSentAt = Date.now();
@@ -315,7 +332,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     }
   }
 
-  #onError(ws: WS, data: Treaty.OnMessage<ExtractGeneric<WS>["body"]>) {
+  #onError(ws: WS, data: Treaty.OnMessage<SchemaResponse>) {
     this.#closeAndReopen();
     this.#onErrorHandler(ws, data);
   }
@@ -324,7 +341,7 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
     return this.#ws?.ws.readyState === WebSocket.OPEN;
   }
 
-  send(data: ExtractGeneric<WS>["body"]): this {
+  send(data: MaybeArray<SchemaBody>): this {
     if (this.#ws?.ws.readyState === WebSocket.OPEN) {
       this.#ws?.send(data);
     } else {
@@ -345,10 +362,16 @@ class EdenWebSocket<WS extends EdenWS, HeartbeatMessage extends object = { type:
 }
 
 export const useEdenWebSocket = <
-  WS extends EdenWS,
+  WS extends EdenWS<Schema>,
+  Schema extends InputSchema<any>,
+  SchemaBody extends Parameters<WS["send"]>[0] = Parameters<WS["send"]>[0],
+  SchemaResponse extends Parameters<Parameters<WS["subscribe"]>[0]>[0]["data"] = Parameters<
+    Parameters<WS["subscribe"]>[0]
+  >[0]["data"],
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   HeartbeatMessage extends object = {},
 >(
   getEdenWs: () => () => WS,
-  options: () => EdenWebSocketOptions<WS, HeartbeatMessage>
-) => new EdenWebSocket<WS, HeartbeatMessage>(getEdenWs, options);
+  options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>
+) =>
+  new EdenWebSocket<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>(getEdenWs, options);

@@ -4,10 +4,10 @@
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { edenRaw, queries } from "$lib/backendClient";
+  import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick } from "svelte";
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { fly } from "svelte/transition";
@@ -69,14 +69,86 @@
   const socket = useEdenWebSocket(
     () => getSocket,
     () => ({
-      onMessage: async (_, { data: { message } }) => {
-        const parsedMessage = SuperJSON.parse(message);
+      onMessage: async (_, { data: { type, ...rest } }) => {
+        if (type !== "message" || !("message" in rest)) return;
+        const message = rest.message as string;
+
+        if (message.length === 0) return;
+
+        // the types here are comically bad so i'll fix it in the silliest way possible
+        const parsedMessage = SuperJSON.parse(message) as Parameters<
+          Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
+        >[0]["data"];
         if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
           return;
 
         if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
-          // @ts-expect-error - badly typed
           typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+          return;
+        }
+
+        if (parsedMessage.type === "reaction") {
+          const { reaction } = parsedMessage;
+          const queryKey = ["messages", toMemberId];
+
+          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
+            queryKey,
+            (oldData) => {
+              if (!oldData) return oldData;
+
+              return {
+                pages: oldData.pages.map((page) => {
+                  return {
+                    ...page,
+                    messages: page.messages.map((message) =>
+                      message.id === reaction.messageId
+                        ? {
+                            ...message,
+                            reactions: [...message.reactions, reaction],
+                          }
+                        : message
+                    ),
+                  };
+                }),
+                pageParams: oldData.pageParams,
+              };
+            }
+          );
+
+          return;
+        }
+
+        if (parsedMessage.type === "removeReaction") {
+          const { reaction } = parsedMessage;
+          const queryKey = ["messages", toMemberId];
+
+          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
+            queryKey,
+            (oldData) => {
+              if (!oldData) return oldData;
+
+              return {
+                pages: oldData.pages.map((page) => {
+                  return {
+                    ...page,
+                    messages: page.messages.map((message) =>
+                      message.id === reaction.messageId
+                        ? {
+                            ...message,
+                            reactions: message.reactions.filter(
+                              (r) =>
+                                r.emoji !== reaction.emoji && r.member.id !== reaction.member.id
+                            ),
+                          }
+                        : message
+                    ),
+                  };
+                }),
+                pageParams: oldData.pageParams,
+              };
+            }
+          );
+
           return;
         }
 
@@ -89,7 +161,6 @@
               pages: { nextCursor: string; messages: { id: string }[] }[];
               pageParams: null[];
             }) => {
-              // @ts-expect-error - badly typed
               const newMessage = parsedMessage.message;
               const firstPage = oldData.pages[0];
 
@@ -164,6 +235,14 @@
       editor?.focusEditor();
     });
   });
+
+  const createReaction = (messageId: string, reaction: string) => {
+    socket?.send({ type: "reaction", messageId, reaction });
+  };
+
+  const removeReaction = (messageId: string, reaction: string) => {
+    socket?.send({ type: "removeReaction", messageId, reaction });
+  };
 </script>
 
 <div class="relative flex h-full w-full flex-col">
@@ -235,6 +314,8 @@
       bind:this={display}
       name={$personQuery?.data?.user.firstName ?? ""}
       isFetching={$personQuery?.isFetching}
+      {createReaction}
+      {removeReaction}
     />
   {/if}
 
