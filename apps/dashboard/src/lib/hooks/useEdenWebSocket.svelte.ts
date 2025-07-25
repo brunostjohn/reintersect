@@ -167,7 +167,8 @@ class EdenWebSocket<
       this.#dispatchUnlisteners();
       this.#cleanupFunctions = [];
       this.#closedCleanly = true;
-      if (this.#ws?.ws.readyState === WebSocket.OPEN) {
+      if (!this.#ws || !this.#ws.ws) return;
+      if (this.#ws.ws.readyState === WebSocket.OPEN) {
         this.#ws.close();
       }
     });
@@ -268,6 +269,8 @@ class EdenWebSocket<
   }
 
   #attachEventHandlers(ws: WS) {
+    if (!ws) return () => {};
+
     const createWebSocketCb =
       <T extends Treaty.OnMessage<SchemaResponse> | Event | CloseEvent | ErrorEvent>(
         cb: (ws: WS, data: T) => void,
