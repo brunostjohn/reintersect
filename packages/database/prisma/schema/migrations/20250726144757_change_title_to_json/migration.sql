@@ -6,6 +6,7 @@ ALTER TABLE "TeamMessageBoardPost" ALTER COLUMN "title" TYPE JSON USING
       'type', 'doc',
       'content', json_build_array(
         json_build_object(
+          'type', 'paragraph',
           'content', json_build_array(
             json_build_object(
               'type', 'text',
