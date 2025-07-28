@@ -14,7 +14,7 @@ export const createPostMutation = (
   createMutation<
     InferOutput["team"][":slug"]["messageBoardPost"]["post"],
     Error,
-    { title: string; content: JSONContent }
+    { title: JSONContent; content: JSONContent }
   >(
     reactiveQueryArgs(() => ({
       key: ["messageBoardPost", "post", "create", vals().teamSlug],

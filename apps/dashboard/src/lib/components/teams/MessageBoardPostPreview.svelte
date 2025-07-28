@@ -129,12 +129,20 @@
       </div>
     </div>
 
-    <p class="mb-2 px-6 text-3xl font-semibold">{post.title}</p>
+    <Tiptap
+      class="mb-2 px-6 text-3xl font-semibold"
+      json={post.title as JSONContent}
+      type="title"
+      editable={false}
+      autofocus={false}
+      disableDefaultExtensions
+    />
     <Tiptap
       json={post.content as JSONContent}
       editable={false}
       autofocus={false}
       class="mb-6 px-6"
+      type="posts"
     />
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>

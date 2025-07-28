@@ -3,11 +3,11 @@ import { db, redis } from "@/db";
 import { env } from "@/env";
 import { task, logger } from "@trigger.dev/sdk/v3";
 import { generateHTML } from "@tiptap/html";
-import { getExtensionsWithPropSet } from "@reintersect/ui";
 import type { JSONContent } from "@tiptap/core";
 import TurndownService from "turndown";
 import { generateText } from "ai";
 import { createAISummaryPrompt } from "./createAISummary.prompt";
+import { getExtensions } from "@reintersect/ui";
 
 export interface AISummaryPayload {
   teamId: string;
@@ -42,7 +42,7 @@ export const createAISummaryTask = task({
     const { content } = post;
     const html = generateHTML(
       content as JSONContent,
-      getExtensionsWithPropSet({
+      getExtensions("posts", {
         editable: false,
         autofocus: false,
         smallerHeadings: true,

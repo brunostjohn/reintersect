@@ -24,14 +24,14 @@
       composerTeam.team = null;
     }
 
-    if (selectedTeam !== null && title.trim().length > 0) {
+    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam !== null && title.trim().length === 0) {
+    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
       selectedTeamRef?.blur();
-      titleRef?.focus();
+      titleEditorRef?.focusEditor();
       return;
     }
 
@@ -40,8 +40,12 @@
       return;
     }
   };
+
   const handleExitTasks = () => {
-    if (title.trim().length > 0 || !editorRef?.isEmpty()) {
+    titleContent = titleEditorRef?.getContent() ?? null;
+    content = editorRef?.getContent() ?? null;
+
+    if (!titleEditorRef?.isContentEmpty() || !editorRef?.isEmpty()) {
       composerState.hasUserFuckedWithComposer = true;
     } else {
       composerState.hasUserFuckedWithComposer = false;
@@ -79,27 +83,18 @@
   });
 
   let editorRef: Tiptap | null = $state(null);
+  let titleEditorRef: ReturnType<typeof Tiptap> | null = $state(null);
 
-  let title = $state("");
-  let titleRef: HTMLTextAreaElement | null = $state(null);
+  let titleContent = $state<JSONContent | null>(null);
   let content = $state<JSONContent | null>(null);
-
-  const handleTitleInput = () => {
-    if (!titleRef) return;
-
-    titleRef.style.height = "auto";
-    titleRef.style.height = `${titleRef.scrollHeight}px`;
-    title = title.replace(/\n/g, "");
-  };
 
   const handleTitleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      titleRef?.blur();
       editorRef?.focusEditor();
     }
 
-    if ((e.key === "ArrowLeft" && title.trim().length === 0) || e.key === "ArrowUp") {
+    if ((e.key === "ArrowLeft" && titleEditorRef?.isEmpty()) || e.key === "ArrowUp") {
       e.preventDefault();
 
       if (teamInputRef) {
@@ -124,7 +119,7 @@
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
   const handleTeamSelect = (slug: string) => {
     selectedTeam = slug;
-    titleRef?.focus();
+    titleEditorRef?.focusEditor();
   };
 
   const handleTeamRemove = () => {
@@ -136,14 +131,17 @@
   };
 
   let isSubmittable = $state(false);
-  const recalculateIsSubmittable = useDebounce(() => {
-    isSubmittable =
-      title.trim().length > 0 &&
-      content !== null &&
-      "content" in (content?.content?.[0] ?? {}) &&
+
+  const canSubmit = () => {
+    return (
+      !titleEditorRef?.isContentEmpty() &&
+      !editorRef?.isContentEmpty() &&
       selectedTeam !== null &&
-      selectedTeamIsLegit &&
-      !editorRef?.isEmpty();
+      selectedTeamIsLegit
+    );
+  };
+  const recalculateIsSubmittable = useDebounce(() => {
+    isSubmittable = canSubmit();
   }, 50);
 
   let selectedTeamIsLegit = $state(false);
@@ -152,21 +150,20 @@
     recalculateIsSubmittable();
   };
 
-  const handleContentChange = (newContent: JSONContent) => {
-    content = newContent;
-    recalculateIsSubmittable();
-  };
-
   const handleSubmit = async () => {
-    if (!isSubmittable) return;
-    await $postMutation.mutateAsync({ title, content: $state.snapshot(content)! });
+    if (!canSubmit()) return; // No racing the debounce
+
+    await $postMutation.mutateAsync({
+      title: titleEditorRef?.getTrimmedContent()!,
+      content: editorRef?.getTrimmedContent()!,
+    });
   };
 
   const queryClient = useQueryClient();
   const postMutation = createPostMutation(queryClient, () => ({
     teamSlug: selectedTeam!,
     onsubmit: () => {
-      title = "";
+      titleEditorRef?.clearContent();
       editorRef?.clearContent();
       selectedTeam = null;
       composerState.open = false;
@@ -190,29 +187,31 @@
     {:else}
       <TeamInput bind:this={teamInputRef} onSelect={handleTeamSelect} />
     {/if}
-    <textarea
-      class="mr-6N mx-4 mb-2 resize-none break-words bg-transparent text-3xl font-bold !outline-none !ring-0 placeholder:text-3xl placeholder:font-bold"
-      placeholder="What is this post about?"
-      bind:value={title}
-      rows={1}
-      oninput={handleTitleInput}
-      wrap="soft"
-      bind:this={titleRef}
-      onkeydown={handleTitleKeyDown}
-    ></textarea>
+
     <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="mb-4 mr-4 flex gap-2" onkeydown={handleSubmitKeyDown}>
+    <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
       <Tiptap
+        class="mb-2 text-3xl font-semibold"
+        placeholder="What is this post about?"
+        onContentChange={recalculateIsSubmittable}
+        json={titleContent}
+        bind:this={titleEditorRef}
+        type="title"
+        disableDefaultExtensions
+      />
+
+      <Tiptap
+        onContentChange={recalculateIsSubmittable}
         json={content}
-        onContentChange={handleContentChange}
         bind:this={editorRef}
         ignoreCmdEnter
+        type="posts"
       />
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
-        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>
