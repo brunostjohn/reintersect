@@ -2,7 +2,7 @@
   import { type InferOutput } from "$lib/backendClient";
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
-  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
 
@@ -33,6 +33,8 @@
   };
 
   const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
+
+  const others = $derived(reaction.count - (reaction.users?.length ?? 0));
 </script>
 
 <Tooltip.Root delayDuration={700}>
@@ -80,5 +82,28 @@
       </button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content></Tooltip.Content>
+  <Tooltip.Content>
+    <div class="flex flex-col gap-1">
+      {#each reaction.users ?? [] as user (user.id)}
+        <div class="flex items-center gap-2">
+          <Avatar.Root class="size-4">
+            <Avatar.Image src={user.imageUrl} alt={user.name} />
+            <Avatar.Fallback class="text-[0.5rem]">
+              {user.firstName?.slice(0, 1)}{user.lastName?.slice(0, 1)}
+            </Avatar.Fallback>
+          </Avatar.Root>
+          <p class="text-sm">
+            {user.firstName}
+            {user.lastName}
+          </p>
+        </div>
+      {/each}
+      {#if others > 0}
+        <p class="text-sm text-muted-foreground">
+          {others}
+          {others === 1 ? "other" : "others"}.
+        </p>
+      {/if}
+    </div>
+  </Tooltip.Content>
 </Tooltip.Root>

@@ -2,7 +2,7 @@
   import { type InferOutput } from "$lib/backendClient";
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
-  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
 
@@ -82,5 +82,25 @@
       >
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content></Tooltip.Content>
+  <Tooltip.Content>
+    <div class="flex flex-col gap-1">
+      {#each reactions ?? [] as reaction (reaction.member.user.id)}
+        <div class="flex items-center gap-2">
+          <Avatar.Root class="size-4">
+            <Avatar.Image src={reaction.member.user.imageUrl} alt={reaction.member.user.name} />
+            <Avatar.Fallback class="text-[0.5rem]">
+              {reaction.member.user.firstName?.slice(0, 1)}{reaction.member.user.lastName?.slice(
+                0,
+                1
+              )}
+            </Avatar.Fallback>
+          </Avatar.Root>
+          <p class="text-sm">
+            {reaction.member.user.firstName}
+            {reaction.member.user.lastName}
+          </p>
+        </div>
+      {/each}
+    </div>
+  </Tooltip.Content>
 </Tooltip.Root>
