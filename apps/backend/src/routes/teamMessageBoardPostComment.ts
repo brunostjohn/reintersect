@@ -48,7 +48,11 @@ export const teamMessageBoardPostCommentHandle = createElysia({
 
         return { post, pub, sub };
       })
+      .onError(({ error }) => {
+        log.error({ error }, "Error in team message board post comment group");
+      })
       .ws("/listenComments", {
+        closeOnBackpressureLimit: true,
         body: t.Union([
           t.Object({
             type: t.Literal("heartbeat"),
