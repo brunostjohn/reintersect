@@ -9,10 +9,10 @@ import { writeFile } from "fs/promises";
 GlobalFonts.registerFromPath(join(__dirname, "AppleColorEmoji.ttf"), "AppleColorEmoji");
 
 export interface ColourMap {
-  backgroundStyle: string;
+  backgroundStyle: string[];
   textStyle: string;
-  borderStyleReacted: string;
-  borderStyleUnreacted: string;
+  borderStyleReacted: string[];
+  borderStyleUnreacted: string[];
 }
 
 const colorLuminance = (hex: string, lum: number) => {
@@ -54,7 +54,8 @@ export const generateEmojiColourMaps = async () => {
 
   bar.stop();
   console.log("Generated emoji colour maps!");
-  await writeFile(join(__dirname, "emojiMaps.json"), JSON.stringify(emojiMaps, null, 2));
+
+  await writeFile(join(__dirname, "emojiMaps.json"), JSON.stringify(emojiMaps));
 };
 
 const processOneEmoji = async (emojiText: string, emojiMaps: Record<string, ColourMap> = {}) => {
@@ -94,22 +95,24 @@ const processOneEmoji = async (emojiText: string, emojiMaps: Record<string, Colo
   const hex = (r: number, g: number, b: number) =>
     `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
   emojiMaps[emojiText] = {
-    backgroundStyle: `background: linear-gradient(to right bottom, ${paletteArray
+    backgroundStyle: paletteArray
       ?.slice(0, 3)
       .map(([r, g, b]) => hex(r, g, b))
       .map((c) => colorLuminance(c, -0.2))
-      .sort()
-      .join(", ")})`,
-    textStyle: `color: ${colorLuminance(paletteArray.map(([r, g, b]) => hex(r, g, b)).toSorted()?.[Math.round((paletteArray.length / 4) * 3)] ?? "#000000", 0.9)}`,
-    borderStyleReacted: `background: linear-gradient(to left bottom, ${paletteArray
+      .sort(),
+    textStyle: colorLuminance(
+      paletteArray.map(([r, g, b]) => hex(r, g, b)).toSorted()?.[
+        Math.round((paletteArray.length / 4) * 3)
+      ] ?? "#000000",
+      0.9
+    ),
+    borderStyleReacted: paletteArray
       .slice(0, 3)
       .map(([r, g, b]) => hex(r, g, b))
-      .map((c) => colorLuminance(c, -0.2))
-      .join(", ")})`,
-    borderStyleUnreacted: `background: linear-gradient(to left bottom, ${paletteArray
+      .map((c) => colorLuminance(c, -0.2)),
+    borderStyleUnreacted: paletteArray
       .slice(0, 3)
       .map(([r, g, b]) => hex(r, g, b))
-      .map((c) => `${c}a0`)
-      .join(", ")})`,
+      .map((c) => `${c}a0`),
   };
 };

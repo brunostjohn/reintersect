@@ -56,7 +56,7 @@
 
 <div class="mb-4 flex items-center justify-between">
   <button
-    class="text-muted-foreground hover:text-primary -ml-1 flex items-center gap-1 text-sm transition-all"
+    class="-ml-1 flex items-center gap-1 text-sm text-muted-foreground transition-all hover:text-primary"
     {onclick}
   >
     <ChevronLeft class="h-4 w-4" /> Go back
