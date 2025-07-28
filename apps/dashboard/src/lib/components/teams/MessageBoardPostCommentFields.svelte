@@ -37,7 +37,6 @@
     if (editorRef?.isContentEmpty()) return;
 
     $messageBoardPostCommentMutation.mutateAsync({ content: editorRef?.getTrimmedContent() });
-    editorRef?.clearContent();
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
