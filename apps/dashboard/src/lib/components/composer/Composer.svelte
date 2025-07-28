@@ -24,7 +24,7 @@
       composerTeam.team = null;
     }
 
-    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
     }
