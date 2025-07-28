@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Separator, Tooltip, Button, Tiptap, useSuggestionState } from "@reintersect/ui";
-  import type { JSONContent } from "@tiptap/core";
   import { createCommentMutation } from "./commentMutation";
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { UserAvatar } from "../ui";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { useDebounce } from "runed";
 
   interface Props {
     teamSlug: string;
@@ -26,11 +26,10 @@
 
   const editorId = $derived(editorRef?.getEditorId());
 
-  let content = $state<JSONContent | null>(null);
-
-  const canSubmit = $derived(
-    content !== null && "content" in (content?.content?.[0] ?? {}) && !editorRef?.isEmpty()
-  );
+  let canSubmit = $state(false);
+  const updateCanSubmit = useDebounce(() => {
+    canSubmit = !editorRef?.isContentEmpty();
+  }, 50);
 
   const suggestionState = useSuggestionState();
 
@@ -39,12 +38,8 @@
       e.preventDefault();
 
       if (!canSubmit || suggestionState.checkOpenByPrefix(editorId)) return;
-      $messageBoardPostCommentMutation.mutateAsync({ content });
+      $messageBoardPostCommentMutation.mutateAsync({ content: editorRef?.getTrimmedContent() });
     }
-  };
-
-  const handleContentChange = (newContent: JSONContent) => {
-    content = newContent;
   };
 </script>
 
@@ -57,7 +52,7 @@
       placeholder="Start writing your reply or type '/' for commands..."
       shiftEnterIsNewLine
       ignoreEnter
-      onContentChange={handleContentChange}
+      onContentChange={updateCanSubmit}
       disableDragHandle
       bind:this={editorRef}
     />
@@ -69,10 +64,12 @@
             size="icon"
             onclick={() => {
               if (!canSubmit) return;
-              $messageBoardPostCommentMutation.mutateAsync({ content });
+              $messageBoardPostCommentMutation.mutateAsync({
+                content: editorRef?.getTrimmedContent(),
+              });
             }}
             disabled={!canSubmit}
-            class="mb-auto aspect-square size-8 w-fit rounded-full bg-brand-600 text-white transition-all hover:bg-brand-500 disabled:opacity-50"
+            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>
