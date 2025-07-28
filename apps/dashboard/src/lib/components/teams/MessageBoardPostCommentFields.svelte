@@ -33,12 +33,19 @@
 
   const suggestionState = useSuggestionState();
 
+  const submit = () => {
+    if (editorRef?.isContentEmpty()) return;
+
+    $messageBoardPostCommentMutation.mutateAsync({ content: editorRef?.getTrimmedContent() });
+    editorRef?.clearContent();
+  };
+
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.metaKey) {
       e.preventDefault();
 
       if (!canSubmit || suggestionState.checkOpenByPrefix(editorId)) return;
-      $messageBoardPostCommentMutation.mutateAsync({ content: editorRef?.getTrimmedContent() });
+      submit();
     }
   };
 </script>
@@ -62,12 +69,7 @@
           <Button
             {...props}
             size="icon"
-            onclick={() => {
-              if (!canSubmit) return;
-              $messageBoardPostCommentMutation.mutateAsync({
-                content: editorRef?.getTrimmedContent(),
-              });
-            }}
+            onclick={submit}
             disabled={!canSubmit}
             class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
