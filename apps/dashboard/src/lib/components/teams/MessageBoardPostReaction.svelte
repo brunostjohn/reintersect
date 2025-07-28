@@ -2,7 +2,7 @@
   import { type InferOutput } from "$lib/backendClient";
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
   import { createNonPropagatingHandler } from "$lib/utils";
-  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly, type FlyParams } from "svelte/transition";
 
@@ -35,6 +35,8 @@
   };
 
   const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
+
+  const others = $derived(reaction._count.emoji - (reaction.users?.length ?? 0));
 </script>
 
 <Tooltip.Root delayDuration={700}>
@@ -82,5 +84,34 @@
       </button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content></Tooltip.Content>
+  <Tooltip.Content>
+    <div class="flex flex-col gap-1">
+      {#each reaction.users ?? [] as user (user.createdByMember.user.id)}
+        <div class="flex items-center gap-2">
+          <Avatar.Root class="size-4">
+            <Avatar.Image
+              src={user.createdByMember.user.imageUrl}
+              alt={user.createdByMember.user.name}
+            />
+            <Avatar.Fallback class="text-[0.5rem]">
+              {user.createdByMember.user.firstName?.slice(
+                0,
+                1
+              )}{user.createdByMember.user.lastName?.slice(0, 1)}
+            </Avatar.Fallback>
+          </Avatar.Root>
+          <p class="text-sm">
+            {user.createdByMember.user.firstName}
+            {user.createdByMember.user.lastName}
+          </p>
+        </div>
+      {/each}
+      {#if others > 0}
+        <p class="text-sm text-muted-foreground">
+          {others}
+          {others === 1 ? "other" : "others"}.
+        </p>
+      {/if}
+    </div>
+  </Tooltip.Content>
 </Tooltip.Root>
