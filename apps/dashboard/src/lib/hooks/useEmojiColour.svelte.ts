@@ -75,19 +75,25 @@ class LocalEmojiColourStore {
   }
 
   get backgroundStyle() {
-    return this.#emojiColours?.backgroundStyle || "";
+    return this.#emojiColours?.backgroundStyle
+      ? `background: linear-gradient(to right bottom, ${this.#emojiColours.backgroundStyle.join(", ")})`
+      : "";
   }
 
   get textStyle() {
-    return this.#emojiColours?.textStyle || "";
+    return this.#emojiColours?.textStyle ? `color: ${this.#emojiColours.textStyle}` : "";
   }
 
   get borderStyleReacted() {
-    return this.#emojiColours?.borderStyleReacted || "";
+    return this.#emojiColours?.borderStyleReacted
+      ? `background: linear-gradient(to left bottom, ${this.#emojiColours.borderStyleReacted.join(", ")})`
+      : "";
   }
 
   get borderStyleUnreacted() {
-    return this.#emojiColours?.borderStyleUnreacted || "";
+    return this.#emojiColours?.borderStyleUnreacted
+      ? `background: linear-gradient(to left bottom, ${this.#emojiColours.borderStyleUnreacted.join(", ")})`
+      : "";
   }
 }
 

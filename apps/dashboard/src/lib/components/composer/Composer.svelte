@@ -211,7 +211,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
-        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>
