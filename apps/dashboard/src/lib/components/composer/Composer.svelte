@@ -192,7 +192,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
       <Tiptap
-        class="mb-2 text-3xl font-semibold"
+        class="mb-4 text-3xl font-semibold"
         placeholder="What is this post about?"
         onContentChange={recalculateIsSubmittable}
         json={titleContent}
