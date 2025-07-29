@@ -6,6 +6,8 @@ import { log } from "@/log";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import type { Cluster } from "ioredis";
+import { tasks } from "@trigger.dev/sdk/v3";
+import { AISummaryTask } from "@/trigger";
 
 export const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -548,6 +550,17 @@ export const teamMessageBoardPostHandle = createElysia({
       redis.publish(
         `reintersect::team::${team.id}::messageBoardPost`,
         SuperJSON.stringify({ type: "create", post })
+      );
+
+      await tasks.trigger<AISummaryTask>(
+        "create-ai-summary",
+        {
+          teamId: team.id,
+          postId: post.id,
+          userId: user.id,
+          orgId: team.orgId,
+        },
+        { idempotencyKey: `create-ai-summary::${team.id}::${post.id}` }
       );
 
       return post;

@@ -1,5 +1,5 @@
 /// THIS BACKGROUND TASK GENERATES INTERNAL SUMMARIES FOR POSTS
-/// THESE WILL NEVER BE SHOWN TO THE USER, THEY ARE ONLY USED FOR FURTHER PROCESSING
+/// THESE WILL ONLY BE SHOWN TO THE USER FOR NOTIFICATIONS
 
 import { getModel } from "@/ai";
 import { db } from "@/db";
@@ -87,3 +87,5 @@ export const createAISummaryTask = task({
     };
   },
 });
+
+export type AISummaryTask = typeof createAISummaryTask;
