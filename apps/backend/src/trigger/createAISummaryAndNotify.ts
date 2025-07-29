@@ -7,8 +7,12 @@ import { env } from "@/env";
 import { task, logger } from "@trigger.dev/sdk/v3";
 import type { JSONContent } from "@tiptap/core";
 import { generateText } from "ai";
-import { createAISummaryPrompt, createAISummaryTitlePrompt } from "./createAISummary.prompt";
+import {
+  createAISummaryPrompt,
+  createAISummaryTitlePrompt,
+} from "./createAISummaryAndNotify.prompt";
 import { convertToMarkdown } from "@/markdownConvert";
+import { novu } from "@/novu";
 
 export interface AISummaryPayload {
   teamId: string;
@@ -17,8 +21,8 @@ export interface AISummaryPayload {
   orgId: string;
 }
 
-export const createAISummaryTask = task({
-  id: "create-ai-summary",
+export const createAISummaryAndNotifyTask = task({
+  id: "create-ai-summary-and-notify",
   run: async ({ teamId, postId, userId, orgId }: AISummaryPayload, { ctx }) => {
     logger.log("Creating AI summary", { teamId, postId, userId, orgId, ctx });
 
@@ -82,10 +86,23 @@ export const createAISummaryTask = task({
 
     logger.log("Updated post with AI summary", { summary });
 
+    await novu.trigger({
+      to: {
+        type: "Topic",
+        topicKey: `org::${orgId}::circle::${teamId}`,
+      },
+      payload: {
+        tenantId: orgId,
+        postId,
+        teamId,
+      },
+      workflowId: "new-circle-post",
+    });
+
     return {
       success: true,
     };
   },
 });
 
-export type AISummaryTask = typeof createAISummaryTask;
+export type AISummaryAndNotifyTask = typeof createAISummaryAndNotifyTask;
