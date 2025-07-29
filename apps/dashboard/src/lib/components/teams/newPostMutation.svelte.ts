@@ -9,7 +9,7 @@ import type { JSONContent } from "@tiptap/core";
 
 export const createPostMutation = (
   queryClient: QueryClient,
-  vals: () => { teamSlug: string; onsubmit: () => void }
+  vals: () => { teamSlug: string; onPosted: (postId: string) => void }
 ) =>
   createMutation<
     InferOutput["team"][":slug"]["messageBoardPost"]["post"],
@@ -79,7 +79,7 @@ export const createPostMutation = (
             .infiniteMessageBoardPost.get.queryOptions().queryKey,
         });
 
-        vals().onsubmit();
+        vals().onPosted(newData.id);
       },
       onError: async (error, { title, content }) => {
         if (dev) console.error(error);
