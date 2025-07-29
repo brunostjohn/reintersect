@@ -13,7 +13,7 @@
   import { blobUrlToBase64, isUrl, type ElementDimensions, type ImageState } from "./utils";
   import { useDragResize } from "./dragResize.svelte";
   import { normalizeUploadResponse } from "../utils";
-  import { dev } from "$app/environment";
+  import { DEV } from "esm-env";
   import NodeViewWrapper from "../NodeViewWrapper.svelte";
   import {
     ActionButton,
@@ -195,7 +195,7 @@
 
       updateAttributes(normalizedData);
     } catch (error) {
-      if (dev) console.error(error);
+      if (DEV) console.error(error);
 
       imageState = {
         ...imageState,
@@ -217,7 +217,7 @@
   >
     <div
       class={cn("relative flex h-full cursor-default flex-col items-center gap-2 rounded", {
-        "outline outline-2 outline-offset-1 outline-primary": selected || dragResize.isResizing,
+        "outline-primary outline outline-2 outline-offset-1": selected || dragResize.isResizing,
       })}
     >
       <div class="h-full">
@@ -230,8 +230,8 @@
 
           {#if imageState.error}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
-              <Info class="size-8 text-destructive" />
-              <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
+              <Info class="text-destructive size-8" />
+              <p class="text-muted-foreground mt-2 text-sm">Failed to load image</p>
             </div>
           {/if}
 

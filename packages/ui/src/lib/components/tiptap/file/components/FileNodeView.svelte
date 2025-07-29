@@ -5,7 +5,7 @@
   import NodeViewWrapper from "../../NodeViewWrapper.svelte";
   import { formatFileSize } from "../utils";
   import FileActions from "./FileActions.svelte";
-  import { dev } from "$app/environment";
+  import { DEV } from "esm-env";
 
   const { node, selected }: NodeViewProps = $props();
 
@@ -59,7 +59,7 @@
       toast.success("File downloaded successfully");
     } catch (error) {
       if (error instanceof Error) {
-        toast.error(dev ? error.message : "Failed to download file");
+        toast.error(DEV ? error.message : "Failed to download file");
       }
     }
   };
@@ -75,7 +75,7 @@
     class={cn(
       "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 pl-4 pr-4 dark:border-gray-700 dark:bg-gray-800",
       {
-        "outline outline-2 outline-offset-1 outline-primary": selected,
+        "outline-primary outline outline-2 outline-offset-1": selected,
       }
     )}
   >
@@ -86,7 +86,7 @@
     <div class="flex flex-col items-start gap-1">
       <div class="file-name">{title}</div>
 
-      <div class="file-size text-xs text-muted-foreground">
+      <div class="file-size text-muted-foreground text-xs">
         {fileSize}
       </div>
     </div>

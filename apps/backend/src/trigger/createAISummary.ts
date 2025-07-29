@@ -1,13 +1,14 @@
+/// THIS BACKGROUND TASK GENERATES INTERNAL SUMMARIES FOR POSTS
+/// THESE WILL NEVER BE SHOWN TO THE USER, THEY ARE ONLY USED FOR FURTHER PROCESSING
+
 import { getModel } from "@/ai";
-import { db, redis } from "@/db";
+import { db } from "@/db";
 import { env } from "@/env";
 import { task, logger } from "@trigger.dev/sdk/v3";
-import { generateHTML } from "@tiptap/html";
 import type { JSONContent } from "@tiptap/core";
-import TurndownService from "turndown";
 import { generateText } from "ai";
-import { createAISummaryPrompt } from "./createAISummary.prompt";
-import { getExtensions } from "@reintersect/ui";
+import { createAISummaryPrompt, createAISummaryTitlePrompt } from "./createAISummary.prompt";
+import { convertToMarkdown } from "@/markdownConvert";
 
 export interface AISummaryPayload {
   teamId: string;
@@ -16,47 +17,33 @@ export interface AISummaryPayload {
   orgId: string;
 }
 
-const generatingKey = (teamId: string, postId: string) =>
-  `reintersect::ai::summary::${teamId}::${postId}::generating`;
-
 export const createAISummaryTask = task({
   id: "create-ai-summary",
-  maxDuration: 1000,
   run: async ({ teamId, postId, userId, orgId }: AISummaryPayload, { ctx }) => {
     logger.log("Creating AI summary", { teamId, postId, userId, orgId, ctx });
-
-    const generating = await redis.get(generatingKey(teamId, postId));
-    if (generating) throw new Error("AI summary is already generating");
-
-    await redis.set(generatingKey(teamId, postId), "true", "EX", 60 * 60 * 24);
 
     const { result: post } = await db.teamMessageBoardPost.findUnique({
       where: {
         id: postId,
         teamId,
       },
+      include: {
+        author: {
+          include: {
+            user: true,
+          },
+        },
+        team: true,
+      },
     });
 
     if (!post) throw new Error("Post not found");
 
-    const { content } = post;
-    const html = generateHTML(
-      content as JSONContent,
-      getExtensions("posts", {
-        editable: false,
-        autofocus: false,
-        smallerHeadings: true,
-        disableDragHandle: true,
-        disableDefaultExtensions: false,
-      })
-    );
+    const { content, title } = post;
+    const contentMarkdown = convertToMarkdown(content as JSONContent, "posts");
+    const titleMarkdown = convertToMarkdown(title as JSONContent, "title");
 
-    logger.debug("Generated HTML", { html });
-
-    const turndown = new TurndownService();
-    const markdown = turndown.turndown(html);
-
-    logger.debug("Generated markdown", { markdown });
+    logger.debug("Generated markdown", { contentMarkdown, titleMarkdown });
 
     const model = getModel(env.AI_SUMMARY_MODEL, {
       orgId,
@@ -67,12 +54,20 @@ export const createAISummaryTask = task({
       },
     });
 
-    const { text } = await generateText({
+    const { text: contentSummary } = await generateText({
       model,
-      prompt: createAISummaryPrompt(markdown),
+      prompt: createAISummaryPrompt(contentMarkdown, titleMarkdown, {
+        userName: `${post.author.user.firstName} ${post.author.user.lastName}`,
+        teamName: post.team.name,
+      }),
     });
 
-    logger.debug("Generated summary", { text });
+    const { text: betterTitle } = await generateText({
+      model,
+      prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
+    });
+
+    logger.debug("Generated summary", { contentSummary, betterTitle });
 
     const { result: summary } = await db.teamMessageBoardPost.update({
       where: {
@@ -80,7 +75,8 @@ export const createAISummaryTask = task({
         teamId,
       },
       data: {
-        aiGeneratedSummary: text,
+        aiGeneratedSummary: contentSummary,
+        aiGeneratedTitle: betterTitle,
       },
     });
 
@@ -89,8 +85,5 @@ export const createAISummaryTask = task({
     return {
       success: true,
     };
-  },
-  onFailure: async ({ teamId, postId }) => {
-    await redis.del(generatingKey(teamId, postId));
   },
 });

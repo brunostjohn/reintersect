@@ -24,7 +24,10 @@ import {
 import { proxies } from "@/proxies";
 import { dev } from "./utils";
 import { sentry } from "./sentry";
+import { serve } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
+
+const { GET: novuGet, POST: novuPost, OPTIONS: novuOptions } = serve({ workflows: [] });
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -45,6 +48,12 @@ export const app = new Elysia()
       preflight: true,
     })
   )
+  .get("/novu/*", novuGet)
+  .post("/novu/*", novuPost)
+  .options("/novu/*", novuOptions)
+  .get("/novu", novuGet)
+  .post("/novu", novuPost)
+  .options("/novu", novuOptions)
   .all("/auth/*", betterAuthView, { parse: () => 1 })
   .on("start", async function start() {
     try {

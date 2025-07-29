@@ -8,6 +8,7 @@
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
   import { createQuery } from "@tanstack/svelte-query";
+  import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
 
   interface Props {
     teamSlug: string;
@@ -23,9 +24,9 @@
 
 {#if $teamQuery.data}
   {@const { emoji, name, memberCount, members, imageUrl, myRole } = $teamQuery.data}
-  <div class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4">
+  <div class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4">
     <div
-      class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
+      class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
     >
       <img
         src={imageUrl ?? `https://avatar.vercel.sh/${slug}`}
@@ -42,6 +43,7 @@
           <InviteTrigger />
           <EditModal {name} {slug} imageUrl={imageUrl ?? undefined} />
         {/if}
+        <TeamSubscribeToggle teamSlug={slug} />
       </div>
     </div>
     <div class="relative -top-12 mt-6 flex w-full gap-4">

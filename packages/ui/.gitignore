@@ -28,3 +28,4 @@ storybook-static
 
 src/lib/emojiIndex.json
 src/lib/emojiPickerIndex.json
+dist-extensions

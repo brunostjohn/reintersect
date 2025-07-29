@@ -1,2 +1,133 @@
-export const createAISummaryPrompt = (markdown: string) => `
+interface CreateAISummaryPromptProps {
+  userName: string;
+  teamName: string;
+}
+
+export const createAISummaryPrompt = (
+  contentMarkdown: string,
+  titleMarkdown: string,
+  { userName, teamName }: CreateAISummaryPromptProps
+) => `
+<context>
+You are an AI content summariser.
+
+You are given a content, a title, some details about the creator, and the name of the team.
+
+You need to summarise the content.
+</context>
+
+<instructions>
+- The summary should be a sentence or two. Keep it short and concise.
+- The summary should include actionable information.
+- Use the team name to make the summary more specific to what the team is doing.
+- The content and title are in markdown format.
+- Do not include any other text than the summary.
+- Below is an example of a summary. Use it as a reference.
+- Prefer to use the creator's first name in the summary.
+</instructions>
+
+<example>
+
+<creator>
+Name: ${userName}
+Team: ${teamName}
+</creator>
+
+<title>
+Fire Emoji Incident Report - Job Queue Blocked (Serialization Bug)
+</title>
+
+<content>
+Background workers are **stuck retrying** failed jobs due to a bad task serialisation bug.
+
+Here’s what we know so far:
+- Triggered by a malformed payload from a feature flag change
+- GitHub Actions and tests passed, but the code blew up on deserialization
+- Logs: Error: Cannot read properties of undefined (reading 'jobType')
+- Code snap (last commit): [Link Emoji Github PR #248](https://github.com/reintersect/reintersect/pull/248)
+
+Here's the problematic function from jobProcessor.js:
+\`\`\`javascript
+// Existing code in background worker
+function processJob(payload) {
+  const { jobType, data } = JSON.parse(payload);
+
+  switch (jobType) {
+    case 'email':
+      return handleEmailJob(data);
+    case 'sync':
+      return handleSyncJob(data);
+    default:
+      throw new Error(\`Unknown job type: \${jobType}\`);
+  }
+}
+\`\`\`
+Workers restarted manually, but the queue is still jammed. Need help digging.
+</content>
+
+<summary>
+Emily is reporting an incident with the background workers. They are stuck retrying failed jobs due to a bad task serialisation bug. She is asking for help.
+</summary>
+
+</example>
+
+<context>
+Below is the content and title of the post. This is the information you have to work with. DO NOT output anything BUT the summary.
+</context>
+
+<creator>
+Name: ${userName}
+</creator>
+
+<title>
+${titleMarkdown}
+</title>
+
+<content>
+${contentMarkdown}
+</content>
+`;
+
+export const createAISummaryTitlePrompt = (titleMarkdown: string, contentSummary: string) => `
+<context>
+You are an AI content summariser.
+
+You are given a title and a summary.
+
+You need to improve the title.
+</context>
+
+<instructions>
+- The title should be a single sentence.
+- Make the title more specific to the content.
+- Do not include any other text than the title.
+</instructions>
+
+<example>
+
+<summary>
+Emily is reporting an incident with the background workers. They are stuck retrying failed jobs due to a bad task serialisation bug. She is asking for help.
+</summary>
+
+<title>
+Fire Emoji Incident Report - Job Queue Blocked (Serialization Bug)
+</title>
+
+<betterTitle>
+Job queue blocked by serialization bug.
+</betterTitle>
+
+</example>
+
+<context>
+Below is the summary and title of the post. This is the information you have to work with. DO NOT output anything BUT the better title.
+</context>
+
+<summary>
+${contentSummary}
+</summary>
+
+<title>
+${titleMarkdown}
+</title>
 `;

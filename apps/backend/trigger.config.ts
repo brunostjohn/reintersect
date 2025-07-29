@@ -60,10 +60,12 @@ export default defineConfig({
           projectId: process.env.INFISICAL_PROJECT_ID!,
         });
 
-        return secrets.map((secret) => ({
-          name: secret.secretKey,
-          value: secret.secretValue,
-        }));
+        return [
+          ...secrets.map((secret) => ({
+            name: secret.secretKey,
+            value: secret.secretValue,
+          })),
+        ];
       }),
       prismaExtension({
         version: "6.7.0",

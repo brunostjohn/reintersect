@@ -24,6 +24,8 @@ import { appUrl, dev } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
+import { novu } from "@/novu";
+import { User } from "@reintersect/database";
 
 export type Auth = typeof auth;
 
@@ -226,6 +228,24 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    user: {
+      create: {
+        after: async (userUnforced) => {
+          const user = userUnforced as User;
+
+          await novu.subscribers.create({
+            subscriberId: user.id,
+            email: user.email,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            avatar: user.image,
+            data: {
+              userId: user.id,
+            },
+          });
+        },
+      },
+    },
     session: {
       create: {
         before: async (session) =>

@@ -4,7 +4,7 @@ import { getPostsExtensions } from "./posts";
 import { getCommentsExtensions } from "./comments";
 import { getTitleExtensions } from "./title";
 
-type ExtensionConfig = TiptapProps & {
+type ExtensionConfig = Omit<TiptapProps, "type"> & {
   bubbleMenuContainer?: HTMLElement;
   editorId?: string;
 };
@@ -20,7 +20,7 @@ const extensionCallbacks = {
 } as const;
 
 export const getExtensions = (type: ExtensionType, config: ExtensionConfig) => {
-  return extensionCallbacks[type](config);
+  return extensionCallbacks[type]({ ...config, type });
 };
 
 export type { ExtensionConfig, ExtensionType, ExtensionCallback };

@@ -16,6 +16,7 @@ import {
 import { env } from "@/env";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { novu } from "@/novu";
 
 export interface MemberInvite {
   memberId: string;
@@ -417,6 +418,19 @@ export const memberHandle = createElysia({
             hasPattern: false,
           },
         });
+
+        await novu.subscribers.patch(
+          {
+            email: updatedUser.email,
+            firstName: updatedUser.firstName,
+            lastName: updatedUser.lastName,
+            avatar: resolvedImage ? getFile({ key: resolvedImage }) : undefined,
+            data: {
+              userId: updatedUser.id,
+            },
+          },
+          updatedUser.id
+        );
       }
 
       if (subtitle) {

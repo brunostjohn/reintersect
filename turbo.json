@@ -30,7 +30,14 @@
     },
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**", "generatedClient/**"],
+      "outputs": [
+        ".svelte-kit/**",
+        "dist/**",
+        "build/**",
+        ".vercel/**",
+        "generatedClient/**",
+        "dist-extensions/**"
+      ],
       "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES"]
     },
     "trigger:deploy": {

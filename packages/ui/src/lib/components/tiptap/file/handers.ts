@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { toast } from "svelte-sonner";
 import { fileToBase64 } from "../image/utils";
 import { invariant } from "../utils";
-import { dev } from "$app/environment";
+import { DEV } from "esm-env";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
   files.forEach(async (file) => {
@@ -45,7 +45,7 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
     if (err instanceof Error) {
       toast.error("File processing error", {
         position: "bottom-right",
-        description: dev
+        description: DEV
           ? err.message
           : `An error occurred while processing the file: ${file.name}.`,
       });

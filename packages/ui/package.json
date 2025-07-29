@@ -2,8 +2,9 @@
   "name": "@reintersect/ui",
   "version": "0.0.1",
   "scripts": {
-    "build": "vite build && npm run prepack",
+    "build": "vite build && npm run prepack && pnpm run build:extensions",
     "build-storybook": "storybook build",
+    "build:extensions": "vite build --config vite.extensions.config.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "components:dev": "bun run --bun vite dev",
@@ -25,6 +26,8 @@
   "svelte": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "type": "module",
+  "module": "./dist/index.js",
+  "main": "./dist/index.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -47,6 +50,11 @@
       "types": "./dist/components/emoji.d.ts",
       "svelte": "./dist/components/emoji.js",
       "import": "./dist/components/emoji.js"
+    },
+    "./extensions": {
+      "types": "./dist/components/tiptap/extensions/index.d.ts",
+      "svelte": "./dist/components/tiptap/extensions/index.js",
+      "import": "./dist-extensions/extensions.js"
     }
   },
   "peerDependencies": {
@@ -89,6 +97,7 @@
     "embla-carousel-svelte": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-storybook": "^9.0.16",
+    "esm-env": "^1.2.2",
     "formsnap": "catalog:",
     "fuse.js": "catalog:",
     "lowlight": "^3.3.0",
