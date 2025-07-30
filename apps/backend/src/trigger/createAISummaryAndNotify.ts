@@ -13,6 +13,9 @@ import {
 } from "./createAISummaryAndNotify.prompt";
 import { convertToMarkdown } from "@/markdownConvert";
 import { novu } from "@/novu";
+import { getFile } from "@/fs";
+import { posthog } from "@/posthog";
+import { close } from "@sentry/node";
 
 export interface AISummaryPayload {
   teamId: string;
@@ -21,8 +24,18 @@ export interface AISummaryPayload {
   orgId: string;
 }
 
-export const createAISummaryAndNotifyTask = task({
+export const createAISummaryAndNotifyTask = task<"create-ai-summary-and-notify", AISummaryPayload>({
   id: "create-ai-summary-and-notify",
+  init: async (payload, { ctx }) => {
+    logger.log("Initializing task", { payload, ctx });
+    await db.$connect();
+  },
+  cleanup: async (payload, { ctx }) => {
+    logger.log("Cleaning up task", { payload, ctx });
+    await db.$disconnect();
+    await close(2000);
+    await posthog.shutdown();
+  },
   run: async ({ teamId, postId, userId, orgId }: AISummaryPayload, { ctx }) => {
     logger.log("Creating AI summary", { teamId, postId, userId, orgId, ctx });
 
@@ -34,6 +47,7 @@ export const createAISummaryAndNotifyTask = task({
       include: {
         author: {
           include: {
+            organization: true,
             user: true,
           },
         },
@@ -97,6 +111,13 @@ export const createAISummaryAndNotifyTask = task({
         teamId,
       },
       workflowId: "new-circle-post",
+      actor: {
+        subscriberId: post.author.id,
+        email: post.author.user.email,
+        firstName: post.author.user.firstName ?? undefined,
+        lastName: post.author.user.lastName ?? undefined,
+        avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
+      },
     });
 
     return {

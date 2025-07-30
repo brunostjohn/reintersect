@@ -5,6 +5,14 @@
     "email": {
       "persistent": true
     },
+    "trigger:dev": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
+    "novu:dev": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
     "dev": {
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]

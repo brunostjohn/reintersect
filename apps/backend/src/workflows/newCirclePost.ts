@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { getFile } from "@/fs";
 import { appUrl } from "@/utils";
 import { workflow } from "@novu/framework/sveltekit";
 import { z } from "zod";
@@ -16,6 +17,9 @@ export const newCirclePostWorkflow = workflow(
       },
       include: {
         team: true,
+        author: {
+          select: { user: { select: { image: true } } },
+        },
       },
     });
 
@@ -30,9 +34,13 @@ export const newCirclePostWorkflow = workflow(
     await step.inApp("notify-circle-members", async () => ({
       subject: `New conversation in ${post.team.emoji}${post.team.name}`,
       body: post.aiGeneratedSummary!,
+      avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
       redirect: {
-        target: "_blank",
+        target: "_self",
         url: `${appUrl}/circles/${post.team.slug}/messageBoard/${post.id}`,
+      },
+      data: {
+        circleId: post.team.id,
       },
     }));
   },
@@ -43,5 +51,7 @@ export const newCirclePostWorkflow = workflow(
       postId: z.string(),
       teamId: z.string(),
     }),
+    name: "New Circle Post",
+    description: "Notify circle subscribers when a new post is created",
   }
 );

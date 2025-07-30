@@ -72,6 +72,7 @@ export async function main() {
 
   const fabiaMember = await db.member.create({
     data: {
+      id: "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e",
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
@@ -81,6 +82,7 @@ export async function main() {
 
   const austinMember = await db.member.create({
     data: {
+      id: "cmao5w8gb0000slryuzgzh5fi",
       organizationId: reintersect.id,
       userId: austin.id,
       subtitle: "Founding Engineer",
@@ -90,6 +92,7 @@ export async function main() {
 
   const brunoMember = await db.member.create({
     data: {
+      id: "cmao46f7y0000slj3wzgzqbb2",
       organizationId: reintersect.id,
       userId: bruno.id,
       subtitle: "CTO / Co-founder",

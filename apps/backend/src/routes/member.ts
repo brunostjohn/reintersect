@@ -48,7 +48,7 @@ export const memberHandle = createElysia({
 
     return { token, hash: createIntercomHash(user.id) };
   })
-  .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
+  .get("/member/novu", async ({ member }) => ({ hash: createNovuHash(member.id) }))
   .get("/member/featurebase", async ({ user, request: { headers } }) => {
     const userData = {
       name: `${user.firstName} ${user.lastName}`,
@@ -417,20 +417,24 @@ export const memberHandle = createElysia({
             uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
             hasPattern: false,
           },
+          include: { members: true },
         });
 
-        await novu.subscribers.patch(
-          {
-            email: updatedUser.email,
-            firstName: updatedUser.firstName,
-            lastName: updatedUser.lastName,
-            avatar: resolvedImage ? getFile({ key: resolvedImage }) : undefined,
-            data: {
-              userId: updatedUser.id,
+        for (const member of updatedUser.members) {
+          await novu.subscribers.patch(
+            {
+              email: updatedUser.email,
+              firstName: updatedUser.firstName,
+              lastName: updatedUser.lastName,
+              avatar: resolvedImage ? getFile({ key: resolvedImage }) : undefined,
+              data: {
+                userId: updatedUser.id,
+                orgId: org.id,
+              },
             },
-          },
-          updatedUser.id
-        );
+            member.id
+          );
+        }
       }
 
       if (subtitle) {

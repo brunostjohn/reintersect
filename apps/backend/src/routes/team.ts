@@ -476,7 +476,7 @@ export const teamHandle = createElysia({
   )
   .post(
     "/team/:slug/subscription",
-    async ({ params: { slug }, org, member, user }) => {
+    async ({ params: { slug }, org, member }) => {
       const { result: teamMember } = await db.teamMember.findFirst({
         where: {
           team: {
@@ -491,7 +491,7 @@ export const teamHandle = createElysia({
 
       await novu.topics.subscriptions.create(
         {
-          subscriberIds: [user.id],
+          subscriberIds: [member.id],
         },
         `org::${org.id}::circle::${teamMember.teamId}`
       );
@@ -511,7 +511,7 @@ export const teamHandle = createElysia({
   )
   .delete(
     "/team/:slug/subscription",
-    async ({ params: { slug }, org, member, user }) => {
+    async ({ params: { slug }, org, member }) => {
       const { result: teamMember } = await db.teamMember.findFirst({
         where: {
           team: {
@@ -526,7 +526,7 @@ export const teamHandle = createElysia({
 
       await novu.topics.subscriptions.delete(
         {
-          subscriberIds: [user.id],
+          subscriberIds: [member.id],
         },
         `org::${org.id}::circle::${teamMember.teamId}`
       );

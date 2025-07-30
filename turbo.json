@@ -6,6 +6,10 @@
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
   "tasks": {
+    "novu:dev": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
@@ -45,7 +49,12 @@
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "deploy": {
-      "dependsOn": ["db:migrate:deploy:prod", "^build", "@reintersect/backend#build"],
+      "dependsOn": [
+        "db:migrate:deploy:prod",
+        "^build",
+        "@reintersect/backend#build",
+        "@reintersect/backend#trigger:deploy"
+      ],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",

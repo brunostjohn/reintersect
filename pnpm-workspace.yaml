@@ -3,6 +3,11 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  ## NOVU PACKAGES ##
+  "@novu/api": 1.5.0
+  "@novu/framework": 2.6.7
+  novu: 2.6.6
+  "@novu/js": 3.7.0
   ## EFFECT PACKAGES ##
   effect: 3.16.12
   ## BACKEND+FE PACKAGES ##

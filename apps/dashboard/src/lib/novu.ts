@@ -17,7 +17,7 @@ const createNovuStore = (novuQuery: ReturnType<typeof eden.member.novu.get.creat
     }
 
     novu = new Novu({
-      subscriberId: $session.data.user.id,
+      subscriber: $session.data.member?.id!,
       subscriberHash: $novuQuery.data.hash,
       applicationIdentifier: PUBLIC_NOVU_APPLICATION_ID,
     });

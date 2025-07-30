@@ -3,17 +3,23 @@ import { db } from "@/db";
 import { getFile } from "@/fs";
 
 export const migrateMembersToNovu = async () => {
-  const { result: users } = await db.user.findMany({});
+  const { result: members } = await db.member.findMany({
+    include: {
+      user: true,
+      organization: true,
+    },
+  });
 
-  for (const user of users) {
+  for (const member of members) {
     await novu.subscribers.create({
-      subscriberId: user.id,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      avatar: user.image ? getFile({ key: user.image }) : undefined,
+      subscriberId: member.id,
+      email: member.user.email,
+      firstName: member.user.firstName,
+      lastName: member.user.lastName,
+      avatar: member.user.image ? getFile({ key: member.user.image }) : undefined,
       data: {
-        userId: user.id,
+        userId: member.user.id,
+        orgId: member.organization.id,
       },
     });
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
   import posthog from "posthog-js";
   import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
@@ -13,6 +13,8 @@
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
   import ErrorBoundary from "./ErrorBoundary.svelte";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { queries } from "$lib/backendClient";
 
   interface Props {
     children: Snippet;
@@ -89,15 +91,17 @@
 
 <Sidebar.Provider
   style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-  class="desktop:!bg-background/70"
+  class="desktop:!bg-background/70 bg-background"
 >
   <Composer />
   <AppSidebar />
-  <Sidebar.Inset class="desktop:bg-transparent">
+  <Sidebar.Inset class="desktop:bg-transparent bg-background">
     <!-- <AppHeader /> -->
-    <div class="h-full w-full desktop:bg-transparent desktop:p-4 desktop:pl-0 desktop:drag">
+    <div
+      class="desktop:bg-transparent desktop:p-4 desktop:pl-0 desktop:drag bg-background h-full w-full"
+    >
       <main
-        class="full relative h-full w-full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag"
+        class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag relative h-full w-full"
       >
         <!-- <svelte:boundary>
         {@render children()}
