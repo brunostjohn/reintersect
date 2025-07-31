@@ -1,5 +1,5 @@
 import { reactiveQueryArgs, type SessionStore } from "$lib/hooks";
-import { Novu, type ListNotificationsResponse } from "@novu/js";
+import { Novu, type InboxNotification, type NotificationFilter } from "@novu/js";
 import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
 
 interface NovuQueryOptions {
@@ -13,11 +13,21 @@ export const novuQueryKey = (session: SessionStore) => [
   session.member?.id,
 ];
 
+export type InfiniteNotifications = InfiniteData<{
+  notifications: InboxNotification[];
+  hasMore: boolean;
+  filter: NotificationFilter;
+}>;
+
 export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
   createInfiniteQuery<
-    ListNotificationsResponse,
+    {
+      notifications: InboxNotification[];
+      hasMore: boolean;
+      filter: NotificationFilter;
+    },
     Error,
-    InfiniteData<ListNotificationsResponse>,
+    InfiniteNotifications,
     readonly (string | undefined)[],
     number
   >(
@@ -27,6 +37,7 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
         const { data, error } = (await novuOptions().novu?.notifications.list({
           limit: 30,
           useCache: false,
+          archived: false,
           offset: pageParam,
         })) ?? { data: undefined, error: undefined };
 
@@ -38,7 +49,61 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
           throw new Error("No data");
         }
 
-        return data!;
+        const fixedData = data.notifications.map(
+          ({
+            id,
+            subject,
+            body,
+            to,
+            isRead,
+            isSeen,
+            isArchived,
+            isSnoozed,
+            snoozedUntil,
+            deliveredAt,
+            createdAt,
+            readAt,
+            firstSeenAt,
+            archivedAt,
+            avatar,
+            primaryAction,
+            secondaryAction,
+            channelType,
+            tags,
+            redirect,
+            data,
+            workflow,
+          }) =>
+            ({
+              id,
+              subject,
+              body,
+              to,
+              isRead,
+              isSeen,
+              isArchived,
+              isSnoozed,
+              snoozedUntil,
+              deliveredAt,
+              createdAt,
+              readAt,
+              firstSeenAt,
+              archivedAt,
+              avatar,
+              primaryAction,
+              secondaryAction,
+              channelType,
+              tags,
+              redirect,
+              data,
+              workflow,
+            }) satisfies InboxNotification
+        );
+
+        return {
+          ...data,
+          notifications: fixedData,
+        };
       },
 
       initialPageParam: 0,

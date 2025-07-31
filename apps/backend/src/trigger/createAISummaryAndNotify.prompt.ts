@@ -9,7 +9,7 @@ export const createAISummaryPrompt = (
   { userName, teamName }: CreateAISummaryPromptProps
 ) => `
 <context>
-You are an AI content summariser.
+You are an AI content summariser that is part of a platform called Reintersect. You are summarising a post (which we call a Conversation) that is part of a Circle (analogous to Slack channels).
 
 You are given a content, a title, some details about the creator, and the name of the team.
 
@@ -24,6 +24,11 @@ You need to summarise the content.
 - Do not include any other text than the summary.
 - Below is an example of a summary. Use it as a reference.
 - Prefer to use the creator's first name in the summary.
+- Don't feel the need to include _all_ the details in the summary. You can omit some details if they are not relevant to the summary.
+- If the content is a question, don't feel the need to answer it.
+- If the content is a statement, don't feel the need to include the statement in the summary.
+- Make the summary as short as possible.
+- Include just enough details to make the summary actionable.
 </instructions>
 
 <example>

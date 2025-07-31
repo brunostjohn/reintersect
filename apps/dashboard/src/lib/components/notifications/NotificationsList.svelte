@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  import { Novu, type ListNotificationsResponse } from "@novu/js";
+  import { Novu, type InboxNotification } from "@novu/js";
 
-  export type Notification = ListNotificationsResponse["notifications"][number];
+  export type Notification = InboxNotification;
 </script>
 
 <script lang="ts">
@@ -11,6 +11,7 @@
   import { createNovuQuery } from "./novuQuery.svelte";
   import NotificationGroup from "./NotificationGroup.svelte";
   import NotificationItem from "./NotificationItem.svelte";
+  import NoPermission from "./NoPermission.svelte";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -32,6 +33,7 @@
   const notificationsGroupedByDate = $derived(
     $novuQuery.data?.pages
       .flatMap((page) => page.notifications)
+      .filter((notification) => !notification.isArchived)
       .reduce((acc: Record<string, any[]>, notification) => {
         const notificationDate = new Date(notification.createdAt);
         const today = new Date();
@@ -91,13 +93,39 @@
         return acc;
       }, {})
   );
+
+  const supportsNotifications = $derived("Notification" in window);
+  let notificationPermissionGranted = $state(Notification.permission === "granted");
+  let dismissed = $state(window.localStorage.getItem("reintersect::notifications-dismissed"));
+
+  const dismiss = () => {
+    window.localStorage.setItem("reintersect::notifications-dismissed", "true");
+    dismissed = "true";
+  };
+
+  const enable = () => {
+    Notification.requestPermission().then((permission) => {
+      if (permission === "granted") {
+        window.localStorage.setItem("reintersect::notifications-dismissed", "false");
+        dismissed = "false";
+        notificationPermissionGranted = true;
+      }
+    });
+  };
 </script>
+
+{#if supportsNotifications && !notificationPermissionGranted && dismissed !== "true"}
+  <NoPermission {dismiss} {enable} />
+{/if}
 
 {#if notificationsGroupedByDate}
   {#each Object.entries(notificationsGroupedByDate) as [date, notifications] (date)}
     <NotificationGroup text={date}>
-      {#each notifications as notification (notification.id)}
-        <NotificationItem {notification} />
+      {#each notifications.filter((notification) => !notification.isRead && !notification.isSnoozed) as notification (notification.id)}
+        <NotificationItem {notification} {novu} />
+      {/each}
+      {#each notifications.filter((notification) => notification.isRead && !notification.isSnoozed) as notification (notification.id)}
+        <NotificationItem {notification} {novu} />
       {/each}
     </NotificationGroup>
   {/each}
