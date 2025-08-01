@@ -51,6 +51,6 @@
   <span class="text-sm">{label}</span>
 
   {#if $countQuery.data}
-    <span class="text-muted-foreground ml-1 text-xs">{$countQuery.data}</span>
+    <span class="text-primary ml-1 text-xs">{$countQuery.data}</span>
   {/if}
 </button>

@@ -491,6 +491,20 @@
   )}
 {/if}
 
+{#if !notification.isSnoozed && !notification.isArchived}
+  <RemindMeLaterMenu
+    {variant}
+    onPick={(snoozeUntil) => $notificationSnoozeMutation.mutate({ notification, snoozeUntil })}
+  />
+{:else if notification.isSnoozed}
+  {@render item(
+    variant,
+    () => $notificationUnsnoozeMutation.mutate(notification),
+    AlarmClock,
+    "Unsnooze"
+  )}
+{/if}
+
 {#if notification.isArchived}
   {@render item(
     variant,
@@ -504,20 +518,6 @@
     () => $notificationArchiveMutation.mutate(notification),
     Archive,
     "Archive"
-  )}
-{/if}
-
-{#if !notification.isSnoozed && !notification.isArchived}
-  <RemindMeLaterMenu
-    {variant}
-    onPick={(snoozeUntil) => $notificationSnoozeMutation.mutate({ notification, snoozeUntil })}
-  />
-{:else if notification.isSnoozed}
-  {@render item(
-    variant,
-    () => $notificationUnsnoozeMutation.mutate(notification),
-    AlarmClock,
-    "Unsnooze"
   )}
 {/if}
 

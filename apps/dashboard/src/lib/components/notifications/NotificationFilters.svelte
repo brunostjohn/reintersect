@@ -45,27 +45,6 @@
     }}
   />
   <NotificationFilterToggle
-    icon={ArchiveRestore}
-    label="Archived"
-    queryKey={["novu", "notifications", "count", "archived"]}
-    bind:checked={archived}
-    onChecked={() => {
-      snoozed = false;
-      unread = false;
-    }}
-    queryFn={async () => {
-      const { data } = await novu.notifications.inboxService.count({
-        filters: [
-          {
-            archived: true,
-          },
-        ],
-      });
-
-      return data[0]?.count ?? 0;
-    }}
-  />
-  <NotificationFilterToggle
     icon={BellDot}
     label="Unread"
     bind:checked={unread}
@@ -79,6 +58,27 @@
         filters: [
           {
             read: false,
+          },
+        ],
+      });
+
+      return data[0]?.count ?? 0;
+    }}
+  />
+  <NotificationFilterToggle
+    icon={ArchiveRestore}
+    label="Archived"
+    queryKey={["novu", "notifications", "count", "archived"]}
+    bind:checked={archived}
+    onChecked={() => {
+      snoozed = false;
+      unread = false;
+    }}
+    queryFn={async () => {
+      const { data } = await novu.notifications.inboxService.count({
+        filters: [
+          {
+            archived: true,
           },
         ],
       });
