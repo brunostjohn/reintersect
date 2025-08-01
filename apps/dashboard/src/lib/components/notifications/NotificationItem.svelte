@@ -51,61 +51,42 @@
         }
       );
 
-      const oldDataWithRead = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread: true })
+      const oldDataCount = queryClient.getQueryData<number>([
+        "novu",
+        "notifications",
+        "count",
+        "unread",
+      ]);
+
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread"],
+        (oldDataCount) => {
+          return oldDataCount ? oldDataCount - 1 : 0;
+        }
       );
-
-      if (oldDataWithRead) {
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived, snoozed, unread: true }),
-          (oldData) => {
-            if (!oldData) return oldData;
-
-            return {
-              ...oldData,
-              pages: oldData.pages.map((page) => {
-                return {
-                  ...page,
-                  notifications: page.notifications.map((notification) =>
-                    notification.id === newNotification.id
-                      ? { ...notification, isRead: true }
-                      : notification
-                  ),
-                };
-              }),
-            };
-          }
-        );
-
-        return {
-          oldData,
-          oldDataWithRead,
-        };
-      }
 
       return {
         oldData,
-        oldDataWithRead,
+        oldDataCount,
       };
     },
-    onSuccess: (data, notification, { oldData, oldDataWithRead }) => {
+    onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
         queryKey: novuQueryKey(session, { archived, snoozed, unread }),
       });
+
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread: true }),
+        queryKey: ["novu", "notifications", "count", "unread"],
       });
     },
-    onError: (error, notification, { oldData, oldDataWithRead }) => {
+    onError: (error, notification, { oldData, oldDataCount }) => {
       toast.error("Failed to mark as read");
       queryClient.setQueryData<InfiniteNotifications>(
         novuQueryKey(session, { archived, snoozed, unread }),
         oldData
       );
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread: true }),
-        oldDataWithRead
-      );
+
+      queryClient.setQueryData<number>(["novu", "notifications", "count", "unread"], oldDataCount);
     },
   });
 </script>
