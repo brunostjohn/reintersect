@@ -1,3 +1,13 @@
+<script lang="ts" module>
+  import { Bell, MessageCircle } from "@reintersect/ui/icons";
+
+  export const workflowIdToIconMap = {
+    "new-circle-post": MessageCircle,
+  } as Record<string, any>;
+
+  export type WorkflowId = keyof typeof workflowIdToIconMap;
+</script>
+
 <script lang="ts">
   import { Button, cn, Dropdown, ContextMenu, mergeProps } from "@reintersect/ui";
   import type { Notification } from "./NotificationsList.svelte";
@@ -102,7 +112,38 @@
               notification.isRead && !notification.isArchived && !notification.isSnoozed,
           })}
         >
-          <img src={notification.avatar} alt={"abcd"} class="size-12 rounded-full" />
+          <div class="relative size-12">
+            {#if notification.avatar}
+              <!-- svelte-ignore a11y_missing_attribute -->
+              <img src={notification.avatar} class="size-12 rounded-full bg-opacity-100" />
+              {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
+              {#if Icon}
+                <div
+                  class={cn(
+                    "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
+                    {
+                      "bg-opacity-20": !(
+                        notification.isRead &&
+                        !notification.isArchived &&
+                        !notification.isSnoozed
+                      ),
+                    }
+                  )}
+                >
+                  <Icon />
+                </div>
+              {/if}
+            {:else}
+              {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
+              <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+                {#if Icon}
+                  <Icon class="size-6" />
+                {:else}
+                  <Bell class="size-6" />
+                {/if}
+              </div>
+            {/if}
+          </div>
           <div>
             <div class="flex items-center gap-1 align-middle">
               <p class="text-lg font-semibold">{notification.subject}</p>
