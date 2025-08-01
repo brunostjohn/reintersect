@@ -12,9 +12,12 @@
   interface Props {
     notification: Notification;
     novu: Novu;
+    archived?: boolean;
+    snoozed?: boolean;
+    unread?: boolean;
   }
 
-  const { notification, novu }: Props = $props();
+  const { notification, novu, archived, snoozed, unread }: Props = $props();
 
   const queryClient = useQueryClient();
   const session = useSession();
@@ -23,38 +26,86 @@
     mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
     mutationKey: ["novu", "notifications", "read"],
     onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(novuQueryKey(session));
+      const oldData = queryClient.getQueryData<InfiniteNotifications>(
+        novuQueryKey(session, { archived, snoozed, unread })
+      );
 
-      queryClient.setQueryData<InfiniteNotifications>(novuQueryKey(session), (oldData) => {
-        if (!oldData) return oldData;
+      queryClient.setQueryData<InfiniteNotifications>(
+        novuQueryKey(session, { archived, snoozed, unread }),
+        (oldData) => {
+          if (!oldData) return oldData;
+
+          return {
+            ...oldData,
+            pages: oldData.pages.map((page) => {
+              return {
+                ...page,
+                notifications: page.notifications.map((notification) =>
+                  notification.id === newNotification.id
+                    ? { ...notification, isRead: true }
+                    : notification
+                ),
+              };
+            }),
+          };
+        }
+      );
+
+      const oldDataWithRead = queryClient.getQueryData<InfiniteNotifications>(
+        novuQueryKey(session, { archived, snoozed, unread: true })
+      );
+
+      if (oldDataWithRead) {
+        queryClient.setQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived, snoozed, unread: true }),
+          (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+              pages: oldData.pages.map((page) => {
+                return {
+                  ...page,
+                  notifications: page.notifications.map((notification) =>
+                    notification.id === newNotification.id
+                      ? { ...notification, isRead: true }
+                      : notification
+                  ),
+                };
+              }),
+            };
+          }
+        );
 
         return {
-          ...oldData,
-          pages: oldData.pages.map((page) => {
-            return {
-              ...page,
-              notifications: page.notifications.map((notification) =>
-                notification.id === newNotification.id
-                  ? { ...notification, isRead: true }
-                  : notification
-              ),
-            };
-          }),
+          oldData,
+          oldDataWithRead,
         };
-      });
+      }
 
       return {
         oldData,
+        oldDataWithRead,
       };
     },
-    onSuccess: (data, notification, { oldData }) => {
+    onSuccess: (data, notification, { oldData, oldDataWithRead }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session),
+        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+      });
+      queryClient.invalidateQueries({
+        queryKey: novuQueryKey(session, { archived, snoozed, unread: true }),
       });
     },
-    onError: (error, notification, { oldData }) => {
+    onError: (error, notification, { oldData, oldDataWithRead }) => {
       toast.error("Failed to mark as read");
-      queryClient.setQueryData<InfiniteNotifications>(novuQueryKey(session), oldData);
+      queryClient.setQueryData<InfiniteNotifications>(
+        novuQueryKey(session, { archived, snoozed, unread }),
+        oldData
+      );
+      queryClient.setQueryData<InfiniteNotifications>(
+        novuQueryKey(session, { archived, snoozed, unread: true }),
+        oldDataWithRead
+      );
     },
   });
 </script>
@@ -65,7 +116,10 @@
       {#snippet child({ props })}
         <div
           {...props}
-          class={cn("flex items-center gap-3 align-middle", { "opacity-50": notification.isRead })}
+          class={cn("flex items-center gap-3 align-middle", {
+            "opacity-50":
+              notification.isRead && !notification.isArchived && !notification.isSnoozed,
+          })}
         >
           <img src={notification.avatar} alt={"abcd"} class="size-12 rounded-full" />
           <div>
@@ -97,8 +151,15 @@
                   </Button>
                 {/snippet}
               </Dropdown.Trigger>
-              <Dropdown.Content class="w-52 bg-opacity-20 backdrop-blur-lg backdrop-saturate-150">
-                <NotificationMenuContents variant="dropdown" {notification} {novu} />
+              <Dropdown.Content>
+                <NotificationMenuContents
+                  variant="dropdown"
+                  {notification}
+                  {novu}
+                  {archived}
+                  {snoozed}
+                  {unread}
+                />
               </Dropdown.Content>
             </Dropdown.Root>
           </div>
@@ -106,7 +167,14 @@
       {/snippet}
     </ContextMenu.Trigger>
     <ContextMenu.Content class="w-52 bg-opacity-20 backdrop-blur-lg backdrop-saturate-150">
-      <NotificationMenuContents variant="context-menu" {notification} {novu} />
+      <NotificationMenuContents
+        variant="context-menu"
+        {notification}
+        {novu}
+        {archived}
+        {snoozed}
+        {unread}
+      />
     </ContextMenu.Content>
   </ContextMenu.Root>
 {/snippet}

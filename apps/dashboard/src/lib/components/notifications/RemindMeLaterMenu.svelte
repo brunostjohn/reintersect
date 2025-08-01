@@ -1,7 +1,14 @@
 <script lang="ts">
-  import { ContextMenu } from "@reintersect/ui";
+  import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { AlarmClock, Calendar } from "@reintersect/ui/icons";
   import SatansNlpTimeSelector from "./SatansNLPTimeSelector.svelte";
+
+  interface Props {
+    onPick: (date: Date) => void;
+    variant: "dropdown" | "context-menu";
+  }
+
+  const { onPick, variant }: Props = $props();
 
   let satansNlpTimeSelector = $state<SatansNlpTimeSelector | undefined>(undefined);
 
@@ -176,32 +183,67 @@
   const normalizedDate = $derived(currentParsedDate ? normalizeDate(currentParsedDate) : null);
 </script>
 
-<ContextMenu.Sub>
-  <ContextMenu.SubTrigger>
-    <AlarmClock class="mr-4 size-4" />
-    Remind me later
-  </ContextMenu.SubTrigger>
-  <ContextMenu.SubContent class="w-64" side="right" align="start">
-    <SatansNlpTimeSelector bind:this={satansNlpTimeSelector} onParsed={handleParsed} />
+{#if variant === "context-menu"}
+  <ContextMenu.Sub>
+    <ContextMenu.SubTrigger>
+      <AlarmClock class="mr-4 size-4" />
+      Remind me later
+    </ContextMenu.SubTrigger>
+    <ContextMenu.SubContent class="w-64" side="right" align="start">
+      <SatansNlpTimeSelector bind:this={satansNlpTimeSelector} onParsed={handleParsed} />
+      {@render items()}
+    </ContextMenu.SubContent>
+  </ContextMenu.Sub>
+{:else}
+  <Dropdown.Group>
+    <Dropdown.Sub>
+      <Dropdown.SubTrigger>
+        <AlarmClock class="mr-4 size-4" />
+        Remind me later
+      </Dropdown.SubTrigger>
+      <Dropdown.SubContent class="w-64" side="left" align="start">
+        <SatansNlpTimeSelector bind:this={satansNlpTimeSelector} onParsed={handleParsed} />
+        {@render items()}
+      </Dropdown.SubContent>
+    </Dropdown.Sub>
+  </Dropdown.Group>
+{/if}
 
-    {#if isEmpty || !currentParsedDate}
-      <ContextMenu.Item>
-        <Calendar class="mr-4 size-4" />
-        In 5 minutes
-      </ContextMenu.Item>
-      <ContextMenu.Item>
-        <Calendar class="mr-4 size-4" />
-        In an hour
-      </ContextMenu.Item>
-      <ContextMenu.Item>
-        <Calendar class="mr-4 size-4" />
-        Tomorrow
-      </ContextMenu.Item>
-    {:else if normalizedDate}
-      <ContextMenu.Item>
-        <Calendar class="mr-4 size-4" />
-        {formatDate(normalizedDate)}
-      </ContextMenu.Item>
-    {/if}
-  </ContextMenu.SubContent>
-</ContextMenu.Sub>
+{#snippet items()}
+  {#if isEmpty || !currentParsedDate}
+    {@render item(
+      variant,
+      () => onPick(new Date(Date.now() + 5 * 60 * 1000)),
+      Calendar,
+      "In 5 minutes"
+    )}
+    {@render item(
+      variant,
+      () => onPick(new Date(Date.now() + 60 * 60 * 1000)),
+      Calendar,
+      "In an hour"
+    )}
+    {@render item(
+      variant,
+      () => onPick(new Date(Date.now() + 24 * 60 * 60 * 1000)),
+      Calendar,
+      "Tomorrow"
+    )}
+  {:else if normalizedDate}
+    {@render item(variant, () => onPick(normalizedDate), Calendar, formatDate(normalizedDate))}
+  {/if}
+{/snippet}
+
+{#snippet item(variant: "dropdown" | "context-menu", onclick: () => void, Icon: any, label: string)}
+  {#if variant === "dropdown"}
+    <Dropdown.Item {onclick}>
+      <Icon class="mr-4 size-4" />
+      {label}
+    </Dropdown.Item>
+  {:else}
+    <ContextMenu.Item {onclick}>
+      <Icon class="mr-4 size-4" />
+      {label}
+    </ContextMenu.Item>
+  {/if}
+{/snippet}

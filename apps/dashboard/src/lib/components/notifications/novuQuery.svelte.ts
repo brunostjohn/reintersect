@@ -5,12 +5,23 @@ import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
 interface NovuQueryOptions {
   session: SessionStore;
   novu?: Novu;
+  snoozed?: boolean;
+  archived?: boolean;
+  unread?: boolean;
 }
 
-export const novuQueryKey = (session: SessionStore) => [
+export const novuQueryKey = (
+  session: SessionStore,
+  { archived, snoozed, unread }: { archived?: boolean; snoozed?: boolean; unread?: boolean }
+) => [
   "novu",
   session.user?.id,
   session.member?.id,
+  {
+    archived: archived ?? false,
+    snoozed: snoozed ?? false,
+    unread: unread ?? false,
+  },
 ];
 
 export type InfiniteNotifications = InfiniteData<{
@@ -28,16 +39,35 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
     },
     Error,
     InfiniteNotifications,
-    readonly (string | undefined)[],
+    readonly (string | undefined | { archived?: boolean; snoozed?: boolean; unread?: boolean })[],
     number
   >(
     reactiveQueryArgs(() => ({
-      queryKey: ["novu", novuOptions().session.user?.id, novuOptions().session.member?.id],
+      queryKey: [
+        "novu",
+        novuOptions().session.user?.id,
+        novuOptions().session.member?.id,
+        {
+          archived: novuOptions().archived,
+          snoozed: novuOptions().snoozed,
+          unread: novuOptions().unread,
+        },
+      ],
       queryFn: async ({ pageParam }) => {
+        const filter = {
+          archived: novuOptions().archived ? true : undefined,
+          snoozed: novuOptions().snoozed ? true : undefined,
+          read: novuOptions().unread ? false : undefined,
+        } satisfies Partial<
+          Parameters<
+            NonNullable<ReturnType<typeof novuOptions>["novu"]>["notifications"]["list"]
+          >[0]
+        >;
+
         const { data, error } = (await novuOptions().novu?.notifications.list({
-          limit: 30,
+          ...filter,
+          limit: 100,
           useCache: false,
-          archived: false,
           offset: pageParam,
         })) ?? { data: undefined, error: undefined };
 

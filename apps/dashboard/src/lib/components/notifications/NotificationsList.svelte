@@ -12,6 +12,10 @@
   import NotificationGroup from "./NotificationGroup.svelte";
   import NotificationItem from "./NotificationItem.svelte";
   import NoPermission from "./NoPermission.svelte";
+  import NotificationsEmptyState from "./NotificationsEmptyState.svelte";
+  import NotificationsEmptyStateWithFilters from "./NotificationsEmptyStateWithFilters.svelte";
+  import NotificationFilters from "./NotificationFilters.svelte";
+  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -25,15 +29,28 @@
       : undefined
   );
 
+  const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
+  const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));
+  const unreadStore = useQueryState("unread", parseAsBoolean.withDefault(false));
+
+  let filtersRef = $state<NotificationFilters>();
+
   const novuQuery = createNovuQuery(() => ({
     session,
     novu,
+    snoozed: snoozedStore.current,
+    archived: archivedStore.current,
+    unread: unreadStore.current,
   }));
 
   const notificationsGroupedByDate = $derived(
     $novuQuery.data?.pages
       .flatMap((page) => page.notifications)
-      .filter((notification) => !notification.isArchived)
+      .filter(
+        (notification) =>
+          (!notification.isArchived && !archivedStore.current) ||
+          (notification.isArchived && archivedStore.current)
+      )
       .reduce((acc: Record<string, any[]>, notification) => {
         const notificationDate = new Date(notification.createdAt);
         const today = new Date();
@@ -112,21 +129,78 @@
       }
     });
   };
+
+  const filteredEntries = $derived(
+    notificationsGroupedByDate
+      ? Object.entries(notificationsGroupedByDate).filter(
+          ([date, notifications]) =>
+            notifications.filter(
+              (notification) =>
+                !notification.isRead &&
+                ((!notification.isSnoozed && !snoozedStore.current) ||
+                  (notification.isSnoozed && snoozedStore.current))
+            ).length > 0 ||
+            notifications.filter(
+              (notification) =>
+                notification.isRead &&
+                ((!notification.isSnoozed && !snoozedStore.current) ||
+                  (notification.isSnoozed && snoozedStore.current))
+            ).length > 0
+        )
+      : []
+  );
 </script>
 
 {#if supportsNotifications && !notificationPermissionGranted && dismissed !== "true"}
   <NoPermission {dismiss} {enable} />
 {/if}
 
-{#if notificationsGroupedByDate}
-  {#each Object.entries(notificationsGroupedByDate) as [date, notifications] (date)}
-    <NotificationGroup text={date}>
-      {#each notifications.filter((notification) => !notification.isRead && !notification.isSnoozed) as notification (notification.id)}
-        <NotificationItem {notification} {novu} />
+{#if novu}
+  <div class="flex flex-col gap-6">
+    <NotificationFilters
+      bind:this={filtersRef}
+      bind:snoozed={snoozedStore.current}
+      bind:archived={archivedStore.current}
+      bind:unread={unreadStore.current}
+      {novu}
+    />
+    {#if notificationsGroupedByDate}
+      {#each filteredEntries as [date, notifications] (date)}
+        <NotificationGroup text={date}>
+          {#each notifications
+            .filter((notification) => !notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) as notification (notification.id)}
+            <NotificationItem
+              {notification}
+              {novu}
+              archived={archivedStore.current}
+              snoozed={snoozedStore.current}
+              unread={unreadStore.current}
+            />
+          {/each}
+          {#each notifications
+            .filter((notification) => notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) as notification (notification.id)}
+            <NotificationItem
+              {notification}
+              {novu}
+              archived={archivedStore.current}
+              snoozed={snoozedStore.current}
+              unread={unreadStore.current}
+            />
+          {/each}
+        </NotificationGroup>
+      {:else}
+        {#if !$novuQuery.isLoading}
+          {#if filtersRef?.getAnyFiltersApplied()}
+            <NotificationsEmptyStateWithFilters />
+          {:else}
+            <NotificationsEmptyState />
+          {/if}
+          <!-- {:else}
+        <NotificationsLoading />-->
+        {/if}
       {/each}
-      {#each notifications.filter((notification) => notification.isRead && !notification.isSnoozed) as notification (notification.id)}
-        <NotificationItem {notification} {novu} />
-      {/each}
-    </NotificationGroup>
-  {/each}
+    {/if}
+  </div>
 {/if}
