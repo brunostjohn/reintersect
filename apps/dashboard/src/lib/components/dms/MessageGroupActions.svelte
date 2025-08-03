@@ -2,7 +2,8 @@
   import { createNonPropagatingHandler } from "$lib/utils";
   import { Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "../teams/MessageBoardPostReactionPicker.svelte";
-  import { Button, cn, mergeProps, Popover, type Emoji } from "@reintersect/ui";
+  import { Button, cn, mergeProps, Popover } from "@reintersect/ui";
+  import { type Emoji } from "@reintersect/ui/emojiPicker";
 
   interface Props {
     messageId: string;
@@ -27,7 +28,7 @@
         variant="ghost"
         disabled={false}
         class={cn(
-          "aspect-square h-fit w-fit rounded-full p-1 transition-colors hover:text-primary",
+          "hover:text-primary aspect-square h-fit w-fit rounded-full p-1 transition-colors",
           open ? "text-primary" : "text-muted-foreground"
         )}
       >
