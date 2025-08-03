@@ -16,6 +16,11 @@ export default defineConfig({
   },
   plugins: [enhancedImages(), sveltekit()],
   optimizeDeps: {
-    include: ["@reintersect/ui"],
+    include: ["@reintersect/ui", "frecency"],
+  },
+  ssr: {
+    // optimizeDeps: {
+    //   include: ["@reintersect/ui", "frecency"],
+    // },
   },
 });

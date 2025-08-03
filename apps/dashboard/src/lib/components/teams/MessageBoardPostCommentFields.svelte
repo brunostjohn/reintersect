@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Separator, Tooltip, Button, Tiptap, useSuggestionState } from "@reintersect/ui";
+  import { Separator, Tooltip, Button } from "@reintersect/ui";
+  import { Tiptap, useSuggestionState } from "@reintersect/ui/tiptap";
   import { createCommentMutation } from "./commentMutation";
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { UserAvatar } from "../ui";
@@ -71,7 +72,7 @@
             size="icon"
             onclick={submit}
             disabled={!canSubmit}
-            class="mb-auto aspect-square size-8 w-fit rounded-full bg-brand-600 text-white transition-all hover:bg-brand-500 disabled:opacity-50"
+            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>

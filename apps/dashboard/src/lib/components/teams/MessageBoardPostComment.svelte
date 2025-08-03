@@ -3,7 +3,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { useIntersectionObserver } from "runed";
   import type { InferOutput } from "$lib/backendClient";
-  import { Tiptap } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useSession, useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
@@ -82,7 +82,7 @@
         {lastName}
       </p>
       <div class="flex items-center gap-2">
-        <p class="text-xs text-muted-foreground">
+        <p class="text-muted-foreground text-xs">
           {#if comment.isPending}
             <LoaderCircle class="size-4 animate-spin" />
           {:else}

@@ -6,8 +6,8 @@
   const { children } = $props();
 </script>
 
-<ModeWatcher />
+<!-- <ModeWatcher /> -->
 
-<Header />
+<!-- <Header /> -->
 {@render children()}
-<Footer />
+<!-- <Footer /> -->

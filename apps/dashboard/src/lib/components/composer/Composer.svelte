@@ -3,7 +3,7 @@
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
-  import { Tiptap } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import TeamInput from "./TeamInput.svelte";
   import SelectedTeam from "./SelectedTeam.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
