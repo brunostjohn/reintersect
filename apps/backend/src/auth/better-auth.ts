@@ -24,6 +24,7 @@ import { appUrl, dev } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
+import { randomInt } from "node:crypto";
 
 export type Auth = typeof auth;
 
@@ -173,6 +174,14 @@ export const auth = betterAuth({
     apiKey(),
     emailOTP({
       disableSignUp: false,
+      generateOTP: ({ email }) => {
+        // REMOVE THIS SHIT ONCE YCOMBINATOR APPLICATIONS ARE DONE
+        if (email === "demo@ycombinator.com" || email === "demo2@ycombinator.com") {
+          return "235678";
+        }
+
+        return randomInt(100000, 999999).toString();
+      },
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
           message: "Sending verification OTP",
@@ -181,6 +190,10 @@ export const auth = betterAuth({
 
         if (dev) {
           log.debug({ email, otp, type });
+          return;
+        }
+
+        if (email === "demo@ycombinator.com" || email === "demo2@ycombinator.com") {
           return;
         }
 
