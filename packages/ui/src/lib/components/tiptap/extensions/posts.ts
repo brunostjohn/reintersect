@@ -16,6 +16,7 @@ import { createLowlight, all } from "lowlight";
 import Emoji from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
 import { EditorIdExtension } from "../editorIdExtension";
+import { SlashCommandExtension } from "../slashMenu";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -36,6 +37,7 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
     EditorIdExtension.configure({
       editorId,
     }),
+    SlashCommandExtension,
     Placeholder.configure({
       placeholder: () => placeholder,
     }),
