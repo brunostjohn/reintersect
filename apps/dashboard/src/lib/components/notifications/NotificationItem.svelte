@@ -17,7 +17,7 @@
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
   import { useSession } from "$lib/hooks";
-  import { toast } from "svelte-sonner";
+  import { DASHBOARD_URL } from "$lib/constants";
 
   interface Props {
     notification: Notification;
@@ -66,10 +66,11 @@
         "notifications",
         "count",
         "unread",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread"],
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -86,17 +87,19 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread"],
+        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
-      toast.error("Failed to mark as read");
       queryClient.setQueryData<InfiniteNotifications>(
         novuQueryKey(session, { archived, snoozed, unread }),
         oldData
       );
 
-      queryClient.setQueryData<number>(["novu", "notifications", "count", "unread"], oldDataCount);
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        oldDataCount
+      );
     },
   });
 </script>
@@ -204,8 +207,7 @@
 {#if notification.redirect}
   <a
     class="contents"
-    href={notification.redirect?.url}
-    target={notification.redirect?.target ?? "_self"}
+    href={notification.redirect?.url.replace(DASHBOARD_URL, "")}
     onclick={() => $notificationReadMutation.mutate(notification)}
   >
     {@render contents()}

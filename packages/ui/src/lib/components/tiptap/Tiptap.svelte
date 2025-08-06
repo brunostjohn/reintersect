@@ -84,7 +84,6 @@
         ignoreEnter,
         shiftEnterIsNewLine,
         editorId,
-        type,
       }),
       autofocus,
       editable,
@@ -225,7 +224,7 @@
   }
 
   .tiptapEditor :global(.tiptap blockquote) {
-    @apply border-l-4 border-muted-foreground/50 pl-4 italic;
+    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
   }
 
   .tiptapEditor :global(ol) {
@@ -245,11 +244,11 @@
   }
 
   .tiptapEditor :global(pre) {
-    @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
+    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
   }
 
   .tiptapEditor :global(hr) {
-    @apply my-2 border-primary/30;
+    @apply border-primary/30 my-2;
   }
 
   .tiptapEditor :global(a) {

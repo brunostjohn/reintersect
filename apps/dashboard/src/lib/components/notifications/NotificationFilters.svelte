@@ -2,6 +2,9 @@
   import { AlarmClock, ArchiveRestore, BellDot } from "@reintersect/ui/icons";
   import NotificationFilterToggle from "./NotificationFilterToggle.svelte";
   import type { Novu } from "@novu/js";
+  import { useSession } from "$lib/hooks";
+
+  const session = useSession();
 
   interface Props {
     snoozed?: boolean;
@@ -26,7 +29,7 @@
   <NotificationFilterToggle
     icon={AlarmClock}
     label="Snoozed"
-    queryKey={["novu", "notifications", "count", "snoozed"]}
+    queryKey={["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""]}
     bind:checked={snoozed}
     onChecked={() => {
       archived = false;
@@ -48,7 +51,7 @@
     icon={BellDot}
     label="Unread"
     bind:checked={unread}
-    queryKey={["novu", "notifications", "count", "unread"]}
+    queryKey={["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""]}
     onChecked={() => {
       snoozed = false;
       archived = false;
@@ -68,7 +71,7 @@
   <NotificationFilterToggle
     icon={ArchiveRestore}
     label="Archived"
-    queryKey={["novu", "notifications", "count", "archived"]}
+    queryKey={["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""]}
     bind:checked={archived}
     onChecked={() => {
       snoozed = false;

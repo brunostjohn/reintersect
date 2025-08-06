@@ -264,10 +264,6 @@
   });
 </script>
 
-<svelte:head>
-  <title>Reintersect</title>
-</svelte:head>
-
 <!-- {#if dev}
   <RenderScan />
 {/if} -->

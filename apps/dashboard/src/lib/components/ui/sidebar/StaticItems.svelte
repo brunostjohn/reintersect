@@ -3,13 +3,245 @@
   import { House } from "@reintersect/ui/icons";
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
+  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { reactiveQueryArgs, useSession, useWindowFocus } from "$lib/hooks";
+  import { eden } from "$lib/backendClient";
+  import { Novu, type Notification as NovuNotification } from "@novu/js";
+  import { PUBLIC_NOVU_APPLICATION_ID } from "$env/static/public";
+  import { toast } from "svelte-sonner";
+  import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
+  import { DASHBOARD_URL } from "$lib/constants";
+  import { goto } from "$app/navigation";
+  import type { Notification as NovuOurNotification } from "$lib/components/notifications/NotificationsList.svelte";
+  import type { InfiniteNotifications } from "$lib/components/notifications/novuQuery.svelte";
+  import { novuQueryKey } from "$lib/components/notifications/novuQuery.svelte";
 
-  const items = [
+  const session = useSession();
+  const novuHashQuery = eden.member.novu.get.createQuery();
+  const novu = $derived(
+    $session.data?.member?.id && $novuHashQuery.data?.hash
+      ? new Novu({
+          subscriber: $session.data?.member?.id!,
+          subscriberHash: $novuHashQuery.data?.hash,
+          applicationIdentifier: PUBLIC_NOVU_APPLICATION_ID,
+        })
+      : undefined
+  );
+
+  const unreadCountQuery = createQuery(
+    reactiveQueryArgs(() => ({
+      queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id],
+      queryFn: async () => {
+        const { data } = (await novu?.notifications.inboxService.count({
+          filters: [
+            {
+              read: false,
+            },
+          ],
+        })) ?? { data: undefined };
+
+        return data?.[0]?.count ?? 0;
+      },
+    }))
+  );
+
+  const queryClient = useQueryClient();
+
+  const notificationReadMutation = createMutation<
+    NovuOurNotification,
+    Error,
+    NovuOurNotification,
+    {
+      oldData: InfiniteNotifications | undefined;
+      oldDataCount: number | undefined;
+      oldDataAll: InfiniteNotifications | undefined;
+    }
+  >(
+    reactiveQueryArgs(() => ({
+      mutationFn: async ({ id }: NovuOurNotification) =>
+        await novu?.notifications.inboxService.read(id)!,
+      mutationKey: ["novu", "notifications", "read"],
+      onMutate: async (newNotification) => {
+        const oldData = queryClient.getQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: true })
+        );
+
+        queryClient.setQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+              pages: oldData.pages.map((page) => {
+                return {
+                  ...page,
+                  notifications: page.notifications.map((notification) =>
+                    notification.id === newNotification.id
+                      ? { ...notification, isRead: true }
+                      : notification
+                  ),
+                };
+              }),
+            };
+          }
+        );
+
+        const oldDataAll = queryClient.getQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: false })
+        );
+
+        queryClient.setQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          (oldData) => {
+            if (!oldData) return oldData;
+
+            return {
+              ...oldData,
+
+              notifications: oldData.pages.map((page) => {
+                return {
+                  ...page,
+                  notifications: page.notifications.map((notification) =>
+                    notification.id === newNotification.id
+                      ? { ...notification, isRead: true }
+                      : notification
+                  ),
+                };
+              }),
+            };
+          }
+        );
+
+        const oldDataCount = queryClient.getQueryData<number>([
+          "novu",
+          "notifications",
+          "count",
+          "unread",
+          $session.data?.member?.id ?? "",
+        ]);
+
+        queryClient.setQueryData<number>(
+          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          (oldDataCount) => {
+            return oldDataCount ? oldDataCount - 1 : 0;
+          }
+        );
+
+        return {
+          oldData,
+          oldDataCount,
+          oldDataAll,
+        };
+      },
+      onSuccess: (data, notification, { oldData }) => {
+        queryClient.invalidateQueries({
+          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+        });
+
+        queryClient.invalidateQueries({
+          queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        });
+      },
+      onError: (error, notification, { oldData, oldDataCount, oldDataAll }) => {
+        queryClient.setQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          oldData
+        );
+
+        queryClient.setQueryData<InfiniteNotifications>(
+          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          oldDataAll
+        );
+
+        queryClient.setQueryData<number>(
+          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          oldDataCount
+        );
+      },
+    }))
+  );
+
+  $effect(() => {
+    if (!novu) return;
+
+    const unlisten = novu.on("notifications.unread_count_changed", ({ result: count }) => {
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        count
+      );
+
+      queryClient.invalidateQueries({
+        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+      });
+    });
+
+    return () => unlisten();
+  });
+
+  const focus = useWindowFocus();
+
+  const sendLocalNotification = (notification: NovuNotification) => {
+    toast.custom(GlobalNotificationDisplay, {
+      componentProps: {
+        notification,
+        novu,
+      },
+      duration: 5000,
+      classes: {
+        toast: "max-w-[1px]",
+      },
+      position: "top-left",
+      unstyled: true,
+    });
+  };
+
+  const sendSystemNotification = (notification: NovuNotification) => {
+    if (!("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+
+    const notif = new Notification(notification.subject ?? "", {
+      body: notification.body,
+      icon: notification.avatar,
+      tag: notification.id,
+    });
+
+    notif.onclick = () => {
+      $notificationReadMutation.mutate(notification);
+      goto(notification.redirect?.url.replace(DASHBOARD_URL, "") ?? "/");
+    };
+  };
+
+  $effect(() => {
+    if (!novu) return;
+
+    const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
+      if (!focus.value) {
+        sendSystemNotification(notification);
+        return;
+      }
+
+      if (window.location.pathname !== "/") sendLocalNotification(notification);
+    });
+
+    return () => unlisten();
+  });
+
+  const normalisedNotifCount = $derived($unreadCountQuery.data ?? 0);
+  const title = $derived(
+    normalisedNotifCount > 0 ? `(${normalisedNotifCount}) Reintersect` : "Reintersect"
+  );
+
+  const items = $derived([
     {
       title: "Home",
       url: "/",
       icon: House,
-      notificationCount: 0,
+      notificationCount: $unreadCountQuery.data ?? 0,
     },
     // {
     //   title: "Messages",
@@ -17,8 +249,12 @@
     //   icon: MessageCircle,
     //   notificationCount: 2,
     // },
-  ];
+  ]);
 </script>
+
+<svelte:head>
+  <title>{title}</title>
+</svelte:head>
 
 <Sidebar.Group>
   <Sidebar.GroupContent>

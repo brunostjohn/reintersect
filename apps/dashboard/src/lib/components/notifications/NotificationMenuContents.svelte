@@ -64,10 +64,11 @@
         "notifications",
         "count",
         "unread",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread"],
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -84,7 +85,7 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread"],
+        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
@@ -94,7 +95,10 @@
         oldData
       );
 
-      queryClient.setQueryData<number>(["novu", "notifications", "count", "unread"], oldDataCount);
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        oldDataCount
+      );
     },
   });
 
@@ -132,10 +136,11 @@
         "notifications",
         "count",
         "unread",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread"],
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -152,7 +157,7 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread"],
+        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
@@ -162,7 +167,10 @@
         oldData
       );
 
-      queryClient.setQueryData<number>(["novu", "notifications", "count", "unread"], oldDataCount);
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        oldDataCount
+      );
     },
   });
 
@@ -200,10 +208,11 @@
         "notifications",
         "count",
         "archived",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived"],
+        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -214,10 +223,11 @@
         "notifications",
         "count",
         "unread",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread"],
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
         (oldDataUnreadCount) => {
           return oldDataUnreadCount ? oldDataUnreadCount - 1 : 0;
         }
@@ -235,11 +245,11 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived"],
+        queryKey: ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread"],
+        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount, oldDataUnreadCount }) => {
@@ -250,12 +260,12 @@
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived"],
+        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
         oldDataCount
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread"],
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
         oldDataUnreadCount
       );
     },
@@ -295,10 +305,11 @@
         "notifications",
         "count",
         "archived",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived"],
+        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -315,7 +326,7 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived"],
+        queryKey: ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
@@ -326,7 +337,7 @@
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived"],
+        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
         oldDataCount
       );
     },
@@ -372,10 +383,11 @@
         "notifications",
         "count",
         "snoozed",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed"],
+        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -392,7 +404,7 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed"],
+        queryKey: ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, { notification, snoozeUntil }, { oldData, oldDataCount }) => {
@@ -402,7 +414,10 @@
         oldData
       );
 
-      queryClient.setQueryData<number>(["novu", "notifications", "count", "snoozed"], oldDataCount);
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        oldDataCount
+      );
     },
   });
 
@@ -440,10 +455,11 @@
         "notifications",
         "count",
         "snoozed",
+        $session.data?.member?.id ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed"],
+        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -460,7 +476,7 @@
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed"],
+        queryKey: ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
@@ -470,7 +486,10 @@
         oldData
       );
 
-      queryClient.setQueryData<number>(["novu", "notifications", "count", "snoozed"], oldDataCount);
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        oldDataCount
+      );
     },
   });
 </script>

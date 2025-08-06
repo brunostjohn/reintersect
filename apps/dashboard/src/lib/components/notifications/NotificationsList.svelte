@@ -8,7 +8,7 @@
   import { useSession } from "$lib/hooks";
   import { PUBLIC_NOVU_APPLICATION_ID } from "$env/static/public";
   import { eden } from "$lib/backendClient";
-  import { createNovuQuery } from "./novuQuery.svelte";
+  import { createNovuQuery, novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
   import NotificationGroup from "./NotificationGroup.svelte";
   import NotificationItem from "./NotificationItem.svelte";
   import NoPermission from "./NoPermission.svelte";
@@ -16,6 +16,7 @@
   import NotificationsEmptyStateWithFilters from "./NotificationsEmptyStateWithFilters.svelte";
   import NotificationFilters from "./NotificationFilters.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -42,6 +43,105 @@
     archived: archivedStore.current,
     unread: unreadStore.current,
   }));
+
+  const queryClient = useQueryClient();
+
+  $effect(() => {
+    if (!novu) return;
+
+    const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
+      const queryKey = novuQueryKey(session, {
+        archived: false,
+        snoozed: false,
+        unread: false,
+      });
+
+      const unreadQueryKey = novuQueryKey(session, {
+        archived: false,
+        snoozed: false,
+        unread: true,
+      });
+
+      queryClient.setQueryData<InfiniteNotifications>(queryKey, (old) => {
+        if (!old) return old;
+
+        const firstPage = old.pages[0];
+
+        // If first page is under the limit (100), add to current page
+        if (firstPage && firstPage.notifications.length < 100) {
+          return {
+            pages: [
+              {
+                ...firstPage,
+                notifications: [notification, ...firstPage.notifications],
+              },
+              ...old.pages.slice(1),
+            ],
+            pageParams: old.pageParams,
+          };
+        }
+
+        // If first page is at limit, create a new page
+        return {
+          pages: [
+            {
+              notifications: [notification],
+              hasMore: firstPage?.hasMore ?? false,
+              filter: firstPage?.filter ?? {},
+            },
+            ...old.pages,
+          ],
+          pageParams: [0, ...old.pageParams],
+        };
+      });
+
+      // Also update the unread notifications query
+      queryClient.setQueryData<InfiniteNotifications>(unreadQueryKey, (old) => {
+        if (!old) return old;
+
+        const firstPage = old.pages[0];
+
+        // If first page is under the limit (100), add to current page
+        if (firstPage && firstPage.notifications.length < 100) {
+          return {
+            pages: [
+              {
+                ...firstPage,
+                notifications: [notification, ...firstPage.notifications],
+              },
+              ...old.pages.slice(1),
+            ],
+            pageParams: old.pageParams,
+          };
+        }
+
+        // If first page is at limit, create a new page
+        return {
+          pages: [
+            {
+              notifications: [notification],
+              hasMore: firstPage?.hasMore ?? false,
+              filter: firstPage?.filter ?? {},
+            },
+            ...old.pages,
+          ],
+          pageParams: [0, ...old.pageParams],
+        };
+      });
+
+      queryClient.setQueryData<number>(
+        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        (oldDataCount) => {
+          return oldDataCount ? oldDataCount + 1 : 0;
+        }
+      );
+
+      queryClient.invalidateQueries({ queryKey });
+      queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+    });
+
+    return () => unlisten();
+  });
 
   const notificationsGroupedByDate = $derived(
     $novuQuery.data?.pages

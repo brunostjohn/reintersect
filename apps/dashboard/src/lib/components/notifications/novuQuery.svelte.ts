@@ -139,6 +139,6 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
       initialPageParam: 0,
       disabled: !novuOptions().session.member?.id || !novuOptions().novu,
       getNextPageParam: (lastPage, pages) =>
-        lastPage.notifications?.length === 30 ? pages.length * 30 : undefined,
+        lastPage.notifications?.length === 100 ? pages.length * 100 : undefined,
     }))
   );
