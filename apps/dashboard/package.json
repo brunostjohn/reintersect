@@ -27,6 +27,7 @@
     "@napi-rs/canvas": "^0.1.74",
     "@novu/js": "^3.3.1",
     "@reintersect/backend": "workspace:*",
+    "@reintersect/frecency": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
