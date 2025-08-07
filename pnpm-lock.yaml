@@ -764,6 +764,9 @@ importers:
       '@reintersect/backend':
         specifier: workspace:*
         version: link:../backend
+      '@reintersect/frecency':
+        specifier: workspace:*
+        version: link:../../packages/frecency
       '@reintersect/prettier-config':
         specifier: workspace:*
         version: link:../../config/prettier-config
@@ -1087,9 +1090,6 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.29.0(jiti@2.4.2)
-      frecency:
-        specifier: ^1.0.5
-        version: 1.0.5
       fuse.js:
         specifier: 'catalog:'
         version: 7.1.0
