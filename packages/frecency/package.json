@@ -1,9 +1,6 @@
 {
   "name": "@reintersect/frecency",
   "version": "0.0.1",
-  "extends": [
-    "@reintersect/typescript-config/base.json"
-  ],
   "type": "module",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
@@ -20,6 +17,7 @@
   "devDependencies": {
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "bun-types": "latest",
     "eslint": "catalog:",
     "prettier": "catalog:",
     "tsup": "^8.2.4",

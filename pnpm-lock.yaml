@@ -1204,6 +1204,9 @@ importers:
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
+      bun-types:
+        specifier: latest
+        version: 1.2.19(@types/react@19.0.9)
       eslint:
         specifier: 'catalog:'
         version: 9.29.0(jiti@2.4.2)
