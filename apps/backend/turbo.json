@@ -48,7 +48,8 @@
         "INFISICAL_PROJECT_ID",
         "INFISICAL_CLIENT_ID",
         "INFISICAL_CLIENT_SECRET",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "NOVU_SECRET_KEY"
       ]
     }
   }

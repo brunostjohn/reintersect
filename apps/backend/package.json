@@ -10,7 +10,7 @@
     "email": "DEV_NOVALIDATE_ENV=1 email dev --dir src/emails --port 4000",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
-    "novu:deploy:prod": "infisical run --env=prod -- npx novu sync --bridge-url https://api.reintersect.com/novu --api-url https://api.novu.co --secret-key $NOVU_SECRET_KEY",
+    "novu:deploy:prod": "novu sync --bridge-url https://api.reintersect.com/novu --api-url https://api.novu.co --secret-key $NOVU_SECRET_KEY",
     "novu:dev": "infisical run --env=dev -- npx novu dev --port 3000 --route /novu",
     "novu:migrate:dev": "infisical run --env=dev -- bun run scripts/migrateNovu.ts",
     "novu:migrate:prod": "infisical run --env=prod -- bun run scripts/migrateNovu.ts",
