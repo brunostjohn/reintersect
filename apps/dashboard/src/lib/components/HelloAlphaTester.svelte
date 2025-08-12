@@ -28,8 +28,7 @@
 
     <p class="mb-4">
       A few things you're used to might be missing. We're working on them as fast as we can. If
-      you'd like to see what we're working on, click on your name in the bottom corner, and click on
-      "Roadmap".
+      you'd like to see what we're working on, just ask! We're always available to chat.
     </p>
 
     <p class="mb-6">Thank you for your support, let's change the world together.</p>

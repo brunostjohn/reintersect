@@ -55,6 +55,16 @@
       "types": "./dist/components/tiptap/extensions/index.d.ts",
       "svelte": "./dist/components/tiptap/extensions/index.js",
       "import": "./dist-extensions/extensions.js"
+    },
+    "./emojiPicker": {
+      "types": "./dist/components/emojiPicker/index.d.ts",
+      "svelte": "./dist/components/emojiPicker/index.js",
+      "import": "./dist/components/emojiPicker/index.js"
+    },
+    "./tiptap": {
+      "types": "./dist/components/tiptap/index.d.ts",
+      "svelte": "./dist/components/tiptap/index.js",
+      "import": "./dist/components/tiptap/index.js"
     }
   },
   "peerDependencies": {

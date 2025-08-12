@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Avatar, Button, Tooltip } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
   import type { InferOutput } from "$lib/backendClient";

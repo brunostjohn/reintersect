@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Popover, Button, EmojiPicker, type Emoji } from "@reintersect/ui";
+  import { Popover, Button } from "@reintersect/ui";
+  import { EmojiPicker, type Emoji } from "@reintersect/ui/emojiPicker";
   import { onMount } from "svelte";
 
   interface Props {

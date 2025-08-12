@@ -61,7 +61,7 @@
   });
 </script>
 
-<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
+<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -132,7 +132,7 @@
           </div>
         {/if}
       </Dropdown.Item>
-      <Dropdown.Item>
+      <!-- <Dropdown.Item>
         <a
           class="contents"
           data-featurebase-link
@@ -143,7 +143,7 @@
           <SquareKanban />
           Roadmap
         </a>
-      </Dropdown.Item>
+      </Dropdown.Item> -->
       <Dropdown.Item onSelect={handleSignOut}>
         <LogOut />
         Sign out

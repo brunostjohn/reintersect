@@ -3,7 +3,7 @@
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
-  import { Tiptap } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import TeamInput from "./TeamInput.svelte";
   import SelectedTeam from "./SelectedTeam.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
@@ -11,6 +11,7 @@
   import { useDebounce } from "runed";
   import { posthog } from "$lib/posthog";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
 
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
@@ -162,13 +163,19 @@
   const queryClient = useQueryClient();
   const postMutation = createPostMutation(queryClient, () => ({
     teamSlug: selectedTeam!,
-    onsubmit: () => {
+    onPosted: (postId: string) => {
+      // Capture team slug before resetting
+      const teamSlug = selectedTeam;
+
       titleEditorRef?.clearContent();
       editorRef?.clearContent();
       selectedTeam = null;
       composerState.open = false;
       composerState.hasUserFuckedWithComposer = true;
       selectedTeamIsLegit = false;
+
+      // Navigate to the new post
+      goto(`/circles/${teamSlug}/messageBoard/${postId}`);
     },
   }));
 </script>
@@ -211,7 +218,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
-        Post <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

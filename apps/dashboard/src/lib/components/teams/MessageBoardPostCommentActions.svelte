@@ -2,7 +2,8 @@
   import { goto } from "$app/navigation";
   import { queries, type InferOutput } from "$lib/backendClient";
   import { createNonPropagatingHandler } from "$lib/utils";
-  import { Button, cn, mergeProps, Popover, Tooltip, type Emoji } from "@reintersect/ui";
+  import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import { type Emoji } from "@reintersect/ui/emojiPicker";
   import { Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -113,7 +114,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "aspect-square h-fit w-fit rounded-full p-1 transition-colors hover:text-primary",
+                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-1 transition-colors",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
