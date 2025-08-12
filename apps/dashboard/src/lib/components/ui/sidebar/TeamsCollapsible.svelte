@@ -55,7 +55,7 @@
       {#snippet child()}
         <Sidebar.MenuButton>
           {#snippet child({ props })}
-            <a href="/circles/{slug}" {...props}>
+            <a href="/circles/{slug}" {...props} data-sveltekit-preload-code="viewport">
               <p>{emoji}</p>
               <span>{name}</span>
             </a>
