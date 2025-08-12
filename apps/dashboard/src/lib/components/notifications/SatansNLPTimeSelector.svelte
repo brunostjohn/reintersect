@@ -26,7 +26,7 @@
   <input
     type="text"
     bind:value={inputValue}
-    class="placeholder:text-muted-foreground w-full bg-transparent px-2 py-1.5 text-sm outline-none ring-0 placeholder:text-sm"
+    class="w-full bg-transparent px-2 py-1.5 text-sm outline-none ring-0 placeholder:text-sm placeholder:text-muted-foreground"
     placeholder="Try: 4 pm, 2 days, in 5 weeks..."
     onkeydown={(e) => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Escape") return;

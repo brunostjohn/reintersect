@@ -2,7 +2,7 @@
   import { CircleCheckBig } from "@reintersect/ui/icons";
 </script>
 
-<div class="text-muted-foreground flex flex-col items-center justify-center gap-1 p-10 text-center">
+<div class="flex flex-col items-center justify-center gap-1 p-10 text-center text-muted-foreground">
   <CircleCheckBig class="mb-2 size-10" />
   <p class="text-lg font-semibold">You're all caught up!</p>
   <p class="text-sm">We'll let you know when something new happens.</p>

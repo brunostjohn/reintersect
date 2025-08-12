@@ -75,7 +75,7 @@
     class={cn(
       "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 pl-4 pr-4 dark:border-gray-700 dark:bg-gray-800",
       {
-        "outline-primary outline outline-2 outline-offset-1": selected,
+        "outline outline-2 outline-offset-1 outline-primary": selected,
       }
     )}
   >
@@ -86,7 +86,7 @@
     <div class="flex flex-col items-start gap-1">
       <div class="file-name">{title}</div>
 
-      <div class="file-size text-muted-foreground text-xs">
+      <div class="file-size text-xs text-muted-foreground">
         {fileSize}
       </div>
     </div>

@@ -134,7 +134,7 @@
           })}
           variant="ghost"
           disabled={shouldDisable}
-          class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+          class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
         >
           <MessageCircle class="!size-5" />
         </Button>
@@ -160,7 +160,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

@@ -91,17 +91,17 @@
 
 <Sidebar.Provider
   style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-  class="desktop:!bg-background/70 bg-background"
+  class="bg-background desktop:!bg-background/70"
 >
   <Composer />
   <AppSidebar />
-  <Sidebar.Inset class="desktop:bg-transparent bg-background">
+  <Sidebar.Inset class="bg-background desktop:bg-transparent">
     <!-- <AppHeader /> -->
     <div
-      class="desktop:bg-transparent desktop:p-4 desktop:pl-0 desktop:drag bg-background h-full w-full"
+      class="h-full w-full bg-background desktop:bg-transparent desktop:p-4 desktop:pl-0 desktop:drag"
     >
       <main
-        class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag relative h-full w-full"
+        class="full relative h-full w-full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag"
       >
         <!-- <svelte:boundary>
         {@render children()}

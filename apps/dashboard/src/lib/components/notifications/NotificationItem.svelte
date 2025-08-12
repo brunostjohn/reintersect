@@ -123,7 +123,7 @@
               {#if Icon}
                 <div
                   class={cn(
-                    "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
+                    "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
                     {
                       "bg-opacity-20": !(
                         notification.isRead &&
@@ -138,7 +138,7 @@
               {/if}
             {:else}
               {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
-              <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+              <div class="flex size-12 items-center justify-center rounded-full bg-muted">
                 {#if Icon}
                   <Icon class="size-6" />
                 {:else}
@@ -152,7 +152,7 @@
               <p class="text-lg font-semibold">{notification.subject}</p>
             </div>
             <div class="flex items-center gap-2 align-middle">
-              <p class="text-muted-foreground max-w-screen-md text-sm">
+              <p class="max-w-screen-md text-sm text-muted-foreground">
                 {notification.body}
               </p>
             </div>

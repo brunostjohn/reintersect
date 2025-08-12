@@ -11,12 +11,12 @@
 </script>
 
 <Card.Root class="flex items-center gap-3 p-4 align-middle">
-  <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+  <div class="flex size-12 items-center justify-center rounded-full bg-muted">
     <Bell class="size-6 max-h-6 max-w-6" />
   </div>
   <div>
     <p class="text-lg font-semibold">Notifications</p>
-    <p class="text-muted-foreground text-sm">
+    <p class="text-sm text-muted-foreground">
       To know when things happen in your circles, enable notifications for Reintersect.
     </p>
   </div>

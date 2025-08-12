@@ -34,7 +34,7 @@
 </script>
 
 <button
-  class="border-border text-muted-foreground hover:bg-muted flex items-center justify-center gap-2 rounded-full border px-4 py-2 transition-all"
+  class="flex items-center justify-center gap-2 rounded-full border border-border px-4 py-2 text-muted-foreground transition-all hover:bg-muted"
   class:bg-muted={checked}
   class:text-primary={checked}
   onclick={() => {
@@ -51,6 +51,6 @@
   <span class="text-sm">{label}</span>
 
   {#if $countQuery.data}
-    <span class="text-primary ml-1 text-xs">{$countQuery.data}</span>
+    <span class="ml-1 text-xs text-primary">{$countQuery.data}</span>
   {/if}
 </button>
