@@ -14,7 +14,6 @@
 </script>
 
 <Button
-  class="ml-auto"
   onclick={() => {
     isEditModalOpen.current = true;
     currentPage.current = "members";
