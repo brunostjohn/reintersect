@@ -138,7 +138,6 @@ const logoContainer = {
 };
 
 const main = {
-  backgroundColor: "#0c0c0c",
   margin: "0 !important",
   // fontFamily:
   //   '"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',

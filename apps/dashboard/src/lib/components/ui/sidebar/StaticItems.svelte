@@ -15,6 +15,7 @@
   import type { Notification as NovuOurNotification } from "$lib/components/notifications/NotificationsList.svelte";
   import type { InfiniteNotifications } from "$lib/components/notifications/novuQuery.svelte";
   import { novuQueryKey } from "$lib/components/notifications/novuQuery.svelte";
+  import { IsIdle } from "runed";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -185,6 +186,8 @@
 
   const focus = useWindowFocus();
 
+  const isIdle = new IsIdle({ timeout: 1000 });
+
   const sendLocalNotification = (notification: NovuNotification) => {
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
@@ -220,7 +223,7 @@
     if (!novu) return;
 
     const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
-      if (!focus.value) {
+      if (!focus.value || isIdle.current) {
         sendSystemNotification(notification);
         return;
       }

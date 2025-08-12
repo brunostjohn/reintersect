@@ -30,7 +30,7 @@
   const shouldDisable = $derived(post.pending);
 
   const handlePressAddReply = async () => {
-    await goto(`/circles/${teamSlug}/messageBoard/${post.id}`, {
+    await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
       state: {
         focusReply: true,
       },
@@ -134,7 +134,7 @@
           })}
           variant="ghost"
           disabled={shouldDisable}
-          class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
+          class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
         >
           <MessageCircle class="!size-5" />
         </Button>
@@ -160,7 +160,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
+                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

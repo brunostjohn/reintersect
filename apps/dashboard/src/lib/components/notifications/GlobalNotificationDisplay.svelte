@@ -9,6 +9,9 @@
   import { Bell } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
   import { DASHBOARD_URL } from "$lib/constants";
+  import { createEventDispatcher } from "svelte";
+
+  const dispatch = createEventDispatcher();
 
   interface Props {
     notification: Notification;
@@ -145,8 +148,6 @@
 
   let swiping = $state(false);
 
-  $inspect({ swiping });
-
   const isParentSwipingRef = new Debounced(() => swiping, 20);
 </script>
 
@@ -217,7 +218,10 @@
           return;
         }
 
-        if (!isParentSwipingRef.current) $notificationReadMutation.mutate(notification);
+        if (!isParentSwipingRef.current) {
+          $notificationReadMutation.mutate(notification);
+          dispatch("closeToast");
+        }
       }}
       onmousedown={() => {
         swiping = isParentSwiping();

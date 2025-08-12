@@ -37,7 +37,7 @@ export const newCirclePostWorkflow = workflow(
       avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
       redirect: {
         target: "_self",
-        url: `${appUrl}/circles/${post.team.slug}/messageBoard/${post.id}`,
+        url: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
       },
       data: {
         circleId: post.team.id,

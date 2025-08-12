@@ -146,12 +146,13 @@
   );
 </script>
 
-<a
-  href="../"
-  class="mb-4 flex items-center text-sm text-muted-foreground transition-all hover:text-primary"
+<button
+  onclick={() => history.back()}
+  class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
 >
   <ChevronLeft class="size-4" />Go back
-</a>
+</button>
+
 {#if $postQuery.data}
   <MessageBoardPost post={$postQuery.data} teamSlug={data.teamSlug} expandComments />
 {:else}

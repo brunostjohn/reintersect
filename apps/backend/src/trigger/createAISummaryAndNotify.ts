@@ -26,6 +26,9 @@ export interface AISummaryPayload {
 
 export const createAISummaryAndNotifyTask = task<"create-ai-summary-and-notify", AISummaryPayload>({
   id: "create-ai-summary-and-notify",
+  retry: {
+    maxAttempts: 3,
+  },
   init: async (payload, { ctx }) => {
     logger.log("Initializing task", { payload, ctx });
     await db.$connect();

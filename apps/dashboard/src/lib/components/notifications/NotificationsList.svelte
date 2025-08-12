@@ -17,6 +17,7 @@
   import NotificationFilters from "./NotificationFilters.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { PersistedState } from "runed";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -213,18 +214,16 @@
 
   const supportsNotifications = $derived("Notification" in window);
   let notificationPermissionGranted = $state(Notification.permission === "granted");
-  let dismissed = $state(window.localStorage.getItem("reintersect::notifications-dismissed"));
+  const dismissed = new PersistedState("reintersect::notifications-dismissed", false);
 
   const dismiss = () => {
-    window.localStorage.setItem("reintersect::notifications-dismissed", "true");
-    dismissed = "true";
+    dismissed.current = true;
   };
 
   const enable = () => {
     Notification.requestPermission().then((permission) => {
       if (permission === "granted") {
-        window.localStorage.setItem("reintersect::notifications-dismissed", "false");
-        dismissed = "false";
+        dismissed.current = false;
         notificationPermissionGranted = true;
       }
     });
@@ -251,7 +250,7 @@
   );
 </script>
 
-{#if supportsNotifications && !notificationPermissionGranted && dismissed !== "true"}
+{#if supportsNotifications && !notificationPermissionGranted && !dismissed.current}
   <NoPermission {dismiss} {enable} />
 {/if}
 

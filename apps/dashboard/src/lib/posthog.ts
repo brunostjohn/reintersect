@@ -20,6 +20,13 @@ const hog = (
         defaults: "2025-05-24",
         persistence: "localStorage",
         persistence_name: "reintersect::hog",
+        autocapture: !dev,
+        loaded: (ph) => {
+          if (!dev) return;
+
+          ph.opt_out_capturing();
+          ph.set_config({ disable_session_recording: true });
+        },
       })
     : null
 )!;
