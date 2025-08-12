@@ -5,6 +5,7 @@ import { withTracing } from "@posthog/ai";
 import { env } from "./env";
 import { posthog } from "./posthog";
 import type { Organization, Team, User } from "@reintersect/database";
+import { startSpan } from "@sentry/node";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
 
@@ -12,15 +13,66 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
   switch (provider) {
     case "openai":
       return createOpenAI({
+        fetch: async (url, fetchOptions) =>
+          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
+            span.setAttribute("http.request.method", fetchOptions?.method);
+            span.setAttribute("server.address", url.toString());
+            span.setAttribute("server.port", url.toString());
+            span.setAttribute("external.service", "openai");
+
+            const response = await fetch(url, fetchOptions);
+
+            span.setAttribute("http.response.status_code", response.status);
+            span.setAttribute(
+              "http.response_content_length",
+              Number(response.headers.get("content-length"))
+            );
+
+            return response;
+          }),
         apiKey: env.AI_KEY,
       });
     case "azure":
       return createAzure({
         apiKey: env.AI_KEY,
+        fetch: async (url, fetchOptions) =>
+          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
+            span.setAttribute("http.request.method", fetchOptions?.method);
+            span.setAttribute("server.address", url.toString());
+            span.setAttribute("server.port", url.toString());
+            span.setAttribute("external.service", "azure");
+
+            const response = await fetch(url, fetchOptions);
+
+            span.setAttribute("http.response.status_code", response.status);
+            span.setAttribute(
+              "http.response_content_length",
+              Number(response.headers.get("content-length"))
+            );
+
+            return response;
+          }),
       });
     case "openrouter":
       return createOpenRouter({
         apiKey: env.AI_KEY,
+        fetch: async (url, fetchOptions) =>
+          startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
+            span.setAttribute("http.request.method", fetchOptions?.method);
+            span.setAttribute("server.address", url.toString());
+            span.setAttribute("server.port", url.toString());
+            span.setAttribute("external.service", "openrouter");
+
+            const response = await fetch(url, fetchOptions);
+
+            span.setAttribute("http.response.status_code", response.status);
+            span.setAttribute(
+              "http.response_content_length",
+              Number(response.headers.get("content-length"))
+            );
+
+            return response;
+          }),
       });
   }
 };

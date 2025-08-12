@@ -88,7 +88,7 @@
   <div class="mx-2 flex flex-row gap-2">
     <Button
       variant="secondary"
-      class="h-fit w-full p-2"
+      class="h-fit w-full p-2 !outline-none !ring-0 !ring-transparent"
       onclick={() => (composerState.open = true)}
     >
       New Post

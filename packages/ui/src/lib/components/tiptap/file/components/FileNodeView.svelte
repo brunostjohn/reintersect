@@ -5,7 +5,7 @@
   import NodeViewWrapper from "../../NodeViewWrapper.svelte";
   import { formatFileSize } from "../utils";
   import FileActions from "./FileActions.svelte";
-  import { dev } from "$app/environment";
+  import { DEV } from "esm-env";
 
   const { node, selected }: NodeViewProps = $props();
 
@@ -59,7 +59,7 @@
       toast.success("File downloaded successfully");
     } catch (error) {
       if (error instanceof Error) {
-        toast.error(dev ? error.message : "Failed to download file");
+        toast.error(DEV ? error.message : "Failed to download file");
       }
     }
   };

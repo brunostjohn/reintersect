@@ -3,13 +3,15 @@ import { env } from "@/env";
 import { startSpan } from "@sentry/node";
 
 export interface GetFileOptions {
-  key: string;
+  key?: string | null;
   cdn?: string;
   expireIn?: number;
 }
 
 export const getFile = ({ key, cdn = "apollo", expireIn = 60 * 60 * 24 * 30 }: GetFileOptions) =>
   startSpan({ op: "cloudfront.sign", name: "getFile" }, (span) => {
+    if (!key) return undefined;
+
     const cdnUrl = `https://${cdn}.cdn.reintersect.com/`;
     const url = `${cdnUrl}${key}`;
     if (key.startsWith(cdnUrl)) return key;

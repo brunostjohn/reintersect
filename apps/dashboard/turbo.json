@@ -5,11 +5,17 @@
     "build": {
       "dependsOn": ["@reintersect/ui#build"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN"]
+      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
     },
     "deploy": {
       "dependsOn": ["^build", "@reintersect/dashboard#build"],
-      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+      "env": [
+        "CF_PAGES",
+        "SENTRY_AUTH_TOKEN",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "NODE_OPTIONS"
+      ]
     },
     "dev": {
       "dependsOn": ["@reintersect/ui#build"],

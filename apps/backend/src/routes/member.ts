@@ -16,6 +16,7 @@ import {
 import { env } from "@/env";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { novu } from "@/novu";
 
 export interface MemberInvite {
   memberId: string;
@@ -47,7 +48,7 @@ export const memberHandle = createElysia({
 
     return { token, hash: createIntercomHash(user.id) };
   })
-  .get("/member/novu", async ({ user }) => ({ hash: createNovuHash(user.id) }))
+  .get("/member/novu", async ({ member }) => ({ hash: createNovuHash(member.id) }))
   .get("/member/featurebase", async ({ user, request: { headers } }) => {
     const userData = {
       name: `${user.firstName} ${user.lastName}`,
@@ -416,7 +417,24 @@ export const memberHandle = createElysia({
             uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
             hasPattern: false,
           },
+          include: { members: true },
         });
+
+        for (const member of updatedUser.members) {
+          await novu.subscribers.patch(
+            {
+              email: updatedUser.email,
+              firstName: updatedUser.firstName,
+              lastName: updatedUser.lastName,
+              avatar: resolvedImage ? getFile({ key: resolvedImage }) : undefined,
+              data: {
+                userId: updatedUser.id,
+                orgId: org.id,
+              },
+            },
+            member.id
+          );
+        }
       }
 
       if (subtitle) {

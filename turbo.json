@@ -6,6 +6,13 @@
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
   "tasks": {
+    "novu:dev": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate"]
+    },
+    "novu:deploy:prod": {
+      "env": ["NOVU_SECRET_KEY"]
+    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
@@ -30,15 +37,28 @@
     },
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".svelte-kit/**", "dist/**", "build/**", ".vercel/**", "generatedClient/**"],
-      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES"]
+      "outputs": [
+        ".svelte-kit/**",
+        "dist/**",
+        "build/**",
+        ".vercel/**",
+        "generatedClient/**",
+        "dist-extensions/**"
+      ],
+      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES", "NODE_OPTIONS"]
     },
     "trigger:deploy": {
-      "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"],
+      "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "NODE_OPTIONS"],
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
     "deploy": {
-      "dependsOn": ["db:migrate:deploy:prod", "^build", "@reintersect/backend#build"],
+      "dependsOn": [
+        "db:migrate:deploy:prod",
+        "^build",
+        "@reintersect/backend#build",
+        "@reintersect/backend#trigger:deploy",
+        "@reintersect/backend#novu:deploy:prod"
+      ],
       "env": [
         "ECR_REGISTRY",
         "ECR_REPOSITORY",
@@ -53,7 +73,8 @@
         "INFISICAL_PROJECT_ID",
         "INFISICAL_CLIENT_ID",
         "INFISICAL_CLIENT_SECRET",
-        "SENTRY_AUTH_TOKEN"
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
       ]
     },
     "db:generate": {
@@ -63,57 +84,105 @@
     "make": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "NODE_OPTIONS"
+      ]
     },
     "make:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "NODE_OPTIONS"
+      ]
     },
     "make:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "NODE_OPTIONS"
+      ]
     },
     "package": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
     },
     "package:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
     },
     "package:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
     },
     "publish": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
     },
     "publish:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
     },
     "publish:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
     },
     "publish:linux:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
     },
     "make:linux:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
     },
     "dev": {
       "persistent": true,

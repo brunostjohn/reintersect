@@ -31,7 +31,7 @@
   const shouldDisable = $derived(post.pending);
 
   const handlePressAddReply = async () => {
-    await goto(`/circles/${teamSlug}/messageBoard/${post.id}`, {
+    await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
       state: {
         focusReply: true,
       },

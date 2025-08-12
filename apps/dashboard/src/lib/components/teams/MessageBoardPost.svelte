@@ -152,7 +152,7 @@
 {#if expandComments}
   {@render postComponent()}
 {:else}
-  <a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
+  <a href={`/circles/${teamSlug}/conversation/${post.id}`} class="contents">
     {@render postComponent()}
   </a>
 {/if}

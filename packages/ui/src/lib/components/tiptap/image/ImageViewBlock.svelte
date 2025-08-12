@@ -13,7 +13,7 @@
   import { blobUrlToBase64, isUrl, type ElementDimensions, type ImageState } from "./utils";
   import { useDragResize } from "./dragResize.svelte";
   import { normalizeUploadResponse } from "../utils";
-  import { dev } from "$app/environment";
+  import { DEV } from "esm-env";
   import NodeViewWrapper from "../NodeViewWrapper.svelte";
   import {
     ActionButton,
@@ -195,7 +195,7 @@
 
       updateAttributes(normalizedData);
     } catch (error) {
-      if (dev) console.error(error);
+      if (DEV) console.error(error);
 
       imageState = {
         ...imageState,

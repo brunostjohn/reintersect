@@ -8,6 +8,7 @@
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
   import { createQuery } from "@tanstack/svelte-query";
+  import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
 
   interface Props {
     teamSlug: string;
@@ -42,6 +43,7 @@
           <InviteTrigger />
           <EditModal {name} {slug} imageUrl={imageUrl ?? undefined} />
         {/if}
+        <TeamSubscribeToggle teamSlug={slug} />
       </div>
     </div>
     <div class="relative -top-12 mt-6 flex w-full gap-4">

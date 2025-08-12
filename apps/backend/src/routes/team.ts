@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { TeamRole } from "@reintersect/database/generatedClient/client";
+import { novu } from "@/novu";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -156,6 +157,8 @@ export const teamHandle = createElysia({
           hasPattern: false,
         },
       });
+
+      await novu.topics.delete(`org::${org.id}::circle::${team.id}`);
 
       posthog.capture({
         distinctId: user.id,
@@ -472,6 +475,99 @@ export const teamHandle = createElysia({
     }
   )
   .post(
+    "/team/:slug/subscription",
+    async ({ params: { slug }, org, member }) => {
+      const { result: teamMember } = await db.teamMember.findFirst({
+        where: {
+          team: {
+            slug,
+            orgId: org.id,
+          },
+          memberId: member.id,
+        },
+      });
+
+      if (!teamMember) return error(404, "Team not found");
+
+      await novu.topics.subscriptions.create(
+        {
+          subscriberIds: [member.id],
+        },
+        `org::${org.id}::circle::${teamMember.teamId}`
+      );
+
+      await db.teamMember.update({
+        where: { id: teamMember.id },
+        data: { subscribed: true },
+      });
+
+      return { success: true };
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+      }),
+    }
+  )
+  .delete(
+    "/team/:slug/subscription",
+    async ({ params: { slug }, org, member }) => {
+      const { result: teamMember } = await db.teamMember.findFirst({
+        where: {
+          team: {
+            slug,
+            orgId: org.id,
+          },
+          memberId: member.id,
+        },
+      });
+
+      if (!teamMember) return error(404, "Team not found");
+
+      await novu.topics.subscriptions.delete(
+        {
+          subscriberIds: [member.id],
+        },
+        `org::${org.id}::circle::${teamMember.teamId}`
+      );
+
+      await db.teamMember.update({
+        where: { id: teamMember.id },
+        data: { subscribed: false },
+      });
+
+      return { success: true };
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+      }),
+    }
+  )
+  .get(
+    "/team/:slug/subscription",
+    async ({ params: { slug }, org, member, user }) => {
+      const { result: teamMember } = await db.teamMember.findFirst({
+        where: {
+          team: {
+            slug,
+            orgId: org.id,
+          },
+          memberId: member.id,
+        },
+      });
+
+      if (!teamMember) return error(404, "Team not found");
+
+      return teamMember?.subscribed;
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+      }),
+    }
+  )
+  .post(
     "/team",
     async ({ body: { slug, name, emoji }, org, member, user }) => {
       // check if slug is available
@@ -506,6 +602,11 @@ export const teamHandle = createElysia({
           uncacheKeys: [`reintersect::teamsForOrgAndUser::${org.id}::*`],
           hasPattern: true,
         },
+      });
+
+      await novu.topics.create({
+        key: `org::${org.id}::circle::${team.id}`,
+        name: team.name,
       });
 
       posthog.capture({

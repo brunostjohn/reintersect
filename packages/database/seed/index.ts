@@ -15,17 +15,6 @@ export async function main() {
       lastName: "St John",
     },
   });
-  const evan = await db.user.create({
-    data: {
-      id: "cmao5w8gb0000slryuzgzh5fu",
-      name: "Evan",
-      email: "gordonevan99@gmail.com",
-      emailVerified: true,
-      image: "evanprofile.jpg",
-      firstName: "Evan",
-      lastName: "Gordon",
-    },
-  });
 
   const fabia = await db.user.create({
     data: {
@@ -73,14 +62,6 @@ export async function main() {
     },
   });
 
-  // const brunoReMember = await db.member.create({
-  //   data: {
-  //     organizationId: reintersect.id,
-  //     userId: brunoRe.id,
-  //     role: "admin",
-  //   },
-  // });
-
   await db.member.create({
     data: {
       organizationId: reintersect.id,
@@ -91,6 +72,7 @@ export async function main() {
 
   const fabiaMember = await db.member.create({
     data: {
+      id: "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e",
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
@@ -98,17 +80,9 @@ export async function main() {
     },
   });
 
-  const evanMember = await db.member.create({
-    data: {
-      organizationId: reintersect.id,
-      userId: evan.id,
-      subtitle: "Founding Engineer",
-      role: "admin",
-    },
-  });
-
   const austinMember = await db.member.create({
     data: {
+      id: "cmao5w8gb0000slryuzgzh5fi",
       organizationId: reintersect.id,
       userId: austin.id,
       subtitle: "Founding Engineer",
@@ -118,6 +92,7 @@ export async function main() {
 
   const brunoMember = await db.member.create({
     data: {
+      id: "cmao46f7y0000slj3wzgzqbb2",
       organizationId: reintersect.id,
       userId: bruno.id,
       subtitle: "CTO / Co-founder",
@@ -129,6 +104,7 @@ export async function main() {
     data: {
       name: "Bruno Only",
       slug: "bruno-only",
+      id: "cmdofvr1g000bslkaqrebubdg",
       emoji: "👨‍💻",
       orgId: reintersect.id,
       members: {
@@ -142,24 +118,10 @@ export async function main() {
 
   await db.team.create({
     data: {
-      name: "Evan Only",
-      slug: "evan-only",
-      emoji: "👩‍💻",
-      orgId: reintersect.id,
-      members: {
-        create: {
-          memberId: evanMember.id,
-          role: "Owner",
-        },
-      },
-    },
-  });
-
-  await db.team.create({
-    data: {
       name: "Fabia Only",
       slug: "fabia-only",
       emoji: "👩‍💻",
+      id: "cmdofvr1v000jslkanldmtyyl",
       orgId: reintersect.id,
       members: {
         create: {
@@ -174,6 +136,7 @@ export async function main() {
     data: {
       name: "Austin Only",
       slug: "austin-only",
+      id: "cmdofvr21000nslkare6cwx6f",
       emoji: "👩‍💻",
       orgId: reintersect.id,
       members: {
@@ -190,6 +153,7 @@ export async function main() {
       name: "Frens",
       slug: "frens",
       emoji: "👩‍💻",
+      id: "cmdofvr28000rslkayemretc8",
       orgId: reintersect.id,
       members: {
         createMany: {
@@ -214,6 +178,7 @@ export async function main() {
       slug: "bruno-and-fabia",
       emoji: "👩‍💻",
       orgId: reintersect.id,
+      id: "cmdofvr2e000vslkazap3sv8k",
       pinned: {
         createMany: {
           data: [
@@ -241,7 +206,7 @@ export async function main() {
               role: "Admin",
             },
             {
-              memberId: evanMember.id,
+              memberId: austinMember.id,
               role: "Admin",
             },
           ],

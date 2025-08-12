@@ -192,7 +192,7 @@
   onMount(() => {
     printConsoleWelcomeMessage();
 
-    if (!dev) hydrateClient();
+    hydrateClient();
     queryClient.mount();
     queryClient.invalidateQueries({ queryKey: ["session"] });
     queryClient.refetchQueries({ queryKey: ["session"] });
@@ -263,10 +263,6 @@
     }, 500);
   });
 </script>
-
-<svelte:head>
-  <title>Reintersect</title>
-</svelte:head>
 
 <!-- {#if dev}
   <RenderScan />

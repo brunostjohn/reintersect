@@ -92,7 +92,7 @@
   };
 </script>
 
-<a href={`/circles/${teamSlug}/messageBoard/${post.id}`} class="contents">
+<a href={`/circles/${teamSlug}/conversation/${post.id}`} class="contents">
   <div
     class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:pointer-events-none={post.pending}

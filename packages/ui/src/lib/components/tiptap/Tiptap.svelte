@@ -84,7 +84,6 @@
         ignoreEnter,
         shiftEnterIsNewLine,
         editorId,
-        type,
       }),
       autofocus,
       editable,
