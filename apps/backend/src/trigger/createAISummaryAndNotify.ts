@@ -2,7 +2,7 @@
 /// THESE WILL ONLY BE SHOWN TO THE USER FOR NOTIFICATIONS
 
 import { getModel } from "@/ai";
-import { db } from "@/db";
+import { dbUnextended as db } from "@/db";
 import { env } from "@/env";
 import { task, logger } from "@trigger.dev/sdk/v3";
 import type { JSONContent } from "@tiptap/core";
@@ -42,7 +42,7 @@ export const createAISummaryAndNotifyTask = task<"create-ai-summary-and-notify",
   run: async ({ teamId, postId, userId, orgId }: AISummaryPayload, { ctx }) => {
     logger.log("Creating AI summary", { teamId, postId, userId, orgId, ctx });
 
-    const { result: post } = await db.teamMessageBoardPost.findUnique({
+    const post = await db.teamMessageBoardPost.findUnique({
       where: {
         id: postId,
         teamId,
@@ -90,7 +90,7 @@ export const createAISummaryAndNotifyTask = task<"create-ai-summary-and-notify",
 
     logger.debug("Generated summary", { contentSummary, betterTitle });
 
-    const { result: summary } = await db.teamMessageBoardPost.update({
+    const summary = await db.teamMessageBoardPost.update({
       where: {
         id: postId,
         teamId,
