@@ -7,21 +7,22 @@ import { z } from "zod";
 export const newWorkspaceAdminWorkflow = workflow(
   "new-workspace-admin",
   async ({ step, payload: { tenantId } }) => {
-    const { result: org } = await db.organization.findUnique({
-      where: { id: tenantId },
+    const { seen: seenInApp } = await step.inApp("notify-new-workspace-admin", async () => {
+      const { result: org } = await db.organization.findUnique({
+        where: { id: tenantId },
+      });
+
+      if (!org) {
+        throw new Error("Organization not found");
+      }
+      return {
+        subject: `You are now an admin of ${org.name}.`,
+        body: `You can now manage circles, members, and settings for ${org.name}.`,
+        redirect: {
+          url: `${appUrl}/?selectOrg=${org.id}`,
+        },
+      };
     });
-
-    if (!org) {
-      throw new Error("Organization not found");
-    }
-
-    const { seen: seenInApp } = await step.inApp("notify-new-workspace-admin", async () => ({
-      subject: `You are now an admin of ${org.name}.`,
-      body: `You can now manage circles, members, and settings for ${org.name}.`,
-      redirect: {
-        url: `${appUrl}/?selectOrg=${org.id}`,
-      },
-    }));
 
     await step.delay("wait-for-user-to-read", async () => ({
       unit: "hours",
@@ -30,10 +31,19 @@ export const newWorkspaceAdminWorkflow = workflow(
 
     await step.email(
       "send-new-org-admin-email",
-      async () => ({
-        subject: `You are now an admin of ${org.name}.`,
-        body: await renderNewOrgAdminEmail(`${appUrl}/?selectOrg=${org.id}`, org.name),
-      }),
+      async () => {
+        const { result: org } = await db.organization.findUnique({
+          where: { id: tenantId },
+        });
+
+        if (!org) {
+          throw new Error("Organization not found");
+        }
+        return {
+          subject: `You are now an admin of ${org.name}.`,
+          body: await renderNewOrgAdminEmail(`${appUrl}/?selectOrg=${org.id}`, org.name),
+        };
+      },
       {
         skip: () => seenInApp,
       }

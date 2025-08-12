@@ -6,27 +6,29 @@ import { z } from "zod";
 export const newCircleAdminWorkflow = workflow(
   "new-circle-admin",
   async ({ step, payload: { tenantId, circleId } }) => {
-    const { result: team } = await db.team.findUnique({
-      where: {
-        id: circleId,
-        orgId: tenantId,
-      },
+    await step.inApp("notify-new-circle-admin", async () => {
+      const { result: team } = await db.team.findUnique({
+        where: {
+          id: circleId,
+          orgId: tenantId,
+        },
+      });
+
+      if (!team) {
+        throw new Error("Team not found");
+      }
+
+      return {
+        subject: `You are now an admin of ${team.emoji}${team.name}.`,
+        body: `You can now manage conversations, members, and settings for ${team.emoji}${team.name}.`,
+        redirect: {
+          url: `${appUrl}/circles/${team.slug}`,
+        },
+        data: {
+          circleId,
+        },
+      };
     });
-
-    if (!team) {
-      throw new Error("Team not found");
-    }
-
-    await step.inApp("notify-new-circle-admin", async () => ({
-      subject: `You are now an admin of ${team.emoji}${team.name}.`,
-      body: `You can now manage conversations, members, and settings for ${team.emoji}${team.name}.`,
-      redirect: {
-        url: `${appUrl}/circles/${team.slug}`,
-      },
-      data: {
-        circleId,
-      },
-    }));
   },
   {
     tags: ["circles"],

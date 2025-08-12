@@ -7,42 +7,44 @@ import { z } from "zod";
 export const newCirclePostWorkflow = workflow(
   "new-circle-post",
   async ({ step, payload: { postId, teamId, tenantId } }) => {
-    const { result: post } = await db.teamMessageBoardPost.findFirst({
-      where: {
-        id: postId,
-        teamId,
-        team: {
-          orgId: tenantId,
+    await step.inApp("notify-circle-members", async () => {
+      const { result: post } = await db.teamMessageBoardPost.findFirst({
+        where: {
+          id: postId,
+          teamId,
+          team: {
+            orgId: tenantId,
+          },
         },
-      },
-      include: {
-        team: true,
-        author: {
-          select: { user: { select: { image: true } } },
+        include: {
+          team: true,
+          author: {
+            select: { user: { select: { image: true } } },
+          },
         },
-      },
+      });
+
+      if (!post) {
+        throw new Error("Post not found");
+      }
+
+      if (!post.aiGeneratedSummary) {
+        throw new Error("Post has no AI generated summary");
+      }
+
+      return {
+        subject: `New conversation in ${post.team.emoji}${post.team.name}`,
+        body: post.aiGeneratedSummary!,
+        avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
+        redirect: {
+          target: "_self",
+          url: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
+        },
+        data: {
+          circleId: post.team.id,
+        },
+      };
     });
-
-    if (!post) {
-      throw new Error("Post not found");
-    }
-
-    if (!post.aiGeneratedSummary) {
-      throw new Error("Post has no AI generated summary");
-    }
-
-    await step.inApp("notify-circle-members", async () => ({
-      subject: `New conversation in ${post.team.emoji}${post.team.name}`,
-      body: post.aiGeneratedSummary!,
-      avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
-      redirect: {
-        target: "_self",
-        url: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
-      },
-      data: {
-        circleId: post.team.id,
-      },
-    }));
   },
   {
     tags: ["circles"],
