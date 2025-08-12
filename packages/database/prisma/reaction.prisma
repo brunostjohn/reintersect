@@ -7,6 +7,8 @@ model TeamMessageBoardPostReaction {
     postId            String
     post              TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
     emoji             String
+
+    @@index([id])
 }
 
 model TeamMessageBoardPostCommentReaction {
@@ -18,4 +20,6 @@ model TeamMessageBoardPostCommentReaction {
     commentId         String
     comment           TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
     emoji             String
+
+    @@index([id])
 }

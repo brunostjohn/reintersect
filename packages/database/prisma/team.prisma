@@ -11,6 +11,8 @@ model Team {
   posts   TeamMessageBoardPost[]
 
   isFavourite MemberFavourite[] @relation(name: "team")
+
+  @@index([id])
 }
 
 model TeamMessageBoardPost {
@@ -28,6 +30,8 @@ model TeamMessageBoardPost {
   comments           TeamMessageBoardPostComment[]
 
   TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
+
+  @@index([id])
 }
 
 model TeamMessageBoardPostComment {
@@ -44,6 +48,8 @@ model TeamMessageBoardPostComment {
   author      Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
+
+  @@index([id])
 }
 
 model TeamPin {
@@ -54,6 +60,8 @@ model TeamPin {
   href    String
   teamId  String
   team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([id])
 }
 
 model TeamMember {
@@ -69,6 +77,8 @@ model TeamMember {
   subscribed Boolean  @default(false)
 
   TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
+
+  @@index([id])
 }
 
 enum TeamRole {

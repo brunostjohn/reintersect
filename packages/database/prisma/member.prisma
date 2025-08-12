@@ -8,6 +8,8 @@ model MemberChatMessage {
     toMemberId   String
     toMember     Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
     reactions    MemberChatMessageReaction[] @relation("message")
+
+    @@index([id])
 }
 
 model MemberChatMessageReaction {
@@ -17,6 +19,8 @@ model MemberChatMessageReaction {
     emoji     String
     memberId  String
     member    Member            @relation(fields: [memberId], references: [id])
+
+    @@index([id])
 }
 
 model MemberFavourite {
@@ -29,4 +33,6 @@ model MemberFavourite {
     teamId    String?
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
+
+    @@index([id])
 }

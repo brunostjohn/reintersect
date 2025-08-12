@@ -238,6 +238,12 @@ export const auth = betterAuth({
       log.error({ error, ctx }, "An auth error occurred");
     },
   },
+  session: {
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+    },
+  },
   databaseHooks: {
     session: {
       create: {
