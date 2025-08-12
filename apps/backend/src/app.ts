@@ -27,6 +27,8 @@ import { sentry } from "@/sentry";
 import { serve } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
 import { newCircleAdminWorkflow, newCirclePostWorkflow } from "@/workflows";
+import { prometheusPlugin } from "@/metrics";
+import { swagger } from "@elysiajs/swagger";
 
 const {
   GET: novuGet,
@@ -45,6 +47,16 @@ const redisErrorHandler = (error: Error) => {
 
 export const app = new Elysia()
   .use(sentry())
+  .use(swagger())
+  .use(
+    prometheusPlugin({
+      metricsPath: "/metrics",
+      staticLabels: { service: "reintersect-api" },
+      dynamicLabels: {
+        userAgent: (ctx) => ctx.request.headers.get("user-agent") ?? "unknown",
+      },
+    })
+  )
   .use(
     cors({
       origin: dev ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/ : /.*\.reintersect\.com$/,
