@@ -26,6 +26,8 @@ export const migrateMembersToNovu = async () => {
       },
     });
 
+    console.log(res);
+
     // console.log(`created subscriber ${res.result.subscriberId}`);
   }
 };
