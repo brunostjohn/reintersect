@@ -8,10 +8,13 @@ export const migrateMembersToNovu = async () => {
       user: true,
       organization: true,
     },
+    cache: false,
   });
 
+  console.log(`found ${members.length} members`);
+
   for (const member of members) {
-    await novu.subscribers.create({
+    const res = await novu.subscribers.create({
       subscriberId: member.id,
       email: member.user.email,
       firstName: member.user.firstName,
@@ -22,17 +25,23 @@ export const migrateMembersToNovu = async () => {
         orgId: member.organization.id,
       },
     });
+
+    // console.log(`created subscriber ${res.result.subscriberId}`);
   }
 };
 
 export const migrateCirclesToNovu = async () => {
-  const { result: circles } = await db.team.findMany({});
+  const { result: circles } = await db.team.findMany({ cache: false });
+
+  console.log(`found ${circles.length} circles`);
 
   for (const circle of circles) {
-    await novu.topics.create({
+    const res = await novu.topics.create({
       key: `org::${circle.orgId}::circle::${circle.id}`,
       name: circle.name,
     });
+
+    // console.log(`created topic ${res.result.key}`);
   }
 };
 
