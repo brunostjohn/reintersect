@@ -14,7 +14,8 @@
       "dependsOn": ["@reintersect/database#db:generate"]
     },
     "novu:deploy:prod": {
-      "env": ["NOVU_SECRET_KEY"]
+      "env": ["NOVU_SECRET_KEY"],
+      "dependsOn": ["@reintersect/backend#deploy"]
     },
     "dev": {
       "persistent": true,

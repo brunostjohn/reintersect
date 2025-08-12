@@ -11,7 +11,8 @@
       "dependsOn": ["@reintersect/database#db:generate"]
     },
     "novu:deploy:prod": {
-      "env": ["NOVU_SECRET_KEY"]
+      "env": ["NOVU_SECRET_KEY"],
+      "dependsOn": ["@reintersect/backend#deploy"]
     },
     "db:generate:prod": {
       "outputs": ["generatedClient/**"],
@@ -56,8 +57,7 @@
         "db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
-        "@reintersect/backend#trigger:deploy",
-        "@reintersect/backend#novu:deploy:prod"
+        "@reintersect/backend#trigger:deploy"
       ],
       "env": [
         "ECR_REGISTRY",
