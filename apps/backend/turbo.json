@@ -13,6 +13,9 @@
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]
     },
+    "novu:deploy:prod": {
+      "env": ["NOVU_SECRET_KEY"]
+    },
     "dev": {
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]
@@ -22,7 +25,8 @@
         "TRIGGER_ACCESS_TOKEN",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
-        "SENTRY_AUTH_TOKEN"
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
       ],
       "dependsOn": ["@reintersect/database#db:generate:prod"]
     },
@@ -43,7 +47,8 @@
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "INFISICAL_CLIENT_ID",
-        "INFISICAL_CLIENT_SECRET"
+        "INFISICAL_CLIENT_SECRET",
+        "NODE_OPTIONS"
       ]
     }
   }

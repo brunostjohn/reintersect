@@ -75,6 +75,7 @@ jobs:
       - name: Deploy 🚀
         env:
           CF_PAGES: 1
+          NODE_OPTIONS: --max_old_space_size=4096
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
@@ -156,6 +157,7 @@ jobs:
       - name: Publish to S3 - Windows 🪟
         run: |
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
+          $env:NODE_OPTIONS = "--max_old_space_size=4096"
           pnpm turbo run publish --filter=@reintersect/desktop
         if: ${{ matrix.os == 'windows-latest' }}
         env:
@@ -168,6 +170,7 @@ jobs:
       - name: Publish to S3 - MacOS arm64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-latest' }}
         env:
@@ -180,6 +183,7 @@ jobs:
       - name: Publish to S3 - MacOS x64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'macos-13' }}
         env:
@@ -194,6 +198,7 @@ jobs:
           sudo apt update && sudo apt install -y elfutils flatpak flatpak-builder
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+          export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'ubuntu-latest' }}
         env:
