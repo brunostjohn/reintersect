@@ -30,11 +30,6 @@ export default defineConfig({
   build: {
     sourcemap: true,
   },
-  resolve: {
-    alias: {
-      frecency: "node_modules/frecency/dist/browser",
-    },
-  },
   plugins: [
     sentrySvelteKit({
       sourceMapsUploadOptions: {

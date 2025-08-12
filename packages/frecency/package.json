@@ -1,0 +1,29 @@
+{
+  "name": "@reintersect/frecency",
+  "version": "0.0.1",
+  "type": "module",
+  "main": "dist/index.cjs",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "format": "prettier --write .",
+    "lint": "eslint . --ext .ts"
+  },
+  "prettier": "@reintersect/prettier-config",
+  "devDependencies": {
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "bun-types": "latest",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "tsup": "^8.2.4",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

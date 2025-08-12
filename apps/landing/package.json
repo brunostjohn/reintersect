@@ -29,7 +29,6 @@
     "@types/bun": "catalog:",
     "autoprefixer": "catalog:",
     "eslint": "catalog:",
-    "frecency": "^1.0.5",
     "fuse.js": "catalog:",
     "mode-watcher": "catalog:",
     "prettier": "catalog:",

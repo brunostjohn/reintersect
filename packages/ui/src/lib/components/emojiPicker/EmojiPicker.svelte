@@ -2,7 +2,7 @@
   import type { FuseIndex, default as FuseType } from "fuse.js";
   import emojiIndexJson from "$lib/emojiPickerIndex.json" with { type: "json" };
   import emojisJson from "./emojiData.json" with { type: "json" };
-  import Frecency from "frecency/index.js";
+  import Frecency from "@reintersect/frecency";
 
   const indexMemo = { current: null } as { current: FuseIndex<Emoji> | null };
   const emojisMemo = { current: null } as { current: EmojiMartData | null };
