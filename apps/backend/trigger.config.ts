@@ -69,7 +69,10 @@ export default defineConfig({
       }),
       prismaExtension({
         version: "6.7.0",
-        schema: "../../packages/database/prisma/schema/schema.prisma",
+        schema: "../../packages/database/prisma/schema.prisma",
+        directUrlEnvVarName: "DATABASE_URL",
+        typedSql: true,
+        clientGenerator: "client",
       }),
       ...appendIf(
         process.env.NODE_ENV === "production",

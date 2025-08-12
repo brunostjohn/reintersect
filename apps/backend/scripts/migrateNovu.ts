@@ -14,7 +14,7 @@ export const migrateMembersToNovu = async () => {
   console.log(`found ${members.length} members`);
 
   for (const member of members) {
-    const res = await novu.subscribers.create({
+    await novu.subscribers.create({
       subscriberId: member.id,
       email: member.user.email,
       firstName: member.user.firstName,
@@ -25,10 +25,6 @@ export const migrateMembersToNovu = async () => {
         orgId: member.organization.id,
       },
     });
-
-    console.log(res);
-
-    // console.log(`created subscriber ${res.result.subscriberId}`);
   }
 };
 
@@ -38,12 +34,10 @@ export const migrateCirclesToNovu = async () => {
   console.log(`found ${circles.length} circles`);
 
   for (const circle of circles) {
-    const res = await novu.topics.create({
+    await novu.topics.create({
       key: `org::${circle.orgId}::circle::${circle.id}`,
       name: circle.name,
     });
-
-    // console.log(`created topic ${res.result.key}`);
   }
 };
 

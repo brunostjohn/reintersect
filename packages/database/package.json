@@ -49,6 +49,6 @@
   },
   "prisma": {
     "seed": "bun ./seed/index.ts",
-    "schema": "./prisma/schema"
+    "schema": "./prisma"
   }
 }
