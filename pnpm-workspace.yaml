@@ -7,7 +7,7 @@ catalog:
   "@novu/api": 1.5.0
   "@novu/framework": 2.6.7
   novu: 2.6.6
-  "@novu/js": 3.7.0
+  "@novu/js": 3.8.1
   ## EFFECT PACKAGES ##
   effect: 3.16.12
   ## BACKEND+FE PACKAGES ##
@@ -172,4 +172,4 @@ catalog:
   undici-types: ^7.3.0
   y-protocols: ^1.0.6
   yjs: ^13.6.23
-  zod: ^3.25.76
+  zod: 3.25.76
