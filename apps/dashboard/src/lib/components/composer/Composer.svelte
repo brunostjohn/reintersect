@@ -175,7 +175,7 @@
       selectedTeamIsLegit = false;
 
       // Navigate to the new post
-      goto(`/circles/${teamSlug}/messageBoard/${postId}`);
+      goto(`/circles/${teamSlug}/conversation/${postId}`);
     },
   }));
 </script>
