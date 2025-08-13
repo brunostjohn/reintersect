@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { useSession } from "$lib/hooks";
-  import { PUBLIC_NOVU_APPLICATION_ID } from "$env/static/public";
+  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { eden } from "$lib/backendClient";
   import { createNovuQuery, novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
   import NotificationGroup from "./NotificationGroup.svelte";
@@ -18,6 +18,7 @@
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { PersistedState } from "runed";
+  import { dev } from "$app/environment";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -26,7 +27,7 @@
       ? new Novu({
           subscriber: $session.data?.member?.id!,
           subscriberHash: $novuHashQuery.data?.hash,
-          applicationIdentifier: PUBLIC_NOVU_APPLICATION_ID,
+          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
       : undefined
   );

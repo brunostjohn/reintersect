@@ -7,7 +7,7 @@
   import { reactiveQueryArgs, useSession, useWindowFocus } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import { Novu, type Notification as NovuNotification } from "@novu/js";
-  import { PUBLIC_NOVU_APPLICATION_ID } from "$env/static/public";
+  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { toast } from "svelte-sonner";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -16,6 +16,7 @@
   import type { InfiniteNotifications } from "$lib/components/notifications/novuQuery.svelte";
   import { novuQueryKey } from "$lib/components/notifications/novuQuery.svelte";
   import { IsIdle } from "runed";
+  import { dev } from "$app/environment";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -24,7 +25,7 @@
       ? new Novu({
           subscriber: $session.data?.member?.id!,
           subscriberHash: $novuHashQuery.data?.hash,
-          applicationIdentifier: PUBLIC_NOVU_APPLICATION_ID,
+          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
       : undefined
   );

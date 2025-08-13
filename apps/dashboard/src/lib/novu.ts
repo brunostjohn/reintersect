@@ -2,7 +2,8 @@ import { derived } from "svelte/store";
 import { Novu } from "@novu/js";
 import { eden } from "$lib/backendClient";
 import { useSession } from "./hooks/session.svelte";
-import { PUBLIC_NOVU_APPLICATION_ID } from "$env/static/public";
+import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
+import { dev } from "$app/environment";
 
 let novuQuery: ReturnType<typeof eden.member.novu.get.createQuery> | null = null;
 let sessionQuery: ReturnType<typeof useSession> | null = null;
@@ -19,7 +20,7 @@ const createNovuStore = (novuQuery: ReturnType<typeof eden.member.novu.get.creat
     novu = new Novu({
       subscriber: $session.data.member?.id!,
       subscriberHash: $novuQuery.data.hash,
-      applicationIdentifier: PUBLIC_NOVU_APPLICATION_ID,
+      applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
     });
 
     return novu;
