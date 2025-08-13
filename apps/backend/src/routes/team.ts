@@ -6,7 +6,6 @@ import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { TeamRole } from "@reintersect/database/generatedClient/client";
 import { novu } from "@/novu";
-import { log } from "@/log";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -490,23 +489,12 @@ export const teamHandle = createElysia({
 
       if (!teamMember) return error(404, "Team not found");
 
-      try {
-        await novu.topics.subscriptions.create(
-          {
-            subscriberIds: [member.id],
-          },
-          `org::${org.id}::circle::${teamMember.teamId}`
-        );
-      } catch (e) {
-        log.error(
-          {
-            orgId: org.id,
-            teamId: teamMember.teamId,
-            memberId: member.id,
-          },
-          "Error creating Novu subscription. imma assume it was already created"
-        );
-      }
+      await novu.topics.subscriptions.create(
+        {
+          subscriberIds: [member.id],
+        },
+        `org::${org.id}::circle::${teamMember.teamId}`
+      );
 
       await db.teamMember.update({
         where: { id: teamMember.id },
@@ -536,23 +524,12 @@ export const teamHandle = createElysia({
 
       if (!teamMember) return error(404, "Team not found");
 
-      try {
-        await novu.topics.subscriptions.delete(
-          {
-            subscriberIds: [member.id],
-          },
-          `org::${org.id}::circle::${teamMember.teamId}`
-        );
-      } catch (e) {
-        log.error(
-          {
-            orgId: org.id,
-            teamId: teamMember.teamId,
-            memberId: member.id,
-          },
-          "Error deleting Novu subscription. imma assume it was already deleted"
-        );
-      }
+      await novu.topics.subscriptions.delete(
+        {
+          subscriberIds: [member.id],
+        },
+        `org::${org.id}::circle::${teamMember.teamId}`
+      );
 
       await db.teamMember.update({
         where: { id: teamMember.id },
