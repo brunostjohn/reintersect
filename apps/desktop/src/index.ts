@@ -8,6 +8,7 @@ import { updateElectronApp, UpdateSourceType } from "update-electron-app";
 import { UPDATE_BASE_URL } from "./constants";
 import { registerIpcMain } from "@egoist/tipc/main";
 import { router } from "./tipc";
+import serve from "electron-serve";
 
 if (app.isPackaged) {
   // Sentry.init({
@@ -47,6 +48,7 @@ if (process.defaultApp) {
 }
 
 const gotTheLock = app.requestSingleInstanceLock();
+const loadURL = serve({ directory: "resources" });
 
 if (!gotTheLock) {
   app.quit();
@@ -65,6 +67,9 @@ if (!gotTheLock) {
 
   app.whenReady().then(async () => {
     createWindow();
+    if (app.isPackaged) {
+      await loadURL(mainWindow!);
+    }
     registerIpcMain(router);
 
     app.on("activate", () => {
@@ -89,7 +94,7 @@ const createWindow = () => {
     minHeight: 768,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: join(__dirname, "preload.js"),
+      preload: "./preload.js",
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",

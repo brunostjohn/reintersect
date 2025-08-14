@@ -57,6 +57,7 @@
     "@egoist/tipc": "catalog:",
     "@electron-toolkit/preload": "^3.0.2",
     "@sentry/electron": "^6.6.0",
+    "electron-serve": "^2.1.1",
     "electron-squirrel-startup": "catalog:",
     "update-electron-app": "catalog:",
     "zod": "^4.0.17"

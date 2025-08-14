@@ -998,6 +998,9 @@ importers:
       '@sentry/electron':
         specifier: ^6.6.0
         version: 6.6.0
+      electron-serve:
+        specifier: ^2.1.1
+        version: 2.1.1
       electron-squirrel-startup:
         specifier: 'catalog:'
         version: 1.0.1
@@ -8024,6 +8027,10 @@ packages:
     resolution: {integrity: sha512-qOa1aAQdX57C+vzhDk3549dd/PRlNL4F8y736MTD1a43qptD+PvHY97Bo9gSf+OZ8iUWE7BrYSpk/FgLUe40EA==}
     engines: {node: '>= 16'}
     hasBin: true
+
+  electron-serve@2.1.1:
+    resolution: {integrity: sha512-SJdA7bfZuPODK9BkXTZ8EPsQlzg6yNSA0H6811DQvqzyDhPP8icIACA0bIA9aWeT+gmDB7V4eMg/wZhR+ijk6w==}
+    engines: {node: '>=18'}
 
   electron-squirrel-startup@1.0.1:
     resolution: {integrity: sha512-sTfFIHGku+7PsHLJ7v0dRcZNkALrV+YEozINTW8X1nM//e5O3L+rfYuvSW00lmGHnYmUjARZulD8F2V8ISI9RA==}
@@ -21425,6 +21432,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
     optional: true
+
+  electron-serve@2.1.1: {}
 
   electron-squirrel-startup@1.0.1:
     dependencies:

@@ -213,7 +213,7 @@ export const auth = betterAuth({
   },
   basePath: "/auth",
   trustedOrigins: !dev
-    ? ["https://app.reintersect.com", "reintersect://"]
+    ? ["https://app.reintersect.com", "reintersect://", "app://", "app://-"]
     : [
         "http://localhost:5173",
         "https://app.reintersect.com",

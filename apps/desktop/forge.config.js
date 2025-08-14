@@ -23,7 +23,7 @@ const config = {
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
-    asar: true,
+    asar: false,
     // fix so it follows pnpm hardlinks
     derefSymlinks: true,
     ignore: [
@@ -65,7 +65,7 @@ const config = {
     }),
   ],
   plugins: [
-    new AutoUnpackNativesPlugin({}),
+    // new AutoUnpackNativesPlugin({}),
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
@@ -73,7 +73,7 @@ const config = {
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
-      [FuseV1Options.OnlyLoadAppFromAsar]: true,
+      // [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
     new VitePlugin({
       build: [
