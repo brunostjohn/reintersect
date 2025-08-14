@@ -141,8 +141,6 @@ const config = {
       await rm(join(buildPath, "node_modules", "glob"), { recursive: true, force: true });
       await rm(join(buildPath, "node_modules", "electron"), { recursive: true, force: true });
 
-      await rm(join(buildPath, "dist", "preload.js"));
-
       const indexHtmlPath = join(buildPath, "resources", "index.html");
       const indexHtml = await readFile(indexHtmlPath, "utf8");
       const updatedIndexHtml = indexHtml.replaceAll("/_app", "./_app");
