@@ -7,7 +7,7 @@
   const personQuery = eden.people.get.createQuery();
 </script>
 
-<Sidebar.Group>
+<Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>

@@ -18,7 +18,7 @@
   import { onMount, setContext } from "svelte";
   import { posthog, eden, queries } from "$lib";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { useSession } from "$lib/hooks";
+  import { useIsDesktop, useSession } from "$lib/hooks";
   import { API_URL } from "$lib/constants";
   import { dev } from "$app/environment";
   import type { LayoutProps } from "./$types";
@@ -26,6 +26,7 @@
   import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
   import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
   import { UpdatePlease } from "$lib/components";
+  import UrScreenSmallBestie from "$lib/components/UrScreenSmallBestie.svelte";
 
   const { children }: LayoutProps = $props();
 
@@ -189,6 +190,19 @@
       saveClient();
     });
 
+  const isDesktop = useIsDesktop();
+  $effect(() => {
+    if (!isDesktop.current) return;
+
+    const unlisten = window.reiDesktop.onRequestNavigate((url) => {
+      goto(url);
+    });
+
+    return () => {
+      unlisten();
+    };
+  });
+
   onMount(() => {
     printConsoleWelcomeMessage();
 
@@ -196,6 +210,7 @@
     queryClient.mount();
     queryClient.invalidateQueries({ queryKey: ["session"] });
     queryClient.refetchQueries({ queryKey: ["session"] });
+
     return () => {
       queryClient.unmount();
     };
@@ -275,6 +290,7 @@
 <NuqsAdapter>
   <Tooltip.Provider delayDuration={700}>
     <QueryClientProvider client={queryClient}>
+      <UrScreenSmallBestie />
       {@render children()}
       {#if dev}
         <SvelteQueryDevtools buttonPosition="bottom-right" />

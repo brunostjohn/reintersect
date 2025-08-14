@@ -6,12 +6,22 @@ import { fileURLToPath } from "url";
 import { updateElectronApp, UpdateSourceType } from "update-electron-app";
 // import * as Sentry from "@sentry/electron";
 import { UPDATE_BASE_URL } from "./constants";
+import { registerIpcMain } from "@egoist/tipc/main";
+import { router } from "./tipc";
 
 if (app.isPackaged) {
   // Sentry.init({
   //   dsn: "https://aaa8b4791e47b6b64e4b47505ded4af6@o4508829613686784.ingest.de.sentry.io/4509435746517072",
   // });
 }
+
+let mainWindow: BrowserWindow | null = null;
+
+export const openUrl = (url: string) => {
+  if (mainWindow) {
+    mainWindow.webContents.send("requestNavigate", url);
+  }
+};
 
 updateElectronApp({
   updateSource: {
@@ -28,10 +38,55 @@ if (started) {
   app.quit();
 }
 
+if (process.defaultApp) {
+  if (process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient("reintersect", process.execPath, [resolve(process.argv[1])]);
+  }
+} else {
+  app.setAsDefaultProtocolClient("reintersect");
+}
+
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on("second-instance", (event, commandLine, workingDirectory) => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    // const deepLinkUrl = commandLine.pop();
+  });
+
+  app.on("open-url", (event, url) => {
+    // const deepLinkUrl = url;
+  });
+
+  app.whenReady().then(async () => {
+    createWindow();
+    registerIpcMain(router);
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  });
+}
+
 const createWindow = () => {
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1200,
-    height: 870,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 768,
     backgroundColor: "#00000000",
     webPreferences: {
       preload: join(__dirname, "preload.js"),
@@ -54,19 +109,3 @@ const createWindow = () => {
     mainWindow.loadFile(resolve(__dirname, "..", "resources", "index.html"));
   }
 };
-
-app.whenReady().then(() => {
-  createWindow();
-
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
-  });
-});
-
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});

@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { useSession } from "$lib/hooks";
+  import { useIsDesktop, useSession } from "$lib/hooks";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { eden } from "$lib/backendClient";
   import { createNovuQuery, novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
@@ -249,9 +249,11 @@
         )
       : []
   );
+
+  const isDesktop = useIsDesktop();
 </script>
 
-{#if supportsNotifications && !notificationPermissionGranted && !dismissed.current}
+{#if !isDesktop.current && supportsNotifications && !notificationPermissionGranted && !dismissed.current}
   <NoPermission {dismiss} {enable} />
 {/if}
 

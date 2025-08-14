@@ -77,7 +77,7 @@
     </Dropdown.Trigger>
     <Dropdown.Content
       class={cn(
-        "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg",
+        "desktop:no-drag w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg",
         globalThis.RE_IN_DESKTOP_ENV ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
       align="end"

@@ -26,6 +26,8 @@ export const newCircleAdminWorkflow = workflow(
         },
         data: {
           circleId,
+          workflow: "new-circle-admin",
+          tags: ["circles"],
         },
       };
     });

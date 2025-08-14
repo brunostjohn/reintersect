@@ -25,7 +25,7 @@
   let createNewOpen = $state(false);
 </script>
 
-<Sidebar.Group>
+<Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
   {#if $hasCreateCirclePermissionQuery.data}
     <Dialog.Root bind:open={createNewOpen}>

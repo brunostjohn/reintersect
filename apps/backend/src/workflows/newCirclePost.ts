@@ -42,6 +42,10 @@ export const newCirclePostWorkflow = workflow(
         },
         data: {
           circleId: post.team.id,
+          workflow: "new-circle-post",
+          tags: ["circles"],
+          circleName: post.team.name,
+          circleEmoji: post.team.emoji,
         },
       };
     });

@@ -14,7 +14,7 @@ const { join, resolve } = require("path");
 const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
 
 const ignoreRegexpFromHell =
-  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets).*/;
+  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|novu|egoist|zod).*/;
 
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 const config = {
@@ -30,6 +30,12 @@ const config = {
       // this is a bullshit fix and if we fail to find packages we know why
       ignoreRegexpFromHell,
     ],
+    protocols: [
+      {
+        name: "Reintersect",
+        schemes: ["reintersect"],
+      },
+    ],
   },
   makers: [
     // WINDOWS
@@ -42,12 +48,15 @@ const config = {
     // MACOS
     new MakerDMG({
       name: "Reintersect",
+      background: "resources/appdmg.png",
+      title: "Reintersect",
     }),
 
     // LINUX
     new MakerFlatpak({
       options: {
         categories: ["Office"],
+        mimeType: ["x-scheme-handler/reintersect"],
       },
     }),
   ],

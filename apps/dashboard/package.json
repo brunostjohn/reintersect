@@ -20,6 +20,7 @@
     "@ap0nia/eden-svelte-query": "catalog:",
     "@ap0nia/eden-tanstack-query": "catalog:",
     "@better-auth/stripe": "catalog:",
+    "@egoist/tipc": "catalog:",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
     "@humanspeak/svelte-virtual-list": "^0.2.4",
@@ -90,5 +91,6 @@
     "yjs": "catalog:",
     "zod": "catalog:"
   },
-  "prettier": "@reintersect/prettier-config"
+  "prettier": "@reintersect/prettier-config",
+  "dependencies": {}
 }

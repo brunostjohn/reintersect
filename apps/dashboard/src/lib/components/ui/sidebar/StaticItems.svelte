@@ -4,7 +4,7 @@
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useSession, useWindowFocus } from "$lib/hooks";
+  import { reactiveQueryArgs, useIsDesktop, useSession, useWindowFocus } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import { Novu, type Notification as NovuNotification } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
@@ -17,6 +17,8 @@
   import { novuQueryKey } from "$lib/components/notifications/novuQuery.svelte";
   import { IsIdle } from "runed";
   import { dev } from "$app/environment";
+  import { desktop } from "$lib/desktopClient";
+  import { onMount } from "svelte";
 
   const session = useSession();
   const novuHashQuery = eden.member.novu.get.createQuery();
@@ -46,6 +48,14 @@
       },
     }))
   );
+
+  const isDesktop = useIsDesktop();
+
+  $effect(() => {
+    if (!isDesktop.current || $unreadCountQuery.data === undefined) return;
+
+    desktop.setBadgeCount($unreadCountQuery.data);
+  });
 
   const queryClient = useQueryClient();
 
@@ -220,10 +230,19 @@
     };
   };
 
+  const sendDesktopNotification = async (notification: NovuNotification) => {
+    await desktop.notify(notification);
+  };
+
   $effect(() => {
     if (!novu) return;
 
     const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
+      if (isDesktop.current) {
+        sendDesktopNotification(notification);
+        return;
+      }
+
       if (!focus.value || isIdle.current) {
         sendSystemNotification(notification);
         return;
@@ -237,7 +256,9 @@
 
   const normalisedNotifCount = $derived($unreadCountQuery.data ?? 0);
   const title = $derived(
-    normalisedNotifCount > 0 ? `(${normalisedNotifCount}) Reintersect` : "Reintersect"
+    normalisedNotifCount > 0 && !isDesktop.current
+      ? `(${normalisedNotifCount}) Reintersect`
+      : "Reintersect"
   );
 
   const items = $derived([
@@ -260,7 +281,7 @@
   <title>{title}</title>
 </svelte:head>
 
-<Sidebar.Group>
+<Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupContent>
     <Sidebar.Menu>
       {#each items as item (item.title)}

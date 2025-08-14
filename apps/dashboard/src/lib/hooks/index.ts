@@ -10,3 +10,4 @@ export * from "./useTimestamp.svelte";
 export * from "./useTyping.svelte";
 export * from "./useEmojiColour.svelte";
 export * from "./useWindowFocus.svelte";
+export * from "./useIsDesktop.svelte";

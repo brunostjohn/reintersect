@@ -21,6 +21,10 @@ export const newWorkspaceAdminWorkflow = workflow(
         redirect: {
           url: `${appUrl}/?selectOrg=${org.id}`,
         },
+        data: {
+          workflow: "new-workspace-admin",
+          tags: ["workspace"],
+        },
       };
     });
 

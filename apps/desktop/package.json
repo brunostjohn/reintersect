@@ -8,6 +8,7 @@
     "format": "prettier --write .",
     "lint": "eslint .",
     "make": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=%INFISICAL_TOKEN% -- electron-forge make",
+    "make:dev": "electron-forge make",
     "make:linux:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=linux",
     "make:macos:arm64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=arm64 --platform=darwin",
     "make:macos:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=darwin",
@@ -34,6 +35,7 @@
     "@electron-forge/shared-types": "catalog:",
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
+    "@novu/js": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
@@ -52,8 +54,11 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@egoist/tipc": "catalog:",
+    "@electron-toolkit/preload": "^3.0.2",
     "@sentry/electron": "^6.6.0",
     "electron-squirrel-startup": "catalog:",
-    "update-electron-app": "catalog:"
+    "update-electron-app": "catalog:",
+    "zod": "^4.0.17"
   }
 }
