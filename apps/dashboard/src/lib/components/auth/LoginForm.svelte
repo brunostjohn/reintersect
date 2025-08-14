@@ -49,7 +49,7 @@
   };
 </script>
 
-<div class={cn("flex min-w-96 flex-col gap-6", className)} {...props}>
+<div class={cn("no-drag flex min-w-96 flex-col gap-6", className)} {...props}>
   <Card.Root class="border-transparent">
     <Card.Header class="text-center">
       <Card.Title class="text-xl">{overrideTitle ?? "Welcome back."}</Card.Title>
@@ -92,7 +92,7 @@
             </div>
             <Button
               type="submit"
-              class="w-full bg-brand-600 text-white hover:bg-brand-700"
+              class="bg-brand-600 hover:bg-brand-700 w-full text-white"
               onclick={handleContinue}
               disabled={loading}
             >

@@ -95,6 +95,7 @@ const createWindow = () => {
     backgroundColor: "#00000000",
     webPreferences: {
       preload: "./preload.js",
+      devTools: !app.isPackaged,
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",

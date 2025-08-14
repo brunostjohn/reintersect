@@ -22,7 +22,7 @@
         Let's get ship <i>done</i>.
       </p>
     </div>
-    <div class="bg-background desktop:no-drag flex w-1/2 items-center justify-center">
+    <div class="bg-background no-drag flex w-1/2 items-center justify-center">
       {@render children()}
     </div>
   </div>
