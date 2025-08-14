@@ -50,6 +50,9 @@ const config = {
       name: "Reintersect",
       background: "resources/appdmg.png",
       title: "Reintersect",
+      additionalDMGOptions: {
+        "background-color": "#0c0c0c",
+      },
     }),
 
     // LINUX
