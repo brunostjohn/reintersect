@@ -47,9 +47,10 @@ const config = {
 
     // MACOS
     new MakerDMG({
-      name: "Reintersect",
       background: "resources/appdmg.png",
       title: "Reintersect",
+      icon:
+        process.env.APP_RELEASE_TYPE === "prod" ? "icons/ProdIcon.icns" : "icons/NonProdIcon.icns",
       additionalDMGOptions: {
         "background-color": "#0c0c0c",
       },
