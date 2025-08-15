@@ -40,6 +40,7 @@
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",
+    "@types/tough-cookie": "^4.0.5",
     "electron": "catalog:",
     "eslint": "catalog:",
     "glob": "catalog:",
@@ -59,6 +60,8 @@
     "@sentry/electron": "^6.6.0",
     "electron-serve": "^2.1.1",
     "electron-squirrel-startup": "catalog:",
+    "electron-store": "^10.1.0",
+    "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
     "zod": "^4.0.17"
   }

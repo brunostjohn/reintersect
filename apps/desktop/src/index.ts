@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import { join, resolve } from "node:path";
 import started from "electron-squirrel-startup";
 import { dirname } from "path";
@@ -8,7 +8,18 @@ import { updateElectronApp, UpdateSourceType } from "update-electron-app";
 import { UPDATE_BASE_URL } from "./constants";
 import { registerIpcMain } from "@egoist/tipc/main";
 import { router } from "./tipc";
+import { Cookie } from "tough-cookie";
 import serve from "electron-serve";
+import Store from "electron-store";
+
+const store = new Store();
+
+const CACHE_COOKIES = [
+  "AWSALB",
+  "AWSALBCORS",
+  "_Secure-better-auth.session_token",
+  "__Secure-better-auth.session_data",
+];
 
 if (app.isPackaged) {
   // Sentry.init({
@@ -66,6 +77,54 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    session.defaultSession.webRequest.onHeadersReceived(
+      {
+        urls: ["https://api.reintersect.com/*"],
+      },
+      async (details, cb) => {
+        if (
+          !details.responseHeaders ||
+          !details.responseHeaders["set-cookie"] ||
+          !details.responseHeaders["set-cookie"].length
+        ) {
+          cb({ cancel: false, responseHeaders: details.responseHeaders });
+          return;
+        }
+
+        const parsedCookies = details.responseHeaders["set-cookie"]
+          .map((cookie) => Cookie.parse(cookie))
+          .filter(Boolean) as Cookie[];
+
+        const cacheCookies = parsedCookies.filter((cookie) => CACHE_COOKIES.includes(cookie.key));
+
+        for (const cookie of cacheCookies) {
+          store.set(cookie.key, cookie.value ?? "");
+        }
+
+        cb({ cancel: false, responseHeaders: details.responseHeaders });
+      }
+    );
+
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      {
+        urls: ["https://api.reintersect.com/*"],
+      },
+      (details, cb) => {
+        let serialisedCookies = "";
+        for (const cookie of CACHE_COOKIES) {
+          const cookieValue = store.get(cookie) as string;
+          if (cookieValue) {
+            serialisedCookies += `${cookie}=${encodeURIComponent(cookieValue)}; `;
+          }
+        }
+
+        details.requestHeaders["Cookie"] = serialisedCookies;
+        details.requestHeaders["Origin"] = "https://api.reintersect.com";
+
+        cb({ cancel: false, requestHeaders: details.requestHeaders });
+      }
+    );
+
     createWindow();
     if (app.isPackaged) {
       await loadURL(mainWindow!);
@@ -94,8 +153,8 @@ const createWindow = () => {
     minHeight: 768,
     backgroundColor: "#00000000",
     webPreferences: {
-      preload: "./preload.js",
-      devTools: !app.isPackaged,
+      preload: join(__dirname, "preload.js"),
+      // devTools: !app.isPackaged,
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
     titleBarStyle: "hidden",
