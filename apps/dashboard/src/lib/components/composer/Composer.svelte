@@ -171,7 +171,7 @@
       editorRef?.clearContent();
       selectedTeam = null;
       composerState.open = false;
-      composerState.hasUserFuckedWithComposer = true;
+      composerState.hasUserFuckedWithComposer = false;
       selectedTeamIsLegit = false;
 
       // Navigate to the new post
