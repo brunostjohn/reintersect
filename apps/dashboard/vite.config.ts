@@ -1,5 +1,5 @@
 import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import { sentrySvelteKit } from "@sentry/sveltekit";
 import { execSync } from "child_process";
 import devtoolsJson from "vite-plugin-devtools-json";
@@ -21,6 +21,17 @@ const initTasks = async () => {
 initTasks();
 
 export default defineConfig({
+  test: {
+    environment: "jsdom",
+    watch: false,
+    include: ["src/**/*.test.ts"],
+    setupFiles: ["./setup.test.ts"],
+  },
+  resolve: process.env.VITEST
+    ? {
+        conditions: ["browser"],
+      }
+    : undefined,
   server: {
     port: 5173,
     fs: {
@@ -48,9 +59,10 @@ export default defineConfig({
     devtoolsJson(),
   ],
   optimizeDeps: {
-    include: ["@reintersect/ui", "frecency"],
+    include: ["@reintersect/ui"],
   },
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),
+    "import.meta.env.VITEST": process.env.VITEST ? "true" : "false",
   },
 });

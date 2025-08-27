@@ -1,5 +1,5 @@
 {
-  "extends": ["./.svelte-kit/tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "extends": ["@reintersect/typescript-config/base.json", "./.svelte-kit/tsconfig.json"],
   "compilerOptions": {
     "types": ["bun-types"],
     "paths": {

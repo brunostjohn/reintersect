@@ -75,6 +75,9 @@ catalog:
   y-prosemirror: ^1.2.16
   "@tanstack/query-core": 5.77.2
   vite-plugin-devtools-json: ^0.1.0
+  vitest: ^3.2.4
+  jsdom: ^26.1.0
+  nock: ^14.0.10
   ## LINTER PACKAGES ##
   eslint: 9.29.0
   eslint-config-prettier: 10.1.5

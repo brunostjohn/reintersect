@@ -9,6 +9,7 @@
     "svelte.svelte-vscode",
     "bradlc.vscode-tailwindcss",
     "Vercel.turbo-vsc",
-    "github.vscode-github-actions"
+    "github.vscode-github-actions",
+    "vitest.explorer"
   ]
 }

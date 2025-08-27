@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",
     "prepare": "svelte-kit sync || echo ''",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@reintersect/prettier-config": "workspace:*",
@@ -30,6 +31,7 @@
     "autoprefixer": "catalog:",
     "eslint": "catalog:",
     "fuse.js": "catalog:",
+    "jsdom": "catalog:",
     "mode-watcher": "catalog:",
     "prettier": "catalog:",
     "svelte": "catalog:",
@@ -39,6 +41,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   },
   "prettier": "@reintersect/prettier-config",

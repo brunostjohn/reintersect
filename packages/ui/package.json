@@ -13,7 +13,8 @@
     "prepack": "svelte-kit sync && svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
-    "storybook": "storybook dev -p 6006"
+    "storybook": "storybook dev -p 6006",
+    "test": "vitest run --passWithNoTests"
   },
   "files": [
     "dist",
@@ -110,6 +111,7 @@
     "esm-env": "^1.2.2",
     "formsnap": "catalog:",
     "fuse.js": "catalog:",
+    "jsdom": "catalog:",
     "lowlight": "^3.3.0",
     "mode-watcher": "catalog:",
     "paneforge": "catalog:",
@@ -134,6 +136,7 @@
     "typescript": "catalog:",
     "vaul-svelte": "catalog:",
     "vite": "catalog:",
+    "vitest": "catalog:",
     "zod": "catalog:"
   },
   "dependencies": {

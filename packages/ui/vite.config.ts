@@ -1,5 +1,5 @@
 import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import { writeFile } from "fs/promises";
 import { existsSync } from "fs";
 
@@ -33,5 +33,15 @@ initTasks().catch((e) => {
 });
 
 export default defineConfig({
+  test: {
+    environment: "jsdom",
+    watch: false,
+    include: ["src/**/*.test.ts"],
+  },
+  resolve: process.env.VITEST
+    ? {
+        conditions: ["browser"],
+      }
+    : undefined,
   plugins: [sveltekit()],
 });
