@@ -47,6 +47,7 @@
     "@tanstack/svelte-query-devtools": "catalog:",
     "@tanstack/svelte-virtual": "^3.13.8",
     "@tanstack/table-core": "^8.21.3",
+    "@testing-library/svelte": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@tiptap/pm": "catalog:",

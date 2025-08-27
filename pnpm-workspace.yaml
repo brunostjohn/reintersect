@@ -78,6 +78,7 @@ catalog:
   vitest: ^3.2.4
   jsdom: ^26.1.0
   nock: ^14.0.10
+  "@testing-library/svelte": ^5.2.8
   ## LINTER PACKAGES ##
   eslint: 9.29.0
   eslint-config-prettier: 10.1.5
