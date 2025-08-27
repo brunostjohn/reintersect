@@ -10,6 +10,9 @@ model MemberChatMessage {
     reactions    MemberChatMessageReaction[] @relation("message")
 
     @@index([id])
+    @@index([fromMemberId])
+    @@index([toMemberId])
+    @@index([fromMemberId, toMemberId])
 }
 
 model MemberChatMessageReaction {
@@ -21,6 +24,9 @@ model MemberChatMessageReaction {
     member    Member            @relation(fields: [memberId], references: [id])
 
     @@index([id])
+    @@index([messageId])
+    @@index([memberId])
+    @@index([messageId, memberId])
 }
 
 model MemberFavourite {

@@ -375,6 +375,9 @@ catalogs:
     react-email:
       specifier: ^4.0.15
       version: 4.0.15
+    remove-markdown:
+      specifier: ^0.6.2
+      version: 0.6.2
     resend:
       specifier: ^4.1.2
       version: 4.1.2
@@ -700,6 +703,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.0.0(react@19.0.0)
+      remove-markdown:
+        specifier: 'catalog:'
+        version: 0.6.2
       resend:
         specifier: 'catalog:'
         version: 4.1.2(react-dom@19.0.0(react@19.0.0))(react@19.0.0)
@@ -944,6 +950,9 @@ importers:
       prettier:
         specifier: 'catalog:'
         version: 3.4.2
+      remove-markdown:
+        specifier: 'catalog:'
+        version: 0.6.2
       runed:
         specifier: 'catalog:'
         version: 0.23.4(svelte@5.33.1)
@@ -11958,6 +11967,9 @@ packages:
   registry-auth-token@5.1.0:
     resolution: {integrity: sha512-GdekYuwLXLxMuFTwAPg5UKGLW/UXzQrZvH/Zj791BQif5T05T0RsaLfHc9q3ZOKi7n+BoprPD9mJ0O0k4xzUlw==}
     engines: {node: '>=14'}
+
+  remove-markdown@0.6.2:
+    resolution: {integrity: sha512-EijDXJZbzpGbQBd852ViUzcqgpMujthM+SAEHiWCMcZonRbZ+xViWKLJA/vrwbDwYdxrs1aFDjpBhcGrZoJRGA==}
 
   repeat-string@1.6.1:
     resolution: {integrity: sha512-PV0dzCYDNfRi1jCDbJzpW7jNNDRuCOG/jI5ctQcGKt/clZD+YcPS3yIlWuTJMmESC8aevCFmWJy5wjAFgNqN6w==}
@@ -26008,6 +26020,8 @@ snapshots:
   registry-auth-token@5.1.0:
     dependencies:
       '@pnpm/npm-conf': 2.3.1
+
+  remove-markdown@0.6.2: {}
 
   repeat-string@1.6.1:
     optional: true

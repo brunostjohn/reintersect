@@ -67,6 +67,7 @@
     "prom-client": "^15.1.3",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "remove-markdown": "catalog:",
     "resend": "catalog:",
     "slugify": "^1.6.6",
     "stripe": "catalog:",

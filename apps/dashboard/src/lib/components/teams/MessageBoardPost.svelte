@@ -18,7 +18,7 @@
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
+    post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"] & {
       pending?: true;
     };
     teamSlug: string;
@@ -34,6 +34,7 @@
     fetchNextPage = () => {},
     expandComments = false,
   }: Props = $props();
+
   const sessionStore = useSession();
   const authorImage = $derived(
     post.pending ? sessionStore?.user?.image : post.author?.user.imageUrl

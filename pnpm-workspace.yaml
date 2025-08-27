@@ -178,3 +178,4 @@ catalog:
   y-protocols: ^1.0.6
   yjs: ^13.6.23
   zod: 3.25.76
+  remove-markdown: ^0.6.2

@@ -4,7 +4,7 @@
   import { queries, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
   import { NewPost, MessageBoardEmptyState } from "$lib/components/teams";
-  import { useSession, useEdenWebSocket } from "$lib/hooks";
+  import { useSession, useEdenWebSocket, useTitleOverride } from "$lib/hooks";
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { edenRaw } from "$lib/backendClient";
   import SuperJSON from "superjson";
@@ -13,6 +13,7 @@
     handleDeleteTeamPost,
     handleUpdateTeamPost,
   } from "$lib/hooks/subscribeTeamPosts.svelte";
+  import { onMount } from "svelte";
 
   const { data }: PageProps = $props();
 
@@ -64,6 +65,19 @@
     import("$lib/components/teams/MessageBoardPostPreview.svelte").then(
       ({ default: component }) => component
     );
+
+  const titleStore = useTitleOverride();
+
+  onMount(() => {
+    const unsub = teamQuery.subscribe((data) => {
+      titleStore.title = `${data.data?.emoji}${data.data?.name} | Reintersect`;
+    });
+
+    return () => {
+      unsub();
+      titleStore.clear();
+    };
+  });
 </script>
 
 <NewPost teamName={$teamQuery.data?.name!} teamSlug={data.slug} />
@@ -94,7 +108,7 @@
   {/if}
   {#if $teamMessageBoardPostQuery.isFetchingNextPage}
     <div
-      class="align-center flex w-full animate-pulse items-center justify-center gap-1 text-muted-foreground"
+      class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
     >
       <LoaderCircle class="size-4 animate-spin" />
       <p class="text-sm">Loading more posts...</p>

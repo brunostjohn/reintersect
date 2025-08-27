@@ -4,7 +4,13 @@
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useIsDesktop, useSession, useWindowFocus } from "$lib/hooks";
+  import {
+    reactiveQueryArgs,
+    useIsDesktop,
+    useSession,
+    useTitleOverride,
+    useWindowFocus,
+  } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import { Novu, type Notification as NovuNotification } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
@@ -254,12 +260,19 @@
     return () => unlisten();
   });
 
+  const titleStore = useTitleOverride();
+
+  const prependNotificationCount = (text: string) =>
+    normalisedNotifCount > 0 && !isDesktop.current ? `(${normalisedNotifCount}) ${text}` : text;
+
   const normalisedNotifCount = $derived($unreadCountQuery.data ?? 0);
-  const title = $derived(
-    normalisedNotifCount > 0 && !isDesktop.current
-      ? `(${normalisedNotifCount}) Reintersect`
-      : "Reintersect"
-  );
+  const title = $derived.by(() => {
+    if (titleStore.hasTitle) {
+      return prependNotificationCount(titleStore.title!);
+    }
+
+    return prependNotificationCount("Reintersect");
+  });
 
   const items = $derived([
     {

@@ -9,6 +9,7 @@ import { Cluster } from "ioredis";
 import SuperJSON from "superjson";
 import { getComment } from "./teamMessageBoardPostReaction";
 import { getPost } from "./teamMessageBoardPost";
+import { novu } from "@/novu";
 
 export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -244,6 +245,65 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         content: t.Any(),
         repliesToId: t.Optional(t.String()),
       }),
+      afterResponse: async ({ params: { slug, postId }, member, org }) => {
+        const { result: post } = await db.teamMessageBoardPost.findUnique({
+          where: {
+            ...postInTeamWithMemberIdAndSlug(postId, slug, member.id),
+          },
+        });
+
+        if (!post) {
+          return;
+        }
+
+        const { result: teamMember } = await db.teamMember.findFirst({
+          where: {
+            teamId: post.teamId,
+            memberId: member.id,
+          },
+        });
+
+        if (!teamMember) {
+          return;
+        }
+
+        await db.$transaction(async (tx) => {
+          const { result: sub } = await tx.teamMessageBoardPostSubscriber.findFirst({
+            where: {
+              postId,
+              memberId: teamMember.id,
+            },
+            cache: {
+              key: `teamMessageBoardPostSubscriberFindFirst::${postId}::${teamMember.id}`,
+              ttl: 60 * 60,
+            },
+          });
+
+          if (!sub) {
+            const topicKey = `${org.id}::${post.id.slice(0, 20)}`;
+            await novu.topics.subscriptions.create(
+              {
+                subscriberIds: [member.id],
+              },
+              topicKey,
+              topicKey
+            );
+            await tx.teamMessageBoardPostSubscriber.create({
+              data: {
+                postId,
+                memberId: teamMember.id,
+                receiveNotifications: true,
+              },
+              uncache: {
+                uncacheKeys: [
+                  `teamMessageBoardPostSubscriberFindFirst::${postId}::${teamMember.id}`,
+                ],
+                hasPattern: true,
+              },
+            });
+          }
+        });
+      },
     }
   )
   .get(

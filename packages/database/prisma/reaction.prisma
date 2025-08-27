@@ -9,6 +9,9 @@ model TeamMessageBoardPostReaction {
     emoji             String
 
     @@index([id])
+    @@index([createdByMemberId])
+    @@index([postId])
+    @@index([createdByMemberId, postId])
 }
 
 model TeamMessageBoardPostCommentReaction {
@@ -22,4 +25,7 @@ model TeamMessageBoardPostCommentReaction {
     emoji             String
 
     @@index([id])
+    @@index([createdByMemberId])
+    @@index([commentId])
+    @@index([createdByMemberId, commentId])
 }
