@@ -8,11 +8,11 @@ export interface GetFileOptions<K> {
   expireIn?: number;
 }
 
-export const getFile = <K extends string | undefined>({
+export const getFile = <K extends string | undefined | null>({
   key,
   cdn = "apollo",
   expireIn = 60 * 60 * 24 * 30,
-}: GetFileOptions<K>): K extends string ? string : null | undefined =>
+}: GetFileOptions<K>): K extends string ? string : undefined =>
   startSpan({ op: "cloudfront.sign", name: "getFile" }, (span) => {
     if (!key) return undefined;
 
@@ -31,4 +31,4 @@ export const getFile = <K extends string | undefined>({
     span.setAttribute("cloudfront.signed_url", signedUrl);
 
     return signedUrl;
-  }) as K extends string ? string : null | undefined;
+  }) as K extends string ? string : undefined;

@@ -26,7 +26,11 @@ import { dev } from "@/utils";
 import { sentry } from "@/sentry";
 import { serve } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
-import { newCircleAdminWorkflow, newCirclePostWorkflow } from "@/workflows";
+import {
+  newCircleAdminWorkflow,
+  newCirclePostWorkflow,
+  newPostReplyWorkflow,
+} from "@/notifications";
 import { prometheusPlugin } from "@/metrics";
 import { swagger } from "@elysiajs/swagger";
 
@@ -34,7 +38,7 @@ const {
   GET: novuGet,
   POST: novuPost,
   OPTIONS: novuOptions,
-} = serve({ workflows: [newCirclePostWorkflow, newCircleAdminWorkflow] });
+} = serve({ workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow] });
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
