@@ -23,8 +23,12 @@ const generateHeading = (authors: { firstName: string }[]) => {
   return `${authors[0].firstName}, ${authors[1].firstName}, and ${authors.length - 2} others`;
 };
 
+export const NEW_POST_REPLY_WORKFLOW_ID = "new-post-reply";
+export const createNewPostReplyTopicKey = (orgId: string, teamId: string, postId: string) =>
+  `${orgId}::${teamId}::${postId.slice(0, 20)}`;
+
 export const newPostReplyWorkflow = workflow(
-  "new-post-reply",
+  NEW_POST_REPLY_WORKFLOW_ID,
   async ({ step, payload }) => {
     const { events } = await step.digest("collect-replies", async () => ({
       digestKey: payload.postId,

@@ -14,6 +14,7 @@ import { JSONContent } from "@tiptap/core";
 import removeMarkdown from "remove-markdown";
 import slugify from "slugify";
 import { createId } from "@paralleldrive/cuid2";
+import { createNewPostReplyTopicKey } from "@/notifications";
 
 export const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -560,7 +561,7 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
-      const topicKey = `${team.orgId}::${post.id.slice(0, 20)}`;
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, post.id);
       await novu.topics.create(
         {
           key: topicKey,
@@ -644,7 +645,7 @@ export const teamMessageBoardPostHandle = createElysia({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
       });
 
-      const topicKey = `${team.orgId}::${postId.slice(0, 20)}`;
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
       await novu.topics.delete(topicKey, topicKey);
 
       posthog.capture({
@@ -761,12 +762,11 @@ export const teamMessageBoardPostHandle = createElysia({
 
       if (!team) return error(404, "Team not found");
 
-      const topicKey = `${team.orgId}::${postId.slice(0, 20)}`;
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
       await novu.topics.subscriptions.delete(
         {
           subscriberIds: [id],
         },
-        topicKey,
         topicKey
       );
 
@@ -813,12 +813,11 @@ export const teamMessageBoardPostHandle = createElysia({
 
       if (sub && sub.receiveNotifications) return error(400, "Already subscribed");
 
-      const topicKey = `${team.orgId}::${postId.slice(0, 20)}`;
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
       await novu.topics.subscriptions.create(
         {
           subscriberIds: [id],
         },
-        topicKey,
         topicKey
       );
 
