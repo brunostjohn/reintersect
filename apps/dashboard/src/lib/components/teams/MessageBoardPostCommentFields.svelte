@@ -74,7 +74,7 @@
             size="icon"
             onclick={submit}
             disabled={!canSubmit}
-            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
+            class="bg-brand-600 hover:bg-brand-500 aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>
