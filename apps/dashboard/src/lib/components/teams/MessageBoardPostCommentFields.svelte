@@ -53,7 +53,7 @@
 <div class="mb-2 flex flex-col gap-4 px-1">
   <Separator class="mx-auto mb-2 mt-4 max-w-[90%]" />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="mx-4 mb-2 flex items-center justify-center gap-2" onkeydown={handleKeyDown}>
+  <div class="mx-4 mb-2 flex items-start gap-2" onkeydown={handleKeyDown}>
     <UserAvatar class="mb-auto" />
     <Tiptap
       placeholder="Start writing your reply or type '/' for commands..."
@@ -63,6 +63,7 @@
       disableDragHandle
       bind:this={editorRef}
       type="comments"
+      class="min-w-0 flex-1"
     />
     <Tooltip.Root delayDuration={500}>
       <Tooltip.Trigger>
@@ -72,7 +73,7 @@
             size="icon"
             onclick={submit}
             disabled={!canSubmit}
-            class="bg-brand-600 hover:bg-brand-500 mb-auto aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
+            class="bg-brand-600 hover:bg-brand-500 aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>
