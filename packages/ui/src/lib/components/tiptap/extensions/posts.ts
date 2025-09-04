@@ -17,6 +17,7 @@ import Emoji from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
 import { EditorIdExtension } from "../editorIdExtension";
 import { SlashCommandExtension } from "../slashMenu";
+import { ignoreCmdEnter } from "../ignoreCmdEnter";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -80,6 +81,7 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
         element: bubbleMenuContainer,
       })
     ),
+    ignoreCmdEnter,
     ...appendIf(
       editable,
       GlobalDragHandle.configure({
