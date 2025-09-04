@@ -4,7 +4,6 @@ import Placeholder from "@tiptap/extension-placeholder";
 import BubbleMenuExt from "@tiptap/extension-bubble-menu";
 import Typography from "@tiptap/extension-typography";
 import Underline from "@tiptap/extension-underline";
-import GlobalDragHandle from "tiptap-extension-global-drag-handle";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { toast } from "svelte-sonner";
 import Link from "../link";
@@ -78,12 +77,6 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
       !!bubbleMenuContainer,
       BubbleMenuExt.configure({
         element: bubbleMenuContainer,
-      })
-    ),
-    ...appendIf(
-      editable,
-      GlobalDragHandle.configure({
-        dragHandleWidth: 20,
       })
     ),
   ];

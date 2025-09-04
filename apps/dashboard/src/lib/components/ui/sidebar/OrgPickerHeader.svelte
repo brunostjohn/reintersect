@@ -18,6 +18,7 @@
   let orgDropdownOpen = $state(false);
   const onDone = () => {
     orgDropdownOpen = false;
+    goto("/");
   };
 
   const qc = useQueryClient();
