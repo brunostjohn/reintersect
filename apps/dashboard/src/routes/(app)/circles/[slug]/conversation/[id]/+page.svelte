@@ -10,6 +10,7 @@
   import { onMount } from "svelte";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { getExtensions } from "@reintersect/ui/extensions";
+  import { dev } from "$app/environment";
 
   const { data }: PageProps = $props();
   const options = $derived(
@@ -152,18 +153,22 @@
 
   onMount(() => {
     const unsub = postQuery.subscribe((data) => {
-      const html = generateHTML(
-        data.data?.title as JSONContent,
-        getExtensions("title", {
-          editable: false,
-          autofocus: false,
-          smallerHeadings: true,
-          disableDragHandle: true,
-          disableDefaultExtensions: false,
-        })
-      ).replace(/<[^>]+>/g, "");
+      try {
+        const html = generateHTML(
+          data.data?.title as JSONContent,
+          getExtensions("title", {
+            editable: false,
+            autofocus: false,
+            smallerHeadings: true,
+            disableDragHandle: true,
+            disableDefaultExtensions: false,
+          })
+        ).replace(/<[^>]+>/g, "");
 
-      titleStore.title = `${html} | ${data.data?.team.emoji}${data.data?.team.name} | Reintersect`;
+        titleStore.title = `${html} | ${data.data?.team.emoji}${data.data?.team.name} | Reintersect`;
+      } catch (error) {
+        if (dev) console.error(error);
+      }
     });
 
     return () => {

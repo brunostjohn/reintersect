@@ -252,6 +252,8 @@
 
   onMount(() => {
     const unsub = personQuery.subscribe((data) => {
+      if (!data.data?.user) return;
+
       titleStore.title = `${data.data?.user.firstName} ${data.data?.user.lastName} | Reintersect`;
     });
 

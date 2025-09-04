@@ -70,6 +70,8 @@
 
   onMount(() => {
     const unsub = teamQuery.subscribe((data) => {
+      if (!data.data?.emoji || !data.data?.name) return;
+
       titleStore.title = `${data.data?.emoji}${data.data?.name} | Reintersect`;
     });
 
