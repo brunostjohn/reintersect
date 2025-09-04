@@ -7,7 +7,7 @@ import type {
 const reintersectSvg = `<svg
   viewBox="0 0 708 133"
   width="354"
- height="66"
+  height="66"
   fill="#9068F7"
   xmlns="http://www.w3.org/2000/svg"
 >
