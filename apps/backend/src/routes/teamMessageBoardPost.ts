@@ -533,6 +533,8 @@ export const teamMessageBoardPostHandle = createElysia({
 
       const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
         lower: true,
+        strict: true,
+        trim: true,
       });
       const postId = `${postTitle}-${createId().slice(0, 8)}`;
 

@@ -27,6 +27,8 @@ export const genOrgSlug = async (name: string, id?: string, attempts = 0): Promi
   const slugMaybe = slugify(name, {
     lower: true,
     remove: /[^a-zA-Z0-9\d:]/g,
+    strict: true,
+    trim: true,
   });
 
   const slugAttempts = `${slugMaybe}-${attempts}`;
