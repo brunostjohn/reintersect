@@ -11,6 +11,7 @@ import { getComment } from "./teamMessageBoardPostReaction";
 import { getPost } from "./teamMessageBoardPost";
 import { novu } from "@/novu";
 import { createNewPostReplyTopicKey, NEW_POST_REPLY_WORKFLOW_ID } from "@/notifications";
+import { captureException } from "@sentry/node";
 
 export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -238,27 +239,35 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         })
       );
 
-      await novu.trigger({
-        to: {
-          type: "Topic",
-          topicKey: createNewPostReplyTopicKey(org.id, post.teamId, post.id),
-        },
-        payload: {
-          tenantId: org.id,
-          circleId: post.teamId,
-          postId: post.id,
-          replyId: comment.id,
-          userId: user.id,
-        },
-        workflowId: NEW_POST_REPLY_WORKFLOW_ID,
-        actor: {
-          subscriberId: member.id,
-          email: user.email,
-          firstName: user.firstName ?? undefined,
-          lastName: user.lastName ?? undefined,
-          avatar: user.image ? getFile({ key: user.image }) : undefined,
-        },
-      });
+      try {
+        await novu.trigger({
+          to: {
+            type: "Topic",
+            topicKey: createNewPostReplyTopicKey(org.id, post.teamId, post.id),
+          },
+          payload: {
+            tenantId: org.id,
+            circleId: post.teamId,
+            postId: post.id,
+            replyId: comment.id,
+            userId: user.id,
+          },
+          workflowId: NEW_POST_REPLY_WORKFLOW_ID,
+          actor: {
+            subscriberId: member.id,
+            email: user.email,
+            firstName: user.firstName ?? undefined,
+            lastName: user.lastName ?? undefined,
+            avatar: user.image ? getFile({ key: user.image }) : undefined,
+          },
+        });
+      } catch (error) {
+        log.warn(
+          { error },
+          "Error creating post reply notification, could be that post doesn't have one"
+        );
+        captureException(error);
+      }
 
       return comment;
     },

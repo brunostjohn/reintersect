@@ -15,6 +15,7 @@ import removeMarkdown from "remove-markdown";
 import slugify from "slugify";
 import { createId } from "@paralleldrive/cuid2";
 import { createNewPostReplyTopicKey } from "@/notifications";
+import { captureException } from "@sentry/node";
 
 export const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -647,8 +648,13 @@ export const teamMessageBoardPostHandle = createElysia({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
       });
 
-      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
-      await novu.topics.delete(topicKey, topicKey);
+      try {
+        const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
+        await novu.topics.delete(topicKey, topicKey);
+      } catch (error) {
+        captureException(error);
+        log.warn({ error }, "Error deleting topic, could be that post doesn't have one");
+      }
 
       posthog.capture({
         distinctId: user.id,
