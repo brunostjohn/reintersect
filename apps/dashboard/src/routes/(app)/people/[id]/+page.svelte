@@ -297,7 +297,7 @@
 
   {#if $personQuery?.isLoading}
     <div class="relative flex w-full flex-col">
-      <SkeletonContext group={"people-conversation-skeleton"} timeToShowMs={1000}>
+      <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
           <div class="flex items-start gap-3 px-4 py-3">
             <Skeleton class="size-8 flex-shrink-0 rounded-full" />

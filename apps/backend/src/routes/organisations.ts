@@ -24,8 +24,7 @@ export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
     });
 
     return orgs.map(({ id, logo, ...rest }) => ({
-      // @ts-expect-error - i can't be fucked to type this properly but it works
-      active: id === org?.id,
+      active: id === ((org as unknown as { id?: string })?.id as string),
       id,
       ...rest,
       logoUrl: logo ? getFile({ key: logo }) : null,
