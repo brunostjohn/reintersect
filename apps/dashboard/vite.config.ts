@@ -50,7 +50,7 @@ export default defineConfig({
         authToken: process.env.SENTRY_AUTH_TOKEN,
         release: { name: commitHash, inject: true },
         sourcemaps: {
-          filesToDeleteAfterUpload: ["./.svelte-kit/**/*.map"],
+          filesToDeleteAfterUpload: ["./.svelte-kit/**/*.map", "./build/**/*.map"],
         },
       },
       autoInstrument: false,
