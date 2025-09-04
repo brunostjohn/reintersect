@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",
     "prepare": "svelte-kit sync || echo ''",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@ai-sdk/svelte": "^2.1.12",
@@ -46,6 +47,7 @@
     "@tanstack/svelte-query-devtools": "catalog:",
     "@tanstack/svelte-virtual": "^3.13.8",
     "@tanstack/table-core": "^8.21.3",
+    "@testing-library/svelte": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@tiptap/pm": "catalog:",
@@ -61,15 +63,17 @@
     "emoji-mart": "catalog:",
     "emoji-picker-element": "catalog:",
     "eslint": "catalog:",
-    "frecency": "^1.0.5",
     "fuse.js": "catalog:",
     "immer": "catalog:",
+    "jsdom": "catalog:",
     "mode-watcher": "catalog:",
     "moment": "^2.30.1",
     "motion": "^12.18.1",
+    "nock": "catalog:",
     "nuqs-svelte": "catalog:",
     "posthog-js": "catalog:",
     "prettier": "catalog:",
+    "remove-markdown": "catalog:",
     "runed": "catalog:",
     "superjson": "catalog:",
     "svelte": "catalog:",
@@ -85,12 +89,12 @@
     "virtua": "^0.41.2",
     "vite": "catalog:",
     "vite-plugin-devtools-json": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:",
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
     "zod": "catalog:"
   },
-  "prettier": "@reintersect/prettier-config",
-  "dependencies": {}
+  "prettier": "@reintersect/prettier-config"
 }

@@ -104,6 +104,11 @@ model Member {
   MemberChatMessageReaction    MemberChatMessageReaction[]
 
   @@index([id])
+  @@index([organizationId])
+  @@index([userId])
+  @@index([organizationId, userId])
+  @@index([slug])
+  @@index([slug, organizationId])
   @@map("member")
 }
 

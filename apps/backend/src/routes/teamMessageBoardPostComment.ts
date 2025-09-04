@@ -9,6 +9,8 @@ import { Cluster } from "ioredis";
 import SuperJSON from "superjson";
 import { getComment } from "./teamMessageBoardPostReaction";
 import { getPost } from "./teamMessageBoardPost";
+import { novu } from "@/novu";
+import { createNewPostReplyTopicKey, NEW_POST_REPLY_WORKFLOW_ID } from "@/notifications";
 
 export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: string) => ({
   id: postId,
@@ -236,6 +238,28 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         })
       );
 
+      await novu.trigger({
+        to: {
+          type: "Topic",
+          topicKey: createNewPostReplyTopicKey(org.id, post.teamId, post.id),
+        },
+        payload: {
+          tenantId: org.id,
+          circleId: post.teamId,
+          postId: post.id,
+          replyId: comment.id,
+          userId: user.id,
+        },
+        workflowId: NEW_POST_REPLY_WORKFLOW_ID,
+        actor: {
+          subscriberId: member.id,
+          email: user.email,
+          firstName: user.firstName ?? undefined,
+          lastName: user.lastName ?? undefined,
+          avatar: user.image ? getFile({ key: user.image }) : undefined,
+        },
+      });
+
       return comment;
     },
     {
@@ -244,6 +268,64 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         content: t.Any(),
         repliesToId: t.Optional(t.String()),
       }),
+      afterResponse: async ({ params: { slug, postId }, member, org }) => {
+        const { result: post } = await db.teamMessageBoardPost.findUnique({
+          where: {
+            ...postInTeamWithMemberIdAndSlug(postId, slug, member.id),
+          },
+        });
+
+        if (!post) {
+          return;
+        }
+
+        const { result: teamMember } = await db.teamMember.findFirst({
+          where: {
+            teamId: post.teamId,
+            memberId: member.id,
+          },
+        });
+
+        if (!teamMember) {
+          return;
+        }
+
+        await db.$transaction(async (tx) => {
+          const { result: sub } = await tx.teamMessageBoardPostSubscriber.findFirst({
+            where: {
+              postId,
+              memberId: teamMember.id,
+            },
+            cache: {
+              key: `teamMessageBoardPostSubscriberFindFirst::${postId}::${teamMember.id}`,
+              ttl: 60 * 60,
+            },
+          });
+
+          if (!sub) {
+            const topicKey = createNewPostReplyTopicKey(org.id, post.teamId, post.id);
+            await novu.topics.subscriptions.create(
+              {
+                subscriberIds: [member.id],
+              },
+              topicKey
+            );
+            await tx.teamMessageBoardPostSubscriber.create({
+              data: {
+                postId,
+                memberId: teamMember.id,
+                receiveNotifications: true,
+              },
+              uncache: {
+                uncacheKeys: [
+                  `teamMessageBoardPostSubscriberFindFirst::${postId}::${teamMember.id}`,
+                ],
+                hasPattern: true,
+              },
+            });
+          }
+        });
+      },
     }
   )
   .get(

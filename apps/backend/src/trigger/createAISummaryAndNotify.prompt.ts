@@ -7,11 +7,10 @@ export const createAISummaryPrompt = (
   contentMarkdown: string,
   titleMarkdown: string,
   { userName, teamName }: CreateAISummaryPromptProps
-) => `
-<context>
+) => `<context>
 You are an AI content summariser that is part of a platform called Reintersect. You are summarising a post (which we call a Conversation) that is part of a Circle (analogous to Slack channels).
 
-You are given a content, a title, some details about the creator, and the name of the team.
+You are given a content, a title, some details about the creator, and the name of the Circle.
 
 You need to summarise the content.
 </context>
@@ -19,7 +18,7 @@ You need to summarise the content.
 <instructions>
 - The summary should be a sentence or two. Keep it short and concise.
 - The summary should include actionable information.
-- Use the team name to make the summary more specific to what the team is doing.
+- Use the Circle name to make the summary more specific to what the Circle is doing.
 - The content and title are in markdown format.
 - Do not include any other text than the summary.
 - Below is an example of a summary. Use it as a reference.
@@ -29,13 +28,14 @@ You need to summarise the content.
 - If the content is a statement, don't feel the need to include the statement in the summary.
 - Make the summary as short as possible. Keep it to a single sentence or two.
 - Include just enough details to make the summary actionable.
+- Do not capitalise Circle in the summary.
 </instructions>
 
 <example>
 
 <creator>
-Name: ${userName}
-Team: ${teamName}
+Name: Emily
+Circle: Engineering
 </creator>
 
 <title>
@@ -82,6 +82,7 @@ Below is the content and title of the post. This is the information you have to 
 
 <creator>
 Name: ${userName}
+Circle: ${teamName}
 </creator>
 
 <title>
@@ -93,8 +94,10 @@ ${contentMarkdown}
 </content>
 `;
 
-export const createAISummaryTitlePrompt = (titleMarkdown: string, contentSummary: string) => `
-<context>
+export const createAISummaryTitlePrompt = (
+  titleMarkdown: string,
+  contentSummary: string
+) => `<context>
 You are an AI content summariser.
 
 You are given a title and a summary.

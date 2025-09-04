@@ -6,8 +6,52 @@
   import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
   import { auth } from "$lib/authClient";
+  import { useSession } from "$lib/hooks";
+  import { Novu } from "@novu/js";
+  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
+  import { dev } from "$app/environment";
+  import { reactiveQueryArgs } from "$lib/hooks";
+  import { createNovuQuery } from "$lib/components/notifications";
 
   const teamsQuery = eden.team.get.createQuery({ params: {} }, { refetchInterval: 5000 });
+
+  const session = useSession();
+  const novuHashQuery = eden.member.novu.get.createQuery();
+  const novu = $derived(
+    $session.data?.member?.id && $novuHashQuery.data?.hash
+      ? new Novu({
+          subscriber: $session.data?.member?.id!,
+          subscriberHash: $novuHashQuery.data?.hash,
+          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
+        })
+      : undefined
+  );
+
+  const novuQuery = createNovuQuery(() => ({
+    session,
+    novu,
+    snoozed: false,
+    archived: false,
+    unread: false,
+  }));
+
+  const counts = $derived(
+    $novuQuery.data?.pages
+      ?.flatMap(({ notifications }) => notifications)
+      .filter(({ isRead }) => !isRead)
+      .filter(({ data: { tags } = { tags: [] } }) => (tags as string[])?.includes("circles"))
+      .reduce(
+        (acc, { data: { circleId } = { circleId: undefined } }) => {
+          if (circleId) {
+            acc[circleId as string] = (acc[circleId as string] || 0) + 1;
+          }
+          return acc;
+        },
+        {} as Record<string, number>
+      )
+  );
+
+  $inspect(counts);
 
   const hasCreateCirclePermissionQuery = createQuery({
     queryKey: ["hasCreateCirclePermission", "session"],
@@ -56,7 +100,12 @@
     <Sidebar.Menu>
       {#if $teamsQuery.data}
         {#each $teamsQuery.data as team (team.id)}
-          <TeamsCollapsible name={team.name} emoji={team.emoji} slug={team.slug} />
+          <TeamsCollapsible
+            name={team.name}
+            emoji={team.emoji}
+            slug={team.slug}
+            notificationCount={counts?.[team.id] ?? 0}
+          />
         {:else}
           <div
             class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"

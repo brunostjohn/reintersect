@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",
     "prepare": "svelte-kit sync || echo ''",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
     "@reintersect/prettier-config": "workspace:*",
@@ -25,12 +26,15 @@
     "@sveltejs/adapter-vercel": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@types/bun": "catalog:",
     "autoprefixer": "catalog:",
     "eslint": "catalog:",
     "fuse.js": "catalog:",
+    "jsdom": "catalog:",
     "mode-watcher": "catalog:",
+    "nock": "catalog:",
     "prettier": "catalog:",
     "svelte": "catalog:",
     "svelte-adapter-bun": "catalog:",
@@ -39,6 +43,7 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   },
   "prettier": "@reintersect/prettier-config",

@@ -13,25 +13,43 @@ model Team {
   isFavourite MemberFavourite[] @relation(name: "team")
 
   @@index([id])
+  @@index([slug])
+  @@index([orgId])
+  @@index([slug, orgId])
 }
 
 model TeamMessageBoardPost {
-  id                 String                        @id @default(cuid())
+  id                 String                           @id @default(cuid())
   title              Json
   aiGeneratedTitle   String?
   aiGeneratedSummary String?
   content            Json
   teamId             String
-  team               Team                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdAt          DateTime                      @default(now())
-  updatedAt          DateTime                      @updatedAt
+  team               Team                             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt          DateTime                         @default(now())
+  updatedAt          DateTime                         @updatedAt
   authorId           String
-  author             Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author             Member                           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments           TeamMessageBoardPostComment[]
+  subscribers        TeamMessageBoardPostSubscriber[]
 
   TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
 
   @@index([id])
+}
+
+model TeamMessageBoardPostSubscriber {
+  id                   String               @id @default(cuid())
+  postId               String
+  post                 TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  memberId             String
+  member               TeamMember           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  receiveNotifications Boolean              @default(true)
+
+  @@index([id])
+  @@index([postId])
+  @@index([memberId])
+  @@index([postId, memberId])
 }
 
 model TeamMessageBoardPostComment {
@@ -50,6 +68,7 @@ model TeamMessageBoardPostComment {
   TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
 
   @@index([id])
+  @@index([postId])
 }
 
 model TeamPin {
@@ -77,8 +96,12 @@ model TeamMember {
   subscribed Boolean  @default(false)
 
   TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
+  TeamMessageBoardPostSubscriber      TeamMessageBoardPostSubscriber[]
 
   @@index([id])
+  @@index([teamId])
+  @@index([memberId])
+  @@index([teamId, memberId])
 }
 
 enum TeamRole {

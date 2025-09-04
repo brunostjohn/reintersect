@@ -6,6 +6,7 @@ import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { TeamRole } from "@reintersect/database/generatedClient/client";
 import { novu } from "@/novu";
+import { createNewCirclePostTopicKey } from "@/notifications";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -158,7 +159,10 @@ export const teamHandle = createElysia({
         },
       });
 
-      await novu.topics.delete(`org::${org.id}::circle::${team.id}`);
+      await novu.topics.delete(
+        createNewCirclePostTopicKey(org.id, team.id),
+        createNewCirclePostTopicKey(org.id, team.id)
+      );
 
       posthog.capture({
         distinctId: user.id,
@@ -493,7 +497,7 @@ export const teamHandle = createElysia({
         {
           subscriberIds: [member.id],
         },
-        `org::${org.id}::circle::${teamMember.teamId}`
+        createNewCirclePostTopicKey(org.id, teamMember.teamId)
       );
 
       await db.teamMember.update({
@@ -528,7 +532,7 @@ export const teamHandle = createElysia({
         {
           subscriberIds: [member.id],
         },
-        `org::${org.id}::circle::${teamMember.teamId}`
+        createNewCirclePostTopicKey(org.id, teamMember.teamId)
       );
 
       await db.teamMember.update({
@@ -604,10 +608,13 @@ export const teamHandle = createElysia({
         },
       });
 
-      await novu.topics.create({
-        key: `org::${org.id}::circle::${team.id}`,
-        name: team.name,
-      });
+      await novu.topics.create(
+        {
+          key: createNewCirclePostTopicKey(org.id, team.id),
+          name: team.name,
+        },
+        createNewCirclePostTopicKey(org.id, team.id)
+      );
 
       posthog.capture({
         distinctId: user.id,

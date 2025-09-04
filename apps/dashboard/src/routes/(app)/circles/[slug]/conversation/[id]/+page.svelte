@@ -4,9 +4,12 @@
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
   import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs, useEdenWebSocket } from "$lib/hooks";
+  import { reactiveQueryArgs, useEdenWebSocket, useTitleOverride } from "$lib/hooks";
   import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import SuperJSON from "superjson";
+  import { onMount } from "svelte";
+  import { generateHTML, type JSONContent } from "@tiptap/core";
+  import { getExtensions } from "@reintersect/ui/extensions";
 
   const { data }: PageProps = $props();
   const options = $derived(
@@ -144,11 +147,35 @@
       },
     })
   );
+
+  const titleStore = useTitleOverride();
+
+  onMount(() => {
+    const unsub = postQuery.subscribe((data) => {
+      const html = generateHTML(
+        data.data?.title as JSONContent,
+        getExtensions("title", {
+          editable: false,
+          autofocus: false,
+          smallerHeadings: true,
+          disableDragHandle: true,
+          disableDefaultExtensions: false,
+        })
+      ).replace(/<[^>]+>/g, "");
+
+      titleStore.title = `${html} | ${data.data?.team.emoji}${data.data?.team.name} | Reintersect`;
+    });
+
+    return () => {
+      unsub();
+      titleStore.clear();
+    };
+  });
 </script>
 
 <button
   onclick={() => history.back()}
-  class="mb-4 flex items-center text-sm text-muted-foreground transition-all hover:text-primary"
+  class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
 >
   <ChevronLeft class="size-4" />Go back
 </button>

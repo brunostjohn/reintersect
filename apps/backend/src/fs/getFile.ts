@@ -2,13 +2,17 @@ import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
 import { env } from "@/env";
 import { startSpan } from "@sentry/node";
 
-export interface GetFileOptions {
-  key?: string | null;
+export interface GetFileOptions<K> {
+  key?: K;
   cdn?: string;
   expireIn?: number;
 }
 
-export const getFile = ({ key, cdn = "apollo", expireIn = 60 * 60 * 24 * 30 }: GetFileOptions) =>
+export const getFile = <K extends string | undefined | null>({
+  key,
+  cdn = "apollo",
+  expireIn = 60 * 60 * 24 * 30,
+}: GetFileOptions<K>): K extends string ? string : undefined =>
   startSpan({ op: "cloudfront.sign", name: "getFile" }, (span) => {
     if (!key) return undefined;
 
@@ -27,4 +31,4 @@ export const getFile = ({ key, cdn = "apollo", expireIn = 60 * 60 * 24 * 30 }: G
     span.setAttribute("cloudfront.signed_url", signedUrl);
 
     return signedUrl;
-  });
+  }) as K extends string ? string : undefined;

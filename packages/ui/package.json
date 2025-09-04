@@ -13,7 +13,8 @@
     "prepack": "svelte-kit sync && svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
-    "storybook": "storybook dev -p 6006"
+    "storybook": "storybook dev -p 6006",
+    "test": "vitest run --passWithNoTests"
   },
   "files": [
     "dist",
@@ -88,6 +89,7 @@
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-bubble-menu": "catalog:",
     "@tiptap/extension-code-block-lowlight": "^2.11.7",
@@ -110,8 +112,10 @@
     "esm-env": "^1.2.2",
     "formsnap": "catalog:",
     "fuse.js": "catalog:",
+    "jsdom": "catalog:",
     "lowlight": "^3.3.0",
     "mode-watcher": "catalog:",
+    "nock": "catalog:",
     "paneforge": "catalog:",
     "prettier": "catalog:",
     "publint": "catalog:",
@@ -134,6 +138,7 @@
     "typescript": "catalog:",
     "vaul-svelte": "catalog:",
     "vite": "catalog:",
+    "vitest": "catalog:",
     "zod": "catalog:"
   },
   "dependencies": {

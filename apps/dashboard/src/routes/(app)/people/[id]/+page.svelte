@@ -1,7 +1,13 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { reactiveQueryArgs, useEdenWebSocket, useSession, useTyping } from "$lib/hooks";
+  import {
+    reactiveQueryArgs,
+    useEdenWebSocket,
+    useSession,
+    useTitleOverride,
+    useTyping,
+  } from "$lib/hooks";
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
@@ -241,6 +247,19 @@
   const removeReaction = (messageId: string, reaction: string) => {
     socket?.send({ type: "removeReaction", messageId, reaction });
   };
+
+  const titleStore = useTitleOverride();
+
+  onMount(() => {
+    const unsub = personQuery.subscribe((data) => {
+      titleStore.title = `${data.data?.user.firstName} ${data.data?.user.lastName} | Reintersect`;
+    });
+
+    return () => {
+      unsub();
+      titleStore.clear();
+    };
+  });
 </script>
 
 <div class="relative flex h-full w-full flex-col">

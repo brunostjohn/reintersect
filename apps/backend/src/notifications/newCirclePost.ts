@@ -4,8 +4,13 @@ import { appUrl } from "@/utils";
 import { workflow } from "@novu/framework/sveltekit";
 import { z } from "zod";
 
+export const createNewCirclePostTopicKey = (tenantId: string, teamId: string) =>
+  `org::${tenantId}::circle::${teamId}`;
+
+export const NEW_CIRCLE_POST_WORKFLOW_ID = "new-circle-post";
+
 export const newCirclePostWorkflow = workflow(
-  "new-circle-post",
+  NEW_CIRCLE_POST_WORKFLOW_ID,
   async ({ step, payload: { postId, teamId, tenantId } }) => {
     await step.inApp("notify-circle-members", async () => {
       const { result: post } = await db.teamMessageBoardPost.findFirst({

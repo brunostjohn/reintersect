@@ -8,6 +8,13 @@ import { posthog } from "@/posthog";
 import type { Cluster } from "ioredis";
 import { tasks } from "@trigger.dev/sdk/v3";
 import { AISummaryAndNotifyTask } from "@/trigger";
+import { novu } from "@/novu";
+import { convertToMarkdown } from "@/markdownConvert";
+import { JSONContent } from "@tiptap/core";
+import removeMarkdown from "remove-markdown";
+import slugify from "slugify";
+import { createId } from "@paralleldrive/cuid2";
+import { createNewPostReplyTopicKey } from "@/notifications";
 
 export const teamWithMemberIdAndSlug = (slug: string, id: string) => ({
   slug,
@@ -28,6 +35,12 @@ export const getPost = async (postId: string, slug: string, memberId: string) =>
         author: {
           include: {
             user: true,
+          },
+        },
+        team: true,
+        subscribers: {
+          where: {
+            memberId: memberId,
           },
         },
       },
@@ -300,6 +313,11 @@ export const teamMessageBoardPostHandle = createElysia({
                 user: true,
               },
             },
+            subscribers: {
+              where: {
+                memberId: id,
+              },
+            },
           },
           orderBy: {
             createdAt: "desc",
@@ -500,14 +518,27 @@ export const teamMessageBoardPostHandle = createElysia({
         where: {
           slug,
         },
+        include: {
+          members: {
+            where: {
+              memberId: member.id,
+            },
+          },
+        },
       });
 
       if (!team) {
         return error(404, "Team not found");
       }
 
+      const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
+        lower: true,
+      });
+      const postId = `${postTitle}-${createId().slice(0, 8)}`;
+
       const { result: post } = await db.teamMessageBoardPost.create({
         data: {
+          id: postId,
           title,
           content,
           team: {
@@ -527,6 +558,28 @@ export const teamMessageBoardPostHandle = createElysia({
               user: true,
             },
           },
+        },
+      });
+
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, post.id);
+      await novu.topics.create(
+        {
+          key: topicKey,
+        },
+        topicKey
+      );
+      await novu.topics.subscriptions.create(
+        {
+          subscriberIds: [member.id],
+        },
+        topicKey,
+        topicKey
+      );
+      await db.teamMessageBoardPostSubscriber.create({
+        data: {
+          postId: post.id,
+          memberId: team.members[0].id,
+          receiveNotifications: true,
         },
       });
 
@@ -591,6 +644,9 @@ export const teamMessageBoardPostHandle = createElysia({
       await db.teamMessageBoardPost.delete({
         where: { id: postId, team: teamWithMemberIdAndSlug(slug, id) },
       });
+
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
+      await novu.topics.delete(topicKey, topicKey);
 
       posthog.capture({
         distinctId: user.id,
@@ -660,6 +716,131 @@ export const teamMessageBoardPostHandle = createElysia({
       body: t.Object({
         title: t.Optional(t.Any()),
         content: t.Optional(t.Any()),
+      }),
+    }
+  )
+  .get(
+    "/team/:slug/messageBoardPost/:postId/subscription",
+    async ({ params: { postId }, member: { id } }) => {
+      const { result: sub } = await db.teamMessageBoardPostSubscriber.findFirst({
+        where: {
+          postId,
+          member: {
+            memberId: id,
+          },
+        },
+      });
+
+      if (!sub) return false;
+
+      return sub.receiveNotifications;
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+        postId: t.String(),
+      }),
+    }
+  )
+  .delete(
+    "/team/:slug/messageBoardPost/:postId/subscription",
+    async ({ params: { slug, postId }, member: { id } }) => {
+      const { result: sub } = await db.teamMessageBoardPostSubscriber.findFirst({
+        where: {
+          postId,
+          member: {
+            memberId: id,
+          },
+        },
+      });
+
+      if (!sub) return error(404, "Not subscribed");
+
+      const { result: team } = await db.team.findFirst({
+        where: teamWithMemberIdAndSlug(slug, id),
+      });
+
+      if (!team) return error(404, "Team not found");
+
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
+      await novu.topics.subscriptions.delete(
+        {
+          subscriberIds: [id],
+        },
+        topicKey
+      );
+
+      await db.teamMessageBoardPostSubscriber.update({
+        where: { id: sub.id },
+        data: {
+          receiveNotifications: false,
+        },
+      });
+
+      return { success: true };
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+        postId: t.String(),
+      }),
+    }
+  )
+  .post(
+    "/team/:slug/messageBoardPost/:postId/subscription",
+    async ({ params: { slug, postId }, member: { id } }) => {
+      const { result: team } = await db.team.findFirst({
+        where: teamWithMemberIdAndSlug(slug, id),
+        include: {
+          members: {
+            where: {
+              memberId: id,
+            },
+          },
+        },
+      });
+
+      if (!team) return error(404, "Team not found");
+
+      const { result: sub } = await db.teamMessageBoardPostSubscriber.findFirst({
+        where: {
+          postId,
+          member: {
+            memberId: id,
+          },
+        },
+      });
+
+      if (sub && sub.receiveNotifications) return error(400, "Already subscribed");
+
+      const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
+      await novu.topics.subscriptions.create(
+        {
+          subscriberIds: [id],
+        },
+        topicKey
+      );
+
+      await db.teamMessageBoardPostSubscriber.upsert({
+        where: {
+          id: sub?.id,
+        },
+        create: {
+          postId,
+          memberId: team.members[0].id,
+          receiveNotifications: true,
+        },
+        update: {
+          receiveNotifications: true,
+        },
+      });
+
+      return { success: true };
+    },
+    {
+      params: t.Object({
+        slug: t.String(),
+        postId: t.String(),
       }),
     }
   );

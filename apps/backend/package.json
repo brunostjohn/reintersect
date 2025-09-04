@@ -14,7 +14,7 @@
     "novu:dev": "infisical run --env=dev -- npx novu dev --port 3000 --route /novu",
     "novu:migrate:dev": "infisical run --env=dev -- bun run scripts/migrateNovu.ts",
     "novu:migrate:prod": "infisical run --env=prod -- bun run scripts/migrateNovu.ts",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "bun test",
     "trigger:deploy": "npx trigger.dev deploy",
     "trigger:dev": "infisical run --env=dev -- npx trigger.dev dev"
   },
@@ -67,6 +67,7 @@
     "prom-client": "^15.1.3",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "remove-markdown": "catalog:",
     "resend": "catalog:",
     "slugify": "^1.6.6",
     "stripe": "catalog:",

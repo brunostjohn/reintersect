@@ -16,6 +16,7 @@ import { novu } from "@/novu";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { close } from "@sentry/node";
+import { createNewCirclePostTopicKey, NEW_CIRCLE_POST_WORKFLOW_ID } from "@/notifications";
 
 export interface AISummaryPayload {
   teamId: string;
@@ -106,14 +107,14 @@ export const createAISummaryAndNotifyTask = task<"create-ai-summary-and-notify",
     await novu.trigger({
       to: {
         type: "Topic",
-        topicKey: `org::${orgId}::circle::${teamId}`,
+        topicKey: createNewCirclePostTopicKey(orgId, teamId),
       },
       payload: {
         tenantId: orgId,
         postId,
         teamId,
       },
-      workflowId: "new-circle-post",
+      workflowId: NEW_CIRCLE_POST_WORKFLOW_ID,
       actor: {
         subscriberId: post.author.id,
         email: post.author.user.email,
