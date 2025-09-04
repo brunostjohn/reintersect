@@ -11,16 +11,20 @@ import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateText } from "ai";
 import { getFile } from "@/fs";
 
-const generateHeading = (authors: { firstName: string }[]) => {
-  if (authors.length === 1) {
-    return authors[0].firstName;
+const generateHeading = (authors: { firstName: string; id: string }[]) => {
+  const uniqueAuthors = authors.filter(
+    (author, index, self) => self.findIndex((t) => t.id === author.id) === index
+  );
+
+  if (uniqueAuthors.length === 1) {
+    return uniqueAuthors[0].firstName;
   }
 
-  if (authors.length === 2) {
-    return `${authors[0].firstName} and ${authors[1].firstName}`;
+  if (uniqueAuthors.length === 2) {
+    return `${uniqueAuthors[0].firstName} and ${uniqueAuthors[1].firstName}`;
   }
 
-  return `${authors[0].firstName}, ${authors[1].firstName}, and ${authors.length - 2} others`;
+  return `${uniqueAuthors[0].firstName}, ${uniqueAuthors[1].firstName}, and ${uniqueAuthors.length - 2} ${uniqueAuthors.length - 2 === 1 ? "other" : "others"}`;
 };
 
 export const NEW_POST_REPLY_WORKFLOW_ID = "new-post-reply";
@@ -155,11 +159,12 @@ export const newPostReplyWorkflow = workflow(
         const repliesCleanedUp = allReplies.map(
           ({
             author: {
+              id,
               user: { firstName, image },
             },
             content,
           }) => ({
-            author: { firstName: firstName!, image },
+            author: { firstName: firstName!, image, id },
             content: removeMarkdown(convertToMarkdown(content as JSONContent, "comments")),
           })
         );
@@ -167,6 +172,7 @@ export const newPostReplyWorkflow = workflow(
         const model = getModel(env.AI_SUMMARY_MODEL, {
           orgId: payload.tenantId,
           teamId: payload.circleId,
+          userId: payload.userId,
           properties: {
             action: "create_post_reply_summary",
           },
@@ -200,10 +206,13 @@ export const newPostReplyWorkflow = workflow(
             workflowVariant: "multiple",
             tags: ["circles", "posts"],
             postId: post.id,
-            replyAuthor: repliesCleanedUp.map(({ author }) => ({
-              firstName: author.firstName!,
-              avatar: getFile({ key: author.image }),
-            })),
+            replyAuthor: repliesCleanedUp
+              .map(({ author }) => ({
+                firstName: author.firstName!,
+                avatar: getFile({ key: author.image }),
+                id: author.id,
+              }))
+              .filter((author, index, self) => self.findIndex((t) => t.id === author.id) === index),
           },
         };
       },
@@ -219,6 +228,7 @@ export const newPostReplyWorkflow = workflow(
       circleId: z.string(),
       postId: z.string(),
       replyId: z.string(),
+      userId: z.string(),
     }),
     name: "New Post Reply",
     description: "Notify user that they have a new post reply",

@@ -248,6 +248,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
           circleId: post.teamId,
           postId: post.id,
           replyId: comment.id,
+          userId: user.id,
         },
         workflowId: NEW_POST_REPLY_WORKFLOW_ID,
         actor: {
@@ -307,7 +308,6 @@ export const teamMessageBoardPostCommentHandle = createElysia({
               {
                 subscriberIds: [member.id],
               },
-              topicKey,
               topicKey
             );
             await tx.teamMessageBoardPostSubscriber.create({

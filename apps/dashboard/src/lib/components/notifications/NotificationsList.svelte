@@ -271,7 +271,7 @@
         <NotificationGroup text={date}>
           {#each notifications
             .filter((notification) => !notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
-            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) as notification (notification.id)}
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as notification (notification.id)}
             <NotificationItem
               {notification}
               {novu}
@@ -282,7 +282,7 @@
           {/each}
           {#each notifications
             .filter((notification) => notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
-            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) as notification (notification.id)}
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as notification (notification.id)}
             <NotificationItem
               {notification}
               {novu}

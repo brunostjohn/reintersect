@@ -1,8 +1,9 @@
 <script lang="ts" module>
-  import { Bell, MessageCircle } from "@reintersect/ui/icons";
+  import { Bell, Icon, MessageCircle, MessageCircleReply } from "@reintersect/ui/icons";
 
   export const workflowIdToIconMap = {
     "new-circle-post": MessageCircle,
+    "new-post-reply": MessageCircleReply,
   } as Record<string, any>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
@@ -28,6 +29,11 @@
   }
 
   const { notification, novu, archived, snoozed, unread }: Props = $props();
+
+  const isReplyNotification = $derived(notification.data?.workflow === "new-post-reply");
+  const replyNotificationAuthors = $derived(
+    (notification.data?.replyAuthor ?? []) as { firstName: string; avatar: string; id: string }[]
+  );
 
   const queryClient = useQueryClient();
   const session = useSession();
@@ -115,15 +121,18 @@
               notification.isRead && !notification.isArchived && !notification.isSnoozed,
           })}
         >
-          <div class="relative size-12">
-            {#if notification.avatar}
+          <div class="relative">
+            {#if notification.avatar || (isReplyNotification && replyNotificationAuthors.length === 1)}
               <!-- svelte-ignore a11y_missing_attribute -->
-              <img src={notification.avatar} class="size-12 rounded-full bg-opacity-100" />
+              <img
+                src={notification.avatar ?? replyNotificationAuthors[0].avatar}
+                class="size-12 min-h-12 min-w-12 rounded-full bg-opacity-100"
+              />
               {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
               {#if Icon}
                 <div
                   class={cn(
-                    "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
+                    "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
                     {
                       "bg-opacity-20": !(
                         notification.isRead &&
@@ -136,9 +145,47 @@
                   <Icon />
                 </div>
               {/if}
+            {:else if isReplyNotification && replyNotificationAuthors.length > 1}
+              <div
+                class="relative grid aspect-square h-12 min-h-12 w-12 min-w-12 grid-cols-2 grid-rows-2"
+              >
+                {#each replyNotificationAuthors
+                  .slice(0, 3)
+                  .filter(({ id }) => id)
+                  .filter(({ avatar }) => avatar) as author, index (author.id)}
+                  <!-- svelte-ignore a11y_missing_attribute -->
+                  <img
+                    src={author.avatar}
+                    class="col-span-1 row-span-1 bg-opacity-100"
+                    class:rounded-tl-md={index === 0}
+                    class:rounded-bl-md={index === 2}
+                    class:rounded-tr-md={index === 1}
+                  />
+                {/each}
+                {#if replyNotificationAuthors.length === 3 || replyNotificationAuthors.length === 2}
+                  <div
+                    class="bg-muted col-span-1 flex aspect-square items-center justify-center rounded-br-md text-center"
+                    class:row-span-2={replyNotificationAuthors.length === 2}
+                    class:row-span-1={replyNotificationAuthors.length === 3}
+                  >
+                    <p class="mt-[0px] text-[0.5rem]">
+                      <MessageCircleReply class="size-3" />
+                    </p>
+                  </div>
+                {/if}
+                {#if replyNotificationAuthors.length > 3}
+                  <div
+                    class="bg-muted col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md text-center"
+                  >
+                    <p class="mt-[1px] text-[0.5rem]">
+                      +{replyNotificationAuthors.length - 3}
+                    </p>
+                  </div>
+                {/if}
+              </div>
             {:else}
               {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
-              <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+              <div class="bg-muted flex size-12 items-center justify-center rounded-full">
                 {#if Icon}
                   <Icon class="size-6" />
                 {:else}
@@ -152,7 +199,7 @@
               <p class="text-lg font-semibold">{notification.subject}</p>
             </div>
             <div class="flex items-center gap-2 align-middle">
-              <p class="max-w-screen-md text-sm text-muted-foreground">
+              <p class="text-muted-foreground max-w-screen-md text-sm">
                 {notification.body}
               </p>
             </div>

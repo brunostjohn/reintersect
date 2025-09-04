@@ -9,9 +9,12 @@
     name: string;
     emoji: string;
     slug: string;
+    notificationCount: number;
   }
 
-  const { name, emoji, slug }: Props = $props();
+  const { name, emoji, slug, notificationCount }: Props = $props();
+
+  const isNotify = $derived(notificationCount > 0);
 
   const queryClient = useQueryClient();
 
@@ -57,10 +60,13 @@
           {#snippet child({ props })}
             <a href="/circles/{slug}" {...props} data-sveltekit-preload-code="viewport">
               <p>{emoji}</p>
-              <span>{name}</span>
+              <span class:font-medium={isNotify}>{name}</span>
             </a>
           {/snippet}
         </Sidebar.MenuButton>
+        {#if isNotify}
+          <Sidebar.MenuBadge>{notificationCount}</Sidebar.MenuBadge>
+        {/if}
       {/snippet}
     </Collapsible.Trigger>
     <Collapsible.Content>
