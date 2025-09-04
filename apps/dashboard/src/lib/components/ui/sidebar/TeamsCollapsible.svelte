@@ -50,13 +50,16 @@
     lastPrefetch = new Date();
     isPrefetching = false;
   };
+
+  const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
+  const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
 <Sidebar.MenuItem onmouseenter={hoverPrefetch}>
-  <Collapsible.Root open={!!slug && page.url.pathname.startsWith(`/circles/${slug}`)}>
+  <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()}
-        <Sidebar.MenuButton>
+        <Sidebar.MenuButton isActive={!isHomeActive && isCollapsibleOpen}>
           {#snippet child({ props })}
             <a href="/circles/{slug}" {...props} data-sveltekit-preload-code="viewport">
               <p>{emoji}</p>
@@ -72,7 +75,7 @@
     <Collapsible.Content>
       <Sidebar.MenuSub class="border-muted-foreground/30">
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton isActive={page.url.pathname === `/circles/${slug}`}>
+          <Sidebar.MenuSubButton isActive={isHomeActive}>
             <Home />
             <a href="/circles/{slug}">Home</a>
           </Sidebar.MenuSubButton>
