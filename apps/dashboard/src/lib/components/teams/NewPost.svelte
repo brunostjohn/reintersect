@@ -33,10 +33,10 @@
   <div class="flex gap-2">
     <UserAvatar />
     <button
-      class="flex w-full items-center justify-start rounded-full bg-muted/70 px-4 !outline-none !ring-0 transition-all hover:bg-muted"
+      class="bg-muted/70 hover:bg-muted flex w-full items-center justify-start rounded-full px-4 !outline-none !ring-0 transition-all"
       onclick={handleOpenComposer}
     >
-      <p class="text-sm text-muted-foreground">
+      <p class="text-muted-foreground text-left text-sm">
         Start a conversation on {teamName}&apos;s message board...
       </p>
     </button>
