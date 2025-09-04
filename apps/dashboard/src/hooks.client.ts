@@ -13,7 +13,7 @@ import hog from "posthog-js";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 import { dev } from "$app/environment";
 import { API_URL } from "$lib/constants";
-import { cowsay, reintersect } from "./routes/logger";
+import { cowsay } from "./routes/logger";
 
 if (!dev) {
   init({
@@ -61,7 +61,6 @@ if (!dev) {
     tunnel: `${API_URL}/envelope`,
 
     ignoreErrors: [
-      reintersect,
       cowsay,
       /\[Featurebase SDK\] Initializing SDK!/,
       /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
