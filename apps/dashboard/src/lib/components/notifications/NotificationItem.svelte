@@ -164,9 +164,12 @@
                 {/each}
                 {#if replyNotificationAuthors.length === 3 || replyNotificationAuthors.length === 2}
                   <div
-                    class="bg-muted col-span-1 flex aspect-square items-center justify-center rounded-br-md text-center"
-                    class:row-span-2={replyNotificationAuthors.length === 2}
-                    class:row-span-1={replyNotificationAuthors.length === 3}
+                    class="bg-muted row-span-1 flex items-center justify-center text-center"
+                    class:col-span-2={replyNotificationAuthors.length === 2}
+                    class:col-span-1={replyNotificationAuthors.length === 3}
+                    class:aspect-square={replyNotificationAuthors.length === 3}
+                    class:rounded-br-md={replyNotificationAuthors.length === 3}
+                    class:rounded-b-md={replyNotificationAuthors.length === 2}
                   >
                     <p class="mt-[0px] text-[0.5rem]">
                       <MessageCircleReply class="size-3" />
