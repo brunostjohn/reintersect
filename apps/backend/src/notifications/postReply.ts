@@ -11,7 +11,7 @@ import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateText } from "ai";
 import { getFile } from "@/fs";
 
-const generateHeading = (authors: { firstName: string; id: string }[]) => {
+export const generateHeading = (authors: { firstName: string; id: string }[]) => {
   const uniqueAuthors = authors.filter(
     (author, index, self) => self.findIndex((t) => t.id === author.id) === index
   );
@@ -22,6 +22,10 @@ const generateHeading = (authors: { firstName: string; id: string }[]) => {
 
   if (uniqueAuthors.length === 2) {
     return `${uniqueAuthors[0].firstName} and ${uniqueAuthors[1].firstName}`;
+  }
+
+  if (uniqueAuthors.length === 3) {
+    return `${uniqueAuthors[0].firstName}, ${uniqueAuthors[1].firstName}, and ${uniqueAuthors[2].firstName}`;
   }
 
   return `${uniqueAuthors[0].firstName}, ${uniqueAuthors[1].firstName}, and ${uniqueAuthors.length - 2} ${uniqueAuthors.length - 2 === 1 ? "other" : "others"}`;

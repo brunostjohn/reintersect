@@ -14,7 +14,7 @@
     "novu:dev": "infisical run --env=dev -- npx novu dev --port 3000 --route /novu",
     "novu:migrate:dev": "infisical run --env=dev -- bun run scripts/migrateNovu.ts",
     "novu:migrate:prod": "infisical run --env=prod -- bun run scripts/migrateNovu.ts",
-    "test": "bun test",
+    "test": "infisical run --env=dev -- bun test",
     "trigger:deploy": "npx trigger.dev deploy",
     "trigger:dev": "infisical run --env=dev -- npx trigger.dev dev"
   },
