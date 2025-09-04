@@ -98,7 +98,7 @@ export const newPostReplyWorkflow = workflow(
           body: `${reply.author.user.firstName}: ${replyContentUnmarked}`,
           avatar: getFile({ key: reply.author.user.image }),
           redirect: {
-            url: `${appUrl}/circles/${post.team.slug}/conversations/${post.id}#${replyId}`,
+            url: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}#${replyId}`,
           },
           data: {
             circleId,
@@ -202,7 +202,7 @@ export const newPostReplyWorkflow = workflow(
           subject: `${heading} replied to "${postTitleUnmarked}".`,
           body: summary,
           redirect: {
-            url: `${appUrl}/circles/${post.team.slug}/conversations/${post.id}`,
+            url: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
           },
           data: {
             circleId: post.team.id,
