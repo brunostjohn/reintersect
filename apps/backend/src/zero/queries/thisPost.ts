@@ -1,0 +1,26 @@
+import { syncedQueryWithContext } from "@rocicorp/zero";
+import { z } from "zod";
+import { builder, SessionContext } from "..";
+
+export const thisPost = syncedQueryWithContext(
+  "thisPost",
+  z.tuple([z.string()]),
+  ({ memberId }: SessionContext, postId) => {
+    return builder.teamMessageBoardPost
+      .whereExists("team", (q) =>
+        q.whereExists("members", (q) =>
+          q.where("memberId", "=", memberId).where("disabled", "=", false)
+        )
+      )
+      .where("id", "=", postId)
+      .related("comments", (q) => q.related("author", (q) => q.related("user")))
+      .related("TeamMessageBoardPostReaction", (q) =>
+        q.related("createdByMember", (q) => q.related("user"))
+      )
+      .related("author", (q) => q.related("user").one())
+      .related("subscribers", (q) => q.where("memberId", "=", memberId))
+      .one();
+  }
+);
+
+export type ThisPostResult = NonNullable<Awaited<ReturnType<ReturnType<typeof thisPost>["run"]>>>;
