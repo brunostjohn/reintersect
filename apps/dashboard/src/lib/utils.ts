@@ -11,3 +11,6 @@ export const createNonPropagatingHandler =
 
 export type TimeoutId = ReturnType<typeof setTimeout>;
 export type IntervalId = ReturnType<typeof setInterval>;
+
+export const wrapApollo = (key?: string | null) =>
+  key ? `https://apollo.cdn.reintersect.com/${key}` : undefined;

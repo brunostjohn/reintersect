@@ -1,18 +1,18 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import type { InferOutput } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
-
-  const session = useSession();
-  const { user } = $derived(session);
+  import type { ThisCircleResult } from "@/zero";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    memberCount: number;
-    members: InferOutput["team"][":slug"]["get"]["members"];
+    members: ThisCircleResult["members"];
   }
 
-  const { memberCount, members }: Props = $props();
+  const { members }: Props = $props();
 
+  const session = useSession();
+
+  const memberCount = $derived(members?.length ?? 0);
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
 </script>
 
@@ -39,29 +39,32 @@
       <ChevronRight class="text-muted-foreground ml-auto h-4 w-4" />
     </li>
   </ul> -->
-  <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
+  <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Members</p>
   <ul class="mb-6 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">
       <Avatar.Root class="h-4 w-4">
-        <Avatar.Image src={user?.image} alt={`${user?.firstName}'s Profile'`} />
+        <Avatar.Image
+          src={$session.data?.user?.image}
+          alt={`${$session.data?.user?.firstName}'s Profile'`}
+        />
         <Avatar.Fallback class="text-[5px]">
-          {user?.firstName?.[0]}{user?.lastName?.[0]}
+          {$session.data?.user?.firstName?.[0]}{$session.data?.user?.lastName?.[0]}
         </Avatar.Fallback>
       </Avatar.Root>
-      <p class="text-sm">{user?.firstName} {user?.lastName}</p>
+      <p class="text-sm">{$session.data?.user?.firstName} {$session.data?.user?.lastName}</p>
     </li>
     {#each members ?? [] as member (member.id)}
       <li class="align-center flex flex-row items-center gap-2">
         <Avatar.Root class="h-4 w-4">
           <Avatar.Image
-            src={member.user.imageUrl}
-            alt={`${member.member.user.firstName}'s Profile'`}
+            src={wrapApollo(member.member!.user!.image)}
+            alt={`${member.member!.user!.firstName}'s Profile'`}
           />
           <Avatar.Fallback class="text-[5px]">
-            {member.member.user.firstName?.[0]}{member.member.user.lastName?.[0]}
+            {member.member!.user!.firstName?.[0]}{member.member!.user!.lastName?.[0]}
           </Avatar.Fallback>
         </Avatar.Root>
-        <p class="text-sm">{member.member.user.firstName} {member.member.user.lastName}</p>
+        <p class="text-sm">{member.member!.user!.firstName} {member.member!.user!.lastName}</p>
       </li>
     {/each}
     {#if hasMoreMembers}
@@ -71,7 +74,7 @@
             +{memberCount - (members?.length ?? 0)}
           </Avatar.Fallback>
         </Avatar.Root>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           {memberCount - (members?.length ?? 0)} more {memberCount - (members?.length ?? 0) === 1
             ? "member"
             : "members"}
