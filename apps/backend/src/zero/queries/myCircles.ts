@@ -8,6 +8,7 @@ export const myCircles = syncedQueryWithContext(
   ({ memberId }: SessionContext) => {
     return builder.teamMember
       .where("memberId", "=", memberId)
+      .where("disabled", "=", false)
       .where("teamId", "!=", "null")
       .orderBy("createdAt", "desc")
       .related("team");

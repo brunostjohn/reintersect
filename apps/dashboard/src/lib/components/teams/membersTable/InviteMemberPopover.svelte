@@ -32,7 +32,7 @@
       query: {
         search: searchValue.current,
         limit: 10,
-        excludeInactive: true,
+        excludeInactive: false,
         excludeMembersOfCircle: slug,
       },
     })
@@ -82,7 +82,7 @@
               query: {
                 search: searchValue.current,
                 limit: 10,
-                excludeInactive: true,
+                excludeInactive: false,
                 excludeMembersOfCircle: slug,
               },
             }).queryKey,
@@ -101,7 +101,7 @@
               query: {
                 search: searchValue.current,
                 limit: 10,
-                excludeInactive: true,
+                excludeInactive: false,
                 excludeMembersOfCircle: slug,
               },
             }).queryKey,
@@ -124,7 +124,7 @@
               query: {
                 search: searchValue.current,
                 limit: 10,
-                excludeInactive: true,
+                excludeInactive: false,
                 excludeMembersOfCircle: slug,
               },
             }).queryKey,
@@ -150,7 +150,7 @@
     <div class="grid gap-4 p-1">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Add member</h4>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Add a member to your Circle. They will be able to access it immediately.
         </p>
       </div>
@@ -172,7 +172,7 @@
                   {member.user.firstName}
                   {member.user.lastName}
                 </span>
-                <span class="text-xs text-muted-foreground">
+                <span class="text-muted-foreground text-xs">
                   {member.user.email}
                 </span>
               </div>

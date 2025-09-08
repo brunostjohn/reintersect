@@ -33,3 +33,4 @@ export type Mutators = ReturnType<typeof createMutators>;
 export type { SessionContext } from "../routes/zero";
 
 export * from "./queries";
+export * from "./mutations";
