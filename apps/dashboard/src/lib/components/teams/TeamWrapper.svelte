@@ -23,8 +23,6 @@
 
   const session = useSession();
 
-  const options = $derived(queries.team({ slug }).get.queryOptions());
-  const teamQuery = createQuery(reactiveQueryArgs(() => options));
   const zeroQuery = useZeroQuery(() =>
     thisCircle(
       {
@@ -35,8 +33,6 @@
       slug
     )
   );
-
-  $inspect(zeroQuery.current);
 </script>
 
 {#if zeroQuery.current && zeroQuery.details.type === "complete"}
