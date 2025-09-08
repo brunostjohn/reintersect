@@ -2,6 +2,8 @@
   import type { CustomMutatorDefs, Schema, ZeroOptions } from "@rocicorp/zero";
   import { getContext, setContext } from "svelte";
   import { Z } from "./Z.svelte";
+  import { watch } from "runed";
+  import { zero } from "effect/Duration";
 
   const ZERO_CONTEXT_KEY = Symbol.for("zero-provider");
 
@@ -18,12 +20,13 @@
 </script>
 
 <script lang="ts" generics="S extends Schema, MD extends CustomMutatorDefs | undefined = undefined">
-  type Props = (ZeroOptions<S, MD> | { zero: Z<S, MD> }) & {
+  type Props = {
     init?: (zero: Z<S, MD>) => void;
     children?: import("svelte").Snippet;
+    options: ZeroOptions<S, MD> | { zero: Z<S, MD> };
   };
 
-  let { init = () => {}, children, ...props }: Props = $props();
+  let { init = () => {}, children, options }: Props = $props();
 
   // If Zero is not passed in, we construct it. (SSR must be disabled, for now.)
   // Zero doesn't really work SSR today so this is usually the right thing.
@@ -33,22 +36,25 @@
 
   let z: Z<S, MD>;
 
-  if ("zero" in props) {
-    z = props.zero as Z<S, MD>;
+  if ("zero" in options) {
+    z = options.zero as Z<S, MD>;
   } else {
-    z = new Z(() => props);
+    z = new Z(() => options as ZeroOptions<S, MD>);
     init?.(z);
   }
+
+  watch(
+    () => options,
+    () => {
+      z.build(options as ZeroOptions<S, MD>);
+
+      return () => z.close();
+    }
+  );
 
   setContext(ZERO_CONTEXT_KEY, z);
 
   // Cleanup the Zero instance when this component is destroyed.
-  $effect(() => {
-    return () => {
-      z.close();
-      setContext(ZERO_CONTEXT_KEY, undefined);
-    };
-  });
 </script>
 
 {@render children?.()}

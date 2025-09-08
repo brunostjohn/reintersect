@@ -6,16 +6,19 @@ import type {
   Schema,
   TypedView,
 } from "@rocicorp/zero";
-import { getContext } from "svelte";
+
 import { createSubscriber } from "svelte/reactivity";
 import type { Z } from "./Z.svelte";
 // Not sure why, TS doesn't really want to allow the import using @rocicorp/zero directly
 // this should end up as './shared/immutable.js
 import type { Immutable } from "../../../../node_modules/@rocicorp/zero/out/shared/src/immutable.d.ts";
+import { useZeroGeneric } from ".";
+import { extract, watch } from "runed";
 
 export type ResultType = "unknown" | "complete";
 export type QueryResultDetails = { type: ResultType };
 export type QueryResult<TReturn> = readonly [HumanReadable<TReturn>, QueryResultDetails];
+export type MaybeGetter<T> = T | (() => T);
 
 const emptyArray: unknown[] = [];
 const defaultSnapshots = {
@@ -38,23 +41,35 @@ class ViewWrapper<
   #subscribe: () => void;
   readonly #refCountMap = new WeakMap<Entry, number>();
 
+  #query: QueryDef<TSchema, TTable, TReturn>;
+
   constructor(
-    private zero: Z<TSchema>,
-    private query: QueryDef<TSchema, TTable, TReturn>,
-    private onMaterialized: (view: ViewWrapper<TSchema, TTable, TReturn>) => void,
-    private onDematerialized: () => void
+    private query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+    private onMaterialized: MaybeGetter<(view: ViewWrapper<TSchema, TTable, TReturn>) => void>,
+    private onDematerialized: MaybeGetter<() => void>
   ) {
+    const z = useZeroGeneric<TSchema>();
     // Initialize the data based on format
-    this.#data = { "": this.query.format.singular ? undefined : [] };
+    this.#data = { "": extract(query).format.singular ? undefined : [] };
+
+    this.#query = $derived(extract(query));
 
     // Create a subscriber that manages view lifecycle
-    this.#subscribe = createSubscriber((update) => {
-      this.#materializeIfNeeded();
 
-      if (this.#view) {
-        // Pass the update function to onData so it can notify Svelte of changes
-        this.#view.addListener((snap, resultType) => this.#onData(snap, resultType, update));
-      }
+    this.#subscribe = createSubscriber((update) => {
+      watch([() => z.current, () => this.#query], () => {
+        this.#materializeIfNeeded(z);
+      });
+
+      watch(
+        () => this.#view,
+        () => {
+          if (this.#view) {
+            // Pass the update function to onData so it can notify Svelte of changes
+            this.#view.addListener((snap, resultType) => this.#onData(snap, resultType, update));
+          }
+        }
+      );
 
       // Return cleanup function that will only be called
       // when all effects are destroyed
@@ -69,6 +84,7 @@ class ViewWrapper<
   #onData = (
     snap: Immutable<HumanReadable<TReturn>>,
     resultType: ResultType,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     update: () => void // not used??
   ) => {
     const data =
@@ -97,9 +113,9 @@ class ViewWrapper<
   // 	);
   // }
 
-  #materializeIfNeeded() {
+  #materializeIfNeeded(z: Z<TSchema>) {
     if (!this.#view) {
-      this.#view = this.zero.current.materialize(this.query);
+      this.#view = z?.current?.materialize(extract(this.query));
       this.onMaterialized(this);
     }
   }
@@ -119,13 +135,11 @@ class ViewStore {
 
   getView<TSchema extends Schema, TTable extends keyof TSchema["tables"] & string, TReturn>(
     clientID: string,
-    zero: Z<TSchema>,
     query: QueryDef<TSchema, TTable, TReturn>,
-    enabled: boolean = true
+    enabled: MaybeGetter<boolean> = true
   ): ViewWrapper<TSchema, TTable, TReturn> {
     if (!enabled) {
       return new ViewWrapper(
-        zero,
         query,
         () => {},
         () => {}
@@ -137,7 +151,6 @@ class ViewStore {
 
     if (!existing) {
       existing = new ViewWrapper(
-        zero,
         query,
         (view) => {
           const lastView = this.#views.get(hash);
@@ -162,38 +175,48 @@ export class Query<
   TTable extends keyof TSchema["tables"] & string,
   TReturn,
 > {
-  current = $state<HumanReadable<TReturn>>(null!);
-  details = $state<QueryResultDetails>(null!);
   #query_impl: QueryDef<TSchema, TTable, TReturn>;
   #view: ViewWrapper<TSchema, TTable, TReturn> | undefined;
+  #id: string;
+  #default_snapshot: QueryResult<TReturn>;
+  #default_snapshot_current: HumanReadable<TReturn>;
+  #default_snapshot_details: QueryResultDetails;
+  #view_current: HumanReadable<TReturn>;
+  #view_details: QueryResultDetails;
 
-  constructor(query: QueryDef<TSchema, TTable, TReturn>, enabled: boolean = true) {
-    const z = getContext("z") as Z<Schema>;
-    const id = z?.current?.userID ? z?.current.userID : "anon";
-    this.#query_impl = query as unknown as QueryDef<TSchema, TTable, TReturn>;
-    const default_snapshot = getDefaultSnapshot(this.#query_impl.format.singular);
-    this.current = default_snapshot[0] as HumanReadable<TReturn>;
-    this.details = default_snapshot[1];
-    this.#view = viewStore.getView(id, this.#query_impl, enabled);
-    this.current = this.#view.current[0];
-    this.details = this.#view.current[1];
-
-    // Watch for changes in the query
-    $effect(() => {
-      if (this.#view) {
-        this.current = this.#view.current[0];
-        this.details = this.#view.current[1];
-      }
-    });
+  constructor(
+    query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+    enabled: MaybeGetter<boolean> = true
+  ) {
+    const z = useZeroGeneric<TSchema>();
+    this.#id = $derived(z?.current?.userID ? z?.current.userID : "anon");
+    this.#query_impl = $derived(extract(query) as unknown as QueryDef<TSchema, TTable, TReturn>);
+    this.#default_snapshot = $derived(getDefaultSnapshot(this.#query_impl.format.singular));
+    this.#default_snapshot_current = $derived(this.#default_snapshot[0] as HumanReadable<TReturn>);
+    this.#default_snapshot_details = $derived(this.#default_snapshot[1]);
+    this.#view = $derived(
+      viewStore.getView<TSchema, TTable, TReturn>(this.#id, this.#query_impl, enabled)
+    );
+    this.#view_current = $derived(this.#view.current[0]);
+    this.#view_details = $derived(this.#view.current[1]);
   }
 
-  // Method to update the query
-  updateQuery(newQuery: QueryDef<TSchema, TTable, TReturn>, enabled: boolean = true) {
-    const z = getContext("z") as Z<Schema>;
-    const id = z?.current?.userID ? z?.current.userID : "anon";
-    this.#query_impl = newQuery as unknown as QueryDef<TSchema, TTable, TReturn>;
-    this.#view = viewStore.getView(id, z, this.#query_impl, enabled);
-    this.current = this.#view.current[0];
-    this.details = this.#view.current[1];
+  get current() {
+    return this.#view_current ?? this.#default_snapshot_current;
+  }
+
+  get details() {
+    return this.#view_details ?? this.#default_snapshot_details;
   }
 }
+
+export const useZeroQuery = <
+  TSchema extends Schema,
+  TTable extends keyof TSchema["tables"] & string,
+  TReturn,
+>(
+  query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+  enabled: MaybeGetter<boolean> = true
+) => {
+  return new Query(query, enabled);
+};

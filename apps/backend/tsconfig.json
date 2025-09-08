@@ -5,6 +5,8 @@
     "moduleResolution": "Bundler",
     "types": ["bun-types"],
     "jsx": "react",
+    "declaration": false,
+    "declarationMap": false,
     "paths": {
       "@/*": ["./src/*"]
     }

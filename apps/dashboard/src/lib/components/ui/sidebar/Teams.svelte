@@ -6,16 +6,17 @@
   import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
   import { auth } from "$lib/authClient";
-  import { useSession } from "$lib/hooks";
+  import { useSession, reactiveQueryArgs } from "$lib/hooks";
   import { Novu } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { dev } from "$app/environment";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { createNovuQuery } from "$lib/components/notifications";
-
-  const teamsQuery = eden.team.get.createQuery({ params: {} }, { refetchInterval: 5000 });
+  import { useZeroQuery } from "$lib/components/zero";
+  import { myCircles } from "@reintersect/backend/zeroSchema";
 
   const session = useSession();
+  const teamsQuery = useZeroQuery(() => myCircles({ memberId: $session.data?.member?.id }));
+
   const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
     $session.data?.member?.id && $novuHashQuery.data?.hash
@@ -50,8 +51,6 @@
         {} as Record<string, number>
       )
   );
-
-  $inspect(counts);
 
   const hasCreateCirclePermissionQuery = createQuery({
     queryKey: ["hasCreateCirclePermission", "session"],
@@ -98,13 +97,13 @@
   {/if}
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if $teamsQuery.data}
-        {#each $teamsQuery.data as team (team.id)}
+      {#if teamsQuery.current && teamsQuery.details.type === "complete"}
+        {#each teamsQuery.current as { id, team } (id)}
           <TeamsCollapsible
-            name={team.name}
-            emoji={team.emoji}
-            slug={team.slug}
-            notificationCount={counts?.[team.id] ?? 0}
+            name={team!.name}
+            emoji={team!.emoji}
+            slug={team!.slug}
+            notificationCount={counts?.[team!.id] ?? 0}
           />
         {:else}
           <div
@@ -120,7 +119,8 @@
             <Skeleton class="ml-1 h-4 w-4" />
             <Skeleton class="h-4 w-full" />
           </div>
-        {/each}{/if}
+        {/each}
+      {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>
 </Sidebar.Group>

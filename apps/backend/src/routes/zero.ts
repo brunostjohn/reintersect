@@ -1,19 +1,22 @@
-import { Elysia } from "elysia";
+import { Elysia, error } from "elysia";
 import { PushProcessor, ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
 import { handleGetQueriesRequest } from "@rocicorp/zero/server";
 import { env } from "@/env";
-import { createServerMutators, schema } from "@/zeroSchema";
+import { createServerMutators, queries, schema } from "@/zeroSchema";
 import postgres from "postgres";
 import { withValidation, ReadonlyJSONValue } from "@rocicorp/zero";
+import { decode } from "jsonwebtoken";
 
 const processor = new PushProcessor(
   new ZQLDatabase(new PostgresJSConnection(postgres(env.DATABASE_URL)), schema)
 );
 
-// Build a map of queries with validation by name.
-const validated = Object.fromEntries([].map((q) => [q.queryName, withValidation(q)]));
+export type SessionContext = { memberId: string; orgId: string; userId: string };
 
-function getQuery(name: string, args: readonly ReadonlyJSONValue[]) {
+// Build a map of queries with validation by name.
+const validated = Object.fromEntries(queries.map((q) => [q.queryName, withValidation(q)]));
+
+function getQuery(session: SessionContext, name: string, args: readonly ReadonlyJSONValue[]) {
   const q = validated[name];
   if (!q) {
     throw new Error(`No such query: ${name}`);
@@ -22,11 +25,11 @@ function getQuery(name: string, args: readonly ReadonlyJSONValue[]) {
     // First param is the context for contextful queries.
     // `args` are validated using the `parser` you provided with
     // the query definition.
-    query: q(undefined, ...args),
+    query: q(session, ...args),
   };
 }
 
-export const zeroHandle = new Elysia()
+export const zeroHandle = new Elysia({ prefix: "/zero" })
   .post(
     "/push",
     async ({ request }) => {
@@ -44,7 +47,18 @@ export const zeroHandle = new Elysia()
   .post(
     "/queries",
     async ({ request }) => {
-      const res = await handleGetQueriesRequest(getQuery, schema, request);
+      const jwt = request.headers.get("Authorization")?.split(" ")[1];
+      if (!jwt) {
+        return error(401, "Unauthorized");
+      }
+
+      const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+
+      const res = await handleGetQueriesRequest(
+        (name, args) => getQuery(session, name, args),
+        schema,
+        request
+      );
       return res;
     },
     {

@@ -78,6 +78,7 @@ export const app = new Elysia()
       preflight: true,
     })
   )
+  .use(zeroHandle)
   .get("/novu/*", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
   .post("/novu/*", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
   .options("/novu/*", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
@@ -154,7 +155,7 @@ export const app = new Elysia()
     { detail: { tags: ["Health"] } }
   )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
-  .use(zeroHandle)
+
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)

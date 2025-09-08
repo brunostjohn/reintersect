@@ -46,6 +46,27 @@ export const auth = betterAuth({
   //   },
   // },
   plugins: [
+    customSession(async ({ user, session }) => {
+      const orgId = session.activeOrganizationId as string | undefined;
+      if (!orgId) {
+        return {
+          session,
+          user,
+        };
+      }
+
+      const { result: member } = await db.member.findFirst({
+        where: {
+          organizationId: orgId,
+          userId: user.id,
+        },
+      });
+
+      return {
+        session: { ...session, activeMemberId: member?.id },
+        user,
+      };
+    }),
     organization({
       ac,
       roles: {
@@ -173,27 +194,6 @@ export const auth = betterAuth({
     oneTap(),
     passkey(),
     sso(),
-    customSession(async ({ user, session }) => {
-      const orgId = session.activeOrganizationId as string | undefined;
-      if (!orgId) {
-        return {
-          session,
-          user,
-        };
-      }
-
-      const { result: member } = await db.member.findFirst({
-        where: {
-          organizationId: orgId,
-          userId: user.id,
-        },
-      });
-
-      return {
-        session: { ...session, activeMemberId: member?.id },
-        user,
-      };
-    }),
     apiKey(),
     emailOTP({
       disableSignUp: false,
