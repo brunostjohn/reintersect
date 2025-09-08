@@ -6,7 +6,7 @@
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
   import { useSession } from "$lib/hooks";
-  import { eden } from "$lib/backendClient";
+  import { eden, queries } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
   import { FeatureBaseSDK } from "$lib/components";
@@ -14,7 +14,8 @@
   import { createAIContext } from "@ai-sdk/svelte";
   import ErrorBoundary from "./ErrorBoundary.svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { queries } from "$lib/backendClient";
+  import { ZeroInit } from "$lib/components/zero";
+  import { auth } from "$lib/authClient";
 
   interface Props {
     children: Snippet;
@@ -84,34 +85,53 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Intercom />
-<FeatureBaseSDK />
-<FeatureBase />
-<PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
+<ZeroInit
+  userID={$session.data?.member?.id ?? "anon"}
+  auth={async () =>
+    new Promise<string | undefined>(async (resolve, reject) => {
+      await auth.getSession({
+        fetchOptions: {
+          onSuccess: (ctx) => {
+            const jwt = ctx.response.headers.get("set-auth-jwt");
 
-<Sidebar.Provider
-  style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-  class="bg-background desktop:!bg-background/70"
+            resolve(jwt ?? undefined);
+          },
+          onError: (error) => {
+            reject(error);
+          },
+        },
+      });
+    })}
 >
-  <Composer />
-  <AppSidebar />
-  <Sidebar.Inset class="bg-background desktop:!bg-transparent">
-    <!-- <AppHeader /> -->
-    <div
-      class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
-    >
-      <main
-        class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+  <Intercom />
+  <FeatureBaseSDK />
+  <FeatureBase />
+  <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
+
+  <Sidebar.Provider
+    style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+    class="bg-background desktop:!bg-background/70"
+  >
+    <Composer />
+    <AppSidebar />
+    <Sidebar.Inset class="bg-background desktop:!bg-transparent">
+      <!-- <AppHeader /> -->
+      <div
+        class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
       >
-        <!-- <svelte:boundary>
+        <main
+          class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+        >
+          <!-- <svelte:boundary>
         {@render children()}
 
         {#snippet failed(error, reset)}
           <ErrorBoundary {error} {reset} />
         {/snippet}
       </svelte:boundary> -->
-        {@render children()}
-      </main>
-    </div>
-  </Sidebar.Inset>
-</Sidebar.Provider>
+          {@render children()}
+        </main>
+      </div>
+    </Sidebar.Inset>
+  </Sidebar.Provider>
+</ZeroInit>

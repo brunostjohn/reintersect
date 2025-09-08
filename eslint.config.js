@@ -27,6 +27,7 @@ const ignores = [
   "**/.wrangler/",
   "**/dist-extensions/",
   "**/.trigger/",
+  "**/*.generatedZero/",
 ];
 
 export default defineConfig([

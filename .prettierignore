@@ -10,6 +10,7 @@ packages/database/docker/data/**/*
 pnpm-lock.yaml
 infra
 generatedClient
+generatedZero
 .turbo
 emojiIndex.json
 emojiPickerIndex.json

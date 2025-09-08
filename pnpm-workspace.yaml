@@ -14,7 +14,10 @@ catalog:
   "@ap0nia/eden-svelte-query": 0.1.0-next.22
   "@ap0nia/eden": 1.0.0-next.22
   "@ap0nia/eden-tanstack-query": 1.0.0-next.22
+  "@rocicorp/zero": 0.23.2025090100
+  "@passionfroot/prisma-generator-zero": 0.4.0
   ## SVELTE PACKAGES ##
+  "zero-svelte": 0.3.5
   "@sentry/sveltekit": 10.10.0
   "@sveltejs/adapter-auto": 6.1.0
   "@sveltejs/adapter-node": 5.3.1
@@ -106,7 +109,7 @@ catalog:
   ## CLIS ##
   "@electron-forge/cli": ^7.6.1
   "@commitlint/cli": ^19.6.1
-  "@better-auth/cli": ^1.2.1
+  "@better-auth/cli": 1.3.8
   "@infisical/cli": ^0.34.2
   wrangler: ^4.24.3
   ## ELECTRON PACKAGES ##
@@ -160,9 +163,9 @@ catalog:
   "@prisma/extension-accelerate": ^1.2.2
   prisma: ^6.7.0
   ## AUTH PACKAGES ##
-  better-auth: ^1.3.4
+  better-auth: 1.3.8
   better-auth-harmony: ^1.2.5
-  "@better-auth/stripe": ^1.3.4
+  "@better-auth/stripe": 1.3.8
   ## OTHER PACKAGES ##
   "@tiptap/html": ^2.22.3
   "@types/bun": ^1.2.2

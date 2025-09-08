@@ -4,7 +4,7 @@ import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
-import { TeamRole } from "@reintersect/database/generatedClient/client";
+import { TeamRole } from "@reintersect/database";
 import { novu } from "@/novu";
 import { createNewCirclePostTopicKey } from "@/notifications";
 

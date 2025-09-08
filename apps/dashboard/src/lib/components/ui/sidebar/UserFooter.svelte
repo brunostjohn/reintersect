@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { HeartHandshake, LogOut, SquareKanban } from "@reintersect/ui/icons";
+  import { HeartHandshake, LogOut } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
@@ -8,6 +8,9 @@
   import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { dropAllDatabases } from "@rocicorp/zero";
 
   const session = useSession();
   const { user } = $derived(session);
@@ -29,6 +32,12 @@
     await qc.invalidateQueries({ queryKey: ["session"] });
     await qc.refetchQueries({ queryKey: ["session"] });
     await qc.invalidateQueries({ refetchType: "all" });
+
+    const { errors } = await dropAllDatabases();
+    if (errors.length > 0) {
+      toast.error("Failed to sign out");
+    }
+    await goto(resolve("/auth"));
   };
 
   let intercomOpen = $state(false);

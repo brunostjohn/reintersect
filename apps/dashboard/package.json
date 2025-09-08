@@ -29,11 +29,13 @@
     "@napi-rs/canvas": "^0.1.74",
     "@novu/js": "catalog:",
     "@reintersect/backend": "workspace:*",
+    "@reintersect/database": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@rocicorp/zero": "catalog:",
     "@sentry/sveltekit": "catalog:",
     "@stripe/stripe-js": "^7.3.0",
     "@sveltejs/adapter-auto": "catalog:",
@@ -94,6 +96,7 @@
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
+    "zero-svelte": "catalog:",
     "zod": "catalog:"
   },
   "prettier": "@reintersect/prettier-config"

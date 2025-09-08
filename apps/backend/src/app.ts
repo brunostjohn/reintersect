@@ -20,6 +20,7 @@ import {
   searchHandle,
   peopleHandle,
   teamMessageBoardPostReactionHandle,
+  zeroHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { dev } from "@/utils";
@@ -153,6 +154,7 @@ export const app = new Elysia()
     { detail: { tags: ["Health"] } }
   )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
+  .use(zeroHandle)
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)

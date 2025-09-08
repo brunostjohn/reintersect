@@ -10,6 +10,8 @@ import {
   oneTap,
   apiKey,
   createAuthMiddleware,
+  jwt,
+  customSession,
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
@@ -171,6 +173,27 @@ export const auth = betterAuth({
     oneTap(),
     passkey(),
     sso(),
+    customSession(async ({ user, session }) => {
+      const orgId = session.activeOrganizationId as string | undefined;
+      if (!orgId) {
+        return {
+          session,
+          user,
+        };
+      }
+
+      const { result: member } = await db.member.findFirst({
+        where: {
+          organizationId: orgId,
+          userId: user.id,
+        },
+      });
+
+      return {
+        session: { ...session, activeMemberId: member?.id },
+        user,
+      };
+    }),
     apiKey(),
     emailOTP({
       disableSignUp: false,
@@ -203,6 +226,49 @@ export const auth = betterAuth({
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");
         }
+      },
+    }),
+    jwt({
+      jwt: {
+        definePayload: async ({ session }) => {
+          const orgId = session.activeOrganizationId as string | undefined;
+          const { result: member } = await db.member.findFirst({
+            where: {
+              organizationId: orgId,
+              userId: session.userId,
+            },
+          });
+
+          if (!member) {
+            throw new Error("Member not found");
+          }
+
+          return {
+            memberId: member.id,
+            orgId,
+            userId: session.userId,
+          };
+        },
+        getSubject: async (session) => {
+          const orgId = session.activeOrganizationId as string | undefined;
+          const { result: member } = await db.member.findFirst({
+            where: {
+              organizationId: orgId,
+              userId: session.user.id,
+            },
+          });
+
+          if (!member) {
+            throw new Error("Member not found");
+          }
+
+          return member.id;
+        },
+      },
+      schema: {
+        jwks: {
+          modelName: "JWKS",
+        },
       },
     }),
     // emailHarmony({}),
@@ -291,7 +357,7 @@ export const auth = betterAuth({
 
         const { user } = ctx.context.returned as { user: { image: string | null } };
 
-        if (user.image) {
+        if (user && user.image) {
           const url = await getFile({ key: user.image });
 
           return {

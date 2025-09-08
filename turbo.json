@@ -15,7 +15,7 @@
       "dependsOn": ["@reintersect/backend#deploy"]
     },
     "db:generate:prod": {
-      "outputs": ["generatedClient/**"],
+      "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
@@ -78,7 +78,7 @@
       ]
     },
     "db:generate": {
-      "outputs": ["generatedClient/**"],
+      "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build"]
     },
     "make": {
