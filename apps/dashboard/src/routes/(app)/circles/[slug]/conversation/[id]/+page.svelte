@@ -4,15 +4,18 @@
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
   import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs, useEdenWebSocket, useTitleOverride } from "$lib/hooks";
+  import { reactiveQueryArgs, useEdenWebSocket, useSession, useTitleOverride } from "$lib/hooks";
   import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import SuperJSON from "superjson";
   import { onMount } from "svelte";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { getExtensions } from "@reintersect/ui/extensions";
   import { dev } from "$app/environment";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { thisPost } from "@reintersect/backend/zeroSchema";
 
   const { data }: PageProps = $props();
+  const session = useSession();
   const options = $derived(
     queries
       .team({ slug: data.teamSlug })
@@ -20,6 +23,16 @@
       .get.queryOptions()
   );
   const postQuery = createQuery(reactiveQueryArgs(() => options));
+  const zeroQuery = useZeroQuery(() =>
+    thisPost(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.session?.activeOrganizationId,
+        userId: $session.data?.member?.userId,
+      },
+      data.postId
+    )
+  );
 
   let getSocket = $state(() =>
     edenRaw.team({ slug: data.teamSlug }).listenMessageBoardPost.subscribe()
@@ -185,8 +198,8 @@
   <ChevronLeft class="size-4" />Go back
 </button>
 
-{#if $postQuery.data}
-  <MessageBoardPost post={$postQuery.data} teamSlug={data.teamSlug} expandComments />
+{#if zeroQuery.current && zeroQuery.details.type === "complete"}
+  <MessageBoardPost post={zeroQuery.current} teamSlug={data.teamSlug} expandComments />
 {:else}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />

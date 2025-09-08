@@ -3,18 +3,17 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { useTimestamp, type useSession } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { type InferOutput } from "$lib/backendClient";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { edenRaw, queries } from "$lib/backendClient";
+  import { queries } from "$lib/backendClient";
+  import type { PostsInCircleResult } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
-      pending?: true;
-    };
+    post: PostsInCircleResult[number];
     teamSlug: string;
     isLastPost?: boolean;
     fetchNextPage?: () => void;
@@ -31,22 +30,9 @@
     sessionStore,
   }: Props = $props();
 
-  const authorImage = $derived(
-    post.pending ? sessionStore?.user?.image : post.author?.user?.imageUrl
-  );
-  const author = $derived(post.pending ? sessionStore?.user : post.author?.user);
-  const initials = $derived(
-    author?.firstName && author?.lastName ? `${author.firstName[0]}${author.lastName[0]}` : ""
-  );
-  const authorName = $derived(
-    post.author?.user.id === sessionStore?.user?.id || post.pending
-      ? "You"
-      : `${author?.firstName} ${author?.lastName}`
-  );
-
   const timestamp = useTimestamp(
     () => ({
-      time: post.createdAt,
+      time: new Date(post.createdAt),
     }),
     () => {
       if (isLastPost) {
@@ -95,23 +81,28 @@
 <a href={`/circles/${teamSlug}/conversation/${post.id}`} class="contents">
   <div
     class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
-    class:pointer-events-none={post.pending}
-    class:animate-pulse={post.pending}
-    class:border-muted-foreground={!post.pending && !expandComments}
-    class:border-opacity-30={!post.pending && !expandComments}
-    class:hover:border-muted-foreground={!post.pending && !expandComments}
+    class:pointer-events-none={false}
+    class:animate-pulse={false}
+    class:border-muted-foreground={!false && !expandComments}
+    class:border-opacity-30={!false && !expandComments}
+    class:hover:border-muted-foreground={!false && !expandComments}
     bind:this={timestamp.element}
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
       <Avatar.Root class="size-10">
-        <Avatar.Image src={authorImage} />
-        <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
+        <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
+        <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
+          >{post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}</Avatar.Fallback
+        >
       </Avatar.Root>
       <div class="flex flex-col gap-1">
-        {#if post.pending}
+        {#if false}
           <p class="text-muted-foreground text-sm">Posting...</p>
         {:else}
-          <p class="tracking-tigher leading-none">{authorName} posted...</p>
+          <p class="tracking-tigher leading-none">
+            {post.author?.user?.firstName}
+            {post.author?.user?.lastName} posted...
+          </p>
           {#if post.author?.subtitle}
             <p class="text-muted-foreground text-xs leading-none tracking-tighter">
               {post.author?.subtitle}
@@ -120,10 +111,10 @@
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        {#if !post.pending}
+        {#if !false}
           <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {/if}
-        {#if post.author?.user.id === sessionStore?.user?.id}
+        {#if post.author?.user?.id === sessionStore?.user?.id}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>
@@ -131,14 +122,14 @@
 
     <Tiptap
       class="mb-2 px-6 text-3xl font-semibold"
-      json={post.title as JSONContent}
+      json={post.title as unknown as JSONContent}
       type="title"
       editable={false}
       autofocus={false}
       disableDefaultExtensions
     />
     <Tiptap
-      json={post.content as JSONContent}
+      json={post.content as unknown as JSONContent}
       editable={false}
       autofocus={false}
       class="mb-6 px-6"
@@ -147,10 +138,10 @@
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={true} />
-      {#if post?.highCommenters?.length > 0}
+      {#if post?.comments?.length > 0}
         <HighCommenters {post} />
       {/if}
-      {#if post?.reactions?.length > 0}
+      {#if post?.TeamMessageBoardPostReaction?.length > 0}
         <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={true} />
       {/if}
     </div>

@@ -1,9 +1,8 @@
 <script lang="ts">
   import { Skeleton } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
   import { queries, reactiveQueryArgs } from "$lib";
   import type { PageProps } from "./$types";
-  import { NewPost, MessageBoardEmptyState } from "$lib/components/teams";
+  import { NewPost, MessageBoardEmptyState, MessageBoardPostPreview } from "$lib/components/teams";
   import { useSession, useEdenWebSocket, useTitleOverride } from "$lib/hooks";
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { edenRaw } from "$lib/backendClient";
@@ -14,6 +13,8 @@
     handleUpdateTeamPost,
   } from "$lib/hooks/subscribeTeamPosts.svelte";
   import { onMount } from "svelte";
+  import { postsInCircle } from "@reintersect/backend/zeroSchema";
+  import { useZeroQuery } from "$lib/components/zero";
 
   const { data }: PageProps = $props();
 
@@ -24,6 +25,17 @@
   );
   const teamMessageBoardPostQuery = createInfiniteQuery(
     reactiveQueryArgs(() => ({ ...options, getNextPageParam: (lastPage) => lastPage?.nextCursor }))
+  );
+
+  const zeroQuery = useZeroQuery(() =>
+    postsInCircle(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.session?.activeOrganizationId,
+        userId: $session.data?.member?.userId,
+      },
+      data.slug
+    )
   );
 
   const session = useSession();
@@ -84,36 +96,26 @@
 
 <NewPost teamName={$teamQuery.data?.name!} teamSlug={data.slug} />
 <div class="mt-8 flex flex-col gap-4">
-  {#if $teamMessageBoardPostQuery.data}
-    {#each $teamMessageBoardPostQuery.data?.pages ?? [] as page (page.nextCursor)}
-      {#each page.posts as post (post.id)}
-        {#await listItemComponent() then MessageBoardPostPreview}
-          <MessageBoardPostPreview
-            {post}
-            teamSlug={data.slug}
-            isLastPost={false}
-            {fetchNextPage}
-            sessionStore={session}
-          />
-        {/await}
-      {:else}
-        <MessageBoardEmptyState />
-      {/each}
+  {#if zeroQuery.current && zeroQuery.details.type === "complete"}
+    {#each zeroQuery.current as post (post.id)}
+      <!-- {#await listItemComponent() then MessageBoardPostPreview} -->
+      <MessageBoardPostPreview
+        {post}
+        teamSlug={data.slug}
+        isLastPost={false}
+        {fetchNextPage}
+        sessionStore={session}
+      />
+      <!-- {/await} -->
+    {:else}
+      <MessageBoardEmptyState />
     {/each}
   {/if}
-  {#if $teamMessageBoardPostQuery.isLoading}
+  {#if zeroQuery.details.type !== "complete"}
     <div class="flex flex-col gap-4">
-      {#each Array(2) as _}
+      {#each Array(2) as _, i (i)}
         <Skeleton class="h-64 w-full" />
       {/each}
-    </div>
-  {/if}
-  {#if $teamMessageBoardPostQuery.isFetchingNextPage}
-    <div
-      class="align-center text-muted-foreground flex w-full animate-pulse items-center justify-center gap-1"
-    >
-      <LoaderCircle class="size-4 animate-spin" />
-      <p class="text-sm">Loading more posts...</p>
     </div>
   {/if}
 </div>

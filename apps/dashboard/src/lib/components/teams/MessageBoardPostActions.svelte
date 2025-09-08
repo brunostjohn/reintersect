@@ -16,19 +16,16 @@
   } from "./reactionMutations";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
-      pending?: true;
-    };
+    post: ThisPostResult;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
   }
 
   const { post, teamSlug, onSubmitReaction, viewingInfinite = false }: Props = $props();
-
-  const shouldDisable = $derived(post.pending);
 
   const handlePressAddReply = async () => {
     await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
@@ -134,7 +131,6 @@
             onclick: createNonPropagatingHandler(handlePressAddReply),
           })}
           variant="ghost"
-          disabled={shouldDisable}
           class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
         >
           <MessageCircle class="!size-5" />
@@ -159,7 +155,6 @@
                   onclick: createNonPropagatingHandler(handlePressAddReaction),
                 })}
                 variant="ghost"
-                disabled={shouldDisable}
                 class={cn(
                   "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"

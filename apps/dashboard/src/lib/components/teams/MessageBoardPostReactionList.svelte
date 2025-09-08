@@ -11,11 +11,10 @@
   } from "./reactionMutations";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
-      pending?: true;
-    };
+    post: ThisPostResult;
     teamSlug: string;
     viewingInfinite?: boolean;
   }
@@ -117,8 +116,27 @@
       }
     );
   };
+
+  const groupedReactions = $derived(
+    post.TeamMessageBoardPostReaction.reduce(
+      (acc, reaction) => {
+        if (!acc[reaction.emoji]) {
+          acc[reaction.emoji] = [];
+        }
+        acc[reaction.emoji].push(reaction);
+        return acc;
+      },
+      {} as Record<string, ThisPostResult["TeamMessageBoardPostReaction"][number][]>
+    )
+  );
 </script>
 
-{#each post.reactions as reaction (reaction.emoji)}
-  <MessageBoardPostReaction {reaction} {session} onReact={reactMutate} onUnreact={unreactMutate} />
+{#each Object.entries(groupedReactions) as [emoji, reaction] (emoji)}
+  <MessageBoardPostReaction
+    {emoji}
+    {reaction}
+    {session}
+    onReact={reactMutate}
+    onUnreact={unreactMutate}
+  />
 {/each}
