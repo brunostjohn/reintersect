@@ -125,12 +125,18 @@ export const prometheusPlugin = (userOptions: UserPluginOptions = {}) => {
       // @ts-ignore
       ctx.endTimer(getLabels(ctx));
     })
-    .get(opts.metricsPath, async () => {
-      const prismaMetrics = await db.$metrics.prometheus();
-      const appMetrics = await register.metrics();
+    .get(
+      opts.metricsPath,
+      async () => {
+        const prismaMetrics = await db.$metrics.prometheus();
+        const appMetrics = await register.metrics();
 
-      return new Response(prismaMetrics + appMetrics, {
-        headers: { "Content-Type": register.contentType },
-      });
-    });
+        return new Response(prismaMetrics + appMetrics, {
+          headers: { "Content-Type": register.contentType },
+        });
+      },
+      {
+        detail: { tags: ["Metrics"], summary: "Get Prometheus metrics" },
+      }
+    );
 };

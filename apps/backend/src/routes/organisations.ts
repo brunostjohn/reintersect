@@ -6,32 +6,42 @@ import { auth } from "@/auth";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { posthog } from "@/posthog";
 
-export const orgHandle = createElysia({ guardOrg: false, guardUser: true })
-  .get("/organisations", async ({ user, org }) => {
-    const { result: orgs } = await db.organization.findMany({
-      where: {
-        members: {
-          some: { userId: user.id },
+export const orgHandle = createElysia({
+  guardOrg: false,
+  guardUser: true,
+  detail: { tags: ["Organisations"] },
+})
+  .get(
+    "/organisations",
+    async ({ user, org }) => {
+      const { result: orgs } = await db.organization.findMany({
+        where: {
+          members: {
+            some: { userId: user.id },
+          },
         },
-      },
-      orderBy: {
-        createdAt: "asc",
-      },
-      cache: {
-        key: `reintersect::orgsForUser::${user.id}`,
-        ttl: 30,
-      },
-    });
+        orderBy: {
+          createdAt: "asc",
+        },
+        cache: {
+          key: `reintersect::orgsForUser::${user.id}`,
+          ttl: 30,
+        },
+      });
 
-    return orgs.map(({ id, logo, ...rest }) => ({
-      active: id === ((org as unknown as { id?: string })?.id as string),
-      id,
-      ...rest,
-      logoUrl: logo ? getFile({ key: logo }) : null,
-    }));
-  })
+      return orgs.map(({ id, logo, ...rest }) => ({
+        active: id === ((org as unknown as { id?: string })?.id as string),
+        id,
+        ...rest,
+        logoUrl: getFile({ key: logo }),
+      }));
+    },
+    {
+      detail: { summary: "Returns a list of organisations for the user" },
+    }
+  )
   .use(
-    createElysia({ guardOrg: true, guardUser: true })
+    createElysia({ guardOrg: true, guardUser: true, detail: { tags: ["Organisations"] } })
       .patch(
         "/organisation",
         async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {

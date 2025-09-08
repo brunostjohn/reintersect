@@ -7,7 +7,11 @@ import { posthog } from "@/posthog";
 import { novu } from "@/novu";
 import { getFile } from "@/fs";
 
-export const inviteHandle = createElysia({ guardUser: true, guardOrg: false }).post(
+export const inviteHandle = createElysia({
+  guardUser: true,
+  guardOrg: false,
+  detail: { tags: ["Invite"] },
+}).post(
   "/invite/accept",
   async ({ body: { inviteId }, request: { headers } }) => {
     if (!inviteId.endsWith("rein")) {

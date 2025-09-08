@@ -32,7 +32,8 @@ import {
   newPostReplyWorkflow,
 } from "@/notifications";
 import { prometheusPlugin } from "@/metrics";
-import { swagger } from "@elysiajs/swagger";
+import { openapi } from "@elysiajs/openapi";
+import { fromTypes } from "@elysiajs/openapi/gen";
 
 const {
   GET: novuGet,
@@ -51,7 +52,12 @@ const redisErrorHandler = (error: Error) => {
 
 export const app = new Elysia()
   .use(sentry())
-  .use(swagger())
+  .use(
+    openapi({
+      references: fromTypes("src/app.ts"),
+      path: "/swagger",
+    })
+  )
   .use(
     prometheusPlugin({
       metricsPath: "/metrics",
@@ -71,13 +77,13 @@ export const app = new Elysia()
       preflight: true,
     })
   )
-  .get("/novu/*", novuGet, { parse: () => 1 })
-  .post("/novu/*", novuPost, { parse: () => 1 })
-  .options("/novu/*", novuOptions, { parse: () => 1 })
-  .get("/novu", novuGet, { parse: () => 1 })
-  .post("/novu", novuPost, { parse: () => 1 })
-  .options("/novu", novuOptions, { parse: () => 1 })
-  .all("/auth/*", betterAuthView, { parse: () => 1 })
+  .get("/novu/*", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .post("/novu/*", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .options("/novu/*", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .get("/novu", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .post("/novu", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .options("/novu", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .all("/auth/*", betterAuthView, { parse: () => 1, detail: { tags: ["Auth"] } })
   .on("start", async function start() {
     try {
       await db.$connect();
@@ -128,18 +134,24 @@ export const app = new Elysia()
     const batchConfig = {} satisfies BatchPluginConfig;
     const resolver = createBatchResolver(app, batchConfig);
 
-    return app.get("/batch", resolver).post("/batch", resolver, { parse: () => null });
+    return app
+      .get("/batch", resolver, { detail: { tags: ["Batch"] } })
+      .post("/batch", resolver, { parse: () => null, detail: { tags: ["Batch"] } });
   })
-  .get("/healthz", async () => {
-    try {
-      await redis.ping();
-      await db.$queryRaw`SELECT 1`;
-      return "OK";
-    } catch (e) {
-      log.error({ e }, "Health check failed");
-      return new Response("NOT OK", { status: 500 });
-    }
-  })
+  .get(
+    "/healthz",
+    async () => {
+      try {
+        await redis.ping();
+        await db.$queryRaw`SELECT 1`;
+        return "OK";
+      } catch (e) {
+        log.error({ e }, "Health check failed");
+        return new Response("NOT OK", { status: 500 });
+      }
+    },
+    { detail: { tags: ["Health"] } }
+  )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)

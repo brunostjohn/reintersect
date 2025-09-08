@@ -3,7 +3,11 @@ import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { getFile } from "@/fs";
 
-export const searchHandle = createElysia({ guardUser: true, guardOrg: true }).get(
+export const searchHandle = createElysia({
+  guardUser: true,
+  guardOrg: true,
+  detail: { tags: ["Search"] },
+}).get(
   "/search/people",
   async ({
     query: { search, cursor, limit, excludeMembersOfCircle, excludeInactive },

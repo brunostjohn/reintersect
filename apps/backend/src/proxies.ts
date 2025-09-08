@@ -35,7 +35,7 @@ export const proxies = new Elysia()
         headers: newHeaders,
       });
     },
-    { parse: () => 1 }
+    { parse: () => 1, detail: { tags: ["Proxies"], summary: "Proxy Posthog events endpoint" } }
   )
   // SENTRY PROXY
   .all(
@@ -86,5 +86,5 @@ export const proxies = new Elysia()
         headers: newHeaders,
       });
     },
-    { parse: () => 1 }
+    { parse: () => 1, detail: { tags: ["Proxies"], summary: "Proxy Sentry envelope endpoint" } }
   );

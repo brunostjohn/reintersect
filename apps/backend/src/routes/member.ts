@@ -34,6 +34,7 @@ const validateBetterAuthError = (error: unknown, code: string) =>
 export const memberHandle = createElysia({
   guardUser: true,
   guardOrg: true,
+  detail: { tags: ["Member"] },
 })
   .get("/member/intercom", async ({ user }) => {
     const intercomJwt = {

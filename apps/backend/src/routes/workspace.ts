@@ -1,13 +1,16 @@
 import { error, t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
-import { db } from "@/db";
+import { db, redis } from "@/db";
 import { getFile } from "@/fs";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { posthog } from "@/posthog";
-import { redis } from "@/db";
 
-export const workspaceHandle = createElysia({ guardUser: true, guardOrg: false })
+export const workspaceHandle = createElysia({
+  guardUser: true,
+  guardOrg: false,
+  detail: { tags: ["Workspace"] },
+})
   .post(
     "/workspace",
     async ({ request: { headers }, body: { name, logo }, user }) => {

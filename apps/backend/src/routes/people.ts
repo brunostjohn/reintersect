@@ -3,7 +3,11 @@ import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 
-export const peopleHandle = createElysia({ guardOrg: true, guardUser: true })
+export const peopleHandle = createElysia({
+  guardOrg: true,
+  guardUser: true,
+  detail: { tags: ["People"] },
+})
   .get("/people", async ({ org: { id: organizationId }, member: { id: memberId } }) => {
     // THIS NEEDS TO BE MORE ROBUST AND WORK BETTER. MASSIVE MASSIVE MASSIVE ASS TODO HERE
     const { result: members } = await db.member.findMany({

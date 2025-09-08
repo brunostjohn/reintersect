@@ -90,6 +90,7 @@ export const getComment = async (commentId: string) => {
 export const teamMessageBoardPostReactionHandle = createElysia({
   guardOrg: true,
   guardUser: true,
+  detail: { tags: ["Team", "MessageBoardPost", "Reaction"] },
 })
   .post(
     "/team/:slug/messageBoardPost/:postId/reaction",
