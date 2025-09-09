@@ -1,32 +1,38 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import {
-    reactiveQueryArgs,
-    useEdenWebSocket,
-    useSession,
-    useTitleOverride,
-    useTyping,
-  } from "$lib/hooks";
+  import { useEdenWebSocket, useSession, useTitleOverride, useTyping } from "$lib/hooks";
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
+  import { edenRaw, type InferOutput } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
   import { onMount, tick } from "svelte";
-  import { createQuery, useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
+  import { useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { fly } from "svelte/transition";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { person } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
   const { data }: PageProps = $props();
 
   let editorFocused = $state(false);
-
   const toMemberId = $derived(data.id);
-  const personOptions = $derived(queries.people({ id: toMemberId }).get.queryOptions());
-  const personQuery = createQuery(reactiveQueryArgs(() => personOptions));
+
   const sessionQuery = useSession();
+  const personQuery = useZeroQuery(() =>
+    person(
+      {
+        memberId: $sessionQuery.data?.member?.id ?? "",
+        orgId: $sessionQuery.data?.member?.organizationId ?? "",
+        userId: $sessionQuery.data?.member?.userId ?? "",
+      },
+      toMemberId
+    )
+  );
+
   const typers = useTyping();
   const activeTypers = $derived(
     typers.getTypers().filter((typer) => typer != $sessionQuery.data?.member?.id)
@@ -250,15 +256,16 @@
 
   const titleStore = useTitleOverride();
 
+  watch(
+    () => [personQuery.current],
+    () => {
+      if (!personQuery.current?.user) return;
+      titleStore.title = `${personQuery.current?.user.firstName} ${personQuery.current?.user.lastName} | Reintersect`;
+    }
+  );
+
   onMount(() => {
-    const unsub = personQuery.subscribe((data) => {
-      if (!data.data?.user) return;
-
-      titleStore.title = `${data.data?.user.firstName} ${data.data?.user.lastName} | Reintersect`;
-    });
-
     return () => {
-      unsub();
       titleStore.clear();
     };
   });
@@ -268,25 +275,25 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if $personQuery?.data}
+    {#if personQuery.details.type === "complete" && personQuery.current}
       <Avatar.Root class="size-10">
         <Avatar.Image
-          src={$personQuery?.data.user.imageUrl}
-          alt={`${$personQuery?.data.user.firstName} ${$personQuery?.data.user.lastName}`}
+          src={wrapApollo(personQuery.current.user?.image)}
+          alt={`${personQuery.current.user?.firstName} ${personQuery.current.user?.lastName}`}
         />
         <Avatar.Fallback class="text-sm">
-          {$personQuery?.data.user.firstName?.charAt(0)}{$personQuery?.data.user.lastName?.charAt(
+          {personQuery.current.user?.firstName?.charAt(
             0
-          )}
+          )}{personQuery.current.user?.lastName?.charAt(0)}
         </Avatar.Fallback>
       </Avatar.Root>
       <div>
         <p class="mb-1 text-xl font-semibold leading-none">
-          {$personQuery?.data.user.firstName}
-          {$personQuery?.data.user.lastName}
+          {personQuery.current.user?.firstName}
+          {personQuery.current.user?.lastName}
         </p>
-        {#if $personQuery?.data.subtitle}
-          <p class="text-muted-foreground text-sm leading-none">{$personQuery?.data.subtitle}</p>
+        {#if personQuery.current.subtitle}
+          <p class="text-muted-foreground text-sm leading-none">{personQuery.current.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -295,7 +302,7 @@
     {/if}
   </div>
 
-  {#if $personQuery?.isLoading}
+  {#if personQuery.details.type !== "complete"}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
@@ -310,16 +317,17 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if $personQuery?.isError}
+  {:else if personQuery.details.type === "complete" && !personQuery.current}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
         <Sticker class="text-muted-foreground size-10" />
         <p class="text-muted-foreground max-w-sm text-center">
-          {#if $personQuery?.error.status === 404}
+          {#if !personQuery.current}
             This person does not exist or has been deleted.
           {:else}
+            <!-- unreachable? -->
             There was an error loading the conversation with this person. Please try again later, or
             make sure you are connected to the internet.
           {/if}
@@ -331,8 +339,8 @@
       id={toMemberId}
       {limit}
       bind:this={display}
-      name={$personQuery?.data?.user.firstName ?? ""}
-      isFetching={$personQuery?.isFetching}
+      name={personQuery.current?.user?.firstName ?? ""}
+      isFetching={personQuery.details.type !== "complete"}
       {createReaction}
       {removeReaction}
     />
