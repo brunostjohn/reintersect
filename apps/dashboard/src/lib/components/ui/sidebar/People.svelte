@@ -2,22 +2,32 @@
   import { Sidebar } from "@reintersect/ui";
   import { Sticker } from "@reintersect/ui/icons";
   import PersonItem from "./PersonItem.svelte";
-  import { eden } from "$lib/backendClient";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { myPeople } from "@reintersect/backend/zeroSchema";
+  import { useSession } from "$lib/hooks";
+  import { wrapApollo } from "$lib/utils";
 
-  const personQuery = eden.people.get.createQuery();
+  const session = useSession();
+  const personQuery = useZeroQuery(() =>
+    myPeople({
+      memberId: $session.data?.member?.id ?? "",
+      orgId: $session.data?.member?.organizationId ?? "",
+      userId: $session.data?.member?.userId ?? "",
+    })
+  );
 </script>
 
 <Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if $personQuery?.data}
-        {#each $personQuery?.data as person (person.id)}
+      {#if personQuery.current}
+        {#each personQuery.current as person (person.id)}
           <PersonItem
-            firstName={person.user.firstName!}
-            lastName={person.user.lastName!}
+            firstName={person.user?.firstName!}
+            lastName={person.user?.lastName!}
             id={person.id}
-            image={person.user.imageUrl ?? undefined}
+            image={wrapApollo(person.user?.image)}
           />
         {:else}
           <div
