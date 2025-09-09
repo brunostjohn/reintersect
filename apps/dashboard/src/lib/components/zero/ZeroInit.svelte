@@ -15,6 +15,8 @@
   } from "@reintersect/backend/zeroSchema";
   import { ZERO_URL } from "$lib/constants";
   import type { Snippet } from "svelte";
+  import { captureException } from "@sentry/sveltekit";
+  import { dev } from "$app/environment";
 
   interface Props
     extends Omit<ZeroOptions<Schema, Mutators>, "schema" | "server" | "mutators" | "userID"> {
@@ -32,6 +34,13 @@
     userID: userID ?? "anon",
     kvStore: kvStore ?? "idb",
     mutators: createMutators(),
+    onError: (msg, ...rest) => {
+      captureException(new Error(msg), {
+        extra: { restArray: rest },
+      });
+
+      if (dev) console.error(msg, rest);
+    },
   });
 </script>
 

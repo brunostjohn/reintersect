@@ -1,5 +1,5 @@
 import Stripe, { type HttpClientInterface } from "stripe";
-import { env } from "./env";
+import { Resource } from "sst";
 import { startSpan } from "@sentry/node";
 
 export type RequestHeaders = Record<string, string | number | string[]>;
@@ -235,7 +235,7 @@ export class FetchHttpClientResponse implements HttpClientResponseInterface {
   }
 }
 
-export const stripe = new Stripe(env.STRIPE_SECRET_KEY, {
+export const stripe = new Stripe(Resource.STRIPE_SECRET_KEY.value, {
   apiVersion: "2025-02-24.acacia",
   httpClient: new FetchHttpClient(),
 });

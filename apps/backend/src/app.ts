@@ -25,7 +25,7 @@ import {
 import { proxies } from "@/proxies";
 import { dev } from "@/utils";
 import { sentry } from "@/sentry";
-import { serve } from "@novu/framework/sveltekit";
+import { serve, Client } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
 import {
   newCircleAdminWorkflow,
@@ -35,12 +35,18 @@ import {
 import { prometheusPlugin } from "@/metrics";
 import { openapi } from "@elysiajs/openapi";
 import { fromTypes } from "@elysiajs/openapi/gen";
+import { Resource } from "sst";
 
 const {
   GET: novuGet,
   POST: novuPost,
   OPTIONS: novuOptions,
-} = serve({ workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow] });
+} = serve({
+  workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow],
+  client: new Client({
+    secretKey: Resource.NOVU_SECRET_KEY.value,
+  }),
+});
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {

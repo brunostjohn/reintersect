@@ -16,7 +16,6 @@ This is the company monorepo. It contains _all_ of our code.
 
 ## Tools you might find useful
 
-- Terraform for IaC.
 - Stripe CLI for forwarding webhooks.
 
 ## Repo structure

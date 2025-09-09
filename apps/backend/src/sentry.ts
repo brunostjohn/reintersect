@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { opentelemetry } from "@elysiajs/opentelemetry";
 import * as Sentry from "@sentry/node";
-import Elysia, { env } from "elysia";
+import Elysia from "elysia";
 import { SentryContextManager } from "@sentry/node";
 import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
@@ -14,6 +14,7 @@ import { bunServerIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
 import { posthog } from "./posthog";
 import { register } from "node:module";
+import { Resource } from "sst";
 register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation = new PrismaInstrumentation({
@@ -22,7 +23,7 @@ const prismaInstrumentation = new PrismaInstrumentation({
 });
 
 const client = Sentry.init({
-  dsn: env.SENTRY_DSN,
+  dsn: Resource.SENTRY_DSN.value,
   skipOpenTelemetrySetup: true,
   tracesSampleRate: process.env.APP_ENV === "production" ? 1.0 : 1.0,
   integrations: [
@@ -43,12 +44,12 @@ const client = Sentry.init({
     }),
     Sentry.extraErrorDataIntegration(),
     sentryIntegration(posthog, {
-      organization: env.SENTRY_ORG,
-      projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
+      organization: Resource.SENTRY_ORG.value,
+      projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
     }),
   ],
   environment: process.env.APP_ENV === "production" ? "production" : "development",
-  release: env.GIT_VERSION_HASH,
+  release: process.env.GIT_VERSION_HASH ?? "unspecified",
   onFatalError: (error) => {
     console.error(error, "A Sentry error occurred");
   },

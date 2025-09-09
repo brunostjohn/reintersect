@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
   import posthog from "posthog-js";
   import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
   import { useSession } from "$lib/hooks";
-  import { eden, queries } from "$lib/backendClient";
+  import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
   import { FeatureBaseSDK } from "$lib/components";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import ErrorBoundary from "./ErrorBoundary.svelte";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { ZeroInit } from "$lib/components/zero";
   import { auth } from "$lib/authClient";
 

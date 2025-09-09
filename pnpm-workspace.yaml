@@ -3,6 +3,8 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  ## SST PACKAGES ##
+  sst: 3.17.12
   ## NOVU PACKAGES ##
   "@novu/api": 1.5.0
   "@novu/framework": 2.6.7

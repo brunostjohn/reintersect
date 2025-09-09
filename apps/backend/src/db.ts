@@ -1,8 +1,8 @@
 import SuperJSON from "superjson";
-import { env } from "./env";
 import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
+import { Resource } from "sst";
 import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
 // stupid fucking otel
@@ -26,13 +26,15 @@ const redisOptions: ClusterOptions = {
 };
 const clusterNodes: ClusterNode[] = [
   {
-    host: env.REDIS_HOST,
-    port: env.REDIS_PORT,
+    host: Resource.BackendRedis.host,
+    port: Resource.BackendRedis.port,
   },
 ];
 export const createRedis = () =>
   getRedisClient(
-    dev ? env.REDIS_URL : { ...redisOptions },
+    dev
+      ? `redis://${Resource.BackendRedis.host}:${Resource.BackendRedis.port}`
+      : { ...redisOptions },
     dev ? undefined : clusterNodes,
     dev ? "dev" : "prod"
   );
@@ -40,7 +42,7 @@ export const redis = createRedis();
 
 const auto: AutoCacheConfig = false;
 const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  env.DATABASE_URL,
+  `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`,
   {
     ttl: 60,
     stale: 30,

@@ -32,9 +32,9 @@ const envSchema = z.object({
 
 const getEnv = () => {
   const env = process.env;
-  const parsedEnv = envSchema.parse(env);
+  // const parsedEnv = envSchema.parse(env);
 
-  return parsedEnv;
+  return env;
 };
 
 export const env = process.env.DEV_NOVALIDATE_ENV
