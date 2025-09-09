@@ -86,8 +86,12 @@ export default $config({
     const cluster = new sst.aws.Cluster("BackendCluster", { vpc });
 
     const { execSync } = await import("child_process");
-    const zeroVersion = execSync(
-      "cat ../../pnpm-workspace.yaml | yq '.catalog[\"@rocicorp/zero\"]'"
+    const { readFile } = await import("fs/promises");
+    const { parse } = await import("yaml");
+    const zeroVersion = (
+      await readFile("../../pnpm-workspace.yaml", "utf-8").then(
+        (yaml) => parse(yaml).catalog["@rocicorp/zero"]
+      )
     )
       .toString()
       .trim();

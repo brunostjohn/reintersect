@@ -100,7 +100,8 @@
     "prettier": "catalog:",
     "react-email": "catalog:",
     "svelte": "catalog:",
-    "trigger.dev": "catalog:"
+    "trigger.dev": "catalog:",
+    "yaml": "^2.8.1"
   },
   "module": "src/index.ts",
   "exports": {
