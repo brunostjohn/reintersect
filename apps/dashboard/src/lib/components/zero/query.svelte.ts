@@ -208,6 +208,14 @@ export class Query<
   get details() {
     return this.#view_details ?? this.#default_snapshot_details;
   }
+
+  get hasData() {
+    return this.current !== this.#default_snapshot_current;
+  }
+
+  get isFetching() {
+    return this.details.type !== "complete";
+  }
 }
 
 export const useZeroQuery = <
