@@ -9,10 +9,16 @@ export const thisCircle = syncedQueryWithContext(
     return builder.team
       .where("slug", "=", circleSlug)
       .where("orgId", "=", orgId)
-      .whereExists("members", (q) => q.where("memberId", "=", memberId))
+      .whereExists("members", (q) =>
+        q
+          .where("memberId", "=", memberId)
+          .where("disabled", "=", false)
+          .whereExists("member", (q) => q.where("deactivated", "=", false))
+      )
       .related("members", (q) =>
         q
           .where("disabled", "=", false)
+          .whereExists("member", (q) => q.where("deactivated", "=", false))
           .related("member", (q) => q.related("user").one())
           .where("memberId", "!=", memberId)
           .orderBy("createdAt", "desc")

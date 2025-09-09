@@ -3,15 +3,12 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
+  import { useSession, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { queries } from "$lib/backendClient";
-  import { createCommentMutation } from "./commentMutation";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
   import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
-  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
   import { page } from "$app/state";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
@@ -60,70 +57,6 @@
     time: new Date(post.createdAt),
     element: containerDiv!,
   }));
-
-  const queryClient = useQueryClient();
-
-  let commentContent = $state<JSONContent | null>(null);
-  const commentMutation = createCommentMutation(
-    queryClient,
-    () => ({
-      postId: post.id,
-      teamSlug,
-    }),
-    () => {
-      commentContent = null;
-    }
-  );
-
-  const isSubmittable = $derived(
-    commentContent !== null && "content" in (commentContent?.content?.[0] ?? {})
-  );
-  const handleSubmit = () => {
-    if (!isSubmittable) return;
-    $commentMutation.mutate({ content: commentContent });
-  };
-
-  const commentsOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId: post.id })
-      .infiniteComments.get.infiniteQueryOptions({ query: { limit: expandComments ? 4 : 1 } })
-  );
-  const commentsQuery = createInfiniteQuery(
-    reactiveQueryArgs(() => ({
-      ...commentsOptions,
-      getNextPageParam: (lastPage) => lastPage?.nextCursor,
-    }))
-  );
-
-  let lastViewingComment = $state<HTMLElement>();
-  let observer = $state<IntersectionObserver | null>(null);
-
-  $effect(() => {
-    if (!lastViewingComment) return;
-
-    // disconnect existing observer
-    if (observer) {
-      observer.disconnect();
-    }
-
-    // set an observer on the last viewing comment then if entry is intersecting and there is a next page, fetch the next page
-    observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && $commentsQuery.hasNextPage) {
-        $commentsQuery.fetchNextPage();
-      }
-    });
-
-    // observe the last viewing comment
-    if (lastViewingComment) {
-      observer.observe(lastViewingComment);
-    }
-
-    // cleanup when done
-    return () => {
-      observer?.disconnect();
-    };
-  });
 
   let replyEditor = $state<Tiptap | null>(null);
 

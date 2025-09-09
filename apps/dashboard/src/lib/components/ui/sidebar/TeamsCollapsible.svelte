@@ -2,8 +2,8 @@
   import { Sidebar, Collapsible } from "@reintersect/ui";
   import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
-  import { queries } from "$lib/backendClient";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
+  import { useSession, useHoverPrefetch } from "$lib/hooks";
 
   interface Props {
     name: string;
@@ -16,46 +16,34 @@
 
   const isNotify = $derived(notificationCount > 0);
 
-  const queryClient = useQueryClient();
+  const session = useSession();
 
-  const ONE_MINUTE = 5 * 60 * 1000;
-  let lastPrefetch = null as Date | null;
-  let isPrefetching = false;
-  const hoverPrefetch = async () => {
-    if (
-      isPrefetching ||
-      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
-    )
-      return;
-
-    isPrefetching = true;
-
-    const teamsOptions = queries.team({ slug }).get.queryOptions();
-    const teamsInfiniteOptions = queries
-      .team({ slug })
-      .infiniteMessageBoardPost.get.infiniteQueryOptions({
-        query: {
-          limit: 10,
+  const hoverPrefetch = useHoverPrefetch(() => ({
+    queries: [
+      thisCircle(
+        {
+          memberId: $session.data?.member?.id,
+          orgId: $session.data?.member?.organizationId,
+          userId: $session.data?.member?.userId,
         },
-      });
-
-    await Promise.all([
-      queryClient.prefetchQuery(teamsOptions),
-      queryClient.prefetchInfiniteQuery({
-        ...teamsInfiniteOptions,
-        getNextPageParam: (lastPage) => lastPage?.nextCursor,
-      }),
-    ]);
-
-    lastPrefetch = new Date();
-    isPrefetching = false;
-  };
+        slug
+      ),
+      postsInCircle(
+        {
+          memberId: $session.data?.member?.id,
+          orgId: $session.data?.member?.organizationId,
+          userId: $session.data?.member?.userId,
+        },
+        slug
+      ),
+    ],
+  }));
 
   const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
-<Sidebar.MenuItem onmouseenter={hoverPrefetch}>
+<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
   <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()}

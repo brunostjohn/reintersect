@@ -5,7 +5,15 @@ import {
   createBuilder,
   definePermissions,
 } from "@rocicorp/zero";
-import { myCircles, thisCircle, thisPost, postsInCircle, myPeople, person } from "./queries";
+import {
+  myCircles,
+  thisCircle,
+  thisPost,
+  postsInCircle,
+  myPeople,
+  person,
+  messagesWithPerson,
+} from "./queries";
 
 export const schema = {
   ...genSchema,
@@ -21,6 +29,7 @@ export const queries = [
   postsInCircle,
   myPeople,
   person,
+  messagesWithPerson,
 ];
 
 export const permissions = definePermissions(schema, () => ({}));

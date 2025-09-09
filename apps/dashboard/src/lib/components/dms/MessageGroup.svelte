@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { Avatar, Button, Tooltip } from "@reintersect/ui";
+  import { Avatar, Tooltip } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
-  import type { InferOutput } from "$lib/backendClient";
+  import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReactionList from "./MessageReactionList.svelte";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     fromUser: {
       user: {
         firstName: string | null;
         lastName: string | null;
-        imageUrl: string | null;
+        image: string | null;
       };
     };
     time: Date;
@@ -23,7 +24,7 @@
     isNextFullMessage: boolean;
     isPrevFullMessage: boolean;
     id: string;
-    reactions?: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
+    reactions?: MessagesWithPersonResult[number]["reactions"];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
   }
@@ -74,7 +75,7 @@
         <Avatar.Fallback>
           {fromUser.user.firstName?.charAt(0) ?? ""}{fromUser.user.lastName?.charAt(0) ?? ""}
         </Avatar.Fallback>
-        <Avatar.Image src={fromUser.user.imageUrl} />
+        <Avatar.Image src={wrapApollo(fromUser.user.image)} />
       </Avatar.Root>
       <div class="max-w-full overflow-hidden">
         <div class="mb-2 flex items-center gap-2">

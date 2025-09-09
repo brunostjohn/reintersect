@@ -1,14 +1,13 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, cn } from "@reintersect/ui";
-  import { useTimestamp, type useSession } from "$lib/hooks";
+  import { Avatar } from "@reintersect/ui";
+  import { useHoverPrefetch, useTimestamp, type useSession } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
-  import { useQueryClient } from "@tanstack/svelte-query";
-  import { queries } from "$lib/backendClient";
+  import { thisPost } from "@reintersect/backend/zeroSchema";
   import type { PostsInCircleResult } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
@@ -41,44 +40,25 @@
     }
   );
 
-  const queryClient = useQueryClient();
-  const ONE_MINUTE = 5 * 60 * 1000;
-  let lastPrefetch = null as Date | null;
-  let isPrefetching = false;
-  const hoverPrefetch = async () => {
-    if (
-      isPrefetching ||
-      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
-    )
-      return;
-
-    isPrefetching = true;
-
-    const postOptions = queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId: post.id })
-      .get.queryOptions();
-
-    const commentOptions = queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId: post.id })
-      .infiniteComments.get.infiniteQueryOptions({ query: { limit: 50 } });
-
-    await Promise.all([
-      queryClient.prefetchQuery(postOptions),
-      queryClient.prefetchInfiniteQuery({
-        ...commentOptions,
-        initialPageParam: undefined,
-        getNextPageParam: (lastPage) => lastPage?.nextCursor,
-      }),
-    ]);
-
-    lastPrefetch = new Date();
-    isPrefetching = false;
-  };
+  const hoverPrefetch = useHoverPrefetch(() => ({
+    queries: [
+      thisPost(
+        {
+          memberId: $sessionStore.data?.member?.id,
+          orgId: $sessionStore.data?.member?.organizationId,
+          userId: $sessionStore.data?.member?.userId,
+        },
+        post.id
+      ),
+    ],
+  }));
 </script>
 
-<a href={`/circles/${teamSlug}/conversation/${post.id}`} class="contents">
+<a
+  href={`/circles/${teamSlug}/conversation/${post.id}`}
+  class="contents"
+  {@attach hoverPrefetch.attachment}
+>
   <div
     class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:pointer-events-none={false}

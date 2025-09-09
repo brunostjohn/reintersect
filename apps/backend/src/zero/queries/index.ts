@@ -4,3 +4,9 @@ export * from "./thisPost";
 export * from "./postsInCircle";
 export * from "./myPeople";
 export * from "./person";
+export * from "./messagesWithPerson";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SyncedQueryOutput<Q extends (...args: any) => any> = NonNullable<
+  Awaited<ReturnType<ReturnType<Q>["run"]>>
+>;

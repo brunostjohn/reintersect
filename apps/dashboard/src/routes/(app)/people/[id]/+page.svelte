@@ -5,12 +5,13 @@
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
-  import { edenRaw, type InferOutput } from "$lib/backendClient";
+  import { edenRaw } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
+  // eslint-disable-next-line import-x/no-duplicates
   import { onMount, tick } from "svelte";
-  import { useQueryClient, type InfiniteData } from "@tanstack/svelte-query";
   import { Sticker } from "@reintersect/ui/icons";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  // eslint-disable-next-line import-x/no-duplicates
   import { fly } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
   import { person } from "@reintersect/backend/zeroSchema";
@@ -65,8 +66,6 @@
     }
   };
 
-  const limit = $state(50);
-
   let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
 
   watch(
@@ -76,8 +75,6 @@
       getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
     }
   );
-
-  const queryClient = useQueryClient();
 
   const socket = useEdenWebSocket(
     () => getSocket,
@@ -98,120 +95,6 @@
         if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
           typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
           return;
-        }
-
-        if (parsedMessage.type === "reaction") {
-          const { reaction } = parsedMessage;
-          const queryKey = ["messages", toMemberId];
-
-          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
-            queryKey,
-            (oldData) => {
-              if (!oldData) return oldData;
-
-              return {
-                pages: oldData.pages.map((page) => {
-                  return {
-                    ...page,
-                    messages: page.messages.map((message) =>
-                      message.id === reaction.messageId
-                        ? {
-                            ...message,
-                            reactions: [...message.reactions, reaction],
-                          }
-                        : message
-                    ),
-                  };
-                }),
-                pageParams: oldData.pageParams,
-              };
-            }
-          );
-
-          return;
-        }
-
-        if (parsedMessage.type === "removeReaction") {
-          const { reaction } = parsedMessage;
-          const queryKey = ["messages", toMemberId];
-
-          queryClient.setQueryData<InfiniteData<InferOutput["message"][":toMemberId"]["get"]>>(
-            queryKey,
-            (oldData) => {
-              if (!oldData) return oldData;
-
-              return {
-                pages: oldData.pages.map((page) => {
-                  return {
-                    ...page,
-                    messages: page.messages.map((message) =>
-                      message.id === reaction.messageId
-                        ? {
-                            ...message,
-                            reactions: message.reactions.filter((r) => r.id !== reaction.id),
-                          }
-                        : message
-                    ),
-                  };
-                }),
-                pageParams: oldData.pageParams,
-              };
-            }
-          );
-
-          return;
-        }
-
-        if (parsedMessage.type === "message") {
-          await queryClient.cancelQueries({ queryKey: ["messages", toMemberId] });
-          display?.setPrepend(true);
-          queryClient.setQueryData(
-            ["messages", toMemberId],
-            (oldData: {
-              pages: { nextCursor: string; messages: { id: string }[] }[];
-              pageParams: null[];
-            }) => {
-              const newMessage = parsedMessage.message;
-              const firstPage = oldData.pages[0];
-
-              if (firstPage.messages.some((message) => message.id === newMessage.id)) {
-                return oldData;
-              }
-
-              // If first page exists and is under limit, add to it
-              if (firstPage && firstPage.messages.length < limit) {
-                return {
-                  pages: [
-                    {
-                      messages: [newMessage, ...firstPage.messages],
-                      nextCursor: null,
-                    },
-                    ...oldData.pages.slice(1),
-                  ],
-                  pageParams: oldData.pageParams,
-                };
-              }
-
-              // Otherwise create a new page
-              return {
-                pages: [
-                  {
-                    messages: [newMessage],
-                    nextCursor: null,
-                  },
-                  {
-                    messages: oldData.pages[0].messages,
-                    nextCursor: oldData.pages[0].messages[0].id,
-                  },
-                  ...oldData.pages.slice(1),
-                ],
-                pageParams: [null, ...oldData.pageParams],
-              };
-            }
-          );
-
-          display?.setPrepend(false);
-          await queryClient.invalidateQueries({ queryKey: ["messages", toMemberId] });
         }
       },
     })
@@ -337,10 +220,8 @@
   {:else}
     <MessageDisplay
       id={toMemberId}
-      {limit}
       bind:this={display}
       name={personQuery.current?.user?.firstName ?? ""}
-      isFetching={personQuery.details.type !== "complete"}
       {createReaction}
       {removeReaction}
     />

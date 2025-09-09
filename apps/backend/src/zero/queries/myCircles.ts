@@ -9,6 +9,7 @@ export const myCircles = syncedQueryWithContext(
     return builder.teamMember
       .where("memberId", "=", memberId)
       .where("disabled", "=", false)
+      .whereExists("member", (q) => q.where("deactivated", "=", false))
       .where("teamId", "!=", "null")
       .orderBy("createdAt", "desc")
       .related("team");

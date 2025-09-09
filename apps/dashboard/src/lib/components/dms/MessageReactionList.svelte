@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useSession } from "$lib/hooks";
-  import type { InferOutput } from "$lib/backendClient";
+  import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReaction from "./MessageReaction.svelte";
 
   interface Props {
-    reactions: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
+    reactions: MessagesWithPersonResult[number]["reactions"];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
     messageId: string;
@@ -25,10 +25,7 @@
 
         return acc;
       },
-      {} as Record<
-        string,
-        InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"][number][]
-      >
+      {} as Record<string, MessagesWithPersonResult[number]["reactions"][number][]>
     )
   );
 </script>

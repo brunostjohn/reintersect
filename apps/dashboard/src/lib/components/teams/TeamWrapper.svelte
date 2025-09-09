@@ -33,6 +33,10 @@
       slug
     )
   );
+
+  $inspect(
+    zeroQuery.current?.members.find((member) => member.member?.id === $session.data?.member?.id)
+  );
 </script>
 
 {#if zeroQuery.current && zeroQuery.details.type === "complete"}
