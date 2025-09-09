@@ -2,19 +2,16 @@
   import { Avatar, cn } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import { useIntersectionObserver } from "runed";
-  import type { InferOutput } from "$lib/backendClient";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { LoaderCircle } from "@reintersect/ui/icons";
   import { useSession, useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
   import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";
   import MessageBoardPostCommentReactionList from "./MessageBoardPostCommentReactionList.svelte";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
-      Response
-    > & { isPending: boolean };
+    comment: ThisPostResult["comments"][number];
     teamSlug: string;
     postId: string;
     isSecondToLastPage: boolean;
@@ -42,54 +39,32 @@
   );
 
   const session = useSession();
-  const isOwnComment = $derived(
-    comment.isPending ? true : session?.user?.id === comment.author.user.id
-  );
+  const isOwnComment = $derived(session?.user?.id === comment.author?.user?.id);
 
   const timestamp = useTimestamp(() => ({
-    time: comment.createdAt,
+    time: new Date(comment.createdAt),
     element: containerDiv!,
   }));
-
-  const imageUrl = $derived(
-    comment.isPending ? session?.user?.image : comment.author.user.imageUrl
-  );
-  const firstName = $derived(
-    comment.isPending ? session?.user?.firstName : comment.author.user.firstName
-  );
-  const lastName = $derived(
-    comment.isPending ? session?.user?.lastName : comment.author.user.lastName
-  );
 </script>
 
-<div
-  class={cn(
-    "flex items-start gap-2 px-4 py-2",
-    comment.isPending && "pointer-events-none animate-pulse"
-  )}
-  bind:this={containerDiv}
->
+<div class={cn("flex items-start gap-2 px-4 py-2")} bind:this={containerDiv}>
   <Avatar.Root class="my-1">
-    <Avatar.Image class="" src={imageUrl} />
+    <Avatar.Image class="" src={wrapApollo(comment.author?.user?.image)} />
     <Avatar.Fallback class="">
-      {firstName?.[0]}{lastName?.[0]}
+      {comment.author?.user?.firstName?.[0]}{comment.author?.user?.lastName?.[0]}
     </Avatar.Fallback>
   </Avatar.Root>
   <div class="flex w-full flex-col">
     <div class="flex w-full flex-row justify-between">
       <p class="my-auto text-xs font-semibold">
-        {firstName}
-        {lastName}
+        {comment.author?.user?.firstName}
+        {comment.author?.user?.lastName}
       </p>
       <div class="flex items-center gap-2">
         <p class="text-muted-foreground text-xs">
-          {#if comment.isPending}
-            <LoaderCircle class="size-4 animate-spin" />
-          {:else}
-            {timestamp.time}
-          {/if}
+          {timestamp.time}
         </p>
-        {#if isOwnComment && !comment.isPending}
+        {#if isOwnComment}
           <OwnCommentDropdown {comment} {teamSlug} {postId} />
         {/if}
       </div>

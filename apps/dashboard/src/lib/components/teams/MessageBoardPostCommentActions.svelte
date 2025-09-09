@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { queries, type InferOutput } from "$lib/backendClient";
+  import { queries } from "$lib/backendClient";
   import { createNonPropagatingHandler } from "$lib/utils";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { type Emoji } from "@reintersect/ui/emojiPicker";
@@ -11,12 +11,10 @@
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
   import { optimisticCommentReactionInfinite } from "./commentReactionMutation";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
-      Response
-    > & { isPending: boolean };
+    comment: ThisPostResult["comments"][number];
     postId: string;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
@@ -25,7 +23,7 @@
 
   const { comment, teamSlug, postId, onSubmitReaction, viewingInfinite = false }: Props = $props();
 
-  const shouldDisable = $derived(comment.isPending);
+  const shouldDisable = $derived(comment?.isPending);
   let reactionPickerOpen = $state(false);
   const handlePressAddReaction = () => {
     //

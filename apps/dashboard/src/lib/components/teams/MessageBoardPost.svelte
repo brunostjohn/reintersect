@@ -215,7 +215,7 @@
 
     {#if expandComments}
       <MessageBoardPostCommentFields {teamSlug} postId={post.id} />
-      <MessageBoardPostComments {teamSlug} postId={post.id} />
+      <MessageBoardPostComments {teamSlug} postId={post.id} {post} />
     {/if}
   </div>
 {/snippet}

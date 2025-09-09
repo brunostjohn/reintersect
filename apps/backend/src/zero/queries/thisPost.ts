@@ -13,7 +13,13 @@ export const thisPost = syncedQueryWithContext(
         )
       )
       .where("id", "=", postId)
-      .related("comments", (q) => q.related("author", (q) => q.related("user")))
+      .related("comments", (q) =>
+        q
+          .related("author", (q) => q.related("user"))
+          .related("TeamMessageBoardPostCommentReaction", (q) =>
+            q.related("createdByMember", (q) => q.related("member", (q) => q.related("user")))
+          )
+      )
       .related("TeamMessageBoardPostReaction", (q) =>
         q.related("createdByMember", (q) => q.related("user"))
       )

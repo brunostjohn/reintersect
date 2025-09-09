@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries, type InferOutput } from "$lib/backendClient";
+  import { queries } from "$lib/backendClient";
   import { reactiveQueryArgs, useSession } from "$lib/hooks";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
@@ -9,12 +9,10 @@
     optimisticCommentReactionInfinite,
     optimisticRevertCommentReactionInfinite,
   } from "./commentReactionMutation";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
-      Response
-    > & { isPending: boolean };
+    comment: ThisPostResult["comments"][number];
     postId: string;
     teamSlug: string;
   }
@@ -95,11 +93,28 @@
       }
     );
   };
+
+  const groupedReactions = $derived(
+    comment.TeamMessageBoardPostCommentReaction.reduce(
+      (acc, reaction) => {
+        if (!acc[reaction.emoji]) {
+          acc[reaction.emoji] = [];
+        }
+        acc[reaction.emoji].push(reaction);
+        return acc;
+      },
+      {} as Record<
+        string,
+        ThisPostResult["comments"][number]["TeamMessageBoardPostCommentReaction"][number][]
+      >
+    )
+  );
 </script>
 
-{#each comment.reactions as reaction (reaction.emoji)}
+{#each Object.entries(groupedReactions) as [emoji, reactions] (emoji)}
   <MessageBoardPostCommentReaction
-    {reaction}
+    {reactions}
+    {emoji}
     {session}
     onReact={reactMutate}
     onUnreact={unreactMutate}
