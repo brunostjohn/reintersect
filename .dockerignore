@@ -6,3 +6,6 @@ Dockerfile
 .gitignore
 .github
 .turbo
+
+# sst
+.sst

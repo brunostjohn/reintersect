@@ -20,6 +20,8 @@ export const getRedisClient = (
 const redisOptions: ClusterOptions = {
   dnsLookup: (address, callback) => callback(null, address),
   redisOptions: {
+    password: Resource.BackendRedis.password,
+    username: Resource.BackendRedis.username,
     tls: {},
     showFriendlyErrorStack: true,
   },

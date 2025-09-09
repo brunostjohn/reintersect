@@ -46,12 +46,14 @@ export default $config({
       cluster: { nodes: $app.stage === "production" ? 2 : 1 },
       engine: "valkey",
       version: "7.2",
+      instance: $app.stage === "production" ? "t4g.micro" : "t4g.micro",
       dev: {
         port: 6379,
         host: "localhost",
         username: "redis",
       },
     });
+
     const database = new sst.aws.Aurora("BackendDatabase", {
       vpc,
       engine: "postgres",
@@ -62,6 +64,17 @@ export default $config({
       scaling: {
         min: $app.stage === "production" ? "1 ACU" : "0.5 ACU",
         max: $app.stage === "production" ? "2 ACU" : "1 ACU",
+      },
+      transform: {
+        clusterParameterGroup: {
+          parameters: [
+            {
+              name: "rds.logical_replication",
+              value: "1",
+              applyMethod: "pending-reboot",
+            },
+          ],
+        },
       },
       dev: {
         username: "postgres",
@@ -120,8 +133,8 @@ export default $config({
       ],
       cluster,
       image: {
-        context: "./",
-        dockerfile: "./Dockerfile",
+        context: "../../",
+        dockerfile: "apps/backend/Dockerfile",
       },
       health: {
         command: ["CMD-SHELL", "curl -f http://localhost:3000/healthz/ || exit 1"],
@@ -250,10 +263,21 @@ export default $config({
         ZERO_CHANGE_STREAMER_URI: replicationManager.url,
       },
       loadBalancer: {
+        domain: {
+          name:
+            $app.stage === "production"
+              ? "panopticon.reintersect.com"
+              : `${$app.stage}.panopticon-internal.corp.reintersect.com`,
+          dns: sst.cloudflare.dns(),
+        },
         ports: [
           {
-            listen: "80/http",
+            listen: "443/https",
             forward: "4848/http",
+          },
+          {
+            listen: "80/http",
+            redirect: "443/https",
           },
         ],
       },

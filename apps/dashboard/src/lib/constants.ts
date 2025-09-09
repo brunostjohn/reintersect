@@ -1,7 +1,14 @@
 import { dev } from "$app/environment";
 
-export const API_URL = dev ? "http://localhost:3000" : "https://api.reintersect.com";
+const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
+  const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;
+  if (subdomain === "production")
+    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
+  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+};
 
-export const DASHBOARD_URL = dev ? "http://localhost:5173" : "https://app.reintersect.com";
+export const API_URL = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
-export const ZERO_URL = dev ? "http://localhost:4848" : "";
+export const DASHBOARD_URL = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+
+export const ZERO_URL = dev ? "http://localhost:4848" : resolveRootSubdomain("panopticon");
