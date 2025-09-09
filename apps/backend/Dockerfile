@@ -1,6 +1,6 @@
 FROM ubuntu:22.04 AS base
 
-RUN apt-get update && apt-get install -y openssl libc-bin
+RUN apt-get update && apt-get install -y openssl libc-bin curl
 
 FROM base
 ARG APP_ENV=production

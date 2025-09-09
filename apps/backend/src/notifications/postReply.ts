@@ -6,7 +6,7 @@ import { JSONContent } from "@tiptap/core";
 import z from "zod";
 import removeMarkdown from "remove-markdown";
 import { getModel } from "@/ai";
-import { env } from "@/env";
+import { Resource } from "sst";
 import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateText } from "ai";
 import { getFile } from "@/fs";
@@ -173,7 +173,7 @@ export const newPostReplyWorkflow = workflow(
           })
         );
 
-        const model = getModel(env.AI_SUMMARY_MODEL, {
+        const model = getModel(Resource.AI_SUMMARY_MODEL.value, {
           orgId: payload.tenantId,
           teamId: payload.circleId,
           userId: payload.userId,

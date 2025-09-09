@@ -5,7 +5,6 @@ import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
-import { env } from "@/env";
 import { posthog } from "@/posthog";
 import {
   teamHandle,
@@ -61,6 +60,7 @@ export const app = new Elysia()
   .use(sentry())
   .use(
     openapi({
+      enabled: dev,
       references: fromTypes("src/app.ts"),
       path: "/swagger",
     })
@@ -97,7 +97,12 @@ export const app = new Elysia()
       await db.$connect();
       redis.on("error", redisErrorHandler as any);
       log.info(
-        { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT, dev },
+        {
+          redisUrl: Resource.BackendRedis.host,
+          redisHost: Resource.BackendRedis.host,
+          redisPort: Resource.BackendRedis.port,
+          dev,
+        },
         "Starting up with"
       );
     } catch (e) {

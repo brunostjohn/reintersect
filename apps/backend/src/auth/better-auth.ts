@@ -19,7 +19,7 @@ import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
 import { log } from "../log";
-import { env } from "../env";
+import { Resource } from "sst";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl, dev } from "../utils";
@@ -132,7 +132,7 @@ export const auth = betterAuth({
     }),
     stripePlugin({
       stripeClient: stripe,
-      stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+      stripeWebhookSecret: Resource.STRIPE_WEBHOOK_SECRET.value,
       createCustomerOnSignUp: false,
       // @ts-expect-error - for some reason types aren't inferred here
       authorizeReference: async ({ user, referenceId, action }) =>
@@ -279,7 +279,13 @@ export const auth = betterAuth({
   },
   basePath: "/auth",
   trustedOrigins: !dev
-    ? ["https://app.reintersect.com", "reintersect://", "app://", "app://-"]
+    ? [
+        "https://app.reintersect.com",
+        "reintersect://",
+        "app://",
+        "app://-",
+        "https://dev.dashboard-internal.corp.reintersect.com",
+      ]
     : [
         "http://localhost:5173",
         "https://app.reintersect.com",

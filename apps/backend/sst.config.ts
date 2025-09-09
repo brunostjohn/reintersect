@@ -40,7 +40,7 @@ export default $config({
     const apollo = new sst.aws.Bucket("ApolloBucket");
     const aphrodite = new sst.aws.Bucket("AphroditeBucket");
 
-    const vpc = new sst.aws.Vpc("BackendVPC");
+    const vpc = new sst.aws.Vpc("BackendVPC", { bastion: true });
     const redis = new sst.aws.Redis("BackendRedis", {
       vpc,
       cluster: { nodes: $app.stage === "production" ? 2 : 1 },
@@ -101,10 +101,62 @@ export default $config({
       $interpolate`postgres://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`
     );
 
+    const lbSecurityGroup = new aws.ec2.SecurityGroup("BackendInternalLoadBalancerSecurityGroup", {
+      vpcId: vpc.id,
+      egress: [
+        {
+          fromPort: 0,
+          toPort: 0,
+          protocol: "-1",
+          cidrBlocks: ["0.0.0.0/0"],
+        },
+      ],
+      ingress: [
+        {
+          fromPort: 0,
+          toPort: 0,
+          protocol: "-1",
+          cidrBlocks: ["0.0.0.0/0"],
+        },
+      ],
+    });
+    const lb = new aws.lb.LoadBalancer("BackendInternalALB", {
+      internal: true,
+      loadBalancerType: "application",
+      subnets: vpc.privateSubnets,
+      securityGroups: [lbSecurityGroup.id],
+      enableCrossZoneLoadBalancing: true,
+    });
+    const lbTargetGroup = new aws.lb.TargetGroup("BackendInternalLoadBalancerTargetGroup", {
+      port: 3000,
+      protocol: "HTTP",
+      vpcId: vpc.id,
+      namePrefix: "HTTP",
+      targetType: "ip",
+      ipAddressType: "ipv4",
+      healthCheck: {
+        path: "/healthz",
+        protocol: "HTTP",
+        interval: 30,
+        timeout: 3,
+      },
+    });
+    const listener = new aws.lb.Listener("BackendInternalLoadBalancerListener", {
+      loadBalancerArn: lb.arn,
+      port: 80,
+      protocol: "HTTP",
+      defaultActions: [
+        {
+          type: "forward",
+          targetGroupArn: lbTargetGroup.arn,
+        },
+      ],
+    });
+
     const backendService = new sst.aws.Service("BackendService", {
       dev: {
         url: "http://localhost:3000",
-        command: "bun run --watch src/index.ts",
+        command: "sh -c 'cd apps/backend && bun run --watch src/index.ts'",
       },
       link: [
         redis,
@@ -137,18 +189,36 @@ export default $config({
         dockerfile: "apps/backend/Dockerfile",
       },
       health: {
-        command: ["CMD-SHELL", "curl -f http://localhost:3000/healthz/ || exit 1"],
+        command: ["CMD-SHELL", "curl -f http://localhost:3000/healthz || exit 1"],
         interval: "30 seconds",
         timeout: "5 seconds",
         retries: 3,
         startPeriod: "10 seconds",
       },
       transform: {
+        service: (args) => {
+          // @ts-expect-error - this works but its a lil hacky
+          args.loadBalancers.apply((s) =>
+            s.push({
+              targetGroupArn: lbTargetGroup.arn,
+              containerName: "BackendService",
+              containerPort: 3000,
+            })
+          );
+        },
         target: {
           stickiness: {
             enabled: true,
             type: "lb_cookie",
             cookieDuration: 120,
+          },
+          healthCheck: {
+            path: "/healthz",
+            protocol: "HTTP",
+            interval: 30,
+            timeout: 3,
+            healthyThreshold: 2,
+            unhealthyThreshold: 2,
           },
         },
       },
@@ -187,9 +257,97 @@ export default $config({
       wait: true,
     });
 
+    const wafAcl = new aws.wafv2.WebAcl("BackendServiceAlbWebAcl", {
+      scope: "REGIONAL",
+      defaultAction: { allow: {} },
+      rules: [
+        {
+          name: "BlockMetricsPath",
+          priority: 1,
+          action: { block: {} },
+          statement: {
+            byteMatchStatement: {
+              fieldToMatch: { uriPath: {} },
+              positionalConstraint: "EXACTLY",
+              searchString: "/metrics",
+              textTransformations: [
+                {
+                  priority: 0,
+                  type: "NONE",
+                },
+              ],
+            },
+          },
+          visibilityConfig: {
+            cloudwatchMetricsEnabled: true,
+            metricName: "BlockMetricsPath",
+            sampledRequestsEnabled: true,
+          },
+        },
+        {
+          name: "BlockHealthPath",
+          priority: 2,
+          action: { block: {} },
+          statement: {
+            byteMatchStatement: {
+              fieldToMatch: { uriPath: {} },
+              positionalConstraint: "EXACTLY",
+              searchString: "/healthz",
+              textTransformations: [
+                {
+                  priority: 0,
+                  type: "NONE",
+                },
+              ],
+            },
+          },
+          visibilityConfig: {
+            cloudwatchMetricsEnabled: true,
+            metricName: "BlockHealthPath",
+            sampledRequestsEnabled: true,
+          },
+        },
+        {
+          name: "BlockZeroPrefix",
+          priority: 3,
+          action: { block: {} },
+          statement: {
+            byteMatchStatement: {
+              fieldToMatch: { uriPath: {} },
+              positionalConstraint: "STARTS_WITH",
+              searchString: "/zero/",
+              textTransformations: [
+                {
+                  priority: 0,
+                  type: "NONE",
+                },
+              ],
+            },
+          },
+          visibilityConfig: {
+            cloudwatchMetricsEnabled: true,
+            metricName: "BlockZeroPrefix",
+            sampledRequestsEnabled: true,
+          },
+        },
+      ],
+      visibilityConfig: {
+        cloudwatchMetricsEnabled: true,
+        metricName: "BlockMetricsZeroPaths",
+        sampledRequestsEnabled: true,
+      },
+    });
+
+    backendService.nodes.loadBalancer.arn.apply((arn) => {
+      new aws.wafv2.WebAclAssociation("BackendServiceAlbWebAclAssociation", {
+        resourceArn: arn,
+        webAclArn: wafAcl.arn,
+      });
+    });
+
     const commonEnv = {
-      ZERO_PUSH_URL: $interpolate`${backendService.url}/zero/push`,
-      ZERO_GET_QUERIES_URL: $interpolate`${backendService.url}/zero/queries`,
+      ZERO_PUSH_URL: $interpolate`http://${lb.dnsName}/zero/push`,
+      ZERO_GET_QUERIES_URL: $interpolate`http://${lb.dnsName}/zero/queries`,
       ZERO_UPSTREAM_DB: conn.value,
       ZERO_CVR_DB: conn.value,
       ZERO_CHANGE_DB: conn.value,
@@ -197,7 +355,7 @@ export default $config({
       ZERO_IMAGE_URL: `rocicorp/zero:${zeroVersion}`,
       ZERO_CVR_MAX_CONNS: "10",
       ZERO_UPSTREAM_MAX_CONNS: "10",
-      ZERO_AUTH_JWKS_URL: $interpolate`${backendService.url}/auth/jwks`,
+      ZERO_AUTH_JWKS_URL: $interpolate`http://${lb.dnsName}/auth/jwks`,
     };
 
     const replicationManager = new sst.aws.Service("ReplicationManager", {
@@ -306,17 +464,21 @@ export default $config({
       },
     });
 
-    new sst.x.DevCommand("ZeroCache", {
-      dev: {
-        command:
-          "pnpm zero-cache-dev --schema-path src/zeroSchema.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push",
+    new sst.x.DevCommand(
+      "ZeroCache",
+      {
+        dev: {
+          command:
+            "pnpm zero-cache-dev --schema-path src/zeroSchema.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push",
+        },
+        link: [backendService],
+        environment: {
+          ZERO_REPLICA_FILE: "/tmp/sync-replica.db",
+          ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
+        },
       },
-      link: [backendService],
-      environment: {
-        ZERO_REPLICA_FILE: "/tmp/sync-replica.db",
-        ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
-      },
-    });
+      { dependsOn: [backendService] }
+    );
 
     // Permissions deployment
     // Note: this setup requires your CI/CD pipeline to have access to your

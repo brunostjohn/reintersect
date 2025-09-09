@@ -12,7 +12,8 @@ This is the company monorepo. It contains _all_ of our code.
 4. Cd back into the root and run `pnpm install`.
 5. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
 6. Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).
-7. Good luck!
+7. Get yourself a Cloudflare API key and put it in a `.env` in the `apps/backend` directory. Required for SST.
+8. Good luck!
 
 ## Tools you might find useful
 

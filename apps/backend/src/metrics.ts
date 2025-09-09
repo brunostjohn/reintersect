@@ -120,7 +120,7 @@ export const prometheusPlugin = (userOptions: UserPluginOptions = {}) => {
     .onError({ as: "global" }, (ctx) => {
       if (!ctx.endTimer) return;
       if (ctx.path.endsWith(opts.metricsPath)) return;
-      // @ts-ignore
+      // @ts-expect-error
       httpRequestCounter.inc(getLabels(ctx));
       // @ts-ignore
       ctx.endTimer(getLabels(ctx));

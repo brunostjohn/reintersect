@@ -53,6 +53,7 @@ declare module "sst" {
       "url": string
     }
     "BackendVPC": {
+      "bastion": string
       "type": "sst.aws.Vpc"
     }
     "FEATUREBASE_JWT_SECRET": {

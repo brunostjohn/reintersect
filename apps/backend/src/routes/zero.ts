@@ -1,14 +1,21 @@
-import { Elysia, error } from "elysia";
+import { Elysia } from "elysia";
 import { PushProcessor, ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
 import { handleGetQueriesRequest } from "@rocicorp/zero/server";
-import { env } from "@/env";
 import { createServerMutators, queries, schema } from "@/zeroSchema";
 import postgres from "postgres";
 import { withValidation, ReadonlyJSONValue } from "@rocicorp/zero";
 import { decode } from "jsonwebtoken";
+import { Resource } from "sst";
 
 const processor = new PushProcessor(
-  new ZQLDatabase(new PostgresJSConnection(postgres(env.DATABASE_URL)), schema)
+  new ZQLDatabase(
+    new PostgresJSConnection(
+      postgres(
+        `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
+      )
+    ),
+    schema
+  )
 );
 
 export type SessionContext = { memberId: string; orgId: string; userId: string };
@@ -49,7 +56,7 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
     async ({ request }) => {
       const jwt = request.headers.get("Authorization")?.split(" ")[1];
       if (!jwt) {
-        return error(401, "Unauthorized");
+        return new Response("Unauthorized", { status: 401 });
       }
 
       const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
