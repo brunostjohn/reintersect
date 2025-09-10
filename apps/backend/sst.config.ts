@@ -37,8 +37,72 @@ export default $config({
     const stripeWebhookSecret = new sst.Secret("STRIPE_WEBHOOK_SECRET");
     const triggerSecretKey = new sst.Secret("TRIGGER_SECRET_KEY");
 
-    const apollo = new sst.aws.Bucket("ApolloBucket");
-    const aphrodite = new sst.aws.Bucket("AphroditeBucket");
+    const apollo = new sst.aws.Bucket("ApolloBucket", { access: "cloudfront" });
+    const apolloRouter = new sst.aws.Router("ApolloRouter", {
+      domain: {
+        name:
+          $app.stage === "production"
+            ? "apollo.cdn.reintersect.com"
+            : `${$app.stage}.apollo.cdn-internal.corp.reintersect.com`,
+        dns: sst.cloudflare.dns(),
+      },
+    });
+    apolloRouter.routeBucket("/", apollo);
+
+    const pulumi = await import("@pulumi/pulumi");
+
+    const cloudfrontPublicKeyBase64Encoded = new sst.Secret("CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED");
+    const cloudfrontPrivateKeyBase64Encoded = new sst.Secret(
+      "CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED"
+    );
+
+    const { base64decode } = await import("nodejs-base64");
+
+    const cdnSigningKeyPair = new aws.cloudfront.PublicKey("AphroditeCdnSigningKeyPair", {
+      comment: "CDN signing key pair for signed URLs",
+      encodedKey: cloudfrontPublicKeyBase64Encoded.value.apply((v) => base64decode(v)),
+    });
+
+    const keypairId = new sst.Secret("CLOUDFRONT_KEYPAIR_ID", cdnSigningKeyPair.id);
+
+    const cdnKeyGroup = new aws.cloudfront.KeyGroup("AphroditeCdnKeyGroup", {
+      comment: "CDN key group for signed URLs",
+      items: [cdnSigningKeyPair.id],
+    });
+
+    const aphrodite = new sst.aws.Bucket("AphroditeBucket", { access: "cloudfront" });
+
+    const aphroditeRouter = new sst.aws.Router("AphroditeRouter", {
+      domain: {
+        name:
+          $app.stage === "production"
+            ? "aphrodite.cdn.reintersect.com"
+            : `${$app.stage}.aphrodite.cdn-internal.corp.reintersect.com`,
+        dns: sst.cloudflare.dns(),
+      },
+      transform: {
+        cdn: (args) => {
+          args.orderedCacheBehaviors = pulumi
+            .all([args.orderedCacheBehaviors, args.defaultCacheBehavior])
+            .apply(([existing, defaultBehavior]) => {
+              const newBehavior = {
+                pathPattern: "/*",
+                targetOriginId: defaultBehavior.targetOriginId,
+                viewerProtocolPolicy: "redirect-to-https",
+                cachePolicyId: defaultBehavior.cachePolicyId,
+                originRequestPolicyId: defaultBehavior.originRequestPolicyId,
+                functionAssociations: defaultBehavior?.functionAssociations,
+                trustedKeyGroups: [cdnKeyGroup.id],
+                allowedMethods: ["GET", "HEAD"],
+                cachedMethods: ["GET", "HEAD"],
+              };
+
+              return [...(existing ?? []), newBehavior];
+            });
+        },
+      },
+    });
+    aphroditeRouter.routeBucket("/", aphrodite);
 
     const vpc = new sst.aws.Vpc("BackendVPC", { bastion: true });
     const redis = new sst.aws.Redis("BackendRedis", {
@@ -167,6 +231,9 @@ export default $config({
         database,
         apollo,
         aphrodite,
+        keypairId,
+        cloudfrontPublicKeyBase64Encoded,
+        cloudfrontPrivateKeyBase64Encoded,
         aiKey,
         aiProvider,
         aiSummaryModel,
@@ -186,6 +253,8 @@ export default $config({
         stripeSecretKey,
         stripeWebhookSecret,
         triggerSecretKey,
+        aphroditeRouter,
+        apolloRouter,
       ],
       cluster,
       image: {
@@ -257,6 +326,7 @@ export default $config({
             ? `https://api.reintersect.com`
             : `https://${$app.stage}.api-internal.corp.reintersect.com`,
         GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
+        APP_STAGE: $app.stage,
       },
       wait: true,
     });
@@ -342,12 +412,14 @@ export default $config({
       },
     });
 
-    backendService.nodes.loadBalancer.arn.apply((arn) => {
-      new aws.wafv2.WebAclAssociation("BackendServiceAlbWebAclAssociation", {
-        resourceArn: arn,
-        webAclArn: wafAcl.arn,
+    if (!$app.stage.startsWith("local")) {
+      backendService.nodes.loadBalancer.arn.apply((arn) => {
+        new aws.wafv2.WebAclAssociation("BackendServiceAlbWebAclAssociation", {
+          resourceArn: arn,
+          webAclArn: wafAcl.arn,
+        });
       });
-    });
+    }
 
     const commonEnv = {
       ZERO_PUSH_URL: $interpolate`http://${lb.dnsName}/zero/push`,

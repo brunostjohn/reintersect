@@ -7,7 +7,14 @@ import { dev } from "./dev";
 import { Resource } from "sst";
 export { dev };
 
-export const appUrl = dev ? "http://localhost:5173" : "https://app.reintersect.com";
+const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
+  const subdomain = process.env.APP_STAGE as string;
+  if (subdomain === "production")
+    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
+  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+};
+
+export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
 
 export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;

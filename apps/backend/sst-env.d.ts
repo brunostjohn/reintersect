@@ -21,9 +21,17 @@ declare module "sst" {
       "name": string
       "type": "sst.aws.Bucket"
     }
+    "AphroditeRouter": {
+      "type": "sst.aws.Router"
+      "url": string
+    }
     "ApolloBucket": {
       "name": string
       "type": "sst.aws.Bucket"
+    }
+    "ApolloRouter": {
+      "type": "sst.aws.Router"
+      "url": string
     }
     "BETTER_AUTH_SECRET": {
       "type": "sst.sst.Secret"
@@ -55,6 +63,18 @@ declare module "sst" {
     "BackendVPC": {
       "bastion": string
       "type": "sst.aws.Vpc"
+    }
+    "CLOUDFRONT_KEYPAIR_ID": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
+    "CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
+    "CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED": {
+      "type": "sst.sst.Secret"
+      "value": string
     }
     "FEATUREBASE_JWT_SECRET": {
       "type": "sst.sst.Secret"
