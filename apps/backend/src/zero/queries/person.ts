@@ -11,6 +11,9 @@ export const person = syncedQueryWithContext(
       .where("organizationId", "=", orgId)
       .where("deactivated", "=", false)
       .where("id", "=", memberId)
+      .whereExists("user", (q) =>
+        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+      )
       .related("user");
   }
 );

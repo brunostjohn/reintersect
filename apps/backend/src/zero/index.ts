@@ -13,6 +13,9 @@ import {
   myPeople,
   person,
   messagesWithPerson,
+  circleMembers,
+  thisOrg,
+  orgMembers,
 } from "./queries";
 
 export const schema = {
@@ -30,6 +33,9 @@ export const queries = [
   myPeople,
   person,
   messagesWithPerson,
+  circleMembers,
+  thisOrg,
+  orgMembers,
 ];
 
 export const permissions = definePermissions(schema, () => ({}));

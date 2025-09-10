@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useEdenWebSocket, useSession, useTitleOverride, useTyping } from "$lib/hooks";
+  import { useEdenWebSocket, useSession, useTitle, useTyping } from "$lib/hooks";
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
@@ -137,20 +137,10 @@
     socket?.send({ type: "removeReaction", messageId, reaction });
   };
 
-  const titleStore = useTitleOverride();
-
-  watch(
-    () => [personQuery.current],
-    () => {
-      if (!personQuery.current?.user) return;
+  useTitle((titleStore) => {
+    if (personQuery.current?.user) {
       titleStore.title = `${personQuery.current?.user.firstName} ${personQuery.current?.user.lastName} | Reintersect`;
     }
-  );
-
-  onMount(() => {
-    return () => {
-      titleStore.clear();
-    };
   });
 </script>
 
@@ -158,7 +148,7 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if personQuery.details.type === "complete" && personQuery.current}
+    {#if personQuery.current && !personQuery.isFetching}
       <Avatar.Root class="size-10">
         <Avatar.Image
           src={wrapApollo(personQuery.current.user?.image)}
@@ -185,7 +175,7 @@
     {/if}
   </div>
 
-  {#if personQuery.details.type !== "complete"}
+  {#if personQuery.isFetching}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
@@ -200,14 +190,14 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if personQuery.details.type === "complete" && !personQuery.current}
+  {:else if personQuery.current && !personQuery.isFetching}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
         <Sticker class="text-muted-foreground size-10" />
         <p class="text-muted-foreground max-w-sm text-center">
-          {#if !personQuery.current}
+          {#if !personQuery.current && !personQuery.isFetching}
             This person does not exist or has been deleted.
           {:else}
             <!-- unreachable? -->

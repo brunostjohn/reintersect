@@ -57,11 +57,11 @@ class ViewWrapper<
     // Create a subscriber that manages view lifecycle
 
     this.#subscribe = createSubscriber((update) => {
-      watch([() => z.current, () => this.#query], () => {
+      watch.pre([() => z.current, () => this.#query], () => {
         this.#materializeIfNeeded(z);
       });
 
-      watch(
+      watch.pre(
         () => this.#view,
         () => {
           if (this.#view) {

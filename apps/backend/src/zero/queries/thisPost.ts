@@ -25,6 +25,7 @@ export const thisPost = syncedQueryWithContext(
       )
       .related("author", (q) => q.related("user").one())
       .related("subscribers", (q) => q.where("memberId", "=", memberId))
+      .related("team")
       .one();
   }
 );

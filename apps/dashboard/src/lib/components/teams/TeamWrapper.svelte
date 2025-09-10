@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { Separator, Skeleton } from "@reintersect/ui";
+  import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import { eden, queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import type { ThisCircleResult } from "@reintersect/backend/zeroSchema";
+  import { useSession } from "$lib/hooks";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
-  import { createQuery } from "@tanstack/svelte-query";
   import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisCircle } from "@reintersect/backend/zeroSchema";
@@ -16,14 +15,14 @@
   interface Props {
     teamSlug: string;
     children?: Snippet;
-    child?: Snippet<[InferOutput["team"][":slug"]["get"]]>;
+    child?: Snippet<[ThisCircleResult]>;
   }
 
   const { teamSlug: slug, children, child }: Props = $props();
 
   const session = useSession();
 
-  const zeroQuery = useZeroQuery(() =>
+  const thisCircleQuery = useZeroQuery(() =>
     thisCircle(
       {
         memberId: $session.data?.member?.id,
@@ -33,14 +32,10 @@
       slug
     )
   );
-
-  $inspect(
-    zeroQuery.current?.members.find((member) => member.member?.id === $session.data?.member?.id)
-  );
 </script>
 
-{#if zeroQuery.current && zeroQuery.details.type === "complete"}
-  {@const { emoji, name, members, image } = zeroQuery.current}
+{#if thisCircleQuery.current && !thisCircleQuery.isFetching}
+  {@const { emoji, name, members, image } = thisCircleQuery.current}
   <div class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4">
     <div
       class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
@@ -66,12 +61,12 @@
     <div class="relative -top-12 mt-6 flex w-full gap-4">
       <div class="w-[70%]">
         {@render children?.()}
-        {@render child?.(zeroQuery.current)}
+        {@render child?.(thisCircleQuery.current)}
       </div>
       <Separator orientation="vertical" class="" />
       <TeamSidebar {members} />
     </div>
   </div>
-{:else}
+{:else if thisCircleQuery.isFetching}
   <TeamSkeleton />
 {/if}

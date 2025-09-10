@@ -203,6 +203,10 @@ export const auth = betterAuth({
           return "235678";
         }
 
+        if (dev) {
+          return "111111";
+        }
+
         return randomInt(100000, 999999).toString();
       },
       sendVerificationOTP: async ({ email, otp, type }) => {
@@ -240,7 +244,7 @@ export const auth = betterAuth({
           });
 
           if (!member) {
-            throw new Error("Member not found");
+            return { userId: session.user.id };
           }
 
           return {
@@ -250,7 +254,7 @@ export const auth = betterAuth({
           };
         },
         getSubject: async (session) => {
-          const orgId = session.activeOrganizationId as string | undefined;
+          const orgId = session.session.activeOrganizationId as string | undefined;
           const { result: member } = await db.member.findFirst({
             where: {
               organizationId: orgId,
@@ -259,7 +263,7 @@ export const auth = betterAuth({
           });
 
           if (!member) {
-            throw new Error("Member not found");
+            return session.user.id;
           }
 
           return member.id;

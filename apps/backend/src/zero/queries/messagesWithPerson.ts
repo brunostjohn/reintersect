@@ -9,8 +9,20 @@ export const messagesWithPerson = syncedQueryWithContext(
     return builder.memberChatMessage
       .where("fromMemberId", "=", memberId)
       .where("toMemberId", "=", personId)
-      .whereExists("fromMember", (q) => q.where("deactivated", "=", false))
-      .whereExists("toMember", (q) => q.where("deactivated", "=", false))
+      .whereExists("fromMember", (q) =>
+        q
+          .where("deactivated", "=", false)
+          .whereExists("user", (q) =>
+            q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+          )
+      )
+      .whereExists("toMember", (q) =>
+        q
+          .where("deactivated", "=", false)
+          .whereExists("user", (q) =>
+            q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+          )
+      )
       .related("fromMember", (q) => q.related("user"))
       .related("toMember", (q) => q.related("user"))
       .related("reactions", (q) => q.related("member", (q) => q.related("user")))
