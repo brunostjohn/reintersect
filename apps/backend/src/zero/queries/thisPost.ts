@@ -1,6 +1,6 @@
 import { syncedQueryWithContext } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext } from "..";
+import { builder, SessionContext, SyncedQueryOutput } from "..";
 
 export const thisPost = syncedQueryWithContext(
   "thisPost",
@@ -30,4 +30,4 @@ export const thisPost = syncedQueryWithContext(
   }
 );
 
-export type ThisPostResult = NonNullable<Awaited<ReturnType<ReturnType<typeof thisPost>["run"]>>>;
+export type ThisPostResult = SyncedQueryOutput<typeof thisPost>;

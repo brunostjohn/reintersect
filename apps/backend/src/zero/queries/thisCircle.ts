@@ -1,6 +1,6 @@
 import { syncedQueryWithContext } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext } from "..";
+import { builder, SessionContext, SyncedQueryOutput } from "..";
 
 export const thisCircle = syncedQueryWithContext(
   "thisCircle",
@@ -27,6 +27,4 @@ export const thisCircle = syncedQueryWithContext(
   }
 );
 
-export type ThisCircleResult = NonNullable<
-  Awaited<ReturnType<ReturnType<typeof thisCircle>["run"]>>
->;
+export type ThisCircleResult = SyncedQueryOutput<typeof thisCircle>;

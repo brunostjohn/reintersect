@@ -1,18 +1,16 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
   import { Plus, Shapes } from "@reintersect/ui/icons";
-  import { createQuery } from "@tanstack/svelte-query";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
-  import { auth } from "$lib/authClient";
-  import { useSession, reactiveQueryArgs } from "$lib/hooks";
+  import { useSession } from "$lib/hooks";
   import { Novu } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { dev } from "$app/environment";
   import { createNovuQuery } from "$lib/components/notifications";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myCircles } from "@reintersect/backend/zeroSchema";
+  import { myCircles, meMember } from "@reintersect/backend/zeroSchema";
 
   const session = useSession();
   const teamsQuery = useZeroQuery(() => myCircles({ memberId: $session.data?.member?.id }));
@@ -52,25 +50,14 @@
       )
   );
 
-  const hasCreateCirclePermissionQuery = createQuery({
-    queryKey: ["hasCreateCirclePermission", "session"],
-    queryFn: async () => {
-      const { data } = await auth.organization.hasPermission({
-        permission: {
-          circle: ["create"],
-        },
-      });
-
-      return data?.success ?? false;
-    },
-  });
+  const meMemberQuery = useZeroQuery(() => meMember({ memberId: $session.data?.member?.id }));
 
   let createNewOpen = $state(false);
 </script>
 
 <Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
-  {#if $hasCreateCirclePermissionQuery.data}
+  {#if meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"}
     <Dialog.Root bind:open={createNewOpen}>
       <Dialog.Trigger>
         {#snippet child({ props: dialogProps })}

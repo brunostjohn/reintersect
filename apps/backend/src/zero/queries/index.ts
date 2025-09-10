@@ -8,6 +8,13 @@ export * from "./messagesWithPerson";
 export * from "./circleMembers";
 export * from "./thisOrg";
 export * from "./orgMembers";
+export * from "./meTeamMember";
+export * from "./typersMembers";
+export * from "./meMember";
+export * from "./myOrgs";
+export * from "./currentOrg";
+export * from "./searchMembersNotInCircle";
+export * from "./findTeamBySlug";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SyncedQueryOutput<Q extends (...args: any) => any> = NonNullable<

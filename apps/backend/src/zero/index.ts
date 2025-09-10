@@ -16,6 +16,13 @@ import {
   circleMembers,
   thisOrg,
   orgMembers,
+  meTeamMember,
+  typersMembers,
+  meMember,
+  myOrgs,
+  currentOrg,
+  searchMembersNotInCircle,
+  findTeamBySlug,
 } from "./queries";
 
 export const schema = {
@@ -25,7 +32,10 @@ export const schema = {
 } as const satisfies ZeroSchema;
 
 export const queries = [
+  // requiring auth
+  myOrgs,
   // requiring auth + org
+  currentOrg,
   myCircles,
   thisCircle,
   thisPost,
@@ -33,9 +43,16 @@ export const queries = [
   myPeople,
   person,
   messagesWithPerson,
-  circleMembers,
-  thisOrg,
   orgMembers,
+  meTeamMember,
+  typersMembers,
+  meMember,
+  searchMembersNotInCircle,
+  findTeamBySlug,
+  // requiring circle admin access
+  circleMembers,
+  // requiring org admin access
+  thisOrg,
 ];
 
 export const permissions = definePermissions(schema, () => ({}));

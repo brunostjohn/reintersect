@@ -4,10 +4,11 @@
   import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
   import { useSession } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { currentOrg } from "@reintersect/backend/zeroSchema";
 
   const session = useSession();
-  const orgsQuery = eden.organisations.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find?.(({ active }) => active));
+  const activeOrg = useZeroQuery(() => currentOrg({ memberId: $session.data?.member?.id }));
   const intercomQuery = eden.member.intercom.get.createQuery();
 
   onMount(() => {
@@ -26,7 +27,7 @@
 
   type UserArgs = Parameters<typeof update>[0];
   const intercomUser = $derived<UserArgs | undefined>(
-    $session.data && $intercomQuery.data
+    $session.data && $intercomQuery.data && activeOrg.current
       ? {
           user_id: $session.data.user.id,
           email: $session.data.user.email,
@@ -38,10 +39,10 @@
 
           intercom_user_jwt: $intercomQuery.data.token,
           company: {
-            company_id: activeOrg?.id,
-            name: activeOrg?.name,
+            company_id: activeOrg.current?.id,
+            name: activeOrg.current?.name,
 
-            created_at: activeOrg?.createdAt.getTime(),
+            created_at: new Date(activeOrg.current?.createdAt).getTime(),
           },
         }
       : undefined

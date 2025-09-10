@@ -1,11 +1,12 @@
 <script lang="ts">
   import { eden } from "$lib/backendClient";
   import { useSession } from "$lib/hooks";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { myOrgs } from "@reintersect/backend/zeroSchema";
 
   const session = useSession();
-  const orgsQuery = eden.organisations.get.createQuery();
+  const orgsQuery = useZeroQuery(() => myOrgs({ userId: $session.data?.member?.userId }));
   const featurebaseQuery = eden.member.featurebase.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find?.(({ active }) => active));
 
   let featurebaseIsIdentified = $state(false);
 
@@ -16,7 +17,6 @@
       !session?.user?.email ||
       !session?.user?.firstName ||
       !session?.user?.lastName ||
-      !activeOrg ||
       !$featurebaseQuery.data?.token ||
       !$featurebaseQuery.data?.userHash ||
       featurebaseIsIdentified
@@ -34,10 +34,10 @@
       userHash: $featurebaseQuery.data?.userHash,
       // @ts-expect-error - i know for a fact this exists
       profilePicture: session.user.imageUrl,
-      companies: $orgsQuery.data?.map(({ id, name, createdAt }) => ({
+      companies: orgsQuery.current?.map(({ id, name, createdAt }) => ({
         id,
         name,
-        createdAt: createdAt.toISOString(),
+        createdAt: new Date(createdAt).toISOString(),
       })),
     });
 

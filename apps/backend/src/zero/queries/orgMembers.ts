@@ -1,6 +1,6 @@
 import { syncedQueryWithContext } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext } from "..";
+import { builder, SessionContext, SyncedQueryOutput } from "..";
 
 export const orgMembers = syncedQueryWithContext(
   "orgMembers",
@@ -30,6 +30,4 @@ export const orgMembers = syncedQueryWithContext(
   }
 );
 
-export type OrgMembersResult = NonNullable<
-  Awaited<ReturnType<ReturnType<typeof orgMembers>["run"]>>
->;
+export type OrgMembersResult = SyncedQueryOutput<typeof orgMembers>;
