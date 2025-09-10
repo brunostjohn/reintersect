@@ -1,10 +1,5 @@
 import { schema as genSchema } from "@reintersect/database/zero";
-import {
-  CustomMutatorDefs,
-  Schema as ZeroSchema,
-  createBuilder,
-  definePermissions,
-} from "@rocicorp/zero";
+import { Schema as ZeroSchema, createBuilder, definePermissions } from "@rocicorp/zero";
 import {
   myCircles,
   thisCircle,
@@ -24,6 +19,7 @@ import {
   searchMembersNotInCircle,
   findTeamBySlug,
 } from "./queries";
+import { createServerMutators } from "./mutations";
 
 export const schema = {
   ...genSchema,
@@ -59,13 +55,9 @@ export const permissions = definePermissions(schema, () => ({}));
 
 export const builder = createBuilder(schema);
 
-export const createMutators = () => ({}) as const satisfies CustomMutatorDefs;
-
-export const createServerMutators = () => ({}) as const satisfies CustomMutatorDefs;
-
 export type Schema = typeof schema;
 
-export type Mutators = ReturnType<typeof createMutators>;
+export type Mutators = ReturnType<typeof createServerMutators>;
 
 export type { SessionContext } from "../routes/zero";
 

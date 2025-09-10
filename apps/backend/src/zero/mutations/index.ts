@@ -1,8 +1,10 @@
-import { CustomMutatorImpl } from "@rocicorp/zero";
-import { Schema } from "..";
+import { SessionContext } from "..";
+import { createPostClientMutators, createPostServerMutators } from "./post";
 
-export type Mutator<TWrappedTransaction, TArgs> = CustomMutatorImpl<
-  Schema,
-  TWrappedTransaction,
-  TArgs
->;
+export const createClientMutators = (session: SessionContext) => ({
+  ...createPostClientMutators(session),
+});
+
+export const createServerMutators = (session: SessionContext) => ({
+  ...createPostServerMutators(session),
+});
