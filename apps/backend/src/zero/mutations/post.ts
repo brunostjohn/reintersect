@@ -1,3 +1,7 @@
+/// TODO
+// MOVE CLIENT MUTATORS TO DIFFERENT FILES
+// IF ANY SERVER MODULE IS IN THE IMPORT GRAPH, VITE SHITS ITSELF. WHICH IS SUBOPTIMAL
+
 import { CustomMutatorDefs, Transaction, ReadonlyJSONValue } from "@rocicorp/zero";
 import { SessionContext, Schema } from "..";
 import { createId } from "@paralleldrive/cuid2";
