@@ -1,40 +1,39 @@
 import type { ColumnDef } from "@tanstack/table-core";
 import { renderComponent } from "@reintersect/ui";
-import type { InferOutput } from "$lib/backendClient";
+import { wrapApollo } from "$lib/utils";
 import UserRow from "./userRow.svelte";
 import DataTableActions from "./dataTableActions.svelte";
 import RoleSelect from "./roleSelect.svelte";
-
-type WorkspaceMembers = InferOutput["workspace"]["members"]["get"];
+import type { OrgMembersResult } from "@reintersect/backend/zeroSchema";
 
 export const membersTableColumns: (
   limit: number,
   page: number,
   search: string
-) => ColumnDef<WorkspaceMembers["members"][number]>[] = (limit, page, search) => [
+) => ColumnDef<OrgMembersResult[number]>[] = (limit, page, search) => [
   {
     accessorKey: "user",
     header: "User",
     cell: ({ row }) =>
       renderComponent(UserRow, {
-        firstName: row.original.user.firstName!,
-        lastName: row.original.user.lastName!,
-        image: row.original.user.imageUrl ?? undefined,
+        firstName: row?.original?.user?.firstName,
+        lastName: row?.original?.user?.lastName,
+        image: wrapApollo(row?.original?.user?.image),
         id: row.original.id,
       }),
   },
   {
     accessorKey: "email",
     header: "Email",
-    cell: ({ row }) => row.original.user.email,
+    cell: ({ row }) => row?.original?.user?.email,
   },
   {
     accessorKey: "role",
     header: "Role",
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
-        value: row.original.role,
-        id: row.original.id,
+        value: row.original.member.role,
+        id: row.original.member.id,
         limit,
         page,
         search,

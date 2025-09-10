@@ -16,6 +16,7 @@ export const myPeople = syncedQueryWithContext(
       .whereExists("user", (q) =>
         q.where("firstName", "!=", "null").where("lastName", "!=", "null")
       )
-      .related("user");
+      .related("user")
+      .orderBy("createdAt", "desc");
   }
 );

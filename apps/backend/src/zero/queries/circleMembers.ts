@@ -36,7 +36,8 @@ export const circleMembers = syncedQueryWithContext(
                 .where("lastName", "!=", "null")
             )
           : q.related("user")
-      );
+      )
+      .orderBy("createdAt", "desc");
   }
 );
 

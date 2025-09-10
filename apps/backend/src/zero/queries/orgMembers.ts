@@ -4,8 +4,8 @@ import { builder, SessionContext } from "..";
 
 export const orgMembers = syncedQueryWithContext(
   "orgMembers",
-  z.tuple([]),
-  ({ memberId, orgId }: SessionContext) => {
+  z.tuple([z.object({ search: z.string().optional() })]),
+  ({ memberId, orgId }: SessionContext, { search }) => {
     return builder.member
       .whereExists("organization", (q) =>
         q.where("id", "=", orgId).whereExists("members", (q) =>
@@ -15,7 +15,18 @@ export const orgMembers = syncedQueryWithContext(
             .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
         )
       )
-      .related("user");
+      .related("user", (q) =>
+        (search?.trim()?.length ?? 0) > 0
+          ? q.where(({ or, cmp }) =>
+              or(
+                cmp("firstName", "ILIKE", `%${search}%`),
+                cmp("lastName", "ILIKE", `%${search}%`),
+                cmp("email", "ILIKE", `%${search}%`)
+              )
+            )
+          : q
+      )
+      .orderBy("createdAt", "desc");
   }
 );
 

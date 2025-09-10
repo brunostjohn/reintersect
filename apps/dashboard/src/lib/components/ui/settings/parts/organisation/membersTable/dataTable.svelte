@@ -1,32 +1,32 @@
-<script lang="ts" generics="TData,TValue">
-  import { type ColumnDef, getCoreRowModel, type PaginationState } from "@tanstack/table-core";
+<script lang="ts">
+  import {
+    getCoreRowModel,
+    getPaginationRowModel,
+    type PaginationState,
+  } from "@tanstack/table-core";
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { eden, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
+  import { useSession } from "$lib/hooks";
   import InvitePopover from "./invitePopover.svelte";
-  import { createQuery } from "@tanstack/svelte-query";
   import { membersTableColumns } from "./index";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { orgMembers } from "@reintersect/backend/zeroSchema";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
-  const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersOptions = $derived(
-    queries.workspace.members.get.queryOptions({
-      query: {
-        limit: pagination.pageSize,
-        page: pagination.pageIndex + 1,
-        search: debouncedSearchValue.current.trim(),
+  let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
+  const session = useSession();
+  const membersQuery = useZeroQuery(() =>
+    orgMembers(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.session?.activeOrganizationId ?? "",
       },
-    })
+      { search: debouncedSearchValue.current.trim() }
+    )
   );
-  const membersQuery = createQuery(reactiveQueryArgs(() => membersOptions));
-
-  type DataTableProps<TValue> = {
-    columns: ColumnDef<TValue>[];
-  };
 
   const columns = $derived(
     membersTableColumns(
@@ -39,10 +39,23 @@
   const table = $derived(
     createSvelteTable({
       get data() {
-        return $membersQuery.data?.members as TData[];
+        return membersQuery.current;
+      },
+      state: {
+        get pagination() {
+          return pagination;
+        },
       },
       columns,
       getCoreRowModel: getCoreRowModel(),
+      getPaginationRowModel: getPaginationRowModel(),
+      onPaginationChange: (updater) => {
+        if (typeof updater === "function") {
+          pagination = updater(pagination);
+        } else {
+          pagination = updater;
+        }
+      },
     })
   );
 </script>
@@ -54,13 +67,13 @@
         placeholder="Filter emails..."
         class="max-w-sm"
         bind:value={searchValue}
-        disabled={!$membersQuery.data}
+        disabled={!membersQuery.current}
       />
-      <InvitePopover disabled={!$membersQuery.data} />
+      <InvitePopover disabled={!membersQuery.current} />
     </div>
   </div>
   <div class="rounded-md border">
-    {#if $membersQuery.data}
+    {#if !membersQuery.isFetching && membersQuery.current}
       <Table.Root>
         <Table.Header>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
@@ -95,7 +108,7 @@
         </Table.Body>
       </Table.Root>
     {:else}
-      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
+      <div class="text-muted-foreground flex flex-col items-center gap-1 p-4">
         <LoaderCircle class="animate-spin" />
         <p>Fetching members...</p>
       </div>
@@ -106,9 +119,9 @@
       variant="outline"
       size="sm"
       onclick={() => {
-        pagination.pageIndex -= 1;
+        table.previousPage();
       }}
-      disabled={pagination.pageIndex < 1}
+      disabled={!table.getCanPreviousPage()}
     >
       Previous
     </Button>
@@ -116,9 +129,9 @@
       variant="outline"
       size="sm"
       onclick={() => {
-        pagination.pageIndex += 1;
+        table.nextPage();
       }}
-      disabled={!$membersQuery.data?.hasNext}
+      disabled={!table.getCanNextPage()}
     >
       Next
     </Button>
