@@ -118,6 +118,11 @@ export default $config({
       },
     });
 
+    const dbSubnetGroup = new aws.rds.SubnetGroup("BackendDatabaseSubnetGroup", {
+      subnetIds: vpc.publicSubnets,
+      name: "BackendDatabaseSubnetGroup",
+    });
+
     const database = new sst.aws.Aurora("BackendDatabase", {
       vpc,
       engine: "postgres",
@@ -130,6 +135,13 @@ export default $config({
         max: $app.stage === "production" ? "2 ACU" : "1 ACU",
       },
       transform: {
+        cluster: {
+          dbSubnetGroupName: dbSubnetGroup.name,
+        },
+        instance: {
+          publiclyAccessible: true,
+          dbSubnetGroupName: dbSubnetGroup.name,
+        },
         clusterParameterGroup: {
           parameters: [
             {
@@ -147,6 +159,7 @@ export default $config({
         port: 5432,
       },
     });
+
     const cluster = new sst.aws.Cluster("BackendCluster", { vpc });
 
     const { execSync } = await import("child_process");
