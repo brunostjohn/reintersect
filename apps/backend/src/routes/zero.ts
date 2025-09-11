@@ -41,7 +41,14 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
   .post(
     "/push",
     async ({ request }) => {
-      const result = await processor.process(createServerMutators(), request);
+      const jwt = request.headers.get("Authorization")?.split(" ")[1];
+      if (!jwt) {
+        return new Response("Unauthorized", { status: 401 });
+      }
+
+      const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+
+      const result = await processor.process(createServerMutators(session), request);
 
       return result;
     },
