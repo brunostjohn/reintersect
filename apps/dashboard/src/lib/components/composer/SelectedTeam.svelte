@@ -1,10 +1,13 @@
 <script lang="ts">
   import { Skeleton } from "@reintersect/ui";
   import { X } from "@reintersect/ui/icons";
+  // eslint-disable-next-line import-x/no-duplicates
   import { slide } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisCircle } from "@reintersect/backend/zeroSchema";
   import { useSession } from "$lib/hooks";
+  // eslint-disable-next-line import-x/no-duplicates
+  import { untrack } from "svelte";
 
   interface Props {
     slug: string;
@@ -28,11 +31,11 @@
 
   $effect(() => {
     if (!teamQuery.isFetching && !teamQuery.current) {
-      onRemove?.();
+      untrack(() => onRemove?.());
     }
 
     if (!teamQuery.isFetching && teamQuery.current) {
-      onSelectedTeamIsLegit?.();
+      untrack(() => onSelectedTeamIsLegit?.());
     }
   });
 
@@ -74,7 +77,7 @@
         </div>
       {/if}
     </button>
-  {:else}
+  {:else if teamQuery.isFetching}
     <div class="pointer-events-none flex w-fit items-center gap-2 rounded-full border px-4 py-2">
       <Skeleton class="size-6 rounded-full" />
       <Skeleton class="h-4 w-32" />
