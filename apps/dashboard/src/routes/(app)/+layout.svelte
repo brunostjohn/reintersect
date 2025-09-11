@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
-  import posthog from "posthog-js";
+  import { posthog } from "$lib/posthog";
   import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";

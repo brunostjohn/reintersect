@@ -44,7 +44,7 @@
 <div class="mt-8 flex flex-col">
   {#if postsInCircleQuery.current && !postsInCircleQuery.isFetching}
     {#if postsInCircleQuery.current.length > 0}
-      <WindowVirtualizer data={postsInCircleQuery.current} getKey={(post) => post.id}>
+      <WindowVirtualizer data={postsInCircleQuery.current} getKey={(post) => post.id} overscan={2}>
         {#snippet children(post, index)}
           <MessageBoardPostPreview
             {post}

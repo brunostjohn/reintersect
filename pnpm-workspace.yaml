@@ -52,22 +52,22 @@ catalog:
   vaul-svelte: ^1.0.0-next.6
   nuqs-svelte: ^1.1.4
   ## FRONTEND PACKAGES ##
-  "@tiptap/core": ^2.11.5
-  "@tiptap/extension-bubble-menu": ^2.11.5
-  "@tiptap/extension-collaboration": ^2.11.5
-  "@tiptap/extension-placeholder": ^2.11.5
-  "@tiptap/extension-typography": ^2.11.5
-  "@tiptap/extension-underline": ^2.11.5
-  "@tiptap/pm": ^2.11.5
-  "@tiptap/starter-kit": ^2.11.5
-  "@tiptap/suggestion": ^2.11.5
-  "@tiptap/extension-emoji": ^2.26.0
+  "@tiptap/core": 3.4.2
+  "@tiptap/extension-bubble-menu": 3.4.2
+  "@tiptap/extension-collaboration": 3.4.2
+  "@tiptap/extension-placeholder": 3.4.2
+  "@tiptap/extension-typography": 3.4.2
+  "@tiptap/extension-underline": 3.4.2
+  "@tiptap/pm": 3.4.2
+  "@tiptap/starter-kit": 3.4.2
+  "@tiptap/suggestion": 3.4.2
+  "@tiptap/extension-emoji": 3.4.2
   tailwind-merge: ^2.6.0
   tailwind-variants: ^0.3.1
   tailwindcss: ^3.4.17
   tailwindcss-animate: ^1.0.7
   tippy.js: ^6.3.7
-  tiptap-extension-global-drag-handle: ^0.1.18
+  tiptap-extension-global-drag-handle: 0.1.18
   clsx: ^2.1.1
   emoji-mart: ^5.6.0
   emoji-picker-element: ^1.26.1
@@ -171,7 +171,7 @@ catalog:
   better-auth-harmony: ^1.2.5
   "@better-auth/stripe": 1.3.8
   ## OTHER PACKAGES ##
-  "@tiptap/html": ^2.22.3
+  "@tiptap/html": 3.4.2
   "@types/bun": ^1.2.2
   bun-types: ^1.2.2
   glob: ^11.0.1

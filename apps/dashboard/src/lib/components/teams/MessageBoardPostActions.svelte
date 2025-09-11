@@ -13,9 +13,13 @@
     post: ThisPostResult;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
+    viewingInfinite?: boolean;
   }
 
-  const { post, teamSlug, onSubmitReaction }: Props = $props();
+  const { post, teamSlug, onSubmitReaction, viewingInfinite }: Props = $props();
+
+  let replyTooltipTrigger = $state<HTMLElement | null>(null);
+  let reactionTooltipTrigger = $state<HTMLElement | null>(null);
 
   const handlePressAddReply = async () => {
     await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
@@ -42,6 +46,15 @@
   };
 </script>
 
+{#snippet replyContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? replyTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reply</p>
+  </Tooltip.Content>
+{/snippet}
+
 <div class="mr-1 flex items-center">
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
@@ -51,15 +64,21 @@
             onclick: createNonPropagatingHandler(handlePressAddReply),
           })}
           variant="ghost"
+          bind:ref={replyTooltipTrigger}
           class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
         >
           <MessageCircle class="!size-5" />
         </Button>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-      <p>Add a reply</p>
-    </Tooltip.Content>
+
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render replyContent()}
+      </Tooltip.Portal>
+    {:else}
+      {@render replyContent()}
+    {/if}
   </Tooltip.Root>
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
@@ -75,6 +94,7 @@
                   onclick: createNonPropagatingHandler(handlePressAddReaction),
                 })}
                 variant="ghost"
+                bind:ref={reactionTooltipTrigger}
                 class={cn(
                   "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
@@ -87,8 +107,21 @@
         </MessageBoardPostReactionPicker>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-      <p>Add a reaction</p>
-    </Tooltip.Content>
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render reactionContent()}
+      </Tooltip.Portal>
+    {:else}
+      {@render reactionContent()}
+    {/if}
   </Tooltip.Root>
 </div>
+
+{#snippet reactionContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? reactionTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reaction</p>
+  </Tooltip.Content>
+{/snippet}
