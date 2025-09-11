@@ -29,6 +29,7 @@
     "@intercom/messenger-js-sdk": "^0.0.14",
     "@napi-rs/canvas": "^0.1.74",
     "@novu/js": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/frecency": "workspace:*",

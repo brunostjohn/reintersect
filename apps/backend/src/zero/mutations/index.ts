@@ -1,6 +1,7 @@
 import { SessionContext } from "..";
-import { createPostClientMutators } from "./client";
+import { createPostClientMutators, createReactionClientMutators } from "./client";
 
 export const createClientMutators = (session: SessionContext) => ({
   ...createPostClientMutators(session),
+  ...createReactionClientMutators(session),
 });

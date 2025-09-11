@@ -1,97 +1,26 @@
 <script lang="ts">
-  import { queries } from "$lib/backendClient";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { toast } from "svelte-sonner";
-  import { captureException } from "@sentry/sveltekit";
+  import { useSession } from "$lib/hooks";
   import MessageBoardPostCommentReaction from "./MessageBoardPostCommentReaction.svelte";
-  import {
-    optimisticCommentReactionInfinite,
-    optimisticRevertCommentReactionInfinite,
-  } from "./commentReactionMutation";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     comment: ThisPostResult["comments"][number];
     postId: string;
-    teamSlug: string;
   }
 
-  const { comment, teamSlug, postId }: Props = $props();
+  const { comment, postId }: Props = $props();
 
   const session = useSession();
-  const queryClient = useQueryClient();
-
-  const infiniteKey = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .infiniteComments.get.infiniteQueryOptions({ query: { limit: 4 } }).queryKey
-  );
-
-  const reactMutationOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .comment({ commentId: comment.id })
-      .reaction.post.mutationOptions()
-  );
-  const reactMutation = createMutation(reactiveQueryArgs(() => reactMutationOptions));
+  const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    await queryClient.cancelQueries(infiniteKey);
-    const oldData = queryClient.getQueryData(infiniteKey);
-    optimisticCommentReactionInfinite(emoji, queryClient, session, teamSlug, postId, comment.id);
-    await $reactMutation.mutateAsync(
-      { emoji },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries(infiniteKey);
-          await queryClient.refetchQueries(infiniteKey);
-        },
-        onError: async (error) => {
-          queryClient.setQueryData(infiniteKey, oldData);
-          toast.error("Failed to add reaction");
-          captureException(error);
-        },
-      }
-    );
+    // z.current.mutate.postReaction.create({ emoji, postId, id: createId() });
   };
 
-  const unreactMutationOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .comment({ commentId: comment.id })
-      .reaction.delete.mutationOptions()
-  );
-  const unreactMutation = createMutation(reactiveQueryArgs(() => unreactMutationOptions));
-
   const unreactMutate = async (emoji: string) => {
-    await queryClient.cancelQueries(infiniteKey);
-    const oldData = queryClient.getQueryData(infiniteKey);
-    optimisticRevertCommentReactionInfinite(
-      emoji,
-      queryClient,
-      session,
-      teamSlug,
-      postId,
-      comment.id
-    );
-    await $unreactMutation.mutateAsync(
-      { emoji },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries(infiniteKey);
-          await queryClient.refetchQueries(infiniteKey);
-        },
-        onError: (error) => {
-          queryClient.setQueryData(infiniteKey, oldData);
-          toast.error("Failed to remove reaction");
-          captureException(error);
-        },
-      }
-    );
+    // z.current.mutate.postReaction.delete({ emoji, postId });
   };
 
   const groupedReactions = $derived(

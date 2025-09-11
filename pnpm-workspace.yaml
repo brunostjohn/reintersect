@@ -3,6 +3,7 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  "@paralleldrive/cuid2": 2.2.2
   ## SST PACKAGES ##
   sst: 3.17.12
   ## NOVU PACKAGES ##
