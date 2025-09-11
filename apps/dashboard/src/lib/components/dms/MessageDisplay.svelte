@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Virtualizer } from "virtua/svelte";
+  import { Virtualizer, VList } from "virtua/svelte";
   import { Sticker } from "@reintersect/ui/icons";
   import { useSession } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
@@ -28,52 +28,50 @@
     )
   );
 
-  const processedMessages = $derived(
-    messagesWithPersonQuery.current
-      ?.map((message, index, array) => {
-        const isFirstMessage = index === array.length - 1;
-        const prevMessage = array[index + 1];
-        const nextMessage = array[index - 1];
-        const isFullMessage =
-          isFirstMessage ||
-          message.fromMemberId !== prevMessage.fromMemberId ||
-          new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
+  // const processedMessages = $derived(
+  //   messagesWithPersonQuery.current?.map((message, index, array) => {
+  //     const isFirstMessage = index === array.length - 1;
+  //     const prevMessage = array[index + 1];
+  //     const nextMessage = array[index - 1];
+  //     const isFullMessage =
+  //       isFirstMessage ||
+  //       message.fromMemberId !== prevMessage.fromMemberId ||
+  //       new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
 
-        const isPrevFullMessage =
-          prevMessage &&
-          (message.fromMemberId !== prevMessage.fromMemberId ||
-            new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() >
-              10000);
+  //     const isPrevFullMessage =
+  //       prevMessage &&
+  //       (message.fromMemberId !== prevMessage.fromMemberId ||
+  //         new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() >
+  //           10000);
 
-        const isNextFullMessage =
-          nextMessage &&
-          (message.fromMemberId !== nextMessage.fromMemberId ||
-            new Date(nextMessage.createdAt).getTime() - new Date(message.createdAt).getTime() >
-              10000);
+  //     const isNextFullMessage =
+  //       nextMessage &&
+  //       (message.fromMemberId !== nextMessage.fromMemberId ||
+  //         new Date(nextMessage.createdAt).getTime() - new Date(message.createdAt).getTime() >
+  //           10000);
 
-        return {
-          fromUser: message.fromMember,
-          time: message.createdAt,
-          contents: message.content,
-          isFullMessage,
-          id: message.id,
-          isFirstMessage,
-          isLastMessage: index === 0,
-          isNextFullMessage,
-          isPrevFullMessage,
-          reactions: message.reactions,
-        };
-      })
-      .reverse()
-  );
+  //     return {
+  //       fromUser: message.fromMember,
+  //       time: message.createdAt,
+  //       contents: message.content,
+  //       isFullMessage,
+  //       id: message.id,
+  //       isFirstMessage,
+  //       isLastMessage: index === 0,
+  //       isNextFullMessage,
+  //       isPrevFullMessage,
+  //       reactions: message.reactions,
+  //     };
+  //   })
+  // );
 
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();
   let shouldStickToBottom = $state(true);
   let isPrepend = $state(false);
 
   export const scrollToBottom = () => {
-    if (!list || !processedMessages) return;
-    list.scrollToIndex(processedMessages.length - 1, {
+    if (!list || !messagesWithPersonQuery.current) return;
+    list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
       align: "end",
     });
   };
@@ -92,22 +90,22 @@
     isPrepend = true;
   };
 
-  let processedMessagesLengthOld = $state(0);
+  let messagesWithPersonQueryLengthOld = $state(0);
 
   $effect(() => {
-    if (!processedMessages || !list || !shouldStickToBottom) return;
-    if (processedMessages.length === processedMessagesLengthOld) return;
+    if (!messagesWithPersonQuery.current || !list || !shouldStickToBottom) return;
+    if (messagesWithPersonQuery.current.length === messagesWithPersonQueryLengthOld) return;
 
-    processedMessagesLengthOld = processedMessages.length;
+    messagesWithPersonQueryLengthOld = messagesWithPersonQuery.current.length;
 
-    list.scrollToIndex(processedMessages.length - 1, {
+    list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
       align: "end",
     });
   });
 </script>
 
-{#if processedMessages}
-  {#if processedMessages.length === 0}
+{#if messagesWithPersonQuery.current}
+  {#if messagesWithPersonQuery.current.length === 0}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
@@ -122,17 +120,27 @@
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
-      <Virtualizer
-        data={processedMessages}
-        getKey={({ id: messageId }) => messageId}
+      <VList
+        data={messagesWithPersonQuery.current}
+        getKey={({ id }) => id}
         bind:this={list}
         onscroll={handleScroll}
-        shift={isPrepend}
+        shift={!isPrepend}
       >
-        {#snippet children(item)}
-          <MessageGroup {...item} {createReaction} {removeReaction} />
+        {#snippet children(message, index)}
+          <MessageGroup
+            {message}
+            {createReaction}
+            {removeReaction}
+            prevMessage={index > 0 ? messagesWithPersonQuery.current[index - 1] : null}
+            nextMessage={index < messagesWithPersonQuery.current.length - 1
+              ? messagesWithPersonQuery.current[index + 1]
+              : null}
+            isLastMessage={index === 0}
+            isFirstMessage={index === messagesWithPersonQuery.current.length - 1}
+          />
         {/snippet}
-      </Virtualizer>
+      </VList>
     </div>
   {/if}
 {/if}

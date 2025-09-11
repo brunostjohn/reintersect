@@ -120,7 +120,7 @@ export default $config({
 
     const dbSubnetGroup = new aws.rds.SubnetGroup("BackendDatabaseSubnetGroup", {
       subnetIds: vpc.publicSubnets,
-      name: "BackendDatabaseSubnetGroup",
+      name: `backend-database-subnet-group-${$app.stage}`,
     });
 
     const database = new sst.aws.Aurora("BackendDatabase", {
@@ -340,6 +340,7 @@ export default $config({
             : `https://${$app.stage}.api-internal.corp.reintersect.com`,
         GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
         APP_STAGE: $app.stage,
+        TRIGGER_SECRET_KEY: triggerSecretKey.value,
       },
       wait: true,
     });

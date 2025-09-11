@@ -60,7 +60,8 @@
   {@attach hoverPrefetch.attachment}
 >
   <div
-    class="border-muted-foreground overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
+    class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
+    class:mb-0={isLastPost}
     class:pointer-events-none={false}
     class:animate-pulse={false}
     class:border-muted-foreground={!false && !expandComments}

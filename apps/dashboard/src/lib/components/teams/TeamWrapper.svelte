@@ -44,6 +44,7 @@
         src={image ?? `https://avatar.vercel.sh/${slug}`}
         alt="{slug}'s banner"
         class="h-full w-full"
+        loading="lazy"
       />
     </div>
 

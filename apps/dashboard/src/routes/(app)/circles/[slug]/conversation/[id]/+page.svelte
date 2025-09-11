@@ -12,7 +12,6 @@
 
   const { data }: PageProps = $props();
   const session = useSession();
-
   const thisPostQuery = useZeroQuery(() =>
     thisPost(
       {
@@ -53,9 +52,9 @@
   <ChevronLeft class="size-4" />Go back
 </button>
 
-{#if thisPostQuery.current && !thisPostQuery.isFetching}
+{#if thisPostQuery.current}
   <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments />
-{:else if thisPostQuery.isFetching}
+{:else if thisPostQuery.isFetching && !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />
   </SkeletonContext>

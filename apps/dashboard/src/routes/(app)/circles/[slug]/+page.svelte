@@ -5,6 +5,7 @@
   import { useSession, useTitle } from "$lib/hooks";
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
   import { useZeroQuery } from "$lib/components/zero";
+  import { WindowVirtualizer } from "virtua/svelte";
 
   const { data }: PageProps = $props();
 
@@ -40,18 +41,22 @@
 </script>
 
 <NewPost teamName={teamQuery.current?.name} teamSlug={data.slug} />
-<div class="mt-8 flex flex-col gap-4">
+<div class="mt-8 flex flex-col">
   {#if postsInCircleQuery.current && !postsInCircleQuery.isFetching}
-    {#each postsInCircleQuery.current as post (post.id)}
-      <MessageBoardPostPreview
-        {post}
-        teamSlug={data.slug}
-        isLastPost={false}
-        sessionStore={session}
-      />
+    {#if postsInCircleQuery.current.length > 0}
+      <WindowVirtualizer data={postsInCircleQuery.current} getKey={(post) => post.id}>
+        {#snippet children(post, index)}
+          <MessageBoardPostPreview
+            {post}
+            teamSlug={data.slug}
+            sessionStore={session}
+            isLastPost={index === postsInCircleQuery.current.length - 1}
+          />
+        {/snippet}
+      </WindowVirtualizer>
     {:else}
       <MessageBoardEmptyState />
-    {/each}
+    {/if}
   {/if}
   {#if postsInCircleQuery.isFetching}
     <div class="flex flex-col gap-4">

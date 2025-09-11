@@ -34,6 +34,7 @@
     ...rest,
     server: ZERO_URL,
     schema,
+    logLevel: dev ? "debug" : "error",
     userID: userID ?? "anon",
     kvStore: kvStore ?? "idb",
     mutators: decodedJwt ? createClientMutators(decodedJwt as SessionContext) : undefined,

@@ -1,5 +1,5 @@
 import { extract, type MaybeGetter } from "runed";
-import type { Query, Schema, PullRow, CustomMutatorDefs } from "@rocicorp/zero";
+import type { Query, Schema, PullRow, CustomMutatorDefs, TTL } from "@rocicorp/zero";
 import { useZeroGeneric, Z } from "$lib/components/zero";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
@@ -12,6 +12,7 @@ interface HoverPrefetchOptions<
   TReturn = PullRow<TTable, TSchema>,
 > {
   queries: MaybeArray<Query>;
+  ttl?: TTL;
 }
 
 const ONE_MINUTE = 5 * 60 * 1000;
@@ -23,16 +24,18 @@ class HoverPrefetchStore<
   TMutators extends CustomMutatorDefs | undefined = undefined,
 > {
   #queries: MaybeArray<Query<TSchema, TTable, TReturn>>;
+  #ttl: TTL | undefined;
   #attachment: Attachment;
   #lastPrefetch = $state<Date | null>(null);
   #isPrefetching = $state(false);
 
   constructor(options: MaybeGetter<HoverPrefetchOptions<TSchema, TTable, TReturn>>) {
     this.#queries = $derived(extract(options).queries);
+    this.#ttl = $derived(extract(options).ttl);
     const z = useZeroGeneric<TSchema, TMutators>();
 
     this.#attachment = $derived((node: Element) => {
-      const off = on(node, "mouseenter", () => this.#runQueries(z, this.#queries));
+      const off = on(node, "mouseenter", () => this.#runQueries(z, this.#queries, this.#ttl));
 
       return () => off();
     });
@@ -40,7 +43,8 @@ class HoverPrefetchStore<
 
   async #runQueries(
     z: Z<TSchema, TMutators>,
-    queries: MaybeArray<Query<TSchema, TTable, TReturn>>
+    queries: MaybeArray<Query<TSchema, TTable, TReturn>>,
+    ttl: TTL | undefined
   ) {
     if (
       this.#isPrefetching ||
@@ -53,11 +57,15 @@ class HoverPrefetchStore<
     if (Array.isArray(queries)) {
       await Promise.all(
         queries.map(async (query) => {
-          z.current.preload(query);
+          z.current.preload(query, {
+            ttl,
+          });
         })
       );
     } else {
-      z.current.preload(queries);
+      z.current.preload(queries, {
+        ttl,
+      });
     }
 
     this.#lastPrefetch = new Date();

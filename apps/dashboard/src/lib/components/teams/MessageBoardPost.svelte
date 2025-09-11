@@ -95,7 +95,7 @@
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
       <Avatar.Root class="size-10">
-        <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
+        <Avatar.Image src={wrapApollo(post.author?.user?.image)} loading="lazy" />
         <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
           >{post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}</Avatar.Fallback
         >
@@ -119,22 +119,26 @@
       </div>
     </div>
 
-    <Tiptap
-      class="mb-2 px-6 text-3xl font-semibold"
-      json={post.title as unknown as JSONContent}
-      type="title"
-      editable={false}
-      autofocus={false}
-      disableDefaultExtensions
-    />
-    <Tiptap
-      json={post.content as JSONContent}
-      editable={false}
-      autofocus={false}
-      bind:this={replyEditor}
-      class="mb-6 px-6"
-      type="posts"
-    />
+    {#key post.title}
+      <Tiptap
+        class="mb-2 px-6 text-3xl font-semibold"
+        json={post.title as unknown as JSONContent}
+        type="title"
+        editable={false}
+        autofocus={false}
+        disableDefaultExtensions
+      />
+    {/key}
+    {#key post.content}
+      <Tiptap
+        json={post.content as JSONContent}
+        editable={false}
+        autofocus={false}
+        bind:this={replyEditor}
+        class="mb-6 px-6"
+        type="posts"
+      />
+    {/key}
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={false} />

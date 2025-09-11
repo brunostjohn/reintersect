@@ -18,29 +18,35 @@
 
   const session = useSession();
 
-  const hoverPrefetch = useHoverPrefetch(() => ({
-    queries: [
-      person(
-        {
-          memberId: $session.data?.member?.id,
-          orgId: $session.data?.member?.organizationId,
-          userId: $session.data?.member?.userId,
-        },
-        id
-      ),
-      messagesWithPerson(
-        {
-          memberId: $session.data?.member?.id,
-          orgId: $session.data?.member?.organizationId,
-          userId: $session.data?.member?.userId,
-        },
-        id
-      ),
-    ],
+  const personHoverPrefetch = useHoverPrefetch(() => ({
+    queries: person(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
+      },
+      id
+    ),
+    ttl: "forever",
+  }));
+
+  const messagesWithPersonHoverPrefetch = useHoverPrefetch(() => ({
+    queries: messagesWithPerson(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
+      },
+      id
+    ),
+    ttl: "1h",
   }));
 </script>
 
-<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
+<Sidebar.MenuItem
+  {@attach personHoverPrefetch.attachment}
+  {@attach messagesWithPersonHoverPrefetch.attachment}
+>
   <Sidebar.MenuButton
     isActive={page.url.pathname === `/people/${id}`}
     onclick={() => goto(`/people/${id}`)}

@@ -47,7 +47,7 @@
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
-    socket?.send({ type: "message", content: trimmedContent });
+    z.current.mutate.message.create({ content: trimmedContent, toMemberId, id: createId() });
     editor?.clearContent();
     display?.scrollToBottom();
   };
@@ -151,7 +151,7 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if personQuery.current && !personQuery.isFetching}
+    {#if personQuery.hasData && personQuery.current}
       <Avatar.Root class="size-10">
         <Avatar.Image
           src={wrapApollo(personQuery.current.user?.image)}
@@ -178,7 +178,7 @@
     {/if}
   </div>
 
-  {#if personQuery.isFetching}
+  {#if personQuery.isFetching && !personQuery.hasData}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}

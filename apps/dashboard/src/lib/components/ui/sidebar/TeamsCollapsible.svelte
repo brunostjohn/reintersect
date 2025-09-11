@@ -18,32 +18,37 @@
 
   const session = useSession();
 
-  const hoverPrefetch = useHoverPrefetch(() => ({
-    queries: [
-      thisCircle(
-        {
-          memberId: $session.data?.member?.id,
-          orgId: $session.data?.member?.organizationId,
-          userId: $session.data?.member?.userId,
-        },
-        slug
-      ),
-      postsInCircle(
-        {
-          memberId: $session.data?.member?.id,
-          orgId: $session.data?.member?.organizationId,
-          userId: $session.data?.member?.userId,
-        },
-        slug
-      ),
-    ],
+  const thisCircleHoverPrefetch = useHoverPrefetch(() => ({
+    queries: thisCircle(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
+      },
+      slug
+    ),
+    ttl: "forever",
+  }));
+  const postsInCircleHoverPrefetch = useHoverPrefetch(() => ({
+    queries: postsInCircle(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
+      },
+      slug
+    ),
+    ttl: "1h",
   }));
 
   const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
-<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
+<Sidebar.MenuItem
+  {@attach thisCircleHoverPrefetch.attachment}
+  {@attach postsInCircleHoverPrefetch.attachment}
+>
   <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()}

@@ -6,7 +6,6 @@ import type {
   Schema,
   TypedView,
 } from "@rocicorp/zero";
-
 import { createSubscriber } from "svelte/reactivity";
 import type { Z } from "./Z.svelte";
 // Not sure why, TS doesn't really want to allow the import using @rocicorp/zero directly
@@ -35,7 +34,7 @@ class ViewWrapper<
   TTable extends keyof TSchema["tables"] & string,
   TReturn,
 > {
-  #view: TypedView<HumanReadable<TReturn>> | undefined;
+  #view: TypedView<HumanReadable<TReturn>> | undefined = $state();
   #data = $state<Entry>({ "": undefined });
   #status = $state<QueryResultDetails>({ type: "unknown" });
   #subscribe: () => void;
@@ -44,15 +43,15 @@ class ViewWrapper<
   #query: QueryDef<TSchema, TTable, TReturn>;
 
   constructor(
-    private query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+    private query: QueryDef<TSchema, TTable, TReturn>,
     private onMaterialized: MaybeGetter<(view: ViewWrapper<TSchema, TTable, TReturn>) => void>,
     private onDematerialized: MaybeGetter<() => void>
   ) {
     const z = useZeroGeneric<TSchema>();
     // Initialize the data based on format
-    this.#data = { "": extract(query).format.singular ? undefined : [] };
+    this.#data = { "": query.format.singular ? undefined : [] };
 
-    this.#query = $derived(extract(query));
+    this.#query = query;
 
     // Create a subscriber that manages view lifecycle
 
@@ -115,7 +114,7 @@ class ViewWrapper<
 
   #materializeIfNeeded(z: Z<TSchema>) {
     if (!this.#view) {
-      this.#view = z?.current?.materialize(extract(this.query));
+      this.#view = z?.current?.materialize(this.#query);
       this.onMaterialized(this);
     }
   }
@@ -136,7 +135,7 @@ class ViewStore {
   getView<TSchema extends Schema, TTable extends keyof TSchema["tables"] & string, TReturn>(
     clientID: string,
     query: QueryDef<TSchema, TTable, TReturn>,
-    enabled: MaybeGetter<boolean> = true
+    enabled: boolean = true
   ): ViewWrapper<TSchema, TTable, TReturn> {
     if (!enabled) {
       return new ViewWrapper(
@@ -146,25 +145,23 @@ class ViewStore {
       );
     }
 
-    const hash = query.hash() + clientID;
-    let existing = this.#views.get(hash);
-
-    if (!existing) {
-      existing = new ViewWrapper(
-        query,
-        (view) => {
-          const lastView = this.#views.get(hash);
-          if (lastView && lastView !== view) {
-            throw new Error("View already exists");
-          }
-          this.#views.set(hash, view);
-        },
-        () => this.#views.delete(hash)
-      );
-      this.#views.set(hash, existing);
+    if (this.#views.has(query.hash() + clientID)) {
+      return this.#views.get(query.hash() + clientID)!;
     }
 
-    return existing;
+    const view = new ViewWrapper(
+      query,
+      (view) => {
+        const lastView = this.#views.get(query.hash() + clientID);
+        if (lastView && lastView !== view) {
+          throw new Error("View already exists");
+        }
+        this.#views.set(query.hash() + clientID, view);
+      },
+      () => this.#views.delete(query.hash() + clientID)
+    );
+    this.#views.set(query.hash() + clientID, view);
+    return view;
   }
 }
 
@@ -195,8 +192,9 @@ export class Query<
     this.#default_snapshot_current = $derived(this.#default_snapshot[0] as HumanReadable<TReturn>);
     this.#default_snapshot_details = $derived(this.#default_snapshot[1]);
     this.#view = $derived(
-      viewStore.getView<TSchema, TTable, TReturn>(this.#id, this.#query_impl, enabled)
+      viewStore.getView<TSchema, TTable, TReturn>(this.#id, extract(query), extract(enabled))
     );
+
     this.#view_current = $derived(this.#view.current[0]);
     this.#view_details = $derived(this.#view.current[1]);
   }

@@ -26,7 +26,7 @@ export const messagesWithPerson = syncedQueryWithContext(
       .related("fromMember", (q) => q.related("user"))
       .related("toMember", (q) => q.related("user"))
       .related("reactions", (q) => q.related("member", (q) => q.related("user")))
-      .orderBy("createdAt", "desc");
+      .orderBy("createdAt", "asc");
   }
 );
 

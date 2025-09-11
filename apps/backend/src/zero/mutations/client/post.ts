@@ -32,7 +32,7 @@ export const createPostClientMutators = (session: SessionContext) =>
           throw new Error("Team not found");
         }
 
-        tx.mutate.teamMessageBoardPost.insert({
+        await tx.mutate.teamMessageBoardPost.insert({
           id,
           title,
           content,

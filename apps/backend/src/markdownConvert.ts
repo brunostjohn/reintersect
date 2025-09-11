@@ -24,3 +24,23 @@ export const convertToMarkdown = (
 
   return nhm.translate(html);
 };
+
+export const convertToMarkdownConsistentWithBrowser = (
+  content: JSONContent,
+  type: ExtensionType,
+  options?: ExtensionConfig
+) => {
+  const html = generateHTML(
+    content,
+    getExtensions(type, {
+      editable: false,
+      autofocus: false,
+      smallerHeadings: true,
+      disableDragHandle: true,
+      disableDefaultExtensions: false,
+      ...options,
+    })
+  );
+
+  return html.replace(/<[^>]+>/g, "");
+};
