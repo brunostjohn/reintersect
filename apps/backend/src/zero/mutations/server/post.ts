@@ -1,59 +1,12 @@
-/// TODO
-// MOVE CLIENT MUTATORS TO DIFFERENT FILES
-// IF ANY SERVER MODULE IS IN THE IMPORT GRAPH, VITE SHITS ITSELF. WHICH IS SUBOPTIMAL
-
-import { CustomMutatorDefs, Transaction, ReadonlyJSONValue } from "@rocicorp/zero";
-import { SessionContext, Schema } from "..";
+import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { SessionContext, Schema } from "../..";
 import { createId } from "@paralleldrive/cuid2";
 import { createNewPostReplyTopicKey } from "@/notifications";
 import { novu } from "@/novu";
 import { posthog } from "@/posthog";
 import { AISummaryAndNotifyTask } from "@/trigger";
 import { tasks } from "@trigger.dev/sdk/v3";
-
-interface CreatePostArgs {
-  title: ReadonlyJSONValue;
-  content: ReadonlyJSONValue;
-  teamSlug: string;
-  id: string;
-}
-
-export const createPostClientMutators = (session: SessionContext) =>
-  ({
-    post: {
-      create: async (tx: Transaction<Schema>, { title, content, teamSlug, id }: CreatePostArgs) => {
-        const team = await tx.query.team
-          .whereExists("members", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
-              )
-          )
-          .where("slug", "=", teamSlug)
-          .one();
-
-        if (!team) {
-          throw new Error("Team not found");
-        }
-
-        tx.mutate.teamMessageBoardPost.insert({
-          id,
-          title,
-          content,
-          teamId: team.id,
-          authorId: session.memberId,
-          createdAt: new Date().getTime(),
-          updatedAt: new Date().getTime(),
-        });
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+import { CreatePostArgs, createPostClientMutators } from "../client";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);

@@ -1,7 +1,8 @@
 import { Elysia } from "elysia";
 import { PushProcessor, ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
 import { handleGetQueriesRequest } from "@rocicorp/zero/server";
-import { createServerMutators, queries, schema } from "@/zeroSchema";
+import { queries, schema } from "@/zeroSchema";
+import { createServerMutators } from "@/zero/mutations/server";
 import postgres from "postgres";
 import { withValidation, ReadonlyJSONValue } from "@rocicorp/zero";
 import { decode } from "jsonwebtoken";

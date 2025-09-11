@@ -14,6 +14,8 @@
   import { createAIContext } from "@ai-sdk/svelte";
   import { ZeroInit } from "$lib/components/zero";
   import { auth } from "$lib/authClient";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { jwtDecode } from "jwt-decode";
 
   interface Props {
     children: Snippet;
@@ -79,28 +81,32 @@
   });
 
   createAIContext();
+
+  const jwt = createQuery({
+    queryKey: ["zeroJwt", $session.data?.member?.id],
+    // eslint-disable-next-line @tanstack/query/no-void-query-fn
+    queryFn: async () =>
+      new Promise<string | undefined>(async (resolve, reject) => {
+        await auth.getSession({
+          fetchOptions: {
+            onSuccess: (ctx) => {
+              const jwt = ctx.response.headers.get("set-auth-jwt");
+              resolve(jwt ?? undefined);
+            },
+            onError: (error) => {
+              reject(error);
+            },
+          },
+        });
+      }),
+  });
+
+  const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<ZeroInit
-  userID={$session.data?.member?.id ?? "anon"}
-  auth={async () =>
-    new Promise<string | undefined>(async (resolve, reject) => {
-      await auth.getSession({
-        fetchOptions: {
-          onSuccess: (ctx) => {
-            const jwt = ctx.response.headers.get("set-auth-jwt");
-
-            resolve(jwt ?? undefined);
-          },
-          onError: (error) => {
-            reject(error);
-          },
-        },
-      });
-    })}
->
+<ZeroInit userID={$session.data?.member?.id ?? "anon"} auth={$jwt.data} {decodedJwt}>
   <Intercom />
   <FeatureBaseSDK />
   <FeatureBase />

@@ -19,7 +19,7 @@ import {
   searchMembersNotInCircle,
   findTeamBySlug,
 } from "./queries";
-import { createServerMutators } from "./mutations";
+import { createClientMutators } from "./mutations";
 
 export const schema = {
   ...genSchema,
@@ -57,7 +57,7 @@ export const builder = createBuilder(schema);
 
 export type Schema = typeof schema;
 
-export type Mutators = ReturnType<typeof createServerMutators>;
+export type Mutators = ReturnType<typeof createClientMutators>;
 
 export type { SessionContext } from "../routes/zero";
 
