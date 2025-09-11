@@ -80,8 +80,8 @@
       {/key}
     </div>
     <div class="relative -left-1 mt-1 flex flex-wrap items-center gap-1">
-      <MessageBoardPostCommentActions {comment} {postId} {teamSlug} />
-      <MessageBoardPostCommentReactionList {comment} {postId} {teamSlug} />
+      <MessageBoardPostCommentActions {comment} />
+      <MessageBoardPostCommentReactionList {comment} />
     </div>
   </div>
 </div>

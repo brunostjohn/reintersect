@@ -7,20 +7,19 @@
 
   interface Props {
     comment: ThisPostResult["comments"][number];
-    postId: string;
   }
 
-  const { comment, postId }: Props = $props();
+  const { comment }: Props = $props();
 
   const session = useSession();
   const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    // z.current.mutate.postReaction.create({ emoji, postId, id: createId() });
+    z.current.mutate.commentReaction.create({ emoji, commentId: comment.id, id: createId() });
   };
 
   const unreactMutate = async (emoji: string) => {
-    // z.current.mutate.postReaction.delete({ emoji, postId });
+    z.current.mutate.commentReaction.delete({ emoji, commentId: comment.id });
   };
 
   const groupedReactions = $derived(

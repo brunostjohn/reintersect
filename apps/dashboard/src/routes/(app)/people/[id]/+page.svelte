@@ -13,9 +13,10 @@
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   // eslint-disable-next-line import-x/no-duplicates
   import { fly } from "svelte/transition";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { person } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
+  import { createId } from "@paralleldrive/cuid2";
 
   const { data }: PageProps = $props();
 
@@ -129,12 +130,14 @@
     });
   });
 
+  const z = useZero();
+
   const createReaction = (messageId: string, reaction: string) => {
-    socket?.send({ type: "reaction", messageId, reaction });
+    z.current.mutate.messageReaction.create({ emoji: reaction, messageId, id: createId() });
   };
 
   const removeReaction = (messageId: string, reaction: string) => {
-    socket?.send({ type: "removeReaction", messageId, reaction });
+    z.current.mutate.messageReaction.delete({ emoji: reaction, messageId });
   };
 
   useTitle((titleStore) => {
@@ -190,7 +193,7 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if personQuery.current && !personQuery.isFetching}
+  {:else if !personQuery.current && !personQuery.isFetching}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
