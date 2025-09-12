@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
-  import posthog from "posthog-js";
+  import { posthog } from "$lib/posthog";
   import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
@@ -12,9 +12,10 @@
   import { FeatureBaseSDK } from "$lib/components";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import ErrorBoundary from "./ErrorBoundary.svelte";
-  import { useQueryClient } from "@tanstack/svelte-query";
-  import { queries } from "$lib/backendClient";
+  import { ZeroInit } from "$lib/components/zero";
+  import { auth } from "$lib/authClient";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { jwtDecode } from "jwt-decode";
 
   interface Props {
     children: Snippet;
@@ -80,38 +81,61 @@
   });
 
   createAIContext();
+
+  const jwt = createQuery({
+    queryKey: ["zeroJwt", $session.data?.member?.id],
+    // eslint-disable-next-line @tanstack/query/no-void-query-fn
+    queryFn: async () =>
+      new Promise<string | undefined>(async (resolve, reject) => {
+        await auth.getSession({
+          fetchOptions: {
+            onSuccess: (ctx) => {
+              const jwt = ctx.response.headers.get("set-auth-jwt");
+              resolve(jwt ?? undefined);
+            },
+            onError: (error) => {
+              reject(error);
+            },
+          },
+        });
+      }),
+  });
+
+  const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Intercom />
-<FeatureBaseSDK />
-<FeatureBase />
-<PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
+<ZeroInit userID={$session.data?.member?.id ?? "anon"} auth={$jwt.data} {decodedJwt}>
+  <Intercom />
+  <FeatureBaseSDK />
+  <FeatureBase />
+  <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
 
-<Sidebar.Provider
-  style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-  class="bg-background desktop:!bg-background/70"
->
-  <Composer />
-  <AppSidebar />
-  <Sidebar.Inset class="bg-background desktop:!bg-transparent">
-    <!-- <AppHeader /> -->
-    <div
-      class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
-    >
-      <main
-        class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+  <Sidebar.Provider
+    style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+    class="bg-background desktop:!bg-background/70"
+  >
+    <Composer />
+    <AppSidebar />
+    <Sidebar.Inset class="bg-background desktop:!bg-transparent">
+      <!-- <AppHeader /> -->
+      <div
+        class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
       >
-        <!-- <svelte:boundary>
+        <main
+          class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+        >
+          <!-- <svelte:boundary>
         {@render children()}
 
         {#snippet failed(error, reset)}
           <ErrorBoundary {error} {reset} />
         {/snippet}
       </svelte:boundary> -->
-        {@render children()}
-      </main>
-    </div>
-  </Sidebar.Inset>
-</Sidebar.Provider>
+          {@render children()}
+        </main>
+      </div>
+    </Sidebar.Inset>
+  </Sidebar.Provider>
+</ZeroInit>

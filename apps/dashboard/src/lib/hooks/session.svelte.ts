@@ -5,7 +5,9 @@ import {
   useQueryClient,
   type QueryObserverResult,
 } from "@tanstack/svelte-query";
+// eslint-disable-next-line import-x/no-duplicates
 import { get } from "svelte/store";
+// eslint-disable-next-line import-x/no-duplicates
 import { onMount } from "svelte";
 import { auth } from "$lib/authClient";
 import { dev } from "$app/environment";

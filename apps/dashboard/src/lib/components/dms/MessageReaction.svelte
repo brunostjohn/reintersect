@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { type InferOutput } from "$lib/backendClient";
+  import { type MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import { useEmojiColour, type SessionStore } from "$lib/hooks";
-  import { createNonPropagatingHandler } from "$lib/utils";
+  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
@@ -9,7 +9,7 @@
   interface Props {
     session: SessionStore;
     emoji: string;
-    reactions: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"][number][];
+    reactions: MessagesWithPersonResult[number]["reactions"][number][];
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
   }
@@ -17,7 +17,7 @@
   const { reactions, session, onReact, onUnreact, emoji }: Props = $props();
 
   const isReacted = $derived(
-    reactions.some((reaction) => reaction.member.user.id === session.user?.id)
+    reactions.some((reaction) => reaction?.member?.user?.id === session.user?.id)
   );
 
   let userClicked = $state(false);
@@ -54,7 +54,7 @@
         >
           <div
             class={cn(
-              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
+              "bg-background pointer-events-none absolute inset-0 rounded-full transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"
@@ -70,7 +70,7 @@
             </p>
             {#key reactions.length}
               <p
-                class="absolute inset-0 leading-none text-muted-foreground"
+                class="text-muted-foreground absolute inset-0 leading-none"
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >
@@ -84,20 +84,23 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
-      {#each reactions ?? [] as reaction (reaction.member.user.id)}
+      {#each reactions ?? [] as reaction (reaction?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <Avatar.Root class="size-4">
-            <Avatar.Image src={reaction.member.user.imageUrl} alt={reaction.member.user.name} />
+            <Avatar.Image
+              src={wrapApollo(reaction?.member?.user?.image)}
+              alt={reaction?.member?.user?.firstName}
+            />
             <Avatar.Fallback class="text-[0.5rem]">
-              {reaction.member.user.firstName?.slice(0, 1)}{reaction.member.user.lastName?.slice(
+              {reaction?.member?.user?.firstName?.slice(
                 0,
                 1
-              )}
+              )}{reaction?.member?.user?.lastName?.slice(0, 1)}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="text-sm">
-            {reaction.member.user.firstName}
-            {reaction.member.user.lastName}
+            {reaction?.member?.user?.firstName}
+            {reaction?.member?.user?.lastName}
           </p>
         </div>
       {/each}

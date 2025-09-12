@@ -12,11 +12,11 @@ This is the company monorepo. It contains _all_ of our code.
 4. Cd back into the root and run `pnpm install`.
 5. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
 6. Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).
-7. Good luck!
+7. Get yourself a Cloudflare API key and put it in a `.env` in the `apps/backend` directory. Required for SST.
+8. Good luck!
 
 ## Tools you might find useful
 
-- Terraform for IaC.
 - Stripe CLI for forwarding webhooks.
 
 ## Repo structure
@@ -42,6 +42,12 @@ The main branch is the production branch. The moment your PR is merges, that shi
     │   └── typescript-config/
     └── infra/ - Terraform we use to deploy infra
 ```
+
+## Stupid ass footguns
+
+### Novu hates you
+
+Whenever you add a new workflow (ie. new type of notification), Novu will attempt to sync while deploying. In 99% of cases, this fucking fails (probably because the in-CI await for AWS deployments to be complete hates us). When that happens, open up the Novu dashboard, set the env to prod, and copy the secret key. Then go into the `backend` package and run `NOVU_SECRET_KEY=the-key pnpm novu:deploy:prod` and let it cook. Make sure the newest deploy is up when this happens. Then your notification should work.
 
 ## How we write code
 

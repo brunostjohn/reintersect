@@ -51,6 +51,7 @@ services:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: password
       POSTGRES_DB: testdb
+    command: postgres -c wal_level=logical
   # To disable the simulation of network latency, comment out the code below.
   latency:
     image: alpine:latest

@@ -13,10 +13,10 @@ import {
   createNovuHash,
   uploadUserImage,
 } from "@/utils";
-import { env } from "@/env";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { novu } from "@/novu";
+import { Resource } from "sst";
 
 export interface MemberInvite {
   memberId: string;
@@ -34,6 +34,7 @@ const validateBetterAuthError = (error: unknown, code: string) =>
 export const memberHandle = createElysia({
   guardUser: true,
   guardOrg: true,
+  detail: { tags: ["Member"] },
 })
   .get("/member/intercom", async ({ user }) => {
     const intercomJwt = {
@@ -42,7 +43,7 @@ export const memberHandle = createElysia({
       user_email: user.email,
     };
 
-    const token = jwt.sign(intercomJwt, env.INTERCOM_API_SECRET, {
+    const token = jwt.sign(intercomJwt, Resource.INTERCOM_API_SECRET.value, {
       expiresIn: "1h",
     });
 
@@ -64,7 +65,7 @@ export const memberHandle = createElysia({
       })),
     };
 
-    const token = jwt.sign(userData, env.FEATUREBASE_JWT_SECRET, {
+    const token = jwt.sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
       algorithm: "HS256",
     });
 
@@ -102,7 +103,7 @@ export const memberHandle = createElysia({
         },
       });
 
-      const token = jwt.sign(userData, env.FEATUREBASE_JWT_SECRET, {
+      const token = jwt.sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
         algorithm: "HS256",
       });
 

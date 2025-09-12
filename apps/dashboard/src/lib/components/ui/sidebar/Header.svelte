@@ -4,10 +4,13 @@
   import { toast } from "svelte-sonner";
   import { auth } from "$lib";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { dropAllDatabases } from "@rocicorp/zero";
+  import { useQueryClient } from "@tanstack/svelte-query";
 
   const sessionStore = auth.useSession();
   const { data: session } = $derived($sessionStore);
-
+  const qc = useQueryClient();
   const initials = $derived(
     (session?.user?.firstName?.charAt(0) ?? "") + (session?.user?.lastName?.charAt(0) ?? "")
   );
@@ -20,9 +23,19 @@
         onSuccess: () => void toast.success("Signed out!"),
       },
     });
+    if (error) {
+      toast.error("Failed to sign out");
+    }
 
-    if (error) void toast.error("Failed to sign out");
-    if (!error) await goto("/auth");
+    await qc.invalidateQueries({ queryKey: ["session"] });
+    await qc.refetchQueries({ queryKey: ["session"] });
+    await qc.invalidateQueries({ refetchType: "all" });
+
+    const { errors } = await dropAllDatabases();
+    if (errors.length > 0) {
+      toast.error("Failed to sign out");
+    }
+    await goto(resolve("/auth"));
   };
 </script>
 

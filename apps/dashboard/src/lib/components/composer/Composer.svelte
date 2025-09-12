@@ -7,17 +7,32 @@
   import TeamInput from "./TeamInput.svelte";
   import SelectedTeam from "./SelectedTeam.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { createPostMutation } from "../teams/newPostMutation.svelte";
   import { useDebounce } from "runed";
   import { posthog } from "$lib/posthog";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
+  import slugify from "slugify";
+  import removeMarkdown from "remove-markdown";
+  import { convertToMarkdown } from "$lib/markdownConvert";
+  import { toast } from "svelte-sonner";
 
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
   const handleInitTasks = async () => {
     await tick();
     await tick();
+    await tick();
+
+    if (composerState.resetOnNextOpen) {
+      composerState.resetOnNextOpen = false;
+      titleEditorRef?.clearContent();
+      editorRef?.clearContent();
+      selectedTeam = null;
+      selectedTeamIsLegit = false;
+    }
+
     await tick();
 
     if (composerTeam.team) {
@@ -151,33 +166,50 @@
     recalculateIsSubmittable();
   };
 
+  const z = useZero();
+  let isPending = $state(false);
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
 
-    await $postMutation.mutateAsync({
-      title: titleEditorRef?.getTrimmedContent()!,
-      content: editorRef?.getTrimmedContent()!,
+    isPending = true;
+
+    const title = titleEditorRef?.getTrimmedContent()!;
+
+    const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
+      lower: true,
+      strict: true,
+      trim: true,
     });
+    const id = `${postTitle}-${createId().slice(0, 8)}`;
+
+    const write = z.current.mutate.post.create({
+      title,
+      content: editorRef?.getTrimmedContent()!,
+      teamSlug: selectedTeam!,
+      id,
+    });
+
+    // aint gonna work until the client resolves
+    await write.client;
+
+    const teamSlug = selectedTeam;
+
+    write.server.catch(() => {
+      toast.error("Something went wrong while creating the post.", {
+        description: "Please try again.",
+      });
+
+      goto(resolve(`/circles/${teamSlug}`));
+    });
+
+    composerState.open = false;
+    composerState.hasUserFuckedWithComposer = false;
+    composerState.resetOnNextOpen = true;
+
+    goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
+
+    isPending = false;
   };
-
-  const queryClient = useQueryClient();
-  const postMutation = createPostMutation(queryClient, () => ({
-    teamSlug: selectedTeam!,
-    onPosted: (postId: string) => {
-      // Capture team slug before resetting
-      const teamSlug = selectedTeam;
-
-      titleEditorRef?.clearContent();
-      editorRef?.clearContent();
-      selectedTeam = null;
-      composerState.open = false;
-      composerState.hasUserFuckedWithComposer = false;
-      selectedTeamIsLegit = false;
-
-      // Navigate to the new post
-      goto(`/circles/${teamSlug}/conversation/${postId}`);
-    },
-  }));
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
@@ -217,7 +249,7 @@
       />
     </div>
     <div class="flex justify-end">
-      <Button disabled={!isSubmittable || $postMutation.isPending} onclick={handleSubmit}>
+      <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
         Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>

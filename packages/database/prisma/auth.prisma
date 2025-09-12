@@ -29,6 +29,17 @@ model User {
   @@map("user")
 }
 
+model JWKS {
+  id         String   @id @default(cuid())
+  publicKey  String
+  privateKey String
+  createdAt  DateTime @default(now())
+
+  @@unique([id])
+  @@index([id])
+  @@map("jwks")
+}
+
 model Account {
   id                    String    @id @default(cuid())
   accountId             String

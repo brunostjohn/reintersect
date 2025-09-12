@@ -6,7 +6,7 @@
   setContext("avatarColor", "bg-muted-foreground/20");
 
   interface Props {
-    teamName: string;
+    teamName: string | undefined;
     teamSlug: string;
   }
 

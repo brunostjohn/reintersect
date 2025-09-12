@@ -1,4 +1,4 @@
 import { Resend } from "resend";
-import { env } from "../env";
+import { Resource } from "sst";
 
-export const resend = new Resend(env.RESEND_API_KEY);
+export const resend = new Resend(Resource.RESEND_API_KEY.value);

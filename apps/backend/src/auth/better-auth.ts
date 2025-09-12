@@ -10,6 +10,8 @@ import {
   oneTap,
   apiKey,
   createAuthMiddleware,
+  jwt,
+  customSession,
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
@@ -17,7 +19,7 @@ import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
 import { log } from "../log";
-import { env } from "../env";
+import { Resource } from "sst";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl, dev } from "../utils";
@@ -44,6 +46,27 @@ export const auth = betterAuth({
   //   },
   // },
   plugins: [
+    customSession(async ({ user, session }) => {
+      const orgId = session.activeOrganizationId as string | undefined;
+      if (!orgId) {
+        return {
+          session,
+          user,
+        };
+      }
+
+      const { result: member } = await db.member.findFirst({
+        where: {
+          organizationId: orgId,
+          userId: user.id,
+        },
+      });
+
+      return {
+        session: { ...session, activeMemberId: member?.id },
+        user,
+      };
+    }),
     organization({
       ac,
       roles: {
@@ -109,7 +132,7 @@ export const auth = betterAuth({
     }),
     stripePlugin({
       stripeClient: stripe,
-      stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+      stripeWebhookSecret: Resource.STRIPE_WEBHOOK_SECRET.value,
       createCustomerOnSignUp: false,
       // @ts-expect-error - for some reason types aren't inferred here
       authorizeReference: async ({ user, referenceId, action }) =>
@@ -180,6 +203,10 @@ export const auth = betterAuth({
           return "235678";
         }
 
+        if (dev) {
+          return "111111";
+        }
+
         return randomInt(100000, 999999).toString();
       },
       sendVerificationOTP: async ({ email, otp, type }) => {
@@ -205,6 +232,49 @@ export const auth = betterAuth({
         }
       },
     }),
+    jwt({
+      jwt: {
+        definePayload: async ({ session }) => {
+          const orgId = session.activeOrganizationId as string | undefined;
+          const { result: member } = await db.member.findFirst({
+            where: {
+              organizationId: orgId,
+              userId: session.userId,
+            },
+          });
+
+          if (!member) {
+            return { userId: session.user.id };
+          }
+
+          return {
+            memberId: member.id,
+            orgId,
+            userId: session.userId,
+          };
+        },
+        getSubject: async (session) => {
+          const orgId = session.session.activeOrganizationId as string | undefined;
+          const { result: member } = await db.member.findFirst({
+            where: {
+              organizationId: orgId,
+              userId: session.user.id,
+            },
+          });
+
+          if (!member) {
+            return session.user.id;
+          }
+
+          return member.id;
+        },
+      },
+      schema: {
+        jwks: {
+          modelName: "JWKS",
+        },
+      },
+    }),
     // emailHarmony({}),
   ],
   emailAndPassword: {
@@ -213,7 +283,13 @@ export const auth = betterAuth({
   },
   basePath: "/auth",
   trustedOrigins: !dev
-    ? ["https://app.reintersect.com", "reintersect://", "app://", "app://-"]
+    ? [
+        "https://app.reintersect.com",
+        "reintersect://",
+        "app://",
+        "app://-",
+        "https://dev.dashboard-internal.corp.reintersect.com",
+      ]
     : [
         "http://localhost:5173",
         "https://app.reintersect.com",
@@ -291,7 +367,7 @@ export const auth = betterAuth({
 
         const { user } = ctx.context.returned as { user: { image: string | null } };
 
-        if (user.image) {
+        if (user && user.image) {
           const url = await getFile({ key: user.image });
 
           return {

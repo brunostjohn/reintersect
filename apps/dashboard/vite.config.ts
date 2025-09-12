@@ -64,5 +64,6 @@ export default defineConfig({
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),
     "import.meta.env.VITEST": process.env.VITEST ? "true" : "false",
+    "import.meta.env.APP_DEPLOYMENT_ENV": `"${process.env.APP_DEPLOYMENT_ENV ?? "undeployed"}"`,
   },
 });

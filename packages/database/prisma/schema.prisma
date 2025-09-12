@@ -5,6 +5,13 @@ generator client {
   output          = "../generatedClient"
 }
 
+generator zero {
+  provider               = "prisma-generator-zero"
+  remapTablesToCamelCase = true
+  enumAsUnion            = true
+  output                 = "../generatedZero"
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

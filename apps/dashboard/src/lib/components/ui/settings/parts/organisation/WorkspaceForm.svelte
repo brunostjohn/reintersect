@@ -8,9 +8,15 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
   import { workspaceFormSchema } from "./workspaceFormSchema";
-  import { eden, queries } from "$lib/backendClient";
+  import { eden } from "$lib/backendClient";
   import { dev } from "$app/environment";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { type ThisOrgResult } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
+
+  interface Props {
+    thisOrg: ThisOrgResult;
+  }
+  const { thisOrg }: Props = $props();
 
   const workspaceMutation = eden.organisation.patch.createMutation(undefined, {
     onError: (e) => {
@@ -21,11 +27,8 @@
     },
   });
 
-  const queryClient = useQueryClient();
-  const orgsQuery = eden.organisations.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find((org) => org.active));
   const form = superForm(
-    { image: undefined as File | undefined, name: activeOrg?.name },
+    { image: undefined as File | undefined, name: thisOrg.name! },
     {
       validators: zod(workspaceFormSchema),
       SPA: true,
@@ -38,17 +41,6 @@
         await $workspaceMutation.mutateAsync({
           name: $formData.name,
           logo: $formData.image,
-        });
-
-        await queryClient.invalidateQueries({
-          queryKey: queries.organisations.get.queryOptions().queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries.organisations.get.queryOptions().queryKey,
-        });
-
-        toast.success("Workspace updated", {
-          description: "Your workspace has been updated successfully.",
         });
       },
     }
@@ -68,11 +60,7 @@
 
 <div class="flex flex-row items-center justify-start gap-4 align-middle">
   {#key $workspaceMutation.isError}
-    <ImageCropper.Root
-      src={activeOrg?.logoUrl ?? undefined}
-      onCropped={handleCropped}
-      disabled={$delayed}
-    >
+    <ImageCropper.Root src={wrapApollo(thisOrg.logo)} onCropped={handleCropped} disabled={$delayed}>
       <ImageCropper.UploadTrigger>
         <ImageCropper.Preview />
       </ImageCropper.UploadTrigger>

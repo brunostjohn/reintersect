@@ -1,47 +1,45 @@
 <script lang="ts">
-  import { Avatar, Button, Tooltip } from "@reintersect/ui";
+  import { Avatar, Tooltip } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
-  import type { InferOutput } from "$lib/backendClient";
+  import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReactionList from "./MessageReactionList.svelte";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    fromUser: {
-      user: {
-        firstName: string | null;
-        lastName: string | null;
-        imageUrl: string | null;
-      };
-    };
-    time: Date;
-    contents: unknown;
-    isFullMessage: boolean;
+    prevMessage: MessagesWithPersonResult[number] | null;
+    nextMessage: MessagesWithPersonResult[number] | null;
     isFirstMessage: boolean;
     isLastMessage: boolean;
-    isNextFullMessage: boolean;
-    isPrevFullMessage: boolean;
-    id: string;
-    reactions?: InferOutput["message"][":toMemberId"]["get"]["messages"][number]["reactions"];
+    message: MessagesWithPersonResult[number];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
   }
 
-  // eslint-disable-next-line svelte/no-unused-props
   const {
-    fromUser,
-    time,
-    contents,
-    isFullMessage,
+    prevMessage,
+    nextMessage,
     isFirstMessage,
     isLastMessage,
-    isNextFullMessage,
-    id,
-    reactions = [],
+    message,
     createReaction,
     removeReaction,
   }: Props = $props();
+
+  const isFullMessage = $derived(
+    isLastMessage ||
+      message.fromMemberId !== prevMessage?.fromMemberId ||
+      message.createdAt - prevMessage?.createdAt > 10000
+  );
+
+  const isNextFullMessage = $derived(
+    nextMessage
+      ? message.fromMemberId !== nextMessage.fromMemberId ||
+          nextMessage.createdAt - message.createdAt > 10000
+      : false
+  );
 
   let mouseInTooltip = $state(false);
   let mouseInTrigger = $state(false);
@@ -52,8 +50,8 @@
 
 <div
   class="flex max-w-full flex-col overflow-hidden"
-  class:pt-20={isFirstMessage}
-  class:pb-40={isLastMessage}
+  class:pt-20={isLastMessage}
+  class:pb-40={isFirstMessage}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -72,21 +70,22 @@
     {#if isFullMessage}
       <Avatar.Root>
         <Avatar.Fallback>
-          {fromUser.user.firstName?.charAt(0) ?? ""}{fromUser.user.lastName?.charAt(0) ?? ""}
+          {message?.fromMember?.user?.firstName?.charAt(0) ??
+            ""}{message?.fromMember?.user?.lastName?.charAt(0) ?? ""}
         </Avatar.Fallback>
-        <Avatar.Image src={fromUser.user.imageUrl} />
+        <Avatar.Image src={wrapApollo(message?.fromMember?.user?.image)} loading="lazy" />
       </Avatar.Root>
       <div class="max-w-full overflow-hidden">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">
-            {fromUser.user.firstName}
-            {fromUser.user.lastName}
+            {message?.fromMember?.user?.firstName}
+            {message?.fromMember?.user?.lastName}
           </p>
-          <Timestamp {time} />
+          <Timestamp time={new Date(message?.createdAt)} />
         </div>
-        {#key contents}
+        {#key message?.content}
           <Tiptap
-            json={contents as JSONContent}
+            json={message?.content as JSONContent}
             disableDefaultExtensions
             fuckYourPadding
             editable={false}
@@ -95,15 +94,20 @@
             type="messages"
           />
         {/key}
-        {#if reactions.length > 0}
-          <MessageReactionList {reactions} {createReaction} {removeReaction} messageId={id} />
+        {#if message?.reactions?.length > 0}
+          <MessageReactionList
+            reactions={message?.reactions}
+            {createReaction}
+            {removeReaction}
+            messageId={message?.id}
+          />
         {/if}
       </div>
     {:else}
       <div class="max-w-full overflow-hidden pl-12">
-        {#key contents}
+        {#key message?.content}
           <Tiptap
-            json={contents as JSONContent}
+            json={message?.content as JSONContent}
             disableDefaultExtensions
             fuckYourPadding
             editable={false}
@@ -112,8 +116,13 @@
             type="messages"
           />
         {/key}
-        {#if reactions.length > 0}
-          <MessageReactionList {reactions} {createReaction} {removeReaction} messageId={id} />
+        {#if message?.reactions?.length > 0}
+          <MessageReactionList
+            reactions={message?.reactions}
+            {createReaction}
+            {removeReaction}
+            messageId={message?.id}
+          />
         {/if}
       </div>
     {/if}
@@ -143,7 +152,7 @@
           mouseInTooltip = false;
         }}
       >
-        <MessageGroupActions messageId={id} bind:open={emojiPickerOpen} {createReaction} />
+        <MessageGroupActions messageId={message?.id} bind:open={emojiPickerOpen} {createReaction} />
       </Tooltip.Content>
     </Tooltip.Portal>
   </Tooltip.Root>

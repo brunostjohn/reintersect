@@ -5,9 +5,9 @@
     "email": {
       "persistent": true
     },
-    "trigger:dev": {
-      "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
+    "build:worker": {
+      "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
+      "outputs": ["dist/**"]
     },
     "novu:dev": {
       "persistent": true,
@@ -15,34 +15,23 @@
     },
     "novu:deploy:prod": {
       "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy"]
+      "dependsOn": ["@reintersect/backend#deploy:prod"]
     },
     "dev": {
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]
     },
-    "trigger:deploy": {
-      "env": [
-        "TRIGGER_ACCESS_TOKEN",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
-      ],
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
-    },
     "build": {
-      "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
+      "dependsOn": [
+        "^build",
+        "@reintersect/backend#build:worker",
+        "@reintersect/database#db:generate:prod"
+      ],
       "outputs": ["dist/**"]
     },
-    "deploy": {
+    "deploy:dev": {
       "dependsOn": ["^build", "@reintersect/backend#build"],
       "env": [
-        "ECR_REGISTRY",
-        "ECR_REPOSITORY",
-        "ECS_CLUSTER",
-        "ECS_SERVICE",
-        "AWS_REGION",
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
         "INFISICAL_TOKEN",
@@ -50,7 +39,25 @@
         "INFISICAL_CLIENT_ID",
         "INFISICAL_CLIENT_SECRET",
         "NODE_OPTIONS",
-        "NOVU_SECRET_KEY"
+        "NOVU_SECRET_KEY",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID"
+      ]
+    },
+
+    "deploy:prod": {
+      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "INFISICAL_CLIENT_ID",
+        "INFISICAL_CLIENT_SECRET",
+        "NODE_OPTIONS",
+        "NOVU_SECRET_KEY",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID"
       ]
     }
   }

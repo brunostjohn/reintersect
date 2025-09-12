@@ -2,33 +2,24 @@
   import { Sidebar } from "@reintersect/ui";
   import { Settings, User, Users } from "@reintersect/ui/icons";
   // import { CreditCard } from "@reintersect/ui/icons";
-  import { createQuery } from "@tanstack/svelte-query";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { onDestroy, type Component } from "svelte";
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
-  import { auth } from "$lib/authClient";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { useSession } from "$lib/hooks";
   // import { Billing } from "./parts/organisation/billing";
 
-  const hasPermissionQuery = createQuery({
-    queryKey: ["hasPermission", "session"],
-    queryFn: async () => {
-      const { data } = await auth.organization.hasPermission({
-        permission: {
-          organization: ["update"],
-        },
-      });
-
-      return data?.success ?? false;
-    },
-  });
+  const session = useSession();
+  const meMemberQuery = useZeroQuery(() => meMember({ memberId: $session.data?.member?.id }));
 
   const data = $derived({
     user: {
       name: "User",
       subsections: { profile: { name: "Profile", icon: User, component: Profile } },
     },
-    ...($hasPermissionQuery.data
+    ...(meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
       ? {
           workspace: {
             name: "Workspace",

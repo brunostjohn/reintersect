@@ -11,6 +11,7 @@
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
 
   const orgsQuery = eden.organisations.get.createQuery({ params: {} });
   const activeOrg = $derived($orgsQuery.data?.find?.((org) => org.active));
@@ -18,6 +19,7 @@
   let orgDropdownOpen = $state(false);
   const onDone = () => {
     orgDropdownOpen = false;
+    goto(resolve("/"));
   };
 
   const qc = useQueryClient();
@@ -32,7 +34,7 @@
       return;
     }
     // navigate to the home page
-    goto("/");
+    goto(resolve("/"));
 
     // mega data nuke
     await qc.invalidateQueries({ queryKey: ["session"] });
@@ -67,7 +69,7 @@
       {/snippet}
     </Dropdown.Trigger>
     <Dropdown.Content class="w-64">
-      {#each $orgsQuery.data ?? [] as org}
+      {#each $orgsQuery.data ?? [] as org (org.id)}
         <Dropdown.Item onSelect={() => onPick(org.id)}>
           <Avatar.Root class="size-6 rounded-md">
             <Avatar.Image src={org.logoUrl} alt={org.name} />

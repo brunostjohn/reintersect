@@ -11,6 +11,7 @@ import {
   ssoClient,
   twoFactorClient,
   apiKeyClient,
+  customSessionClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/svelte";
 import { ac } from "@reintersect/backend/acl";
@@ -38,6 +39,7 @@ export const auth = createAuthClient({
       subscription: true,
     }),
     inferAdditionalFields<typeof authEx>(),
+    customSessionClient<typeof authEx>(),
   ],
   fetchOptions: {
     onError: ({ error, request, response }) => {

@@ -1,0 +1,22 @@
+import { syncedQueryWithContext } from "@rocicorp/zero";
+import { builder, SessionContext } from "../";
+import { z } from "zod";
+
+export const myPeople = syncedQueryWithContext(
+  "myPeople",
+  z.tuple([]),
+  ({ memberId, orgId }: SessionContext) => {
+    // CARRY OVER TODO: THIS NEEDS TO BE MORE ROBUST AND WORK BETTER. MASSIVE MASSIVE MASSIVE ASS TODO HERE
+    // Limit count, rank by usefulness to the user. etc
+
+    return builder.member
+      .where("organizationId", "=", orgId)
+      .where("id", "!=", memberId)
+      .where("deactivated", "=", false)
+      .whereExists("user", (q) =>
+        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+      )
+      .related("user")
+      .orderBy("createdAt", "desc");
+  }
+);

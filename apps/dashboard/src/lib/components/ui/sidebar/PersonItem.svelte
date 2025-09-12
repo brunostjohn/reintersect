@@ -2,12 +2,8 @@
   import { Avatar, Sidebar } from "@reintersect/ui";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import {
-    useQueryClient,
-    type CreateInfiniteQueryOptions,
-    type QueryOptions,
-  } from "@tanstack/svelte-query";
-  import { edenRaw, queries } from "$lib/backendClient";
+  import { useSession, useHoverPrefetch } from "$lib/hooks";
+  import { person, messagesWithPerson } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     firstName: string;
@@ -20,53 +16,37 @@
 
   const initials = $derived(`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase());
 
-  const queryClient = useQueryClient();
-  const ONE_MINUTE = 5 * 60 * 1000;
-  let lastPrefetch = null as Date | null;
-  let isPrefetching = false;
-  const hoverPrefetch = async () => {
-    if (
-      isPrefetching ||
-      (lastPrefetch instanceof Date && lastPrefetch.getTime() + ONE_MINUTE > Date.now())
-    )
-      return;
+  const session = useSession();
 
-    isPrefetching = true;
-
-    const personOptions = queries.people({ id }).get.queryOptions();
-    const personInfiniteOptions = {
-      queryKey: ["messages", id],
-      queryFn: async ({ pageParam }) => {
-        const { data, error } = await edenRaw.message({ toMemberId: id }).get({
-          query: {
-            limit: 10,
-            ...((pageParam as string | undefined)
-              ? { cursor: pageParam as string | undefined }
-              : {}),
-          },
-        });
-
-        if (error) throw error;
-
-        return data;
+  const personHoverPrefetch = useHoverPrefetch(() => ({
+    queries: person(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
       },
-    } satisfies Omit<CreateInfiniteQueryOptions, "getNextPageParam" | "initialPageParam">;
+      id
+    ),
+    ttl: "forever",
+  }));
 
-    await Promise.all([
-      queryClient.prefetchQuery(personOptions),
-      queryClient.prefetchInfiniteQuery({
-        ...personInfiniteOptions,
-        initialPageParam: undefined,
-        getNextPageParam: (lastPage) => lastPage?.nextCursor,
-      }),
-    ]);
-
-    lastPrefetch = new Date();
-    isPrefetching = false;
-  };
+  const messagesWithPersonHoverPrefetch = useHoverPrefetch(() => ({
+    queries: messagesWithPerson(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+        userId: $session.data?.member?.userId,
+      },
+      id
+    ),
+    ttl: "1h",
+  }));
 </script>
 
-<Sidebar.MenuItem onmouseenter={hoverPrefetch}>
+<Sidebar.MenuItem
+  {@attach personHoverPrefetch.attachment}
+  {@attach messagesWithPersonHoverPrefetch.attachment}
+>
   <Sidebar.MenuButton
     isActive={page.url.pathname === `/people/${id}`}
     onclick={() => goto(`/people/${id}`)}

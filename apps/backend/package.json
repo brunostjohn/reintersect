@@ -4,9 +4,11 @@
   "types": "src/index.ts",
   "type": "module",
   "scripts": {
-    "build": "bun build --compile --target=bun-linux-x64-modern --minify-whitespace --minify-syntax --sourcemap ./src/index.ts --outfile ./dist/server",
-    "deploy": "bash scripts/deploy.sh",
-    "dev": "infisical run --env=dev -- bun run --watch src/index.ts",
+    "build": "bun build --compile --target=bun-linux-arm64 --minify-whitespace --minify-syntax --sourcemap ./src/index.ts --outfile ./dist/server",
+    "build:worker": "bun build --compile --target=bun-linux-arm64 --minify-whitespace --minify-syntax --sourcemap ./src/worker/index.ts --outfile ./dist/worker",
+    "deploy:dev": "sst deploy --stage dev",
+    "deploy:prod": "sst deploy --stage production",
+    "dev": "RUNNING_IN_SST_DEV=1 sst dev --stage local-dev",
     "email": "DEV_NOVALIDATE_ENV=1 email dev --dir src/emails --port 4000",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
@@ -14,9 +16,9 @@
     "novu:dev": "infisical run --env=dev -- npx novu dev --port 3000 --route /novu",
     "novu:migrate:dev": "infisical run --env=dev -- bun run scripts/migrateNovu.ts",
     "novu:migrate:prod": "infisical run --env=prod -- bun run scripts/migrateNovu.ts",
+    "sso": "aws sso login --sso-session=reintersect",
     "test": "infisical run --env=dev -- bun test",
-    "trigger:deploy": "npx trigger.dev deploy",
-    "trigger:dev": "infisical run --env=dev -- npx trigger.dev dev"
+    "zero:dev": "infisical run --env=dev -- zero-cache-dev --schema-path src/zeroSchema.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
@@ -27,6 +29,7 @@
     "@aws-sdk/cloudfront-signer": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@elysiajs/cors": "catalog:",
+    "@elysiajs/openapi": "^1.3.9",
     "@elysiajs/opentelemetry": "catalog:",
     "@elysiajs/swagger": "catalog:",
     "@novu/api": "catalog:",
@@ -36,13 +39,15 @@
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
     "@opentelemetry/instrumentation-pino": "^0.49.0",
+    "@opentelemetry/sdk-node": "^0.205.0",
     "@opentelemetry/sdk-trace-node": "catalog:",
-    "@paralleldrive/cuid2": "^2.2.2",
+    "@paralleldrive/cuid2": "catalog:",
     "@posthog/ai": "^5.1.0",
     "@prisma/instrumentation": "catalog:",
     "@react-email/components": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@rocicorp/zero": "catalog:",
     "@sentry/bun": "catalog:",
     "@sentry/node": "^9.30.0",
     "@sentry/opentelemetry": "^9.30.0",
@@ -55,6 +60,8 @@
     "ai": "^4.3.16",
     "better-auth": "catalog:",
     "better-auth-harmony": "catalog:",
+    "bullmq": "^5.58.5",
+    "bullmq-otel": "^1.0.1",
     "effect": "catalog:",
     "elysia": "catalog:",
     "intercom-client": "^6.2.0",
@@ -62,14 +69,17 @@
     "jsonwebtoken": "^9.0.2",
     "logestic": "^1.2.4",
     "node-html-markdown": "^1.3.0",
+    "nodejs-base64": "^2.0.0",
     "pino": "catalog:",
+    "postgres": "^3.4.7",
     "posthog-node": "catalog:",
     "prom-client": "^15.1.3",
     "react": "catalog:",
     "react-dom": "catalog:",
     "remove-markdown": "catalog:",
     "resend": "catalog:",
-    "slugify": "^1.6.6",
+    "slugify": "catalog:",
+    "sst": "catalog:",
     "stripe": "catalog:",
     "superjson": "catalog:",
     "turndown": "^7.2.0",
@@ -77,6 +87,7 @@
   },
   "devDependencies": {
     "@infisical/sdk": "catalog:",
+    "@pulumi/pulumi": "^3.194.0",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/esbuild-plugin": "^3.5.0",
@@ -92,7 +103,8 @@
     "prettier": "catalog:",
     "react-email": "catalog:",
     "svelte": "catalog:",
-    "trigger.dev": "catalog:"
+    "trigger.dev": "catalog:",
+    "yaml": "^2.8.1"
   },
   "module": "src/index.ts",
   "exports": {
@@ -103,6 +115,11 @@
     "./acl": {
       "import": "./src/auth/acl/index.ts",
       "require": "./src/auth/acl/index.ts"
+    },
+    "./zeroSchema": {
+      "import": "./src/zeroSchema.ts",
+      "require": "./src/zeroSchema.ts",
+      "types": "./src/zeroSchema.ts"
     }
   }
 }

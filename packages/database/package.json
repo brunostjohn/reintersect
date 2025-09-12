@@ -1,12 +1,28 @@
 {
   "name": "@reintersect/database",
-  "module": "src/index.ts",
   "type": "module",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
   "files": [
-    "generatedClient/**"
+    "generatedClient/**",
+    "generatedZero/**",
+    "src/**"
   ],
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "require": "./src/index.ts",
+      "types": "./src/index.ts"
+    },
+    "./zero": {
+      "import": "./generatedZero/schema.ts",
+      "require": "./generatedZero/schema.ts",
+      "types": "./generatedZero/schema.ts"
+    },
+    "./generatedClient": {
+      "import": "./generatedClient/index.ts",
+      "require": "./generatedClient/index.ts",
+      "types": "./generatedClient/index.ts"
+    }
+  },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
@@ -31,6 +47,7 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@better-auth/cli": "catalog:",
+    "@passionfroot/prisma-generator-zero": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
@@ -45,7 +62,8 @@
   "dependencies": {
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
-    "@reintersect/prisma-extension-redis": "workspace:*"
+    "@reintersect/prisma-extension-redis": "workspace:*",
+    "@rocicorp/zero": "catalog:"
   },
   "prisma": {
     "seed": "bun ./seed/index.ts",

@@ -2,13 +2,19 @@ import { createId } from "@paralleldrive/cuid2";
 import { createHmac } from "crypto";
 import slugify from "slugify";
 import { uploadFile } from "./fs";
-import { env } from "./env";
 import { createRedis, db, redis } from "./db";
 import { dev } from "./dev";
+import { Resource } from "sst";
 export { dev };
-// eslint-disable-next-line turbo/no-undeclared-env-vars
 
-export const appUrl = dev ? "http://localhost:5173" : "https://app.reintersect.com";
+const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
+  const subdomain = process.env.APP_STAGE as string;
+  if (subdomain === "production")
+    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
+  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+};
+
+export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
 
 export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;
@@ -73,10 +79,10 @@ export const uploadOrgImage = async (image: File, orgId: string) => {
 };
 
 export const createNovuHash = (subscriberId: string) =>
-  createHmac("sha256", env.NOVU_SECRET_KEY).update(subscriberId).digest("hex");
+  createHmac("sha256", Resource.NOVU_SECRET_KEY.value).update(subscriberId).digest("hex");
 
 export const createIntercomHash = (userId: string) =>
-  createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");
+  createHmac("sha256", Resource.INTERCOM_HMAC_KEY.value).update(userId).digest("hex");
 
 export const createFeaturebaseHash = (userId: string) =>
-  createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");
+  createHmac("sha256", Resource.FEATUREBASE_USER_HASH_KEY.value).update(userId).digest("hex");

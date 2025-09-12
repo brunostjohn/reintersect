@@ -4,7 +4,10 @@ import { db } from "@/db";
 import { uploadUserImage } from "@/utils";
 import { posthog } from "@/posthog";
 
-export const onboardingHandle = createElysia({ guardUser: true }).post(
+export const onboardingHandle = createElysia({
+  guardUser: true,
+  detail: { tags: ["Onboarding"] },
+}).post(
   "/onboarding/you",
   async ({ body: { firstName, lastName, profilePic }, user }) => {
     if (user.firstName || user.lastName) return error(400, "Use update user endpoint!");

@@ -7,7 +7,11 @@ import { log } from "@/log";
 import { createPubSub } from "@/utils";
 import { createElysia } from "./elysia";
 
-export const messageHandle = createElysia({ guardOrg: true, guardUser: true })
+export const messageHandle = createElysia({
+  guardOrg: true,
+  guardUser: true,
+  detail: { tags: ["Message"] },
+})
   .get(
     "/message/:toMemberId",
     async ({ params: { toMemberId }, query: { cursor, limit }, member }) => {

@@ -30,6 +30,7 @@ export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: 
 export const teamMessageBoardPostCommentHandle = createElysia({
   guardOrg: true,
   guardUser: true,
+  detail: { tags: ["Team", "MessageBoardPost", "Comment"] },
 })
   .group("/team/:slug/messageBoardPost/:postId", { parse: () => null }, (group) =>
     group

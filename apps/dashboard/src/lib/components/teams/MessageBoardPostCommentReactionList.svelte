@@ -1,105 +1,48 @@
 <script lang="ts">
-  import { queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { toast } from "svelte-sonner";
-  import { captureException } from "@sentry/sveltekit";
+  import { useSession } from "$lib/hooks";
   import MessageBoardPostCommentReaction from "./MessageBoardPostCommentReaction.svelte";
-  import {
-    optimisticCommentReactionInfinite,
-    optimisticRevertCommentReactionInfinite,
-  } from "./commentReactionMutation";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
-    comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
-      Response
-    > & { isPending: boolean };
-    postId: string;
-    teamSlug: string;
+    comment: ThisPostResult["comments"][number];
   }
 
-  const { comment, teamSlug, postId }: Props = $props();
+  const { comment }: Props = $props();
 
   const session = useSession();
-  const queryClient = useQueryClient();
-
-  const infiniteKey = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .infiniteComments.get.infiniteQueryOptions({ query: { limit: 4 } }).queryKey
-  );
-
-  const reactMutationOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .comment({ commentId: comment.id })
-      .reaction.post.mutationOptions()
-  );
-  const reactMutation = createMutation(reactiveQueryArgs(() => reactMutationOptions));
+  const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    await queryClient.cancelQueries(infiniteKey);
-    const oldData = queryClient.getQueryData(infiniteKey);
-    optimisticCommentReactionInfinite(emoji, queryClient, session, teamSlug, postId, comment.id);
-    await $reactMutation.mutateAsync(
-      { emoji },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries(infiniteKey);
-          await queryClient.refetchQueries(infiniteKey);
-        },
-        onError: async (error) => {
-          queryClient.setQueryData(infiniteKey, oldData);
-          toast.error("Failed to add reaction");
-          captureException(error);
-        },
-      }
-    );
+    z.current.mutate.commentReaction.create({ emoji, commentId: comment.id, id: createId() });
   };
-
-  const unreactMutationOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId })
-      .comment({ commentId: comment.id })
-      .reaction.delete.mutationOptions()
-  );
-  const unreactMutation = createMutation(reactiveQueryArgs(() => unreactMutationOptions));
 
   const unreactMutate = async (emoji: string) => {
-    await queryClient.cancelQueries(infiniteKey);
-    const oldData = queryClient.getQueryData(infiniteKey);
-    optimisticRevertCommentReactionInfinite(
-      emoji,
-      queryClient,
-      session,
-      teamSlug,
-      postId,
-      comment.id
-    );
-    await $unreactMutation.mutateAsync(
-      { emoji },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries(infiniteKey);
-          await queryClient.refetchQueries(infiniteKey);
-        },
-        onError: (error) => {
-          queryClient.setQueryData(infiniteKey, oldData);
-          toast.error("Failed to remove reaction");
-          captureException(error);
-        },
-      }
-    );
+    z.current.mutate.commentReaction.delete({ emoji, commentId: comment.id });
   };
+
+  const groupedReactions = $derived(
+    comment.TeamMessageBoardPostCommentReaction.reduce(
+      (acc, reaction) => {
+        if (!acc[reaction.emoji]) {
+          acc[reaction.emoji] = [];
+        }
+        acc[reaction.emoji].push(reaction);
+        return acc;
+      },
+      {} as Record<
+        string,
+        ThisPostResult["comments"][number]["TeamMessageBoardPostCommentReaction"][number][]
+      >
+    )
+  );
 </script>
 
-{#each comment.reactions as reaction (reaction.emoji)}
+{#each Object.entries(groupedReactions) as [emoji, reactions] (emoji)}
   <MessageBoardPostCommentReaction
-    {reaction}
+    {reactions}
+    {emoji}
     {session}
     onReact={reactMutate}
     onUnreact={unreactMutate}
