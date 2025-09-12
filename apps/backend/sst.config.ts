@@ -10,7 +10,11 @@ export default $config({
       home: "aws",
       providers: {
         aws: {
-          profile: input.stage === "production" ? "reintersect-prod" : "reintersect-dev",
+          profile: process.env.IN_GHA
+            ? undefined
+            : input.stage === "production"
+              ? "reintersect-prod"
+              : "reintersect-dev",
         },
         cloudflare: "6.8.0",
       },

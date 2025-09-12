@@ -65,7 +65,8 @@
         "INFISICAL_CLIENT_ID",
         "INFISICAL_CLIENT_SECRET",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "IN_GHA"
       ]
     },
     "deploy:dev": {
@@ -85,7 +86,8 @@
         "INFISICAL_CLIENT_ID",
         "INFISICAL_CLIENT_SECRET",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "IN_GHA"
       ]
     },
     "db:generate": {

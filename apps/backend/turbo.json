@@ -41,7 +41,8 @@
         "NODE_OPTIONS",
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID"
+        "CLOUDFLARE_ACCOUNT_ID",
+        "IN_GHA"
       ]
     },
 
@@ -57,7 +58,8 @@
         "NODE_OPTIONS",
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID"
+        "CLOUDFLARE_ACCOUNT_ID",
+        "IN_GHA"
       ]
     }
   }
