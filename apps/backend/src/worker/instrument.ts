@@ -14,6 +14,8 @@ import {
   redisIntegration,
   extraErrorDataIntegration,
   SentryContextManager,
+  vercelAIIntegration,
+  zodErrorsIntegration,
 } from "@sentry/node";
 import { Resource } from "sst";
 import { posthog } from "@/posthog";
@@ -50,6 +52,11 @@ if (!dev && process.env.REINTERSECT_WORKER) {
         organization: Resource.SENTRY_ORG.value,
         projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
       }),
+      vercelAIIntegration({
+        recordInputs: true,
+        recordOutputs: true,
+      }),
+      zodErrorsIntegration(),
     ],
     environment: process.env.APP_ENV === "production" ? "production" : "development",
     release: process.env.GIT_VERSION_HASH ?? "unspecified",

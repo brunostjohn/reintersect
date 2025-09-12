@@ -1,8 +1,13 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { opentelemetry } from "@elysiajs/opentelemetry";
 import * as Sentry from "@sentry/node";
-import Elysia from "elysia";
-import { SentryContextManager } from "@sentry/node";
+import { Elysia } from "elysia";
+import {
+  SentryContextManager,
+  vercelAIIntegration,
+  zodErrorsIntegration,
+  postgresIntegration,
+} from "@sentry/node";
 import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
@@ -47,6 +52,12 @@ const client = Sentry.init({
       organization: Resource.SENTRY_ORG.value,
       projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
     }),
+    vercelAIIntegration({
+      recordInputs: true,
+      recordOutputs: true,
+    }),
+    zodErrorsIntegration(),
+    postgresIntegration(),
   ],
   environment: process.env.APP_ENV === "production" ? "production" : "development",
   release: process.env.GIT_VERSION_HASH ?? "unspecified",
