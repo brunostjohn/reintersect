@@ -11,3 +11,4 @@ RUN mkdir -p /app
 COPY apps/backend/dist/worker /app/worker
 RUN chmod +x /app/worker
 CMD ["sh", "-c", "/app/worker"]
+EXPOSE 3001

@@ -29,7 +29,7 @@ new Elysia()
       return new Response("NOT OK", { status: 500 });
     }
   })
-  .listen(3000);
+  .listen(3001);
 
 const worker = new Worker(
   "{reintersect-background-jobs}",

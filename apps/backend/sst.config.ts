@@ -275,7 +275,7 @@ export default $config({
         REINTERSECT_WORKER: "1",
       },
       health: {
-        command: ["CMD-SHELL", "curl -f http://localhost:3000/healthz || exit 1"],
+        command: ["CMD-SHELL", "curl -f http://localhost:3001/healthz || exit 1"],
         interval: "30 seconds",
         timeout: "5 seconds",
         retries: 3,
