@@ -7,8 +7,18 @@ import { Elysia } from "elysia";
 import { db } from "@/db";
 import { log } from "@/log";
 import { BullMQOtel } from "bullmq-otel";
+import { prometheusPlugin } from "./metrics";
 
 new Elysia()
+  .use(
+    prometheusPlugin({
+      metricsPath: "/metrics",
+      staticLabels: { service: "reintersect-background-jobs" },
+      dynamicLabels: {
+        userAgent: (ctx) => ctx.request.headers.get("user-agent") ?? "unknown",
+      },
+    })
+  )
   .get("/healthz", async () => {
     try {
       await redis.ping();
