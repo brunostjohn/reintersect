@@ -48,7 +48,9 @@ export default $config({
           $app.stage === "production"
             ? "apollo.cdn.reintersect.com"
             : `${$app.stage}.apollo.cdn-internal.corp.reintersect.com`,
-        dns: sst.cloudflare.dns(),
+        dns: sst.cloudflare.dns({
+          zone: "2e0017657aa2c9b3af24548d27f67218",
+        }),
       },
     });
     apolloRouter.routeBucket("/", apollo);
@@ -82,7 +84,9 @@ export default $config({
           $app.stage === "production"
             ? "aphrodite.cdn.reintersect.com"
             : `${$app.stage}.aphrodite.cdn-internal.corp.reintersect.com`,
-        dns: sst.cloudflare.dns(),
+        dns: sst.cloudflare.dns({
+          zone: "2e0017657aa2c9b3af24548d27f67218",
+        }),
       },
       transform: {
         cdn: (args) => {
@@ -377,7 +381,9 @@ export default $config({
             $app.stage === "production"
               ? "api.reintersect.com"
               : `${$app.stage}.api-internal.corp.reintersect.com`,
-          dns: sst.cloudflare.dns(),
+          dns: sst.cloudflare.dns({
+            zone: "2e0017657aa2c9b3af24548d27f67218",
+          }),
         },
         rules: [
           { listen: "443/https", forward: "3000/http" },
@@ -580,7 +586,9 @@ export default $config({
             $app.stage === "production"
               ? "panopticon.reintersect.com"
               : `${$app.stage}.panopticon-internal.corp.reintersect.com`,
-          dns: sst.cloudflare.dns(),
+          dns: sst.cloudflare.dns({
+            zone: "2e0017657aa2c9b3af24548d27f67218",
+          }),
         },
         ports: [
           {
