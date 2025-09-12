@@ -116,6 +116,9 @@ export default $config({
         host: "localhost",
         username: "redis",
       },
+      parameters: {
+        "maxmemory-policy": "noeviction",
+      },
     });
 
     const database = new sst.aws.Aurora("BackendDatabase", {
