@@ -9,7 +9,7 @@ import slugify from "slugify";
 import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
-import { backgroundJobs } from "@/queues";
+import { runJob } from "@/worker/jobs";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -111,11 +111,14 @@ export const createPostServerMutators = (session: SessionContext) => {
           },
         });
 
-        await backgroundJobs.add(`create-ai-summary-and-notify-${id}`, {
-          teamId: team.id,
-          postId: id,
-          userId: session.userId,
-          orgId: session.orgId,
+        await runJob("create-ai-summary-and-notify", {
+          idempotencyKey: id,
+          payload: {
+            teamId: team.id,
+            postId: id,
+            userId: session.userId,
+            orgId: session.orgId,
+          },
         });
       },
     },

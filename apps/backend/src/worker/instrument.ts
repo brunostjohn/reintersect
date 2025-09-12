@@ -26,7 +26,7 @@ const prismaInstrumentation = new PrismaInstrumentation({
   enabled: true,
 });
 
-if (!dev) {
+if (!dev && process.env.REINTERSECT_WORKER) {
   const client = initSentry({
     dsn: "https://f3f41eea0f78fac24d7d65da62b11162@o4508829613686784.ingest.de.sentry.io/4509559456792656",
     skipOpenTelemetrySetup: false,

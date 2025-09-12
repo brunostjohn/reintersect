@@ -269,6 +269,7 @@ export default $config({
             : `https://${$app.stage}.api-internal.corp.reintersect.com`,
         GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
         APP_STAGE: $app.stage,
+        REINTERSECT_WORKER: "1",
       },
       memory: "2 GB",
       cpu: "1 vCPU",

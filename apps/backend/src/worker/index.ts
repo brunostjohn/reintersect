@@ -1,8 +1,8 @@
 import "@/worker/instrument";
 import { redis } from "@/worker/redis";
 import { Worker } from "bullmq";
-import { jobs } from "@/worker/jobs";
 import { attachTasks } from "@/worker/tasks";
+import { jobs } from "@/worker/jobsList";
 
 const worker = new Worker(
   "reintersect-background-jobs",
