@@ -47,6 +47,7 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "clean": "rm -rf /tmp/sync-replica.db* && docker compose down && docker volume rm reintersect_postgres-data",
     "commit": "git-cz",
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",

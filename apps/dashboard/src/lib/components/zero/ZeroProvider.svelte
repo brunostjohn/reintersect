@@ -43,7 +43,7 @@
     init?.(z);
   }
 
-  watch(
+  watch.pre(
     () => options,
     () => {
       z.build(options as ZeroOptions<S, MD>);

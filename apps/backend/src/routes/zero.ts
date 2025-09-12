@@ -43,10 +43,13 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
     async ({ request }) => {
       const jwt = request.headers.get("Authorization")?.split(" ")[1];
       if (!jwt) {
+        console.log("No JWT in push request");
         return new Response("Unauthorized", { status: 401 });
       }
 
       const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+
+      console.log("Session", session);
 
       const result = await processor.process(createServerMutators(session), request);
 
@@ -64,10 +67,12 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
     async ({ request }) => {
       const jwt = request.headers.get("Authorization")?.split(" ")[1];
       if (!jwt) {
+        console.log("No JWT in queries request");
         return new Response("Unauthorized", { status: 401 });
       }
 
       const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+      console.log("Session", session);
 
       const res = await handleGetQueriesRequest(
         (name, args) => getQuery(session, name, args),

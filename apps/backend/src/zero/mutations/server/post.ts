@@ -10,6 +10,7 @@ import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs";
+import { log } from "@/log";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -64,6 +65,7 @@ export const createPostServerMutators = (session: SessionContext) => {
           .one();
 
         if (!team) {
+          log.error("Team not found", { teamSlug, id, title, ...rest });
           throw new Error("Team not found");
         }
 
@@ -73,6 +75,7 @@ export const createPostServerMutators = (session: SessionContext) => {
           .one();
 
         if (!teamMember) {
+          log.error("Team member not found", { teamId: team.id, memberId: session.memberId });
           throw new Error("Team member not found");
         }
 

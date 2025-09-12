@@ -174,6 +174,7 @@ export default $config({
         username: "postgres",
         password: "postgres",
         database: "postgres",
+        host: "localhost",
         port: 5432,
       },
     });
@@ -642,21 +643,21 @@ export default $config({
       },
     });
 
-    new sst.x.DevCommand(
-      "ZeroCache",
-      {
-        dev: {
-          command:
-            "pnpm zero-cache-dev --schema-path src/zeroSchema.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push",
-        },
-        link: [backendService],
-        environment: {
-          ZERO_REPLICA_FILE: "/tmp/sync-replica.db",
-          ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
-        },
-      },
-      { dependsOn: [backendService] }
-    );
+    // new sst.x.DevCommand(
+    //   "ZeroCache",
+    //   {
+    //     dev: {
+    //       command:
+    //         "pnpm zero-cache-dev --schema-path src/zero/index.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push",
+    //     },
+    //     link: [backendService],
+    //     environment: {
+    //       ZERO_REPLICA_FILE: "/tmp/sync-replica.db",
+    //       ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
+    //     },
+    //   },
+    //   { dependsOn: [backendService] }
+    // );
 
     new sst.x.DevCommand(
       "Novu",

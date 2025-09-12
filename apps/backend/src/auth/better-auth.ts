@@ -235,6 +235,8 @@ export const auth = betterAuth({
     jwt({
       jwt: {
         definePayload: async ({ session }) => {
+          if (!session.userId) return null;
+
           const orgId = session.activeOrganizationId as string | undefined;
           const { result: member } = await db.member.findFirst({
             where: {
@@ -244,7 +246,7 @@ export const auth = betterAuth({
           });
 
           if (!member) {
-            return { userId: session.user.id };
+            return { userId: session.userId };
           }
 
           return {
@@ -254,16 +256,18 @@ export const auth = betterAuth({
           };
         },
         getSubject: async (session) => {
+          if (!session) return "undefined";
+
           const orgId = session.session.activeOrganizationId as string | undefined;
           const { result: member } = await db.member.findFirst({
             where: {
               organizationId: orgId,
-              userId: session.user.id,
+              userId: session?.user?.id,
             },
           });
 
           if (!member) {
-            return session.user.id;
+            return session?.user?.id;
           }
 
           return member.id;

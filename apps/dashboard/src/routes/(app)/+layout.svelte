@@ -16,6 +16,7 @@
   import { auth } from "$lib/authClient";
   import { createQuery } from "@tanstack/svelte-query";
   import { jwtDecode } from "jwt-decode";
+  import { dev } from "$app/environment";
 
   interface Props {
     children: Snippet;
@@ -85,7 +86,7 @@
   const jwt = createQuery(
     reactiveQueryArgs(() => ({
       queryKey: ["zeroJwt", $session.data?.member?.id],
-      refetchInterval: 1000 * 60 * 60 * 24,
+      refetchInterval: false,
       refetchOnWindowFocus: false,
       refetchOnMount: false,
       refetchOnReconnect: false,
@@ -109,11 +110,27 @@
   );
 
   const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
+
+  $inspect($session.data);
+  $inspect($jwt.data);
+  $inspect(decodedJwt);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<ZeroInit userID={$session.data?.member?.id ?? "anon"} auth={$jwt.data} {decodedJwt}>
+<ZeroInit
+  userID={$session.data?.member?.id ?? "anon"}
+  auth={async (e) => {
+    if (e === "invalid-token") {
+      await $jwt.refetch();
+      return $jwt.data;
+    }
+
+    return $jwt.data;
+  }}
+  {decodedJwt}
+  kvStore={dev ? "mem" : "idb"}
+>
   <Intercom />
   <FeatureBaseSDK />
   <FeatureBase />

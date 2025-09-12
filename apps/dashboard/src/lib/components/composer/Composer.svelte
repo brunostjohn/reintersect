@@ -17,6 +17,7 @@
   import removeMarkdown from "remove-markdown";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
+  import { dev } from "$app/environment";
 
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
@@ -194,7 +195,8 @@
 
     const teamSlug = selectedTeam;
 
-    write.server.catch(() => {
+    write.server.catch((e) => {
+      if (dev) console.error(e);
       toast.error("Something went wrong while creating the post.", {
         description: "Please try again.",
       });

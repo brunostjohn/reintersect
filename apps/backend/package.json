@@ -18,7 +18,7 @@
     "novu:migrate:prod": "infisical run --env=prod -- bun run scripts/migrateNovu.ts",
     "sso": "aws sso login --sso-session=reintersect",
     "test": "infisical run --env=dev -- bun test",
-    "zero:dev": "infisical run --env=dev -- zero-cache-dev --schema-path src/zeroSchema.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push"
+    "zero:dev": "infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {

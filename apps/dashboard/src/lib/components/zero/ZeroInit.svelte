@@ -23,16 +23,17 @@
   interface Props
     extends Omit<ZeroOptions<Schema, Mutators>, "schema" | "server" | "mutators" | "userID"> {
     children: Snippet;
-    userID?: string;
+    userID: string;
     decodedJwt?: JwtPayload;
   }
 
-  const { children, userID, kvStore, decodedJwt, ...rest }: Props = $props();
+  const { children, userID, kvStore, decodedJwt, auth, ...rest }: Props = $props();
 
   // If using custom mutators, pass them in as the second type argument, such as: ZeroOptions<Schema, ReturnType<typeof createMutators>>
   const zeroOpts: ZeroOptions<Schema, Mutators> = $derived({
     ...rest,
     server: ZERO_URL,
+    auth,
     schema,
     logLevel: dev ? "debug" : "error",
     userID: userID ?? "anon",
