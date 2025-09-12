@@ -12,7 +12,7 @@
     },
     "novu:deploy:prod": {
       "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy"]
+      "dependsOn": ["@reintersect/backend#deploy:prod"]
     },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
@@ -48,25 +48,36 @@
       ],
       "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES", "NODE_OPTIONS"]
     },
-    "trigger:deploy": {
-      "env": ["TRIGGER_ACCESS_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "NODE_OPTIONS"],
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
-    },
-    "deploy": {
+    "deploy:prod": {
       "dependsOn": [
         "db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
-        "@reintersect/backend#trigger:deploy"
+        "@reintersect/backend#build:worker"
       ],
       "env": [
-        "ECR_REGISTRY",
-        "ECR_REPOSITORY",
-        "ECS_CLUSTER",
-        "ECS_SERVICE",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
-        "AWS_REGION",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "INFISICAL_CLIENT_ID",
+        "INFISICAL_CLIENT_SECRET",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS"
+      ]
+    },
+    "deploy:dev": {
+      "dependsOn": [
+        "db:migrate:deploy:prod",
+        "^build",
+        "@reintersect/backend#build",
+        "@reintersect/backend#build:worker"
+      ],
+      "env": [
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
         "INFISICAL_TOKEN",
