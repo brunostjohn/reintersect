@@ -274,8 +274,16 @@ export default $config({
         APP_STAGE: $app.stage,
         REINTERSECT_WORKER: "1",
       },
-      memory: "2 GB",
-      cpu: "1 vCPU",
+      health: {
+        command: ["CMD-SHELL", "curl -f http://localhost:3000/healthz || exit 1"],
+        interval: "30 seconds",
+        timeout: "5 seconds",
+        retries: 3,
+        startPeriod: "10 seconds",
+      },
+      memory: "1 GB",
+      cpu: "0.5 vCPU",
+      architecture: "arm64",
       scaling: {
         cpuUtilization: 60,
         min: $app.stage === "production" ? 2 : 1,
@@ -377,6 +385,7 @@ export default $config({
       },
       memory: "2 GB",
       cpu: "1 vCPU",
+      architecture: "arm64",
       scaling: {
         cpuUtilization: 60,
         min: $app.stage === "production" ? 2 : 1,

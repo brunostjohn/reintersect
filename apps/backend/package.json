@@ -4,8 +4,8 @@
   "types": "src/index.ts",
   "type": "module",
   "scripts": {
-    "build": "bun build --compile --target=bun-linux-x64-modern --minify-whitespace --minify-syntax --sourcemap ./src/index.ts --outfile ./dist/server",
-    "build:worker": "bun build --compile --target=bun-linux-x64-modern --minify-whitespace --minify-syntax --sourcemap ./src/worker/index.ts --outfile ./dist/worker",
+    "build": "bun build --compile --target=bun-linux-arm64 --minify-whitespace --minify-syntax --sourcemap ./src/index.ts --outfile ./dist/server",
+    "build:worker": "bun build --compile --target=bun-linux-arm64 --minify-whitespace --minify-syntax --sourcemap ./src/worker/index.ts --outfile ./dist/worker",
     "deploy:dev": "sst deploy --stage dev",
     "deploy:prod": "sst deploy --stage production",
     "dev": "RUNNING_IN_SST_DEV=1 sst dev --stage local-dev",
