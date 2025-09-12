@@ -4,13 +4,12 @@ import { createId } from "@paralleldrive/cuid2";
 import { createNewPostReplyTopicKey } from "@/notifications";
 import { novu } from "@/novu";
 import { posthog } from "@/posthog";
-import { AISummaryAndNotifyTask } from "@/trigger";
-import { tasks } from "@trigger.dev/sdk/v3";
 import { CreatePostArgs, createPostClientMutators } from "../client";
 import slugify from "slugify";
 import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
+import { backgroundJobs } from "@/queues";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -112,16 +111,12 @@ export const createPostServerMutators = (session: SessionContext) => {
           },
         });
 
-        await tasks.trigger<AISummaryAndNotifyTask>(
-          "create-ai-summary-and-notify",
-          {
-            teamId: team.id,
-            postId: id,
-            userId: session.userId,
-            orgId: session.orgId,
-          },
-          { idempotencyKey: `create-ai-summary-and-notify::${team.id}::${id}` }
-        );
+        await backgroundJobs.add(`create-ai-summary-and-notify-${id}`, {
+          teamId: team.id,
+          postId: id,
+          userId: session.userId,
+          orgId: session.orgId,
+        });
       },
     },
   } satisfies CustomMutatorDefs;

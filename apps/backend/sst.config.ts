@@ -118,11 +118,6 @@ export default $config({
       },
     });
 
-    const dbSubnetGroup = new aws.rds.SubnetGroup("BackendDatabaseSubnetGroup", {
-      subnetIds: vpc.publicSubnets,
-      name: `backend-database-subnet-group-${$app.stage}`,
-    });
-
     const database = new sst.aws.Aurora("BackendDatabase", {
       vpc,
       engine: "postgres",
@@ -135,13 +130,6 @@ export default $config({
         max: $app.stage === "production" ? "2 ACU" : "1 ACU",
       },
       transform: {
-        cluster: {
-          dbSubnetGroupName: dbSubnetGroup.name,
-        },
-        instance: {
-          publiclyAccessible: true,
-          dbSubnetGroupName: dbSubnetGroup.name,
-        },
         clusterParameterGroup: {
           parameters: [
             {
@@ -232,6 +220,65 @@ export default $config({
           targetGroupArn: lbTargetGroup.arn,
         },
       ],
+    });
+
+    const workerService = new sst.aws.Service("WorkerService", {
+      cluster,
+      image: {
+        context: "../../",
+        dockerfile: "apps/backend/Dockerfile.worker",
+      },
+      dev: {
+        command: "sh -c 'cd apps/backend && bun run --watch src/worker/index.ts'",
+      },
+      link: [
+        redis,
+        database,
+        apollo,
+        aphrodite,
+        keypairId,
+        cloudfrontPublicKeyBase64Encoded,
+        cloudfrontPrivateKeyBase64Encoded,
+        aiKey,
+        aiProvider,
+        aiSummaryModel,
+        betterAuthSecret,
+        featurebaseJwtSecret,
+        featurebaseHashKey,
+        googleClientId,
+        googleClientSecret,
+        intercomApiSecret,
+        intercomHmacKey,
+        novuSecretKey,
+        posthogApiToken,
+        resendApiKey,
+        sentryDsn,
+        sentryOrg,
+        sentryProjectId,
+        stripeSecretKey,
+        stripeWebhookSecret,
+        triggerSecretKey,
+        aphroditeRouter,
+        apolloRouter,
+      ],
+      environment: {
+        APP_ENV: "production",
+        BETTER_AUTH_URL:
+          $app.stage === "production"
+            ? `https://api.reintersect.com`
+            : `https://${$app.stage}.api-internal.corp.reintersect.com`,
+        GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
+        APP_STAGE: $app.stage,
+      },
+      memory: "2 GB",
+      cpu: "1 vCPU",
+      scaling: {
+        cpuUtilization: 60,
+        min: $app.stage === "production" ? 2 : 1,
+        max: $app.stage === "production" ? 4 : 1,
+      },
+      capacity: $app.stage === "production" ? undefined : "spot",
+      wait: true,
     });
 
     const backendService = new sst.aws.Service("BackendService", {
@@ -568,6 +615,22 @@ export default $config({
         },
       },
       { dependsOn: [backendService] }
+    );
+
+    new sst.x.DevCommand(
+      "Novu",
+      {
+        dev: {
+          command: "pnpm novu:dev",
+        },
+        link: [backendService],
+        environment: {
+          NOVU_SECRET_KEY: novuSecretKey.value,
+        },
+      },
+      {
+        dependsOn: [backendService],
+      }
     );
 
     // Permissions deployment

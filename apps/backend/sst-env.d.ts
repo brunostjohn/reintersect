@@ -150,6 +150,10 @@ declare module "sst" {
       "type": "sst.aws.Service"
       "url": string
     }
+    "WorkerService": {
+      "service": string
+      "type": "sst.aws.Service"
+    }
     "ZERO_POSTGRES_CONNECTION_STRING": {
       "type": "sst.sst.Secret"
       "value": string
