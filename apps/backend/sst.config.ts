@@ -15,6 +15,7 @@ export default $config({
             : input.stage === "production"
               ? "reintersect-prod"
               : "reintersect-dev",
+          region: "eu-west-1",
         },
         cloudflare: "6.8.0",
       },
