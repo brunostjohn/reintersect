@@ -1,0 +1,39 @@
+model Notification {
+    id              String      @id @default(cuid())
+    transactionId   String
+    toMemberId      String
+    toMember        Member      @relation(fields: [toMemberId], references: [id])
+    subject         String?
+    body            String
+    isRead          Boolean     @default(false)
+    isSeen          Boolean     @default(false)
+    isArchived      Boolean     @default(false)
+    isSnoozed       Boolean     @default(false)
+    snoozedUntil    DateTime?
+    deliveredAt     String[]
+    createdAt       DateTime    @default(now())
+    readAt          DateTime?
+    firstSeenAt     DateTime?
+    archivedAt      DateTime?
+    avatar          String?
+    primaryAction   Json?
+    secondaryAction Json?
+    channel         ChannelType
+    tags            String[]
+    data            Json?
+    redirect        Json?
+    workflow        Json?
+
+    updatedAt DateTime @updatedAt
+
+    @@index([id])
+    @@index([toMemberId])
+}
+
+enum ChannelType {
+    InApp
+    Email
+    Sms
+    Chat
+    Push
+}
