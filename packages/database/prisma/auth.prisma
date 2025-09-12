@@ -113,7 +113,6 @@ model Member {
   favourites                   MemberFavourite[]              @relation(name: "owner")
   TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
   MemberChatMessageReaction    MemberChatMessageReaction[]
-  notifications                Notification[]
 
   @@index([id])
   @@index([organizationId])
