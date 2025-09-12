@@ -74,13 +74,7 @@
 {#if expandComments}
   {@render postComponent()}
 {:else}
-  <a
-    href={resolve("/circles/[slug]/conversation/[id]", {
-      slug: teamSlug,
-      id: post.id,
-    })}
-    class="contents"
-  >
+  <a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
     {@render postComponent()}
   </a>
 {/if}
@@ -146,13 +140,13 @@
         <HighCommenters {post} />
       {/if}
       {#if post?.TeamMessageBoardPostReaction?.length > 0}
-        <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={false} />
+        <MessageBoardPostReactionList {post} />
       {/if}
     </div>
 
     {#if expandComments}
-      <MessageBoardPostCommentFields {teamSlug} postId={post.id} />
-      <MessageBoardPostComments {teamSlug} postId={post.id} {post} />
+      <MessageBoardPostCommentFields postId={post.id} />
+      <MessageBoardPostComments {post} />
     {/if}
   </div>
 {/snippet}

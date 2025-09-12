@@ -1,29 +1,20 @@
 <script lang="ts">
   import { Separator, Tooltip, Button } from "@reintersect/ui";
   import { Tiptap, useSuggestionState } from "@reintersect/ui/tiptap";
-  import { createCommentMutation } from "./commentMutation";
   import { SendHorizonal } from "@reintersect/ui/icons";
   import { UserAvatar } from "../ui";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { useDebounce } from "runed";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
-    teamSlug: string;
     postId: string;
   }
 
-  const { teamSlug, postId }: Props = $props();
+  const { postId }: Props = $props();
 
   let editorRef: ReturnType<typeof Tiptap> = $state(null)!;
-  const queryClient = useQueryClient();
-  const messageBoardPostCommentMutation = createCommentMutation(
-    queryClient,
-    () => ({
-      teamSlug,
-      postId,
-    }),
-    () => editorRef?.clearContent()
-  );
+  const z = useZero();
 
   const editorId = $derived(editorRef?.getEditorId());
 
@@ -37,7 +28,13 @@
   const submit = () => {
     if (editorRef?.isContentEmpty()) return;
 
-    $messageBoardPostCommentMutation.mutateAsync({ content: editorRef?.getTrimmedContent() });
+    z.current.mutate.comment.create({
+      id: createId(),
+      content: editorRef?.getTrimmedContent(),
+      postId,
+    });
+
+    editorRef?.clearContent();
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -53,7 +50,7 @@
 <div class="mb-2 flex flex-col gap-4 px-1">
   <Separator class="mx-auto mb-2 mt-4 max-w-[90%]" />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="mx-4 mb-2 flex items-start gap-2" onkeydown={handleKeyDown}>
+  <div class="mx-4 mb-2 flex items-center justify-center gap-2" onkeydown={handleKeyDown}>
     <UserAvatar class="mb-auto" />
     <Tiptap
       placeholder="Start writing your reply or type '/' for commands..."

@@ -1,129 +1,48 @@
 <script lang="ts">
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle, Trash } from "@reintersect/ui/icons";
-
-  import { eden, edenRaw, queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
   import { tick } from "svelte";
-  import type { InfiniteData } from "@tanstack/svelte-query";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
     commentId: string;
-    teamSlug: string;
-    postId: string;
     // this isn't actually called when the mutation succeeds, but it is called when the mutation is
     // settled, so it's gonna need a rename
     onSuccess: () => void;
   }
 
-  const { commentId, teamSlug, postId, onSuccess }: Props = $props();
+  const { commentId, onSuccess }: Props = $props();
 
   let open = $state(false);
 
-  const queryClient = useQueryClient();
-  const deleteCommentMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      key: ["deleteComment", commentId, teamSlug, postId],
-      mutationFn: async () => {
-        const { error } = await edenRaw
-          .team({ slug: teamSlug })
-          .messageBoardPost({ postId })
-          .comment({ commentId })
-          .delete(
-            {},
-            {
-              headers: {
-                transformed: true,
-              },
-            }
-          );
+  const z = useZero();
 
-        if (error) {
-          throw error;
-        }
+  let isPending = $state(false);
 
-        return { success: true };
-      },
-      onSettled: async () => {
-        queryClient.invalidateQueries({
-          queryKey: queries
-            .team({ slug: teamSlug })
-            .messageBoardPost({ postId })
-            .infiniteComments.get.queryOptions({
-              query: {
-                limit: 50,
-              },
-            }).queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries
-            .team({ slug: teamSlug })
-            .messageBoardPost({ postId })
-            .infiniteComments.get.queryOptions({
-              query: {
-                limit: 50,
-              },
-            }).queryKey,
-        });
+  const mutate = async () => {
+    isPending = true;
+    const { client, server } = z.current.mutate.comment.delete({
+      id: commentId,
+    });
 
-        open = false;
-        await tick();
-        await tick();
-        await tick();
-        await tick();
-        onSuccess();
-      },
-      onSuccess: async () => {
-        queryClient.setQueryData<
-          InfiniteData<
-            InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]
-          >
-        >(
-          queries
-            .team({ slug: teamSlug })
-            .messageBoardPost({ postId })
-            .infiniteComments.get.queryOptions({
-              query: {
-                limit: 50,
-              },
-            }).queryKey,
+    await client;
 
-          (data) => {
-            if (!data) return data;
+    server.catch((e) =>
+      toast.error("Failed to delete comment", {
+        description: dev ? JSON.stringify(e) : undefined,
+      })
+    );
 
-            return {
-              pages: data.pages.map((page) => ({
-                ...page,
-                comments: page.comments.filter((comment) => comment.id !== commentId),
-              })),
-              pageParams: data.pageParams,
-            };
-          }
-        );
-        await queryClient.refetchQueries({
-          queryKey: queries
-            .team({ slug: teamSlug })
-            .messageBoardPost({ postId })
-            .infiniteComments.get.queryOptions({
-              query: {
-                limit: 50,
-              },
-            }).queryKey,
-        });
-      },
-      onError: (e) => {
-        toast.error("Failed to delete comment", {
-          description: dev ? JSON.stringify(e) : undefined,
-        });
-      },
-    }))
-  );
-
-  const mutate = () => {
-    $deleteCommentMutation.mutateAsync();
+    open = false;
+    // we need to find a way to await the animations
+    await tick();
+    await tick();
+    await tick();
+    await tick();
+    onSuccess();
+    isPending = false;
   };
 </script>
 
@@ -146,13 +65,13 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={$deleteCommentMutation.isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={isPending}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={$deleteCommentMutation.isPending}
+        disabled={isPending}
         onclick={mutate}
       >
-        {#if $deleteCommentMutation.isPending}
+        {#if isPending}
           <LoaderCircle class="size-4 animate-spin" /> Please wait...
         {:else}
           Delete Comment

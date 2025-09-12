@@ -1,18 +1,14 @@
 <script lang="ts">
-  import type { InferOutput } from "$lib/backendClient";
   import { Button, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
-  import { Ellipsis, EllipsisVertical } from "@reintersect/ui/icons";
+  import { Ellipsis } from "@reintersect/ui/icons";
   import DeleteCommentModal from "./DeleteCommentModal.svelte";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    comment: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number] & {
-      isPending: boolean;
-    };
-    teamSlug: string;
-    postId: string;
+    comment: ThisPostResult["comments"][number];
   }
 
-  const { comment, teamSlug, postId }: Props = $props();
+  const { comment }: Props = $props();
 
   let open = $state(false);
 </script>
@@ -28,7 +24,7 @@
               variant="ghost"
               size="icon"
               class="h-6 w-6 rounded-full"
-              disabled={comment.isPending}
+              disabled={false}
             >
               <Ellipsis />
             </Button>
@@ -43,8 +39,6 @@
   <Dropdown.Content>
     <DeleteCommentModal
       commentId={comment.id}
-      {teamSlug}
-      {postId}
       onSuccess={() => {
         open = false;
       }}

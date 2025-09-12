@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Avatar, cn } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { useIntersectionObserver } from "runed";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import { useSession, useTimestamp } from "$lib/hooks";
@@ -12,31 +11,11 @@
 
   interface Props {
     comment: ThisPostResult["comments"][number];
-    teamSlug: string;
-    postId: string;
-    isSecondToLastPage: boolean;
-    isLastComment: boolean;
-    fetchMore: () => void;
   }
 
-  const { comment, teamSlug, postId, isSecondToLastPage, isLastComment, fetchMore }: Props =
-    $props();
+  const { comment }: Props = $props();
 
   let containerDiv = $state<HTMLDivElement | null>(null);
-  let isVisible = $state(false);
-
-  useIntersectionObserver(
-    () => containerDiv,
-    (entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      isVisible = entry.isIntersecting;
-
-      if (isVisible && isLastComment && !isSecondToLastPage) {
-        fetchMore();
-      }
-    }
-  );
 
   const session = useSession();
   const isOwnComment = $derived(session?.user?.id === comment.author?.user?.id);
@@ -65,7 +44,7 @@
           {timestamp.time}
         </p>
         {#if isOwnComment}
-          <OwnCommentDropdown {comment} {teamSlug} {postId} />
+          <OwnCommentDropdown {comment} />
         {/if}
       </div>
     </div>
