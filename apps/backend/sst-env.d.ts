@@ -141,10 +141,6 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
-    "TRIGGER_SECRET_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
     "ViewSyncer": {
       "service": string
       "type": "sst.aws.Service"
