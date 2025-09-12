@@ -5,7 +5,7 @@
   import { getClient, setUser, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { AppSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
-  import { useSession } from "$lib/hooks";
+  import { reactiveQueryArgs, useSession } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
@@ -82,24 +82,26 @@
 
   createAIContext();
 
-  const jwt = createQuery({
-    queryKey: ["zeroJwt", $session.data?.member?.id],
-    // eslint-disable-next-line @tanstack/query/no-void-query-fn
-    queryFn: async () =>
-      new Promise<string | undefined>(async (resolve, reject) => {
-        await auth.getSession({
-          fetchOptions: {
-            onSuccess: (ctx) => {
-              const jwt = ctx.response.headers.get("set-auth-jwt");
-              resolve(jwt ?? undefined);
+  const jwt = createQuery(
+    reactiveQueryArgs(() => ({
+      queryKey: ["zeroJwt", $session.data?.member?.id],
+      // eslint-disable-next-line @tanstack/query/no-void-query-fn
+      queryFn: async () =>
+        new Promise<string | undefined>(async (resolve, reject) => {
+          await auth.getSession({
+            fetchOptions: {
+              onSuccess: (ctx) => {
+                const jwt = ctx.response.headers.get("set-auth-jwt");
+                resolve(jwt ?? undefined);
+              },
+              onError: (error) => {
+                reject(error);
+              },
             },
-            onError: (error) => {
-              reject(error);
-            },
-          },
-        });
-      }),
-  });
+          });
+        }),
+    }))
+  );
 
   const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
 </script>

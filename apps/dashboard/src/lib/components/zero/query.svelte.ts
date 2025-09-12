@@ -44,10 +44,10 @@ class ViewWrapper<
 
   constructor(
     private query: QueryDef<TSchema, TTable, TReturn>,
+    z: Z<TSchema>["current"],
     private onMaterialized: MaybeGetter<(view: ViewWrapper<TSchema, TTable, TReturn>) => void>,
     private onDematerialized: MaybeGetter<() => void>
   ) {
-    const z = useZeroGeneric<TSchema>();
     // Initialize the data based on format
     this.#data = { "": query.format.singular ? undefined : [] };
 
@@ -56,7 +56,7 @@ class ViewWrapper<
     // Create a subscriber that manages view lifecycle
 
     this.#subscribe = createSubscriber((update) => {
-      watch.pre([() => z.current, () => this.#query], () => {
+      watch.pre([() => z, () => this.#query], () => {
         this.#materializeIfNeeded(z);
       });
 
@@ -112,9 +112,9 @@ class ViewWrapper<
   // 	);
   // }
 
-  #materializeIfNeeded(z: Z<TSchema>) {
+  #materializeIfNeeded(z: Z<TSchema>["current"]) {
     if (!this.#view) {
-      this.#view = z?.current?.materialize(this.#query);
+      this.#view = z?.materialize(this.#query);
       this.onMaterialized(this);
     }
   }
@@ -135,11 +135,13 @@ class ViewStore {
   getView<TSchema extends Schema, TTable extends keyof TSchema["tables"] & string, TReturn>(
     clientID: string,
     query: QueryDef<TSchema, TTable, TReturn>,
+    z: Z<TSchema>["current"],
     enabled: boolean = true
   ): ViewWrapper<TSchema, TTable, TReturn> {
     if (!enabled) {
       return new ViewWrapper(
         query,
+        z,
         () => {},
         () => {}
       );
@@ -151,6 +153,7 @@ class ViewStore {
 
     const view = new ViewWrapper(
       query,
+      z,
       (view) => {
         const lastView = this.#views.get(query.hash() + clientID);
         if (lastView && lastView !== view) {
@@ -186,13 +189,19 @@ export class Query<
     enabled: MaybeGetter<boolean> = true
   ) {
     const z = useZeroGeneric<TSchema>();
-    this.#id = $derived(z?.current?.userID ? z?.current.userID : "anon");
+
+    this.#id = $derived(z?.current?.clientID);
     this.#query_impl = $derived(extract(query) as unknown as QueryDef<TSchema, TTable, TReturn>);
     this.#default_snapshot = $derived(getDefaultSnapshot(this.#query_impl.format.singular));
     this.#default_snapshot_current = $derived(this.#default_snapshot[0] as HumanReadable<TReturn>);
     this.#default_snapshot_details = $derived(this.#default_snapshot[1]);
     this.#view = $derived(
-      viewStore.getView<TSchema, TTable, TReturn>(this.#id, extract(query), extract(enabled))
+      viewStore.getView<TSchema, TTable, TReturn>(
+        this.#id,
+        extract(query),
+        z.current,
+        extract(enabled)
+      )
     );
 
     this.#view_current = $derived(this.#view.current[0]);
