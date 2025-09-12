@@ -31,7 +31,7 @@ export const createAISummaryAndNotify = async ({
   userId,
   orgId,
 }: CreateAISummaryAndNotifyPayload) => {
-  log.info("Creating AI summary", { teamId, postId, userId, orgId });
+  log.info({ teamId, postId, userId, orgId }, "Creating AI summary");
 
   const { result: post } = await db.teamMessageBoardPost.findUnique({
     where: {
@@ -55,7 +55,7 @@ export const createAISummaryAndNotify = async ({
   const contentMarkdown = convertToMarkdown(content as JSONContent, "posts");
   const titleMarkdown = convertToMarkdown(title as JSONContent, "title");
 
-  log.debug("Generated markdown", { contentMarkdown, titleMarkdown });
+  log.debug({ contentMarkdown, titleMarkdown }, "Generated markdown");
 
   const model = getModel(Resource.AI_SUMMARY_MODEL.value, {
     orgId,
@@ -92,7 +92,7 @@ export const createAISummaryAndNotify = async ({
     },
   });
 
-  log.info("Updated post with AI summary", { summary });
+  log.info({ summary }, "Updated post with AI summary");
 
   await novu.trigger({
     to: {

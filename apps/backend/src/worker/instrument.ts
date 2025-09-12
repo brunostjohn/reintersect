@@ -1,0 +1,78 @@
+import { sentryIntegration } from "posthog-node";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { NodeSDK } from "@opentelemetry/sdk-node";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
+import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
+import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
+import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { dev } from "@/dev";
+import {
+  init as initSentry,
+  prismaIntegration,
+  redisIntegration,
+  extraErrorDataIntegration,
+  SentryContextManager,
+} from "@sentry/node";
+import { Resource } from "sst";
+import { posthog } from "@/posthog";
+import { log } from "@/log";
+import { register } from "node:module";
+register("@opentelemetry/instrumentation/hook.mjs");
+
+const prismaInstrumentation = new PrismaInstrumentation({
+  middleware: true,
+  enabled: true,
+});
+
+if (!dev) {
+  const client = initSentry({
+    dsn: "https://f3f41eea0f78fac24d7d65da62b11162@o4508829613686784.ingest.de.sentry.io/4509559456792656",
+    skipOpenTelemetrySetup: false,
+    tracesSampleRate: process.env.APP_ENV === "production" ? 1.0 : 1.0,
+    integrations: [
+      prismaIntegration({
+        prismaInstrumentation,
+      }),
+      redisIntegration({
+        cachePrefixes: [
+          "reintersect::team",
+          "reintersect::bauth",
+          "reintersect::chat",
+          "reintersect::invite",
+          "reintersect::member",
+          "reintersect",
+        ],
+      }),
+      extraErrorDataIntegration(),
+      sentryIntegration(posthog, {
+        organization: Resource.SENTRY_ORG.value,
+        projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
+      }),
+    ],
+    environment: process.env.APP_ENV === "production" ? "production" : "development",
+    release: process.env.GIT_VERSION_HASH ?? "unspecified",
+    onFatalError: (error) => {
+      log.error(error, "A Sentry error occurred");
+    },
+    ignoreErrors: ["Connection is closed."],
+  });
+
+  const sdk = new NodeSDK({
+    serviceName: "reintersect-background-jobs",
+    spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
+    sampler: new SentrySampler(client!),
+    instrumentations: [
+      new IORedisInstrumentation(),
+      getNodeAutoInstrumentations(),
+      prismaInstrumentation,
+      new PinoInstrumentation(),
+    ],
+    traceExporter: new OTLPTraceExporter({}),
+    textMapPropagator: new SentryPropagator(),
+    contextManager: new SentryContextManager(),
+  });
+
+  sdk.start();
+}
