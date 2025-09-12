@@ -15,7 +15,7 @@
     },
     "novu:deploy:prod": {
       "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy"]
+      "dependsOn": ["@reintersect/backend#deploy:prod"]
     },
     "dev": {
       "persistent": true,
