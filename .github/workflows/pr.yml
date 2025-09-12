@@ -147,6 +147,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
           NODE_OPTIONS: --max_old_space_size=4096
+          IN_GHA: 1
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm build
