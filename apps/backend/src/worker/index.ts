@@ -6,6 +6,7 @@ import { jobs } from "@/worker/jobsList";
 import { Elysia } from "elysia";
 import { db } from "@/db";
 import { log } from "@/log";
+import { BullMQOtel } from "bullmq-otel";
 
 new Elysia()
   .get("/healthz", async () => {
@@ -22,10 +23,10 @@ new Elysia()
 
 const worker = new Worker(
   "{reintersect-background-jobs}",
-  async ({ name, data }) => {
+  async (jobReceived) => {
     for (const job of jobs) {
-      if (job.isJob(name)) {
-        await job.runWrapped(data);
+      if (job.isJob(jobReceived.name)) {
+        await job.runWrapped(jobReceived);
       }
     }
   },
@@ -39,6 +40,7 @@ const worker = new Worker(
       count: 5000,
     },
     concurrency: 50,
+    telemetry: new BullMQOtel("background-jobs"),
   }
 );
 

@@ -2,6 +2,8 @@ import { jobs } from "@/worker/jobsList";
 import { backgroundJobs } from "@/queues";
 import { JobsOptions } from "bullmq";
 import { z } from "zod";
+import { startSpan, getTraceData } from "@sentry/node";
+import { createId } from "@paralleldrive/cuid2";
 
 export type JobIds = (typeof jobs)[number]["id"];
 export type JobPayloads = {
@@ -22,5 +24,23 @@ export const runJob = async <Id extends JobIds>(
     throw new Error(`Job ${jobId} not found`);
   }
 
-  await backgroundJobs.add(`${jobId}-${idempotencyKey}`, payload, options);
+  await startSpan(
+    {
+      op: "queue.publish",
+      name: "background-jobs-producer",
+      attributes: {
+        "messaging.message.id": idempotencyKey,
+        "messaging.destination.name": "background-jobs",
+        "messaging.message.body.size": JSON.stringify(payload).length,
+      },
+    },
+    async () => {
+      const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
+      await backgroundJobs.add(
+        `${jobId}-${idempotencyKey}`,
+        { payload, sentryTrace, sentryBaggage, timestamp: Date.now(), id: createId(), jobId },
+        options
+      );
+    }
+  );
 };

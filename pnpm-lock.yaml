@@ -703,6 +703,9 @@ importers:
       bullmq:
         specifier: ^5.58.5
         version: 5.58.5
+      bullmq-otel:
+        specifier: ^1.0.1
+        version: 1.0.1
       effect:
         specifier: 'catalog:'
         version: 3.16.12
@@ -8519,6 +8522,9 @@ packages:
 
   builtins@1.0.3:
     resolution: {integrity: sha512-uYBjakWipfaO/bXI7E8rq6kpwHRZK5cNYrUv2OzZSI/FvmdMyXJ2tG9dKcjEC5YHmHpUAwsargWIZNWdxb/bnQ==}
+
+  bullmq-otel@1.0.1:
+    resolution: {integrity: sha512-9SSBA/iq8bFUJ9I5bDwv1UmtbJAmIGHt796g5lsYZWasqouTqkFA3+Z/n17mCc8VzfxxygCCCBsXdC1mICbxdw==}
 
   bullmq@5.58.5:
     resolution: {integrity: sha512-0A6Qjxdn8j7aOcxfRZY798vO/aMuwvoZwfE6a9EOXHb1pzpBVAogsc/OfRWeUf+5wMBoYB5nthstnJo/zrQOeQ==}
@@ -24916,6 +24922,13 @@ snapshots:
       ieee754: 1.2.1
 
   builtins@1.0.3: {}
+
+  bullmq-otel@1.0.1:
+    dependencies:
+      '@opentelemetry/api': 1.9.0
+      bullmq: 5.58.5
+    transitivePeerDependencies:
+      - supports-color
 
   bullmq@5.58.5:
     dependencies:

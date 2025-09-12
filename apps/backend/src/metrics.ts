@@ -8,6 +8,7 @@ import {
   type HistogramConfiguration,
 } from "prom-client";
 import { db } from "@/db";
+import { backgroundJobs } from "./queues";
 
 interface PluginOptions {
   /** Path to metrics endpoint (default /metrics) */
@@ -131,9 +132,12 @@ export const prometheusPlugin = (userOptions: UserPluginOptions = {}) => {
         const prismaMetrics = await db.$metrics.prometheus();
         const appMetrics = await register.metrics();
 
-        return new Response(prismaMetrics + appMetrics, {
-          headers: { "Content-Type": register.contentType },
-        });
+        return new Response(
+          prismaMetrics + "\n" + appMetrics + "\n" + backgroundJobs.exportPrometheusMetrics(),
+          {
+            headers: { "Content-Type": register.contentType },
+          }
+        );
       },
       {
         detail: { tags: ["Metrics"], summary: "Get Prometheus metrics" },

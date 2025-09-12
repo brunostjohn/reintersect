@@ -61,6 +61,7 @@
     "better-auth": "catalog:",
     "better-auth-harmony": "catalog:",
     "bullmq": "^5.58.5",
+    "bullmq-otel": "^1.0.1",
     "effect": "catalog:",
     "elysia": "catalog:",
     "intercom-client": "^6.2.0",
