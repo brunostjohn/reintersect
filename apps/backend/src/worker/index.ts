@@ -21,7 +21,7 @@ new Elysia()
   .listen(3000);
 
 const worker = new Worker(
-  "reintersect-background-jobs",
+  "{reintersect-background-jobs}",
   async ({ name, data }) => {
     for (const job of jobs) {
       if (job.isJob(name)) {
