@@ -1,8 +1,6 @@
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Typography from "@tiptap/extension-typography";
-import Underline from "@tiptap/extension-underline";
-import Link from "../link";
 import type { TiptapProps } from "../Tiptap.svelte";
 import Emoji from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
@@ -41,8 +39,6 @@ export const getTitleExtensions = (config: ExtensionConfig) => {
       lowlight,
     }),
     Typography.configure({}),
-    Underline.configure({}),
-    Link,
     Emoji.configure({ suggestion: emojiSuggestion }),
     ignoreEnter,
     ignoreCmdEnter,

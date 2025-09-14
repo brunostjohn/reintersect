@@ -58,7 +58,7 @@
     "lint": "eslint --fix .",
     "lint:check": "eslint .",
     "prepare": "husky",
-    "restart": "rm -rf ./apps/dashboard/node_modules ./apps/dashboard/.svelte-kit && pnpm install && pnpm dev"
+    "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev"
   },
   "config": {
     "commitizen": {
