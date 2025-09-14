@@ -17,7 +17,6 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
     teamMember: {
       ...teamMember,
       add: async (tx: Transaction<Schema>, { teamSlug, memberId }: AddTeamMemberArgs) => {
-        // Log the action
         log.info("Adding member to team", {
           teamSlug,
           memberId,
@@ -25,17 +24,14 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
           orgId: session.orgId,
         });
 
-        // Call the client mutation
         await teamMember.add(tx, { teamSlug, memberId });
 
-        // Get the team for analytics
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
           .one();
 
         if (team) {
-          // Track analytics
           posthog.capture({
             distinctId: session.userId,
             event: "team_member_added",
@@ -53,7 +49,6 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
       },
 
       remove: async (tx: Transaction<Schema>, { teamSlug, memberId }: RemoveTeamMemberArgs) => {
-        // Log the action
         log.info("Removing member from team", {
           teamSlug,
           memberId,
@@ -61,17 +56,14 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
           orgId: session.orgId,
         });
 
-        // Call the client mutation
         await teamMember.remove(tx, { teamSlug, memberId });
 
-        // Get the team for analytics
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
           .one();
 
         if (team) {
-          // Track analytics
           posthog.capture({
             distinctId: session.userId,
             event: "team_member_removed",
