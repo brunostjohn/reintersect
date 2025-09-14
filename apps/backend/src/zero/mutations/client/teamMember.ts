@@ -21,7 +21,6 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
   ({
     teamMember: {
       add: async (tx: Transaction<Schema>, { teamSlug, memberId }: AddTeamMemberArgs) => {
-        // First, find the team by slug and verify user is admin/owner
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
@@ -37,7 +36,6 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
           throw new Error("Team not found or insufficient permissions");
         }
 
-        // Check if member is already in the team
         const existingMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", memberId)
@@ -48,14 +46,12 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         }
 
         if (existingMember && existingMember.disabled) {
-          // Reactivate existing disabled member
           await tx.mutate.teamMember.update({
             id: existingMember.id,
             disabled: false,
             updatedAt: Date.now(),
           });
         } else {
-          // Create new team member
           await tx.mutate.teamMember.insert({
             id: crypto.randomUUID(),
             teamId: team.id,
@@ -70,7 +66,6 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
       },
 
       remove: async (tx: Transaction<Schema>, { teamSlug, memberId }: RemoveTeamMemberArgs) => {
-        // First, find the team by slug and verify user is admin/owner
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
@@ -86,7 +81,6 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
           throw new Error("Team not found or insufficient permissions");
         }
 
-        // Find the team member
         const teamMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", memberId)
@@ -96,7 +90,6 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
           throw new Error("Member not found in team");
         }
 
-        // Soft delete by setting disabled to true
         await tx.mutate.teamMember.update({
           id: teamMember.id,
           disabled: true,
