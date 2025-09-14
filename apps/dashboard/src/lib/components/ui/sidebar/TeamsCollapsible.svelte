@@ -27,7 +27,7 @@
       },
       slug
     ),
-    ttl: "forever",
+    ttl: "10m",
   }));
   const postsInCircleHoverPrefetch = useHoverPrefetch(() => ({
     queries: postsInCircle(
@@ -38,7 +38,7 @@
       },
       slug
     ),
-    ttl: "1h",
+    ttl: "10m",
   }));
 
   const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);

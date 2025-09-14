@@ -27,7 +27,7 @@
       },
       id
     ),
-    ttl: "forever",
+    ttl: "10m",
   }));
 
   const messagesWithPersonHoverPrefetch = useHoverPrefetch(() => ({
@@ -39,7 +39,7 @@
       },
       id
     ),
-    ttl: "1h",
+    ttl: "10m",
   }));
 </script>
 
