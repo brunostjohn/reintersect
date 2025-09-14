@@ -8,6 +8,11 @@ export interface CreatePostArgs {
   id: string;
 }
 
+export interface DeletePostArgs {
+  postId: string;
+  teamSlug: string;
+}
+
 export const createPostClientMutators = (session: SessionContext) =>
   ({
     post: {
@@ -40,6 +45,41 @@ export const createPostClientMutators = (session: SessionContext) =>
           authorId: session.memberId,
           createdAt: new Date().getTime(),
           updatedAt: new Date().getTime(),
+        });
+      },
+      delete: async (tx: Transaction<Schema>, { postId, teamSlug }: DeletePostArgs) => {
+        const team = await tx.query.team
+          .whereExists("members", (q) =>
+            q
+              .where("memberId", "=", session.memberId)
+              .where("disabled", "=", false)
+              .whereExists("member", (q) =>
+                q
+                  .where("deactivated", "=", false)
+                  .whereExists("user", (q) =>
+                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                  )
+              )
+          )
+          .where("slug", "=", teamSlug)
+          .one();
+
+        if (!team) {
+          throw new Error("Team not found");
+        }
+
+        const post = await tx.query.teamMessageBoardPost
+          .where("id", "=", postId)
+          .where("teamId", "=", team.id)
+          .where("authorId", "=", session.memberId)
+          .one();
+
+        if (!post) {
+          throw new Error("Post not found or you don't have permission to delete it");
+        }
+
+        await tx.mutate.teamMessageBoardPost.delete({
+          id: postId,
         });
       },
     },

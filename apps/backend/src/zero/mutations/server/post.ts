@@ -4,13 +4,14 @@ import { createId } from "@paralleldrive/cuid2";
 import { createNewPostReplyTopicKey } from "@/notifications";
 import { novu } from "@/novu";
 import { posthog } from "@/posthog";
-import { CreatePostArgs, createPostClientMutators } from "../client";
+import { CreatePostArgs, DeletePostArgs, createPostClientMutators } from "../client";
 import slugify from "slugify";
 import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs";
 import { log } from "@/log";
+import { captureException } from "@sentry/sveltekit";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -121,6 +122,47 @@ export const createPostServerMutators = (session: SessionContext) => {
             postId: id,
             userId: session.userId,
             orgId: session.orgId,
+          },
+        });
+      },
+      delete: async (tx: Transaction<Schema>, { postId, teamSlug }: DeletePostArgs) => {
+        await post.delete(tx, { postId, teamSlug });
+
+        const team = await tx.query.team
+          .whereExists("members", (q) =>
+            q
+              .where("memberId", "=", session.memberId)
+              .where("disabled", "=", false)
+              .whereExists("member", (q) =>
+                q
+                  .where("deactivated", "=", false)
+                  .whereExists("user", (q) =>
+                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                  )
+              )
+          )
+          .where("slug", "=", teamSlug)
+          .one();
+
+        if (!team) {
+          throw new Error("Team not found");
+        }
+
+        try {
+          const topicKey = createNewPostReplyTopicKey(session.orgId, team.id, postId);
+          await novu.topics.delete(topicKey, topicKey);
+        } catch (error) {
+          captureException(error);
+          log.warn({ error }, "Error deleting topic, could be that post doesn't have one");
+        }
+
+        posthog.capture({
+          distinctId: session.userId,
+          event: "message_board_post_deleted",
+          groups: {
+            company: session.orgId,
+            team: teamSlug,
+            postId,
           },
         });
       },

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Button, mergeProps, Dialog, Dropdown, Tooltip } from "@reintersect/ui";
   import { Ellipsis, LoaderCircle, Trash } from "@reintersect/ui/icons";
-  import { eden } from "$lib/backendClient";
-  import { createDeletePostMutation } from "./messageBoardPostActions";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { useZero } from "$lib/components/zero";
+  import { toast } from "svelte-sonner";
+  import { dev } from "$app/environment";
 
   interface Props {
     postId: string;
@@ -13,16 +13,38 @@
   const { postId, teamSlug }: Props = $props();
 
   let dialogOpen = $state(false);
+  let isPending = $state(false);
 
-  const queryClient = useQueryClient();
-  const deletePostMutation = createDeletePostMutation(
-    queryClient,
-    () => ({
-      teamSlug,
-      postId,
-    }),
-    () => (dialogOpen = false)
-  );
+  const z = useZero();
+
+  const handleDelete = async () => {
+    isPending = true;
+
+    try {
+      const { client, server } = z.current.mutate.post.delete({
+        postId,
+        teamSlug,
+      });
+
+      await client;
+
+      server.catch((e) => {
+        toast.error("Failed to delete post", {
+          description: dev ? JSON.stringify(e) : "Please try again later.",
+        });
+      });
+
+      dialogOpen = false;
+
+      toast.success("Post deleted!");
+    } catch (error) {
+      toast.error("Failed to delete post", {
+        description: dev ? JSON.stringify(error) : "Please try again later.",
+      });
+    } finally {
+      isPending = false;
+    }
+  };
 </script>
 
 <Dialog.Root bind:open={dialogOpen}>
@@ -35,28 +57,21 @@
     {/snippet}
   </Dialog.Trigger>
   <Dialog.Content
-    escapeKeydownBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
-    interactOutsideBehavior={$deletePostMutation.isPending ? "ignore" : "close"}
+    escapeKeydownBehavior={isPending ? "ignore" : "close"}
+    interactOutsideBehavior={isPending ? "ignore" : "close"}
   >
     <Dialog.Title>Are you sure you want to delete this post?</Dialog.Title>
     <Dialog.Description>
       This action cannot be undone. You will not be able to recover this post.
     </Dialog.Description>
     <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
-      {#if !$deletePostMutation.isPending}
-        <Button
-          variant="outline"
-          onclick={() => (dialogOpen = false)}
-          disabled={$deletePostMutation.isPending}
-          class="">Cancel</Button
+      {#if !isPending}
+        <Button variant="outline" onclick={() => (dialogOpen = false)} disabled={isPending} class=""
+          >Cancel</Button
         >
       {/if}
-      <Button
-        variant="destructive"
-        onclick={() => $deletePostMutation.mutate()}
-        disabled={$deletePostMutation.isPending}
-      >
-        {#if $deletePostMutation.isPending}
+      <Button variant="destructive" onclick={handleDelete} disabled={isPending}>
+        {#if isPending}
           <LoaderCircle class="size-4 animate-spin" /> Please wait...
         {:else}
           Delete
