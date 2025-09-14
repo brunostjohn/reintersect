@@ -699,5 +699,14 @@ export const teamHandle = createElysia({
       params: t.Object({
         slug: t.String(),
       }),
+      response: {
+        200: t.Object({
+          url: t.String(),
+        }),
+        404: t.String(),
+      },
+      detail: {
+        description: "Get the banner image for a team",
+      },
     }
   );
