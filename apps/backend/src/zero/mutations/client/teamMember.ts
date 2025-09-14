@@ -1,5 +1,6 @@
 import { SessionContext, Schema } from "@/zero";
 import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
+import { createId } from "@paralleldrive/cuid2";
 
 export interface AddTeamMemberArgs {
   teamSlug: string;
@@ -53,7 +54,7 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
           });
         } else {
           await tx.mutate.teamMember.insert({
-            id: crypto.randomUUID(),
+            id: createId(),
             teamId: team.id,
             memberId,
             role: "Member",

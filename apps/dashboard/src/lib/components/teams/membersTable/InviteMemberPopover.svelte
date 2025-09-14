@@ -43,7 +43,14 @@
   const isFetchingMembersNotInCircle = $derived(
     !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
   );
-  const membersNotInCircle = $derived(orgMembersQuery.current?.filter((user) => user.user));
+
+  const membersNotInCircle = $derived(
+    orgMembersQuery.current?.filter(
+      (user) =>
+        user.user &&
+        !membersInCircleQuery.current?.some((member) => member.member?.userId === user.userId)
+    )
+  );
 
   const z = useZero();
   const handleItemSelect = async (memberId: string) => {
