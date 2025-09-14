@@ -2,12 +2,12 @@
   import { Button, Popover, Command, Avatar } from "@reintersect/ui";
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { queries } from "$lib/backendClient";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { useZeroQuery } from "$lib/components/zero";
-  import { searchMembersNotInCircle } from "@reintersect/backend/zeroSchema";
+  import { useSession } from "$lib/hooks";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
+  import { toast } from "svelte-sonner";
+  import { dev } from "$app/environment";
 
   interface Props {
     disabled?: boolean;
@@ -21,18 +21,42 @@
 
   const searchValue = new Debounced(() => search, 500);
   const session = useSession();
-  const searchMembersNotInCircleQuery = useZeroQuery(() =>
-    searchMembersNotInCircle(
-      { memberId: $session.data?.member?.id },
-      { circleSlug: slug, searchValue: searchValue.current }
+  const orgMembersQuery = useZeroQuery(() =>
+    orgMembers(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+      },
+      { search: searchValue.current }
     )
   );
 
-  const options = $derived(queries.team({ slug }).members.post.mutationOptions());
-  const inviteMemberMutation = createMutation(reactiveQueryArgs(() => options));
+  const membersInCircleQuery = useZeroQuery(() =>
+    circleMembers(
+      {
+        memberId: $session.data?.member?.id,
+        orgId: $session.data?.member?.organizationId,
+      },
+      { circleSlug: slug }
+    )
+  );
+  const isFetchingMembersNotInCircle = $derived(
+    !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
+  );
+  const membersNotInCircle = $derived(orgMembersQuery.current?.filter((user) => user.user));
 
-  const handleItemSelect = (memberId: string) => {
-    $inviteMemberMutation.mutate({ memberId });
+  const z = useZero();
+  const handleItemSelect = async (memberId: string) => {
+    try {
+      let memberAdd = z.current.mutate.teamMember.add({ teamSlug: slug, memberId });
+      await memberAdd.client;
+      await memberAdd.server;
+    } catch (e) {
+      if (dev) {
+        console.error(e);
+      }
+      toast.error("Failed to add member");
+    }
   };
 </script>
 
@@ -55,8 +79,8 @@
 
         <Command.List>
           <Command.Empty>No results found.</Command.Empty>
-          {#if !searchMembersNotInCircleQuery.isFetching && searchMembersNotInCircleQuery.current}
-            {#each searchMembersNotInCircleQuery.current ?? [] as member (member.id)}
+          {#if isFetchingMembersNotInCircle && membersNotInCircle}
+            {#each membersNotInCircle ?? [] as member (member.id)}
               <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
                 <Avatar.Root>
                   <Avatar.Image src={wrapApollo(member?.user?.image)} />

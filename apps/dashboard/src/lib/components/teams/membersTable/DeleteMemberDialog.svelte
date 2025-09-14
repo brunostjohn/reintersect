@@ -2,71 +2,52 @@
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { edenRaw, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
+  import { useZero } from "$lib/components/zero";
+  import { dev } from "$app/environment";
 
   interface Props {
     id: string;
     slug: string;
-    teamMemberId: string;
     open?: boolean;
     limit: number;
     page: number;
     onSuccess?: () => void;
   }
 
-  let { slug, teamMemberId, open = $bindable(false), limit, page, onSuccess }: Props = $props();
+  let { id, slug, open = $bindable(false), limit, page, onSuccess }: Props = $props();
 
   let openDeleteDialog = $state(false);
+  let isDeleting = $state(false);
 
-  const queryClient = useQueryClient();
+  const z = useZero();
 
-  const deleteMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      mutationFn: async (teamMemberId: string) => {
-        const { data, error } = await edenRaw
-          .team({ slug })
-          .members({ teamMemberId })
-          .delete(
-            {},
-            {
-              headers: {
-                transformed: true,
-              },
-            }
-          );
-        if (error) throw error;
-        return data;
-      },
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({
-          queryKey: queries.team({ slug }).members.get.queryOptions({
-            query: { page, limit },
-          }).queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries.team({ slug }).members.get.queryOptions({
-            query: { page, limit },
-          }).queryKey,
-        });
-        await queryClient.invalidateQueries({
-          queryKey: queries.team({ slug }).get.queryOptions().queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries.team({ slug }).get.queryOptions().queryKey,
-        });
-        toast.success("Member removed");
-        openDeleteDialog = false;
-        onSuccess?.();
-      },
-      onError: () => {
-        toast.error("Failed to remove member.", {
-          description: "Please try again later.",
-        });
-      },
-    }))
-  );
+  const handleDeleteMember = async () => {
+    if (isDeleting) return;
+
+    isDeleting = true;
+    try {
+      let memberRemove = z.current.mutate.teamMember.remove({
+        teamSlug: slug,
+        memberId: id,
+      });
+
+      await memberRemove.client;
+      await memberRemove.server;
+
+      toast.success("Member removed");
+      openDeleteDialog = false;
+      onSuccess?.();
+    } catch (error) {
+      if (dev) {
+        console.error("Failed to remove member:", error);
+      }
+      toast.error("Failed to remove member.", {
+        description: "Please try again later.",
+      });
+    } finally {
+      isDeleting = false;
+    }
+  };
 </script>
 
 <AlertDialog.Root bind:open={openDeleteDialog}>
@@ -86,15 +67,15 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel onclick={() => (open = false)} disabled={$deleteMutation.isPending}>
+      <AlertDialog.Cancel onclick={() => (open = false)} disabled={isDeleting}>
         Cancel
       </AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={$deleteMutation.isPending}
-        onclick={() => $deleteMutation.mutateAsync(teamMemberId)}
+        disabled={isDeleting}
+        onclick={handleDeleteMember}
       >
-        {#if $deleteMutation.isPending}
+        {#if isDeleting}
           <LoaderCircle class="mr-2 size-4 animate-spin" />
           Please wait...
         {:else}

@@ -39,7 +39,6 @@
   <Dropdown.Content>
     <DeleteMemberDialog
       {id}
-      {teamMemberId}
       {slug}
       {limit}
       {page}
