@@ -149,7 +149,7 @@ export const workspaceHandle = createElysia({
         },
         {
           body: t.Object({
-            image: t.File({ type: "image/*" }),
+            image: t.File(),
           }),
         }
       )

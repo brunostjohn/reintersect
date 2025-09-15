@@ -7,16 +7,17 @@ import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
 import {
-    appUrl,
-    createFeaturebaseHash,
-    createIntercomHash,
-    createNovuHash,
-    uploadUserImage,
+  appUrl,
+  createFeaturebaseHash,
+  createIntercomHash,
+  createNovuHash,
+  uploadUserImage,
 } from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { novu } from "@/novu";
 import { Resource } from "sst";
+import { error } from "console";
 
 export interface MemberInvite {
   memberId: string;
@@ -306,7 +307,10 @@ export const memberHandle = createElysia({
             },
           });
 
-          if (!memberMaybe) return new Response("This is some giga weird shit, it shouldn't happen.", { status: 502 });
+          if (!memberMaybe)
+            return new Response("This is some giga weird shit, it shouldn't happen.", {
+              status: 502,
+            });
 
           const newInviteCode = `${await createId()}rein`;
           // 7 Days
@@ -489,7 +493,7 @@ export const memberHandle = createElysia({
     },
     {
       body: t.Object({
-        image: t.File({ type: "image/*" }),
+        image: t.File(),
       }),
     }
   );
