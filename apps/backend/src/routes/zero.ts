@@ -49,8 +49,6 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
 
       const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
 
-      console.log("Session", session);
-
       const result = await processor.process(createServerMutators(session), request);
 
       return result;
@@ -72,7 +70,6 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
       }
 
       const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
-      console.log("Session", session);
 
       const res = await handleGetQueriesRequest(
         (name, args) => getQuery(session, name, args),
