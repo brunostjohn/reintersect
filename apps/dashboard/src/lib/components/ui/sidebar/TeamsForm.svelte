@@ -12,6 +12,7 @@
   import { useSession } from "$lib/hooks";
   import { createId } from "@paralleldrive/cuid2";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import slugify from "slugify";
 
   interface Props {
     onCancel?: () => void;
@@ -57,7 +58,7 @@
 
   const handleNameInput = () => {
     const { name } = $formData;
-    const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const slug = slugify(name, { lower: true, strict: true, trim: true });
     $formData.slug = slug.replace(/-+/g, "-");
   };
   const session = useSession();

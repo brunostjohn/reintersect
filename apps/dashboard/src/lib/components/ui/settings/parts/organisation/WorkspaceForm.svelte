@@ -3,32 +3,23 @@
   import { zod } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
-  import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
+  import { useZero } from "$lib/components/zero";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
   import { workspaceFormSchema } from "./workspaceFormSchema";
-  import { eden } from "$lib/backendClient";
-  import { dev } from "$app/environment";
+  import { edenRaw } from "$lib/backendClient";
   import { type ThisOrgResult } from "@reintersect/backend/zeroSchema";
-  import { wrapApollo } from "$lib/utils";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
+  import { createMutation } from "@tanstack/svelte-query";
 
   interface Props {
     thisOrg: ThisOrgResult;
   }
   const { thisOrg }: Props = $props();
 
-  const workspaceMutation = eden.organisation.patch.createMutation(undefined, {
-    onError: (e) => {
-      captureException(e);
-      toast.error("Failed to update workspace", {
-        description: dev ? e.message : "Please try again later.",
-      });
-    },
-  });
-
+  const z = useZero();
   const form = superForm(
-    { image: undefined as File | undefined, name: thisOrg.name! },
+    { name: thisOrg.name! },
     {
       validators: zod(workspaceFormSchema),
       SPA: true,
@@ -38,28 +29,44 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
-        await $workspaceMutation.mutateAsync({
+        const { client, server } = z.current.mutate.org.update({
           name: $formData.name,
-          logo: $formData.image,
         });
+
+        try {
+          await client;
+        } catch (e) {
+          standardErrorHandler("Failed to update workspace", e);
+        }
+
+        server.catch(standardErrorHandlerFactory("Failed to update workspace"));
       },
     }
   );
   const { form: formData, enhance, delayed } = form;
 
+  const imageMutation = createMutation({
+    mutationFn: async (file: File) => {
+      const { data, error } = await edenRaw.workspace.image.patch({
+        image: file,
+      });
+      if (error) throw new Error("Failed to update workspace image", { cause: error });
+      return data;
+    },
+  });
+
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = file;
 
-    form.submit();
+    await $imageMutation.mutateAsync(file);
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 100);
 </script>
 
 <div class="flex flex-row items-center justify-start gap-4 align-middle">
-  {#key $workspaceMutation.isError}
+  {#key $imageMutation.isError}
     <ImageCropper.Root src={wrapApollo(thisOrg.logo)} onCropped={handleCropped} disabled={$delayed}>
       <ImageCropper.UploadTrigger>
         <ImageCropper.Preview />
@@ -90,14 +97,14 @@
     </Form.Control>
   </Form.Field>
 </form>
-{#if $delayed && !$workspaceMutation.isError}
+{#if $delayed}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
     <p>Saving...</p>
   </div>
 {/if}
 
-{#if $workspaceMutation.isError}
+{#if $imageMutation.isError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-red-400">
       There was an error while saving your workspace. Please try again.

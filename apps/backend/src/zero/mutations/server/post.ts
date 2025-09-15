@@ -11,7 +11,7 @@ import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs";
 import { log } from "@/log";
-import { captureException } from "@sentry/sveltekit";
+import { captureException } from "@sentry/node";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);

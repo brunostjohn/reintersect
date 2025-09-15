@@ -9,7 +9,7 @@ import { log } from "@/log";
 import { isCuid } from "@paralleldrive/cuid2";
 import emojiRegex from "emoji-regex";
 
-const isAlphanumeric = (str: string) => /^[a-zA-Z0-9]+$/.test(str);
+const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
 const isEmoji = (str: string) => {
   const trimmed = str.trim();

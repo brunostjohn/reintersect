@@ -1,5 +1,5 @@
 import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
-import { createOrgClientMutators, RemoveMemberArgs } from "../client";
+import { createOrgClientMutators, RemoveMemberArgs, SetMemberRoleArgs } from "../client";
 import { SessionContext, Schema } from "@/zero";
 import { posthog } from "@/posthog";
 
@@ -19,6 +19,18 @@ export const createOrgServerMutators = (session: SessionContext) => {
           properties: {
             deletedMemberId: memberId,
           },
+          groups: {
+            company: session.orgId,
+          },
+        });
+      },
+      setMemberRole: async (tx: Transaction<Schema>, { memberId, role }: SetMemberRoleArgs) => {
+        await org.setMemberRole(tx, { memberId, role });
+
+        posthog.capture({
+          distinctId: session.userId,
+          event: "member_role_updated",
+          properties: { memberId, role },
           groups: {
             company: session.orgId,
           },

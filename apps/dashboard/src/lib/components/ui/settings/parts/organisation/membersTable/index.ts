@@ -6,37 +6,30 @@ import DataTableActions from "./dataTableActions.svelte";
 import RoleSelect from "./roleSelect.svelte";
 import type { OrgMembersResult } from "@reintersect/backend/zeroSchema";
 
-export const membersTableColumns: (
-  limit: number,
-  page: number,
-  search: string
-) => ColumnDef<OrgMembersResult[number]>[] = (limit, page, search) => [
+export const membersTableColumns: () => ColumnDef<OrgMembersResult[number]>[] = () => [
   {
     accessorKey: "user",
     header: "User",
     cell: ({ row }) =>
       renderComponent(UserRow, {
-        firstName: row?.original?.user?.firstName,
-        lastName: row?.original?.user?.lastName,
-        image: wrapApollo(row?.original?.user?.image),
+        firstName: row.original.user?.firstName,
+        lastName: row.original.user?.lastName,
+        image: wrapApollo(row.original.user?.image),
         id: row.original.id,
       }),
   },
   {
     accessorKey: "email",
     header: "Email",
-    cell: ({ row }) => row?.original?.user?.email,
+    cell: ({ row }) => row.original.user?.email,
   },
   {
     accessorKey: "role",
     header: "Role",
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
-        value: row.original.role,
+        value: row.original.role as "admin" | "member",
         id: row.original.id,
-        limit,
-        page,
-        search,
       }),
   },
   {

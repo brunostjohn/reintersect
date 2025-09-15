@@ -2,6 +2,9 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { getContext } from "svelte";
   import { useSession } from "$lib/hooks";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     placeholderClass?: string;
@@ -13,13 +16,21 @@
 
   const avatarColor = getContext("avatarColor");
   const session = useSession();
-  const { user } = $derived(session);
+  const meMemberQuery = useZeroQuery(() =>
+    meMember({
+      memberId: $session.data?.member?.id,
+      orgId: $session.data?.session?.activeOrganizationId,
+      userId: $session.data?.user?.id,
+    })
+  );
   const initials = $derived(
-    user?.firstName && user?.lastName ? `${user.firstName[0]}${user.lastName[0]}` : ""
+    meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName
+      ? `${meMemberQuery.current?.user?.firstName[0]}${meMemberQuery.current?.user?.lastName[0]}`
+      : ""
   );
 </script>
 
 <Avatar.Root class={className}>
-  <Avatar.Image src={user?.image} class={imageClass} />
+  <Avatar.Image src={wrapApollo(meMemberQuery.current?.user?.image)} class={imageClass} />
   <Avatar.Fallback class={cn(placeholderClass, avatarColor ?? "")}>{initials}</Avatar.Fallback>
 </Avatar.Root>

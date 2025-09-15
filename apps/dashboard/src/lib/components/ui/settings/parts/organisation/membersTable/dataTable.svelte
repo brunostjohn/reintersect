@@ -28,14 +28,7 @@
     )
   );
 
-  const columns = $derived(
-    membersTableColumns(
-      pagination.pageSize,
-      pagination.pageIndex + 1,
-      debouncedSearchValue.current.trim()
-    )
-  );
-
+  const columns = membersTableColumns();
   const table = $derived(
     createSvelteTable({
       get data() {

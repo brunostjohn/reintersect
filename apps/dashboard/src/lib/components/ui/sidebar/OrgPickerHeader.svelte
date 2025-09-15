@@ -5,16 +5,26 @@
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { composerState } from "$lib/components/composer";
-
   import { eden } from "$lib/backendClient";
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { useSession } from "$lib/hooks";
+  import { currentOrg } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
   const orgsQuery = eden.organisations.get.createQuery({ params: {} });
-  const activeOrg = $derived($orgsQuery.data?.find?.((org) => org.active));
+  const session = useSession();
+  const thisOrg = useZeroQuery(() =>
+    currentOrg({
+      memberId: $session.data?.member?.id,
+      orgId: $session.data?.session?.activeOrganizationId,
+      userId: $session.data?.user?.id,
+    })
+  );
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {
@@ -52,14 +62,14 @@
           variant="ghost"
           disabled={!$orgsQuery.data}
         >
-          {#if $orgsQuery.data}
+          {#if thisOrg.hasData && thisOrg.current}
             <Avatar.Root class="size-6 rounded-md">
-              <Avatar.Image src={activeOrg?.logoUrl} alt={activeOrg?.name} />
+              <Avatar.Image src={wrapApollo(thisOrg.current?.logo)} alt={thisOrg.current?.name} />
               <Avatar.Fallback class="size-6 rounded-md text-xs">
-                {activeOrg?.name.slice(0, 2).toUpperCase()}
+                {thisOrg.current?.name.slice(0, 2).toUpperCase()}
               </Avatar.Fallback>
             </Avatar.Root>
-            <p class="font-medium">{activeOrg?.name}</p>
+            <p class="font-medium">{thisOrg.current?.name}</p>
           {:else}
             <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
             <Skeleton class="h-4 w-24" />
