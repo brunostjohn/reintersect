@@ -139,7 +139,7 @@
       return $jwt.data;
     }}
     {decodedJwt}
-    kvStore={dev ? "idb" : "idb"}
+    kvStore={dev ? "mem" : "idb"}
   >
     <Intercom />
     <FeatureBaseSDK />

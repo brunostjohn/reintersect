@@ -1,11 +1,5 @@
-<script module lang="ts">
-  // Export a typed version of useZero that knows about your specific schema
-  // If using custom mutators, pass them in as the second type argument, such as <Schema, ReturnType<typeof createMutators>>
-  export const useZero = () => useZeroGeneric<Schema, Mutators>();
-  import { ZeroProvider, useZeroGeneric } from "$lib/components/zero";
-</script>
-
 <script lang="ts">
+  import { ZeroProvider } from "$lib/components/zero";
   import { type ZeroOptions } from "@rocicorp/zero";
   import {
     createClientMutators,
