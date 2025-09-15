@@ -6,6 +6,20 @@ import { posthog } from "@/posthog";
 import { createNewCirclePostTopicKey } from "@/notifications";
 import { captureException } from "@sentry/bun";
 import { log } from "@/log";
+import { isCuid } from "@paralleldrive/cuid2";
+import emojiRegex from "emoji-regex";
+
+const isAlphanumeric = (str: string) => /^[a-zA-Z0-9]+$/.test(str);
+
+const isEmoji = (str: string) => {
+  const trimmed = str.trim();
+  if (!trimmed) return false;
+
+  const regex = emojiRegex();
+  const matches = Array.from(trimmed.matchAll(regex)).map((m) => m[0]);
+
+  return matches.length === 1 && matches[0] === trimmed;
+};
 
 export const createTeamServerMutators = (session: SessionContext) => {
   const { team, ...rest } = createTeamClientMutators(session);
@@ -13,8 +27,27 @@ export const createTeamServerMutators = (session: SessionContext) => {
   return {
     ...rest,
     team: {
-      create: async (tx: Transaction<Schema>, { name, slug, emoji }: CreateTeamArgs) => {
-        await team.create(tx, { name, slug, emoji });
+      create: async (
+        tx: Transaction<Schema>,
+        { id, teamMemberId, slug, name, emoji }: CreateTeamArgs
+      ) => {
+        if (!isCuid(id)) {
+          throw new Error("Invalid team id");
+        }
+
+        if (!isCuid(teamMemberId)) {
+          throw new Error("Invalid team member id");
+        }
+
+        if (!isAlphanumeric(slug)) {
+          throw new Error("Invalid slug");
+        }
+
+        if (!isEmoji(emoji)) {
+          throw new Error("Invalid emoji");
+        }
+
+        await team.create(tx, { id, teamMemberId, slug, name, emoji });
 
         const createdTeam = await tx.query.team
           .where("slug", "=", slug)
@@ -29,7 +62,7 @@ export const createTeamServerMutators = (session: SessionContext) => {
           await novu.topics.create(
             {
               key: createNewCirclePostTopicKey(session.orgId, createdTeam.id),
-              name: name,
+              name,
             },
             createNewCirclePostTopicKey(session.orgId, createdTeam.id)
           );

@@ -3,15 +3,15 @@
   import { defaults, superForm } from "sveltekit-superforms";
   import { zod } from "sveltekit-superforms/adapters";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
   import { teamsFormSchema } from "./teamsForm";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { EmojiPicker } from "$lib/components/ui";
-  import { dev } from "$app/environment";
   import { useZeroQuery, useZero } from "$lib/components/zero";
   import { findTeamBySlug } from "@reintersect/backend/zeroSchema";
   import { useSession } from "$lib/hooks";
+  import { createId } from "@paralleldrive/cuid2";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     onCancel?: () => void;
@@ -29,29 +29,31 @@
       if (!form.valid) return;
 
       isPending = true;
+
+      const { client, server } = z.current.mutate.team.create({
+        name: form.data.name,
+        slug: form.data.slug,
+        emoji: form.data.emoji,
+        id: createId(),
+        teamMemberId: createId(),
+      });
+
       try {
-        const { client, server } = z.current.mutate.team.create({
-          name: form.data.name,
-          slug: form.data.slug,
-          emoji: form.data.emoji,
-        });
-
         await client;
-        await server;
-
-        onCancel?.();
-        await goto(`/circles/${form.data.slug}`);
-      } catch (error) {
-        if (dev) console.error(error);
-        captureException(error);
-        toast.error("Failed to create team");
+      } catch (e) {
+        standardErrorHandler("Failed to create circle", e);
       } finally {
         isPending = false;
       }
+
+      server.catch(standardErrorHandlerFactory("Failed to create circle"));
+
+      onCancel?.();
+      await goto(resolve(`/circles/${form.data.slug}`));
     },
   });
 
-  const { form: formData, enhance, submit, delayed } = form;
+  const { form: formData, enhance, submit } = form;
 
   const handleNameInput = () => {
     const { name } = $formData;

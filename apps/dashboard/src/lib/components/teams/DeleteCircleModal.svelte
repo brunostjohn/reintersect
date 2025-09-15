@@ -1,11 +1,12 @@
 <script lang="ts">
   import { AlertDialog, Button, buttonVariants } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import type { EditModalChildProps } from "./editModalTypes";
-  import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
   import { useZero } from "$lib/components/zero";
+  import { resolve } from "$app/paths";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 
   let open = $state(false);
@@ -16,25 +17,21 @@
   const deleteCircle = async () => {
     isPending = true;
 
+    const { client, server } = z.current.mutate.team.delete({
+      slug,
+    });
+
     try {
-      const { client, server } = z.current.mutate.team.delete({
-        slug,
-      });
-
       await client;
-      await server;
-
-      open = false;
-
-      onSuccess();
-      toast.success("Circle deleted");
-      await goto("/");
-    } catch (error) {
-      if (dev) console.error(error);
-      toast.error("Failed to delete circle", {});
-    } finally {
-      isPending = false;
+    } catch (e) {
+      standardErrorHandler("Failed to delete circle", e);
     }
+
+    open = false;
+    server.catch(standardErrorHandlerFactory("Failed to delete circle"));
+    onSuccess();
+    isPending = false;
+    await goto(resolve("/"));
   };
 </script>
 
