@@ -175,31 +175,37 @@ export class Query<
   TTable extends keyof TSchema["tables"] & string,
   TReturn,
 > {
-  #query_impl: QueryDef<TSchema, TTable, TReturn>;
+  #query_impl: QueryDef<TSchema, TTable, TReturn> | undefined;
   #view: ViewWrapper<TSchema, TTable, TReturn> | undefined;
   #id: string | undefined;
-  #default_snapshot: QueryResult<TReturn>;
+  #default_snapshot: QueryResult<TReturn> | [undefined, { type: "unknown" }];
   #default_snapshot_current: HumanReadable<TReturn>;
   #default_snapshot_details: QueryResultDetails;
   #view_current: HumanReadable<TReturn> | undefined;
   #view_details: QueryResultDetails | undefined;
 
   constructor(
-    query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+    query: MaybeGetter<QueryDef<TSchema, TTable, TReturn> | undefined>,
     enabled: MaybeGetter<boolean> = true
   ) {
     const z = useZeroGeneric<TSchema>();
 
     this.#id = $derived(z?.current?.clientID);
-    this.#query_impl = $derived(extract(query) as unknown as QueryDef<TSchema, TTable, TReturn>);
-    this.#default_snapshot = $derived(getDefaultSnapshot(this.#query_impl.format.singular));
+    this.#query_impl = $derived(
+      extract(query) as unknown as QueryDef<TSchema, TTable, TReturn> | undefined
+    );
+    this.#default_snapshot = $derived(
+      this.#query_impl
+        ? getDefaultSnapshot(this.#query_impl.format.singular)
+        : [undefined, { type: "unknown" }]
+    );
     this.#default_snapshot_current = $derived(this.#default_snapshot[0] as HumanReadable<TReturn>);
     this.#default_snapshot_details = $derived(this.#default_snapshot[1]);
     this.#view = $derived(
-      z.current && this.#id
+      z.current && this.#id && this.#query_impl
         ? viewStore.getView<TSchema, TTable, TReturn>(
             this.#id,
-            extract(query),
+            this.#query_impl,
             z.current,
             extract(enabled)
           )
