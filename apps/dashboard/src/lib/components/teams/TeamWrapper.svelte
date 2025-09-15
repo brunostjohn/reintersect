@@ -10,9 +10,7 @@
   import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisCircle } from "@reintersect/backend/zeroSchema";
-  import { queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -35,8 +33,11 @@
     )
   );
 
-  const teamBannerQueryOptions = $derived(queries.team({ slug }).banner.get.queryOptions());
-  const teamBannerQuery = createQuery(reactiveQueryArgs(() => teamBannerQueryOptions));
+  const bannerUrl = $derived(
+    thisCircleQuery.current?.image
+      ? getRedirectUrl("banner", thisCircleQuery.current?.image)
+      : `https://avatar.vercel.sh/${slug}`
+  );
 </script>
 
 {#if thisCircleQuery.current && !thisCircleQuery.isFetching}
@@ -45,12 +46,7 @@
     <div
       class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
     >
-      <img
-        src={$teamBannerQuery.data?.url ?? `https://avatar.vercel.sh/${slug}`}
-        alt="{slug}'s banner"
-        class="h-full w-full"
-        loading="lazy"
-      />
+      <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="lazy" />
     </div>
 
     <div class="relative -top-12 mx-6">
@@ -59,7 +55,7 @@
         <p class="mr-auto text-4xl font-bold">{name}</p>
         {#if members.find((member) => member.member?.id === $session.data?.member?.id)?.role !== "Member"}
           <InviteTrigger />
-          <EditModal {name} {slug} imageUrl={$teamBannerQuery.data?.url ?? undefined} />
+          <EditModal {name} {slug} imageUrl={bannerUrl} />
         {/if}
         <TeamSubscribeToggle teamSlug={slug} />
       </div>
