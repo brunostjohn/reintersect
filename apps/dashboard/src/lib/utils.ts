@@ -1,3 +1,5 @@
+import { API_URL } from "./constants";
+
 type ReducedEvent = Pick<Event, "stopImmediatePropagation" | "stopPropagation" | "preventDefault">;
 
 export const createNonPropagatingHandler =
@@ -20,4 +22,9 @@ export const wrapApollo = (key?: string | null) => {
   }
 
   return `https://${subdomain === "undeployed" ? "local-dev" : subdomain}.apollo.cdn-internal.corp.reintersect.com/${key}`;
+};
+
+export const getRedirectUrl = (type: string, id: string) => {
+  if (!id) return undefined;
+  return `${API_URL}/asset/${type}/${id}`;
 };
