@@ -1,11 +1,10 @@
 <script lang="ts">
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
-  import { queries } from "$lib/backendClient";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useSession } from "$lib/hooks";
+  import { useZeroQuery, useZero } from "$lib/components/zero";
   import { meTeamMember } from "@reintersect/backend/zeroSchema";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -20,24 +19,30 @@
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
 
-  const subscribeMutationOptions = $derived(
-    queries.team({ slug: teamSlug }).subscription.post.mutationOptions()
-  );
-  const subscribeMutation = createMutation(reactiveQueryArgs(() => subscribeMutationOptions));
-
-  const unsubscribeMutationOptions = $derived(
-    queries.team({ slug: teamSlug }).subscription.delete.mutationOptions()
-  );
-  const unsubscribeMutation = createMutation(reactiveQueryArgs(() => unsubscribeMutationOptions));
-
   const Icon = $derived(subscribed ? Bell : BellOff);
-
+  const z = useZero();
+  let isPending = $state(false);
   const handleClick = async () => {
-    if (subscribed) {
-      await $unsubscribeMutation.mutateAsync();
-    } else {
-      await $subscribeMutation.mutateAsync();
+    const { client, server } = subscribed
+      ? z.current.mutate.teamMember.unsubscribe({
+          teamSlug,
+          memberId: $session.data?.member?.id,
+        })
+      : z.current.mutate.teamMember.subscribe({
+          teamSlug,
+          memberId: $session.data?.member?.id,
+        });
+
+    try {
+      isPending = true;
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to subscribe to team", error);
+    } finally {
+      isPending = false;
     }
+
+    server.catch(standardErrorHandlerFactory("Failed to subscribe to team"));
   };
 </script>
 
@@ -47,12 +52,10 @@
       <Button
         {...props}
         variant="outline"
-        disabled={teamMemberQuery.isFetching ||
-          $unsubscribeMutation.isPending ||
-          $subscribeMutation.isPending}
+        disabled={teamMemberQuery.isFetching || isPending}
         onclick={handleClick}
       >
-        {#if teamMemberQuery.isFetching || $unsubscribeMutation.isPending || $subscribeMutation.isPending}
+        {#if teamMemberQuery.isFetching || isPending}
           <LoaderCircle class="animate-spin" />
         {:else}
           <Icon />

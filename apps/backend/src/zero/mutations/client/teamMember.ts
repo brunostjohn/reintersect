@@ -18,6 +18,16 @@ export interface UpdateTeamMemberRoleArgs {
   role: "Owner" | "Admin" | "Member";
 }
 
+export interface SubscribeTeamMemberArgs {
+  teamSlug: string;
+  memberId: string;
+}
+
+export interface UnsubscribeTeamMemberArgs {
+  teamSlug: string;
+  memberId: string;
+}
+
 export const createTeamMemberClientMutators = (session: SessionContext) =>
   ({
     teamMember: {
@@ -137,6 +147,68 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         await tx.mutate.teamMember.update({
           id: teamMember.id,
           role,
+          updatedAt: Date.now(),
+        });
+      },
+
+      subscribe: async (
+        tx: Transaction<Schema>,
+        { teamSlug, memberId }: SubscribeTeamMemberArgs
+      ) => {
+        const teamMember = await tx.query.teamMember
+          .where("memberId", "=", memberId)
+          .where("disabled", "=", false)
+          .whereExists("team", (q) =>
+            q.where("slug", "=", teamSlug).where("orgId", "=", session.orgId)
+          )
+          .whereExists("member", (q) =>
+            q
+              .where("id", "=", session.memberId)
+              .where("deactivated", "=", false)
+              .whereExists("user", (q) =>
+                q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+              )
+          )
+          .one();
+
+        if (!teamMember) {
+          throw new Error("Team not found");
+        }
+
+        await tx.mutate.teamMember.update({
+          id: teamMember.id,
+          subscribed: true,
+          updatedAt: Date.now(),
+        });
+      },
+
+      unsubscribe: async (
+        tx: Transaction<Schema>,
+        { teamSlug, memberId }: UnsubscribeTeamMemberArgs
+      ) => {
+        const teamMember = await tx.query.teamMember
+          .where("memberId", "=", memberId)
+          .where("disabled", "=", false)
+          .whereExists("team", (q) =>
+            q.where("slug", "=", teamSlug).where("orgId", "=", session.orgId)
+          )
+          .whereExists("member", (q) =>
+            q
+              .where("id", "=", session.memberId)
+              .where("deactivated", "=", false)
+              .whereExists("user", (q) =>
+                q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+              )
+          )
+          .one();
+
+        if (!teamMember) {
+          throw new Error("Team not found");
+        }
+
+        await tx.mutate.teamMember.update({
+          id: teamMember.id,
+          subscribed: false,
           updatedAt: Date.now(),
         });
       },
