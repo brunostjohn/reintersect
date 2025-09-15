@@ -4,6 +4,7 @@ import {
   createPostClientMutators,
   createReactionClientMutators,
   createCommentClientMutators,
+  createTeamClientMutators,
 } from "./client";
 
 export const createClientMutators = (session: SessionContext) => ({
@@ -11,4 +12,5 @@ export const createClientMutators = (session: SessionContext) => ({
   ...createReactionClientMutators(session),
   ...createMessageClientMutators(session),
   ...createCommentClientMutators(session),
+  ...createTeamClientMutators(session),
 });

@@ -84,14 +84,16 @@
   {/if}
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if teamsQuery.current && teamsQuery.details.type === "complete"}
+      {#if teamsQuery.current}
         {#each teamsQuery.current as { id, team } (id)}
-          <TeamsCollapsible
-            name={team!.name}
-            emoji={team!.emoji}
-            slug={team!.slug}
-            notificationCount={counts?.[team!.id] ?? 0}
-          />
+          {#if team}
+            <TeamsCollapsible
+              name={team.name}
+              emoji={team.emoji}
+              slug={team.slug}
+              notificationCount={counts?.[team.id] ?? 0}
+            />
+          {/if}
         {:else}
           <div
             class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
