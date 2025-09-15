@@ -39,7 +39,7 @@
   const table = $derived(
     createSvelteTable({
       get data() {
-        return membersQuery.current;
+        return membersQuery.current?.filter((member) => member?.user) ?? [];
       },
       state: {
         get pagination() {

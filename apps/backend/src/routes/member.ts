@@ -462,4 +462,34 @@ export const memberHandle = createElysia({
         subtitle: t.Optional(t.String()),
       }),
     }
+  )
+  .patch(
+    "/member/me/image",
+    async ({ body: { image }, member }) => {
+      const resolvedImage = await uploadUserImage(image, member.userId);
+
+      await db.user.update({
+        where: {
+          id: member.userId,
+        },
+        data: {
+          image: resolvedImage,
+        },
+      });
+
+      posthog.capture({
+        distinctId: member.userId,
+        event: "member_image_updated",
+        properties: {
+          $set_once: { member_image_updated: true },
+        },
+      });
+
+      return { resolvedImage };
+    },
+    {
+      body: t.Object({
+        image: t.File({ type: "image/*" }),
+      }),
+    }
   );

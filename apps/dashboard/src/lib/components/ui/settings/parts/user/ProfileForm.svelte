@@ -5,26 +5,25 @@
   import { useDebounce } from "runed";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { captureException } from "@sentry/sveltekit";
   import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
   import { useZero } from "$lib/components/zero";
-  import { toast } from "svelte-sonner";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { edenRaw } from "$lib/backendClient";
+  import { createMutation } from "@tanstack/svelte-query";
 
   const session = useSession();
-  const { user, member } = $derived(session);
+  const { user } = $derived(session);
   const z = useZero();
 
-  let isUpdating = $state(false);
   let hasError = $state(false);
 
   const form = superForm(
     {
-      firstName: session?.user?.firstName,
-      lastName: session?.user?.lastName,
-      email: session?.user?.email,
+      firstName: $session?.data?.user?.firstName,
+      lastName: $session?.data?.user?.lastName,
+      email: $session?.data?.user?.email,
       subtitle: $session.data?.member?.subtitle,
-      image: undefined as File | undefined,
     },
     {
       validators: zodClient(profileFormSchema),
@@ -35,49 +34,56 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
+        hasError = false;
+
+        const { client, server } = z.current.mutate.member.updateProfile({
+          firstName: $formData.firstName ?? "",
+          lastName: $formData.lastName ?? "",
+          subtitle: $formData.subtitle ?? "",
+        });
+
         try {
-          isUpdating = true;
-          hasError = false;
-
-          // Use zero mutation for profile update (excluding image)
-          const { client, server } = z.current.mutate.member?.updateProfile({
-            firstName: $formData.firstName ?? "",
-            lastName: $formData.lastName ?? "",
-            subtitle: $formData.subtitle ?? "",
-          });
-
           await client;
-          await server;
-
-          toast.success("Profile updated", {
-            description: "Your profile has been updated successfully.",
-          });
-
-          // Keep Session Query
-          await session.updateUser({
-            firstName: $formData.firstName,
-            lastName: $formData.lastName,
-          });
         } catch (error) {
           hasError = true;
-          captureException(error);
-          toast.error("Failed to update profile", {
-            description: "There was an error updating your profile. Please try again.",
-          });
-        } finally {
-          isUpdating = false;
+          standardErrorHandler("Failed to update profile", error);
         }
+
+        server.catch(standardErrorHandlerFactory("Failed to update profile"));
+
+        await session.updateUser({
+          firstName: $formData.firstName,
+          lastName: $formData.lastName,
+        });
       },
     }
   );
   const { form: formData, enhance, delayed } = form;
 
+  const imageUpdateMutation = createMutation({
+    mutationFn: async (file: File) => {
+      const { data, error } = await edenRaw.member.me.image.patch({
+        image: file,
+      });
+
+      if (error) {
+        throw new Error("Failed to update profile image", { cause: error });
+      }
+
+      return data;
+    },
+  });
+
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = file;
+    const { resolvedImage } = await $imageUpdateMutation.mutateAsync(file);
 
-    form.submit();
+    if (resolvedImage) {
+      session.updateUser({
+        image: resolvedImage,
+      });
+    }
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 1000);
@@ -88,7 +94,7 @@
     <ImageCropper.Root
       src={user?.image ?? undefined}
       onCropped={handleCropped}
-      disabled={$delayed && !hasError}
+      disabled={$imageUpdateMutation.isPending && !hasError}
     >
       <ImageCropper.UploadTrigger>
         <ImageCropper.Preview />

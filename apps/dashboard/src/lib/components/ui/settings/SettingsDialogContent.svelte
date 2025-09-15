@@ -51,7 +51,11 @@
   const activeTab = $derived(
     useQueryState(
       "settingsView",
-      parseAsStringLiteral<DataString>(allPossibleKeys as DataString[]).withDefault("user.profile")
+      parseAsStringLiteral<DataString>(allPossibleKeys as DataString[])
+        .withDefault("user.profile")
+        .withOptions({
+          throttleMs: 1000,
+        })
     )
   );
 

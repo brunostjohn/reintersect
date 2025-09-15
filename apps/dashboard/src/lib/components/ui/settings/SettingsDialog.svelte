@@ -4,7 +4,12 @@
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import SettingsDialogContent from "./SettingsDialogContent.svelte";
 
-  const isSettingsOpen = useQueryState("settings", parseAsBoolean.withDefault(false));
+  const isSettingsOpen = useQueryState(
+    "settings",
+    parseAsBoolean.withDefault(false).withOptions({
+      throttleMs: 1000,
+    })
+  );
 </script>
 
 <Sidebar.MenuItem>
