@@ -11,6 +11,6 @@
   const session = useSession();
 </script>
 
-{#if $session.data?.member?.id}
+{#if $session.data?.member?.id && $session.data?.session.activeOrganizationId}
   {@render children()}
 {/if}
