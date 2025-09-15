@@ -5,18 +5,18 @@
   import { useDebounce } from "runed";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
-  import { eden } from "$lib/backendClient";
+  import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
 
   const session = useSession();
   const { user, member } = $derived(session);
+  const z = useZero();
 
-  const qc = useQueryClient();
-  const memberMutation = eden.member.me.patch.createMutation();
+  let isUpdating = $state(false);
+  let hasError = $state(false);
 
   const form = superForm(
     {
@@ -35,23 +35,38 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
-        await $memberMutation.mutateAsync({
-          firstName: $formData.firstName ?? undefined,
-          lastName: $formData.lastName ?? undefined,
-          image: $formData.image ?? undefined,
-        });
-        await session.updateUser({
-          firstName: $formData.firstName ?? undefined,
-          lastName: $formData.lastName ?? undefined,
-        });
+        try {
+          isUpdating = true;
+          hasError = false;
 
-        await qc.cancelQueries({ queryKey: ["session"] });
-        await qc.invalidateQueries({ queryKey: ["session"] });
-        await qc.refetchQueries({ queryKey: ["session"] });
+          // Use zero mutation for profile update (excluding image)
+          const { client, server } = z.current.mutate.member?.updateProfile({
+            firstName: $formData.firstName ?? "",
+            lastName: $formData.lastName ?? "",
+            subtitle: $formData.subtitle ?? "",
+          });
 
-        toast.success("Profile updated", {
-          description: "Your profile has been updated successfully.",
-        });
+          await client;
+          await server;
+
+          toast.success("Profile updated", {
+            description: "Your profile has been updated successfully.",
+          });
+
+          // Keep Session Query
+          await session.updateUser({
+            firstName: $formData.firstName,
+            lastName: $formData.lastName,
+          });
+        } catch (error) {
+          hasError = true;
+          captureException(error);
+          toast.error("Failed to update profile", {
+            description: "There was an error updating your profile. Please try again.",
+          });
+        } finally {
+          isUpdating = false;
+        }
       },
     }
   );
@@ -65,15 +80,15 @@
     form.submit();
   };
 
-  const debouncedInput = useDebounce(() => form.submit(), 300);
+  const debouncedInput = useDebounce(() => form.submit(), 1000);
 </script>
 
 <div class="flex flex-row items-center justify-start gap-4 align-middle">
-  {#key $memberMutation.isError}
+  {#key hasError}
     <ImageCropper.Root
       src={user?.image ?? undefined}
       onCropped={handleCropped}
-      disabled={$delayed && !$memberMutation.isError}
+      disabled={$delayed && !hasError}
     >
       <ImageCropper.UploadTrigger>
         <ImageCropper.Preview />
@@ -98,7 +113,7 @@
           {...props}
           bind:value={$formData.firstName}
           oninput={debouncedInput}
-          disabled={$delayed && !$memberMutation.isError}
+          disabled={$delayed && !hasError}
         />
       {/snippet}
     </Form.Control>
@@ -113,7 +128,7 @@
           {...props}
           bind:value={$formData.lastName}
           oninput={debouncedInput}
-          disabled={$delayed && !$memberMutation.isError}
+          disabled={$delayed && !hasError}
         />
       {/snippet}
     </Form.Control>
@@ -122,14 +137,14 @@
   </Form.Field>
 </form>
 
-{#if $delayed && !$memberMutation.isError}
+{#if $delayed && !hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
     <p>Saving...</p>
   </div>
 {/if}
 
-{#if $memberMutation.isError}
+{#if hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-red-400">
       There was an error while saving your profile. Please try again.
