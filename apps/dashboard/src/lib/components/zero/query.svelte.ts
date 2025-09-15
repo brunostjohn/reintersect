@@ -113,7 +113,7 @@ class ViewWrapper<
   // }
 
   #materializeIfNeeded(z: Z<TSchema>["current"]) {
-    if (!this.#view) {
+    if (!this.#view && z) {
       this.#view = z?.materialize(this.#query);
       this.onMaterialized(this);
     }
