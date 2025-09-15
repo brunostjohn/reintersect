@@ -1,6 +1,7 @@
 import { dev } from "$app/environment";
 import { toast } from "svelte-sonner";
 import { captureException } from "@sentry/sveltekit";
+import { API_URL } from "./constants";
 
 export type ExclusiveEventHintOrCaptureContext = Parameters<typeof captureException>[1];
 
@@ -44,3 +45,8 @@ export const standardErrorHandlerFactory =
   (msg: string, hint?: ExclusiveEventHintOrCaptureContext) => (e: unknown) => {
     standardErrorHandler(msg, e, hint);
   };
+
+export const getRedirectUrl = (type: string, id: string) => {
+  if (!id) return undefined;
+  return `${API_URL}/asset/${type}/${id}`;
+};
