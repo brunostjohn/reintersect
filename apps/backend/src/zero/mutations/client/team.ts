@@ -1,5 +1,12 @@
 import type { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import type { Schema, SessionContext } from "../..";
+import { createId } from "@paralleldrive/cuid2";
+
+export interface CreateTeamArgs {
+  name: string;
+  slug: string;
+  emoji: string;
+}
 
 export interface DeleteTeamArgs {
   slug: string;
@@ -8,6 +15,37 @@ export interface DeleteTeamArgs {
 export const createTeamClientMutators = (session: SessionContext) =>
   ({
     team: {
+      create: async (tx: Transaction<Schema>, { name, slug, emoji }: CreateTeamArgs) => {
+        const existingTeam = await tx.query.team
+          .where("slug", "=", slug)
+          .where("orgId", "=", session.orgId)
+          .one();
+
+        if (existingTeam) {
+          throw new Error("Slug already exists");
+        }
+
+        const teamId = createId();
+
+        await tx.mutate.team.insert({
+          id: teamId,
+          name,
+          slug,
+          emoji,
+          orgId: session.orgId,
+        });
+
+        await tx.mutate.teamMember.insert({
+          id: createId(),
+          teamId,
+          memberId: session.memberId,
+          role: "Owner",
+          disabled: false,
+          subscribed: true,
+          createdAt: new Date().getTime(),
+          updatedAt: new Date().getTime(),
+        });
+      },
       delete: async (tx: Transaction<Schema>, { slug }: DeleteTeamArgs) => {
         const team = await tx.query.team
           .whereExists("members", (q) =>

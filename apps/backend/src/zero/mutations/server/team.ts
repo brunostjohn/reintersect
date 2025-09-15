@@ -1,6 +1,6 @@
 import type { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import type { Schema, SessionContext } from "../..";
-import { createTeamClientMutators } from "../client/team";
+import { createTeamClientMutators, type CreateTeamArgs } from "../client/team";
 import { novu } from "@/novu";
 import { posthog } from "@/posthog";
 import { createNewCirclePostTopicKey } from "@/notifications";
@@ -13,6 +13,41 @@ export const createTeamServerMutators = (session: SessionContext) => {
   return {
     ...rest,
     team: {
+      create: async (tx: Transaction<Schema>, { name, slug, emoji }: CreateTeamArgs) => {
+        await team.create(tx, { name, slug, emoji });
+
+        const createdTeam = await tx.query.team
+          .where("slug", "=", slug)
+          .where("orgId", "=", session.orgId)
+          .one();
+
+        if (!createdTeam) {
+          throw new Error("Team not found after creation");
+        }
+
+        try {
+          await novu.topics.create(
+            {
+              key: createNewCirclePostTopicKey(session.orgId, createdTeam.id),
+              name: name,
+            },
+            createNewCirclePostTopicKey(session.orgId, createdTeam.id)
+          );
+        } catch (error) {
+          captureException(error);
+          log.warn({ error }, "Error creating Novu topic for team");
+          throw new Error("Failed to create team");
+        }
+
+        posthog.capture({
+          distinctId: session.userId,
+          event: "team_created",
+          groups: {
+            company: session.orgId,
+            team: slug,
+          },
+        });
+      },
       delete: async (tx: Transaction<Schema>, { slug }: { slug: string }) => {
         const teamData = await tx.query.team
           .whereExists("members", (q) =>

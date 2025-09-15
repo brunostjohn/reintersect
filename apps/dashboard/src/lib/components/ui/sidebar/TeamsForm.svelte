@@ -2,16 +2,14 @@
   import { Input, Label, Dialog, Button, Form } from "@reintersect/ui";
   import { defaults, superForm } from "sveltekit-superforms";
   import { zod } from "sveltekit-superforms/adapters";
-  import { CheckCircle, LoaderCircle } from "@reintersect/ui/icons";
+  import { LoaderCircle } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
-  import { Debounced } from "runed";
   import { teamsFormSchema } from "./teamsForm";
-  import { eden } from "$lib/backendClient";
   import { goto } from "$app/navigation";
   import { EmojiPicker } from "$lib/components/ui";
   import { dev } from "$app/environment";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useZeroQuery, useZero } from "$lib/components/zero";
   import { findTeamBySlug } from "@reintersect/backend/zeroSchema";
   import { useSession } from "$lib/hooks";
 
@@ -21,7 +19,8 @@
 
   const { onCancel }: Props = $props();
 
-  const createTeamMutation = eden.team.post.createMutation();
+  const z = useZero();
+  let isPending = $state(false);
 
   const form = superForm(defaults(zod(teamsFormSchema)), {
     SPA: true,
@@ -29,19 +28,25 @@
     onUpdate: async ({ form }) => {
       if (!form.valid) return;
 
+      isPending = true;
       try {
-        const { slug } = await $createTeamMutation.mutateAsync({
+        const { client, server } = z.current.mutate.team.create({
           name: form.data.name,
           slug: form.data.slug,
           emoji: form.data.emoji,
         });
 
+        await client;
+        await server;
+
         onCancel?.();
-        await goto(`/circles/${slug}`);
+        await goto(`/circles/${form.data.slug}`);
       } catch (error) {
         if (dev) console.error(error);
         captureException(error);
         toast.error("Failed to create team");
+      } finally {
+        isPending = false;
       }
     },
   });
@@ -56,7 +61,11 @@
   const session = useSession();
   const findTeamBySlugQuery = useZeroQuery(() =>
     findTeamBySlug(
-      { memberId: $session.data?.member?.id, orgId: $session.data?.session?.activeOrganizationId },
+      {
+        memberId: $session.data?.member?.id ?? "",
+        orgId: $session.data?.member?.organizationId ?? "",
+        userId: $session.data?.user?.id ?? "",
+      },
       $formData.slug
     )
   );
@@ -114,7 +123,7 @@
               bind:value={$formData.slug}
             />
 
-            {#if findTeamBySlugQuery.current?.length !== 0 && $formData.slug?.trim()?.length !== 0 && !$delayed}
+            {#if findTeamBySlugQuery.current?.length !== 0 && $formData.slug?.trim()?.length !== 0 && !isPending}
               <p class="col-span-3 text-sm font-semibold text-red-500">Taken</p>
             {/if}
           </div>
@@ -124,6 +133,13 @@
   </div>
 </form>
 <Dialog.Footer>
-  <Button variant="ghost" onclick={() => onCancel?.()} disabled={$delayed}>Cancel</Button>
-  <Button onclick={submit} disabled={$delayed}>Create</Button>
+  <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}>Cancel</Button>
+  <Button onclick={submit} disabled={isPending}>
+    {#if isPending}
+      <LoaderCircle class="mr-2 h-4 w-4 animate-spin" />
+      Creating...
+    {:else}
+      Create
+    {/if}
+  </Button>
 </Dialog.Footer>
