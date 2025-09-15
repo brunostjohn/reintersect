@@ -1,10 +1,10 @@
 import { SessionContext, Schema } from "@/zero";
 import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
-import { createId } from "@paralleldrive/cuid2";
 
 export interface AddTeamMemberArgs {
   teamSlug: string;
   memberId: string;
+  id: string;
 }
 
 export interface RemoveTeamMemberArgs {
@@ -21,7 +21,7 @@ export interface UpdateTeamMemberRoleArgs {
 export const createTeamMemberClientMutators = (session: SessionContext) =>
   ({
     teamMember: {
-      add: async (tx: Transaction<Schema>, { teamSlug, memberId }: AddTeamMemberArgs) => {
+      add: async (tx: Transaction<Schema>, { teamSlug, memberId, id }: AddTeamMemberArgs) => {
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
@@ -54,7 +54,7 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
           });
         } else {
           await tx.mutate.teamMember.insert({
-            id: createId(),
+            id,
             teamId: team.id,
             memberId,
             role: "Member",

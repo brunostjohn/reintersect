@@ -8,6 +8,7 @@ import {
 } from "../client";
 import { posthog } from "@/posthog";
 import { log } from "@/log";
+import { isCuid } from "@paralleldrive/cuid2";
 
 export const createTeamMemberServerMutators = (session: SessionContext) => {
   const { teamMember, ...rest } = createTeamMemberClientMutators(session);
@@ -16,7 +17,7 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
     ...rest,
     teamMember: {
       ...teamMember,
-      add: async (tx: Transaction<Schema>, { teamSlug, memberId }: AddTeamMemberArgs) => {
+      add: async (tx: Transaction<Schema>, { teamSlug, memberId, id }: AddTeamMemberArgs) => {
         log.info("Adding member to team", {
           teamSlug,
           memberId,
@@ -24,7 +25,11 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
           orgId: session.orgId,
         });
 
-        await teamMember.add(tx, { teamSlug, memberId });
+        if (!isCuid(id)) {
+          throw new Error("Invalid team member id");
+        }
+
+        await teamMember.add(tx, { teamSlug, memberId, id });
 
         const team = await tx.query.team
           .where("slug", "=", teamSlug)

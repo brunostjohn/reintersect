@@ -6,11 +6,7 @@ import DataTableActions from "./DataTableActions.svelte";
 import type { CircleMembersResult } from "@reintersect/backend/zeroSchema";
 import { wrapApollo } from "$lib/utils";
 
-export const membersTableColumns = (
-  slug: string,
-  limit: number,
-  page: number
-): ColumnDef<CircleMembersResult[number]>[] => [
+export const membersTableColumns = (slug: string): ColumnDef<CircleMembersResult[number]>[] => [
   {
     accessorKey: "user",
     header: "User",
@@ -34,10 +30,7 @@ export const membersTableColumns = (
       renderComponent(RoleSelect, {
         value: row.original.role,
         id: row.original.member?.id,
-        teamMemberId: row.original.id,
         slug,
-        limit,
-        page,
       }),
   },
   {
@@ -45,10 +38,7 @@ export const membersTableColumns = (
     cell: ({ row }) =>
       renderComponent(DataTableActions, {
         id: row.original.member?.id,
-        teamMemberId: row.original.id,
         slug,
-        limit,
-        page,
       }),
   },
 ];

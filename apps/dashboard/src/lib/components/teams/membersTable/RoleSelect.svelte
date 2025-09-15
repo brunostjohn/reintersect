@@ -3,19 +3,15 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useSession } from "$lib/hooks";
   import { useZero } from "$lib/components/zero";
-  import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     value: "Owner" | "Admin" | "Member";
     id: string;
-    teamMemberId: string;
     slug: string;
-    limit: number;
-    page: number;
   }
 
-  const { value, id, teamMemberId, slug, limit, page }: Props = $props();
+  const { value, id, slug }: Props = $props();
 
   const session = useSession();
   const { member } = $derived(session);
@@ -28,27 +24,22 @@
     if (isUpdating) return;
 
     isUpdating = true;
+
+    const { client, server } = z.current.mutate.teamMember.updateRole({
+      teamSlug: slug,
+      memberId: id,
+      role: newRole as "Admin" | "Member",
+    });
+
     try {
-      const memberUpdateRole = z.current.mutate.teamMember.updateRole({
-        teamSlug: slug,
-        memberId: id,
-        role: newRole as "Admin" | "Member",
-      });
-
-      await memberUpdateRole.client;
-      await memberUpdateRole.server;
-
-      toast.success("Role updated successfully");
+      await client;
     } catch (error) {
-      if (dev) {
-        console.error("Failed to update role:", error);
-      }
-      toast.error("Failed to update role", {
-        description: "Please try again later.",
-      });
+      standardErrorHandler("Failed to update role", error);
     } finally {
       isUpdating = false;
     }
+
+    server.catch(standardErrorHandlerFactory("Failed to update role"));
   };
 </script>
 

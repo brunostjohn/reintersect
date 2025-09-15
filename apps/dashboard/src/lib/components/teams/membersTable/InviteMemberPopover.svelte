@@ -5,9 +5,8 @@
   import { useSession } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
-  import { wrapApollo } from "$lib/utils";
-  import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     disabled?: boolean;
@@ -53,17 +52,21 @@
   );
 
   const z = useZero();
+
   const handleItemSelect = async (memberId: string) => {
+    const { client, server } = z.current.mutate.teamMember.add({
+      teamSlug: slug,
+      memberId,
+      id: createId(),
+    });
+
     try {
-      let memberAdd = z.current.mutate.teamMember.add({ teamSlug: slug, memberId });
-      await memberAdd.client;
-      await memberAdd.server;
-    } catch (e) {
-      if (dev) {
-        console.error(e);
-      }
-      toast.error("Failed to add member");
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to add member", error);
     }
+
+    server.catch(standardErrorHandlerFactory("Failed to add member"));
   };
 </script>
 

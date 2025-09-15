@@ -1,20 +1,17 @@
 <script lang="ts">
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
   import { useZero } from "$lib/components/zero";
-  import { dev } from "$app/environment";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     id: string;
     slug: string;
     open?: boolean;
-    limit: number;
-    page: number;
     onSuccess?: () => void;
   }
 
-  let { id, slug, open = $bindable(false), limit, page, onSuccess }: Props = $props();
+  let { id, slug, open = $bindable(false), onSuccess }: Props = $props();
 
   let openDeleteDialog = $state(false);
   let isDeleting = $state(false);
@@ -25,28 +22,23 @@
     if (isDeleting) return;
 
     isDeleting = true;
+
+    const { client, server } = z.current.mutate.teamMember.remove({
+      teamSlug: slug,
+      memberId: id,
+    });
+
     try {
-      let memberRemove = z.current.mutate.teamMember.remove({
-        teamSlug: slug,
-        memberId: id,
-      });
-
-      await memberRemove.client;
-      await memberRemove.server;
-
-      toast.success("Member removed");
-      openDeleteDialog = false;
-      onSuccess?.();
+      await client;
     } catch (error) {
-      if (dev) {
-        console.error("Failed to remove member:", error);
-      }
-      toast.error("Failed to remove member.", {
-        description: "Please try again later.",
-      });
+      standardErrorHandler("Failed to remove member", error);
     } finally {
       isDeleting = false;
     }
+
+    server.catch(standardErrorHandlerFactory("Failed to remove member"));
+    openDeleteDialog = false;
+    onSuccess?.();
   };
 </script>
 

@@ -36,9 +36,7 @@
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
 
-  const columns = $derived(
-    membersTableColumns(slug, pagination.pageSize, pagination.pageIndex + 1)
-  );
+  const columns = $derived(membersTableColumns(slug));
 
   const table = $derived(
     createSvelteTable({
@@ -73,12 +71,7 @@
         bind:value={searchValue}
         disabled={!zeroQuery.current}
       />
-      <InvitePopover
-        disabled={!zeroQuery.current}
-        {slug}
-        limit={pagination.pageSize}
-        page={pagination.pageIndex + 1}
-      />
+      <InvitePopover disabled={!zeroQuery.current} {slug} />
     </div>
   </div>
   <div class="rounded-md border">
