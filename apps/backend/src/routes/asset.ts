@@ -23,7 +23,7 @@ export const assetHandle = createElysia({
   "/asset/:type/*",
   async ({ params: { type, "*": assetId }, member: { id: memberId } }) => {
     const hasAccess = await memberHasAccessToBanner(memberId, assetId);
-    console.log("hasAccess", hasAccess);
+
     if (!hasAccess) {
       return error(403, "You do not have access to this banner");
     }
