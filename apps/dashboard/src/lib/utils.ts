@@ -1,3 +1,10 @@
+import { dev } from "$app/environment";
+import { toast } from "svelte-sonner";
+import { captureException } from "@sentry/sveltekit";
+import { API_URL } from "./constants";
+
+export type ExclusiveEventHintOrCaptureContext = Parameters<typeof captureException>[1];
+
 type ReducedEvent = Pick<Event, "stopImmediatePropagation" | "stopPropagation" | "preventDefault">;
 
 export const createNonPropagatingHandler =
@@ -20,4 +27,26 @@ export const wrapApollo = (key?: string | null) => {
   }
 
   return `https://${subdomain === "undeployed" ? "local-dev" : subdomain}.apollo.cdn-internal.corp.reintersect.com/${key}`;
+};
+
+export const standardErrorHandler = (
+  msg: string,
+  e: unknown,
+  hint?: ExclusiveEventHintOrCaptureContext
+) => {
+  captureException(e, hint);
+  if (dev) console.error(e);
+  toast.error(msg, {
+    description: dev ? JSON.stringify(e) : "Please try again later.",
+  });
+};
+
+export const standardErrorHandlerFactory =
+  (msg: string, hint?: ExclusiveEventHintOrCaptureContext) => (e: unknown) => {
+    standardErrorHandler(msg, e, hint);
+  };
+
+export const getRedirectUrl = (type: string, id: string) => {
+  if (!id) return undefined;
+  return `${API_URL}/asset/${type}/${id}`;
 };

@@ -1,51 +1,38 @@
 <script lang="ts">
   import { AlertDialog, Button, buttonVariants } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import type { EditModalChildProps } from "./editModalTypes";
-  import { eden, queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
+  import { useZero } from "$lib/components/zero";
+  import { resolve } from "$app/paths";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 
   let open = $state(false);
+  let isPending = $state(false);
 
-  const queryClient = useQueryClient();
-  const options = $derived(queries.team({ slug }).delete.mutationOptions());
-  const deleteCircleMutation = createMutation(reactiveQueryArgs(() => options));
+  const z = useZero();
 
-  const mutateEffect = (slug: string) =>
-    Effect.tryPromise(() => $deleteCircleMutation.mutateAsync(slug)).pipe((e) =>
-      Effect.match(e, {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries({
-            queryKey: queries.team.get.queryOptions().queryKey,
-          });
-          await queryClient.refetchQueries({
-            queryKey: queries.team.get.queryOptions().queryKey,
-          });
-          open = false;
-          onSuccess();
-          toast.success("Circle deleted");
-          try {
-            await goto("/");
-          } catch (e) {
-            if (dev) console.error("Failed to navigate to home", e);
-          }
-        },
-        onFailure: (e) => {
-          toast.error("Failed to delete circle", {
-            description: dev ? e.message : undefined,
-          });
-        },
-      })
-    );
+  const deleteCircle = async () => {
+    isPending = true;
 
-  const mutate = (slug: string) => Effect.runPromiseExit(mutateEffect(slug));
+    const { client, server } = z.current.mutate.team.delete({
+      slug,
+    });
+
+    try {
+      await client;
+    } catch (e) {
+      standardErrorHandler("Failed to delete circle", e);
+    }
+
+    open = false;
+    server.catch(standardErrorHandlerFactory("Failed to delete circle"));
+    onSuccess();
+    isPending = false;
+    await goto(resolve("/"));
+  };
 </script>
 
 <AlertDialog.Root bind:open>
@@ -64,13 +51,13 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={$deleteCircleMutation.isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={isPending}>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={$deleteCircleMutation.isPending}
-        onclick={() => mutate(slug)}
+        disabled={isPending}
+        onclick={() => deleteCircle()}
       >
-        {#if $deleteCircleMutation.isPending}
+        {#if isPending}
           <LoaderCircle class="size-4 animate-spin" /> Please wait...
         {:else}
           Delete {name}

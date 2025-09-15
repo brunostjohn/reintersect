@@ -64,6 +64,7 @@
     "bullmq-otel": "^1.0.1",
     "effect": "catalog:",
     "elysia": "catalog:",
+    "emoji-regex": "^10.5.0",
     "intercom-client": "^6.2.0",
     "ioredis": "catalog:",
     "jsonwebtoken": "^9.0.2",

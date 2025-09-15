@@ -6,13 +6,10 @@
 
   interface Props {
     id: string;
-    teamMemberId: string;
     slug: string;
-    limit: number;
-    page: number;
   }
 
-  const { id, teamMemberId, slug, limit, page }: Props = $props();
+  const { id, slug }: Props = $props();
 
   let openDeleteAlert = $state(false);
 
@@ -39,10 +36,7 @@
   <Dropdown.Content>
     <DeleteMemberDialog
       {id}
-      {teamMemberId}
       {slug}
-      {limit}
-      {page}
       bind:open={openDeleteAlert}
       onSuccess={() => (openDeleteAlert = false)}
     />
