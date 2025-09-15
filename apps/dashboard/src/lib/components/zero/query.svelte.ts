@@ -13,6 +13,8 @@ import type { Z } from "./Z.svelte";
 import type { Immutable } from "../../../../node_modules/@rocicorp/zero/out/shared/src/immutable.d.ts";
 import { useZeroGeneric } from ".";
 import { extract, watch } from "runed";
+import { captureException } from "@sentry/sveltekit";
+import { dev } from "$app/environment";
 
 export type ResultType = "unknown" | "complete";
 export type QueryResultDetails = { type: ResultType };
@@ -57,7 +59,12 @@ class ViewWrapper<
 
     this.#subscribe = createSubscriber((update) => {
       watch.pre([() => z, () => this.#query], () => {
-        this.#materializeIfNeeded(z);
+        try {
+          this.#materializeIfNeeded(z);
+        } catch (e) {
+          if (dev) console.error(e);
+          captureException(e);
+        }
       });
 
       watch.pre(
