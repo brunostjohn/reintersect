@@ -1,4 +1,4 @@
-import { generateHTML } from "@tiptap/html";
+import { generateHTML } from "@tiptap/html/server";
 import { getExtensions } from "@reintersect/ui/extensions";
 import { examplePost, examplePost2 } from "./examplePost";
 import { writeFileSync } from "fs";

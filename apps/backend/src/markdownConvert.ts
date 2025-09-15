@@ -1,6 +1,6 @@
 import { ExtensionConfig, JSONContent } from "@tiptap/core";
-import { generateHTML } from "@tiptap/html";
-import { ExtensionType, getExtensions } from "@reintersect/ui/extensions";
+import { generateHTML } from "@tiptap/html/server";
+import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 
 const nhm = new NodeHtmlMarkdown();
