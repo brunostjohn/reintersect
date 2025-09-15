@@ -9,7 +9,7 @@
   import { eden } from "$lib/backendClient";
   import Intercom from "$lib/components/Intercom.svelte";
   import { PickOrgDialog } from "$lib/components/ui";
-  import { FeatureBaseSDK } from "$lib/components";
+  import { AuthGuard, FeatureBaseSDK } from "$lib/components";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
   import { ZeroInit } from "$lib/components/zero";
@@ -127,48 +127,50 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<ZeroInit
-  userID={$session.data?.member?.id ?? "anon"}
-  auth={async (e) => {
-    if (e === "invalid-token") {
-      await $jwt.refetch();
+<AuthGuard>
+  <ZeroInit
+    userID={$session.data?.member?.id ?? "anon"}
+    auth={async (e) => {
+      if (e === "invalid-token") {
+        await $jwt.refetch();
+        return $jwt.data;
+      }
+
       return $jwt.data;
-    }
-
-    return $jwt.data;
-  }}
-  {decodedJwt}
-  kvStore={dev ? "mem" : "idb"}
->
-  <Intercom />
-  <FeatureBaseSDK />
-  <FeatureBase />
-  <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
-
-  <Sidebar.Provider
-    style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-    class="bg-background desktop:!bg-background/70"
+    }}
+    {decodedJwt}
+    kvStore={dev ? "mem" : "idb"}
   >
-    <Composer />
-    <AppSidebar />
-    <Sidebar.Inset class="bg-background desktop:!bg-transparent">
-      <!-- <AppHeader /> -->
-      <div
-        class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
-      >
-        <main
-          class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+    <Intercom />
+    <FeatureBaseSDK />
+    <FeatureBase />
+    <PickOrgDialog open={!activeOrg && !$orgs.isFetching} />
+
+    <Sidebar.Provider
+      style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+      class="bg-background desktop:!bg-background/70"
+    >
+      <Composer />
+      <AppSidebar />
+      <Sidebar.Inset class="bg-background desktop:!bg-transparent">
+        <!-- <AppHeader /> -->
+        <div
+          class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
         >
-          <!-- <svelte:boundary>
+          <main
+            class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+          >
+            <!-- <svelte:boundary>
         {@render children()}
 
         {#snippet failed(error, reset)}
           <ErrorBoundary {error} {reset} />
         {/snippet}
       </svelte:boundary> -->
-          {@render children()}
-        </main>
-      </div>
-    </Sidebar.Inset>
-  </Sidebar.Provider>
-</ZeroInit>
+            {@render children()}
+          </main>
+        </div>
+      </Sidebar.Inset>
+    </Sidebar.Provider>
+  </ZeroInit>
+</AuthGuard>
