@@ -13,10 +13,10 @@
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
   import { ZeroInit } from "$lib/components/zero";
-  import { auth } from "$lib/authClient";
   import { createQuery } from "@tanstack/svelte-query";
   import { jwtDecode } from "jwt-decode";
   import { dev } from "$app/environment";
+  import { API_URL } from "$lib/constants";
 
   interface Props {
     children: Snippet;
@@ -91,29 +91,38 @@
       refetchOnMount: false,
       refetchOnReconnect: false,
       refetchIntervalInBackground: false,
-      // eslint-disable-next-line @tanstack/query/no-void-query-fn
-      queryFn: async () =>
-        new Promise<string | undefined>(async (resolve, reject) => {
-          await auth.getSession({
-            fetchOptions: {
-              onSuccess: (ctx) => {
-                const jwt = ctx.response.headers.get("set-auth-jwt");
-                resolve(jwt ?? undefined);
-              },
-              onError: (error) => {
-                reject(error);
-              },
-            },
-          });
-        }),
+
+      // queryFn: async () =>
+      //   new Promise<string | undefined>(async (resolve, reject) => {
+      //     await auth.getSession({
+      //       fetchOptions: {
+      //         onSuccess: (ctx) => {
+      //           const jwt = ctx.response.headers.get("set-auth-jwt");
+      //           resolve(jwt ?? undefined);
+      //         },
+      //         onError: (error) => {
+      //           reject(error);
+      //         },
+      //       },
+      //     });
+      //   }),
+      queryFn: async () => {
+        const response = await fetch(`${API_URL}/auth/get-session`, {
+          credentials: "include",
+        });
+
+        const jwt = response.headers.get("set-auth-jwt");
+
+        if (!jwt) {
+          throw new Error("No JWT found");
+        }
+
+        return jwt;
+      },
     }))
   );
 
   const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
-
-  $inspect($session.data);
-  $inspect($jwt.data);
-  $inspect(decodedJwt);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />

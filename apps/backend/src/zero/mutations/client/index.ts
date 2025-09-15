@@ -5,3 +5,4 @@ export * from "./comment";
 export * from "./member";
 export * from "./team";
 export * from "./teamMember";
+export * from "./org";

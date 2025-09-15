@@ -6,6 +6,7 @@ import { createCommentServerMutators } from "./comment";
 import { createMemberServerMutators } from "./member";
 import { createTeamServerMutators } from "./team";
 import { createTeamMemberServerMutators } from "./teamMember";
+import { createOrgServerMutators } from "./org";
 
 export const createServerMutators = (session: SessionContext) => ({
   ...createPostServerMutators(session),
@@ -15,4 +16,5 @@ export const createServerMutators = (session: SessionContext) => ({
   ...createMemberServerMutators(session),
   ...createTeamServerMutators(session),
   ...createTeamMemberServerMutators(session),
+  ...createOrgServerMutators(session),
 });
