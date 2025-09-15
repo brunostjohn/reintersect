@@ -1,5 +1,5 @@
 import Redis from "ioredis";
-import { error, t } from "elysia";
+import { t } from "elysia";
 import SuperJSON from "superjson";
 import { db } from "@/db";
 import { getFile } from "@/fs";
@@ -111,7 +111,7 @@ export const messageHandle = createElysia({
               { memberId: member.id, toMemberId },
               "Rejecting user, you cannot listen to messages from yourself"
             );
-            return error(400, "You cannot listen to messages from yourself");
+            return new Response("You cannot listen to messages from yourself", { status: 400 });
           }
 
           const { result: memberCount } = await db.member.count({
@@ -122,7 +122,7 @@ export const messageHandle = createElysia({
 
           if (memberCount < 1) {
             log.error({ memberId: member.id, toMemberId }, "Rejecting user, member not found");
-            return error(404, "Member not found");
+            return new Response("Member not found", { status: 404 });
           }
 
           const [idOne, idTwo] = [member.id, toMemberId].sort();

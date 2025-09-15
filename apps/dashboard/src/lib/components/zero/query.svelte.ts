@@ -211,7 +211,7 @@ export class Query<
     this.#view = $derived(
       z.current && this.#id && this.#query_impl
         ? viewStore.getView<TSchema, TTable, TReturn>(
-            this.#id,
+            z?.current?.clientID,
             this.#query_impl,
             z.current,
             extract(enabled)

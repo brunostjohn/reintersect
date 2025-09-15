@@ -1,4 +1,4 @@
-import { t, redirect, error } from "elysia";
+import { t, redirect } from "elysia";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { db } from "@/db";
@@ -25,13 +25,13 @@ export const assetHandle = createElysia({
     const hasAccess = await memberHasAccessToBanner(memberId, assetId);
 
     if (!hasAccess) {
-      return error(403, "You do not have access to this banner");
+      return new Response("You do not have access to this banner", { status: 403 });
     }
 
     const assetUrl = getFile({ key: assetId, cdn: "aphrodite" });
 
     if (!assetUrl) {
-      return error(404, "Asset not found");
+      return new Response("Asset not found", { status: 404 });
     }
     return redirect(assetUrl);
   },

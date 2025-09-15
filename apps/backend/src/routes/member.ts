@@ -1,4 +1,4 @@
-import { error, redirect, t } from "elysia";
+import { redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import jwt from "jsonwebtoken";
@@ -7,11 +7,11 @@ import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
 import {
-  appUrl,
-  createFeaturebaseHash,
-  createIntercomHash,
-  createNovuHash,
-  uploadUserImage,
+    appUrl,
+    createFeaturebaseHash,
+    createIntercomHash,
+    createNovuHash,
+    uploadUserImage,
 } from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
@@ -131,7 +131,7 @@ export const memberHandle = createElysia({
   .get(
     "/member/batch",
     async ({ query: { ids }, org }) => {
-      if (!org) return error(404, "Organization not found");
+      if (!org) return new Response("Organization not found", { status: 404 });
 
       const { result: members } = await db.member.findMany({
         where: {
@@ -172,10 +172,10 @@ export const memberHandle = createElysia({
         body: { permission: { member: ["update"] } },
       });
       if (!success) {
-        return error(401, "Unauthorized");
+        return new Response("Unauthorized", { status: 401 });
       }
 
-      if (!org) return error(404, "Organization not found");
+      if (!org) return new Response("Organization not found", { status: 404 });
 
       const { result: member } = await db.member.findUnique({
         where: {
@@ -184,10 +184,10 @@ export const memberHandle = createElysia({
         },
       });
 
-      if (!member) return error(404, "Member not found");
+      if (!member) return new Response("Member not found", { status: 404 });
 
       if (member.role.toLowerCase() === "owner") {
-        return error(400, "Cannot update owner role");
+        return new Response("Cannot update owner role", { status: 400 });
       }
 
       const { result: updatedMember } = await db.member.update({
@@ -228,7 +228,7 @@ export const memberHandle = createElysia({
         body: { permission: { member: ["create"] } },
       });
       if (!success) {
-        return error(401, "Unauthorized");
+        return new Response("Unauthorized", { status: 401 });
       }
 
       try {
@@ -266,7 +266,7 @@ export const memberHandle = createElysia({
             (invitation) => invitation.email === email && invitation.organizationId === orgId
           );
           if (!invitation) {
-            return error(404, "Invitation not found");
+            return new Response("Invitation not found", { status: 404 });
           }
           await auth.api.cancelInvitation({
             body: {
@@ -306,7 +306,7 @@ export const memberHandle = createElysia({
             },
           });
 
-          if (!memberMaybe) return error(502, "This is some giga weird shit, it shouldn't happen.");
+          if (!memberMaybe) return new Response("This is some giga weird shit, it shouldn't happen.", { status: 502 });
 
           const newInviteCode = `${await createId()}rein`;
           // 7 Days
@@ -355,7 +355,7 @@ export const memberHandle = createElysia({
         body: { permission: { member: ["delete"] } },
       });
       if (!success) {
-        return error(401, "Unauthorized");
+        return new Response("Unauthorized", { status: 401 });
       }
 
       const { result: member } = await db.member.update({

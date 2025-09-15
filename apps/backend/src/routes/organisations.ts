@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
@@ -54,7 +54,7 @@ export const orgHandle = createElysia({
             },
           });
           if (!success) {
-            return error(401, "Unauthorized");
+            return new Response("Unauthorized", { status: 401 });
           }
 
           const logoUrl = logo ? await uploadOrgImage(logo, orgId) : undefined;
@@ -128,7 +128,7 @@ export const orgHandle = createElysia({
         });
 
         if (!success) {
-          return error(401, "Unauthorized");
+          return new Response("Unauthorized", { status: 401 });
         }
 
         const plan = await auth.api.listActiveSubscriptions({

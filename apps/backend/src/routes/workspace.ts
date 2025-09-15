@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
@@ -17,7 +17,7 @@ export const workspaceHandle = createElysia({
       const slug = await genOrgSlug(name);
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
       if (!org) {
-        return error(400, "Failed to create organization");
+        return new Response("Failed to create organization", { status: 400 });
       }
 
       await redis.unlink(`reintersect::orgsForUser::${user.id}`);
@@ -68,7 +68,7 @@ export const workspaceHandle = createElysia({
             body: { permission: { member: ["read"] } },
           });
           if (!success) {
-            return error(401, "Unauthorized");
+            return new Response("Unauthorized", { status: 401 });
           }
 
           const { result: members } = await db.member.findMany({
@@ -131,7 +131,7 @@ export const workspaceHandle = createElysia({
             },
           });
           if (!hasPermission) {
-            return error(401, "Unauthorized");
+            return new Response("Unauthorized", { status: 401 });
           }
           const key = await uploadOrgImage(image, member.organizationId);
           await db.organization.update({

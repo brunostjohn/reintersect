@@ -100,7 +100,6 @@
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
-    "zero-svelte": "catalog:",
     "zod": "catalog:"
   },
   "prettier": "@reintersect/prettier-config"

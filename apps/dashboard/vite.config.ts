@@ -30,8 +30,11 @@ export default defineConfig({
   resolve: process.env.VITEST
     ? {
         conditions: ["browser"],
+        dedupe: ["@rocicorp/zero"],
       }
-    : undefined,
+    : {
+        dedupe: ["@rocicorp/zero"],
+      },
   server: {
     port: 5173,
     fs: {

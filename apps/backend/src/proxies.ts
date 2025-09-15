@@ -1,4 +1,4 @@
-import Elysia, { error } from "elysia";
+import Elysia from "elysia";
 
 export const proxies = new Elysia()
   // POSTHOG PROXY
@@ -49,12 +49,12 @@ export const proxies = new Elysia()
       const parts = body.split("\n").map((part) => JSON.parse(part));
       const dsn = parts.find((part) => "dsn" in part && typeof part.dsn === "string")?.dsn;
       if (!dsn) {
-        return error(400, "No DSN found");
+        return new Response("No DSN found", { status: 400 });
       }
 
       const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
       if (!dsnParts) {
-        return error(400, "Invalid DSN");
+        return new Response("Invalid DSN", { status: 400 });
       }
 
       const dsnProjectId = dsnParts[3];
@@ -63,7 +63,7 @@ export const proxies = new Elysia()
 
       const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
       if (dsnReqUrl !== LEGIT_DOMAIN) {
-        return error(400, "Invalid DSN");
+        return new Response("Invalid DSN", { status: 400 });
       }
 
       const requestUrl = new URL(`https://${dsnReqUrl}/api/${dsnProjectId}/envelope/`);

@@ -3,7 +3,6 @@
   import { getContext, setContext } from "svelte";
   import { Z } from "./Z.svelte";
   import { watch } from "runed";
-  import { zero } from "effect/Duration";
 
   const ZERO_CONTEXT_KEY = Symbol.for("zero-provider");
 

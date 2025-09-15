@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { createElysia } from "./elysia";
 import { auth } from "@/auth";
 import { db, redis } from "@/db";
@@ -26,11 +26,11 @@ export const inviteHandle = createElysia({
           inviteId,
         },
       });
-      if (!inviteAcceptResult) return error(401, "invite is invalid!");
+      if (!inviteAcceptResult) return new Response("invite is invalid!", { status: 401 });
       const { result: user } = await db.user.findUnique({
         where: { id: inviteAcceptResult.member.userId },
       });
-      if (!user) return error(401, "user not found!");
+      if (!user) return new Response("user not found!", { status: 401 });
       await novu.subscribers.create({
         subscriberId: inviteAcceptResult.member.id,
         email: user.email,
@@ -47,13 +47,13 @@ export const inviteHandle = createElysia({
 
     // handle reactivated members
     const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
-    if (!redisValue) return error(404, "invite not found!");
+    if (!redisValue) return new Response("invite not found!", { status: 404 });
     const { memberId, role } = (await JSON.parse(redisValue)) as MemberInvite;
     const { result: member } = await db.member.findUnique({
       where: { id: memberId },
       include: { user: true },
     });
-    if (!member) return error(401, "invite is invalid!");
+    if (!member) return new Response("invite is invalid!", { status: 401 });
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
 

@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
@@ -41,7 +41,7 @@ export const peopleHandle = createElysia({
       });
 
       if (!person) {
-        return error(404, "Person not found");
+        return new Response("Person not found", { status: 404 });
       }
 
       return {

@@ -21,7 +21,6 @@ catalog:
   "@rocicorp/zero": 0.23.2025090100
   "@passionfroot/prisma-generator-zero": 0.4.0
   ## SVELTE PACKAGES ##
-  "zero-svelte": 0.3.5
   "@sentry/sveltekit": 10.10.0
   "@sveltejs/adapter-auto": 6.1.0
   "@sveltejs/adapter-node": 5.3.1

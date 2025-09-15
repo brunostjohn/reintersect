@@ -1,4 +1,4 @@
-import { t, error } from "elysia";
+import { t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
@@ -83,7 +83,7 @@ export const teamHandle = createElysia({
       const { result: team } = await db.team.findFirst({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       if (banner) {
         posthog.capture({
@@ -144,7 +144,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       await db.team.delete({
         where: { id: team.id },
@@ -190,7 +190,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       const members = await db.teamMember.findMany({
         where: {
@@ -243,7 +243,7 @@ export const teamHandle = createElysia({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       await db.teamMember.update({
         where: { id: teamMemberId },
@@ -275,7 +275,7 @@ export const teamHandle = createElysia({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       const { result: member } = await db.teamMember.findFirst({
         where: {
@@ -284,7 +284,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (member && !member.disabled) return error(400, "Member already in team");
+      if (member && !member.disabled) return new Response("Member already in team", { status: 400 });
 
       if (member && member.disabled) {
         posthog.capture({
@@ -355,7 +355,7 @@ export const teamHandle = createElysia({
         where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       await db.teamMember.update({
         where: { id: teamMemberId },
@@ -438,7 +438,7 @@ export const teamHandle = createElysia({
         }));
       const memberCountNew = memberCount - 1;
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       const { result: meMember } = await db.teamMember.findFirst({
         where: {
@@ -491,7 +491,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (!teamMember) return error(404, "Team not found");
+      if (!teamMember) return new Response("Team not found", { status: 404 });
 
       await novu.topics.subscriptions.create(
         {
@@ -526,7 +526,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (!teamMember) return error(404, "Team not found");
+      if (!teamMember) return new Response("Team not found", { status: 404 });
 
       await novu.topics.subscriptions.delete(
         {
@@ -561,7 +561,7 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (!teamMember) return error(404, "Team not found");
+      if (!teamMember) return new Response("Team not found", { status: 404 });
 
       return teamMember?.subscribed;
     },
@@ -582,7 +582,7 @@ export const teamHandle = createElysia({
       });
 
       if (slugCount > 0) {
-        return error(400, "Slug already exists");
+        return new Response("Slug already exists", { status: 400 });
       }
 
       const { result: team } = await db.team.create({
