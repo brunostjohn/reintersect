@@ -90,7 +90,7 @@
       refetchOnWindowFocus: false,
       refetchOnMount: false,
       refetchOnReconnect: false,
-      refetchIntervalInBackground: true,
+      refetchIntervalInBackground: false,
       // eslint-disable-next-line @tanstack/query/no-void-query-fn
       queryFn: async () =>
         new Promise<string | undefined>(async (resolve, reject) => {

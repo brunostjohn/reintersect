@@ -5,6 +5,7 @@ import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
 import { treaty } from "@elysiajs/eden";
 import SuperJSON from "superjson";
 import { API_URL } from "./constants";
+import { dev } from "$app/environment";
 
 export const eden = edenTreatySvelteQuery<App>(API_URL, {
   abortOnUnmount: true,
@@ -16,10 +17,14 @@ export const queries = edenTreatyTanstackQuery<App>(API_URL, {
 
 export const edenRaw = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
-    if (options && options?.body) {
-      const bodyRead = JSON.parse(options.body as string);
+    try {
+      if (options && options?.body) {
+        const bodyRead = JSON.parse(options.body as string);
 
-      options.body = SuperJSON.stringify(bodyRead);
+        options.body = SuperJSON.stringify(bodyRead);
+      }
+    } catch (error) {
+      if (dev) console.warn("Failed to stringify body", error);
     }
 
     if (options) {

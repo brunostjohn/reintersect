@@ -32,8 +32,8 @@ export const membersTableColumns: (
     header: "Role",
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
-        value: row.original.member.role,
-        id: row.original.member.id,
+        value: row.original.role,
+        id: row.original.id,
         limit,
         page,
         search,

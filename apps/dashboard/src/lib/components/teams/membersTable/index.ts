@@ -28,8 +28,8 @@ export const membersTableColumns = (slug: string): ColumnDef<CircleMembersResult
     header: "Role",
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
-        value: row.original.role,
-        id: row.original.member?.id,
+        value: row.original?.role,
+        id: row.original?.member?.id ?? "",
         slug,
       }),
   },
@@ -37,7 +37,7 @@ export const membersTableColumns = (slug: string): ColumnDef<CircleMembersResult
     id: "actions",
     cell: ({ row }) =>
       renderComponent(DataTableActions, {
-        id: row.original.member?.id,
+        id: row.original?.member?.id ?? "",
         slug,
       }),
   },
