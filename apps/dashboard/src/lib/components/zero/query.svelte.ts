@@ -177,12 +177,12 @@ export class Query<
 > {
   #query_impl: QueryDef<TSchema, TTable, TReturn>;
   #view: ViewWrapper<TSchema, TTable, TReturn> | undefined;
-  #id: string;
+  #id: string | undefined;
   #default_snapshot: QueryResult<TReturn>;
   #default_snapshot_current: HumanReadable<TReturn>;
   #default_snapshot_details: QueryResultDetails;
-  #view_current: HumanReadable<TReturn>;
-  #view_details: QueryResultDetails;
+  #view_current: HumanReadable<TReturn> | undefined;
+  #view_details: QueryResultDetails | undefined;
 
   constructor(
     query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
@@ -196,16 +196,18 @@ export class Query<
     this.#default_snapshot_current = $derived(this.#default_snapshot[0] as HumanReadable<TReturn>);
     this.#default_snapshot_details = $derived(this.#default_snapshot[1]);
     this.#view = $derived(
-      viewStore.getView<TSchema, TTable, TReturn>(
-        this.#id,
-        extract(query),
-        z.current,
-        extract(enabled)
-      )
+      z.current && this.#id
+        ? viewStore.getView<TSchema, TTable, TReturn>(
+            this.#id,
+            extract(query),
+            z.current,
+            extract(enabled)
+          )
+        : undefined
     );
 
-    this.#view_current = $derived(this.#view.current[0]);
-    this.#view_details = $derived(this.#view.current[1]);
+    this.#view_current = $derived(this.#view?.current[0]);
+    this.#view_details = $derived(this.#view?.current[1]);
   }
 
   get current() {
