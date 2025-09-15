@@ -45,7 +45,7 @@ export const membersTableColumns: (
       row: {
         original: { id },
       },
-    }) => renderComponent(DataTableActions, { id, limit, page, search }),
+    }) => renderComponent(DataTableActions, { id }),
   },
 ];
 

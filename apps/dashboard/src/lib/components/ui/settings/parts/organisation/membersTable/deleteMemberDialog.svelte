@@ -1,62 +1,40 @@
 <script lang="ts">
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
-  import { captureException } from "@sentry/sveltekit";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { edenRaw, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
+  import { useZero } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     id: string;
     open?: boolean;
     onSuccess?: () => void;
-    limit: number;
-    page: number;
-    search: string;
   }
 
-  let { id, open = $bindable(false), onSuccess, limit, page, search }: Props = $props();
+  let { id, open = $bindable(false), onSuccess }: Props = $props();
 
   let openDeleteDialog = $state(false);
 
-  const queryClient = useQueryClient();
+  const z = useZero();
+  let isMutating = $state(false);
+  const mutate = async () => {
+    const { client, server } = z.current.mutate.org.removeMember({
+      memberId: id,
+    });
 
-  const deleteMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      mutationFn: async (id: string) => {
-        const { data, error } = await edenRaw.member({ id }).delete(
-          { id },
-          {
-            headers: {
-              transformed: true,
-            },
-          }
-        );
-        if (error) throw error;
-        return data;
-      },
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
-            .queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries.workspace.members.get.queryOptions({ query: { limit, page, search } })
-            .queryKey,
-        });
-        toast.success("Member removed");
-        openDeleteDialog = false;
-        onSuccess?.();
-      },
-      onError: (e) => {
-        captureException(e);
-        toast.error("Failed to remove member.", {
-          description: "Please try again later.",
-        });
-      },
-    }))
-  );
+    isMutating = true;
+
+    try {
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to remove member", error);
+    } finally {
+      openDeleteDialog = false;
+      onSuccess?.();
+      isMutating = false;
+    }
+
+    server.catch(standardErrorHandlerFactory("Failed to remove member"));
+  };
 </script>
 
 <AlertDialog.Root bind:open={openDeleteDialog}>
@@ -76,15 +54,15 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel onclick={() => (open = false)} disabled={$deleteMutation.isPending}>
+      <AlertDialog.Cancel onclick={() => (open = false)} disabled={isMutating}>
         Cancel
       </AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
-        disabled={$deleteMutation.isPending}
-        onclick={() => $deleteMutation.mutateAsync(id)}
+        disabled={isMutating}
+        onclick={() => mutate()}
       >
-        {#if $deleteMutation.isPending}
+        {#if isMutating}
           <LoaderCircle class="mr-2 size-4 animate-spin" />
           Please wait...
         {:else}
