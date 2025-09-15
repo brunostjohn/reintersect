@@ -46,7 +46,13 @@
         "generatedClient/**",
         "dist-extensions/**"
       ],
-      "env": ["SENTRY_AUTH_TOKEN", "RESEND_API_KEY", "CF_PAGES", "NODE_OPTIONS"]
+      "env": [
+        "SENTRY_AUTH_TOKEN",
+        "RESEND_API_KEY",
+        "CF_PAGES",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
+      ]
     },
     "deploy:prod": {
       "dependsOn": [
@@ -66,7 +72,8 @@
         "INFISICAL_CLIENT_SECRET",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "IN_GHA"
+        "IN_GHA",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "deploy:dev": {
@@ -87,7 +94,8 @@
         "INFISICAL_CLIENT_SECRET",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "IN_GHA"
+        "IN_GHA",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "db:generate": {
@@ -102,7 +110,8 @@
         "SENTRY_AUTH_TOKEN",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "make:macos:arm64": {
@@ -113,7 +122,8 @@
         "SENTRY_AUTH_TOKEN",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "make:macos:x64": {
@@ -124,23 +134,24 @@
         "SENTRY_AUTH_TOKEN",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "package": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
     },
     "package:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
     },
     "package:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
+      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
     },
     "publish": {
       "dependsOn": ["^build"],
@@ -150,7 +161,8 @@
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "publish:macos:arm64": {
@@ -161,7 +173,8 @@
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "publish:macos:x64": {
@@ -172,7 +185,8 @@
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "publish:linux:x64": {
@@ -183,7 +197,8 @@
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "make:linux:x64": {
@@ -194,7 +209,8 @@
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "dev": {

@@ -9,7 +9,7 @@
         "@reintersect/database#db:generate:prod"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS"]
+      "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
     },
     "deploy:dev": {
       "dependsOn": ["^build", "@reintersect/dashboard#build"],
@@ -18,7 +18,8 @@
         "SENTRY_AUTH_TOKEN",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "deploy:prod": {
@@ -28,7 +29,8 @@
         "SENTRY_AUTH_TOKEN",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
-        "NODE_OPTIONS"
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV"
       ]
     },
     "dev": {
