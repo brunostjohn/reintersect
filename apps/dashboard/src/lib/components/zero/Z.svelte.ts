@@ -22,6 +22,8 @@ export class Z<TSchema extends Schema, MD extends CustomMutatorDefs | undefined 
   }
 
   close() {
-    this.current.close();
+    if (this.current) {
+      this.current.close();
+    }
   }
 }
