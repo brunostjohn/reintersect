@@ -245,18 +245,20 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open onOpenChange={handleOpenChange}>
   <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
-    {#if selectedTeam}
-      <SelectedTeam
-        slug={selectedTeam}
-        onRemove={handleTeamRemove}
-        onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
-        bind:this={selectedTeamRef}
-      />
-    {:else}
-      <TeamInput bind:this={teamInputRef} onSelect={handleTeamSelect} />
-    {/if}
+    {#key selectedTeam}
+      {#if selectedTeam}
+        <SelectedTeam
+          slug={selectedTeam}
+          onRemove={handleTeamRemove}
+          onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
+          bind:this={selectedTeamRef}
+        />
+      {:else}
+        <TeamInput bind:this={teamInputRef} onSelect={handleTeamSelect} />
+      {/if}
+    {/key}
 
     <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
