@@ -42,10 +42,10 @@
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
 
-    // if (composerTeam.team) {
-    //   selectedTeam = composerTeam.team;
-    //   composerTeam.team = null;
-    // }
+    if (composerTeam.team) {
+      selectedTeam = composerTeam.team;
+      composerTeam.team = null;
+    }
 
     console.log("composerTeam.team", composerTeam.team);
     console.log("selectedTeam", selectedTeam);
