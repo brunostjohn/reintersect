@@ -15,11 +15,11 @@
   let componentHasFuckedWithComposer = false;
 
   const handleOpenComposer = () => {
-    composerState.open = true;
     if (!composerState.hasUserFuckedWithComposer) {
       composerTeam.team = teamSlug;
       componentHasFuckedWithComposer = true;
     }
+    composerState.open = true;
   };
 
   onDestroy(() => {
