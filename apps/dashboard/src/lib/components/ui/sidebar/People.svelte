@@ -21,7 +21,7 @@
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if personQuery.current && personQuery.current.length > 0}
+      {#if personQuery.current}
         {#each personQuery.current as person (person.id)}
           {#if person}
             <PersonItem

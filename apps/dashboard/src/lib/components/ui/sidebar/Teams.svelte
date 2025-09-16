@@ -84,7 +84,7 @@
   {/if}
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if teamsQuery.current && teamsQuery.current.length > 0}
+      {#if teamsQuery.current}
         {#each teamsQuery.current as { id, team } (id)}
           {#if team}
             <TeamsCollapsible
