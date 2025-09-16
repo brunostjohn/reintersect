@@ -42,10 +42,10 @@
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
 
-    if (composerTeam.team) {
-      selectedTeam = composerTeam.team;
-      composerTeam.team = null;
-    }
+    // if (composerTeam.team) {
+    //   selectedTeam = composerTeam.team;
+    //   composerTeam.team = null;
+    // }
 
     console.log("composerTeam.team", composerTeam.team);
     console.log("selectedTeam", selectedTeam);
@@ -59,22 +59,24 @@
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
 
-    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
-      editorRef?.focusEditor();
-      return;
-    }
+    // if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
+    //   console.log("editorRef?.focusEditor()");
+    //   editorRef?.focusEditor();
+    //   return;
+    // }
 
-    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
-      //selectedTeamRef?.blur();
-      titleEditorRef?.focusEditor();
-      return;
-    }
+    // if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+    //   console.log("titleEditorRef?.focusEditor()");
+    //   //selectedTeamRef?.blur();
+    //   titleEditorRef?.focusEditor();
+    //   return;
+    // }
 
-    if (selectedTeam === null) {
-      console.log("teamInputRef?.focus()");
-      teamInputRef?.focus();
-      return;
-    }
+    // if (selectedTeam === null) {
+    //   console.log("teamInputRef?.focus()");
+    //   teamInputRef?.focus();
+    //   return;
+    // }
   };
 
   const handleExitTasks = () => {
