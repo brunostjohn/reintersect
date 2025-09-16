@@ -39,6 +39,8 @@
 
     console.log("composerTeam.team", composerTeam.team);
     console.log("selectedTeam", selectedTeam);
+    console.log("selectedTeamRef", selectedTeamRef);
+    console.log("teamInputRef", teamInputRef);
 
     if (composerTeam.team) {
       selectedTeam = composerTeam.team;
@@ -46,12 +48,15 @@
     }
     console.log("composerTeam.team", composerTeam.team);
     console.log("selectedTeam", selectedTeam);
+    console.log("selectedTeamRef", selectedTeamRef);
+    console.log("teamInputRef", teamInputRef);
 
     await tick();
 
     console.log("composerTeam.team", composerTeam.team);
     console.log("selectedTeam", selectedTeam);
-
+    console.log("selectedTeamRef", selectedTeamRef);
+    console.log("teamInputRef", teamInputRef);
     if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
@@ -227,11 +232,6 @@
 
     isPending = false;
   };
-
-  $inspect("composerTeam.team", composerTeam.team);
-  $inspect("selectedTeam", selectedTeam);
-  $inspect("teamInputRef", teamInputRef);
-  $inspect("selectedTeamRef", selectedTeamRef);
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
