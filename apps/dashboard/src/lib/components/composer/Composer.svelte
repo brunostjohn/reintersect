@@ -42,22 +42,23 @@
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
 
-    if (composerTeam.team) {
-      selectedTeam = composerTeam.team;
-      composerTeam.team = null;
-    }
+    tick().then(() => {
+      if (composerTeam.team) {
+        selectedTeam = composerTeam.team;
+        composerTeam.team = null;
+      }
+    });
+    // console.log("composerTeam.team", composerTeam.team);
+    // console.log("selectedTeam", selectedTeam);
+    // console.log("selectedTeamRef", selectedTeamRef);
+    // console.log("teamInputRef", teamInputRef);
 
-    console.log("composerTeam.team", composerTeam.team);
-    console.log("selectedTeam", selectedTeam);
-    console.log("selectedTeamRef", selectedTeamRef);
-    console.log("teamInputRef", teamInputRef);
+    // await tick();
 
-    await tick();
-
-    console.log("composerTeam.team", composerTeam.team);
-    console.log("selectedTeam", selectedTeam);
-    console.log("selectedTeamRef", selectedTeamRef);
-    console.log("teamInputRef", teamInputRef);
+    // console.log("composerTeam.team", composerTeam.team);
+    // console.log("selectedTeam", selectedTeam);
+    // console.log("selectedTeamRef", selectedTeamRef);
+    // console.log("teamInputRef", teamInputRef);
 
     // if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
     //   console.log("editorRef?.focusEditor()");
