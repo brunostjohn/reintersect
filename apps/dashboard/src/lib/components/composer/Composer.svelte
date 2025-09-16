@@ -36,11 +36,16 @@
     }
 
     await tick();
-
+    console.log("composerTeam.team", composerTeam.team);
+    console.log("selectedTeam", selectedTeam);
     if (composerTeam.team) {
       selectedTeam = composerTeam.team;
       composerTeam.team = null;
     }
+    console.log("composerTeam.team", composerTeam.team);
+    console.log("selectedTeam", selectedTeam);
+    console.log("titleEditorRef?.isContentEmpty()", titleEditorRef?.isContentEmpty());
+    console.log("editorRef?.isEmpty()", editorRef?.isEmpty());
 
     if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
@@ -54,6 +59,7 @@
     }
 
     if (selectedTeam === null) {
+      console.log("teamInputRef?.focus()");
       teamInputRef?.focus();
       return;
     }
