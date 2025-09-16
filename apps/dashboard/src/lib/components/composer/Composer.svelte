@@ -6,7 +6,6 @@
   import { Tiptap } from "@reintersect/ui/tiptap";
   import TeamInput from "./TeamInput.svelte";
   import SelectedTeam from "./SelectedTeam.svelte";
-  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { useDebounce } from "runed";
   import { posthog } from "$lib/posthog";
   import { goto } from "$app/navigation";
@@ -22,12 +21,10 @@
   let open = $state(false);
 
   const handleInitTasks = async () => {
-    console.log("handleInitTasks");
     await tick();
     await tick();
     await tick();
 
-    console.log("handleInitTasks 2");
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
       titleEditorRef?.clearContent();
@@ -38,43 +35,24 @@
 
     await tick();
 
-    console.log("composerTeam.team", composerTeam.team);
-    console.log("selectedTeam", selectedTeam);
-    console.log("selectedTeamRef", selectedTeamRef);
-    console.log("teamInputRef", teamInputRef);
-
     if (composerTeam.team) {
       selectedTeam = composerTeam.team;
       composerTeam.team = null;
     }
 
-    // console.log("composerTeam.team", composerTeam.team);
-    // console.log("selectedTeam", selectedTeam);
-    // console.log("selectedTeamRef", selectedTeamRef);
-    // console.log("teamInputRef", teamInputRef);
-
     await tick();
 
-    // console.log("composerTeam.team", composerTeam.team);
-    // console.log("selectedTeam", selectedTeam);
-    // console.log("selectedTeamRef", selectedTeamRef);
-    // console.log("teamInputRef", teamInputRef);
-
     if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
-      console.log("editorRef?.focusEditor()", editorRef);
       editorRef?.focusEditor();
       return;
     }
 
     if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
-      console.log("titleEditorRef?.focusEditor()", titleEditorRef);
-      //selectedTeamRef?.blur();
       titleEditorRef?.focusEditor();
       return;
     }
 
     if (selectedTeam === null) {
-      console.log("teamInputRef?.focus()", teamInputRef);
       teamInputRef?.focus();
       return;
     }
@@ -92,8 +70,6 @@
   };
 
   const handleOpenChange = (open: boolean) => {
-    console.log("handleOpenChange", open);
-
     if (open) {
       handleInitTasks();
     } else {
@@ -116,13 +92,11 @@
   };
 
   const handleComposerStateChange = (newOpen: boolean) => {
-    console.log("handleComposerStateChange", newOpen);
     open = newOpen;
     handleOpenChange(open);
   };
 
   onMount(() => {
-    console.log("onMount");
     composerState.subscribe(handleComposerStateChange);
 
     return () => composerState.unsubscribe(handleComposerStateChange);

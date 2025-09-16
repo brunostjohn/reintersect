@@ -19,9 +19,7 @@
       composerTeam.team = teamSlug;
       componentHasFuckedWithComposer = true;
     }
-    tick().then(() => {
-      composerState.open = true;
-    });
+    composerState.open = true;
   };
 
   onDestroy(() => {
