@@ -151,6 +151,9 @@ export const workspaceHandle = createElysia({
           body: t.Object({
             image: t.File(),
           }),
+          response: t.Object({
+            key: t.String(),
+          }),
         }
       )
   );

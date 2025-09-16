@@ -19,9 +19,14 @@ export const edenRaw = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
     try {
       if (options && options?.body) {
-        const bodyRead = JSON.parse(options.body as string);
-
-        options.body = SuperJSON.stringify(bodyRead);
+        // Check if body is FormData (includes File objects)
+        if (options.body instanceof FormData) {
+          // Don't process FormData as it isn't stringifiable
+        } else {
+          // Only process JSON bodies
+          const bodyRead = JSON.parse(options.body as string);
+          options.body = SuperJSON.stringify(bodyRead);
+        }
       }
     } catch (error) {
       if (dev) console.warn("Failed to stringify body", error);
