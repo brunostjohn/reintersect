@@ -22,10 +22,11 @@
   const open = useQueryState("composer", parseAsBoolean.withDefault(false));
 
   const handleInitTasks = async () => {
+    console.log("handleInitTasks");
     await tick();
     await tick();
     await tick();
-
+    console.log("handleInitTasks 2");
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
       titleEditorRef?.clearContent();
@@ -70,6 +71,7 @@
   };
 
   const handleOpenChange = (open: boolean) => {
+    console.log("handleOpenChange", open);
     if (open) handleInitTasks();
     else handleExitTasks();
   };
@@ -89,11 +91,13 @@
   };
 
   const handleComposerStateChange = (newOpen: boolean) => {
+    console.log("handleComposerStateChange", newOpen);
     open.current = newOpen;
     handleOpenChange(newOpen);
   };
 
   onMount(() => {
+    console.log("onMount");
     composerState.subscribe(handleComposerStateChange);
 
     return () => composerState.unsubscribe(handleComposerStateChange);
