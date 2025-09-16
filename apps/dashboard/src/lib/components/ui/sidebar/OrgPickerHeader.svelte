@@ -13,13 +13,21 @@
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";
   import { useSession } from "$lib/hooks";
-  import { currentOrg } from "@reintersect/backend/zeroSchema";
+  import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  const orgsQuery = eden.organisations.get.createQuery({ params: {} });
+  //const orgsQuery = eden.organisations.get.createQuery({ params: {} });
   const session = useSession();
   const thisOrg = useZeroQuery(() =>
     currentOrg({
+      memberId: $session.data?.member?.id,
+      orgId: $session.data?.session?.activeOrganizationId,
+      userId: $session.data?.user?.id,
+    })
+  );
+
+  const myOrgsQuery = useZeroQuery(() =>
+    myOrgs({
       memberId: $session.data?.member?.id,
       orgId: $session.data?.session?.activeOrganizationId,
       userId: $session.data?.user?.id,
@@ -60,7 +68,7 @@
           {...props}
           class="flex flex-row items-center gap-2 p-2"
           variant="ghost"
-          disabled={!$orgsQuery.data}
+          disabled={!myOrgsQuery.current}
         >
           {#if thisOrg.hasData && thisOrg.current}
             <Avatar.Root class="size-6 rounded-md">
@@ -79,16 +87,16 @@
       {/snippet}
     </Dropdown.Trigger>
     <Dropdown.Content class="w-64">
-      {#each $orgsQuery.data ?? [] as org (org.id)}
+      {#each myOrgsQuery.current ?? [] as org (org.id)}
         <Dropdown.Item onSelect={() => onPick(org.id)}>
           <Avatar.Root class="size-6 rounded-md">
-            <Avatar.Image src={org.logoUrl} alt={org.name} />
+            <Avatar.Image src={wrapApollo(org.logo)} alt={org.name} />
             <Avatar.Fallback class="size-6 rounded-md text-xs">
               {org.name.slice(0, 2).toUpperCase()}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="font-medium">{org.name}</p>
-          {#if org.active}
+          {#if org.id === thisOrg.current?.id}
             <Check class="text-muted-foreground ml-auto size-4" />
           {/if}
         </Dropdown.Item>

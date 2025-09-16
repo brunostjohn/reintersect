@@ -21,14 +21,16 @@
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if personQuery.current}
+      {#if personQuery.current && personQuery.current.length > 0}
         {#each personQuery.current as person (person.id)}
-          <PersonItem
-            firstName={person.user?.firstName!}
-            lastName={person.user?.lastName!}
-            id={person.id}
-            image={wrapApollo(person.user?.image)}
-          />
+          {#if person}
+            <PersonItem
+              firstName={person.user?.firstName!}
+              lastName={person.user?.lastName!}
+              id={person.id}
+              image={wrapApollo(person.user?.image)}
+            />
+          {/if}
         {:else}
           <div
             class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
