@@ -26,6 +26,7 @@
     await tick();
     await tick();
     await tick();
+
     console.log("handleInitTasks 2");
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
@@ -42,12 +43,11 @@
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
 
-    tick().then(() => {
-      if (composerTeam.team) {
-        selectedTeam = composerTeam.team;
-        composerTeam.team = null;
-      }
-    });
+    if (composerTeam.team) {
+      selectedTeam = composerTeam.team;
+      composerTeam.team = null;
+    }
+
     // console.log("composerTeam.team", composerTeam.team);
     // console.log("selectedTeam", selectedTeam);
     // console.log("selectedTeamRef", selectedTeamRef);
@@ -60,24 +60,24 @@
     // console.log("selectedTeamRef", selectedTeamRef);
     // console.log("teamInputRef", teamInputRef);
 
-    // if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
-    //   console.log("editorRef?.focusEditor()");
-    //   editorRef?.focusEditor();
-    //   return;
-    // }
+    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
+      console.log("editorRef?.focusEditor()");
+      editorRef?.focusEditor();
+      return;
+    }
 
-    // if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
-    //   console.log("titleEditorRef?.focusEditor()");
-    //   //selectedTeamRef?.blur();
-    //   titleEditorRef?.focusEditor();
-    //   return;
-    // }
+    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+      console.log("titleEditorRef?.focusEditor()");
+      //selectedTeamRef?.blur();
+      titleEditorRef?.focusEditor();
+      return;
+    }
 
-    // if (selectedTeam === null) {
-    //   console.log("teamInputRef?.focus()");
-    //   teamInputRef?.focus();
-    //   return;
-    // }
+    if (selectedTeam === null) {
+      console.log("teamInputRef?.focus()");
+      teamInputRef?.focus();
+      return;
+    }
   };
 
   const handleExitTasks = () => {
@@ -118,7 +118,9 @@
   const handleComposerStateChange = (newOpen: boolean) => {
     console.log("handleComposerStateChange", newOpen);
     open = newOpen;
-    handleOpenChange(newOpen);
+    tick().then(() => {
+      handleOpenChange(open);
+    });
   };
 
   onMount(() => {
@@ -245,7 +247,7 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open onOpenChange={handleOpenChange}>
+<Dialog.Root bind:open>
   <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
     {#if selectedTeam}
       <SelectedTeam
