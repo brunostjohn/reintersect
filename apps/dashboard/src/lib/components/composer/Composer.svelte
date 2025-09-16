@@ -53,7 +53,7 @@
     // console.log("selectedTeamRef", selectedTeamRef);
     // console.log("teamInputRef", teamInputRef);
 
-    // await tick();
+    await tick();
 
     // console.log("composerTeam.team", composerTeam.team);
     // console.log("selectedTeam", selectedTeam);
@@ -61,20 +61,20 @@
     // console.log("teamInputRef", teamInputRef);
 
     if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
-      console.log("editorRef?.focusEditor()");
+      console.log("editorRef?.focusEditor()", editorRef);
       editorRef?.focusEditor();
       return;
     }
 
     if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
-      console.log("titleEditorRef?.focusEditor()");
+      console.log("titleEditorRef?.focusEditor()", titleEditorRef);
       //selectedTeamRef?.blur();
       titleEditorRef?.focusEditor();
       return;
     }
 
     if (selectedTeam === null) {
-      console.log("teamInputRef?.focus()");
+      console.log("teamInputRef?.focus()", teamInputRef);
       teamInputRef?.focus();
       return;
     }
@@ -118,9 +118,7 @@
   const handleComposerStateChange = (newOpen: boolean) => {
     console.log("handleComposerStateChange", newOpen);
     open = newOpen;
-    tick().then(() => {
-      handleOpenChange(open);
-    });
+    handleOpenChange(open);
   };
 
   onMount(() => {
