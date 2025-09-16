@@ -31,12 +31,10 @@
 
   $effect(() => {
     if (!teamQuery.isFetching && !teamQuery.current) {
-      console.log("onRemove");
       untrack(() => onRemove?.());
     }
 
     if (!teamQuery.isFetching && teamQuery.current) {
-      console.log("onSelectedTeamIsLegit");
       untrack(() => onSelectedTeamIsLegit?.());
     }
   });
