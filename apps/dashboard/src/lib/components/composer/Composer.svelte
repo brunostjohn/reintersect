@@ -19,7 +19,7 @@
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
 
-  const open = useQueryState("composer", parseAsBoolean.withDefault(false));
+  let open = $state(false);
 
   const handleInitTasks = async () => {
     console.log("handleInitTasks");
@@ -95,20 +95,20 @@
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.altKey && (e.key === "N" || e.key === "n" || e.keyCode === 78)) {
       e.preventDefault();
-      open.current = !open.current;
+      open = !open;
       posthog.capture("composer_opened", {
         properties: {
           using_shortcut: true,
           $set_once: { used_any_shortcut: true },
         },
       });
-      handleOpenChange(open.current);
+      handleOpenChange(open);
     }
   };
 
   const handleComposerStateChange = (newOpen: boolean) => {
     console.log("handleComposerStateChange", newOpen);
-    open.current = newOpen;
+    open = newOpen;
     handleOpenChange(newOpen);
   };
 
@@ -236,7 +236,7 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open={open.current} onOpenChange={handleOpenChange}>
+<Dialog.Root bind:open onOpenChange={handleOpenChange}>
   <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
     {#if selectedTeam}
       <SelectedTeam
