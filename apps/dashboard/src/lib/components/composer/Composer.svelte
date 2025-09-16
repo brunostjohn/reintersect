@@ -19,7 +19,8 @@
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
 
-  let open = $state(false);
+  let shouldBeOpen = $state(false);
+  let isOpen = $state(false);
 
   const handleInitTasks = async () => {
     console.log("handleInitTasks");
@@ -57,22 +58,6 @@
     console.log("selectedTeam", selectedTeam);
     console.log("selectedTeamRef", selectedTeamRef);
     console.log("teamInputRef", teamInputRef);
-    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
-      editorRef?.focusEditor();
-      return;
-    }
-
-    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
-      selectedTeamRef?.blur();
-      titleEditorRef?.focusEditor();
-      return;
-    }
-
-    if (selectedTeam === null) {
-      console.log("teamInputRef?.focus()");
-      teamInputRef?.focus();
-      return;
-    }
   };
 
   const handleExitTasks = () => {
@@ -90,25 +75,47 @@
     console.log("handleOpenChange", open);
     if (open) handleInitTasks();
     else handleExitTasks();
+    isOpen = open;
+
+    if (open) {
+      tick().then(() => {
+        if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
+          editorRef?.focusEditor();
+          return;
+        }
+
+        if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+          selectedTeamRef?.blur();
+          titleEditorRef?.focusEditor();
+          return;
+        }
+
+        if (selectedTeam === null) {
+          console.log("teamInputRef?.focus()");
+          teamInputRef?.focus();
+          return;
+        }
+      });
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.altKey && (e.key === "N" || e.key === "n" || e.keyCode === 78)) {
       e.preventDefault();
-      open = !open;
+      shouldBeOpen = !shouldBeOpen;
       posthog.capture("composer_opened", {
         properties: {
           using_shortcut: true,
           $set_once: { used_any_shortcut: true },
         },
       });
-      handleOpenChange(open);
+      handleOpenChange(shouldBeOpen);
     }
   };
 
   const handleComposerStateChange = (newOpen: boolean) => {
     console.log("handleComposerStateChange", newOpen);
-    open = newOpen;
+    shouldBeOpen = newOpen;
     handleOpenChange(newOpen);
   };
 
@@ -236,7 +243,7 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open onOpenChange={handleOpenChange}>
+<Dialog.Root bind:open={isOpen} onOpenChange={handleOpenChange}>
   <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
     {#if selectedTeam}
       <SelectedTeam
