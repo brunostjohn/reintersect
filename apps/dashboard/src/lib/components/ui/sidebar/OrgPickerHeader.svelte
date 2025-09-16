@@ -16,7 +16,6 @@
   import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  //const orgsQuery = eden.organisations.get.createQuery({ params: {} });
   const session = useSession();
   const thisOrg = useZeroQuery(() =>
     currentOrg({
