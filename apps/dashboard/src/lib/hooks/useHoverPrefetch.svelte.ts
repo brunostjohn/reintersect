@@ -1,8 +1,8 @@
-import { extract, type MaybeGetter } from "runed";
 import type { Query, Schema, PullRow, CustomMutatorDefs, TTL } from "@rocicorp/zero";
 import { useZeroGeneric, Z } from "$lib/components/zero";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
+import { type AuthContext, useAuthContext } from "$lib/components/AuthGuard.svelte";
 
 type MaybeArray<T> = T | T[];
 
@@ -17,6 +17,15 @@ interface HoverPrefetchOptions<
 
 const ONE_MINUTE = 5 * 60 * 1000;
 
+type MaybeAuthGetter<
+  TSchema extends Schema,
+  TTable extends keyof TSchema["tables"] & string,
+  TReturn = PullRow<TTable, TSchema>,
+> =
+  | HoverPrefetchOptions<TSchema, TTable, TReturn>
+  | ((auth: AuthContext) => HoverPrefetchOptions<TSchema, TTable, TReturn>)
+  | (() => HoverPrefetchOptions<TSchema, TTable, TReturn>);
+
 class HoverPrefetchStore<
   TSchema extends Schema,
   TTable extends keyof TSchema["tables"] & string,
@@ -29,9 +38,17 @@ class HoverPrefetchStore<
   #lastPrefetch = $state<Date | null>(null);
   #isPrefetching = $state(false);
 
-  constructor(options: MaybeGetter<HoverPrefetchOptions<TSchema, TTable, TReturn>>) {
-    this.#queries = $derived(extract(options).queries);
-    this.#ttl = $derived(extract(options).ttl);
+  constructor(options: MaybeAuthGetter<TSchema, TTable, TReturn>) {
+    const auth = useAuthContext();
+
+    const options__derived = $derived.by(() => {
+      if (typeof options === "function") {
+        return options(auth);
+      }
+      return options;
+    });
+    this.#queries = $derived(options__derived.queries);
+    this.#ttl = $derived(options__derived.ttl);
     const z = useZeroGeneric<TSchema, TMutators>();
 
     this.#attachment = $derived((node: Element) => {
@@ -91,7 +108,7 @@ export const useHoverPrefetch = <
   TReturn = PullRow<TTable, TSchema>,
   TMutators extends CustomMutatorDefs | undefined = undefined,
 >(
-  options: MaybeGetter<HoverPrefetchOptions<TSchema, TTable, TReturn>>
+  options: MaybeAuthGetter<TSchema, TTable, TReturn>
 ) => {
   return new HoverPrefetchStore<TSchema, TTable, TReturn, TMutators>(options);
 };

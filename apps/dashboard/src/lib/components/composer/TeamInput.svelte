@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useSession, useTippy } from "$lib/hooks";
+  import { useTippy } from "$lib/hooks";
   import { useZeroQuery } from "$lib/components/zero";
   import { myCircles } from "@reintersect/backend/zeroSchema";
   import { Command, type CommandRef } from "@reintersect/ui";
@@ -36,8 +36,7 @@
     }
   });
 
-  const session = useSession();
-  const circlesQuery = useZeroQuery(() => myCircles({ memberId: $session.data?.member?.id }));
+  const circlesQuery = useZeroQuery((auth) => myCircles(auth));
 
   let commandRef: CommandRef = $state(null)!;
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { Avatar } from "@reintersect/ui";
-  import { useHoverPrefetch, useTimestamp, type useSession } from "$lib/hooks";
+  import { useHoverPrefetch, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
@@ -10,6 +10,8 @@
   import { thisPost } from "@reintersect/backend/zeroSchema";
   import type { PostsInCircleResult } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { resolve } from "$app/paths";
 
   interface Props {
     post: PostsInCircleResult[number];
@@ -17,7 +19,6 @@
     isLastPost?: boolean;
     fetchNextPage?: () => void;
     expandComments?: boolean;
-    sessionStore: ReturnType<typeof useSession>;
   }
 
   const {
@@ -26,7 +27,6 @@
     isLastPost = false,
     fetchNextPage = () => {},
     expandComments = false,
-    sessionStore,
   }: Props = $props();
 
   const timestamp = useTimestamp(
@@ -40,22 +40,15 @@
     }
   );
 
-  const hoverPrefetch = useHoverPrefetch(() => ({
-    queries: [
-      thisPost(
-        {
-          memberId: $sessionStore.data?.member?.id,
-          orgId: $sessionStore.data?.member?.organizationId,
-          userId: $sessionStore.data?.member?.userId,
-        },
-        post.id
-      ),
-    ],
+  const auth = useAuthContext();
+
+  const hoverPrefetch = useHoverPrefetch((auth) => ({
+    queries: [thisPost(auth, post.id)],
   }));
 </script>
 
 <a
-  href={`/circles/${teamSlug}/conversation/${post.id}`}
+  href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)}
   class="contents"
   {@attach hoverPrefetch.attachment}
 >
@@ -95,7 +88,7 @@
         {#if !false}
           <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {/if}
-        {#if post.author?.user?.id === sessionStore?.user?.id}
+        {#if post.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>

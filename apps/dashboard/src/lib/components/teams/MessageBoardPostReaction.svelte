@@ -1,23 +1,25 @@
 <script lang="ts">
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
-  import { useEmojiColour, type SessionStore } from "$lib/hooks";
+  import { useEmojiColour } from "$lib/hooks";
   import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    session: SessionStore;
     reaction: ThisPostResult["TeamMessageBoardPostReaction"][number][];
     emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
   }
 
-  const { reaction, session, onReact, onUnreact, emoji }: Props = $props();
+  const { reaction, onReact, onUnreact, emoji }: Props = $props();
+
+  const auth = useAuthContext();
 
   const isReacted = $derived(
-    reaction.some((user) => user?.createdByMember?.user?.id === session.user?.id)
+    reaction.some((user) => user?.createdByMember?.user?.id === auth.userId)
   );
 
   let userClicked = $state(false);

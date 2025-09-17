@@ -1,9 +1,9 @@
 <script lang="ts">
   import { cn, Select } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { useSession } from "$lib/hooks";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     value: "Owner" | "Admin" | "Member";
@@ -13,9 +13,8 @@
 
   const { value, id, slug }: Props = $props();
 
-  const session = useSession();
-  const { member } = $derived(session);
-  const isMe = $derived(member?.id === id);
+  const auth = useAuthContext();
+  const isMe = $derived(auth.memberId === id);
 
   const z = useZero();
   let isUpdating = $state(false);

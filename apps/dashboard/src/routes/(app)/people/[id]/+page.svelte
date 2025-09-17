@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useEdenWebSocket, useSession, useTitle, useTyping } from "$lib/hooks";
+  import { useEdenWebSocket, useTitle, useTyping } from "$lib/hooks";
   import { useDebounce, watch } from "runed";
   import SuperJSON from "superjson";
   import type { PageProps } from "./$types";
@@ -17,28 +17,19 @@
   import { person } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   const { data }: PageProps = $props();
 
   let editorFocused = $state(false);
   const toMemberId = $derived(data.id);
 
-  const sessionQuery = useSession();
-  const personQuery = useZeroQuery(() =>
-    person(
-      {
-        memberId: $sessionQuery.data?.member?.id ?? "",
-        orgId: $sessionQuery.data?.member?.organizationId ?? "",
-        userId: $sessionQuery.data?.member?.userId ?? "",
-      },
-      toMemberId
-    )
-  );
+  const auth = useAuthContext();
+
+  const personQuery = useZeroQuery((auth) => person(auth, toMemberId));
 
   const typers = useTyping();
-  const activeTypers = $derived(
-    typers.getTypers().filter((typer) => typer != $sessionQuery.data?.member?.id)
-  );
+  const activeTypers = $derived(typers.getTypers().filter((typer) => typer != auth.memberId));
 
   const handleSendMessage = () => {
     if (editor?.isContentEmpty()) return;

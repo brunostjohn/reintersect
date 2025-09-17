@@ -4,13 +4,7 @@
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import {
-    reactiveQueryArgs,
-    useIsDesktop,
-    useSession,
-    useTitleOverride,
-    useWindowFocus,
-  } from "$lib/hooks";
+  import { reactiveQueryArgs, useIsDesktop, useTitleOverride, useWindowFocus } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import { Novu, type Notification as NovuNotification } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
@@ -24,14 +18,14 @@
   import { IsIdle } from "runed";
   import { dev } from "$app/environment";
   import { desktop } from "$lib/desktopClient";
-  import { onMount } from "svelte";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
-  const session = useSession();
+  const auth = useAuthContext();
   const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
-    $session.data?.member?.id && $novuHashQuery.data?.hash
+    auth.memberId && $novuHashQuery.data?.hash
       ? new Novu({
-          subscriber: $session.data?.member?.id!,
+          subscriber: auth.memberId,
           subscriberHash: $novuHashQuery.data?.hash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
@@ -40,7 +34,7 @@
 
   const unreadCountQuery = createQuery(
     reactiveQueryArgs(() => ({
-      queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id],
+      queryKey: ["novu", "notifications", "count", "unread", auth.memberId],
       queryFn: async () => {
         const { data } = (await novu?.notifications.inboxService.count({
           filters: [
@@ -81,11 +75,11 @@
       mutationKey: ["novu", "notifications", "read"],
       onMutate: async (newNotification) => {
         const oldData = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true })
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true })
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
           (oldData) => {
             if (!oldData) return oldData;
 
@@ -106,11 +100,11 @@
         );
 
         const oldDataAll = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false })
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false })
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
           (oldData) => {
             if (!oldData) return oldData;
 
@@ -136,11 +130,11 @@
           "notifications",
           "count",
           "unread",
-          $session.data?.member?.id ?? "",
+          auth.memberId ?? "",
         ]);
 
         queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
           (oldDataCount) => {
             return oldDataCount ? oldDataCount - 1 : 0;
           }
@@ -154,30 +148,30 @@
       },
       onSuccess: (data, notification, { oldData }) => {
         queryClient.invalidateQueries({
-          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
         });
 
         queryClient.invalidateQueries({
-          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
         });
 
         queryClient.invalidateQueries({
-          queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         });
       },
       onError: (error, notification, { oldData, oldDataCount, oldDataAll }) => {
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
           oldData
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
           oldDataAll
         );
 
         queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
           oldDataCount
         );
       },
@@ -189,12 +183,12 @@
 
     const unlisten = novu.on("notifications.unread_count_changed", ({ result: count }) => {
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId],
         count
       );
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "unread", auth.memberId],
       });
     });
 
@@ -232,6 +226,7 @@
 
     notif.onclick = () => {
       $notificationReadMutation.mutate(notification);
+      // eslint-disable-next-line svelte/no-navigation-without-resolve
       goto(notification.redirect?.url.replace(DASHBOARD_URL, "") ?? "/");
     };
   };
@@ -305,6 +300,7 @@
               : page.url.pathname.startsWith(item.url)}
           >
             {#snippet child({ props })}
+              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
               <a href={item.url} {...props}>
                 <item.icon />
                 <span>{item.title}</span>

@@ -8,29 +8,68 @@
     type Schema,
     type SessionContext,
   } from "@reintersect/backend/zeroSchema";
-  import { ZERO_URL } from "$lib/constants";
+  import { API_URL, ZERO_URL } from "$lib/constants";
   import type { Snippet } from "svelte";
   import { captureException } from "@sentry/sveltekit";
   import { dev } from "$app/environment";
-  import type { JwtPayload } from "jwt-decode";
+  import { jwtDecode } from "jwt-decode";
+  import { useAuthContext } from "../AuthGuard.svelte";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { reactiveQueryArgs } from "$lib/hooks";
 
   interface Props
-    extends Omit<ZeroOptions<Schema, Mutators>, "schema" | "server" | "mutators" | "userID"> {
+    extends Omit<
+      ZeroOptions<Schema, Mutators>,
+      "schema" | "server" | "mutators" | "userID" | "auth"
+    > {
     children: Snippet;
-    userID: string;
-    decodedJwt?: JwtPayload;
   }
 
-  const { children, userID, kvStore, decodedJwt, auth, ...rest }: Props = $props();
+  const { children, kvStore, ...rest }: Props = $props();
+
+  const auth = useAuthContext();
+  const jwt = createQuery(
+    reactiveQueryArgs(() => ({
+      queryKey: ["zeroJwt", auth.memberId],
+      refetchInterval: false,
+      refetchOnWindowFocus: false,
+      refetchOnMount: false,
+      refetchOnReconnect: false,
+      refetchIntervalInBackground: false,
+      queryFn: async () => {
+        const response = await fetch(`${API_URL}/auth/get-session`, {
+          credentials: "include",
+        });
+
+        const jwt = response.headers.get("set-auth-jwt");
+
+        if (!jwt) {
+          throw new Error("No JWT found");
+        }
+
+        return jwt;
+      },
+      disabled: !auth?.memberId,
+    }))
+  );
+
+  const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
 
   // If using custom mutators, pass them in as the second type argument, such as: ZeroOptions<Schema, ReturnType<typeof createMutators>>
   const zeroOpts: ZeroOptions<Schema, Mutators> = $derived({
     ...rest,
     server: ZERO_URL,
-    auth,
+    auth: async (e) => {
+      if (e === "invalid-token") {
+        await $jwt.refetch();
+        return $jwt.data;
+      }
+
+      return $jwt.data;
+    },
     schema,
     logLevel: dev ? "debug" : "error",
-    userID: userID ?? "anon",
+    userID: auth.memberId,
     kvStore: kvStore ?? "idb",
     mutators: decodedJwt ? createClientMutators(decodedJwt as SessionContext) : undefined,
     onError: (msg, ...rest) => {

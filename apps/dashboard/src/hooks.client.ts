@@ -13,7 +13,7 @@ import hog from "posthog-js";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 import { dev } from "$app/environment";
 import { API_URL } from "$lib/constants";
-import { cowsay } from "./routes/logger";
+import { cowsay } from "$lib/logger";
 
 if (!dev) {
   init({
@@ -21,9 +21,9 @@ if (!dev) {
     beforeSend: (e) => {
       if (
         "message" in e &&
-        (e.message === reintersect ||
-          e.message === cowsay ||
-          e.message?.includes(reintersect) ||
+        // (e.message === reintersect ||
+        (e.message === cowsay ||
+          // e.message?.includes(reintersect) ||
           e.message?.includes(cowsay))
       ) {
         return null;

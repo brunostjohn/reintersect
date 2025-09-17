@@ -4,22 +4,23 @@
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
-  import { useSession } from "$lib/hooks";
   import { Novu } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { dev } from "$app/environment";
   import { createNovuQuery } from "$lib/components/notifications";
   import { useZeroQuery } from "$lib/components/zero";
   import { myCircles, meMember } from "@reintersect/backend/zeroSchema";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
-  const session = useSession();
-  const teamsQuery = useZeroQuery(() => myCircles({ memberId: $session.data?.member?.id }));
+  const teamsQuery = useZeroQuery((auth) => myCircles(auth));
+
+  const auth = useAuthContext();
 
   const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
-    $session.data?.member?.id && $novuHashQuery.data?.hash
+    auth.memberId && $novuHashQuery.data?.hash
       ? new Novu({
-          subscriber: $session.data?.member?.id!,
+          subscriber: auth.memberId,
           subscriberHash: $novuHashQuery.data?.hash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
@@ -27,7 +28,7 @@
   );
 
   const novuQuery = createNovuQuery(() => ({
-    session,
+    auth,
     novu,
     snoozed: false,
     archived: false,
@@ -50,7 +51,7 @@
       )
   );
 
-  const meMemberQuery = useZeroQuery(() => meMember({ memberId: $session.data?.member?.id }));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   let createNewOpen = $state(false);
 </script>
@@ -103,7 +104,7 @@
           </div>
         {/each}
       {:else}
-        {#each Array(2) as _}
+        {#each Array(2) as _, i (i)}
           <div class="flex flex-row gap-1 px-1 py-1.5">
             <Skeleton class="ml-1 h-4 w-4" />
             <Skeleton class="h-4 w-full" />

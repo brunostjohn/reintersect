@@ -3,7 +3,7 @@
   import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
   import { MessageBoardPost } from "$lib/components/teams";
-  import { useSession, useTitle } from "$lib/hooks";
+  import { useTitle } from "$lib/hooks";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { getExtensions } from "@reintersect/ui/extensions";
   import { dev } from "$app/environment";
@@ -11,17 +11,8 @@
   import { thisPost } from "@reintersect/backend/zeroSchema";
 
   const { data }: PageProps = $props();
-  const session = useSession();
-  const thisPostQuery = useZeroQuery(() =>
-    thisPost(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      data.postId
-    )
-  );
+
+  const thisPostQuery = useZeroQuery((auth) => thisPost(auth, data.postId));
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {

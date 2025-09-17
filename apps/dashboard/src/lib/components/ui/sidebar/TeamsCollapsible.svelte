@@ -3,7 +3,8 @@
   import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
-  import { useSession, useHoverPrefetch } from "$lib/hooks";
+  import { useHoverPrefetch } from "$lib/hooks";
+  import { resolve } from "$app/paths";
 
   interface Props {
     name: string;
@@ -16,28 +17,8 @@
 
   const isNotify = $derived(notificationCount > 0);
 
-  const session = useSession();
-
-  const thisCircleHoverPrefetch = useHoverPrefetch(() => ({
-    queries: thisCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-        userId: $session.data?.member?.userId,
-      },
-      slug
-    ),
-    ttl: "10m",
-  }));
-  const postsInCircleHoverPrefetch = useHoverPrefetch(() => ({
-    queries: postsInCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-        userId: $session.data?.member?.userId,
-      },
-      slug
-    ),
+  const hoverPrefetch = useHoverPrefetch((auth) => ({
+    queries: [thisCircle(auth, slug), postsInCircle(auth, slug)],
     ttl: "10m",
   }));
 
@@ -45,16 +26,13 @@
   const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
-<Sidebar.MenuItem
-  {@attach thisCircleHoverPrefetch.attachment}
-  {@attach postsInCircleHoverPrefetch.attachment}
->
+<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
   <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()}
         <Sidebar.MenuButton isActive={!isHomeActive && isCollapsibleOpen}>
           {#snippet child({ props })}
-            <a href="/circles/{slug}" {...props} data-sveltekit-preload-code="viewport">
+            <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
               <p>{emoji}</p>
               <span class:font-medium={isNotify}>{name}</span>
             </a>
@@ -70,7 +48,7 @@
         <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton isActive={isHomeActive}>
             <Home />
-            <a href="/circles/{slug}">Home</a>
+            <a href={resolve(`/circles/${slug}`)}>Home</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
         <!-- <Sidebar.MenuSubItem>

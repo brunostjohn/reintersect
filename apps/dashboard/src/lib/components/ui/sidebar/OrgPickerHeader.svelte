@@ -5,33 +5,18 @@
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { composerState } from "$lib/components/composer";
-  import { eden } from "$lib/backendClient";
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useSession } from "$lib/hooks";
   import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  const session = useSession();
-  const thisOrg = useZeroQuery(() =>
-    currentOrg({
-      memberId: $session.data?.member?.id,
-      orgId: $session.data?.session?.activeOrganizationId,
-      userId: $session.data?.user?.id,
-    })
-  );
+  const thisOrg = useZeroQuery((auth) => currentOrg(auth));
 
-  const myOrgsQuery = useZeroQuery(() =>
-    myOrgs({
-      memberId: $session.data?.member?.id,
-      orgId: $session.data?.session?.activeOrganizationId,
-      userId: $session.data?.user?.id,
-    })
-  );
+  const myOrgsQuery = useZeroQuery((auth) => myOrgs(auth));
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {

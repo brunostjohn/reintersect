@@ -66,7 +66,7 @@ export const createPostServerMutators = (session: SessionContext) => {
           .one();
 
         if (!team) {
-          log.error("Team not found", { teamSlug, id, title, ...rest });
+          log.error({ teamSlug, id, title, ...rest }, "Team not found");
           throw new Error("Team not found");
         }
 
@@ -76,7 +76,7 @@ export const createPostServerMutators = (session: SessionContext) => {
           .one();
 
         if (!teamMember) {
-          log.error("Team member not found", { teamId: team.id, memberId: session.memberId });
+          log.error({ teamId: team.id, memberId: session.memberId }, "Team member not found");
           throw new Error("Team member not found");
         }
 
@@ -91,7 +91,6 @@ export const createPostServerMutators = (session: SessionContext) => {
           {
             subscriberIds: [session.memberId],
           },
-          topicKey,
           topicKey
         );
 

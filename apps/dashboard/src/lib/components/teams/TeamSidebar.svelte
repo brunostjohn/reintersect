@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import { useSession } from "$lib/hooks";
   import type { ThisCircleResult } from "@/zero";
   import { wrapApollo } from "$lib/utils";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     members: ThisCircleResult["members"];
@@ -10,7 +11,7 @@
 
   const { members }: Props = $props();
 
-  const session = useSession();
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   const memberCount = $derived(members?.length ?? 0);
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
@@ -44,14 +45,17 @@
     <li class="align-center flex flex-row items-center gap-2">
       <Avatar.Root class="h-4 w-4">
         <Avatar.Image
-          src={$session.data?.user?.image}
-          alt={`${$session.data?.user?.firstName}'s Profile'`}
+          src={wrapApollo(meMemberQuery.current?.user?.image)}
+          alt={`${meMemberQuery.current?.user?.firstName}'s Profile'`}
         />
         <Avatar.Fallback class="text-[5px]">
-          {$session.data?.user?.firstName?.[0]}{$session.data?.user?.lastName?.[0]}
+          {meMemberQuery.current?.user?.firstName?.[0]}{meMemberQuery.current?.user?.lastName?.[0]}
         </Avatar.Fallback>
       </Avatar.Root>
-      <p class="text-sm">{$session.data?.user?.firstName} {$session.data?.user?.lastName}</p>
+      <p class="text-sm">
+        {meMemberQuery.current?.user?.firstName}
+        {meMemberQuery.current?.user?.lastName}
+      </p>
     </li>
     {#each members ?? [] as member (member.id)}
       <li class="align-center flex flex-row items-center gap-2">

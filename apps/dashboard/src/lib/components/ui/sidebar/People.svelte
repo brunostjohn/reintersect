@@ -4,17 +4,9 @@
   import PersonItem from "./PersonItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { myPeople } from "@reintersect/backend/zeroSchema";
-  import { useSession } from "$lib/hooks";
   import { wrapApollo } from "$lib/utils";
 
-  const session = useSession();
-  const personQuery = useZeroQuery(() =>
-    myPeople({
-      memberId: $session.data?.member?.id ?? "",
-      orgId: $session.data?.member?.organizationId ?? "",
-      userId: $session.data?.member?.userId ?? "",
-    })
-  );
+  const personQuery = useZeroQuery((auth) => myPeople(auth));
 </script>
 
 <Sidebar.Group class="desktop:no-drag">

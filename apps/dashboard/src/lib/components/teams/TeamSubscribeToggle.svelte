@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
-  import { useSession } from "$lib/hooks";
   import { useZeroQuery, useZero } from "$lib/components/zero";
   import { meTeamMember } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useAuthContext } from "../AuthGuard.svelte";
 
   interface Props {
     teamSlug: string;
@@ -12,10 +12,9 @@
 
   const { teamSlug }: Props = $props();
 
-  const session = useSession();
-  const teamMemberQuery = useZeroQuery(() =>
-    meTeamMember({ memberId: $session.data?.member?.id }, teamSlug)
-  );
+  const auth = useAuthContext();
+
+  const teamMemberQuery = useZeroQuery((auth) => meTeamMember(auth, teamSlug));
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
 
@@ -26,11 +25,11 @@
     const { client, server } = subscribed
       ? z.current.mutate.teamMember.unsubscribe({
           teamSlug,
-          memberId: $session.data?.member?.id,
+          memberId: auth.memberId,
         })
       : z.current.mutate.teamMember.subscribe({
           teamSlug,
-          memberId: $session.data?.member?.id,
+          memberId: auth.memberId,
         });
 
     try {

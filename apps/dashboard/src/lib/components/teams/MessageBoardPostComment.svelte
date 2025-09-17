@@ -3,12 +3,12 @@
   import type { JSONContent } from "@tiptap/core";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useSession, useTimestamp } from "$lib/hooks";
+  import { useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
   import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";
   import MessageBoardPostCommentReactionList from "./MessageBoardPostCommentReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
-
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   interface Props {
     comment: ThisPostResult["comments"][number];
   }
@@ -17,8 +17,8 @@
 
   let containerDiv = $state<HTMLDivElement | null>(null);
 
-  const session = useSession();
-  const isOwnComment = $derived(session?.user?.id === comment.author?.user?.id);
+  const auth = useAuthContext();
+  const isOwnComment = $derived(auth.userId === comment.author?.user?.id);
 
   const timestamp = useTimestamp(() => ({
     time: new Date(comment.createdAt),

@@ -5,7 +5,6 @@
   import { slide } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisCircle } from "@reintersect/backend/zeroSchema";
-  import { useSession } from "$lib/hooks";
   // eslint-disable-next-line import-x/no-duplicates
   import { untrack } from "svelte";
 
@@ -17,17 +16,7 @@
 
   const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
 
-  const session = useSession();
-  const teamQuery = useZeroQuery(() =>
-    thisCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      slug
-    )
-  );
+  const teamQuery = useZeroQuery((auth) => thisCircle(auth, slug));
 
   $effect(() => {
     if (!teamQuery.isFetching && !teamQuery.current) {

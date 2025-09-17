@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { useSession } from "$lib/hooks";
   import MessageBoardPostCommentReaction from "./MessageBoardPostCommentReaction.svelte";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
@@ -11,7 +10,6 @@
 
   const { comment }: Props = $props();
 
-  const session = useSession();
   const z = useZero();
 
   const reactMutate = async (emoji: string) => {
@@ -43,7 +41,6 @@
   <MessageBoardPostCommentReaction
     {reactions}
     {emoji}
-    {session}
     onReact={reactMutate}
     onUnreact={unreactMutate}
   />

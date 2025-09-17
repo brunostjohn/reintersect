@@ -9,7 +9,6 @@
   import { EmojiPicker } from "$lib/components/ui";
   import { useZeroQuery, useZero } from "$lib/components/zero";
   import { findTeamBySlug } from "@reintersect/backend/zeroSchema";
-  import { useSession } from "$lib/hooks";
   import { createId } from "@paralleldrive/cuid2";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import slugify from "slugify";
@@ -61,17 +60,8 @@
     const slug = slugify(name, { lower: true, strict: true, trim: true });
     $formData.slug = slug.replace(/-+/g, "-");
   };
-  const session = useSession();
-  const findTeamBySlugQuery = useZeroQuery(() =>
-    findTeamBySlug(
-      {
-        memberId: $session.data?.member?.id ?? "",
-        orgId: $session.data?.member?.organizationId ?? "",
-        userId: $session.data?.user?.id ?? "",
-      },
-      $formData.slug
-    )
-  );
+
+  const findTeamBySlugQuery = useZeroQuery((auth) => findTeamBySlug(auth, $formData.slug));
 
   const handleEnterName = (e: KeyboardEvent) => {
     if (e.key === "Enter") {

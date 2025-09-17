@@ -3,7 +3,7 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { useSession, useTimestamp } from "$lib/hooks";
+  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
   import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
@@ -15,6 +15,7 @@
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { resolve } from "$app/paths";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     post: ThisPostResult;
@@ -32,7 +33,7 @@
     expandComments = false,
   }: Props = $props();
 
-  const sessionStore = useSession();
+  const auth = useAuthContext();
 
   let containerDiv = $state<HTMLDivElement | null>(null);
 
@@ -107,7 +108,7 @@
       </div>
       <div class="ml-auto flex items-center gap-2">
         <p class="text-muted-foreground text-sm">{timestamp.time}</p>
-        {#if post?.author?.user?.id === sessionStore?.user?.id}
+        {#if post?.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>

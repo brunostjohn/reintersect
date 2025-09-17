@@ -2,8 +2,9 @@
   import { Avatar, Sidebar } from "@reintersect/ui";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { useSession, useHoverPrefetch } from "$lib/hooks";
+  import { useHoverPrefetch } from "$lib/hooks";
   import { person, messagesWithPerson } from "@reintersect/backend/zeroSchema";
+  import { resolve } from "$app/paths";
 
   interface Props {
     firstName: string;
@@ -16,29 +17,13 @@
 
   const initials = $derived(`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase());
 
-  const session = useSession();
-
-  const personHoverPrefetch = useHoverPrefetch(() => ({
-    queries: person(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-        userId: $session.data?.member?.userId,
-      },
-      id
-    ),
+  const personHoverPrefetch = useHoverPrefetch((auth) => ({
+    queries: person(auth, id),
     ttl: "10m",
   }));
 
-  const messagesWithPersonHoverPrefetch = useHoverPrefetch(() => ({
-    queries: messagesWithPerson(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-        userId: $session.data?.member?.userId,
-      },
-      id
-    ),
+  const messagesWithPersonHoverPrefetch = useHoverPrefetch((auth) => ({
+    queries: messagesWithPerson(auth, id),
     ttl: "10m",
   }));
 </script>
@@ -49,7 +34,7 @@
 >
   <Sidebar.MenuButton
     isActive={page.url.pathname === `/people/${id}`}
-    onclick={() => goto(`/people/${id}`)}
+    onclick={() => goto(resolve(`/people/${id}`))}
   >
     <Avatar.Root class="size-4">
       <Avatar.Image src={image} alt={`${firstName} ${lastName}`} />

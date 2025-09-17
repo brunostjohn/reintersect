@@ -1,17 +1,10 @@
 <script lang="ts">
   import { ContextMenu, Dropdown } from "@reintersect/ui";
-  import {
-    AlarmClock,
-    Archive,
-    ArchiveRestore,
-    BellDot,
-    BellMinus,
-    Calendar,
-  } from "@reintersect/ui/icons";
+  import { AlarmClock, Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
   import type { Notification } from "./NotificationsList.svelte";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { toast } from "svelte-sonner";
   import type { Novu } from "@novu/js";
   import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
@@ -28,18 +21,18 @@
   const { variant, notification, novu, archived, snoozed, unread }: Props = $props();
 
   const queryClient = useQueryClient();
-  const session = useSession();
+  const auth = useAuthContext();
 
   const notificationReadMutation = createMutation({
     mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
     mutationKey: ["novu", "notifications", "read"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -64,11 +57,11 @@
         "notifications",
         "count",
         "unread",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -81,22 +74,22 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
       toast.error("Failed to mark as read");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         oldDataCount
       );
     },
@@ -107,11 +100,11 @@
     mutationKey: ["novu", "notifications", "unread"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -136,11 +129,11 @@
         "notifications",
         "count",
         "unread",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -153,22 +146,22 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
       toast.error("Failed to mark as unread");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         oldDataCount
       );
     },
@@ -179,11 +172,11 @@
     mutationKey: ["novu", "notifications", "archive"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -208,11 +201,11 @@
         "notifications",
         "count",
         "archived",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -223,11 +216,11 @@
         "notifications",
         "count",
         "unread",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         (oldDataUnreadCount) => {
           return oldDataUnreadCount ? oldDataUnreadCount - 1 : 0;
         }
@@ -241,31 +234,31 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount, oldDataUnreadCount }) => {
       toast.error("Failed to archive");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
         oldDataCount
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         oldDataUnreadCount
       );
     },
@@ -276,11 +269,11 @@
     mutationKey: ["novu", "notifications", "unarchive"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -305,11 +298,11 @@
         "notifications",
         "count",
         "archived",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -322,22 +315,22 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
       toast.error("Failed to unarchive");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
         oldDataCount
       );
     },
@@ -354,11 +347,11 @@
     mutationKey: ["novu", "notifications", "snooze"],
     onMutate: async ({ notification: { id }, snoozeUntil }) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -383,11 +376,11 @@
         "notifications",
         "count",
         "snoozed",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 1;
         }
@@ -400,22 +393,22 @@
     },
     onSuccess: (data, { notification, snoozeUntil }, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
       });
     },
     onError: (error, { notification, snoozeUntil }, { oldData, oldDataCount }) => {
       toast.error("Failed to snooze");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
         oldDataCount
       );
     },
@@ -426,11 +419,11 @@
     mutationKey: ["novu", "notifications", "unsnooze"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -455,11 +448,11 @@
         "notifications",
         "count",
         "snoozed",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -472,22 +465,22 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
       toast.error("Failed to unsnooze");
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
         oldDataCount
       );
     },

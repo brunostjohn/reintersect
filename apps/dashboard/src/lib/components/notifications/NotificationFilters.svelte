@@ -2,9 +2,9 @@
   import { AlarmClock, ArchiveRestore, BellDot } from "@reintersect/ui/icons";
   import NotificationFilterToggle from "./NotificationFilterToggle.svelte";
   import type { Novu } from "@novu/js";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
-  const session = useSession();
+  const auth = useAuthContext();
 
   interface Props {
     snoozed?: boolean;
@@ -29,7 +29,7 @@
   <NotificationFilterToggle
     icon={AlarmClock}
     label="Snoozed"
-    queryKey={["novu", "notifications", "count", "snoozed", $session.data?.member?.id ?? ""]}
+    queryKey={["novu", "notifications", "count", "snoozed", auth.memberId ?? ""]}
     bind:checked={snoozed}
     onChecked={() => {
       archived = false;
@@ -51,7 +51,7 @@
     icon={BellDot}
     label="Unread"
     bind:checked={unread}
-    queryKey={["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""]}
+    queryKey={["novu", "notifications", "count", "unread", auth.memberId ?? ""]}
     onChecked={() => {
       snoozed = false;
       archived = false;
@@ -71,7 +71,7 @@
   <NotificationFilterToggle
     icon={ArchiveRestore}
     label="Archived"
-    queryKey={["novu", "notifications", "count", "archived", $session.data?.member?.id ?? ""]}
+    queryKey={["novu", "notifications", "count", "archived", auth.memberId ?? ""]}
     bind:checked={archived}
     onChecked={() => {
       snoozed = false;

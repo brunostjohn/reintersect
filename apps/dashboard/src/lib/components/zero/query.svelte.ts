@@ -15,11 +15,21 @@ import { useZeroGeneric } from ".";
 import { extract, watch } from "runed";
 import { captureException } from "@sentry/sveltekit";
 import { dev } from "$app/environment";
+import type { AuthContext } from "../AuthGuard.svelte";
+import { useAuthContext } from "../AuthGuard.svelte";
 
 export type ResultType = "unknown" | "complete";
 export type QueryResultDetails = { type: ResultType };
 export type QueryResult<TReturn> = readonly [HumanReadable<TReturn>, QueryResultDetails];
 export type MaybeGetter<T> = T | (() => T);
+type MaybeQueryGetter<
+  TSchema extends Schema,
+  TTable extends keyof TSchema["tables"] & string,
+  TReturn,
+> =
+  | QueryDef<TSchema, TTable, TReturn>
+  | ((authContext: AuthContext) => QueryDef<TSchema, TTable, TReturn>)
+  | (() => QueryDef<TSchema, TTable, TReturn>);
 
 const emptyArray: unknown[] = [];
 const defaultSnapshots = {
@@ -42,16 +52,16 @@ class ViewWrapper<
   #subscribe: () => void;
   readonly #refCountMap = new WeakMap<Entry, number>();
 
-  #query: QueryDef<TSchema, TTable, TReturn>;
+  #query: QueryDef<TSchema, TTable, TReturn> | undefined;
 
   constructor(
-    private query: QueryDef<TSchema, TTable, TReturn>,
+    private query: QueryDef<TSchema, TTable, TReturn> | undefined,
     z: Z<TSchema>["current"],
     private onMaterialized: MaybeGetter<(view: ViewWrapper<TSchema, TTable, TReturn>) => void>,
     private onDematerialized: MaybeGetter<() => void>
   ) {
     // Initialize the data based on format
-    this.#data = { "": query.format.singular ? undefined : [] };
+    this.#data = { "": query?.format.singular ? undefined : [] };
 
     this.#query = query;
 
@@ -192,15 +202,22 @@ export class Query<
   #view_details: QueryResultDetails | undefined;
 
   constructor(
-    query: MaybeGetter<QueryDef<TSchema, TTable, TReturn> | undefined>,
+    query: MaybeQueryGetter<TSchema, TTable, TReturn>,
     enabled: MaybeGetter<boolean> = true
   ) {
     const z = useZeroGeneric<TSchema>();
-
+    const authContext = useAuthContext();
     this.#id = $derived(z?.current?.clientID);
-    this.#query_impl = $derived(
-      extract(query) as unknown as QueryDef<TSchema, TTable, TReturn> | undefined
-    );
+    this.#query_impl = $derived.by(() => {
+      if (typeof query === "function") {
+        const getter = query;
+        const gotten = getter(authContext);
+        if (gotten === undefined) return undefined;
+        return gotten;
+      }
+      if (query === undefined) return undefined;
+      return query;
+    });
     this.#default_snapshot = $derived(
       this.#query_impl
         ? getDefaultSnapshot(this.#query_impl.format.singular)
@@ -245,7 +262,7 @@ export const useZeroQuery = <
   TTable extends keyof TSchema["tables"] & string,
   TReturn,
 >(
-  query: MaybeGetter<QueryDef<TSchema, TTable, TReturn>>,
+  query: MaybeQueryGetter<TSchema, TTable, TReturn>,
   enabled: MaybeGetter<boolean> = true
 ) => {
   return new Query(query, enabled);

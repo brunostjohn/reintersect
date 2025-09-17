@@ -2,13 +2,12 @@
   import { boot, shutdown, update, Intercom } from "@intercom/messenger-js-sdk";
   import { onMount } from "svelte";
   import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
-  import { useSession } from "$lib/hooks";
   import { eden } from "$lib/backendClient";
   import { useZeroQuery } from "$lib/components/zero";
-  import { currentOrg } from "@reintersect/backend/zeroSchema";
+  import { currentOrg, meMember } from "@reintersect/backend/zeroSchema";
 
-  const session = useSession();
-  const activeOrg = useZeroQuery(() => currentOrg({ memberId: $session.data?.member?.id }));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const activeOrg = useZeroQuery((auth) => currentOrg(auth));
   const intercomQuery = eden.member.intercom.get.createQuery();
 
   onMount(() => {
@@ -27,28 +26,28 @@
 
   type UserArgs = Parameters<typeof update>[0];
   const intercomUser = $derived<UserArgs | undefined>(
-    $session.data && $intercomQuery.data && activeOrg.current
+    meMemberQuery.current && $intercomQuery.data && activeOrg.current && meMemberQuery.current.user
       ? {
-          user_id: $session.data.user.id,
-          email: $session.data.user.email,
-          name: `${$session.data.user.firstName} ${$session.data.user.lastName}`,
+          user_id: meMemberQuery.current.user.id,
+          email: meMemberQuery.current.user.email,
+          name: `${meMemberQuery.current.user.firstName} ${meMemberQuery.current.user.lastName}`,
 
-          created_at: $session.data.user.createdAt.getTime(),
+          created_at: meMemberQuery.current.user.createdAt,
 
           session_duration: 86400000,
 
-          intercom_user_jwt: $intercomQuery.data.token,
+          intercom_user_jwt: $intercomQuery.data?.token,
           company: {
             company_id: activeOrg.current?.id,
             name: activeOrg.current?.name,
 
-            created_at: new Date(activeOrg.current?.createdAt).getTime(),
+            created_at: activeOrg.current?.createdAt,
           },
         }
       : undefined
   );
   $effect(() => {
-    if (intercomUser && $intercomQuery.data?.token)
+    if (intercomUser && $intercomQuery.data?.token && meMemberQuery.current?.user)
       try {
         update(intercomUser);
       } catch (e) {

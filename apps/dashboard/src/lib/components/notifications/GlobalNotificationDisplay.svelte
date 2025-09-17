@@ -3,13 +3,14 @@
   import type { Novu } from "@novu/js";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import { reactiveQueryArgs } from "$lib/hooks";
   import { workflowIdToIconMap } from "./NotificationItem.svelte";
   import { cn } from "@reintersect/ui/utils";
   import { Bell } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
   import { DASHBOARD_URL } from "$lib/constants";
   import { createEventDispatcher } from "svelte";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   const dispatch = createEventDispatcher();
 
@@ -21,7 +22,7 @@
   const { notification, novu }: Props = $props();
 
   const queryClient = useQueryClient();
-  const session = useSession();
+  const auth = useAuthContext();
 
   const notificationReadMutation = createMutation(
     reactiveQueryArgs(() => ({
@@ -29,11 +30,11 @@
       mutationKey: ["novu", "notifications", "read"],
       onMutate: async (newNotification) => {
         const oldData = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true })
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true })
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
           (oldData) => {
             if (!oldData) return oldData;
 
@@ -54,11 +55,11 @@
         );
 
         const oldDataAll = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false })
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false })
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
           (oldData) => {
             if (!oldData) return oldData;
 
@@ -84,11 +85,11 @@
           "notifications",
           "count",
           "unread",
-          $session.data?.member?.id ?? "",
+          auth.memberId ?? "",
         ]);
 
         queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
           (oldDataCount) => {
             return oldDataCount ? oldDataCount - 1 : 0;
           }
@@ -102,30 +103,30 @@
       },
       onSuccess: (data, notification, { oldData, oldDataCount, oldDataAll }) => {
         queryClient.invalidateQueries({
-          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
         });
 
         queryClient.invalidateQueries({
-          queryKey: novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
         });
 
         queryClient.invalidateQueries({
-          queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         });
       },
       onError: (error, notification, { oldData, oldDataCount, oldDataAll }) => {
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: true }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
           oldData
         );
 
         queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(session, { archived: false, snoozed: false, unread: false }),
+          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
           oldDataAll
         );
 
         queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
           oldDataCount
         );
       },
@@ -153,7 +154,7 @@
 
 {#snippet contents()}
   <div
-    class="toast group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border border-border bg-background p-4 align-middle text-foreground shadow-lg"
+    class="toast border-border bg-background text-foreground group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border p-4 align-middle shadow-lg"
   >
     <div class="relative size-12">
       {#if notification.avatar}
@@ -166,7 +167,7 @@
         {#if Icon}
           <div
             class={cn(
-              "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
+              "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
               {
                 "bg-opacity-20": !(
                   notification.isRead &&
@@ -180,7 +181,7 @@
           </div>
         {/if}
       {:else}
-        <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+        <div class="bg-muted flex size-12 items-center justify-center rounded-full">
           {#if Icon}
             <Icon class="size-6" />
           {:else}
@@ -194,7 +195,7 @@
         <p class="mb-1 text-lg font-semibold leading-tight">{notification.subject}</p>
       </div>
       <div class="flex items-center gap-2 align-middle">
-        <p class="max-w-screen-md text-sm text-muted-foreground">
+        <p class="text-muted-foreground max-w-screen-md text-sm">
           {notification.body}
         </p>
       </div>

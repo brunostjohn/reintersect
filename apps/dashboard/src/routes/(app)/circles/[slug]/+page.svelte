@@ -2,36 +2,16 @@
   import { Skeleton } from "@reintersect/ui";
   import type { PageProps } from "./$types";
   import { NewPost, MessageBoardEmptyState, MessageBoardPostPreview } from "$lib/components/teams";
-  import { useSession, useTitle } from "$lib/hooks";
+  import { useTitle } from "$lib/hooks";
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
   import { useZeroQuery } from "$lib/components/zero";
   import { WindowVirtualizer } from "virtua/svelte";
 
   const { data }: PageProps = $props();
 
-  const session = useSession();
+  const postsInCircleQuery = useZeroQuery((auth) => postsInCircle(auth, data.slug));
 
-  const postsInCircleQuery = useZeroQuery(() =>
-    postsInCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      data.slug
-    )
-  );
-
-  const teamQuery = useZeroQuery(() =>
-    thisCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      data.slug
-    )
-  );
+  const teamQuery = useZeroQuery((auth) => thisCircle(auth, data.slug));
 
   useTitle((titleStore) => {
     if (teamQuery.current?.emoji && teamQuery.current?.name) {
@@ -49,7 +29,6 @@
           <MessageBoardPostPreview
             {post}
             teamSlug={data.slug}
-            sessionStore={session}
             isLastPost={index === postsInCircleQuery.current.length - 1}
           />
         {/snippet}

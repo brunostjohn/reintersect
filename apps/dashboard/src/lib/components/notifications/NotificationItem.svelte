@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { Bell, Icon, MessageCircle, MessageCircleReply } from "@reintersect/ui/icons";
+  import { Bell, MessageCircle, MessageCircleReply } from "@reintersect/ui/icons";
 
   export const workflowIdToIconMap = {
     "new-circle-post": MessageCircle,
@@ -17,7 +17,7 @@
   import type { Novu } from "@novu/js";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
 
   interface Props {
@@ -36,18 +36,18 @@
   );
 
   const queryClient = useQueryClient();
-  const session = useSession();
+  const auth = useAuthContext();
 
   const notificationReadMutation = createMutation({
     mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
     mutationKey: ["novu", "notifications", "read"],
     onMutate: async (newNotification) => {
       const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread })
+        novuQueryKey(auth, { archived, snoozed, unread })
       );
 
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         (oldData) => {
           if (!oldData) return oldData;
 
@@ -72,11 +72,11 @@
         "notifications",
         "count",
         "unread",
-        $session.data?.member?.id ?? "",
+        auth.memberId ?? "",
       ]);
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount - 1 : 0;
         }
@@ -89,21 +89,21 @@
     },
     onSuccess: (data, notification, { oldData }) => {
       queryClient.invalidateQueries({
-        queryKey: novuQueryKey(session, { archived, snoozed, unread }),
+        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
       });
 
       queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
       });
     },
     onError: (error, notification, { oldData, oldDataCount }) => {
       queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(session, { archived, snoozed, unread }),
+        novuQueryKey(auth, { archived, snoozed, unread }),
         oldData
       );
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         oldDataCount
       );
     },

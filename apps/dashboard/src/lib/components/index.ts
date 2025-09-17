@@ -6,3 +6,4 @@ export { default as FabiaSignature } from "./FabiaSignature.svelte";
 export { default as BrunoSignature } from "./BrunoSignature.svelte";
 export { default as UpdatePlease } from "./UpdatePlease.svelte";
 export { default as AuthGuard } from "./AuthGuard.svelte";
+export { type AuthContext, useAuthContext } from "./AuthGuard.svelte";

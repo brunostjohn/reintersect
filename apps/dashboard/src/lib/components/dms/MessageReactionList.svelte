@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { useSession } from "$lib/hooks";
   import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReaction from "./MessageReaction.svelte";
 
@@ -9,8 +8,6 @@
     removeReaction: (messageId: string, reaction: string) => void;
     messageId: string;
   }
-
-  const session = useSession();
 
   const { reactions, createReaction, removeReaction, messageId }: Props = $props();
 
@@ -33,7 +30,6 @@
 <div class="flex flex-wrap items-center gap-1 pb-2 pt-1">
   {#each Object.entries(groupedReactions) as [emoji, reactions] (emoji)}
     <MessageReaction
-      {session}
       {reactions}
       {emoji}
       onReact={() => createReaction(messageId, emoji)}

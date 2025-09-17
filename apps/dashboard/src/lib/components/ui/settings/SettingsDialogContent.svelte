@@ -8,11 +8,9 @@
   import { Profile } from "./parts/user";
   import { useZeroQuery } from "$lib/components/zero";
   import { meMember } from "@reintersect/backend/zeroSchema";
-  import { useSession } from "$lib/hooks";
   // import { Billing } from "./parts/organisation/billing";
 
-  const session = useSession();
-  const meMemberQuery = useZeroQuery(() => meMember({ memberId: $session.data?.member?.id }));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   const data = $derived({
     user: {
@@ -73,12 +71,12 @@
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [keySection, value]}
+      {#each Object.entries(data) as [keySection, value] (keySection)}
         <Sidebar.Group>
           <Sidebar.GroupLabel class="font-semibold uppercase">{value.name}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each Object.entries(value.subsections) as [keySubsection, item]}
+              {#each Object.entries(value.subsections) as [keySubsection, item] (keySubsection)}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
                     isActive={activeTab.current === `${keySection}.${keySubsection}`}

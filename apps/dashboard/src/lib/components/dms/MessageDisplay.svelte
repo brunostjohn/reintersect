@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Virtualizer, VList } from "virtua/svelte";
   import { Sticker } from "@reintersect/ui/icons";
-  import { useSession } from "$lib/hooks";
   import MessageGroup from "./MessageGroup.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { messagesWithPerson } from "@reintersect/backend/zeroSchema";
@@ -15,55 +14,7 @@
 
   const { id, name, createReaction, removeReaction }: Props = $props();
 
-  const session = useSession();
-
-  const messagesWithPersonQuery = useZeroQuery(() =>
-    messagesWithPerson(
-      {
-        memberId: $session.data?.member?.id ?? "",
-        orgId: $session.data?.member?.organizationId ?? "",
-        userId: $session.data?.member?.userId ?? "",
-      },
-      id
-    )
-  );
-
-  // const processedMessages = $derived(
-  //   messagesWithPersonQuery.current?.map((message, index, array) => {
-  //     const isFirstMessage = index === array.length - 1;
-  //     const prevMessage = array[index + 1];
-  //     const nextMessage = array[index - 1];
-  //     const isFullMessage =
-  //       isFirstMessage ||
-  //       message.fromMemberId !== prevMessage.fromMemberId ||
-  //       new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() > 10000;
-
-  //     const isPrevFullMessage =
-  //       prevMessage &&
-  //       (message.fromMemberId !== prevMessage.fromMemberId ||
-  //         new Date(message.createdAt).getTime() - new Date(prevMessage.createdAt).getTime() >
-  //           10000);
-
-  //     const isNextFullMessage =
-  //       nextMessage &&
-  //       (message.fromMemberId !== nextMessage.fromMemberId ||
-  //         new Date(nextMessage.createdAt).getTime() - new Date(message.createdAt).getTime() >
-  //           10000);
-
-  //     return {
-  //       fromUser: message.fromMember,
-  //       time: message.createdAt,
-  //       contents: message.content,
-  //       isFullMessage,
-  //       id: message.id,
-  //       isFirstMessage,
-  //       isLastMessage: index === 0,
-  //       isNextFullMessage,
-  //       isPrevFullMessage,
-  //       reactions: message.reactions,
-  //     };
-  //   })
-  // );
+  const messagesWithPersonQuery = useZeroQuery((auth) => messagesWithPerson(auth, id));
 
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();
   let shouldStickToBottom = $state(true);

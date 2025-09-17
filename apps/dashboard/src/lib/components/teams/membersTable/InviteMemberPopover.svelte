@@ -2,7 +2,6 @@
   import { Button, Popover, Command, Avatar } from "@reintersect/ui";
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { useSession } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
@@ -19,26 +18,9 @@
   let search = $state("");
 
   const searchValue = new Debounced(() => search, 500);
-  const session = useSession();
-  const orgMembersQuery = useZeroQuery(() =>
-    orgMembers(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-      },
-      { search: searchValue.current }
-    )
-  );
+  const orgMembersQuery = useZeroQuery((auth) => orgMembers(auth, { search: searchValue.current }));
 
-  const membersInCircleQuery = useZeroQuery(() =>
-    circleMembers(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.member?.organizationId,
-      },
-      { circleSlug: slug }
-    )
-  );
+  const membersInCircleQuery = useZeroQuery((auth) => circleMembers(auth, { circleSlug: slug }));
   const isFetchingMembersNotInCircle = $derived(
     !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
   );

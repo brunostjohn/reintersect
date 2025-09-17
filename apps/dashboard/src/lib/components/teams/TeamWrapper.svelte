@@ -2,7 +2,6 @@
   import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
   import type { ThisCircleResult } from "@reintersect/backend/zeroSchema";
-  import { useSession } from "$lib/hooks";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
@@ -11,6 +10,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { thisCircle } from "@reintersect/backend/zeroSchema";
   import { getRedirectUrl } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     teamSlug: string;
@@ -20,18 +20,9 @@
 
   const { teamSlug: slug, children, child }: Props = $props();
 
-  const session = useSession();
+  const auth = useAuthContext();
 
-  const thisCircleQuery = useZeroQuery(() =>
-    thisCircle(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      slug
-    )
-  );
+  const thisCircleQuery = useZeroQuery((auth) => thisCircle(auth, slug));
 
   const bannerUrl = $derived(
     thisCircleQuery.current?.image
@@ -53,7 +44,7 @@
       <p class="mb-2 text-7xl">{emoji}</p>
       <div class="flex items-center gap-2">
         <p class="mr-auto text-4xl font-bold">{name}</p>
-        {#if members.find((member) => member.member?.id === $session.data?.member?.id)?.role !== "Member"}
+        {#if members.find((member) => member.member?.id === auth.memberId)?.role !== "Member"}
           <InviteTrigger />
           <EditModal {name} {slug} imageUrl={bannerUrl} />
         {/if}

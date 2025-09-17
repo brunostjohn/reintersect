@@ -7,7 +7,6 @@
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { useSession } from "$lib/hooks";
   import InvitePopover from "./invitePopover.svelte";
   import { membersTableColumns } from "./index";
   import { useZeroQuery } from "$lib/components/zero";
@@ -17,15 +16,8 @@
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const session = useSession();
-  const membersQuery = useZeroQuery(() =>
-    orgMembers(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId ?? "",
-      },
-      { search: debouncedSearchValue.current.trim() }
-    )
+  const membersQuery = useZeroQuery((auth) =>
+    orgMembers(auth, { search: debouncedSearchValue.current.trim() })
   );
 
   const columns = membersTableColumns();

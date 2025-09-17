@@ -2,7 +2,7 @@
   import { Ellipsis } from "@reintersect/ui/icons";
   import { Button, cn, Dropdown } from "@reintersect/ui";
   import DeleteMemberDialog from "./DeleteMemberDialog.svelte";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     id: string;
@@ -13,9 +13,8 @@
 
   let openDeleteAlert = $state(false);
 
-  const session = useSession();
-  const { member } = $derived(session);
-  const isMe = $derived(member?.id === id);
+  const auth = useAuthContext();
+  const isMe = $derived(auth.memberId === id);
 </script>
 
 <Dropdown.Root bind:open={openDeleteAlert}>

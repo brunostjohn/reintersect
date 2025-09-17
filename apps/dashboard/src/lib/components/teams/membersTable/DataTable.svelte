@@ -7,7 +7,6 @@
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { useSession } from "$lib/hooks";
   import { membersTableColumns } from "./index";
   import InvitePopover from "./InviteMemberPopover.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -18,16 +17,8 @@
 
   const { slug }: DataTableProps = $props();
 
-  const session = useSession();
-  const zeroQuery = useZeroQuery(() =>
-    circleMembers(
-      {
-        memberId: $session.data?.member?.id,
-        orgId: $session.data?.session?.activeOrganizationId,
-        userId: $session.data?.member?.userId,
-      },
-      { circleSlug: slug, searchValue: debouncedSearchValue.current.trim() }
-    )
+  const zeroQuery = useZeroQuery((auth) =>
+    circleMembers(auth, { circleSlug: slug, searchValue: debouncedSearchValue.current.trim() })
   );
 
   type DataTableProps = {

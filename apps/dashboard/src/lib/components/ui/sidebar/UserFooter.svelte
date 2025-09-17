@@ -5,7 +5,6 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
   import { onMount } from "svelte";
-  import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
@@ -15,16 +14,9 @@
   import { meMember } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  const session = useSession();
   const qc = useQueryClient();
 
-  const meMemberQuery = useZeroQuery(() =>
-    meMember({
-      memberId: $session.data?.member?.id,
-      orgId: $session.data?.session?.activeOrganizationId,
-      userId: $session.data?.user?.id,
-    })
-  );
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   const initials = $derived(
     (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +

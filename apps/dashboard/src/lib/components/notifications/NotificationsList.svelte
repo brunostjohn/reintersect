@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { useIsDesktop, useSession } from "$lib/hooks";
+  import { useIsDesktop } from "$lib/hooks";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { eden } from "$lib/backendClient";
   import { createNovuQuery, novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
@@ -19,13 +19,14 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { PersistedState } from "runed";
   import { dev } from "$app/environment";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
-  const session = useSession();
+  const auth = useAuthContext();
   const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
-    $session.data?.member?.id && $novuHashQuery.data?.hash
+    auth.memberId && $novuHashQuery.data?.hash
       ? new Novu({
-          subscriber: $session.data?.member?.id!,
+          subscriber: auth.memberId,
           subscriberHash: $novuHashQuery.data?.hash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
@@ -39,7 +40,7 @@
   let filtersRef = $state<NotificationFilters>();
 
   const novuQuery = createNovuQuery(() => ({
-    session,
+    auth,
     novu,
     snoozed: snoozedStore.current,
     archived: archivedStore.current,
@@ -52,13 +53,13 @@
     if (!novu) return;
 
     const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
-      const queryKey = novuQueryKey(session, {
+      const queryKey = novuQueryKey(auth, {
         archived: false,
         snoozed: false,
         unread: false,
       });
 
-      const unreadQueryKey = novuQueryKey(session, {
+      const unreadQueryKey = novuQueryKey(auth, {
         archived: false,
         snoozed: false,
         unread: true,
@@ -132,7 +133,7 @@
       });
 
       queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", $session.data?.member?.id ?? ""],
+        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
         (oldDataCount) => {
           return oldDataCount ? oldDataCount + 1 : 0;
         }

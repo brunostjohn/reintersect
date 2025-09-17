@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Card } from "@reintersect/ui";
   import AnimatedGradient from "./AnimatedGradient.svelte";
-  import { useSession } from "$lib/hooks";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
   import { BrunoSignature, FabiaSignature } from ".";
 
-  const session = useSession();
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 </script>
 
 <Card.Root class="relative mb-2 overflow-hidden rounded-lg">
@@ -12,7 +13,7 @@
   <div class="relative z-10 p-8">
     <p class="mb-8 text-3xl font-medium">Reintersect is in alpha.</p>
 
-    <p class="mb-4">Hi, {session?.user?.firstName}!</p>
+    <p class="mb-4">Hi, {meMemberQuery.current?.user?.firstName}!</p>
 
     <p class="mb-2">
       Thank you for being part of the Reintersect Cartographer programme. We are so excited to have
