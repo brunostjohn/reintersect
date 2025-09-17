@@ -71,7 +71,7 @@
       {/snippet}
     </Dropdown.Trigger>
     <Dropdown.Content class="w-64">
-      {#each myOrgsQuery.current ?? [] as org (org.id)}
+      {#each (myOrgsQuery.current ?? []).toSorted((a, b) => (b?.members?.createdAt ?? 0) - (a?.members?.createdAt ?? 0)) as org (org.id)}
         <Dropdown.Item onSelect={() => onPick(org.id)}>
           <Avatar.Root class="size-6 rounded-md">
             <Avatar.Image src={wrapApollo(org.logo)} alt={org.name} />

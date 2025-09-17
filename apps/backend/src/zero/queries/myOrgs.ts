@@ -5,17 +5,21 @@ import { builder, SessionContext, SyncedQueryOutput } from "..";
 export const myOrgs = syncedQueryWithContext(
   "myOrgs",
   z.tuple([]),
-  ({ userId }: SessionContext) => {
-    return builder.organization.whereExists("members", (q) =>
-      q
-        .whereExists("user", (q) =>
-          q
-            .where("id", "=", userId)
-            .where("firstName", "!=", "null")
-            .where("lastName", "!=", "null")
-        )
-        .where("deactivated", "=", false)
-    );
+  ({ userId, memberId }: SessionContext) => {
+    return builder.organization
+      .whereExists("members", (q) =>
+        q
+          .whereExists("user", (q) =>
+            q
+              .where("id", "=", userId)
+              .where("firstName", "!=", "null")
+              .where("lastName", "!=", "null")
+          )
+          .where("deactivated", "=", false)
+      )
+      .related("members", (q) =>
+        q.where("deactivated", "=", false).where("id", "=", memberId).one()
+      );
   }
 );
 

@@ -7,6 +7,7 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { eden } from "$lib/backendClient";
+  import { resolve } from "$app/paths";
 
   interface Props {
     class?: string;
@@ -33,16 +34,19 @@
         await auth.organization.setActive({ organizationId: result.invitation.organizationId });
       }
     }
-    await queryClient.invalidateQueries({ queryKey: ["session"] });
-    await queryClient.refetchQueries({ queryKey: ["session"] });
-    await queryClient.invalidateQueries({ refetchType: "all" });
+
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["session"] }),
+      queryClient.refetchQueries({ queryKey: ["session"] }),
+      queryClient.invalidateQueries({ refetchType: "all" }),
+    ]);
     loading = false;
-    await goto("/");
+    await goto(resolve("/"));
   };
 
   onMount(() => {
     if (!page.state.email) {
-      goto("/auth");
+      goto(resolve("/auth"));
     }
   });
 </script>
