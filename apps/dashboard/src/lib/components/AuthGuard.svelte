@@ -96,16 +96,19 @@
     if (!assertUser()) {
       if (dev) console.warn("No user found, redirecting to auth");
       goto(resolve("/auth"));
+      return;
     }
 
     if (!assertMember()) {
       if (dev) console.warn("No member found, redirecting to pick org");
       goto(resolve("/auth/pick-org"));
+      return;
     }
 
     if (!assertOrganization()) {
       if (dev) console.warn("No organization found, redirecting to pick org");
       goto(resolve("/auth/pick-org"));
+      return;
     }
   };
 
