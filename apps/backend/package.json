@@ -47,6 +47,7 @@
     "@react-email/components": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@rocicorp/logger": "catalog:",
     "@rocicorp/zero": "catalog:",
     "@sentry/bun": "catalog:",
     "@sentry/node": "^9.30.0",

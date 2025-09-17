@@ -3,7 +3,7 @@ import { edenTreatySvelteQuery } from "@ap0nia/eden-svelte-query";
 import { edenTreatyTanstackQuery } from "@ap0nia/eden-tanstack-query";
 import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
 import { treaty } from "@elysiajs/eden";
-import SuperJSON from "superjson";
+import { stringify, parse } from "superjson";
 import { API_URL } from "./constants";
 import { dev } from "$app/environment";
 
@@ -25,7 +25,7 @@ export const edenRaw = treaty<App>(API_URL, {
         } else {
           // Only process JSON bodies
           const bodyRead = JSON.parse(options.body as string);
-          options.body = SuperJSON.stringify(bodyRead);
+          options.body = stringify(bodyRead);
         }
       }
     } catch (error) {
@@ -40,7 +40,7 @@ export const edenRaw = treaty<App>(API_URL, {
   },
   onResponse: async (response) => {
     const text = await response.text();
-    return SuperJSON.parse(text);
+    return parse(text);
   },
 });
 

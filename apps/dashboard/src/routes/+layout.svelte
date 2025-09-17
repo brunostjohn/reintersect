@@ -13,16 +13,15 @@
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import type { App } from "@reintersect/backend";
   import { captureException, startSpan, withScope } from "@sentry/sveltekit";
-  import SuperJSON from "superjson";
+  import SuperJSON, { parse, stringify } from "superjson";
   import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount, setContext } from "svelte";
   import { posthog, eden, queries } from "$lib";
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { afterNavigate, goto } from "$app/navigation";
   import { useIsDesktop, useSession } from "$lib/hooks";
   import { API_URL } from "$lib/constants";
   import { dev } from "$app/environment";
   import type { LayoutProps } from "./$types";
-  import { page } from "$app/state";
   import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
   import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
   import { UpdatePlease } from "$lib/components";
@@ -145,7 +144,7 @@
         const storeValue = localStorage.getItem(LOCALSTORAGE_CACHE_KEY);
         if (!storeValue) return;
 
-        const persistedValue = SuperJSON.parse(storeValue) as {
+        const persistedValue = parse(storeValue) as {
           build: string;
           timestamp: number;
           clientState: unknown;
@@ -175,7 +174,7 @@
 
       localStorage.setItem(
         LOCALSTORAGE_CACHE_KEY,
-        SuperJSON.stringify({
+        stringify({
           build: import.meta.env.VITE_APP_VERSION,
           timestamp: Date.now(),
           clientState: dehydrate(queryClient, {}),
@@ -219,56 +218,56 @@
   const session = useSession();
   const orgs = eden.organisations.get.createQuery();
   const UNAUTHENTICATED_ROUTES = ["/auth", "/onboarding/you", "/onboarding/organisation"];
-  $effect(() => {
-    if ($session.isFetching) return;
+  // $effect(() => {
+  //   if ($session.isFetching) return;
 
-    if (
-      (!$session.data?.user &&
-        !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) ||
-      (!$session.data?.user && page.url.pathname === "/auth/sso/featurebase")
-    ) {
-      goto("/auth");
-    }
+  //   if (
+  //     (!$session.data?.user &&
+  //       !UNAUTHENTICATED_ROUTES.some((route) => page.url.pathname.startsWith(route))) ||
+  //     (!$session.data?.user && page.url.pathname === "/auth/sso/featurebase")
+  //   ) {
+  //     goto("/auth");
+  //   }
 
-    if ($session.data?.user && page.url.pathname === "/auth") {
-      goto("/");
-    }
+  //   if ($session.data?.user && page.url.pathname === "/auth") {
+  //     goto("/");
+  //   }
 
-    if (
-      $session.data?.user &&
-      !($session.data?.user.firstName || $session.data?.user.lastName) &&
-      page.url.pathname !== "/onboarding/you"
-    ) {
-      goto("/onboarding/you");
-    }
+  //   if (
+  //     $session.data?.user &&
+  //     !($session.data?.user.firstName || $session.data?.user.lastName) &&
+  //     page.url.pathname !== "/onboarding/you"
+  //   ) {
+  //     goto("/onboarding/you");
+  //   }
 
-    if (
-      $session.data?.user &&
-      page.url.pathname === "/onboarding/you" &&
-      $session.data?.user.firstName &&
-      $session.data?.user.lastName
-    ) {
-      goto("/");
-    }
+  //   if (
+  //     $session.data?.user &&
+  //     page.url.pathname === "/onboarding/you" &&
+  //     $session.data?.user.firstName &&
+  //     $session.data?.user.lastName
+  //   ) {
+  //     goto("/");
+  //   }
 
-    if (
-      $session.data?.user &&
-      page.url.pathname !== "/onboarding/you" &&
-      page.url.pathname !== "/onboarding/organisation" &&
-      $orgs.data &&
-      $orgs.data.length < 1
-    ) {
-      goto("/onboarding/organisation");
-    }
+  //   if (
+  //     $session.data?.user &&
+  //     page.url.pathname !== "/onboarding/you" &&
+  //     page.url.pathname !== "/onboarding/organisation" &&
+  //     $orgs.data &&
+  //     $orgs.data.length < 1
+  //   ) {
+  //     goto("/onboarding/organisation");
+  //   }
 
-    if (
-      $session.data?.user &&
-      page.url.pathname === "/onboarding/organisation" &&
-      $orgs.data?.length
-    ) {
-      goto("/");
-    }
-  });
+  //   if (
+  //     $session.data?.user &&
+  //     page.url.pathname === "/onboarding/organisation" &&
+  //     $orgs.data?.length
+  //   ) {
+  //     goto("/");
+  //   }
+  // });
 
   onMount(() => {
     setTimeout(() => {

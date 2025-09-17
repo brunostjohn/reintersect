@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
-import { PushProcessor, ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
+import { ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
+import { PushProcessor } from "@/zero/pushProcessor";
 import { handleGetQueriesRequest } from "@rocicorp/zero/server";
 import { queries, schema } from "@/zeroSchema";
 import { createServerMutators } from "@/zero/mutations/server";

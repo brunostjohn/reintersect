@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import cors from "@elysiajs/cors";
+import { cors } from "@elysiajs/cors";
 import { createBatchResolver, BatchPluginConfig, transformPlugin } from "@ap0nia/eden/plugins";
 import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
@@ -77,9 +77,7 @@ export const app = new Elysia()
   )
   .use(
     cors({
-      origin: dev
-        ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/
-        : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
+      origin: dev ? "localhost:5173" : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,
@@ -142,10 +140,11 @@ export const app = new Elysia()
   .use(
     transformPlugin({
       transformer: SuperJSON,
+      types: true,
     })
   )
   .use((app) => {
-    const batchConfig = {} satisfies BatchPluginConfig;
+    const batchConfig = { types: true } satisfies BatchPluginConfig;
     const resolver = createBatchResolver(app, batchConfig);
 
     return app
