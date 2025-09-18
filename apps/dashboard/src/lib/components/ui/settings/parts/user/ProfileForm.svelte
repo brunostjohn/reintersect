@@ -99,9 +99,11 @@
       >
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
-          <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
-            <UploadIcon class="size-4" />
-          </div>
+          {#if user?.image}
+            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+              <UploadIcon class="size-4" />
+            </div>
+          {/if}
         </ImageCropper.UploadTrigger>
         <ImageCropper.Dialog>
           <ImageCropper.Cropper />
