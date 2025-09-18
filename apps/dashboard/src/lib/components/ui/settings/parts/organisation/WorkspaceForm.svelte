@@ -4,7 +4,7 @@
   import { useDebounce } from "runed";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
   import { useZero } from "$lib/components/zero";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
   import { workspaceFormSchema } from "./workspaceFormSchema";
   import { edenRaw } from "$lib/backendClient";
@@ -65,24 +65,35 @@
   const debouncedInput = useDebounce(() => form.submit(), 100);
 </script>
 
-<div class="flex flex-row items-center justify-start gap-4 align-middle">
+<div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
   {#key $imageMutation.isError}
-    <ImageCropper.Root src={wrapApollo(thisOrg.logo)} onCropped={handleCropped} disabled={$delayed}>
-      <ImageCropper.UploadTrigger>
-        <ImageCropper.Preview />
-      </ImageCropper.UploadTrigger>
-      <ImageCropper.Dialog>
-        <ImageCropper.Cropper />
-        <ImageCropper.Controls>
-          <ImageCropper.Crop />
-          <ImageCropper.Cancel />
-        </ImageCropper.Controls>
-      </ImageCropper.Dialog>
-    </ImageCropper.Root>
+    <div class="relative">
+      <ImageCropper.Root
+        src={wrapApollo(thisOrg.logo)}
+        onCropped={handleCropped}
+        disabled={$delayed}
+      >
+        <ImageCropper.UploadTrigger>
+          <ImageCropper.Preview />
+          {#if thisOrg.logo}
+            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+              <UploadIcon class="size-4" />
+            </div>
+          {/if}
+        </ImageCropper.UploadTrigger>
+        <ImageCropper.Dialog>
+          <ImageCropper.Cropper />
+          <ImageCropper.Controls>
+            <ImageCropper.Crop />
+            <ImageCropper.Cancel />
+          </ImageCropper.Controls>
+        </ImageCropper.Dialog>
+      </ImageCropper.Root>
+    </div>
   {/key}
   <p class="text-sm font-medium">Your workspace's picture</p>
 </div>
-<form use:enhance method="POST">
+<form use:enhance method="POST" class="max-w-sm space-y-4">
   <Form.Field {form} name="name">
     <Form.Control>
       {#snippet children({ props })}
