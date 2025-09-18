@@ -3,7 +3,7 @@
   import { superForm } from "sveltekit-superforms";
   import { zodClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
   import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
@@ -89,28 +89,33 @@
   const debouncedInput = useDebounce(() => form.submit(), 1000);
 </script>
 
-<div class="flex flex-row items-center justify-start gap-4 align-middle">
+<div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
   {#key hasError}
-    <ImageCropper.Root
-      src={user?.image ?? undefined}
-      onCropped={handleCropped}
-      disabled={$imageUpdateMutation.isPending && !hasError}
-    >
-      <ImageCropper.UploadTrigger>
-        <ImageCropper.Preview />
-      </ImageCropper.UploadTrigger>
-      <ImageCropper.Dialog>
-        <ImageCropper.Cropper />
-        <ImageCropper.Controls>
-          <ImageCropper.Crop />
-          <ImageCropper.Cancel />
-        </ImageCropper.Controls>
-      </ImageCropper.Dialog>
-    </ImageCropper.Root>
+    <div class="relative">
+      <ImageCropper.Root
+        src={user?.image ?? undefined}
+        onCropped={handleCropped}
+        disabled={$imageUpdateMutation.isPending && !hasError}
+      >
+        <ImageCropper.UploadTrigger>
+          <ImageCropper.Preview />
+          <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+            <UploadIcon class="size-4" />
+          </div>
+        </ImageCropper.UploadTrigger>
+        <ImageCropper.Dialog>
+          <ImageCropper.Cropper />
+          <ImageCropper.Controls>
+            <ImageCropper.Crop />
+            <ImageCropper.Cancel />
+          </ImageCropper.Controls>
+        </ImageCropper.Dialog>
+      </ImageCropper.Root>
+    </div>
   {/key}
   <p class="text-sm font-medium">Your profile picture</p>
 </div>
-<form use:enhance method="POST">
+<form use:enhance method="POST" class="max-w-sm space-y-4">
   <Form.Field {form} name="firstName">
     <Form.Control>
       {#snippet children({ props })}
