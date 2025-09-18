@@ -18,7 +18,6 @@
 
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();
   let shouldStickToBottom = $state(true);
-  let isPrepend = $state(false);
 
   export const scrollToBottom = () => {
     if (!list || !messagesWithPersonQuery.current) return;
@@ -27,18 +26,9 @@
     });
   };
 
-  export const setPrepend = (value: boolean) => {
-    isPrepend = value;
-  };
-
   const handleScroll = (offset: number) => {
     if (!list) return;
-
     shouldStickToBottom = offset - list.getScrollSize() + list.getViewportSize() >= -1.5;
-
-    if (offset > 500) return;
-
-    isPrepend = true;
   };
 
   let messagesWithPersonQueryLengthOld = $state(0);
@@ -76,7 +66,6 @@
         getKey={({ id }) => id}
         bind:this={list}
         onscroll={handleScroll}
-        shift={!isPrepend}
       >
         {#snippet children(message, index)}
           <MessageGroup

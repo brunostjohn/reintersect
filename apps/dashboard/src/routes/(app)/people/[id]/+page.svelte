@@ -15,7 +15,7 @@
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { person } from "@reintersect/backend/zeroSchema";
-  import { wrapApollo } from "$lib/utils";
+  import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
@@ -31,14 +31,22 @@
   const typers = useTyping();
   const activeTypers = $derived(typers.getTypers().filter((typer) => typer != auth.memberId));
 
-  const handleSendMessage = () => {
+  const handleSendMessage = async () => {
     if (editor?.isContentEmpty()) return;
 
     const trimmedContent = editor?.getTrimmedContent();
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
-    z.current.mutate.message.create({ content: trimmedContent, toMemberId, id: createId() });
+    const message = z.current.mutate.message.create({
+      content: trimmedContent,
+      toMemberId,
+      id: createId(),
+    });
+
+    await message.client;
+    message.server.catch(standardErrorHandlerFactory("Failed to send message"));
+
     editor?.clearContent();
     display?.scrollToBottom();
   };
