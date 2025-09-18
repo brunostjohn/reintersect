@@ -44,7 +44,7 @@
               {#snippet child({ src })}
                 <div class="relative">
                   <Avatar.Root
-                    class="ring-accent ring-offset-background aspect-[44_/_9] h-32 w-auto rounded-md ring-2 ring-offset-2"
+                    class="ring-accent ring-offset-background aspect-[44_/_9] h-20 w-auto rounded-md ring-2 ring-offset-2"
                   >
                     <Avatar.Image {src} />
                     <Avatar.Fallback class="rounded-md">
