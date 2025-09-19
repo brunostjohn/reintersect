@@ -19,7 +19,7 @@ export const getFile = <K extends string | undefined | null>({
 
     const cdnUrl =
       process.env.APP_STAGE === "production"
-        ? `https://${cdn}.cdn.reintercect.com/`
+        ? `https://${cdn}.cdn.reintersect.com/`
         : `https://${process.env.APP_STAGE}.${cdn}.cdn-internal.corp.reintersect.com/`;
     const url = `${cdnUrl}${key}`;
     if (key.startsWith(cdnUrl)) return key;
