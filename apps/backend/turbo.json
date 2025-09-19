@@ -45,9 +45,17 @@
         "IN_GHA"
       ]
     },
-
-    "deploy:prod": {
+    "refresh:prod": {
       "dependsOn": ["^build", "@reintersect/backend#build"],
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID"
+      ]
+    },
+    "deploy:prod": {
+      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/backend#refresh:prod"],
       "env": [
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",

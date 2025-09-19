@@ -6,6 +6,15 @@
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
   "tasks": {
+    "refresh:prod": {
+      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID"
+      ]
+    },
     "novu:dev": {
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]
@@ -56,6 +65,7 @@
     },
     "deploy:prod": {
       "dependsOn": [
+        "refresh:prod",
         "db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
