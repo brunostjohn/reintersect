@@ -5,9 +5,13 @@ import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerFlatpak } from "@electron-forge/maker-flatpak";
 import { PublisherS3 } from "@electron-forge/publisher-s3";
 import { VitePlugin } from "@electron-forge/plugin-vite";
-// import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
+import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
 import { rm, cp, readFile, glob, writeFile } from "fs/promises";
 import { join, resolve } from "path";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
 
@@ -21,7 +25,7 @@ export default {
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
-    asar: false,
+    asar: true,
     // fix so it follows pnpm hardlinks
     derefSymlinks: true,
     ignore: [
@@ -63,7 +67,7 @@ export default {
     }),
   ],
   plugins: [
-    // new AutoUnpackNativesPlugin({}),
+    new AutoUnpackNativesPlugin({}),
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
@@ -71,7 +75,7 @@ export default {
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
       [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
-      // [FuseV1Options.OnlyLoadAppFromAsar]: true,
+      [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
     new VitePlugin({
       build: [
