@@ -2,7 +2,6 @@
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
   import { Plus, Shapes } from "@reintersect/ui/icons";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
-  import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
   import { Novu } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
@@ -16,12 +15,11 @@
 
   const auth = useAuthContext();
 
-  const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
-    auth.memberId && $novuHashQuery.data?.hash
+    auth.memberId && auth.novuHash
       ? new Novu({
           subscriber: auth.memberId,
-          subscriberHash: $novuHashQuery.data?.hash,
+          subscriberHash: auth.novuHash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
       : undefined

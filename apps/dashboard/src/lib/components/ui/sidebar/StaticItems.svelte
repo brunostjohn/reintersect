@@ -5,7 +5,6 @@
   import { page } from "$app/state";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { reactiveQueryArgs, useIsDesktop, useTitleOverride, useWindowFocus } from "$lib/hooks";
-  import { eden } from "$lib/backendClient";
   import { Novu, type Notification as NovuNotification } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { toast } from "svelte-sonner";
@@ -21,12 +20,11 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   const auth = useAuthContext();
-  const novuHashQuery = eden.member.novu.get.createQuery();
   const novu = $derived(
-    auth.memberId && $novuHashQuery.data?.hash
+    auth.memberId && auth.novuHash
       ? new Novu({
           subscriber: auth.memberId,
-          subscriberHash: $novuHashQuery.data?.hash,
+          subscriberHash: auth.novuHash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
       : undefined

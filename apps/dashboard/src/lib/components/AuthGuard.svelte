@@ -5,6 +5,11 @@
     memberId: string;
     orgId: string;
     userId: string;
+    novuHash: string | undefined;
+    featurebaseHash: string | undefined;
+    featurebaseToken: string | undefined;
+    intercomHash: string | undefined;
+    intercomToken: string | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -22,9 +27,17 @@
   import { resolve } from "$app/paths";
   import { watch } from "runed";
   import { dev } from "$app/environment";
+  import { edenRaw } from "$lib/backendClient";
+  import { captureException } from "@sentry/sveltekit";
 
   type TAuthClient = typeof auth;
-  type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member };
+  type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
+    novuHash?: string;
+    featurebaseHash?: string;
+    featurebaseToken?: string;
+    intercomHash?: string;
+    intercomToken?: string;
+  };
 
   interface Props {
     children: Snippet;
@@ -39,6 +52,10 @@
     orgId: undefined,
     // @ts-expect-error - this is fine
     userId: undefined,
+    novuHash: undefined,
+    featurebaseHash: undefined,
+    intercomHash: undefined,
+    intercomToken: undefined,
   });
 
   setContext(AUTH_CTX_KEY, authContext);
@@ -59,7 +76,49 @@
           fetchOptions: { throw: true },
         })) as unknown as Member;
 
-        return { ...session, member } as SessionData;
+        const hashes = {
+          novuHash: undefined,
+          featurebaseHash: undefined,
+          featurebaseToken: undefined,
+          intercomHash: undefined,
+          intercomToken: undefined,
+        } as Partial<AuthContext>;
+
+        const [
+          { data: novuData, error: novuError },
+          { data: featurebaseData, error: featurebaseError },
+          { data: intercomData, error: intercomError },
+        ] = await Promise.all([
+          edenRaw.member.novu.get(),
+          edenRaw.member.featurebase.get(),
+          edenRaw.member.intercom.get(),
+        ]);
+
+        if (novuData) {
+          hashes.novuHash = novuData.hash;
+        }
+
+        if (featurebaseData) {
+          hashes.featurebaseHash = featurebaseData.userHash;
+          hashes.featurebaseToken = featurebaseData.token;
+        }
+
+        if (intercomData) {
+          hashes.intercomHash = intercomData.hash;
+          hashes.intercomToken = intercomData.token;
+        }
+
+        const errors = [novuError, featurebaseError, intercomError].filter(Boolean);
+
+        if (errors.length > 0) {
+          errors.forEach((error) => {
+            if (dev) console.error(error);
+
+            captureException(new Error("Failed to get hashes", { cause: error }));
+          });
+        }
+
+        return { ...session, member, ...hashes } as SessionData;
       } catch {
         return session;
       }
@@ -71,6 +130,7 @@
   $inspect(authContext);
 
   const assertMember = () => !!queryResult.current.data?.member?.id;
+  // @ts-expect-error - this exists
   const assertOrganization = () => !!queryResult.current.data?.session?.activeOrganizationId;
   const assertUser = () => !!queryResult.current.data?.user?.id;
 
@@ -81,13 +141,24 @@
     authContext.orgId = queryResult.current.data?.session?.activeOrganizationId;
     // @ts-expect-error - this is fine
     authContext.userId = queryResult.current.data?.user?.id;
+    authContext.novuHash = queryResult.current.data?.novuHash;
+    authContext.featurebaseHash = queryResult.current.data?.featurebaseHash;
+    authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
+    authContext.intercomHash = queryResult.current.data?.intercomHash;
+    authContext.intercomToken = queryResult.current.data?.intercomToken;
   };
 
   watch.pre(
     [
       () => queryResult.current.data?.member?.id,
+      // @ts-expect-error - this exists
       () => queryResult.current.data?.session?.activeOrganizationId,
       () => queryResult.current.data?.user?.id,
+      () => queryResult.current.data?.novuHash,
+      () => queryResult.current.data?.featurebaseHash,
+      () => queryResult.current.data?.featurebaseToken,
+      () => queryResult.current.data?.intercomHash,
+      () => queryResult.current.data?.intercomToken,
     ],
     assignAuthContext
   );

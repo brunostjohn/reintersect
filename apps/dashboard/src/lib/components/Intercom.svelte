@@ -2,13 +2,13 @@
   import { boot, shutdown, update, Intercom } from "@intercom/messenger-js-sdk";
   import { onMount } from "svelte";
   import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
-  import { eden } from "$lib/backendClient";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { currentOrg, meMember } from "@reintersect/backend/zeroSchema";
 
   const meMemberQuery = useZeroQuery((auth) => meMember(auth));
   const activeOrg = useZeroQuery((auth) => currentOrg(auth));
-  const intercomQuery = eden.member.intercom.get.createQuery();
+  const auth = useAuthContext();
 
   onMount(() => {
     Intercom({
@@ -26,7 +26,7 @@
 
   type UserArgs = Parameters<typeof update>[0];
   const intercomUser = $derived<UserArgs | undefined>(
-    meMemberQuery.current && $intercomQuery.data && activeOrg.current && meMemberQuery.current.user
+    meMemberQuery.current && auth.intercomToken && activeOrg.current && meMemberQuery.current.user
       ? {
           user_id: meMemberQuery.current.user.id,
           email: meMemberQuery.current.user.email,
@@ -36,7 +36,7 @@
 
           session_duration: 86400000,
 
-          intercom_user_jwt: $intercomQuery.data?.token,
+          intercom_user_jwt: auth.intercomToken,
           company: {
             company_id: activeOrg.current?.id,
             name: activeOrg.current?.name,
@@ -47,7 +47,7 @@
       : undefined
   );
   $effect(() => {
-    if (intercomUser && $intercomQuery.data?.token && meMemberQuery.current?.user)
+    if (intercomUser && auth.intercomToken && meMemberQuery.current?.user)
       try {
         update(intercomUser);
       } catch (e) {

@@ -35,9 +35,8 @@
       toast.error("Failed to sign out");
     }
 
-    await qc.invalidateQueries({ queryKey: ["session"] });
-    await qc.refetchQueries({ queryKey: ["session"] });
-    await qc.invalidateQueries({ refetchType: "all" });
+    await qc.invalidateQueries({ queryKey: ["authContext"] });
+    await qc.refetchQueries({ queryKey: ["authContext"] });
 
     const { errors } = await dropAllDatabases();
     if (errors.length > 0) {
