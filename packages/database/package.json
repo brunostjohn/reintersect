@@ -51,6 +51,7 @@
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
+    "basti": "^1.7.1",
     "eslint": "catalog:",
     "ioredis": "^5.6.1",
     "prettier": "catalog:",
