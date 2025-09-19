@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { getFile } from "@/fs";
@@ -30,6 +30,7 @@ export const postInTeamWithMemberIdAndSlug = (postId: string, slug: string, id: 
 export const teamMessageBoardPostCommentHandle = createElysia({
   guardOrg: true,
   guardUser: true,
+  detail: { tags: ["Team", "MessageBoardPost", "Comment"] },
 })
   .group("/team/:slug/messageBoardPost/:postId", { parse: () => null }, (group) =>
     group
@@ -39,7 +40,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
         });
 
         if (!post) {
-          return error(404, "Post not found");
+          return new Response("Post not found", { status: 404 });
         }
 
         const { pub, sub } = await createPubSub(
@@ -179,7 +180,7 @@ export const teamMessageBoardPostCommentHandle = createElysia({
       });
 
       if (!post) {
-        return error(404, "Post not found");
+        return new Response("Post not found", { status: 404 });
       }
 
       const { result: comment } = await db.teamMessageBoardPostComment.create({

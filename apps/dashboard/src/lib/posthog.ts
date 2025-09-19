@@ -1,5 +1,5 @@
 import { posthog } from "posthog-js";
-import { PUBLIC_POSTHOG_API_TOKEN } from "$env/static/public";
+import { PUBLIC_POSTHOG_API_TOKEN, PUBLIC_POSTHOG_DEV_API_TOKEN } from "$env/static/public";
 import { browser, building, dev } from "$app/environment";
 import { API_URL } from "./constants";
 
@@ -13,7 +13,7 @@ import { API_URL } from "./constants";
 // in the server environment
 const hog = (
   browser && !building
-    ? posthog.init(PUBLIC_POSTHOG_API_TOKEN, {
+    ? posthog.init(dev ? PUBLIC_POSTHOG_DEV_API_TOKEN : PUBLIC_POSTHOG_API_TOKEN, {
         debug: dev,
         api_host: `${API_URL}/events`,
         person_profiles: "identified_only",

@@ -24,7 +24,8 @@
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-config-turbo": "catalog:",
-    "eslint-plugin-import": "catalog:",
+    "eslint-import-resolver-typescript": "catalog:",
+    "eslint-plugin-import-x": "catalog:",
     "eslint-plugin-svelte": "catalog:",
     "globals": "^16.2.0",
     "husky": "catalog:",
@@ -46,16 +47,18 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "clean": "rm -rf /tmp/sync-replica.db* && docker compose down && docker volume rm reintersect_postgres-data",
     "commit": "git-cz",
     "db:seed": "turbo run db:seed",
-    "deploy": "turbo run deploy novu:deploy:prod",
-    "dev": "docker compose up -d && turbo run db:seed && turbo run dev email trigger:dev novu:dev",
+    "deploy:dev": "turbo run deploy:dev",
+    "deploy:prod": "turbo run deploy:prod novu:deploy:prod",
+    "dev": "docker compose up -d && turbo run db:seed && turbo run dev email",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",
     "lint:check": "eslint .",
     "prepare": "husky",
-    "restart": "rm -rf ./apps/dashboard/node_modules ./apps/dashboard/.svelte-kit && pnpm install && pnpm dev"
+    "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev"
   },
   "config": {
     "commitizen": {

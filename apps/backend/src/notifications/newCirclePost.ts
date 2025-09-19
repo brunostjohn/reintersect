@@ -38,7 +38,7 @@ export const newCirclePostWorkflow = workflow(
       }
 
       return {
-        subject: `New conversation in ${post.team.emoji}${post.team.name}`,
+        subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
         body: post.aiGeneratedSummary!,
         avatar: post.author.user.image ? getFile({ key: post.author.user.image }) : undefined,
         redirect: {

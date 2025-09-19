@@ -2,33 +2,22 @@
   import { Sidebar } from "@reintersect/ui";
   import { Settings, User, Users } from "@reintersect/ui/icons";
   // import { CreditCard } from "@reintersect/ui/icons";
-  import { createQuery } from "@tanstack/svelte-query";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { onDestroy, type Component } from "svelte";
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
-  import { auth } from "$lib/authClient";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
   // import { Billing } from "./parts/organisation/billing";
 
-  const hasPermissionQuery = createQuery({
-    queryKey: ["hasPermission", "session"],
-    queryFn: async () => {
-      const { data } = await auth.organization.hasPermission({
-        permission: {
-          organization: ["update"],
-        },
-      });
-
-      return data?.success ?? false;
-    },
-  });
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   const data = $derived({
     user: {
       name: "User",
       subsections: { profile: { name: "Profile", icon: User, component: Profile } },
     },
-    ...($hasPermissionQuery.data
+    ...(meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
       ? {
           workspace: {
             name: "Workspace",
@@ -60,7 +49,11 @@
   const activeTab = $derived(
     useQueryState(
       "settingsView",
-      parseAsStringLiteral<DataString>(allPossibleKeys as DataString[]).withDefault("user.profile")
+      parseAsStringLiteral<DataString>(allPossibleKeys as DataString[])
+        .withDefault("user.profile")
+        .withOptions({
+          throttleMs: 1000,
+        })
     )
   );
 
@@ -78,12 +71,12 @@
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [keySection, value]}
+      {#each Object.entries(data) as [keySection, value] (keySection)}
         <Sidebar.Group>
           <Sidebar.GroupLabel class="font-semibold uppercase">{value.name}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each Object.entries(value.subsections) as [keySubsection, item]}
+              {#each Object.entries(value.subsections) as [keySubsection, item] (keySubsection)}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
                     isActive={activeTab.current === `${keySection}.${keySubsection}`}

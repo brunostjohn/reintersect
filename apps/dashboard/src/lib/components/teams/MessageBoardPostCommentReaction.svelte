@@ -1,21 +1,26 @@
 <script lang="ts">
-  import { type InferOutput } from "$lib/backendClient";
-  import { useEmojiColour, type SessionStore } from "$lib/hooks";
-  import { createNonPropagatingHandler } from "$lib/utils";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { useEmojiColour } from "$lib/hooks";
+  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    session: SessionStore;
-    reaction: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number]["reactions"][number];
+    reactions: ThisPostResult["comments"][number]["TeamMessageBoardPostCommentReaction"][number][];
+    emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
   }
 
-  const { reaction, session, onReact, onUnreact }: Props = $props();
+  const { reactions, onReact, onUnreact, emoji }: Props = $props();
 
-  const isReacted = $derived(reaction.users?.some((user) => user.id === session.user?.id));
+  const auth = useAuthContext();
+
+  const isReacted = $derived(
+    reactions.some((reaction) => reaction.createdByMember?.member?.user?.id === auth.userId)
+  );
 
   let userClicked = $state(false);
   const debouncedClicked = useDebounce(() => {
@@ -25,16 +30,16 @@
   const handleClick = () => {
     userClicked = true;
     if (isReacted) {
-      onUnreact?.(reaction.emoji);
+      onUnreact?.(emoji);
     } else {
-      onReact?.(reaction.emoji);
+      onReact?.(emoji);
     }
     debouncedClicked();
   };
 
-  const colourStore = useEmojiColour(() => ({ emoji: reaction.emoji }));
+  const colourStore = useEmojiColour(() => ({ emoji }));
 
-  const others = $derived(reaction.count - (reaction.users?.length ?? 0));
+  const others = $derived(reactions.length - (reactions.length ?? 0));
 </script>
 
 <Tooltip.Root delayDuration={700}>
@@ -54,7 +59,7 @@
         >
           <div
             class={cn(
-              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
+              "bg-background pointer-events-none absolute inset-0 rounded-full transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"
@@ -62,19 +67,19 @@
             aria-hidden="true"
           ></div>
           <p class="relative leading-none">
-            {reaction.emoji}
+            {emoji}
           </p>
           <div class="relative">
             <p class="leading-none text-transparent">
-              {reaction.count}
+              {reactions.length}
             </p>
-            {#key reaction.count}
+            {#key reactions.length}
               <p
-                class="absolute inset-0 leading-none text-muted-foreground"
+                class="text-muted-foreground absolute inset-0 leading-none"
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >
-                {reaction.count}
+                {reactions.length}
               </p>
             {/key}
           </div>
@@ -84,22 +89,28 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
-      {#each reaction.users ?? [] as user (user.id)}
+      {#each reactions ?? [] as reaction (reaction.createdByMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <Avatar.Root class="size-4">
-            <Avatar.Image src={user.imageUrl} alt={user.name} />
+            <Avatar.Image
+              src={wrapApollo(reaction.createdByMember?.member?.user?.image)}
+              alt={reaction.createdByMember?.member?.user?.firstName}
+            />
             <Avatar.Fallback class="text-[0.5rem]">
-              {user.firstName?.slice(0, 1)}{user.lastName?.slice(0, 1)}
+              {reaction.createdByMember?.member?.user?.firstName?.slice(
+                0,
+                1
+              )}{reaction.createdByMember?.member?.user?.lastName?.slice(0, 1)}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="text-sm">
-            {user.firstName}
-            {user.lastName}
+            {reaction.createdByMember?.member?.user?.firstName}
+            {reaction.createdByMember?.member?.user?.lastName}
           </p>
         </div>
       {/each}
       {#if others > 0}
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           {others}
           {others === 1 ? "other" : "others"}.
         </p>

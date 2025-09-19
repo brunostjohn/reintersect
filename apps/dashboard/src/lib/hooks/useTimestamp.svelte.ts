@@ -1,7 +1,7 @@
-// eslint-disable-next-line
+ 
 import momentInstance from "moment";
 import { IsInViewport, watch } from "runed";
-// eslint-disable-next-line
+ 
 import { onDestroy } from "svelte";
 
 interface UseTimestampOptions<E extends HTMLElement> {
@@ -111,7 +111,7 @@ export class TimestampStore<E extends HTMLElement> {
     watch(
       () => this.#getOptions().element,
       () => {
-        let values = this.#getOptions();
+        const values = this.#getOptions();
         if (values.element) {
           this.element = values.element;
         }

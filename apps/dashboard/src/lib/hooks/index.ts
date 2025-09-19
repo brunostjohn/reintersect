@@ -12,3 +12,5 @@ export * from "./useEmojiColour.svelte";
 export * from "./useWindowFocus.svelte";
 export * from "./useIsDesktop.svelte";
 export * from "./useTitleOverride.svelte";
+export * from "./zeroOffline.svelte";
+export * from "./useHoverPrefetch.svelte";

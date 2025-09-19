@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     firstName: string;
@@ -11,9 +11,8 @@
 
   const { firstName, lastName, image, id }: Props = $props();
 
-  const session = useSession();
-  const { member } = $derived(session);
-  const isMe = $derived(member?.id === id);
+  const auth = useAuthContext();
+  const isMe = $derived(auth.memberId === id);
 </script>
 
 <div class="flex items-center gap-2">

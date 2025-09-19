@@ -21,13 +21,14 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { tick, untrack } from "svelte";
   import { Editor, type JSONContent } from "@tiptap/core";
   import { cn } from "$lib/components/ui";
+  import BubbleMenuExt from "@tiptap/extension-bubble-menu";
   import BubbleMenu from "./BubbleMenu.svelte";
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
   import { getExtensions, type ExtensionType } from "./extensions/extensions";
-  import { isEmptyContent, trimJsonContent } from "./utils";
+  import { appendIf, isEmptyContent, trimJsonContent } from "./utils";
 
   let {
     class: className,
@@ -50,7 +51,7 @@
 
   const editorId = $props.id();
 
-  let editor: Editor | null = $state(null);
+  let editor: Editor | null = $state.raw(null);
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
@@ -69,67 +70,68 @@
   export const getEditorId = () => editorId;
   export const scollIntoView = () => editorContainer?.scrollIntoView({ behavior: "smooth" });
 
-  onMount(() => {
-    if (!editorContainer) return;
+  // let bitchAss = undefined;
 
-    editor = new Editor({
-      element: editorContainer,
-      extensions: getExtensions(type, {
-        bubbleMenuContainer: bubbleMenuContainer!,
-        editable,
-        disableDragHandle,
-        placeholder,
-        ignoreCmdEnter,
-        disableDefaultExtensions,
-        ignoreEnter,
-        shiftEnterIsNewLine,
-        editorId,
-      }),
-      autofocus,
-      editable,
-      onTransaction: () => {
-        editor = editor;
-      },
-      onUpdate: ({ editor }) => {
-        editor = editor;
-        onContentChange(editor.getJSON());
-      },
-      onFocus: () => {
-        onFocusChange(true);
-      },
-      onBlur: () => {
-        onFocusChange(false);
-      },
+  $effect(() => {
+    tick().then(() => {
+      untrack(() => {
+        if (!editorContainer) return;
+
+        editor = new Editor({
+          element: editorContainer,
+          extensions: [
+            ...getExtensions(type, {
+              bubbleMenuContainer: bubbleMenuContainer!,
+              editable,
+              disableDragHandle,
+              placeholder,
+              ignoreCmdEnter,
+              disableDefaultExtensions,
+              ignoreEnter,
+              shiftEnterIsNewLine,
+              editorId,
+            }),
+            ...appendIf(
+              !!bubbleMenuContainer && (type === "posts" || type === "comments"),
+              BubbleMenuExt.configure({
+                element: bubbleMenuContainer!,
+                options: {
+                  strategy: "fixed",
+                },
+              })
+            ),
+          ],
+          autofocus,
+          editable,
+          onTransaction: () => {
+            editor = editor;
+          },
+          onUpdate: ({ editor }) => {
+            editor = editor;
+            onContentChange(editor.getJSON());
+          },
+          onFocus: () => {
+            onFocusChange(true);
+          },
+          onBlur: () => {
+            onFocusChange(false);
+          },
+        });
+
+        if (json) {
+          editor?.commands.setContent(json);
+        }
+      });
     });
 
-    if (json) {
-      editor?.commands.setContent(json);
-    }
-
-    // const unsubscribe = jsonStore.subscribe((newJson) => {
-    //   if (newJson.updatedByEditor) {
-    //     json = newJson.jsonContent;
-    //   }
-
-    //   if (!newJson.updatedByEditor) {
-    //     editor?.commands.setContent(newJson.jsonContent);
-    //   }
-    // });
-
     return () => {
-      // unsubscribe();
-      editor?.destroy();
+      untrack(() => editor?.destroy());
     };
   });
-
-  // $effect(() => {
-  //   if (!json) return;
-  //   untrack(() => jsonStore.set({ jsonContent: json, updatedByEditor: false }));
-  // });
 </script>
 
 <div class="w-full {className}">
-  {#if !disableDefaultExtensions}
+  {#if !disableDefaultExtensions && editable && (type === "posts" || type === "comments")}
     <div bind:this={bubbleMenuContainer}>
       <BubbleMenu {editor} />
     </div>
@@ -224,7 +226,7 @@
   }
 
   .tiptapEditor :global(.tiptap blockquote) {
-    @apply border-l-4 border-muted-foreground/50 pl-4 italic;
+    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
   }
 
   .tiptapEditor :global(ol) {
@@ -244,11 +246,11 @@
   }
 
   .tiptapEditor :global(pre) {
-    @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
+    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
   }
 
   .tiptapEditor :global(hr) {
-    @apply my-2 border-primary/30;
+    @apply border-primary/30 my-2;
   }
 
   .tiptapEditor :global(a) {

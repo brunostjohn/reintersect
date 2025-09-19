@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
-  import { queries } from "$lib/backendClient";
-  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { toast } from "svelte-sonner";
+  import { useZeroQuery, useZero } from "$lib/components/zero";
+  import { meTeamMember } from "@reintersect/backend/zeroSchema";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useAuthContext } from "../AuthGuard.svelte";
 
   interface Props {
     teamSlug: string;
@@ -12,54 +12,36 @@
 
   const { teamSlug }: Props = $props();
 
-  const subscribeQueryOptions = $derived(
-    queries.team({ slug: teamSlug }).subscription.get.queryOptions()
-  );
-  const subscribeQuery = createQuery(reactiveQueryArgs(() => subscribeQueryOptions));
+  const auth = useAuthContext();
 
-  const subscribeMutationOptions = $derived(
-    queries.team({ slug: teamSlug }).subscription.post.mutationOptions()
-  );
-  const subscribeMutation = createMutation(reactiveQueryArgs(() => subscribeMutationOptions));
+  const teamMemberQuery = useZeroQuery((auth) => meTeamMember(auth, teamSlug));
 
-  const unsubscribeMutationOptions = $derived(
-    queries.team({ slug: teamSlug }).subscription.delete.mutationOptions()
-  );
-  const unsubscribeMutation = createMutation(reactiveQueryArgs(() => unsubscribeMutationOptions));
+  const subscribed = $derived(teamMemberQuery.current?.subscribed);
 
-  const subscribed = $derived($subscribeQuery.data);
   const Icon = $derived(subscribed ? Bell : BellOff);
-
-  const queryClient = useQueryClient();
-
+  const z = useZero();
+  let isPending = $state(false);
   const handleClick = async () => {
-    if (subscribed) {
-      await $unsubscribeMutation.mutateAsync(
-        {},
-        {
-          onSuccess: async () => {
-            await queryClient.refetchQueries(subscribeQueryOptions);
-            toast.success("You're now unsubscribed from this team.");
-          },
-          onError: () => {
-            toast.error("Failed to unsubscribe from this team.");
-          },
-        }
-      );
-    } else {
-      await $subscribeMutation.mutateAsync(
-        {},
-        {
-          onSuccess: async () => {
-            await queryClient.refetchQueries(subscribeQueryOptions);
-            toast.success("You're now subscribed to this team.");
-          },
-          onError: () => {
-            toast.error("Failed to subscribe to this team.");
-          },
-        }
-      );
+    const { client, server } = subscribed
+      ? z.current.mutate.teamMember.unsubscribe({
+          teamSlug,
+          memberId: auth.memberId,
+        })
+      : z.current.mutate.teamMember.subscribe({
+          teamSlug,
+          memberId: auth.memberId,
+        });
+
+    try {
+      isPending = true;
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to subscribe to team", error);
+    } finally {
+      isPending = false;
     }
+
+    server.catch(standardErrorHandlerFactory("Failed to subscribe to team"));
   };
 </script>
 
@@ -69,13 +51,10 @@
       <Button
         {...props}
         variant="outline"
-        disabled={$subscribeQuery.isLoading ||
-          $unsubscribeMutation.isPending ||
-          $subscribeMutation.isPending ||
-          $subscribeQuery.data === undefined}
+        disabled={teamMemberQuery.isFetching || isPending}
         onclick={handleClick}
       >
-        {#if $subscribeQuery.isLoading || $unsubscribeMutation.isPending || $subscribeMutation.isPending || $subscribeQuery.data === undefined}
+        {#if teamMemberQuery.isFetching || isPending}
           <LoaderCircle class="animate-spin" />
         {:else}
           <Icon />

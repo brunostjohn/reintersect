@@ -1,74 +1,51 @@
 <script lang="ts">
   import { cn, Select } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { toast } from "svelte-sonner";
-  import { captureException } from "@sentry/sveltekit";
-  import { edenRaw, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
+  import { useZero } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     value: "admin" | "member";
     id: string;
-    limit: number;
-    page: number;
-    search: string;
+    onSuccess?: () => void;
   }
 
-  const { value, id, limit, page, search }: Props = $props();
+  const { value, id, onSuccess }: Props = $props();
 
   const handleValueChange = (value: string) => {
-    $updateRoleMutation.mutateAsync({ id, role: value as "admin" | "member" });
+    mutate(value as "admin" | "member");
   };
 
-  const session = useSession();
-  const { member } = $derived(session);
-  const isMe = $derived(member?.id === id);
+  const auth = useAuthContext();
+  const isMe = $derived(auth.memberId === id);
+  const z = useZero();
+  let isUpdating = $state(false);
 
-  const queryClient = useQueryClient();
+  const mutate = async (role: "admin" | "member") => {
+    const { client, server } = z.current.mutate.org.setMemberRole({
+      memberId: id,
+      role,
+    });
 
-  const updateRoleMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      mutationFn: async ({ id, role }: { id: string; role: "admin" | "member" }) => {
-        const { data, error } = await edenRaw.member({ id }).patch(
-          { role },
-          {
-            headers: {
-              transformed: true,
-            },
-          }
-        );
-        if (error) throw error;
-        return data;
-      },
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({
-          queryKey: queries.workspace.members.get.queryOptions({
-            query: { limit, page, search },
-          }).queryKey,
-        });
-        await queryClient.refetchQueries({
-          queryKey: queries.workspace.members.get.queryOptions({
-            query: { limit, page, search },
-          }).queryKey,
-        });
-      },
-      onError: (e) => {
-        captureException(e);
-        toast.error("Failed to update role");
-      },
-    }))
-  );
+    isUpdating = true;
+
+    try {
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to update role", error);
+    } finally {
+      isUpdating = false;
+      onSuccess?.();
+    }
+
+    server.catch(standardErrorHandlerFactory("Failed to update role"));
+  };
 </script>
 
-<Select.Root
-  onValueChange={handleValueChange}
-  disabled={isMe || $updateRoleMutation.isPending}
-  {value}
-  type="single"
->
+<Select.Root onValueChange={handleValueChange} disabled={isMe || isUpdating} {value} type="single">
   <Select.Trigger
-    class="w-full max-w-48 justify-between overflow-hidden !text-primary transition-all"
+    class="!text-primary w-full max-w-48 justify-between overflow-hidden transition-all"
   >
     <div class="flex items-center justify-between overflow-hidden">
       <p class="w-32 max-w-32 overflow-hidden text-ellipsis whitespace-nowrap text-left">
@@ -76,7 +53,7 @@
       </p>
       <LoaderCircle
         class={cn("ml-2 size-4 animate-spin transition-opacity", {
-          "opacity-0": !$updateRoleMutation.isPending,
+          "opacity-0": !isUpdating,
         })}
       />
     </div>
@@ -85,13 +62,13 @@
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Admin</span>
-        <p class="text-xs text-muted-foreground">Can manage your workspace</p>
+        <p class="text-muted-foreground text-xs">Can manage your workspace</p>
       </div>
     </Select.Item>
     <Select.Item value="member">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Member</span>
-        <p class="text-xs text-muted-foreground">Can view your workspace</p>
+        <p class="text-muted-foreground text-xs">Can view your workspace</p>
       </div>
     </Select.Item>
   </Select.Content>

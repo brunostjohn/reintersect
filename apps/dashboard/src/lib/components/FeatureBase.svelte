@@ -1,24 +1,25 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
-  import { useSession } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember, myOrgs } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
-  const session = useSession();
-  const orgsQuery = eden.organisations.get.createQuery();
-  const featurebaseQuery = eden.member.featurebase.get.createQuery();
-  const activeOrg = $derived($orgsQuery.data?.find?.(({ active }) => active));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const orgsQuery = useZeroQuery((auth) => myOrgs(auth));
+
+  const auth = useAuthContext();
 
   let featurebaseIsIdentified = $state(false);
 
   $effect(() => {
     if (
-      !session?.user ||
-      !session?.user?.id ||
-      !session?.user?.email ||
-      !session?.user?.firstName ||
-      !session?.user?.lastName ||
-      !activeOrg ||
-      !$featurebaseQuery.data?.token ||
-      !$featurebaseQuery.data?.userHash ||
+      !meMemberQuery.current ||
+      !meMemberQuery.current?.user?.id ||
+      !meMemberQuery.current?.user?.email ||
+      !meMemberQuery.current?.user?.firstName ||
+      !meMemberQuery.current?.user?.lastName ||
+      !auth.featurebaseToken ||
+      !auth.featurebaseHash ||
       featurebaseIsIdentified
     ) {
       return;
@@ -27,17 +28,16 @@
     // eslint-disable-next-line no-undef
     Featurebase("identify", {
       organization: "reintersect",
-      email: session.user.email,
-      name: `${session.user.firstName} ${session.user.lastName}`,
-      userId: session.user.id,
-      jwtToken: $featurebaseQuery.data?.token,
-      userHash: $featurebaseQuery.data?.userHash,
-      // @ts-expect-error - i know for a fact this exists
-      profilePicture: session.user.imageUrl,
-      companies: $orgsQuery.data?.map(({ id, name, createdAt }) => ({
+      email: meMemberQuery.current?.user?.email,
+      name: `${meMemberQuery.current?.user?.firstName} ${meMemberQuery.current?.user?.lastName}`,
+      userId: meMemberQuery.current?.user?.id,
+      jwtToken: auth.featurebaseToken,
+      userHash: auth.featurebaseHash,
+      profilePicture: wrapApollo(meMemberQuery.current?.user?.image),
+      companies: orgsQuery.current?.map(({ id, name, createdAt }) => ({
         id,
         name,
-        createdAt: createdAt.toISOString(),
+        createdAt: new Date(createdAt).toISOString(),
       })),
     });
 
@@ -52,7 +52,7 @@
       },
       popup: {
         enabled: true,
-        usersName: `${session.user.firstName}`,
+        usersName: `${meMemberQuery.current?.user?.firstName}`,
         autoOpenForNewUpdates: true,
       },
       theme: "dark",

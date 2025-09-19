@@ -4,10 +4,10 @@
   "tasks": {
     "db:generate": {
       "dependsOn": ["^build"],
-      "outputs": ["generatedClient/**"]
+      "outputs": ["generatedClient/**", "generatedZero/**"]
     },
     "db:generate:prod": {
-      "outputs": ["generatedClient/**"],
+      "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["^build"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },

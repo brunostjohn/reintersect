@@ -5,19 +5,23 @@
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { composerState } from "$lib/components/composer";
-
-  import { eden } from "$lib/backendClient";
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
   import { dev } from "$app/environment";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
-  const orgsQuery = eden.organisations.get.createQuery({ params: {} });
-  const activeOrg = $derived($orgsQuery.data?.find?.((org) => org.active));
+  const thisOrg = useZeroQuery((auth) => currentOrg(auth));
+
+  const myOrgsQuery = useZeroQuery((auth) => myOrgs(auth));
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {
     orgDropdownOpen = false;
+    goto(resolve("/"));
   };
 
   const qc = useQueryClient();
@@ -32,7 +36,7 @@
       return;
     }
     // navigate to the home page
-    goto("/");
+    goto(resolve("/"));
 
     // mega data nuke
     await qc.invalidateQueries({ queryKey: ["session"] });
@@ -48,16 +52,16 @@
           {...props}
           class="flex flex-row items-center gap-2 p-2"
           variant="ghost"
-          disabled={!$orgsQuery.data}
+          disabled={!myOrgsQuery.current}
         >
-          {#if $orgsQuery.data}
+          {#if thisOrg.hasData && thisOrg.current}
             <Avatar.Root class="size-6 rounded-md">
-              <Avatar.Image src={activeOrg?.logoUrl} alt={activeOrg?.name} />
+              <Avatar.Image src={wrapApollo(thisOrg.current?.logo)} alt={thisOrg.current?.name} />
               <Avatar.Fallback class="size-6 rounded-md text-xs">
-                {activeOrg?.name.slice(0, 2).toUpperCase()}
+                {thisOrg.current?.name.slice(0, 2).toUpperCase()}
               </Avatar.Fallback>
             </Avatar.Root>
-            <p class="font-medium">{activeOrg?.name}</p>
+            <p class="font-medium">{thisOrg.current?.name}</p>
           {:else}
             <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
             <Skeleton class="h-4 w-24" />
@@ -67,16 +71,16 @@
       {/snippet}
     </Dropdown.Trigger>
     <Dropdown.Content class="w-64">
-      {#each $orgsQuery.data ?? [] as org}
+      {#each (myOrgsQuery.current ?? []).toSorted((a, b) => (b?.members?.createdAt ?? 0) - (a?.members?.createdAt ?? 0)) as org (org.id)}
         <Dropdown.Item onSelect={() => onPick(org.id)}>
           <Avatar.Root class="size-6 rounded-md">
-            <Avatar.Image src={org.logoUrl} alt={org.name} />
+            <Avatar.Image src={wrapApollo(org.logo)} alt={org.name} />
             <Avatar.Fallback class="size-6 rounded-md text-xs">
               {org.name.slice(0, 2).toUpperCase()}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="font-medium">{org.name}</p>
-          {#if org.active}
+          {#if org.id === thisOrg.current?.id}
             <Check class="text-muted-foreground ml-auto size-4" />
           {/if}
         </Dropdown.Item>

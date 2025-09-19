@@ -1,96 +1,50 @@
 <script lang="ts">
   import { Avatar, cn } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { useIntersectionObserver } from "runed";
-  import type { InferOutput } from "$lib/backendClient";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import { useSession, useTimestamp } from "$lib/hooks";
+  import { useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
   import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";
   import MessageBoardPostCommentReactionList from "./MessageBoardPostCommentReactionList.svelte";
-
+  import { wrapApollo } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   interface Props {
-    comment: Exclude<
-      InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["infiniteComments"]["get"]["comments"][number],
-      Response
-    > & { isPending: boolean };
-    teamSlug: string;
-    postId: string;
-    isSecondToLastPage: boolean;
-    isLastComment: boolean;
-    fetchMore: () => void;
+    comment: ThisPostResult["comments"][number];
   }
 
-  const { comment, teamSlug, postId, isSecondToLastPage, isLastComment, fetchMore }: Props =
-    $props();
+  const { comment }: Props = $props();
 
   let containerDiv = $state<HTMLDivElement | null>(null);
-  let isVisible = $state(false);
 
-  useIntersectionObserver(
-    () => containerDiv,
-    (entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      isVisible = entry.isIntersecting;
-
-      if (isVisible && isLastComment && !isSecondToLastPage) {
-        fetchMore();
-      }
-    }
-  );
-
-  const session = useSession();
-  const isOwnComment = $derived(
-    comment.isPending ? true : session?.user?.id === comment.author.user.id
-  );
+  const auth = useAuthContext();
+  const isOwnComment = $derived(auth.userId === comment.author?.user?.id);
 
   const timestamp = useTimestamp(() => ({
-    time: comment.createdAt,
+    time: new Date(comment.createdAt),
     element: containerDiv!,
   }));
-
-  const imageUrl = $derived(
-    comment.isPending ? session?.user?.image : comment.author.user.imageUrl
-  );
-  const firstName = $derived(
-    comment.isPending ? session?.user?.firstName : comment.author.user.firstName
-  );
-  const lastName = $derived(
-    comment.isPending ? session?.user?.lastName : comment.author.user.lastName
-  );
 </script>
 
-<div
-  class={cn(
-    "flex items-start gap-2 px-4 py-2",
-    comment.isPending && "pointer-events-none animate-pulse"
-  )}
-  bind:this={containerDiv}
->
+<div class={cn("flex items-start gap-2 px-4 py-2")} bind:this={containerDiv}>
   <Avatar.Root class="my-1">
-    <Avatar.Image class="" src={imageUrl} />
+    <Avatar.Image class="" src={wrapApollo(comment.author?.user?.image)} />
     <Avatar.Fallback class="">
-      {firstName?.[0]}{lastName?.[0]}
+      {comment.author?.user?.firstName?.[0]}{comment.author?.user?.lastName?.[0]}
     </Avatar.Fallback>
   </Avatar.Root>
   <div class="flex w-full flex-col">
     <div class="flex w-full flex-row justify-between">
       <p class="my-auto text-xs font-semibold">
-        {firstName}
-        {lastName}
+        {comment.author?.user?.firstName}
+        {comment.author?.user?.lastName}
       </p>
       <div class="flex items-center gap-2">
         <p class="text-muted-foreground text-xs">
-          {#if comment.isPending}
-            <LoaderCircle class="size-4 animate-spin" />
-          {:else}
-            {timestamp.time}
-          {/if}
+          {timestamp.time}
         </p>
-        {#if isOwnComment && !comment.isPending}
-          <OwnCommentDropdown {comment} {teamSlug} {postId} />
+        {#if isOwnComment}
+          <OwnCommentDropdown {comment} />
         {/if}
       </div>
     </div>
@@ -105,8 +59,8 @@
       {/key}
     </div>
     <div class="relative -left-1 mt-1 flex flex-wrap items-center gap-1">
-      <MessageBoardPostCommentActions {comment} {postId} {teamSlug} />
-      <MessageBoardPostCommentReactionList {comment} {postId} {teamSlug} />
+      <MessageBoardPostCommentActions {comment} />
+      <MessageBoardPostCommentReactionList {comment} />
     </div>
   </div>
 </div>

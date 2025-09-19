@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onDestroy, setContext } from "svelte";
+  import { onDestroy, setContext, tick } from "svelte";
   import { UserAvatar } from "$lib/components/ui";
   import { composerState, composerTeam } from "../composer/composerState.svelte";
 
   setContext("avatarColor", "bg-muted-foreground/20");
 
   interface Props {
-    teamName: string;
+    teamName: string | undefined;
     teamSlug: string;
   }
 
@@ -15,11 +15,11 @@
   let componentHasFuckedWithComposer = false;
 
   const handleOpenComposer = () => {
-    composerState.open = true;
     if (!composerState.hasUserFuckedWithComposer) {
       composerTeam.team = teamSlug;
       componentHasFuckedWithComposer = true;
     }
+    composerState.open = true;
   };
 
   onDestroy(() => {

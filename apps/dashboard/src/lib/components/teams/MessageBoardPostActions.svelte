@@ -1,34 +1,25 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { queries, type InferOutput } from "$lib/backendClient";
   import { createNonPropagatingHandler } from "$lib/utils";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { type Emoji } from "@reintersect/ui/emojiPicker";
   import { MessageCircle, Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useSession } from "$lib/hooks";
-  import {
-    optimisticCreateReactionInfinite,
-    optimisticCreateReactionNonInfinite,
-    optimisticRevertReactionInfinite,
-    optimisticRevertReactionNonInfinite,
-  } from "./reactionMutations";
-  import { toast } from "svelte-sonner";
-  import { captureException } from "@sentry/sveltekit";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["infiniteMessageBoardPost"]["get"]["posts"][number] & {
-      pending?: true;
-    };
+    post: ThisPostResult;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
   }
 
-  const { post, teamSlug, onSubmitReaction, viewingInfinite = false }: Props = $props();
+  const { post, teamSlug, onSubmitReaction, viewingInfinite }: Props = $props();
 
-  const shouldDisable = $derived(post.pending);
+  let replyTooltipTrigger = $state<HTMLElement | null>(null);
+  let reactionTooltipTrigger = $state<HTMLElement | null>(null);
 
   const handlePressAddReply = async () => {
     await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
@@ -43,87 +34,26 @@
     //
   };
 
-  const reactionMutationOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId: post.id })
-      .reaction.post.mutationOptions()
-  );
-  const reactionMutation = createMutation(reactiveQueryArgs(() => reactionMutationOptions));
-
-  const infiniteQueryOptions = $derived(
-    queries.team({ slug: teamSlug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
-      query: { limit: 10 },
-    })
-  );
-
-  const nonInfiniteQueryOptions = $derived(
-    queries.team({ slug: teamSlug }).messageBoardPost({ postId: post.id }).get.queryOptions()
-  );
-
-  const queryStoreOptions = $derived(
-    viewingInfinite
-      ? queries.team({ slug: teamSlug }).infiniteMessageBoardPost.get.infiniteQueryOptions({
-          query: { limit: 10 },
-        })
-      : queries.team({ slug: teamSlug }).messageBoardPost({ postId: post.id }).get.queryOptions()
-  );
-  const queryClient = useQueryClient();
-  const session = useSession();
+  const z = useZero();
   const handleSubmitReaction = async (e: Emoji) => {
     reactionPickerOpen = false;
-    await queryClient.cancelQueries(queryStoreOptions);
-    if (!viewingInfinite) {
-      optimisticCreateReactionNonInfinite(
-        e.skins[0].native,
-        queryClient,
-        session,
-        teamSlug,
-        post.id
-      );
-    } else {
-      optimisticCreateReactionInfinite(e.skins[0].native, queryClient, session, teamSlug, post.id);
-    }
-    await $reactionMutation.mutateAsync(
-      { emoji: e.skins[0].native },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries(infiniteQueryOptions);
-          await queryClient.invalidateQueries(nonInfiniteQueryOptions);
-          await queryClient.refetchQueries(infiniteQueryOptions);
-          await queryClient.refetchQueries(nonInfiniteQueryOptions);
-        },
-        onError: async (error) => {
-          if (!viewingInfinite) {
-            optimisticRevertReactionNonInfinite(
-              e.skins[0].native,
-              queryClient,
-              session,
-              teamSlug,
-              post.id
-            );
-          } else {
-            optimisticRevertReactionInfinite(
-              e.skins[0].native,
-              queryClient,
-              session,
-              teamSlug,
-              post.id
-            );
-          }
-          toast.error("Failed to add reaction");
-          captureException(error);
-
-          await queryClient.invalidateQueries(infiniteQueryOptions);
-          await queryClient.invalidateQueries(nonInfiniteQueryOptions);
-          await queryClient.refetchQueries(infiniteQueryOptions);
-          await queryClient.refetchQueries(nonInfiniteQueryOptions);
-        },
-      }
-    );
+    z.current.mutate.postReaction.create({
+      emoji: e.skins[0].native,
+      postId: post.id,
+      id: createId(),
+    });
     onSubmitReaction?.(e);
   };
 </script>
+
+{#snippet replyContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? replyTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reply</p>
+  </Tooltip.Content>
+{/snippet}
 
 <div class="mr-1 flex items-center">
   <Tooltip.Root delayDuration={700}>
@@ -134,16 +64,21 @@
             onclick: createNonPropagatingHandler(handlePressAddReply),
           })}
           variant="ghost"
-          disabled={shouldDisable}
+          bind:ref={replyTooltipTrigger}
           class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
         >
           <MessageCircle class="!size-5" />
         </Button>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-      <p>Add a reply</p>
-    </Tooltip.Content>
+
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render replyContent()}
+      </Tooltip.Portal>
+    {:else}
+      {@render replyContent()}
+    {/if}
   </Tooltip.Root>
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
@@ -159,7 +94,7 @@
                   onclick: createNonPropagatingHandler(handlePressAddReaction),
                 })}
                 variant="ghost"
-                disabled={shouldDisable}
+                bind:ref={reactionTooltipTrigger}
                 class={cn(
                   "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
@@ -172,8 +107,21 @@
         </MessageBoardPostReactionPicker>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150">
-      <p>Add a reaction</p>
-    </Tooltip.Content>
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render reactionContent()}
+      </Tooltip.Portal>
+    {:else}
+      {@render reactionContent()}
+    {/if}
   </Tooltip.Root>
 </div>
+
+{#snippet reactionContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? reactionTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reaction</p>
+  </Tooltip.Content>
+{/snippet}

@@ -1,11 +1,12 @@
-import { error } from "@sveltejs/kit";
+import { redirect } from "@sveltejs/kit";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = ({ url: { searchParams } }) => {
   const id = searchParams.get("id");
 
   if (!id) {
-    throw error(400, "Invalid invitation link");
+    /// TODO: SHOW A TOAST WHEN THIS HAPPENS
+    throw redirect(400, "/auth?er=noinvite");
   }
 
   return {

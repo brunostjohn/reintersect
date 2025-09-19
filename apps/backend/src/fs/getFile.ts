@@ -1,6 +1,7 @@
 import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
-import { env } from "@/env";
 import { startSpan } from "@sentry/node";
+import { Resource } from "sst";
+import { base64decode } from "nodejs-base64";
 
 export interface GetFileOptions<K> {
   key?: K;
@@ -16,14 +17,17 @@ export const getFile = <K extends string | undefined | null>({
   startSpan({ op: "cloudfront.sign", name: "getFile" }, (span) => {
     if (!key) return undefined;
 
-    const cdnUrl = `https://${cdn}.cdn.reintersect.com/`;
+    const cdnUrl =
+      process.env.APP_STAGE === "production"
+        ? `https://${cdn}.cdn.reintercect.com/`
+        : `https://${process.env.APP_STAGE}.${cdn}.cdn-internal.corp.reintersect.com/`;
     const url = `${cdnUrl}${key}`;
     if (key.startsWith(cdnUrl)) return key;
     if (cdn === "apollo") return url;
 
     const signedUrl = getSignedUrl({
-      keyPairId: env.CLOUDFRONT_KEYPAIR_ID,
-      privateKey: env.AWS_SIGN_KEY,
+      keyPairId: Resource.CLOUDFRONT_KEYPAIR_ID.value,
+      privateKey: base64decode(Resource.CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED.value),
       dateLessThan: new Date(Date.now() + expireIn * 1000).toISOString(),
       url,
     });

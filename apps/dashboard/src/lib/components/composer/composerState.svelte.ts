@@ -2,6 +2,7 @@ const createComposerState = () => {
   let open = $state(false);
   let subscribers = $state<((open: boolean) => void)[]>([]);
   let hasUserFuckedWithComposer = $state(false);
+  let resetOnNextOpen = $state(false);
   return {
     set open(value: boolean) {
       open = value;
@@ -21,6 +22,12 @@ const createComposerState = () => {
     },
     unsubscribe(callback: (open: boolean) => void) {
       subscribers = subscribers.filter((cb) => cb !== callback);
+    },
+    get resetOnNextOpen() {
+      return resetOnNextOpen;
+    },
+    set resetOnNextOpen(value: boolean) {
+      resetOnNextOpen = value;
     },
   };
 };

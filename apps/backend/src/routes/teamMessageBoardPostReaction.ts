@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { getFile } from "@/fs";
@@ -20,7 +20,7 @@ export const getComment = async (commentId: string) => {
   });
 
   if (!comment) {
-    throw error(404, "Comment not found");
+    throw new Error("Comment not found");
   }
 
   const { result: reactions } = await db.teamMessageBoardPostCommentReaction.groupBy({
@@ -90,6 +90,7 @@ export const getComment = async (commentId: string) => {
 export const teamMessageBoardPostReactionHandle = createElysia({
   guardOrg: true,
   guardUser: true,
+  detail: { tags: ["Team", "MessageBoardPost", "Reaction"] },
 })
   .post(
     "/team/:slug/messageBoardPost/:postId/reaction",
@@ -198,7 +199,7 @@ export const teamMessageBoardPostReactionHandle = createElysia({
       });
 
       if (!teamMember) {
-        return error(404, "Team member not found");
+        return new Response("Team member not found", { status: 404 });
       }
 
       const { result: count } = await db.teamMessageBoardPostCommentReaction.count({
@@ -261,7 +262,7 @@ export const teamMessageBoardPostReactionHandle = createElysia({
       });
 
       if (!teamMember) {
-        return error(404, "Team member not found");
+        return new Response("Team member not found", { status: 404 });
       }
 
       const { result: reaction } = await db.teamMessageBoardPostCommentReaction.findFirst({

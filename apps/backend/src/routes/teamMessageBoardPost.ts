@@ -1,4 +1,4 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import SuperJSON from "superjson";
 import { createElysia } from "./elysia";
 import { createRedis, db, redis } from "@/db";
@@ -48,7 +48,7 @@ export const getPost = async (postId: string, slug: string, memberId: string) =>
     });
 
     if (!post) {
-      throw error(404, "Post not found");
+      throw new Error("Post not found");
     }
 
     const { result: commentCount } = await tx.teamMessageBoardPostComment.count({
@@ -104,7 +104,7 @@ export const getPost = async (postId: string, slug: string, memberId: string) =>
         });
 
         if (!author) {
-          throw error(404, "Author not found");
+          throw new Error("Author not found");
         }
 
         author.image = author.image ? getFile({ key: author.image }) : null;
@@ -300,7 +300,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        return error(404, "Team not found");
+        return new Response("Team not found", { status: 404 });
       }
 
       const limit = queryLimit ?? 50;
@@ -498,7 +498,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        return error(404, "Team not found");
+        return new Response("Team not found", { status: 404 });
       }
 
       const post = await getPost(postId, slug, id);
@@ -529,7 +529,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        return error(404, "Team not found");
+        return new Response("Team not found", { status: 404 });
       }
 
       const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
@@ -641,7 +641,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        return error(404, "Team not found");
+        return new Response("Team not found", { status: 404 });
       }
 
       await db.teamMessageBoardPost.delete({
@@ -691,7 +691,7 @@ export const teamMessageBoardPostHandle = createElysia({
       });
 
       if (!team) {
-        return error(404, "Team not found");
+        return new Response("Team not found", { status: 404 });
       }
 
       const { result: post } = await db.teamMessageBoardPost.update({
@@ -762,13 +762,13 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
-      if (!sub) return error(404, "Not subscribed");
+      if (!sub) return new Response("Not subscribed", { status: 404 });
 
       const { result: team } = await db.team.findFirst({
         where: teamWithMemberIdAndSlug(slug, id),
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
       await novu.topics.subscriptions.delete(
@@ -808,7 +808,7 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
-      if (!team) return error(404, "Team not found");
+      if (!team) return new Response("Team not found", { status: 404 });
 
       const { result: sub } = await db.teamMessageBoardPostSubscriber.findFirst({
         where: {
@@ -819,7 +819,7 @@ export const teamMessageBoardPostHandle = createElysia({
         },
       });
 
-      if (sub && sub.receiveNotifications) return error(400, "Already subscribed");
+      if (sub && sub.receiveNotifications) return new Response("Already subscribed", { status: 400 });
 
       const topicKey = createNewPostReplyTopicKey(team.orgId, team.id, postId);
       await novu.topics.subscriptions.create(

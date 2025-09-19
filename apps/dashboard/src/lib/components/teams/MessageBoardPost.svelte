@@ -3,24 +3,22 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { reactiveQueryArgs, useSession, useTimestamp } from "$lib/hooks";
+  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { queries, type InferOutput } from "$lib/backendClient";
-  import { createCommentMutation } from "./commentMutation";
-  import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
   import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
-  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
   import { page } from "$app/state";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
+  import { resolve } from "$app/paths";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    post: InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["get"] & {
-      pending?: true;
-    };
+    post: ThisPostResult;
     teamSlug: string;
     isLastPost?: boolean;
     fetchNextPage?: () => void;
@@ -35,19 +33,7 @@
     expandComments = false,
   }: Props = $props();
 
-  const sessionStore = useSession();
-  const authorImage = $derived(
-    post.pending ? sessionStore?.user?.image : post.author?.user.imageUrl
-  );
-  const author = $derived(post.pending ? sessionStore?.user : post.author?.user);
-  const initials = $derived(
-    author?.firstName && author?.lastName ? `${author.firstName[0]}${author.lastName[0]}` : ""
-  );
-  const authorName = $derived(
-    post.author?.user.id === sessionStore?.user?.id || post.pending
-      ? "You"
-      : `${author?.firstName} ${author?.lastName}`
-  );
+  const auth = useAuthContext();
 
   let containerDiv = $state<HTMLDivElement | null>(null);
 
@@ -69,73 +55,9 @@
   });
 
   const timestamp = useTimestamp(() => ({
-    time: post.createdAt,
+    time: new Date(post.createdAt),
     element: containerDiv!,
   }));
-
-  const queryClient = useQueryClient();
-
-  let commentContent = $state<JSONContent | null>(null);
-  const commentMutation = createCommentMutation(
-    queryClient,
-    () => ({
-      postId: post.id,
-      teamSlug,
-    }),
-    () => {
-      commentContent = null;
-    }
-  );
-
-  const isSubmittable = $derived(
-    commentContent !== null && "content" in (commentContent?.content?.[0] ?? {})
-  );
-  const handleSubmit = () => {
-    if (!isSubmittable) return;
-    $commentMutation.mutate({ content: commentContent });
-  };
-
-  const commentsOptions = $derived(
-    queries
-      .team({ slug: teamSlug })
-      .messageBoardPost({ postId: post.id })
-      .infiniteComments.get.infiniteQueryOptions({ query: { limit: expandComments ? 4 : 1 } })
-  );
-  const commentsQuery = createInfiniteQuery(
-    reactiveQueryArgs(() => ({
-      ...commentsOptions,
-      getNextPageParam: (lastPage) => lastPage?.nextCursor,
-    }))
-  );
-
-  let lastViewingComment = $state<HTMLElement>();
-  let observer = $state<IntersectionObserver | null>(null);
-
-  $effect(() => {
-    if (!lastViewingComment) return;
-
-    // disconnect existing observer
-    if (observer) {
-      observer.disconnect();
-    }
-
-    // set an observer on the last viewing comment then if entry is intersecting and there is a next page, fetch the next page
-    observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && $commentsQuery.hasNextPage) {
-        $commentsQuery.fetchNextPage();
-      }
-    });
-
-    // observe the last viewing comment
-    if (lastViewingComment) {
-      observer.observe(lastViewingComment);
-    }
-
-    // cleanup when done
-    return () => {
-      observer?.disconnect();
-    };
-  });
 
   let replyEditor = $state<Tiptap | null>(null);
 
@@ -153,7 +75,7 @@
 {#if expandComments}
   {@render postComponent()}
 {:else}
-  <a href={`/circles/${teamSlug}/conversation/${post.id}`} class="contents">
+  <a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
     {@render postComponent()}
   </a>
 {/if}
@@ -162,68 +84,70 @@
   <div
     class={cn(
       "overflow-hidden rounded-xl border transition-all",
-      post.pending && "pointer-events-none animate-pulse",
       !expandComments && "hover:border-muted-foreground/30"
     )}
     bind:this={containerDiv}
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
       <Avatar.Root class="size-10">
-        <Avatar.Image src={authorImage} />
-        <Avatar.Fallback class="bg-muted-foreground/20 text-sm">{initials}</Avatar.Fallback>
+        <Avatar.Image src={wrapApollo(post.author?.user?.image)} loading="lazy" />
+        <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
+          >{post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}</Avatar.Fallback
+        >
       </Avatar.Root>
       <div class="flex flex-col gap-1">
-        {#if post.pending}
-          <p class="text-muted-foreground text-sm">Posting...</p>
-        {:else}
-          <p class="tracking-tigher leading-none">{authorName} posted...</p>
-          {#if post.author?.subtitle}
-            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
-              {post.author?.subtitle}
-            </p>
-          {/if}
+        <p class="tracking-tigher leading-none">
+          {post.author?.user?.firstName}
+          {post.author?.user?.lastName} posted...
+        </p>
+        {#if post.author?.subtitle}
+          <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+            {post.author?.subtitle}
+          </p>
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        {#if !post.pending}
-          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
-        {/if}
-        {#if post.author?.user.id === sessionStore?.user?.id}
+        <p class="text-muted-foreground text-sm">{timestamp.time}</p>
+        {#if post?.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>
     </div>
 
-    <Tiptap
-      class="mb-2 px-6 text-3xl font-semibold"
-      json={post.title as unknown as JSONContent}
-      type="title"
-      editable={false}
-      autofocus={false}
-      disableDefaultExtensions
-    />
-    <Tiptap
-      json={post.content as JSONContent}
-      editable={false}
-      autofocus={false}
-      bind:this={replyEditor}
-      class="mb-6 px-6"
-      type="posts"
-    />
+    {#key post.title}
+      <Tiptap
+        class="mb-2 px-6 text-3xl font-semibold"
+        json={post.title as unknown as JSONContent}
+        type="title"
+        editable={false}
+        autofocus={false}
+        disableDefaultExtensions
+      />
+    {/key}
+    {#key post.content}
+      <Tiptap
+        json={post.content as JSONContent}
+        editable={false}
+        autofocus={false}
+        bind:this={replyEditor}
+        class="mb-6 px-6"
+        type="posts"
+      />
+    {/key}
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={false} />
-      {#if post?.highCommenters?.length > 0}
+      {#if post?.comments?.length > 0}
         <HighCommenters {post} />
       {/if}
-      {#if post?.reactions?.length > 0}
-        <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={false} />
+      {#if post?.TeamMessageBoardPostReaction?.length > 0}
+        <MessageBoardPostReactionList {post} />
       {/if}
     </div>
 
     {#if expandComments}
-      <MessageBoardPostCommentFields {teamSlug} postId={post.id} />
-      <MessageBoardPostComments {teamSlug} postId={post.id} />
+      <MessageBoardPostCommentFields postId={post.id} />
+      <MessageBoardPostComments {post} />
     {/if}
   </div>
 {/snippet}

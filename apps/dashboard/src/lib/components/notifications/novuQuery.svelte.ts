@@ -1,9 +1,10 @@
-import { reactiveQueryArgs, type SessionStore } from "$lib/hooks";
+import { reactiveQueryArgs } from "$lib/hooks";
 import { Novu, type InboxNotification, type NotificationFilter } from "@novu/js";
 import { createInfiniteQuery, type InfiniteData } from "@tanstack/svelte-query";
+import type { AuthContext } from "../AuthGuard.svelte";
 
 interface NovuQueryOptions {
-  session: SessionStore;
+  auth: AuthContext;
   novu?: Novu;
   snoozed?: boolean;
   archived?: boolean;
@@ -11,12 +12,12 @@ interface NovuQueryOptions {
 }
 
 export const novuQueryKey = (
-  session: SessionStore,
+  auth: AuthContext,
   { archived, snoozed, unread }: { archived?: boolean; snoozed?: boolean; unread?: boolean }
 ) => [
   "novu",
-  session.user?.id,
-  session.member?.id,
+  auth.userId,
+  auth.memberId,
   {
     archived: archived ?? false,
     snoozed: snoozed ?? false,
@@ -45,8 +46,8 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
     reactiveQueryArgs(() => ({
       queryKey: [
         "novu",
-        novuOptions().session.user?.id,
-        novuOptions().session.member?.id,
+        novuOptions().auth.userId,
+        novuOptions().auth.memberId,
         {
           archived: novuOptions().archived,
           snoozed: novuOptions().snoozed,
@@ -103,6 +104,7 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
             redirect,
             data,
             workflow,
+            transactionId,
           }) =>
             ({
               id,
@@ -127,6 +129,7 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
               redirect,
               data,
               workflow,
+              transactionId,
             }) satisfies InboxNotification
         );
 
@@ -137,7 +140,7 @@ export const createNovuQuery = (novuOptions: () => NovuQueryOptions) =>
       },
 
       initialPageParam: 0,
-      disabled: !novuOptions().session.member?.id || !novuOptions().novu,
+      disabled: !novuOptions().auth.memberId || !novuOptions().novu,
       getNextPageParam: (lastPage, pages) =>
         lastPage.notifications?.length === 100 ? pages.length * 100 : undefined,
     }))

@@ -1,0 +1,76 @@
+import { SessionContext, Schema } from "@/zero";
+import { CustomMutatorDefs, ReadonlyJSONValue, Transaction } from "@rocicorp/zero";
+
+export interface CreateCommentArgs {
+  content: ReadonlyJSONValue;
+  postId: string;
+  id: string;
+}
+
+export interface DeleteCommentArgs {
+  id: string;
+}
+
+export const createCommentClientMutators = (session: SessionContext) =>
+  ({
+    comment: {
+      create: async (tx: Transaction<Schema>, { content, postId, id }: CreateCommentArgs) => {
+        const team = await tx.query.team
+          .whereExists("members", (q) =>
+            q
+              .where("memberId", "=", session.memberId)
+              .where("disabled", "=", false)
+              .whereExists("member", (q) =>
+                q
+                  .where("deactivated", "=", false)
+                  .whereExists("user", (q) =>
+                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                  )
+              )
+          )
+          .one();
+
+        if (!team) {
+          throw new Error("Team not found");
+        }
+
+        await tx.mutate.teamMessageBoardPostComment.insert({
+          id,
+          content,
+          postId,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          authorId: session.memberId,
+        });
+      },
+      delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {
+        const comment = await tx.query.teamMessageBoardPostComment
+          .where("id", "=", id)
+          .whereExists("post", (q) =>
+            q.whereExists("team", (q) =>
+              q.whereExists("members", (q) =>
+                q
+                  .where("memberId", "=", session.memberId)
+                  .where("disabled", "=", false)
+                  .whereExists("member", (q) =>
+                    q
+                      .where("deactivated", "=", false)
+                      .whereExists("user", (q) =>
+                        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                      )
+                  )
+              )
+            )
+          )
+          .one();
+
+        if (!comment) {
+          throw new Error("Comment not found");
+        }
+
+        await tx.mutate.teamMessageBoardPostComment.delete({
+          id,
+        });
+      },
+    },
+  }) satisfies CustomMutatorDefs;

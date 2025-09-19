@@ -1,0 +1,22 @@
+import { type ExtensionConfig, type JSONContent, generateHTML } from "@tiptap/core";
+import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
+
+export const convertToMarkdown = (
+  content: JSONContent,
+  type: ExtensionType,
+  options?: ExtensionConfig
+) => {
+  const html = generateHTML(
+    content,
+    getExtensions(type, {
+      editable: false,
+      autofocus: false,
+      smallerHeadings: true,
+      disableDragHandle: true,
+      disableDefaultExtensions: false,
+      ...options,
+    })
+  );
+
+  return html.replace(/<[^>]+>/g, "");
+};

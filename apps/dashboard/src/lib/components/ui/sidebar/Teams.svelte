@@ -1,34 +1,32 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
   import { Plus, Shapes } from "@reintersect/ui/icons";
-  import { createQuery } from "@tanstack/svelte-query";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
-  import { eden } from "$lib/backendClient";
   import TeamsForm from "./TeamsForm.svelte";
-  import { auth } from "$lib/authClient";
-  import { useSession } from "$lib/hooks";
   import { Novu } from "@novu/js";
   import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
   import { dev } from "$app/environment";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { createNovuQuery } from "$lib/components/notifications";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { myCircles, meMember } from "@reintersect/backend/zeroSchema";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
-  const teamsQuery = eden.team.get.createQuery({ params: {} }, { refetchInterval: 5000 });
+  const teamsQuery = useZeroQuery((auth) => myCircles(auth));
 
-  const session = useSession();
-  const novuHashQuery = eden.member.novu.get.createQuery();
+  const auth = useAuthContext();
+
   const novu = $derived(
-    $session.data?.member?.id && $novuHashQuery.data?.hash
+    auth.memberId && auth.novuHash
       ? new Novu({
-          subscriber: $session.data?.member?.id!,
-          subscriberHash: $novuHashQuery.data?.hash,
+          subscriber: auth.memberId,
+          subscriberHash: auth.novuHash,
           applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
         })
       : undefined
   );
 
   const novuQuery = createNovuQuery(() => ({
-    session,
+    auth,
     novu,
     snoozed: false,
     archived: false,
@@ -51,27 +49,14 @@
       )
   );
 
-  $inspect(counts);
-
-  const hasCreateCirclePermissionQuery = createQuery({
-    queryKey: ["hasCreateCirclePermission", "session"],
-    queryFn: async () => {
-      const { data } = await auth.organization.hasPermission({
-        permission: {
-          circle: ["create"],
-        },
-      });
-
-      return data?.success ?? false;
-    },
-  });
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
 
   let createNewOpen = $state(false);
 </script>
 
 <Sidebar.Group class="desktop:no-drag">
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
-  {#if $hasCreateCirclePermissionQuery.data}
+  {#if meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"}
     <Dialog.Root bind:open={createNewOpen}>
       <Dialog.Trigger>
         {#snippet child({ props: dialogProps })}
@@ -98,14 +83,16 @@
   {/if}
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if $teamsQuery.data}
-        {#each $teamsQuery.data as team (team.id)}
-          <TeamsCollapsible
-            name={team.name}
-            emoji={team.emoji}
-            slug={team.slug}
-            notificationCount={counts?.[team.id] ?? 0}
-          />
+      {#if teamsQuery.current}
+        {#each teamsQuery.current as { id, team } (id)}
+          {#if team}
+            <TeamsCollapsible
+              name={team.name}
+              emoji={team.emoji}
+              slug={team.slug}
+              notificationCount={counts?.[team.id] ?? 0}
+            />
+          {/if}
         {:else}
           <div
             class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
@@ -115,12 +102,13 @@
           </div>
         {/each}
       {:else}
-        {#each Array(2) as _}
+        {#each Array(2) as _, i (i)}
           <div class="flex flex-row gap-1 px-1 py-1.5">
             <Skeleton class="ml-1 h-4 w-4" />
             <Skeleton class="h-4 w-full" />
           </div>
-        {/each}{/if}
+        {/each}
+      {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>
 </Sidebar.Group>

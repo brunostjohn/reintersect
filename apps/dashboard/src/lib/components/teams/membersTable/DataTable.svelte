@@ -1,47 +1,54 @@
 <script lang="ts">
-  import { getCoreRowModel, type PaginationState } from "@tanstack/table-core";
+  import {
+    getCoreRowModel,
+    type PaginationState,
+    getPaginationRowModel,
+  } from "@tanstack/table-core";
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { eden, queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { membersTableColumns } from "./index";
   import InvitePopover from "./InviteMemberPopover.svelte";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { circleMembers } from "@reintersect/backend/zeroSchema";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   const { slug }: DataTableProps = $props();
 
-  const pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersOptions = $derived(
-    queries.team({ slug: slug }).members.get.queryOptions({
-      query: {
-        limit: pagination.pageSize,
-        page: pagination.pageIndex + 1,
-        search: debouncedSearchValue.current.trim(),
-      },
-      params: { slug },
-    })
+  const zeroQuery = useZeroQuery((auth) =>
+    circleMembers(auth, { circleSlug: slug, searchValue: debouncedSearchValue.current.trim() })
   );
-  const membersQuery = createQuery(reactiveQueryArgs(() => membersOptions));
 
   type DataTableProps = {
     slug: string;
   };
 
-  const columns = $derived(
-    membersTableColumns(slug, pagination.pageSize, pagination.pageIndex + 1)
-  );
+  let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
+
+  const columns = $derived(membersTableColumns(slug));
 
   const table = $derived(
     createSvelteTable({
       get data() {
-        return $membersQuery.data?.members ?? [];
+        return zeroQuery.current.filter((member) => member?.member?.user) ?? [];
       },
       columns,
       getCoreRowModel: getCoreRowModel(),
+      getPaginationRowModel: getPaginationRowModel(),
+      onPaginationChange: (updater) => {
+        if (typeof updater === "function") {
+          pagination = updater(pagination);
+        } else {
+          pagination = updater;
+        }
+      },
+      state: {
+        get pagination() {
+          return pagination;
+        },
+      },
     })
   );
 </script>
@@ -53,18 +60,13 @@
         placeholder="Filter emails..."
         class="max-w-sm"
         bind:value={searchValue}
-        disabled={!$membersQuery.data}
+        disabled={!zeroQuery.current}
       />
-      <InvitePopover
-        disabled={!$membersQuery.data}
-        {slug}
-        limit={pagination.pageSize}
-        page={pagination.pageIndex + 1}
-      />
+      <InvitePopover disabled={!zeroQuery.current} {slug} />
     </div>
   </div>
   <div class="rounded-md border">
-    {#if $membersQuery.data}
+    {#if !zeroQuery.isFetching && zeroQuery.current}
       <Table.Root>
         <Table.Header>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
@@ -99,7 +101,7 @@
         </Table.Body>
       </Table.Root>
     {:else}
-      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
+      <div class="text-muted-foreground flex flex-col items-center gap-1 p-4">
         <LoaderCircle class="animate-spin" />
         <p>Fetching members...</p>
       </div>
@@ -109,20 +111,16 @@
     <Button
       variant="outline"
       size="sm"
-      onclick={() => {
-        pagination.pageIndex -= 1;
-      }}
-      disabled={pagination.pageIndex < 1}
+      onclick={() => table.previousPage()}
+      disabled={!table.getCanPreviousPage()}
     >
       Previous
     </Button>
     <Button
       variant="outline"
       size="sm"
-      onclick={() => {
-        pagination.pageIndex += 1;
-      }}
-      disabled={!$membersQuery.data?.hasNext}
+      onclick={() => table.nextPage()}
+      disabled={!table.getCanNextPage()}
     >
       Next
     </Button>

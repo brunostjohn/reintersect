@@ -1,18 +1,27 @@
 <script lang="ts">
   import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { HeartHandshake, LogOut, SquareKanban } from "@reintersect/ui/icons";
+  import { HeartHandshake, LogOut } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
   import { onMount } from "svelte";
-  import { useSession } from "$lib/hooks";
   import UserAvatar from "../UserAvatar.svelte";
   import { auth } from "$lib/authClient";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { dropAllDatabases } from "@rocicorp/zero";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { wrapApollo } from "$lib/utils";
 
-  const session = useSession();
-  const { user } = $derived(session);
   const qc = useQueryClient();
-  const initials = $derived((user?.firstName?.charAt(0) ?? "") + (user?.lastName?.charAt(0) ?? ""));
+
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+
+  const initials = $derived(
+    (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +
+      (meMemberQuery.current?.user?.lastName?.charAt(0) ?? "")
+  );
 
   const handleSignOut = async () => {
     const { error } = await auth.signOut({
@@ -26,9 +35,14 @@
       toast.error("Failed to sign out");
     }
 
-    await qc.invalidateQueries({ queryKey: ["session"] });
-    await qc.refetchQueries({ queryKey: ["session"] });
-    await qc.invalidateQueries({ refetchType: "all" });
+    await qc.invalidateQueries({ queryKey: ["authContext"] });
+    await qc.refetchQueries({ queryKey: ["authContext"] });
+
+    const { errors } = await dropAllDatabases();
+    if (errors.length > 0) {
+      toast.error("Failed to sign out");
+    }
+    await goto(resolve("/auth"));
   };
 
   let intercomOpen = $state(false);
@@ -71,7 +85,10 @@
           class="flex h-full w-full flex-row items-center justify-start gap-2 p-2"
         >
           <UserAvatar class="size-8" placeholderClass="text-xs" />
-          <p class="text-sm font-medium">{user?.firstName} {user?.lastName}</p>
+          <p class="text-sm font-medium">
+            {meMemberQuery.current?.user?.firstName}
+            {meMemberQuery.current?.user?.lastName}
+          </p>
         </Button>
       {/snippet}
     </Dropdown.Trigger>
@@ -86,14 +103,20 @@
       <Dropdown.Label class="p-0 font-normal">
         <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
           <Avatar.Root class="h-8 w-8 rounded-lg">
-            <Avatar.Image src={user?.image} alt={user?.name} />
+            <Avatar.Image
+              src={wrapApollo(meMemberQuery.current?.user?.image)}
+              alt={meMemberQuery.current?.user?.name}
+            />
             <Avatar.Fallback class="rounded-lg">{initials}</Avatar.Fallback>
           </Avatar.Root>
           <div class="grid flex-1 text-left text-sm leading-tight">
-            {#if user?.firstName && user?.lastName}
-              <span class="truncate font-semibold">{user?.firstName} {user?.lastName}</span>
+            {#if meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName}
+              <span class="truncate font-semibold"
+                >{meMemberQuery.current?.user?.firstName}
+                {meMemberQuery.current?.user?.lastName}</span
+              >
             {/if}
-            <span class="truncate text-xs">{user?.email}</span>
+            <span class="truncate text-xs">{meMemberQuery.current?.user?.email}</span>
           </div>
         </div>
       </Dropdown.Label>

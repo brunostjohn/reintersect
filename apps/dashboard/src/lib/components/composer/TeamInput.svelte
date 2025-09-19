@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { eden } from "$lib/backendClient";
   import { useTippy } from "$lib/hooks";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { myCircles } from "@reintersect/backend/zeroSchema";
   import { Command, type CommandRef } from "@reintersect/ui";
 
   interface Props {
@@ -35,7 +36,7 @@
     }
   });
 
-  const teamsQuery = eden.team.get.createQuery();
+  const circlesQuery = useZeroQuery((auth) => myCircles(auth));
 
   let commandRef: CommandRef = $state(null)!;
 
@@ -96,11 +97,14 @@
     </Command.Input>
     <Command.List>
       <Command.Empty class="p-4">No results found.</Command.Empty>
-      {#if $teamsQuery.data}
-        {#each $teamsQuery.data as team (team.id)}
-          <Command.Item value={team.slug} onSelect={() => handleItemSelected(team.slug)}>
-            <span>{team.emoji}</span>
-            <p>{team.name}</p>
+      {#if !circlesQuery.isFetching && circlesQuery.current}
+        {#each circlesQuery.current as team (team?.team?.id)}
+          <Command.Item
+            value={team?.team?.slug}
+            onSelect={() => handleItemSelected(team?.team?.slug)}
+          >
+            <span>{team?.team?.emoji}</span>
+            <p>{team?.team?.name}</p>
           </Command.Item>
         {/each}
       {/if}

@@ -3,6 +3,10 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  "@paralleldrive/cuid2": 2.2.2
+  slugify: 1.6.6
+  ## SST PACKAGES ##
+  sst: 3.17.12
   ## NOVU PACKAGES ##
   "@novu/api": 1.5.0
   "@novu/framework": 2.6.7
@@ -14,28 +18,31 @@ catalog:
   "@ap0nia/eden-svelte-query": 0.1.0-next.21
   "@ap0nia/eden": 1.0.0-next.21
   "@ap0nia/eden-tanstack-query": 1.0.0-next.21
+  "@rocicorp/zero": 0.23.2025090100
+  "@rocicorp/logger": 5.4.0
+  "@passionfroot/prisma-generator-zero": 0.4.0
   ## SVELTE PACKAGES ##
-  "@sentry/sveltekit": ^9.30.0
-  "@sveltejs/adapter-auto": ^4.0.0
-  "@sveltejs/adapter-node": ^5.2.12
-  "@sveltejs/adapter-static": ^3.0.8
-  "@sveltejs/adapter-vercel": ^5.6.3
-  "@sveltejs/enhanced-img": ^0.4.4
-  "@sveltejs/kit": ^2.17.3
-  "@sveltejs/package": ^2.0.0
-  "@sveltejs/vite-plugin-svelte": ^5.0.3
-  "@tanstack/eslint-plugin-query": ^5.78.0
+  "@sentry/sveltekit": 10.10.0
+  "@sveltejs/adapter-auto": 6.1.0
+  "@sveltejs/adapter-node": 5.3.1
+  "@sveltejs/adapter-static": 3.0.9
+  "@sveltejs/adapter-vercel": 5.10.2
+  "@sveltejs/enhanced-img": 0.8.1
+  "@sveltejs/kit": 2.37.0
+  "@sveltejs/package": 2.5.0
+  "@sveltejs/vite-plugin-svelte": 6.1.4
+  "@tanstack/eslint-plugin-query": 5.78.0
   "@tanstack/svelte-query": 5.77.2
   "@tanstack/svelte-query-devtools": 5.77.2
-  "@sveltejs/adapter-cloudflare": ^6.0.1
-  svelte: ^5.31.1
+  "@sveltejs/adapter-cloudflare": 7.2.3
+  svelte: 5.38.6
   svelte-adapter-bun: ^0.5.2
-  svelte-check: ^4.0.0
-  svelte-eslint-parser: 1.2.0
+  svelte-check: ^4.3.1
+  svelte-eslint-parser: 1.3.1
   svelte-meta-tags: ^4.1.1
   svelte-sonner: ^0.3.28
   sveltekit-superforms: ^2.23.1
-  runed: ^0.23.4
+  runed: 0.31.1
   embla-carousel-svelte: ^8.5.2
   formsnap: 2.0.0
   bits-ui: 1.8.0
@@ -45,22 +52,23 @@ catalog:
   vaul-svelte: ^1.0.0-next.6
   nuqs-svelte: ^1.1.4
   ## FRONTEND PACKAGES ##
-  "@tiptap/core": ^2.11.5
-  "@tiptap/extension-bubble-menu": ^2.11.5
-  "@tiptap/extension-collaboration": ^2.11.5
-  "@tiptap/extension-placeholder": ^2.11.5
-  "@tiptap/extension-typography": ^2.11.5
-  "@tiptap/extension-underline": ^2.11.5
-  "@tiptap/pm": ^2.11.5
-  "@tiptap/starter-kit": ^2.11.5
-  "@tiptap/suggestion": ^2.11.5
-  "@tiptap/extension-emoji": ^2.26.0
+  "@tiptap/core": 3.4.2
+  "@tiptap/extension-bubble-menu": 3.4.2
+  "@tiptap/extension-collaboration": 3.4.2
+  "@tiptap/extension-placeholder": 3.4.2
+  "@tiptap/extension-typography": 3.4.2
+  "@tiptap/extension-underline": 3.4.2
+  "@tiptap/pm": 3.4.2
+  "@tiptap/starter-kit": 3.4.2
+  "@tiptap/static-renderer": 3.4.2
+  "@tiptap/suggestion": 3.4.2
+  "@tiptap/extension-emoji": 3.4.2
   tailwind-merge: ^2.6.0
   tailwind-variants: ^0.3.1
   tailwindcss: ^3.4.17
   tailwindcss-animate: ^1.0.7
   tippy.js: ^6.3.7
-  tiptap-extension-global-drag-handle: ^0.1.18
+  tiptap-extension-global-drag-handle: 0.1.18
   clsx: ^2.1.1
   emoji-mart: ^5.6.0
   emoji-picker-element: ^1.26.1
@@ -71,7 +79,7 @@ catalog:
   "@vercel/speed-insights": ^1.2.0
   posthog-js: ^1.255.0
   immer: ^10.1.1
-  vite: ^6.1.0
+  vite: ^7.1.4
   y-prosemirror: ^1.2.16
   "@tanstack/query-core": 5.77.2
   vite-plugin-devtools-json: ^0.1.0
@@ -80,14 +88,15 @@ catalog:
   nock: ^14.0.10
   "@testing-library/svelte": ^5.2.8
   ## LINTER PACKAGES ##
-  eslint: 9.29.0
-  eslint-config-prettier: 10.1.5
+  eslint: 9.34.0
+  eslint-config-prettier: 10.1.8
   "@eslint/eslintrc": 3.3.1
-  "@eslint/js": 9.29.0
-  typescript-eslint: 8.34.1
-  eslint-config-turbo: 2.5.4
-  eslint-plugin-import: 2.31.0
-  eslint-plugin-svelte: 3.9.2
+  "@eslint/js": 9.34.0
+  typescript-eslint: 8.42.0
+  eslint-config-turbo: 2.5.6
+  eslint-plugin-import-x: 4.16.1
+  eslint-import-resolver-typescript: 4.4.4
+  eslint-plugin-svelte: 3.12.1
   "@commitlint/config-conventional": ^19.6.0
   "@commitlint/cz-commitlint": ^19.6.1
   "@commitlint/types": ^19.5.0
@@ -105,7 +114,7 @@ catalog:
   ## CLIS ##
   "@electron-forge/cli": ^7.6.1
   "@commitlint/cli": ^19.6.1
-  "@better-auth/cli": ^1.2.1
+  "@better-auth/cli": 1.3.8
   "@infisical/cli": ^0.34.2
   wrangler: ^4.24.3
   ## ELECTRON PACKAGES ##
@@ -126,26 +135,26 @@ catalog:
   update-electron-app: ^3.1.1
   "@egoist/tipc": ^0.3.2
   ## ELYSIA PACKAGES ##
-  "@elysiajs/cors": ^1.3.1
-  "@elysiajs/eden": ^1.3.1
-  "@elysiajs/swagger": ^1.3.1
-  "@elysiajs/opentelemetry": ^1.3.0
+  "@elysiajs/cors": 1.3.1
+  "@elysiajs/eden": 1.3.1
+  "@elysiajs/swagger": 1.3.1
+  "@elysiajs/opentelemetry": 1.3.0
   "@emoji-mart/data": ^1.2.1
-  elysia: ^1.3.1
+  elysia: 1.3.1
   "@sentry/opentelemetry-node": ^7.114.0
   "@opentelemetry/exporter-trace-otlp-proto": ^0.202.0
   "@opentelemetry/instrumentation-ioredis": ^0.50.0
   "@opentelemetry/sdk-trace-node": ^2.0.1
   "@prisma/instrumentation": ^6.9.0
   ## REACT PACKAGES ##
-  react: ^19.0.0
-  react-dom: ^19.0.0
-  react-email: ^4.0.15
-  "@types/react": ^19.0.9
-  "@react-email/components": ^0.0.41
+  react: 19.0.0
+  react-dom: 19.0.0
+  react-email: 4.0.15
+  "@types/react": 19.0.9
+  "@react-email/components": 0.0.41
   ## SAAS PACKAGES ##
   "@infisical/sdk": ^3.0.5
-  "@sentry/bun": ^9.29.0
+  "@sentry/bun": ^10.10.0
   "@trigger.dev/build": ^3.3.17
   "@trigger.dev/sdk": ^3.3.17
   resend: ^4.1.2
@@ -159,11 +168,11 @@ catalog:
   "@prisma/extension-accelerate": ^1.2.2
   prisma: ^6.7.0
   ## AUTH PACKAGES ##
-  better-auth: ^1.3.4
+  better-auth: 1.3.8
   better-auth-harmony: ^1.2.5
-  "@better-auth/stripe": ^1.3.4
+  "@better-auth/stripe": 1.3.8
   ## OTHER PACKAGES ##
-  "@tiptap/html": ^2.22.3
+  "@tiptap/html": 3.4.2
   "@types/bun": ^1.2.2
   bun-types: ^1.2.2
   glob: ^11.0.1

@@ -2,141 +2,53 @@
   import { Button, Popover, Command, Avatar } from "@reintersect/ui";
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { toast } from "svelte-sonner";
-  import { queries, type InferOutput } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { dev } from "$app/environment";
-  import {
-    createInfiniteQuery,
-    createMutation,
-    useQueryClient,
-    type InfiniteData,
-  } from "@tanstack/svelte-query";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     disabled?: boolean;
     slug: string;
-    limit: number;
-    page: number;
   }
 
-  const { disabled = false, slug, limit, page }: Props = $props();
+  const { disabled = false, slug }: Props = $props();
 
   const popoverOpen = useQueryState("invite", parseAsBoolean.withDefault(false));
   let search = $state("");
 
   const searchValue = new Debounced(() => search, 500);
+  const orgMembersQuery = useZeroQuery((auth) => orgMembers(auth, { search: searchValue.current }));
 
-  const searchOptions = $derived(
-    queries.search.people.get.infiniteQueryOptions({
-      query: {
-        search: searchValue.current,
-        limit: 10,
-        excludeInactive: true,
-        excludeMembersOfCircle: slug,
-      },
-    })
-  );
-  const searchMembers = createInfiniteQuery(
-    reactiveQueryArgs(() => ({
-      ...searchOptions,
-      getNextPageParam: (lastPage) => lastPage?.cursor,
-    }))
+  const membersInCircleQuery = useZeroQuery((auth) => circleMembers(auth, { circleSlug: slug }));
+  const isFetchingMembersNotInCircle = $derived(
+    !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
   );
 
-  const pages = $derived(
-    $searchMembers?.data?.pages
-      ?.map((page) => page.members)
-      .flat()
-      .filter((member) => !member.__exclude)
+  const membersNotInCircle = $derived(
+    orgMembersQuery.current?.filter(
+      (user) =>
+        user.user &&
+        !membersInCircleQuery.current?.some((member) => member.member?.userId === user.userId)
+    )
   );
 
-  const queryClient = useQueryClient();
-  const options = $derived(queries.team({ slug }).members.post.mutationOptions());
-  const inviteMemberMutation = createMutation(reactiveQueryArgs(() => options));
+  const z = useZero();
 
-  const handleItemSelect = (memberId: string) => {
-    $inviteMemberMutation.mutate(
-      { memberId },
-      {
-        onSuccess: async () => {
-          await queryClient.invalidateQueries({
-            queryKey: queries.team({ slug }).members.get.queryOptions({
-              query: { page, limit },
-            }).queryKey,
-          });
-          await queryClient.refetchQueries({
-            queryKey: queries.team({ slug }).members.get.queryOptions({
-              query: { page, limit },
-            }).queryKey,
-          });
-          await queryClient.invalidateQueries({
-            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
-          });
-          await queryClient.refetchQueries({
-            queryKey: queries.team({ slug }).get.queryOptions().queryKey,
-          });
+  const handleItemSelect = async (memberId: string) => {
+    const { client, server } = z.current.mutate.teamMember.add({
+      teamSlug: slug,
+      memberId,
+      id: createId(),
+    });
 
-          await queryClient.cancelQueries({
-            queryKey: queries.search.people.get.infiniteQueryOptions({
-              query: {
-                search: searchValue.current,
-                limit: 10,
-                excludeInactive: true,
-                excludeMembersOfCircle: slug,
-              },
-            }).queryKey,
-          });
+    try {
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to add member", error);
+    }
 
-          await queryClient.cancelQueries({
-            queryKey: queries.search.people.get.infiniteQueryOptions({
-              query: {
-                search: searchValue.current,
-              },
-            }).queryKey,
-          });
-
-          queryClient.setQueryData<InfiniteData<InferOutput["search"]["people"]["get"]>>(
-            queries.search.people.get.infiniteQueryOptions({
-              query: {
-                search: searchValue.current,
-                limit: 10,
-                excludeInactive: true,
-                excludeMembersOfCircle: slug,
-              },
-            }).queryKey,
-            (data) => {
-              if (!data) return data;
-
-              data.pages = data.pages.map((page) => ({
-                ...page,
-                members: page.members.map((member) =>
-                  member.id === memberId ? { ...member, __exclude: true } : member
-                ),
-              }));
-
-              return data;
-            }
-          );
-
-          await queryClient.invalidateQueries({
-            queryKey: queries.search.people.get.infiniteQueryOptions({
-              query: {
-                search: searchValue.current,
-                limit: 10,
-                excludeInactive: true,
-                excludeMembersOfCircle: slug,
-              },
-            }).queryKey,
-          });
-        },
-        onError: (e) => {
-          toast.error("Failed to invite member", {
-            description: dev ? e.message : undefined,
-          });
-        },
-      }
-    );
+    server.catch(standardErrorHandlerFactory("Failed to add member"));
   };
 </script>
 
@@ -150,7 +62,7 @@
     <div class="grid gap-4 p-1">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Add member</h4>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Add a member to your Circle. They will be able to access it immediately.
         </p>
       </div>
@@ -159,25 +71,27 @@
 
         <Command.List>
           <Command.Empty>No results found.</Command.Empty>
-          {#each pages ?? [] as member (member.id)}
-            <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
-              <Avatar.Root>
-                <Avatar.Image src={member.user.imageUrl} />
-                <Avatar.Fallback>
-                  {member.user.firstName?.charAt(0)}{member.user.lastName?.charAt(0)}
-                </Avatar.Fallback>
-              </Avatar.Root>
-              <div class="flex flex-col">
-                <span>
-                  {member.user.firstName}
-                  {member.user.lastName}
-                </span>
-                <span class="text-xs text-muted-foreground">
-                  {member.user.email}
-                </span>
-              </div>
-            </Command.Item>
-          {/each}
+          {#if isFetchingMembersNotInCircle && membersNotInCircle}
+            {#each membersNotInCircle ?? [] as member (member.id)}
+              <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
+                <Avatar.Root>
+                  <Avatar.Image src={wrapApollo(member?.user?.image)} />
+                  <Avatar.Fallback>
+                    {member.user?.firstName?.charAt(0)}{member?.user?.lastName?.charAt(0)}
+                  </Avatar.Fallback>
+                </Avatar.Root>
+                <div class="flex flex-col">
+                  <span>
+                    {member.user?.firstName}
+                    {member.user?.lastName}
+                  </span>
+                  <span class="text-muted-foreground text-xs">
+                    {member.user?.email}
+                  </span>
+                </div>
+              </Command.Item>
+            {/each}
+          {/if}
         </Command.List>
       </Command.Root>
     </div>

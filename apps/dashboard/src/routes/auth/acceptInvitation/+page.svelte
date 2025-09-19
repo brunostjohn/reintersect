@@ -8,7 +8,6 @@
 
 <SetupScreenShell>
   <LoginForm
-    overrideTitle="It's good to meet you."
     overrideDescription="To accept the invitation, create an account."
     inviteId={data.id}
   />

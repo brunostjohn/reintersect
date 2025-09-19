@@ -3,28 +3,27 @@
   import { superForm } from "sveltekit-superforms";
   import { zodClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { useQueryClient } from "@tanstack/svelte-query";
-  import { captureException } from "@sentry/sveltekit";
   import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
-  import { eden } from "$lib/backendClient";
-  import { toast } from "svelte-sonner";
+  import { useZero } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { edenRaw } from "$lib/backendClient";
+  import { createMutation } from "@tanstack/svelte-query";
 
   const session = useSession();
-  const { user, member } = $derived(session);
+  const { user } = $derived(session);
+  const z = useZero();
 
-  const qc = useQueryClient();
-  const memberMutation = eden.member.me.patch.createMutation();
+  let hasError = $state(false);
 
   const form = superForm(
     {
-      firstName: session?.user?.firstName,
-      lastName: session?.user?.lastName,
-      email: session?.user?.email,
+      firstName: $session?.data?.user?.firstName,
+      lastName: $session?.data?.user?.lastName,
+      email: $session?.data?.user?.email,
       subtitle: $session.data?.member?.subtitle,
-      image: undefined as File | undefined,
     },
     {
       validators: zodClient(profileFormSchema),
@@ -35,61 +34,90 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
-        await $memberMutation.mutateAsync({
-          firstName: $formData.firstName ?? undefined,
-          lastName: $formData.lastName ?? undefined,
-          image: $formData.image ?? undefined,
+        hasError = false;
+
+        const { client, server } = z.current.mutate.member.updateProfile({
+          firstName: $formData.firstName ?? "",
+          lastName: $formData.lastName ?? "",
+          subtitle: $formData.subtitle ?? "",
         });
+
+        try {
+          await client;
+        } catch (error) {
+          hasError = true;
+          standardErrorHandler("Failed to update profile", error);
+        }
+
+        server.catch(standardErrorHandlerFactory("Failed to update profile"));
+
         await session.updateUser({
-          firstName: $formData.firstName ?? undefined,
-          lastName: $formData.lastName ?? undefined,
-        });
-
-        await qc.cancelQueries({ queryKey: ["session"] });
-        await qc.invalidateQueries({ queryKey: ["session"] });
-        await qc.refetchQueries({ queryKey: ["session"] });
-
-        toast.success("Profile updated", {
-          description: "Your profile has been updated successfully.",
+          firstName: $formData.firstName,
+          lastName: $formData.lastName,
         });
       },
     }
   );
   const { form: formData, enhance, delayed } = form;
 
+  const imageUpdateMutation = createMutation({
+    mutationFn: async (file: File) => {
+      const { data, error } = await edenRaw.member.me.image.patch({
+        image: file,
+      });
+
+      if (error) {
+        throw new Error("Failed to update profile image", { cause: error });
+      }
+
+      return data;
+    },
+  });
+
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = file;
+    const { resolvedImage } = await $imageUpdateMutation.mutateAsync(file);
 
-    form.submit();
+    if (resolvedImage) {
+      session.updateUser({
+        image: resolvedImage,
+      });
+    }
   };
 
-  const debouncedInput = useDebounce(() => form.submit(), 300);
+  const debouncedInput = useDebounce(() => form.submit(), 1000);
 </script>
 
-<div class="flex flex-row items-center justify-start gap-4 align-middle">
-  {#key $memberMutation.isError}
-    <ImageCropper.Root
-      src={user?.image ?? undefined}
-      onCropped={handleCropped}
-      disabled={$delayed && !$memberMutation.isError}
-    >
-      <ImageCropper.UploadTrigger>
-        <ImageCropper.Preview />
-      </ImageCropper.UploadTrigger>
-      <ImageCropper.Dialog>
-        <ImageCropper.Cropper />
-        <ImageCropper.Controls>
-          <ImageCropper.Crop />
-          <ImageCropper.Cancel />
-        </ImageCropper.Controls>
-      </ImageCropper.Dialog>
-    </ImageCropper.Root>
+<div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
+  {#key hasError}
+    <div class="relative">
+      <ImageCropper.Root
+        src={user?.image ?? undefined}
+        onCropped={handleCropped}
+        disabled={$imageUpdateMutation.isPending && !hasError}
+      >
+        <ImageCropper.UploadTrigger>
+          <ImageCropper.Preview />
+          {#if user?.image}
+            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+              <UploadIcon class="size-4" />
+            </div>
+          {/if}
+        </ImageCropper.UploadTrigger>
+        <ImageCropper.Dialog>
+          <ImageCropper.Cropper />
+          <ImageCropper.Controls>
+            <ImageCropper.Crop />
+            <ImageCropper.Cancel />
+          </ImageCropper.Controls>
+        </ImageCropper.Dialog>
+      </ImageCropper.Root>
+    </div>
   {/key}
   <p class="text-sm font-medium">Your profile picture</p>
 </div>
-<form use:enhance method="POST">
+<form use:enhance method="POST" class="max-w-sm space-y-4">
   <Form.Field {form} name="firstName">
     <Form.Control>
       {#snippet children({ props })}
@@ -98,7 +126,7 @@
           {...props}
           bind:value={$formData.firstName}
           oninput={debouncedInput}
-          disabled={$delayed && !$memberMutation.isError}
+          disabled={$delayed && !hasError}
         />
       {/snippet}
     </Form.Control>
@@ -113,7 +141,7 @@
           {...props}
           bind:value={$formData.lastName}
           oninput={debouncedInput}
-          disabled={$delayed && !$memberMutation.isError}
+          disabled={$delayed && !hasError}
         />
       {/snippet}
     </Form.Control>
@@ -122,14 +150,14 @@
   </Form.Field>
 </form>
 
-{#if $delayed && !$memberMutation.isError}
+{#if $delayed && !hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
     <p>Saving...</p>
   </div>
 {/if}
 
-{#if $memberMutation.isError}
+{#if hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-red-400">
       There was an error while saving your profile. Please try again.

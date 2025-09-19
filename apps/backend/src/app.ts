@@ -1,11 +1,10 @@
 import { Elysia } from "elysia";
-import cors from "@elysiajs/cors";
+import { cors } from "@elysiajs/cors";
 import { createBatchResolver, BatchPluginConfig, transformPlugin } from "@ap0nia/eden/plugins";
 import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
 import { betterAuthView } from "@/auth";
-import { env } from "@/env";
 import { posthog } from "@/posthog";
 import {
   teamHandle,
@@ -20,11 +19,13 @@ import {
   searchHandle,
   peopleHandle,
   teamMessageBoardPostReactionHandle,
+  assetHandle,
+  zeroHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { dev } from "@/utils";
 import { sentry } from "@/sentry";
-import { serve } from "@novu/framework/sveltekit";
+import { serve, Client } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
 import {
   newCircleAdminWorkflow,
@@ -32,13 +33,20 @@ import {
   newPostReplyWorkflow,
 } from "@/notifications";
 import { prometheusPlugin } from "@/metrics";
-import { swagger } from "@elysiajs/swagger";
+import { openapi } from "@elysiajs/openapi";
+import { fromTypes } from "@elysiajs/openapi/gen";
+import { Resource } from "sst";
 
 const {
   GET: novuGet,
   POST: novuPost,
   OPTIONS: novuOptions,
-} = serve({ workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow] });
+} = serve({
+  workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow],
+  client: new Client({
+    secretKey: Resource.NOVU_SECRET_KEY.value,
+  }),
+});
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -51,7 +59,13 @@ const redisErrorHandler = (error: Error) => {
 
 export const app = new Elysia()
   .use(sentry())
-  .use(swagger())
+  .use(
+    openapi({
+      enabled: dev,
+      references: fromTypes("src/app.ts"),
+      path: "/swagger",
+    })
+  )
   .use(
     prometheusPlugin({
       metricsPath: "/metrics",
@@ -63,27 +77,31 @@ export const app = new Elysia()
   )
   .use(
     cors({
-      origin: dev
-        ? /http:\/\/(10\.3\.150\.142|localhost):(5|4)173/
-        : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
+      origin: dev ? "localhost:5173" : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,
     })
   )
-  .get("/novu/*", novuGet, { parse: () => 1 })
-  .post("/novu/*", novuPost, { parse: () => 1 })
-  .options("/novu/*", novuOptions, { parse: () => 1 })
-  .get("/novu", novuGet, { parse: () => 1 })
-  .post("/novu", novuPost, { parse: () => 1 })
-  .options("/novu", novuOptions, { parse: () => 1 })
-  .all("/auth/*", betterAuthView, { parse: () => 1 })
+  .use(zeroHandle)
+  .get("/novu/*", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .post("/novu/*", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .options("/novu/*", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .get("/novu", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .post("/novu", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .options("/novu", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
+  .all("/auth/*", betterAuthView, { parse: () => 1, detail: { tags: ["Auth"] } })
   .on("start", async function start() {
     try {
       await db.$connect();
       redis.on("error", redisErrorHandler as any);
       log.info(
-        { redisUrl: env.REDIS_URL, redisHost: env.REDIS_HOST, redisPort: env.REDIS_PORT, dev },
+        {
+          redisUrl: Resource.BackendRedis.host,
+          redisHost: Resource.BackendRedis.host,
+          redisPort: Resource.BackendRedis.port,
+          dev,
+        },
         "Starting up with"
       );
     } catch (e) {
@@ -122,25 +140,33 @@ export const app = new Elysia()
   .use(
     transformPlugin({
       transformer: SuperJSON,
+      types: true,
     })
   )
   .use((app) => {
-    const batchConfig = {} satisfies BatchPluginConfig;
+    const batchConfig = { types: true } satisfies BatchPluginConfig;
     const resolver = createBatchResolver(app, batchConfig);
 
-    return app.get("/batch", resolver).post("/batch", resolver, { parse: () => null });
+    return app
+      .get("/batch", resolver, { detail: { tags: ["Batch"] } })
+      .post("/batch", resolver, { parse: () => null, detail: { tags: ["Batch"] } });
   })
-  .get("/healthz", async () => {
-    try {
-      await redis.ping();
-      await db.$queryRaw`SELECT 1`;
-      return "OK";
-    } catch (e) {
-      log.error({ e }, "Health check failed");
-      return new Response("NOT OK", { status: 500 });
-    }
-  })
+  .get(
+    "/healthz",
+    async () => {
+      try {
+        await redis.ping();
+        await db.$queryRaw`SELECT 1`;
+        return "OK";
+      } catch (e) {
+        log.error({ e }, "Health check failed");
+        return new Response("NOT OK", { status: 500 });
+      }
+    },
+    { detail: { tags: ["Health"] } }
+  )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
+
   .use(teamHandle)
   .use(teamMessageBoardPostHandle)
   .use(teamMessageBoardPostCommentHandle)
@@ -152,7 +178,8 @@ export const app = new Elysia()
   .use(orgHandle)
   .use(messageHandle)
   .use(peopleHandle)
-  .use(searchHandle);
+  .use(searchHandle)
+  .use(assetHandle);
 
 export { type Auth } from "./auth";
 export type App = typeof app;

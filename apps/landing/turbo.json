@@ -7,7 +7,11 @@
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": ["CF_PAGES", "RESEND_API_KEY"]
     },
-    "deploy": {
+    "deploy:dev": {
+      "dependsOn": ["^build", "@reintersect/landing#build"],
+      "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+    },
+    "deploy:prod": {
       "dependsOn": ["^build", "@reintersect/landing#build"],
       "env": ["CF_PAGES", "RESEND_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
     },

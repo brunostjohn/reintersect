@@ -11,3 +11,5 @@ export * from "./people";
 export * from "./message";
 export * from "./search";
 export * from "./teamMessageBoardPostReaction";
+export * from "./asset";
+export * from "./zero";

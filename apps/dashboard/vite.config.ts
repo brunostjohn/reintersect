@@ -30,8 +30,11 @@ export default defineConfig({
   resolve: process.env.VITEST
     ? {
         conditions: ["browser"],
+        dedupe: ["@rocicorp/zero"],
       }
-    : undefined,
+    : {
+        dedupe: ["@rocicorp/zero"],
+      },
   server: {
     port: 5173,
     fs: {
@@ -64,5 +67,6 @@ export default defineConfig({
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),
     "import.meta.env.VITEST": process.env.VITEST ? "true" : "false",
+    "import.meta.env.APP_DEPLOYMENT_ENV": `"${process.env.APP_DEPLOYMENT_ENV ?? "undeployed"}"`,
   },
 });

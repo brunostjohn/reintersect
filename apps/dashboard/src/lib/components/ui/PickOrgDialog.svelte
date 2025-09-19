@@ -45,7 +45,7 @@
     </Dialog.Header>
     <div class="flex flex-col gap-2">
       {#if $orgs.data}
-        {#each $orgs.data as org, i (org.id)}
+        {#each $orgs.data?.filter?.((org) => org?.id) as org, i (org.id)}
           <button
             class="flex items-center gap-2"
             onclick={() => setActive(org.id)}

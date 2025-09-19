@@ -1,9 +1,9 @@
 import { Novu } from "@novu/api";
-import { env } from "./env";
+import { Resource } from "sst";
 import { HTTPClient, type HTTPClientOptions } from "@novu/api/lib/http";
 import { startSpan } from "@sentry/opentelemetry";
 
-class CustomHttpClient extends HTTPClient {
+export class NovuCustomHttpClient extends HTTPClient {
   constructor(options: HTTPClientOptions) {
     super(options);
   }
@@ -32,6 +32,6 @@ class CustomHttpClient extends HTTPClient {
 }
 
 export const novu = new Novu({
-  secretKey: env.NOVU_SECRET_KEY,
-  httpClient: new CustomHttpClient({ fetcher: fetch }),
+  secretKey: Resource.NOVU_SECRET_KEY.value,
+  httpClient: new NovuCustomHttpClient({ fetcher: fetch }),
 });

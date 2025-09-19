@@ -39,8 +39,8 @@ interface FeaturebaseInitChangelogWidgetOption {
 type FeaturebaseErrCallback = (err?: Error) => void;
 
 declare global {
-  readonly var RE_IN_DESKTOP_ENV: string;
-  readonly var reiDesktop: {
+  var RE_IN_DESKTOP_ENV: string;
+  var reiDesktop: {
     onRequestNavigate: (callback: (url: string) => void) => () => void;
   };
   function Featurebase(

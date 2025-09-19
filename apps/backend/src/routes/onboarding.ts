@@ -1,13 +1,16 @@
-import { error, t } from "elysia";
+import { t } from "elysia";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
 import { uploadUserImage } from "@/utils";
 import { posthog } from "@/posthog";
 
-export const onboardingHandle = createElysia({ guardUser: true }).post(
+export const onboardingHandle = createElysia({
+  guardUser: true,
+  detail: { tags: ["Onboarding"] },
+}).post(
   "/onboarding/you",
   async ({ body: { firstName, lastName, profilePic }, user }) => {
-    if (user.firstName || user.lastName) return error(400, "Use update user endpoint!");
+    if (user.firstName || user.lastName) return new Response("Use update user endpoint!", { status: 400 });
 
     const resolvedImage = profilePic ? await uploadUserImage(profilePic, user.id) : null;
 
