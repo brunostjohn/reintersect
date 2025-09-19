@@ -102,6 +102,7 @@
     "@tiptap/extension-underline": "catalog:",
     "@tiptap/pm": "catalog:",
     "@tiptap/starter-kit": "catalog:",
+    "@tiptap/static-renderer": "catalog:",
     "@tiptap/suggestion": "catalog:",
     "autoprefixer": "catalog:",
     "bits-ui": "catalog:",

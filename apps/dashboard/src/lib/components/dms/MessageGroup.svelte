@@ -1,12 +1,12 @@
 <script lang="ts">
   import { Avatar, Tooltip } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "@reintersect/ui/tiptap";
   import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
   import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReactionList from "./MessageReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
+  import { useStaticDocument } from "@reintersect/ui";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -46,6 +46,18 @@
   let emojiPickerOpen = $state(false);
   const triggerOpenActions = $derived(mouseInTooltip || mouseInTrigger || emojiPickerOpen);
   let tooltipTrigger = $state<HTMLDivElement | null>(null);
+
+  const staticDocument = useStaticDocument(() => ({
+    content: message?.content as JSONContent,
+    type: "messages",
+    config: {
+      editable: false,
+      autofocus: false,
+      smallerHeadings: true,
+      disableDragHandle: true,
+      disableDefaultExtensions: false,
+    },
+  }));
 </script>
 
 <div
@@ -83,17 +95,10 @@
           </p>
           <Timestamp time={new Date(message?.createdAt)} />
         </div>
-        {#key message?.content}
-          <Tiptap
-            json={message?.content as JSONContent}
-            disableDefaultExtensions
-            fuckYourPadding
-            editable={false}
-            autofocus={false}
-            class=""
-            type="messages"
-          />
-        {/key}
+          <div class="max-w-none break-words overflow-wrap-anywhere">
+            {@html staticDocument.html()}
+          </div>
+
         {#if message?.reactions?.length > 0}
           <MessageReactionList
             reactions={message?.reactions}
@@ -105,17 +110,9 @@
       </div>
     {:else}
       <div class="max-w-full overflow-hidden pl-12">
-        {#key message?.content}
-          <Tiptap
-            json={message?.content as JSONContent}
-            disableDefaultExtensions
-            fuckYourPadding
-            editable={false}
-            autofocus={false}
-            class="max-w-full overflow-hidden"
-            type="messages"
-          />
-        {/key}
+          <div class="max-w-none break-words overflow-wrap-anywhere">
+            {@html staticDocument.html()}
+          </div>
         {#if message?.reactions?.length > 0}
           <MessageReactionList
             reactions={message?.reactions}
