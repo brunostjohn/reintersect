@@ -7,8 +7,12 @@ export const messagesWithPerson = syncedQueryWithContext(
   z.tuple([z.string()]),
   ({ memberId }: SessionContext, personId) => {
     return builder.memberChatMessage
-      .where("fromMemberId", "=", memberId)
-      .where("toMemberId", "=", personId)
+      .where(({ or, and, cmp }) =>
+        or(
+          and(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", personId)),
+          and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", memberId))
+        )
+      )
       .whereExists("fromMember", (q) =>
         q
           .where("deactivated", "=", false)
