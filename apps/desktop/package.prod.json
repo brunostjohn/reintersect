@@ -1,5 +1,5 @@
 {
-  "name": "reintersect-desktop",
+  "name": "@reintersect/desktop",
   "productName": "Reintersect",
   "description": "Reintersect",
   "main": "dist/index.js",

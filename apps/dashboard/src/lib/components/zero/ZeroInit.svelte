@@ -37,17 +37,17 @@
       refetchOnReconnect: false,
       refetchIntervalInBackground: false,
       queryFn: async () => {
-        const response = await fetch(`${API_URL}/auth/get-session`, {
+        const response = await fetch(`${API_URL}/auth/token`, {
           credentials: "include",
         });
 
-        const jwt = response.headers.get("set-auth-jwt");
+        const { token } = await response.json<{ token?: string }>();
 
-        if (!jwt) {
+        if (!token) {
           throw new Error("No JWT found");
         }
 
-        return jwt;
+        return token;
       },
       disabled: !auth?.memberId,
     }))
