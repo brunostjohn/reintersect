@@ -25,7 +25,7 @@ export default {
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
-    asar: false,
+    asar: true,
     // fix so it follows pnpm hardlinks
     derefSymlinks: true,
     ignore: [
