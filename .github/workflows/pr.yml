@@ -187,9 +187,6 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
-      - name: Set shell 🐚
-        if: ${{ matrix.os == 'windows-latest' }}
-        run: npm config set script-shell = "C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
       - name: Build Desktop - Windows 🪟
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}

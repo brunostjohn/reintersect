@@ -182,9 +182,6 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
-      - name: Set shell 🐚
-        if: ${{ matrix.os == 'windows-latest' }}
-        run: npm config set script-shell = "C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
       - name: Publish to S3 - Windows 🪟
         run: |
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
