@@ -37,7 +37,7 @@
     <div
       class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
     >
-      <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="lazy" />
+      <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="eager" />
     </div>
 
     <div class="relative -top-12 mx-6">

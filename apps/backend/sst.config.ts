@@ -537,8 +537,8 @@ export default $config({
 
     const replicationManager = new sst.aws.Service("ReplicationManager", {
       cluster,
-      cpu: "0.5 vCPU",
-      memory: "1 GB",
+      cpu: $app.stage === "production" ? "2 vCPU" : "0.5 vCPU",
+      memory: $app.stage === "production" ? "4 GB" : "1 GB",
       architecture: "arm64",
       image: commonEnv.ZERO_IMAGE_URL,
       link: [replicationBucket],
@@ -585,6 +585,7 @@ export default $config({
       cpu: "1 vCPU",
       memory: "2 GB",
       architecture: "arm64",
+      storage: $app.stage === "production" ? "50 GB" : "20 GB",
       image: commonEnv.ZERO_IMAGE_URL,
       link: [replicationBucket],
       health: {
@@ -621,6 +622,11 @@ export default $config({
       logging: {
         retention: "1 month",
       },
+      scaling: {
+        cpuUtilization: 60,
+        min: $app.stage === "production" ? 2 : 1,
+        max: $app.stage === "production" ? 4 : 1,
+      },
       transform: {
         service: {
           healthCheckGracePeriodSeconds: 600,
@@ -643,22 +649,6 @@ export default $config({
       },
     });
 
-    // new sst.x.DevCommand(
-    //   "ZeroCache",
-    //   {
-    //     dev: {
-    //       command:
-    //         "pnpm zero-cache-dev --schema-path src/zero/index.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push",
-    //     },
-    //     link: [backendService],
-    //     environment: {
-    //       ZERO_REPLICA_FILE: "/tmp/sync-replica.db",
-    //       ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
-    //     },
-    //   },
-    //   { dependsOn: [backendService] }
-    // );
-
     new sst.x.DevCommand(
       "Novu",
       {
@@ -674,25 +664,5 @@ export default $config({
         dependsOn: [backendService],
       }
     );
-
-    // Permissions deployment
-    // Note: this setup requires your CI/CD pipeline to have access to your
-    // Postgres database. If you do not want to do this, you can also use
-    // `npx zero-deploy-permissions --output-format=sql` during build to
-    // generate a permissions.sql file, then run that file as part of your
-    // deployment within your VPC. See hello-zero-solid for an example:
-    // https://github.com/rocicorp/hello-zero-solid/blob/main/sst.config.ts#L141
-    // new sst.x..local.Command(
-    //   "zero-deploy-permissions",
-    //   {
-    //     create: `npx zero-deploy-permissions -p ../../src/schema.ts`,
-    //     triggers: [Date.now()],
-    //     environment: {
-    //       ZERO_UPSTREAM_DB: commonEnv.ZERO_UPSTREAM_DB,
-    //     },
-    //   },
-    //   // after the view-syncer is deployed.
-    //   { dependsOn: viewSyncer }
-    // );
   },
 });
