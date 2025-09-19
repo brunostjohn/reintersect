@@ -7,7 +7,7 @@ export default $config({
       name: "reintersect-backend",
       removal: input?.stage === "production" ? "retain" : "remove",
       protect: ["production"].includes(input?.stage),
-      home: "aws",
+      home: "cloudflare",
       providers: {
         aws: {
           profile: process.env.IN_GHA

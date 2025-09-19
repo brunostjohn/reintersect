@@ -1,0 +1,26 @@
+connections:
+  database-dev:
+    target:
+      rdsCluster: reintersect-backend-dev-backenddatabasecluster-bokokzkz
+      awsProfile: reintersect-dev
+      awsRegion: eu-west-1
+    localPort: 5432
+
+  database-dev-noprofile:
+    target:
+      rdsCluster: reintersect-backend-dev-backenddatabasecluster-bokokzkz
+      awsRegion: eu-west-1
+    localPort: 5432
+
+  database-prod:
+    target:
+      rdsCluster: reintersect-backend-production-backenddatabasecluster-bbvmaefu
+      awsProfile: reintersect-prod
+      awsRegion: eu-west-1
+    localPort: 5432
+
+  database-prod-noprofile:
+    target:
+      rdsCluster: reintersect-backend-production-backenddatabasecluster-bbvmaefu
+      awsRegion: eu-west-1
+    localPort: 5432
