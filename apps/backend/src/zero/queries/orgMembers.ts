@@ -26,6 +26,7 @@ export const orgMembers = syncedQueryWithContext(
             )
           : q
       )
+      .where("deactivated", "=", false)
       .orderBy("createdAt", "desc");
   }
 );
