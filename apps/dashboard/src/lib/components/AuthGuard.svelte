@@ -64,7 +64,8 @@
     queryKey: ["authContext"],
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: false,
+    refetchOnMount: true,
+    refetchIntervalInBackground: true,
     refetchInterval: 30 * 1000,
     queryFn: async () => {
       const session = await auth.getSession({
@@ -184,7 +185,7 @@
   };
 
   onMount(() => {
-    queryResult.current.refetch({ cancelRefetch: false }).then(() => {
+    queryResult.current.refetch().then(() => {
       assignAuthContext();
       handleInit();
     });

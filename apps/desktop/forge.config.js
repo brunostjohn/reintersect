@@ -1,15 +1,13 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-
-const { FusesPlugin } = require("@electron-forge/plugin-fuses");
-const { FuseV1Options, FuseVersion } = require("@electron/fuses");
-const { MakerSquirrel } = require("@electron-forge/maker-squirrel");
-const { MakerDMG } = require("@electron-forge/maker-dmg");
-const { MakerFlatpak } = require("@electron-forge/maker-flatpak");
-const { PublisherS3 } = require("@electron-forge/publisher-s3");
-const { VitePlugin } = require("@electron-forge/plugin-vite");
-const { AutoUnpackNativesPlugin } = require("@electron-forge/plugin-auto-unpack-natives");
-const { rm, cp, readFile, glob, writeFile } = require("fs/promises");
-const { join, resolve } = require("path");
+import { FusesPlugin } from "@electron-forge/plugin-fuses";
+import { FuseV1Options, FuseVersion } from "@electron/fuses";
+import { MakerSquirrel } from "@electron-forge/maker-squirrel";
+import { MakerDMG } from "@electron-forge/maker-dmg";
+import { MakerFlatpak } from "@electron-forge/maker-flatpak";
+import { PublisherS3 } from "@electron-forge/publisher-s3";
+import { VitePlugin } from "@electron-forge/plugin-vite";
+// import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
+import { rm, cp, readFile, glob, writeFile } from "fs/promises";
+import { join, resolve } from "path";
 
 const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
 
@@ -17,7 +15,7 @@ const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|novu|egoist|zod).*/;
 
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
-const config = {
+export default {
   packagerConfig: {
     icon: process.env.APP_RELEASE_TYPE === "prod" ? "icons/ProdIcon" : "icons/NonProdIcon",
     // we don't prune because this fuck ass piece of software
@@ -154,5 +152,3 @@ const config = {
     },
   },
 };
-
-module.exports = config;
