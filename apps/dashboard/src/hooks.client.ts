@@ -54,7 +54,8 @@ if (!dev) {
     replaysSessionSampleRate: 0.1,
     replaysOnErrorSampleRate: 1.0,
 
-    environment: dev ? "development" : "production",
+    environment:
+      dev || import.meta.env.APP_DEPLOYMENT_ENV !== "production" ? "development" : "production",
 
     release: import.meta.env.VITE_APP_VERSION,
 

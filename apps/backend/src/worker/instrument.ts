@@ -58,7 +58,10 @@ if (!dev && process.env.REINTERSECT_WORKER) {
       }),
       zodErrorsIntegration(),
     ],
-    environment: process.env.APP_ENV === "production" ? "production" : "development",
+    environment:
+      process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
+        ? "production"
+        : "development",
     release: process.env.GIT_VERSION_HASH ?? "unspecified",
     onFatalError: (error) => {
       log.error(error, "A Sentry error occurred");
