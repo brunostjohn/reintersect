@@ -58,7 +58,8 @@ class ViewWrapper<
     private query: QueryDef<TSchema, TTable, TReturn> | undefined,
     z: Z<TSchema>["current"],
     private onMaterialized: MaybeGetter<(view: ViewWrapper<TSchema, TTable, TReturn>) => void>,
-    private onDematerialized: MaybeGetter<() => void>
+    private onDematerialized: MaybeGetter<() => void>,
+    private onNewData?: (data: HumanReadable<TReturn>) => void
   ) {
     // Initialize the data based on format
     this.#data = { "": query?.format.singular ? undefined : [] };
@@ -115,6 +116,8 @@ class ViewWrapper<
     this.#refCountMap.set(this.#data, 1);
 
     this.#status = { type: resultType };
+
+    this.onNewData?.(data);
   };
 
   // Not used and the applyChange method is depricated
@@ -153,14 +156,16 @@ class ViewStore {
     clientID: string,
     query: QueryDef<TSchema, TTable, TReturn>,
     z: Z<TSchema>["current"],
-    enabled: boolean = true
+    enabled: boolean = true,
+    onNewData?: (data: HumanReadable<TReturn>) => void
   ): ViewWrapper<TSchema, TTable, TReturn> {
     if (!enabled) {
       return new ViewWrapper(
         query,
         z,
         () => {},
-        () => {}
+        () => {},
+        onNewData
       );
     }
 
@@ -178,7 +183,8 @@ class ViewStore {
         }
         this.#views.set(query.hash() + clientID, view);
       },
-      () => this.#views.delete(query.hash() + clientID)
+      () => this.#views.delete(query.hash() + clientID),
+      onNewData
     );
     this.#views.set(query.hash() + clientID, view);
     return view;
@@ -200,6 +206,7 @@ export class Query<
   #default_snapshot_details: QueryResultDetails;
   #view_current: HumanReadable<TReturn> | undefined;
   #view_details: QueryResultDetails | undefined;
+  #dataSnapshot: HumanReadable<TReturn> | undefined;
 
   constructor(
     query: MaybeQueryGetter<TSchema, TTable, TReturn>,
@@ -231,7 +238,10 @@ export class Query<
             z?.current?.clientID,
             this.#query_impl,
             z.current,
-            extract(enabled)
+            extract(enabled),
+            (data) => {
+              this.#dataSnapshot = data;
+            }
           )
         : undefined
     );
@@ -241,11 +251,13 @@ export class Query<
   }
 
   get current() {
-    return this.#view_current ?? this.#default_snapshot_current;
+    return this.#view_current ?? this.#dataSnapshot ?? this.#default_snapshot_current;
   }
 
   get details() {
-    return this.#view_details ?? this.#default_snapshot_details;
+    return (this.#view_details ?? this.#dataSnapshot)
+      ? { type: "complete" }
+      : this.#default_snapshot_details;
   }
 
   get hasData() {
