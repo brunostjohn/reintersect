@@ -320,7 +320,7 @@ export const memberHandle = createElysia({
             "EX",
             7 * 24 * 60 * 60
           );
-          const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(newInviteCode)}`;
+          const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}`;
           await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
 
           posthog.capture({

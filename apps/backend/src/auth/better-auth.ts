@@ -120,7 +120,7 @@ export const auth = betterAuth({
           user: { firstName, lastName },
         },
       }) => {
-        const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(id)}`;
+        const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`;
 
         if (dev) {
           log.debug({ email, inviteLink, firstName, lastName, organization });

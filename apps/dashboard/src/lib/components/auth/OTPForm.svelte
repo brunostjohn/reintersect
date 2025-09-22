@@ -41,10 +41,14 @@
       email: page.state.email ?? "",
       otp: $formData.otp,
     });
-    if (page.state.inviteId) {
-      const result = await $acceptInviteMutation.mutateAsync({ inviteId: page.state.inviteId });
+
+    const inviteId =
+      page.state.inviteId || window.localStorage.getItem("reintersect::pendingInviteId");
+    if (inviteId) {
+      const result = await $acceptInviteMutation.mutateAsync({ inviteId });
       if (result.invitation?.organizationId) {
         await auth.organization.setActive({ organizationId: result.invitation.organizationId });
+        window.localStorage.removeItem("reintersect::pendingInviteId");
       }
     }
 
