@@ -8,6 +8,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useTitleOverride } from "$lib/hooks";
 
   interface Props {
     children: Snippet;
@@ -31,20 +32,26 @@
         return;
       }
 
-      if (!assertOrganization() && page.url.pathname !== "/auth/pick-org") {
-        goto(resolve("/auth/pick-org"));
+      if (!assertUserCompletedOnboarding()) {
+        goto(resolve("/onboarding"));
         return;
       }
 
-      if (!assertUserCompletedOnboarding()) {
-        goto(resolve("/onboarding"));
+      if (!assertOrganization() && page.url.pathname !== "/auth/pick-org") {
+        goto(resolve("/auth/pick-org"));
         return;
       }
 
       goto(resolve("/"));
     });
   });
+
+  const titleStore = useTitleOverride();
 </script>
+
+<svelte:head>
+  <title>{titleStore.title}</title>
+</svelte:head>
 
 <div class="bg-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
   <div class="w-full max-w-sm">

@@ -8,7 +8,7 @@
   // eslint-disable-next-line import-x/no-duplicates
   import { onMount } from "svelte";
   import { page } from "$app/state";
-
+  import { useTitleOverride } from "$lib/hooks";
   interface Props {
     children: Snippet;
   }
@@ -25,25 +25,31 @@
     // @ts-expect-error - this exists
     !!authQuery.current.data?.user?.firstName && !!authQuery.current.data?.user?.lastName;
 
-  onMount(() => {
-    authQuery.current.refetch().then(() => {
-      if (!assertUser()) {
-        goto(resolve("/auth"));
-        return;
-      }
+  //   onMount(() => {
+  //     authQuery.current.refetch().then(() => {
+  //       if (!assertUser()) {
+  //         goto(resolve("/auth"));
+  //         return;
+  //       }
 
-      if (!assertHasName() && page.url.pathname !== "/onboarding/you") {
-        goto(resolve("/onboarding/you"));
-      }
+  //       if (!assertHasName() && page.url.pathname !== "/onboarding/you") {
+  //         goto(resolve("/onboarding/you"));
+  //       }
 
-      if (!assertOrganization() && page.url.pathname !== "/onboarding/organisation") {
-        goto(resolve("/onboarding/organisation"));
-        return;
-      }
+  //       if (!assertOrganization() && page.url.pathname !== "/onboarding/workspace") {
+  //         goto(resolve("/onboarding/workspace"));
+  //         return;
+  //       }
 
-      goto(resolve("/"));
-    });
-  });
+  //       goto(resolve("/"));
+  //     });
+  //   });
+
+  const titleStore = useTitleOverride();
 </script>
+
+<svelte:head>
+  <title>{titleStore.title}</title>
+</svelte:head>
 
 {@render children()}

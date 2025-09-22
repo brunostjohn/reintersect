@@ -11,6 +11,8 @@
   import { eden } from "$lib/backendClient";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { useTitle } from "$lib/hooks";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -39,11 +41,11 @@
 
       await auth.organization.setActive({ organizationId: org.id });
 
-      await qc.invalidateQueries({ refetchType: "all" });
-      await qc.invalidateQueries({ queryKey: ["session"] });
+      await qc.invalidateQueries({ queryKey: ["authContext"] });
+      await qc.refetchQueries({ queryKey: ["authContext"] });
 
       if (renderInCard) {
-        goto("/");
+        goto(resolve("/"));
         return;
       }
 
@@ -58,6 +60,10 @@
     const file = new File([blob], "profile.png", { type: "image/png" });
     $formData.logo = file;
   };
+
+  useTitle((titleStore) => {
+    titleStore.title = "Your workspace's details | Reintersect";
+  });
 </script>
 
 {#if renderInCard}
@@ -99,7 +105,7 @@
     {/key}
     <div class="flex flex-col gap-1 align-middle">
       <p class="text-sm font-medium">Your workspace's logo</p>
-      <small class="m-0 p-0 text-xs leading-none text-muted-foreground">(optional)</small>
+      <small class="text-muted-foreground m-0 p-0 text-xs leading-none">(optional)</small>
     </div>
   </div>
   <form method="POST" use:enhance>
@@ -113,7 +119,7 @@
     </Form.Field>
 
     <Form.Button
-      class={cn("w-full bg-brand-600 text-white hover:bg-brand-700", {
+      class={cn("bg-brand-600 hover:bg-brand-700 w-full text-white", {
         "mt-8": renderInCard,
         "mt-4": !renderInCard,
       })}

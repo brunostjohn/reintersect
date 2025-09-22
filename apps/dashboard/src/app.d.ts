@@ -62,6 +62,7 @@ declare global {
       email?: string;
       inviteId?: string;
       focusReply?: boolean;
+      acceptedInvite?: { organizationId: string };
     }
     // interface Platform {}
   }

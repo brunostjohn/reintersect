@@ -12,6 +12,7 @@
   import { superForm, defaults } from "sveltekit-superforms";
   import { zod, zodClient } from "sveltekit-superforms/adapters";
   import { loginFormSchema } from "./loginFormSchema";
+  import { useTitle } from "$lib/hooks";
 
   interface Props {
     class?: string;
@@ -53,6 +54,10 @@
   };
 
   const id = $props.id();
+
+  useTitle((titleStore) => {
+    titleStore.title = "Sign in | Reintersect";
+  });
 </script>
 
 <div {...props} class={cn("flex flex-col gap-6", className)}>
