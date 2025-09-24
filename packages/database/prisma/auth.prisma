@@ -73,18 +73,20 @@ model Verification {
 }
 
 model Organization {
-  id               String         @id @default(cuid())
-  name             String
-  slug             String?
-  logo             String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  stripeCustomerId String?
-  metadata         String?
-  members          Member[]
-  invitations      Invitation[]
-  Team             Team[]
-  subscriptions    Subscription[]
+  id                   String         @id @default(cuid())
+  name                 String
+  slug                 String?
+  logo                 String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  stripeCustomerId     String?
+  emailDomain          String?
+  letUsersJoinByDomain Boolean        @default(false)
+  metadata             String?
+  members              Member[]
+  invitations          Invitation[]
+  Team                 Team[]
+  subscriptions        Subscription[]
 
   @@unique([slug])
   @@index([id])

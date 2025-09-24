@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Card, cn, Form, ImageCropper, Input } from "@reintersect/ui";
+  import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
   import { zod, zodClient } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
@@ -13,6 +13,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useTitle } from "$lib/hooks";
+  import { LogoOnly } from "..";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -44,12 +45,9 @@
       await qc.invalidateQueries({ queryKey: ["authContext"] });
       await qc.refetchQueries({ queryKey: ["authContext"] });
 
-      if (renderInCard) {
-        goto(resolve("/"));
-        return;
-      }
+      goto(resolve("/"));
 
-      onDone();
+      if (!renderInCard) onDone();
     },
   });
 
@@ -66,71 +64,107 @@
   });
 </script>
 
-{#if renderInCard}
-  <div class={cn("flex min-w-96 flex-col gap-6", className)} {...props}>
-    <Card.Root class="border-transparent">
-      <Card.Header class="text-center">
-        <Card.Title class="text-xl">Let's get your workspace set up.</Card.Title>
-        <Card.Description>Provide a name and logo for your workspace.</Card.Description>
-      </Card.Header>
-      <Card.Content>
-        {@render formSnippet()}
-      </Card.Content>
-    </Card.Root>
-  </div>
-{:else}
-  {@render formSnippet()}
-{/if}
-
 {#snippet formSnippet()}
-  <div
-    class={cn("flex flex-row items-center justify-start gap-4 align-middle", {
-      "mb-4": renderInCard,
-      "mt-4": !renderInCard,
-    })}
+  <form
+    method="POST"
+    use:enhance
+    class={renderInCard ? "mx-auto my-auto w-full max-w-sm pb-24" : ""}
   >
-    {#key $createOrgMutation.isError}
-      <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
-        <ImageCropper.UploadTrigger>
-          <ImageCropper.Preview />
-        </ImageCropper.UploadTrigger>
-        <ImageCropper.Dialog>
-          <ImageCropper.Cropper />
-          <ImageCropper.Controls>
-            <ImageCropper.Crop />
-            <ImageCropper.Cancel />
-          </ImageCropper.Controls>
-        </ImageCropper.Dialog>
-      </ImageCropper.Root>
-    {/key}
-    <div class="flex flex-col gap-1 align-middle">
-      <p class="text-sm font-medium">Your workspace's logo</p>
-      <small class="text-muted-foreground m-0 p-0 text-xs leading-none">(optional)</small>
-    </div>
-  </div>
-  <form method="POST" use:enhance>
-    <Form.Field {form} name="name" class="mb-2">
-      <Form.Control>
-        {#snippet children({ props })}
-          <Form.Label>Your workspace's name</Form.Label>
-          <Input {...props} bind:value={$formData.name} disabled={$delayed} />
-        {/snippet}
-      </Form.Control>
-    </Form.Field>
+    <div class="flex flex-col">
+      <div class="mb-8 flex flex-col items-center gap-2">
+        <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
+          <div class="flex items-center justify-center rounded-md">
+            <LogoOnly class="h-10 w-fit" />
+          </div>
+          <span class="sr-only">Reintersect</span>
+        </a>
+        <h1 class="text-xl font-bold">Reintersect</h1>
+        <div class="text-center text-sm">Let's get your workspace set up.</div>
+      </div>
+      <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
+        {#key $createOrgMutation.isError}
+          <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
+            <ImageCropper.UploadTrigger>
+              <ImageCropper.Preview />
+            </ImageCropper.UploadTrigger>
+            <ImageCropper.Dialog>
+              <ImageCropper.Cropper />
+              <ImageCropper.Controls>
+                <ImageCropper.Crop />
+                <ImageCropper.Cancel />
+              </ImageCropper.Controls>
+            </ImageCropper.Dialog>
+          </ImageCropper.Root>
+        {/key}
+        <div>
+          <p class="text-sm font-medium">Your workspace's profile picture</p>
+          <small class="text-muted-foreground m-0 p-0 text-xs leading-none">
+            It'll help your team recognise your workspace.
+          </small>
+        </div>
+      </div>
 
-    <Form.Button
-      class={cn("bg-brand-600 hover:bg-brand-700 w-full text-white", {
-        "mt-8": renderInCard,
-        "mt-4": !renderInCard,
-      })}
-      disabled={$delayed}
-      type="submit"
-    >
-      {#if $delayed}
-        <LoaderCircle class="size-4 animate-spin" /> Please wait...
-      {:else}
-        Continue
-      {/if}
-    </Form.Button>
+      <Form.Field {form} name="name" class="mb-2">
+        <Form.Control>
+          {#snippet children({ props })}
+            <Form.Label>Your workspace's name</Form.Label>
+            <Input {...props} bind:value={$formData.name} disabled={$delayed} />
+          {/snippet}
+        </Form.Control>
+        <Form.FieldErrors class="dark:text-red-600" />
+      </Form.Field>
+
+      <Form.Button
+        class="bg-brand-600 hover:bg-brand-700 mt-4 w-full text-white"
+        disabled={$delayed}
+        type="submit"
+      >
+        {#if $delayed}
+          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+        {:else}
+          Continue
+        {/if}
+      </Form.Button>
+
+      <!-- <div
+    class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
+  >
+    <span class="bg-background text-muted-foreground relative z-10 px-2 uppercase"> Or </span>
+  </div> -->
+      <!-- <div class="grid gap-4 sm:grid-cols-2">
+    <Button variant="outline" type="button" class="w-full">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <path
+          d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+          fill="currentColor"
+        />
+      </svg>
+      Continue with Apple
+    </Button>
+    <Button variant="outline" type="button" class="w-full">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+        <path
+          d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"
+          fill="currentColor"
+        />
+      </svg>
+      Continue with Google
+    </Button>
+  </div> -->
+    </div>
   </form>
 {/snippet}
+
+{#if renderInCard}
+  {@render formSnippet()}
+{:else}
+  <div {...props} class={cn("flex flex-col gap-6", className)}>
+    {@render formSnippet()}
+    <!-- <div
+    class="text-muted-foreground *:[a]:hover:text-primary *:[a]:underline *:[a]:underline-offset-4 text-balance text-center text-xs"
+  >
+    By clicking continue, you agree to our <a href="##">Terms of Service</a>
+    and <a href="##">Privacy Policy</a>.
+  </div> -->
+  </div>
+{/if}

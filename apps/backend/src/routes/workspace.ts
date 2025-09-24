@@ -58,6 +58,44 @@ export const workspaceHandle = createElysia({
       }),
     }
   )
+  .get(
+    "/workspace/invite/:inviteId",
+    async ({ params: { inviteId }, user: { id } }) => {
+      // what i really want this to return is inviter profile image, invited workspace name+logo, and ig text or sum shi
+      const { result: invite } = await db.invitation.findFirst({
+        where: {
+          id: inviteId,
+          user: {
+            id,
+          },
+        },
+        include: {
+          organization: true,
+          user: true,
+        },
+      });
+
+      if (invite)
+        return {
+          inviterProfile: invite.user.imageUrl,
+          orgProfile: invite.organization.logoUrl,
+          inviterFirstName: invite.user.firstName,
+          inviterLastName: invite.user.lastName,
+          orgName: invite.organization.name,
+          inviteId,
+        };
+
+      // if (!invite && !inviteId.endsWith("rein"))
+      return new Response("sorry bestie", {
+        status: 404,
+      });
+    },
+    {
+      params: t.Object({
+        inviteId: t.String(),
+      }),
+    }
+  )
   .use(
     createElysia({ guardOrg: true, guardUser: true })
       .get(
