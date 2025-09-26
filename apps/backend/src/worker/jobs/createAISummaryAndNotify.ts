@@ -72,7 +72,7 @@ export const createAISummaryAndNotifyJob = createJob({
       prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
     });
 
-    log.debug("Generated summary", { contentSummary, betterTitle });
+    log.debug({ contentSummary, betterTitle }, "Generated summary");
 
     const summary = await db.teamMessageBoardPost.update({
       where: {

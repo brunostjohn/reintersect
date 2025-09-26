@@ -4,7 +4,8 @@ import { createBatchResolver, BatchPluginConfig, transformPlugin } from "@ap0nia
 import { captureException, close } from "@sentry/bun";
 import { db, redis } from "@/db";
 import { log } from "@/log";
-import { betterAuthView } from "@/auth";
+import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
+import { auth, betterAuthView } from "@/auth";
 import { posthog } from "@/posthog";
 import {
   teamHandle,
@@ -36,6 +37,7 @@ import { prometheusPlugin } from "@/metrics";
 import { openapi } from "@elysiajs/openapi";
 import { fromTypes } from "@elysiajs/openapi/gen";
 import { Resource } from "sst";
+import { mcp } from "./mcp";
 
 const {
   GET: novuGet,
@@ -77,20 +79,30 @@ export const app = new Elysia()
   )
   .use(
     cors({
-      origin: dev ? "localhost:5173" : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
+      origin: dev ? ["localhost:5173"] : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,
     })
   )
   .use(zeroHandle)
+  .get("/.well-known/oauth-authorization-server", oAuthDiscoveryMetadata(auth), {
+    parse: () => 1,
+    detail: { tags: ["Auth"] },
+  })
+  .get("/.well-known/oauth-protected-resource", oAuthProtectedResourceMetadata(auth), {
+    parse: () => 1,
+    detail: { tags: ["Auth"] },
+  })
   .get("/novu/*", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
   .post("/novu/*", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
   .options("/novu/*", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
   .get("/novu", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
   .post("/novu", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
   .options("/novu", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .all("/auth/*", betterAuthView, { parse: () => 1, detail: { tags: ["Auth"] } })
+  .all("/auth/*", betterAuthView, { parse: () => null, detail: { tags: ["Auth"] } })
+  .all("/mcp/*", ({ request }) => mcp(request), { parse: () => null, detail: { tags: ["MCP"] } })
+  .all("/mcp", ({ request }) => mcp(request), { parse: () => null, detail: { tags: ["MCP"] } })
   .on("start", async function start() {
     try {
       await db.$connect();

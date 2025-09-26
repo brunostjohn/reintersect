@@ -16,6 +16,8 @@ const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
 
 export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
 
+export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
+
 export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;
   const sub = createRedis();

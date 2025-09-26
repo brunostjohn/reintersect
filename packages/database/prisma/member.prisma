@@ -1,44 +1,44 @@
 model MemberChatMessage {
-    id           String                      @id @default(cuid())
-    content      Json
-    createdAt    DateTime                    @default(now())
-    updatedAt    DateTime                    @updatedAt
-    fromMemberId String
-    fromMember   Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
-    toMemberId   String
-    toMember     Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
-    reactions    MemberChatMessageReaction[] @relation("message")
+  id           String                      @id @default(cuid())
+  content      Json
+  createdAt    DateTime                    @default(now())
+  updatedAt    DateTime                    @updatedAt
+  fromMemberId String
+  fromMember   Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+  toMemberId   String
+  toMember     Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
+  reactions    MemberChatMessageReaction[] @relation("message")
 
-    @@index([id])
-    @@index([fromMemberId])
-    @@index([toMemberId])
-    @@index([fromMemberId, toMemberId])
+  @@index([id])
+  @@index([fromMemberId])
+  @@index([toMemberId])
+  @@index([fromMemberId, toMemberId])
 }
 
 model MemberChatMessageReaction {
-    id        String            @id @default(cuid())
-    messageId String
-    message   MemberChatMessage @relation(fields: [messageId], references: [id], name: "message")
-    emoji     String
-    memberId  String
-    member    Member            @relation(fields: [memberId], references: [id])
+  id        String            @id @default(cuid())
+  messageId String
+  message   MemberChatMessage @relation(fields: [messageId], references: [id], name: "message")
+  emoji     String
+  memberId  String
+  member    Member            @relation(fields: [memberId], references: [id])
 
-    @@index([id])
-    @@index([messageId])
-    @@index([memberId])
-    @@index([messageId, memberId])
+  @@index([id])
+  @@index([messageId])
+  @@index([memberId])
+  @@index([messageId, memberId])
 }
 
 model MemberFavourite {
-    id        String   @id @default(cuid())
-    owner     Member   @relation(fields: [ownerId], references: [id], name: "owner")
-    ownerId   String
-    person    Member?  @relation(fields: [personId], references: [id], name: "person")
-    personId  String?
-    team      Team?    @relation(fields: [teamId], references: [id], name: "team")
-    teamId    String?
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+  id        String   @id @default(cuid())
+  owner     Member   @relation(fields: [ownerId], references: [id], name: "owner")
+  ownerId   String
+  person    Member?  @relation(fields: [personId], references: [id], name: "person")
+  personId  String?
+  team      Team?    @relation(fields: [teamId], references: [id], name: "team")
+  teamId    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-    @@index([id])
+  @@index([id])
 }

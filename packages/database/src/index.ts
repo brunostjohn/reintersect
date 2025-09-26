@@ -51,6 +51,8 @@ export type {
   TeamMessageBoardPostComment,
   MemberChatMessage,
   MemberFavourite,
+  Notification,
 } from "../generatedClient";
-
+export { NotificationType } from "../generatedClient";
 export { TeamRole } from "../generatedClient";
+export type { JsonValue } from "@prisma/client/runtime/library";
