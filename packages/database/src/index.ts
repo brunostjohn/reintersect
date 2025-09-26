@@ -52,6 +52,7 @@ export type {
   MemberChatMessage,
   MemberFavourite,
   Notification,
+  Prisma,
 } from "../generatedClient";
 export { NotificationType } from "../generatedClient";
 export { TeamRole } from "../generatedClient";

@@ -32,4 +32,5 @@ model Notification {
 
 enum NotificationType {
   NewCirclePost
+  NewPostReply
 }

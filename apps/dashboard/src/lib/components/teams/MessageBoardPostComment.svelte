@@ -9,6 +9,7 @@
   import MessageBoardPostCommentReactionList from "./MessageBoardPostCommentReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+
   interface Props {
     comment: ThisPostResult["comments"][number];
   }
