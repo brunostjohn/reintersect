@@ -10,7 +10,6 @@ import { JSONContent } from "@tiptap/core";
 export const mcp = withMcpAuth(auth, (req, session) => {
   return createMcpHandler(
     (server) => {
-      console.log(session);
       server.tool("echo", "Echo a message", { message: z.string() }, async ({ message }) => {
         return {
           content: [{ type: "text", text: `Tool echo: ${message}` }],
