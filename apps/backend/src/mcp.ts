@@ -2,7 +2,6 @@ import { withMcpAuth } from "better-auth/plugins";
 import { auth } from "./auth";
 import { createMcpHandler } from "mcp-handler";
 import { dev } from "./dev";
-import { z } from "zod";
 import { db } from "./db";
 import { convertToMarkdown } from "./markdownConvert";
 import { JSONContent } from "@tiptap/core";
@@ -10,12 +9,6 @@ import { JSONContent } from "@tiptap/core";
 export const mcp = withMcpAuth(auth, (req, session) => {
   return createMcpHandler(
     (server) => {
-      server.tool("echo", "Echo a message", { message: z.string() }, async ({ message }) => {
-        return {
-          content: [{ type: "text", text: `Tool echo: ${message}` }],
-        };
-      });
-
       server.tool("recentConversations", "Get recent conversations", async () => {
         const { result: posts } = await db.teamMessageBoardPost.findMany({
           where: {
@@ -71,9 +64,6 @@ export const mcp = withMcpAuth(auth, (req, session) => {
     {
       capabilities: {
         tools: {
-          echo: {
-            description: "Echo a message",
-          },
           recentConversations: {
             description: "Get recent conversations",
           },
