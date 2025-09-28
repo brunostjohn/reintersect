@@ -21,7 +21,7 @@ export const createCommentServerMutators = (session: SessionContext) => {
         const post = await tx.query.teamMessageBoardPost
           .where("id", "=", postId)
           .whereExists("team", (q) =>
-            q.whereExists("members", (q) =>
+            q.whereExists("teamMembers", (q) =>
               q
                 .where("memberId", "=", session.memberId)
                 .where("disabled", "=", false)

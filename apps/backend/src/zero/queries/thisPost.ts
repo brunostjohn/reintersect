@@ -8,7 +8,7 @@ export const thisPost = syncedQueryWithContext(
   ({ memberId }: SessionContext, postId) => {
     return builder.teamMessageBoardPost
       .whereExists("team", (q) =>
-        q.whereExists("members", (q) =>
+        q.whereExists("teamMembers", (q) =>
           q.where("memberId", "=", memberId).where("disabled", "=", false)
         )
       )
@@ -17,13 +17,17 @@ export const thisPost = syncedQueryWithContext(
         q
           .related("author", (q) => q.related("user"))
           .related("reactions", (q) =>
-            q.related("createdByMember", (q) => q.related("member", (q) => q.related("user")))
+            q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user")))
           )
           .orderBy("createdAt", "asc")
       )
-      .related("reactions", (q) => q.related("createdByMember", (q) => q.related("user")))
+      .related("reactions", (q) =>
+        q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user")))
+      )
       .related("author", (q) => q.related("user").one())
-      .related("subscribers", (q) => q.where("memberId", "=", memberId))
+      .related("subscribers", (q) =>
+        q.whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+      )
       .related("team")
       .one();
   }

@@ -47,7 +47,7 @@ export const createPostServerMutators = (session: SessionContext) => {
         await post.create(tx, { teamSlug, id, title, ...rest });
 
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -80,7 +80,7 @@ export const createPostServerMutators = (session: SessionContext) => {
         await tx.mutate.teamMessageBoardPostSubscriber.insert({
           id: createId(),
           postId: id,
-          memberId: teamMember.id,
+          teamMemberId: teamMember.id,
           receiveNotifications: true,
         });
 
@@ -111,7 +111,7 @@ export const createPostServerMutators = (session: SessionContext) => {
         await post.delete(tx, { postId, teamSlug });
 
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)

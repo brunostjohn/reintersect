@@ -78,7 +78,7 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <AuthGuard>
-  <ZeroInit kvStore={dev ? "mem" : "idb"}>
+  <ZeroInit>
     <Intercom />
     <FeatureBaseSDK />
     <FeatureBase />

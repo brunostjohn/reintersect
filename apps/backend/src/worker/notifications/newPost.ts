@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { createNotificationJob } from "./lib";
+import { createNotificationJob } from "@/worker/notifications/lib";
 import { db } from "@/db";
-import { appUrl } from "@/utils";
+import { appUrl, objectIf } from "@/utils";
 
 export const newPostNotification = createNotificationJob({
   id: "new-circle-post",
@@ -11,11 +11,9 @@ export const newPostNotification = createNotificationJob({
   membersToNotify: async ({ postId }, actorId) => {
     const { result: members } = await db.teamMember.findMany({
       where: {
-        memberId: actorId
-          ? {
-              not: actorId,
-            }
-          : undefined,
+        memberId: objectIf(!!actorId, {
+          not: actorId,
+        }),
         subscribed: true,
         team: {
           posts: {

@@ -19,7 +19,7 @@
   const auth = useAuthContext();
 
   const isReacted = $derived(
-    reaction.some((user) => user?.createdByMember?.user?.id === auth.userId)
+    reaction.some((user) => user?.createdByTeamMember?.member?.user?.id === auth.userId)
   );
 
   let userClicked = $state(false);
@@ -89,23 +89,23 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
-      {#each reaction ?? [] as reactions (reactions?.createdByMember?.user?.id)}
+      {#each reaction ?? [] as reactions (reactions?.createdByTeamMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <Avatar.Root class="size-4">
             <Avatar.Image
-              src={wrapApollo(reactions?.createdByMember?.user?.image)}
-              alt={reactions?.createdByMember?.user?.name}
+              src={wrapApollo(reactions?.createdByTeamMember?.member?.user?.image)}
+              alt={`${reactions?.createdByTeamMember?.member?.user?.firstName} ${reactions?.createdByTeamMember?.member?.user?.lastName}`}
             />
             <Avatar.Fallback class="text-[0.5rem]">
-              {reactions?.createdByMember?.user?.firstName?.slice(
+              {reactions?.createdByTeamMember?.member?.user?.firstName?.slice(
                 0,
                 1
-              )}{reactions?.createdByMember?.user?.lastName?.slice(0, 1)}
+              )}{reactions?.createdByTeamMember?.member?.user?.lastName?.slice(0, 1)}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="text-sm">
-            {reactions?.createdByMember?.user?.firstName}
-            {reactions?.createdByMember?.user?.lastName}
+            {reactions?.createdByTeamMember?.member?.user?.firstName}
+            {reactions?.createdByTeamMember?.member?.user?.lastName}
           </p>
         </div>
       {/each}

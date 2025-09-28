@@ -4,7 +4,7 @@ import { JSONContent } from "@tiptap/core";
 import { convertToMarkdown } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { getFile } from "@/fs";
-import { appUrl } from "@/utils";
+import { appUrl, objectIf } from "@/utils";
 import { db } from "@/db";
 import { getModel } from "@/ai";
 import { Resource } from "sst";
@@ -34,22 +34,16 @@ export const postReplyNotification = createNotificationJob({
           },
         },
         receiveNotifications: true,
-        member: actorId
-          ? {
-              memberId: actorId
-                ? {
-                    not: actorId,
-                  }
-                : undefined,
-            }
-          : undefined,
+        teamMember: objectIf(!!actorId, {
+          memberId: actorId,
+        }),
       },
       include: {
-        member: true,
+        teamMember: true,
       },
     });
 
-    return subscribers.map(({ member: { memberId } }) => memberId);
+    return subscribers.map(({ teamMember: { memberId } }) => memberId);
   },
   extractId: ({ replyId }) => replyId,
   extractGroupId: async ({ replyId }) => {

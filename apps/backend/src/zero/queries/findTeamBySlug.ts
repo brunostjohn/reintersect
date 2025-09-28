@@ -9,7 +9,7 @@ export const findTeamBySlug = syncedQueryWithContext(
     return builder.team
       .where("slug", "=", teamSlug)
       .where("orgId", "=", orgId)
-      .whereExists("members", (q) =>
+      .whereExists("teamMembers", (q) =>
         q
           .where("memberId", "=", memberId)
           .where("disabled", "=", false)
