@@ -3,205 +3,41 @@
   import { House } from "@reintersect/ui/icons";
   import { SettingsDialog } from "../settings";
   import { page } from "$app/state";
-  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useIsDesktop, useTitleOverride, useWindowFocus } from "$lib/hooks";
-  import { Novu, type Notification as NovuNotification } from "@novu/js";
-  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
+  import { useEdenWebSocket, useIsDesktop, useTitleOverride, useWindowFocus } from "$lib/hooks";
   import { toast } from "svelte-sonner";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
   import { goto } from "$app/navigation";
-  import type { Notification as NovuOurNotification } from "$lib/components/notifications/NotificationsList.svelte";
-  import type { InfiniteNotifications } from "$lib/components/notifications/novuQuery.svelte";
-  import { novuQueryKey } from "$lib/components/notifications/novuQuery.svelte";
   import { IsIdle } from "runed";
-  import { dev } from "$app/environment";
   import { desktop } from "$lib/desktopClient";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { notifications, type NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import { edenRaw } from "$lib/backendClient";
+  import { parse } from "superjson";
+  import { dev } from "$app/environment";
+  import { captureException } from "@sentry/sveltekit";
 
-  const auth = useAuthContext();
-  const novu = $derived(
-    auth.memberId && auth.novuHash
-      ? new Novu({
-          subscriber: auth.memberId,
-          subscriberHash: auth.novuHash,
-          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
-        })
-      : undefined
-  );
+  const z = useZero();
 
-  const unreadCountQuery = createQuery(
-    reactiveQueryArgs(() => ({
-      queryKey: ["novu", "notifications", "count", "unread", auth.memberId],
-      queryFn: async () => {
-        const { data } = (await novu?.notifications.inboxService.count({
-          filters: [
-            {
-              read: false,
-            },
-          ],
-        })) ?? { data: undefined };
-
-        return data?.[0]?.count ?? 0;
-      },
-    }))
-  );
+  const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
+  const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 
   const isDesktop = useIsDesktop();
 
   $effect(() => {
-    if (!isDesktop.current || $unreadCountQuery.data === undefined) return;
+    if (!isDesktop.current || unreadCount === undefined) return;
 
-    desktop.setBadgeCount($unreadCountQuery.data);
-  });
-
-  const queryClient = useQueryClient();
-
-  const notificationReadMutation = createMutation<
-    NovuOurNotification,
-    Error,
-    NovuOurNotification,
-    {
-      oldData: InfiniteNotifications | undefined;
-      oldDataCount: number | undefined;
-      oldDataAll: InfiniteNotifications | undefined;
-    }
-  >(
-    reactiveQueryArgs(() => ({
-      mutationFn: async ({ id }: NovuOurNotification) =>
-        await novu?.notifications.inboxService.read(id)!,
-      mutationKey: ["novu", "notifications", "read"],
-      onMutate: async (newNotification) => {
-        const oldData = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true })
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-          (oldData) => {
-            if (!oldData) return oldData;
-
-            return {
-              ...oldData,
-              pages: oldData.pages.map((page) => {
-                return {
-                  ...page,
-                  notifications: page.notifications.map((notification) =>
-                    notification.id === newNotification.id
-                      ? { ...notification, isRead: true }
-                      : notification
-                  ),
-                };
-              }),
-            };
-          }
-        );
-
-        const oldDataAll = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false })
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-          (oldData) => {
-            if (!oldData) return oldData;
-
-            return {
-              ...oldData,
-
-              notifications: oldData.pages.map((page) => {
-                return {
-                  ...page,
-                  notifications: page.notifications.map((notification) =>
-                    notification.id === newNotification.id
-                      ? { ...notification, isRead: true }
-                      : notification
-                  ),
-                };
-              }),
-            };
-          }
-        );
-
-        const oldDataCount = queryClient.getQueryData<number>([
-          "novu",
-          "notifications",
-          "count",
-          "unread",
-          auth.memberId ?? "",
-        ]);
-
-        queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-          (oldDataCount) => {
-            return oldDataCount ? oldDataCount - 1 : 0;
-          }
-        );
-
-        return {
-          oldData,
-          oldDataCount,
-          oldDataAll,
-        };
-      },
-      onSuccess: (data, notification, { oldData }) => {
-        queryClient.invalidateQueries({
-          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-        });
-
-        queryClient.invalidateQueries({
-          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-        });
-
-        queryClient.invalidateQueries({
-          queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        });
-      },
-      onError: (error, notification, { oldData, oldDataCount, oldDataAll }) => {
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-          oldData
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-          oldDataAll
-        );
-
-        queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-          oldDataCount
-        );
-      },
-    }))
-  );
-
-  $effect(() => {
-    if (!novu) return;
-
-    const unlisten = novu.on("notifications.unread_count_changed", ({ result: count }) => {
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId],
-        count
-      );
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", auth.memberId],
-      });
-    });
-
-    return () => unlisten();
+    desktop.setBadgeCount(unreadCount);
   });
 
   const focus = useWindowFocus();
 
   const isIdle = new IsIdle({ timeout: 1000 });
 
-  const sendLocalNotification = (notification: NovuNotification) => {
+  const sendLocalNotification = (notification: NotificationsResult[number]) => {
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         notification,
-        novu,
       },
       duration: 5000,
       classes: {
@@ -212,53 +48,32 @@
     });
   };
 
-  const sendSystemNotification = (notification: NovuNotification) => {
+  const sendSystemNotification = (notification: NotificationsResult[number]) => {
     if (!("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
 
     const notif = new Notification(notification.subject ?? "", {
       body: notification.body,
-      icon: notification.avatar,
+      icon: notification.avatar ?? undefined,
       tag: notification.id,
     });
 
     notif.onclick = () => {
-      $notificationReadMutation.mutate(notification);
+      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
       // eslint-disable-next-line svelte/no-navigation-without-resolve
-      goto(notification.redirect?.url.replace(DASHBOARD_URL, "") ?? "/");
+      goto(notification.redirectUrl?.replace(DASHBOARD_URL, "") ?? "/");
     };
   };
 
-  const sendDesktopNotification = async (notification: NovuNotification) => {
+  const sendDesktopNotification = async (notification: NotificationsResult[number]) => {
     await desktop.notify(notification);
   };
-
-  $effect(() => {
-    if (!novu) return;
-
-    const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
-      if (isDesktop.current) {
-        sendDesktopNotification(notification);
-        return;
-      }
-
-      if (!focus.value || isIdle.current) {
-        sendSystemNotification(notification);
-        return;
-      }
-
-      if (window.location.pathname !== "/") sendLocalNotification(notification);
-    });
-
-    return () => unlisten();
-  });
 
   const titleStore = useTitleOverride();
 
   const prependNotificationCount = (text: string) =>
-    normalisedNotifCount > 0 && !isDesktop.current ? `(${normalisedNotifCount}) ${text}` : text;
+    unreadCount > 0 && !isDesktop.current ? `(${unreadCount}) ${text}` : text;
 
-  const normalisedNotifCount = $derived($unreadCountQuery.data ?? 0);
   const title = $derived.by(() => {
     if (titleStore.hasTitle) {
       return prependNotificationCount(titleStore.title!);
@@ -272,15 +87,39 @@
       title: "Home",
       url: "/",
       icon: House,
-      notificationCount: $unreadCountQuery.data ?? 0,
+      notificationCount: unreadCount ?? 0,
     },
-    // {
-    //   title: "Messages",
-    //   url: "/messages",
-    //   icon: MessageCircle,
-    //   notificationCount: 2,
-    // },
   ]);
+
+  const weDoneGotANotification = async (notification: NotificationsResult[number]) => {
+    if (isDesktop.current) {
+      await sendDesktopNotification(notification);
+      return;
+    }
+
+    if (!focus.value || isIdle.current) {
+      sendSystemNotification(notification);
+      return;
+    }
+
+    if (window.location.pathname !== "/") sendLocalNotification(notification);
+  };
+
+  const _socket = useEdenWebSocket(
+    () => edenRaw.notifications.listen.subscribe,
+    () => ({
+      onMessage: async (_, { data }) => {
+        const { message } = data as { message: string };
+        if (!(typeof message === "string")) return;
+        const parsedData = parse(message) as { notification: NotificationsResult[number] };
+        await weDoneGotANotification(parsedData.notification);
+      },
+      onError: (ws, data) => {
+        if (dev) console.error("Error in notifications WebSocket", data);
+        captureException(new Error("Error in notifications WebSocket", { cause: data }));
+      },
+    })
+  );
 </script>
 
 <svelte:head>

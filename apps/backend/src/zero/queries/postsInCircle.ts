@@ -16,9 +16,7 @@ export const postsInCircle = syncedQueryWithContext(
       )
       .orderBy("createdAt", "desc")
       .related("comments", (q) => q.related("author", (q) => q.related("user")))
-      .related("TeamMessageBoardPostReaction", (q) =>
-        q.related("createdByMember", (q) => q.related("user"))
-      )
+      .related("reactions", (q) => q.related("createdByMember", (q) => q.related("user")))
       .related("author", (q) => q.related("user").one())
       .related("subscribers", (q) => q.where("memberId", "=", memberId));
   }

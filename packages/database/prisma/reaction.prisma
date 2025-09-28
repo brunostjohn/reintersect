@@ -1,31 +1,31 @@
 model TeamMessageBoardPostReaction {
-  id                String               @id @default(cuid())
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
-  createdByMemberId String
-  createdByMember   Member               @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
-  postId            String
-  post              TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  emoji             String
+  id                    String               @id @default(cuid())
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  createdByTeamMemberId String
+  createdByTeamMember   TeamMember           @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  postId                String
+  post                  TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  emoji                 String
 
   @@index([id])
-  @@index([createdByMemberId])
+  @@index([createdByTeamMemberId])
   @@index([postId])
-  @@index([createdByMemberId, postId])
+  @@index([createdByTeamMemberId, postId])
 }
 
 model TeamMessageBoardPostCommentReaction {
-  id                String                      @id @default(cuid())
-  createdAt         DateTime                    @default(now())
-  updatedAt         DateTime                    @updatedAt
-  createdByMemberId String
-  createdByMember   TeamMember                  @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
-  commentId         String
-  comment           TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
-  emoji             String
+  id                    String                      @id @default(cuid())
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  createdByTeamMemberId String
+  createdByTeamMember   TeamMember                  @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  commentId             String
+  comment               TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  emoji                 String
 
   @@index([id])
-  @@index([createdByMemberId])
+  @@index([createdByTeamMemberId])
   @@index([commentId])
-  @@index([createdByMemberId, commentId])
+  @@index([createdByTeamMemberId, commentId])
 }

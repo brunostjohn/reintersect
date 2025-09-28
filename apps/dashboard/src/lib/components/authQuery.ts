@@ -8,7 +8,6 @@ import { dev } from "$app/environment";
 
 type TAuthClient = typeof auth;
 type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
-  novuHash?: string;
   featurebaseHash?: string;
   featurebaseToken?: string;
   intercomHash?: string;
@@ -34,7 +33,6 @@ export const createAuthQuery = () =>
         })) as unknown as Member;
 
         const hashes = {
-          novuHash: undefined,
           featurebaseHash: undefined,
           featurebaseToken: undefined,
           intercomHash: undefined,
@@ -42,18 +40,9 @@ export const createAuthQuery = () =>
         } as Partial<AuthContext>;
 
         const [
-          { data: novuData, error: novuError },
           { data: featurebaseData, error: featurebaseError },
           { data: intercomData, error: intercomError },
-        ] = await Promise.all([
-          edenRaw.member.novu.get(),
-          edenRaw.member.featurebase.get(),
-          edenRaw.member.intercom.get(),
-        ]);
-
-        if (novuData) {
-          hashes.novuHash = novuData.hash;
-        }
+        ] = await Promise.all([edenRaw.member.featurebase.get(), edenRaw.member.intercom.get()]);
 
         if (featurebaseData) {
           hashes.featurebaseHash = featurebaseData.userHash;
@@ -65,7 +54,7 @@ export const createAuthQuery = () =>
           hashes.intercomToken = intercomData.token;
         }
 
-        const errors = [novuError, featurebaseError, intercomError].filter(Boolean);
+        const errors = [featurebaseError, intercomError].filter(Boolean);
 
         if (errors.length > 0) {
           errors.forEach((error) => {

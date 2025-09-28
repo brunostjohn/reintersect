@@ -3,39 +3,14 @@
   import { Plus, Shapes } from "@reintersect/ui/icons";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsForm from "./TeamsForm.svelte";
-  import { Novu } from "@novu/js";
-  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
-  import { dev } from "$app/environment";
-  import { createNovuQuery } from "$lib/components/notifications";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myCircles, meMember } from "@reintersect/backend/zeroSchema";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { myCircles, meMember, notifications } from "@reintersect/backend/zeroSchema";
 
   const teamsQuery = useZeroQuery((auth) => myCircles(auth));
-
-  const auth = useAuthContext();
-
-  const novu = $derived(
-    auth.memberId && auth.novuHash
-      ? new Novu({
-          subscriber: auth.memberId,
-          subscriberHash: auth.novuHash,
-          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
-        })
-      : undefined
-  );
-
-  const novuQuery = createNovuQuery(() => ({
-    auth,
-    novu,
-    snoozed: false,
-    archived: false,
-    unread: false,
-  }));
+  const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
 
   const counts = $derived(
-    $novuQuery.data?.pages
-      ?.flatMap(({ notifications }) => notifications)
+    notificationsQuery.current
       .filter(({ isRead }) => !isRead)
       .filter(({ data: { tags } = { tags: [] } }) => (tags as string[])?.includes("circles"))
       .reduce(

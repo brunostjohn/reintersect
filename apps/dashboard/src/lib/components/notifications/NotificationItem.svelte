@@ -4,6 +4,7 @@
   export const workflowIdToIconMap = {
     "new-circle-post": MessageCircle,
     "new-post-reply": MessageCircleReply,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as Record<string, any>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
@@ -11,103 +12,26 @@
 
 <script lang="ts">
   import { Button, cn, Dropdown, ContextMenu, mergeProps } from "@reintersect/ui";
-  import type { Notification } from "./NotificationsList.svelte";
   import { Ellipsis } from "@reintersect/ui/icons";
   import NotificationMenuContents from "./NotificationMenuContents.svelte";
-  import type { Novu } from "@novu/js";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
+  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
-    notification: Notification;
-    novu: Novu;
-    archived?: boolean;
-    snoozed?: boolean;
-    unread?: boolean;
+    notification: NotificationsResult[number];
   }
 
-  const { notification, novu, archived, snoozed, unread }: Props = $props();
+  const { notification }: Props = $props();
 
-  const isReplyNotification = $derived(notification.data?.workflow === "new-post-reply");
+  const isReplyNotification = $derived(
+    (notification?.data as Record<string, unknown>)?.workflow === "new-post-reply"
+  );
   const replyNotificationAuthors = $derived(
-    (notification.data?.replyAuthor ?? []) as { firstName: string; avatar: string; id: string }[]
+    (notification?.data as Record<string, unknown>)?.replyAuthor ?? []
   );
 
-  const queryClient = useQueryClient();
-  const auth = useAuthContext();
-
-  const notificationReadMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
-    mutationKey: ["novu", "notifications", "read"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, isRead: true }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "unread",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount - 1 : 0;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount }) => {
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
+  const z = useZero();
 </script>
 
 {#snippet contents()}
@@ -128,7 +52,10 @@
                 src={notification.avatar ?? replyNotificationAuthors[0].avatar}
                 class="size-12 min-h-12 min-w-12 rounded-full bg-opacity-100"
               />
-              {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
+              {@const Icon =
+                workflowIdToIconMap[
+                  (notification?.data as Record<string, unknown>)?.workflow ?? ""
+                ]}
               {#if Icon}
                 <div
                   class={cn(
@@ -227,14 +154,7 @@
                 {/snippet}
               </Dropdown.Trigger>
               <Dropdown.Content>
-                <NotificationMenuContents
-                  variant="dropdown"
-                  {notification}
-                  {novu}
-                  {archived}
-                  {snoozed}
-                  {unread}
-                />
+                <NotificationMenuContents variant="dropdown" {notification} />
               </Dropdown.Content>
             </Dropdown.Root>
           </div>
@@ -242,23 +162,17 @@
       {/snippet}
     </ContextMenu.Trigger>
     <ContextMenu.Content class="w-52 bg-opacity-20 backdrop-blur-lg backdrop-saturate-150">
-      <NotificationMenuContents
-        variant="context-menu"
-        {notification}
-        {novu}
-        {archived}
-        {snoozed}
-        {unread}
-      />
+      <NotificationMenuContents variant="context-menu" {notification} />
     </ContextMenu.Content>
   </ContextMenu.Root>
 {/snippet}
 
-{#if notification.redirect}
+{#if notification.redirectUrl}
   <a
     class="contents"
-    href={notification.redirect?.url.replace(DASHBOARD_URL, "")}
-    onclick={() => $notificationReadMutation.mutate(notification)}
+    href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
+    onclick={() =>
+      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true })}
   >
     {@render contents()}
   </a>

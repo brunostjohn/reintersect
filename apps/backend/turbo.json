@@ -9,14 +9,6 @@
       "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
       "outputs": ["dist/**"]
     },
-    "novu:dev": {
-      "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
-    },
-    "novu:deploy:prod": {
-      "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy:prod"]
-    },
     "dev": {
       "persistent": true,
       "dependsOn": ["@reintersect/database#db:generate"]

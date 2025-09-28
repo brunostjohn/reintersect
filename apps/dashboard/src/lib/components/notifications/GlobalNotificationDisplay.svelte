@@ -1,139 +1,23 @@
 <script lang="ts">
-  import type { Notification } from "./NotificationsList.svelte";
-  import type { Novu } from "@novu/js";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { workflowIdToIconMap } from "./NotificationItem.svelte";
   import { cn } from "@reintersect/ui/utils";
   import { Bell } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
   import { DASHBOARD_URL } from "$lib/constants";
   import { createEventDispatcher } from "svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
 
   const dispatch = createEventDispatcher();
 
   interface Props {
-    notification: Notification;
-    novu: Novu;
+    notification: NotificationsResult[number];
   }
 
-  const { notification, novu }: Props = $props();
+  const { notification }: Props = $props();
 
-  const queryClient = useQueryClient();
-  const auth = useAuthContext();
-
-  const notificationReadMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
-      mutationKey: ["novu", "notifications", "read"],
-      onMutate: async (newNotification) => {
-        const oldData = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true })
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-          (oldData) => {
-            if (!oldData) return oldData;
-
-            return {
-              ...oldData,
-              pages: oldData.pages.map((page) => {
-                return {
-                  ...page,
-                  notifications: page.notifications.map((notification) =>
-                    notification.id === newNotification.id
-                      ? { ...notification, isRead: true }
-                      : notification
-                  ),
-                };
-              }),
-            };
-          }
-        );
-
-        const oldDataAll = queryClient.getQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false })
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-          (oldData) => {
-            if (!oldData) return oldData;
-
-            return {
-              ...oldData,
-
-              notifications: oldData.pages.map((page) => {
-                return {
-                  ...page,
-                  notifications: page.notifications.map((notification) =>
-                    notification.id === newNotification.id
-                      ? { ...notification, isRead: true }
-                      : notification
-                  ),
-                };
-              }),
-            };
-          }
-        );
-
-        const oldDataCount = queryClient.getQueryData<number>([
-          "novu",
-          "notifications",
-          "count",
-          "unread",
-          auth.memberId ?? "",
-        ]);
-
-        queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-          (oldDataCount) => {
-            return oldDataCount ? oldDataCount - 1 : 0;
-          }
-        );
-
-        return {
-          oldData,
-          oldDataCount,
-          oldDataAll,
-        };
-      },
-      onSuccess: (data, notification, { oldData, oldDataCount, oldDataAll }) => {
-        queryClient.invalidateQueries({
-          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-        });
-
-        queryClient.invalidateQueries({
-          queryKey: novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-        });
-
-        queryClient.invalidateQueries({
-          queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        });
-      },
-      onError: (error, notification, { oldData, oldDataCount, oldDataAll }) => {
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: true }),
-          oldData
-        );
-
-        queryClient.setQueryData<InfiniteNotifications>(
-          novuQueryKey(auth, { archived: false, snoozed: false, unread: false }),
-          oldDataAll
-        );
-
-        queryClient.setQueryData<number>(
-          ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-          oldDataCount
-        );
-      },
-    }))
+  const Icon = $derived(
+    workflowIdToIconMap[(notification?.data as Record<string, unknown>)?.workflow ?? ""]
   );
-
-  const Icon = $derived(workflowIdToIconMap[notification.workflow?.identifier ?? ""]);
 
   let toastParent = $state<HTMLDivElement>();
 
@@ -208,10 +92,10 @@
   class="flex w-[100vw] items-center justify-center"
   bind:this={toastParent}
 >
-  {#if notification.redirect}
+  {#if notification.redirectUrl}
     <a
       class="contents"
-      href={notification.redirect?.url.replace(DASHBOARD_URL, "")}
+      href={notification.redirectUrl?.replace(DASHBOARD_URL, "")}
       onclick={(e) => {
         if (isParentSwipingRef.current) {
           e.preventDefault();
@@ -220,7 +104,7 @@
         }
 
         if (!isParentSwipingRef.current) {
-          $notificationReadMutation.mutate(notification);
+          // $notificationReadMutation.mutate(notification);
           dispatch("closeToast");
         }
       }}

@@ -21,7 +21,7 @@
   };
 
   const groupedReactions = $derived(
-    post.TeamMessageBoardPostReaction.reduce(
+    post.reactions.reduce(
       (acc, reaction) => {
         if (!acc[reaction.emoji]) {
           acc[reaction.emoji] = [];
@@ -29,7 +29,7 @@
         acc[reaction.emoji].push(reaction);
         return acc;
       },
-      {} as Record<string, ThisPostResult["TeamMessageBoardPostReaction"][number][]>
+      {} as Record<string, ThisPostResult["reactions"][number][]>
     )
   );
 </script>

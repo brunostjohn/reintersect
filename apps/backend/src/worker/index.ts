@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { log } from "@/log";
 import { BullMQOtel } from "bullmq-otel";
 import { prometheusPlugin } from "./metrics";
+import { notifications } from "./notificationsList";
 
 new Elysia()
   .use(
@@ -34,10 +35,41 @@ new Elysia()
 const worker = new Worker(
   "{reintersect-background-jobs}",
   async (jobReceived) => {
+    let foundJob = false;
+
     for (const job of jobs) {
       if (job.isJob(jobReceived.name)) {
+        log.info({ job: job.id }, "Running job");
         await job.runWrapped(jobReceived);
+        foundJob = true;
       }
+    }
+
+    for (const notificationJob of notifications) {
+      if (!notificationJob.isDigested && notificationJob.isJob(jobReceived.name)) {
+        log.info({ job: notificationJob.id }, "Running job");
+        await notificationJob.runWrapped(jobReceived);
+        foundJob = true;
+      }
+
+      if (notificationJob.isDigested) {
+        if (notificationJob.first.isJob(jobReceived.name)) {
+          log.info({ job: notificationJob.first.id }, "Running job");
+          await notificationJob.first.runWrapped(jobReceived);
+          foundJob = true;
+        }
+
+        if (notificationJob.digested.isJob(jobReceived.name)) {
+          log.info({ job: notificationJob.digested.id }, "Running job");
+          const payload = notificationJob.digested.parsePayload(jobReceived.data);
+          await notificationJob.digested.run(payload);
+          foundJob = true;
+        }
+      }
+    }
+
+    if (!foundJob) {
+      log.error(jobReceived, "Unknown job received");
     }
   },
   {

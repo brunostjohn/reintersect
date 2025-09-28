@@ -9,46 +9,24 @@ import { auth, betterAuthView } from "@/auth";
 import { posthog } from "@/posthog";
 import {
   teamHandle,
-  teamMessageBoardPostHandle,
   memberHandle,
-  teamMessageBoardPostCommentHandle,
   workspaceHandle,
   inviteHandle,
   onboardingHandle,
   orgHandle,
-  messageHandle,
-  searchHandle,
-  peopleHandle,
-  teamMessageBoardPostReactionHandle,
   assetHandle,
   zeroHandle,
+  notificationsHandle,
 } from "@/routes";
 import { proxies } from "@/proxies";
 import { dev } from "@/utils";
 import { sentry } from "@/sentry";
-import { serve, Client } from "@novu/framework/sveltekit";
 import SuperJSON from "superjson";
-import {
-  newCircleAdminWorkflow,
-  newCirclePostWorkflow,
-  newPostReplyWorkflow,
-} from "@/notifications";
 import { prometheusPlugin } from "@/metrics";
 import { openapi } from "@elysiajs/openapi";
 import { fromTypes } from "@elysiajs/openapi/gen";
 import { Resource } from "sst";
 import { mcp } from "./mcp";
-
-const {
-  GET: novuGet,
-  POST: novuPost,
-  OPTIONS: novuOptions,
-} = serve({
-  workflows: [newCirclePostWorkflow, newCircleAdminWorkflow, newPostReplyWorkflow],
-  client: new Client({
-    secretKey: Resource.NOVU_SECRET_KEY.value,
-  }),
-});
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -94,12 +72,6 @@ export const app = new Elysia()
     parse: () => 1,
     detail: { tags: ["Auth"] },
   })
-  .get("/novu/*", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .post("/novu/*", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .options("/novu/*", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .get("/novu", novuGet, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .post("/novu", novuPost, { parse: () => 1, detail: { tags: ["Novu"] } })
-  .options("/novu", novuOptions, { parse: () => 1, detail: { tags: ["Novu"] } })
   .all("/auth/*", betterAuthView, { parse: () => null, detail: { tags: ["Auth"] } })
   .all("/mcp/*", ({ request }) => mcp(request), { parse: () => null, detail: { tags: ["MCP"] } })
   .all("/mcp", ({ request }) => mcp(request), { parse: () => null, detail: { tags: ["MCP"] } })
@@ -180,17 +152,12 @@ export const app = new Elysia()
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
 
   .use(teamHandle)
-  .use(teamMessageBoardPostHandle)
-  .use(teamMessageBoardPostCommentHandle)
-  .use(teamMessageBoardPostReactionHandle)
   .use(memberHandle)
   .use(workspaceHandle)
   .use(inviteHandle)
   .use(onboardingHandle)
   .use(orgHandle)
-  .use(messageHandle)
-  .use(peopleHandle)
-  .use(searchHandle)
+  .use(notificationsHandle)
   .use(assetHandle);
 
 export { type Auth } from "./auth";

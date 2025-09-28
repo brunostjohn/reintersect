@@ -2,7 +2,6 @@ import { t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
-import { getFile } from "@/fs";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { posthog } from "@/posthog";
 
@@ -97,101 +96,37 @@ export const workspaceHandle = createElysia({
     }
   )
   .use(
-    createElysia({ guardOrg: true, guardUser: true })
-      .get(
-        "/workspace/members",
-        async ({ request: { headers }, member, query: { limit, page, search }, user }) => {
-          const { success } = await auth.api.hasPermission({
-            headers,
-            body: { permission: { member: ["read"] } },
-          });
-          if (!success) {
-            return new Response("Unauthorized", { status: 401 });
-          }
-
-          const { result: members } = await db.member.findMany({
-            where: {
-              organizationId: member.organizationId,
-              user: search
-                ? { email: { contains: search, mode: "insensitive" } }
-                : { NOT: { id: user.id } },
-              deactivated: false,
-            },
-            // prettier-ignore
-            skip: Math.max(0, ((page - 1) * limit) - 1),
-            take: page === 1 ? limit : limit + 1,
-            orderBy: {
-              createdAt: "desc",
-            },
-            include: {
-              user: true,
-            },
-          });
-
-          return {
-            members: [
-              ...(page === 1
-                ? [
-                    {
-                      ...member,
-                      user: { ...user, imageUrl: user.image },
-                    },
-                  ]
-                : []),
-              ...members
-                .map((member) => ({
-                  ...member,
-                  user: {
-                    ...member.user,
-                    imageUrl: member.user.image ? getFile({ key: member.user.image }) : null,
-                  },
-                }))
-                .slice(0, page === 1 ? limit - 1 : limit),
-            ],
-            hasNext: page === 1 ? members.length === limit : members.length === limit + 1,
-          };
-        },
-        {
-          query: t.Object({
-            page: t.Number({ default: 1 }),
-            limit: t.Number({ default: 10 }),
-            search: t.Optional(t.String()),
-          }),
+    createElysia({ guardOrg: true, guardUser: true }).patch(
+      "/workspace/image",
+      async ({ body: { image }, member, request: { headers } }) => {
+        const hasPermission = await auth.api.hasPermission({
+          headers,
+          body: {
+            permission: { organization: ["update"] },
+          },
+        });
+        if (!hasPermission) {
+          return new Response("Unauthorized", { status: 401 });
         }
-      )
-      .patch(
-        "/workspace/image",
-        async ({ body: { image }, member, request: { headers } }) => {
-          const hasPermission = await auth.api.hasPermission({
-            headers,
-            body: {
-              permission: { organization: ["update"] },
-            },
-          });
-          if (!hasPermission) {
-            return new Response("Unauthorized", { status: 401 });
-          }
-          const key = await uploadOrgImage(image, member.organizationId);
-          await db.organization.update({
-            where: { id: member.organizationId },
-            data: { logo: key },
-          });
-          posthog.capture({
-            distinctId: member.userId,
-            event: "workspace_image_updated",
-            groups: {
-              company: member.organizationId,
-            },
-          });
-          return { key };
-        },
-        {
-          body: t.Object({
-            image: t.File(),
-          }),
-          response: t.Object({
-            key: t.String(),
-          }),
-        }
-      )
+        const key = await uploadOrgImage(image, member.organizationId);
+        await db.organization.update({
+          where: { id: member.organizationId },
+          data: { logo: key },
+        });
+        posthog.capture({
+          distinctId: member.userId,
+          event: "workspace_image_updated",
+          groups: {
+            company: member.organizationId,
+          },
+        });
+
+        return { key };
+      },
+      {
+        body: t.Object({
+          image: t.File(),
+        }),
+      }
+    )
   );

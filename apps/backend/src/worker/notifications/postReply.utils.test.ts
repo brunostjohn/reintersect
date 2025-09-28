@@ -1,5 +1,5 @@
 import { expect, test, describe } from "bun:test";
-import { generateHeading } from "./postReply";
+import { generateHeading } from "./postReply.utils";
 
 describe("generateHeading", () => {
   test("should generate a heading for a single author", () => {

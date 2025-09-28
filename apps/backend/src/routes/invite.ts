@@ -4,8 +4,6 @@ import { auth } from "@/auth";
 import { db, redis } from "@/db";
 import { MemberInvite } from "./member";
 import { posthog } from "@/posthog";
-import { novu } from "@/novu";
-import { getFile } from "@/fs";
 
 export const inviteHandle = createElysia({
   guardUser: true,
@@ -20,28 +18,14 @@ export const inviteHandle = createElysia({
         headers,
       });
       posthog.capture({
-        distinctId: inviteAcceptResult?.member.userId!,
+        distinctId: inviteAcceptResult!.member.userId,
         event: "invite_accepted",
         properties: {
           inviteId,
         },
       });
       if (!inviteAcceptResult) return new Response("invite is invalid!", { status: 401 });
-      const { result: user } = await db.user.findUnique({
-        where: { id: inviteAcceptResult.member.userId },
-      });
-      if (!user) return new Response("user not found!", { status: 401 });
-      await novu.subscribers.create({
-        subscriberId: inviteAcceptResult.member.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatar: user.image ? getFile({ key: user.image }) : undefined,
-        data: {
-          userId: user.id,
-          orgId: inviteAcceptResult.member.organizationId,
-        },
-      });
+
       return inviteAcceptResult;
     }
 

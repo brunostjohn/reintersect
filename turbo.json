@@ -18,14 +18,6 @@
         "CLOUDFLARE_ACCOUNT_ID"
       ]
     },
-    "novu:dev": {
-      "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
-    },
-    "novu:deploy:prod": {
-      "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy:prod"]
-    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],

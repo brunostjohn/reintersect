@@ -16,14 +16,12 @@ export const thisPost = syncedQueryWithContext(
       .related("comments", (q) =>
         q
           .related("author", (q) => q.related("user"))
-          .related("TeamMessageBoardPostCommentReaction", (q) =>
+          .related("reactions", (q) =>
             q.related("createdByMember", (q) => q.related("member", (q) => q.related("user")))
           )
           .orderBy("createdAt", "asc")
       )
-      .related("TeamMessageBoardPostReaction", (q) =>
-        q.related("createdByMember", (q) => q.related("user"))
-      )
+      .related("reactions", (q) => q.related("createdByMember", (q) => q.related("user")))
       .related("author", (q) => q.related("user").one())
       .related("subscribers", (q) => q.where("memberId", "=", memberId))
       .related("team")

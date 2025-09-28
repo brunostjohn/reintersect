@@ -1,5 +1,5 @@
 import { tipc } from "@egoist/tipc/main";
-import type { InboxNotification } from "@novu/js";
+import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
 import { app, nativeImage, Notification } from "electron";
 import { z } from "zod";
 import { openUrl } from ".";
@@ -20,7 +20,10 @@ const newCirclePostSchema = z.object({
   workflow: z.literal("new-circle-post"),
 });
 
-const resolveTitleSubtitle = ({ data, subject }: Pick<InboxNotification, "data" | "subject">) => {
+const resolveTitleSubtitle = ({
+  data,
+  subject,
+}: Pick<NotificationsResult[number], "data" | "subject">) => {
   const newCirclePost = newCirclePostSchema.safeParse(data);
 
   if (newCirclePost.success) {
@@ -41,37 +44,33 @@ const resolveTitleSubtitle = ({ data, subject }: Pick<InboxNotification, "data" 
 // normal ipc isn't type safe at all so this is a way to make it less of a mess.
 export const router = {
   notify: t.procedure
-    .input<InboxNotification>()
-    .action(
-      async ({
-        input: { avatar: avatarUrl, body, subject, data, redirect: { url } = { url: undefined } },
-      }) => {
-        const avatar = await getAvatarIfExists(avatarUrl);
-        const { title, subtitle } = resolveTitleSubtitle({ data, subject });
+    .input<NotificationsResult[number]>()
+    .action(async ({ input: { avatar: avatarUrl, body, subject, data, redirectUrl } }) => {
+      const avatar = await getAvatarIfExists(avatarUrl);
+      const { title, subtitle } = resolveTitleSubtitle({ data, subject });
 
-        const notification = new Notification({
-          icon: avatar,
-          body,
-          title,
-          subtitle,
-        });
+      const notification = new Notification({
+        icon: avatar,
+        body,
+        title: title ?? undefined,
+        subtitle,
+      });
 
-        notification.once("click", () => {
-          notification.close();
-          if (url) {
-            openUrl(url);
-          }
-        });
+      notification.once("click", () => {
+        notification.close();
+        if (redirectUrl) {
+          openUrl(redirectUrl);
+        }
+      });
 
-        notification.urgency = "normal";
+      notification.urgency = "normal";
 
-        notification.show();
+      notification.show();
 
-        return {
-          success: true,
-        };
-      }
-    ),
+      return {
+        success: true,
+      };
+    }),
   setBadgeCount: t.procedure.input<number>().action(async ({ input }) => {
     if (input === 0) {
       app.dock.setBadge("");

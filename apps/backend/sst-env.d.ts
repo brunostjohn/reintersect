@@ -100,10 +100,6 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
-    "NOVU_SECRET_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
     "POSTHOG_API_TOKEN": {
       "type": "sst.sst.Secret"
       "value": string

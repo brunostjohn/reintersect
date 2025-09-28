@@ -5,8 +5,6 @@ import { db } from "@/db";
 import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { TeamRole } from "@reintersect/database";
-import { novu } from "@/novu";
-import { createNewCirclePostTopicKey } from "@/notifications";
 
 const userBelongingToOrg = (user: { id: string }, org?: { id: string }) => ({
   orgId: org?.id,
@@ -101,7 +99,7 @@ export const teamHandle = createElysia({
           file: await banner.arrayBuffer(),
         });
 
-        const { result: updatedTeam } = await db.team.update({
+        await db.team.update({
           where: { id: team.id },
           data: { image: key },
           uncache: {
@@ -158,11 +156,6 @@ export const teamHandle = createElysia({
           hasPattern: false,
         },
       });
-
-      await novu.topics.delete(
-        createNewCirclePostTopicKey(org.id, team.id),
-        createNewCirclePostTopicKey(org.id, team.id)
-      );
 
       posthog.capture({
         distinctId: user.id,
@@ -284,7 +277,8 @@ export const teamHandle = createElysia({
         },
       });
 
-      if (member && !member.disabled) return new Response("Member already in team", { status: 400 });
+      if (member && !member.disabled)
+        return new Response("Member already in team", { status: 400 });
 
       if (member && member.disabled) {
         posthog.capture({
@@ -493,13 +487,6 @@ export const teamHandle = createElysia({
 
       if (!teamMember) return new Response("Team not found", { status: 404 });
 
-      await novu.topics.subscriptions.create(
-        {
-          subscriberIds: [member.id],
-        },
-        createNewCirclePostTopicKey(org.id, teamMember.teamId)
-      );
-
       await db.teamMember.update({
         where: { id: teamMember.id },
         data: { subscribed: true },
@@ -528,13 +515,6 @@ export const teamHandle = createElysia({
 
       if (!teamMember) return new Response("Team not found", { status: 404 });
 
-      await novu.topics.subscriptions.delete(
-        {
-          subscriberIds: [member.id],
-        },
-        createNewCirclePostTopicKey(org.id, teamMember.teamId)
-      );
-
       await db.teamMember.update({
         where: { id: teamMember.id },
         data: { subscribed: false },
@@ -550,7 +530,7 @@ export const teamHandle = createElysia({
   )
   .get(
     "/team/:slug/subscription",
-    async ({ params: { slug }, org, member, user }) => {
+    async ({ params: { slug }, org, member }) => {
       const { result: teamMember } = await db.teamMember.findFirst({
         where: {
           team: {
@@ -607,14 +587,6 @@ export const teamHandle = createElysia({
           hasPattern: true,
         },
       });
-
-      await novu.topics.create(
-        {
-          key: createNewCirclePostTopicKey(org.id, team.id),
-          name: team.name,
-        },
-        createNewCirclePostTopicKey(org.id, team.id)
-      );
 
       posthog.capture({
         distinctId: user.id,

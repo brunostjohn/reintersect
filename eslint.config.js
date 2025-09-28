@@ -26,7 +26,6 @@ const ignores = [
   "**/*.json",
   "**/.wrangler/",
   "**/dist-extensions/",
-  "**/.trigger/",
   "**/*.generatedZero/",
 ];
 

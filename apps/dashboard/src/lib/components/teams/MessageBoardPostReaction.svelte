@@ -8,7 +8,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    reaction: ThisPostResult["TeamMessageBoardPostReaction"][number][];
+    reaction: ThisPostResult["reactions"][number][];
     emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;

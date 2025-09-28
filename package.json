@@ -51,7 +51,7 @@
     "commit": "git-cz",
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
-    "deploy:prod": "turbo run deploy:prod novu:deploy:prod",
+    "deploy:prod": "turbo run deploy:prod",
     "dev": "docker compose up -d && turbo run db:seed && turbo run dev email",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",

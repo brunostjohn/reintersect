@@ -1,31 +1,7 @@
-import { Job } from "bullmq";
 import { ZodObject, z } from "zod";
+import type { CreateJobOptions } from "./jobTypes";
+import { Job } from "bullmq";
 import { continueTrace, startSpan } from "@sentry/node";
-
-export interface CreateJobOptions<
-  Id extends string,
-  Validator extends ZodObject<T>,
-  T extends z.ZodRawShape,
-  Shape extends z.infer<Validator>,
-> {
-  id: Id;
-  payload: Validator;
-  run: (payload: Shape) => void | Promise<void>;
-}
-
-export interface CreateJobReturn<
-  Id extends string,
-  Validator extends ZodObject<T>,
-  T extends z.ZodRawShape,
-  Shape extends z.infer<Validator>,
-> {
-  id: Id;
-  payload: Validator;
-  run: (payload: Shape) => void | Promise<void>;
-  isJob: (jobId: string) => boolean;
-  parsePayload: (payloadUnknown: unknown) => Shape;
-  runWrapped: (job: Job) => void | Promise<void>;
-}
 
 export const createJob = <
   Id extends string,

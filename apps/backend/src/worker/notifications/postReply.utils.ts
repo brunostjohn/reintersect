@@ -1,6 +1,3 @@
-import { z } from "zod";
-import { createJob } from "./job";
-
 export const generateHeading = (authors: { firstName: string; id: string }[]) => {
   const uniqueAuthors = authors.filter(
     (author, index, self) => self.findIndex((t) => t.id === author.id) === index
@@ -20,14 +17,3 @@ export const generateHeading = (authors: { firstName: string; id: string }[]) =>
 
   return `${uniqueAuthors[0].firstName}, ${uniqueAuthors[1].firstName}, and ${uniqueAuthors.length - 2} ${uniqueAuthors.length - 2 === 1 ? "other" : "others"}`;
 };
-
-export const createSendDigestedPostReplyNotificationJob = createJob({
-  id: "create-send-digested-post-reply-notification",
-  payload: z.object({
-    postId: z.string(),
-    memberId: z.string(),
-  }),
-  run: async ({ postId, replyId, memberId }) => {
-    //
-  },
-});

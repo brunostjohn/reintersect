@@ -10,7 +10,7 @@ export const onboardingHandle = createElysia({
 }).post(
   "/onboarding/you",
   async ({ body: { firstName, lastName, profilePic }, user }) => {
-    if (user.firstName || user.lastName) return new Response("Use update user endpoint!", { status: 400 });
+    if (user.firstName || user.lastName) return new Response("Sorry bruv", { status: 400 });
 
     const resolvedImage = profilePic ? await uploadUserImage(profilePic, user.id) : null;
 
