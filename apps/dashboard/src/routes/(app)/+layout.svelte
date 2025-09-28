@@ -8,7 +8,6 @@
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import { createAIContext } from "@ai-sdk/svelte";
   import { ZeroInit } from "$lib/components/zero";
-  import { dev } from "$app/environment";
   import ErrorBoundary from "./ErrorBoundary.svelte";
   import { captureException } from "@sentry/sveltekit";
 
