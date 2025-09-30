@@ -18,22 +18,9 @@
         "CLOUDFLARE_ACCOUNT_ID"
       ]
     },
-    "novu:dev": {
-      "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
-    },
-    "novu:deploy:prod": {
-      "env": ["NOVU_SECRET_KEY"],
-      "dependsOn": ["@reintersect/backend#deploy:prod"]
-    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
-    },
-    "db:migrate:deploy:prod": {
-      "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:prod": {
@@ -69,7 +56,7 @@
     "deploy:prod": {
       "dependsOn": [
         "refresh:prod",
-        "db:migrate:deploy:prod",
+        "db:migrate:prod",
         "^build",
         "@reintersect/backend#build",
         "@reintersect/backend#build:worker"
@@ -91,7 +78,7 @@
     },
     "deploy:dev": {
       "dependsOn": [
-        "db:migrate:deploy:prod",
+        "db:migrate:prod",
         "^build",
         "@reintersect/backend#build",
         "@reintersect/backend#build:worker"
@@ -136,7 +123,11 @@
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
       ]
     },
     "make:macos:x64": {
@@ -148,18 +139,40 @@
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
       ]
     },
     "package": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "package:macos:arm64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "package:macos:x64": {
       "dependsOn": ["^build"],
@@ -175,7 +188,11 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
       ]
     },
     "publish:macos:arm64": {
@@ -187,7 +204,11 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
       ]
     },
     "publish:macos:x64": {
@@ -199,7 +220,11 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
       ]
     },
     "publish:linux:x64": {

@@ -4,8 +4,6 @@ import { auth } from "@/auth";
 import { db, redis } from "@/db";
 import { MemberInvite } from "./member";
 import { posthog } from "@/posthog";
-import { novu } from "@/novu";
-import { getFile } from "@/fs";
 
 export const inviteHandle = createElysia({
   guardUser: true,
@@ -20,40 +18,26 @@ export const inviteHandle = createElysia({
         headers,
       });
       posthog.capture({
-        distinctId: inviteAcceptResult?.member.userId!,
+        distinctId: inviteAcceptResult!.member.userId,
         event: "invite_accepted",
         properties: {
           inviteId,
         },
       });
-      if (!inviteAcceptResult) return new Response("invite is invalid!", { status: 401 });
-      const { result: user } = await db.user.findUnique({
-        where: { id: inviteAcceptResult.member.userId },
-      });
-      if (!user) return new Response("user not found!", { status: 401 });
-      await novu.subscribers.create({
-        subscriberId: inviteAcceptResult.member.id,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        avatar: user.image ? getFile({ key: user.image }) : undefined,
-        data: {
-          userId: user.id,
-          orgId: inviteAcceptResult.member.organizationId,
-        },
-      });
+      if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
+
       return inviteAcceptResult;
     }
 
     // handle reactivated members
     const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
-    if (!redisValue) return new Response("invite not found!", { status: 404 });
+    if (!redisValue) throw new Response("invite not found!", { status: 404 });
     const { memberId, role } = (await JSON.parse(redisValue)) as MemberInvite;
     const { result: member } = await db.member.findUnique({
       where: { id: memberId },
       include: { user: true },
     });
-    if (!member) return new Response("invite is invalid!", { status: 401 });
+    if (!member) throw new Response("invite is invalid!", { status: 401 });
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
 

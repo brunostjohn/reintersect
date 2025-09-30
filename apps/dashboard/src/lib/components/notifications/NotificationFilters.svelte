@@ -1,23 +1,17 @@
 <script lang="ts">
-  import { AlarmClock, ArchiveRestore, BellDot } from "@reintersect/ui/icons";
+  import { ArchiveRestore, BellDot } from "@reintersect/ui/icons";
   import NotificationFilterToggle from "./NotificationFilterToggle.svelte";
-  import type { Novu } from "@novu/js";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-
-  const auth = useAuthContext();
 
   interface Props {
     snoozed?: boolean;
     archived?: boolean;
     unread?: boolean;
-    novu: Novu;
   }
 
   let {
     snoozed = $bindable(false),
     archived = $bindable(false),
     unread = $bindable(false),
-    novu,
   }: Props = $props();
 
   const anyFiltersApplied = $derived(snoozed || archived || unread);
@@ -26,10 +20,10 @@
 </script>
 
 <div class="flex w-full items-center gap-2">
-  <NotificationFilterToggle
+  <!-- <NotificationFilterToggle
     icon={AlarmClock}
     label="Snoozed"
-    queryKey={["novu", "notifications", "count", "snoozed", auth.memberId ?? ""]}
+    options={{ isSnoozed: true }}
     bind:checked={snoozed}
     onChecked={() => {
       archived = false;
@@ -46,47 +40,27 @@
 
       return data[0]?.count ?? 0;
     }}
-  />
+  /> -->
   <NotificationFilterToggle
     icon={BellDot}
     label="Unread"
+    options={{ isRead: false }}
     bind:checked={unread}
-    queryKey={["novu", "notifications", "count", "unread", auth.memberId ?? ""]}
     onChecked={() => {
       snoozed = false;
       archived = false;
     }}
-    queryFn={async () => {
-      const { data } = await novu.notifications.inboxService.count({
-        filters: [
-          {
-            read: false,
-          },
-        ],
-      });
-
-      return data[0]?.count ?? 0;
-    }}
+    queryFn={(res) => res.filter((notification) => !notification.isRead).length}
   />
   <NotificationFilterToggle
     icon={ArchiveRestore}
     label="Archived"
-    queryKey={["novu", "notifications", "count", "archived", auth.memberId ?? ""]}
+    options={{ isArchived: true }}
     bind:checked={archived}
     onChecked={() => {
       snoozed = false;
       unread = false;
     }}
-    queryFn={async () => {
-      const { data } = await novu.notifications.inboxService.count({
-        filters: [
-          {
-            archived: true,
-          },
-        ],
-      });
-
-      return data[0]?.count ?? 0;
-    }}
+    queryFn={(res) => res.filter((notification) => notification.isArchived).length}
   />
 </div>

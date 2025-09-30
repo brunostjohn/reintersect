@@ -1,16 +1,15 @@
 model Team {
-  id      String                 @id @default(cuid())
-  name    String
-  emoji   String
-  slug    String
-  image   String?
-  members TeamMember[]
-  orgId   String
-  org     Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  pinned  TeamPin[]
-  posts   TeamMessageBoardPost[]
-
-  isFavourite MemberFavourite[] @relation(name: "team")
+  id          String                 @id @default(cuid())
+  name        String
+  emoji       String
+  slug        String
+  image       String?
+  teamMembers TeamMember[]
+  orgId       String
+  org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  pinned      TeamPin[]
+  posts       TeamMessageBoardPost[]
+  isFavourite MemberFavourite[]      @relation(name: "team")
 
   @@index([id])
   @@index([slug])
@@ -32,8 +31,7 @@ model TeamMessageBoardPost {
   author             Member                           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   comments           TeamMessageBoardPostComment[]
   subscribers        TeamMessageBoardPostSubscriber[]
-
-  TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
+  reactions          TeamMessageBoardPostReaction[]
 
   @@index([id])
 }
@@ -42,30 +40,29 @@ model TeamMessageBoardPostSubscriber {
   id                   String               @id @default(cuid())
   postId               String
   post                 TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  memberId             String
-  member               TeamMember           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  teamMemberId         String
+  teamMember           TeamMember           @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
   receiveNotifications Boolean              @default(true)
 
   @@index([id])
   @@index([postId])
-  @@index([memberId])
-  @@index([postId, memberId])
+  @@index([teamMemberId])
+  @@index([postId, teamMemberId])
 }
 
 model TeamMessageBoardPostComment {
-  id          String                        @id @default(cuid())
+  id          String                                @id @default(cuid())
   content     Json
   postId      String
-  post        TeamMessageBoardPost          @relation(fields: [postId], references: [id], onDelete: Cascade)
-  createdAt   DateTime                      @default(now())
-  updatedAt   DateTime                      @updatedAt
+  post        TeamMessageBoardPost                  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt   DateTime                              @default(now())
+  updatedAt   DateTime                              @updatedAt
   authorId    String
   repliesToId String?
-  repliesTo   TeamMessageBoardPostComment?  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
-  replies     TeamMessageBoardPostComment[] @relation("RepliesTo")
-  author      Member                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
-
-  TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
+  repliesTo   TeamMessageBoardPostComment?          @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
+  replies     TeamMessageBoardPostComment[]         @relation("RepliesTo")
+  author      Member                                @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions   TeamMessageBoardPostCommentReaction[]
 
   @@index([id])
   @@index([postId])
@@ -84,19 +81,19 @@ model TeamPin {
 }
 
 model TeamMember {
-  id         String   @id @default(cuid())
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @default(now()) @updatedAt
-  disabled   Boolean  @default(false)
-  teamId     String
-  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  memberId   String
-  member     Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  role       TeamRole
-  subscribed Boolean  @default(false)
-
-  TeamMessageBoardPostCommentReaction TeamMessageBoardPostCommentReaction[]
-  TeamMessageBoardPostSubscriber      TeamMessageBoardPostSubscriber[]
+  id                String                                @id @default(cuid())
+  createdAt         DateTime                              @default(now())
+  updatedAt         DateTime                              @default(now()) @updatedAt
+  disabled          Boolean                               @default(false)
+  teamId            String
+  team              Team                                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  memberId          String
+  member            Member                                @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role              TeamRole
+  subscribed        Boolean                               @default(false)
+  commentReactions  TeamMessageBoardPostCommentReaction[]
+  postSubscriptions TeamMessageBoardPostSubscriber[]
+  postReactions     TeamMessageBoardPostReaction[]
 
   @@index([id])
   @@index([teamId])

@@ -50,7 +50,7 @@ export const createTeamClientMutators = (session: SessionContext) =>
       },
       delete: async (tx: Transaction<Schema>, { slug }: DeleteTeamArgs) => {
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)

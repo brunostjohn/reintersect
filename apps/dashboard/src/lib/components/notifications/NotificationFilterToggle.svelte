@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { reactiveQueryArgs } from "$lib/hooks";
-  import { createQuery } from "@tanstack/svelte-query";
+  import { notifications, type NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {
     checked?: boolean;
     onChecked?: () => void;
     onUnchecked?: () => void;
     onCheckedChange?: (checked: boolean) => void;
-    queryFn?: () => Promise<number>;
-    queryKey?: string[];
+    queryFn?: (res: NotificationsResult) => number;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     label: string;
+    options: Parameters<typeof notifications>[1];
   }
 
   let {
@@ -21,20 +22,17 @@
     icon: Icon,
     label,
     queryFn,
-    queryKey,
+    options,
   }: Props = $props();
 
-  const countQuery = createQuery<number, Error, number, readonly (string | undefined)[]>(
-    reactiveQueryArgs(() => ({
-      queryKey: queryKey ?? [],
-      queryFn,
-      disabled: !queryFn || !queryKey,
-    }))
+  const notificationsQuery = useZeroQuery((auth) => notifications(auth, options));
+  const count = $derived(
+    notificationsQuery.current ? queryFn?.(notificationsQuery.current) : undefined
   );
 </script>
 
 <button
-  class="flex items-center justify-center gap-2 rounded-full border border-border px-4 py-2 text-muted-foreground transition-all hover:bg-muted"
+  class="border-border text-muted-foreground hover:bg-muted flex items-center justify-center gap-2 rounded-full border px-4 py-2 transition-all"
   class:bg-muted={checked}
   class:text-primary={checked}
   onclick={() => {
@@ -50,7 +48,7 @@
   <Icon class="size-4" />
   <span class="text-sm">{label}</span>
 
-  {#if $countQuery.data}
-    <span class="ml-1 text-xs text-primary">{$countQuery.data}</span>
+  {#if count}
+    <span class="text-primary ml-1 text-xs">{count}</span>
   {/if}
 </button>

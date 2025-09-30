@@ -45,7 +45,7 @@
       <Sidebar.Group>
         <Sidebar.GroupContent>
           <Sidebar.Menu>
-            {#each Object.entries(PAGES) as [name, { name: pageName, icon: Icon }]}
+            {#each Object.entries(PAGES) as [name, { name: pageName, icon: Icon }] (name)}
               <Sidebar.MenuItem>
                 <Sidebar.MenuButton isActive={name === currentPage.current}>
                   {#snippet child({ props })}

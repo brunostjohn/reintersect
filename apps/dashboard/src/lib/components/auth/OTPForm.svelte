@@ -85,6 +85,7 @@
     }
 
     const { data: sessionData, error: sessionError } = await auth.getSession();
+    if (dev) console.log("sessionData", sessionData);
     if (sessionError) {
       await genericErrorHandler(sessionError);
       await goto(resolve("/auth"));

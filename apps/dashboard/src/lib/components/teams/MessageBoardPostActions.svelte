@@ -8,6 +8,7 @@
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { resolve } from "$app/paths";
 
   interface Props {
     post: ThisPostResult;
@@ -22,7 +23,7 @@
   let reactionTooltipTrigger = $state<HTMLElement | null>(null);
 
   const handlePressAddReply = async () => {
-    await goto(`/circles/${teamSlug}/conversation/${post.id}`, {
+    await goto(resolve(`/circles/${teamSlug}/conversation/${post.id}`), {
       state: {
         focusReply: true,
       },

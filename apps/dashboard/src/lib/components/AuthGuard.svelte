@@ -5,7 +5,6 @@
     memberId: string;
     orgId: string;
     userId: string;
-    novuHash: string | undefined;
     featurebaseHash: string | undefined;
     featurebaseToken: string | undefined;
     intercomHash: string | undefined;
@@ -39,7 +38,6 @@
     orgId: undefined,
     // @ts-expect-error - this is fine
     userId: undefined,
-    novuHash: undefined,
     featurebaseHash: undefined,
     intercomHash: undefined,
     intercomToken: undefined,
@@ -66,7 +64,6 @@
     authContext.orgId = queryResult.current.data?.session?.activeOrganizationId;
     // @ts-expect-error - this is fine
     authContext.userId = queryResult.current.data?.user?.id;
-    authContext.novuHash = queryResult.current.data?.novuHash;
     authContext.featurebaseHash = queryResult.current.data?.featurebaseHash;
     authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
     authContext.intercomHash = queryResult.current.data?.intercomHash;
@@ -105,7 +102,6 @@
       // @ts-expect-error - this exists
       () => queryResult.current.data?.session?.activeOrganizationId,
       () => queryResult.current.data?.user?.id,
-      () => queryResult.current.data?.novuHash,
       () => queryResult.current.data?.featurebaseHash,
       () => queryResult.current.data?.featurebaseToken,
       () => queryResult.current.data?.intercomHash,

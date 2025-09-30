@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button, mergeProps, Dialog, Dropdown, Tooltip } from "@reintersect/ui";
-  import { Ellipsis, LoaderCircle, Trash } from "@reintersect/ui/icons";
+  import { Button, Dialog, Dropdown } from "@reintersect/ui";
+  import { LoaderCircle, Trash } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
@@ -29,16 +29,16 @@
       await client;
 
       server.catch((e) => {
-        toast.error("Failed to delete post", {
+        toast.error("Failed to delete conversation", {
           description: dev ? JSON.stringify(e) : "Please try again later.",
         });
       });
 
       dialogOpen = false;
 
-      toast.success("Post deleted!");
+      toast.success("Conversation deleted!");
     } catch (error) {
-      toast.error("Failed to delete post", {
+      toast.error("Failed to delete conversation", {
         description: dev ? JSON.stringify(error) : "Please try again later.",
       });
     } finally {
@@ -60,9 +60,9 @@
     escapeKeydownBehavior={isPending ? "ignore" : "close"}
     interactOutsideBehavior={isPending ? "ignore" : "close"}
   >
-    <Dialog.Title>Are you sure you want to delete this post?</Dialog.Title>
+    <Dialog.Title>Are you sure you want to delete this conversation?</Dialog.Title>
     <Dialog.Description>
-      This action cannot be undone. You will not be able to recover this post.
+      This action cannot be undone. You will not be able to recover this conversation.
     </Dialog.Description>
     <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
       {#if !isPending}

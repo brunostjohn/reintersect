@@ -1,27 +1,21 @@
 import { redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
-import jwt from "jsonwebtoken";
+import { sign } from "jsonwebtoken";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
-import {
-  appUrl,
-  createFeaturebaseHash,
-  createIntercomHash,
-  createNovuHash,
-  uploadUserImage,
-} from "@/utils";
+import { appUrl, createFeaturebaseHash, createIntercomHash, uploadUserImage } from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
-import { novu } from "@/novu";
 import { Resource } from "sst";
 import { error } from "console";
 
 export interface MemberInvite {
   memberId: string;
   role: "admin" | "member";
+  inviterId: string;
 }
 
 const validateBetterAuthError = (error: unknown, code: string) =>
@@ -44,13 +38,12 @@ export const memberHandle = createElysia({
       user_email: user.email,
     };
 
-    const token = jwt.sign(intercomJwt, Resource.INTERCOM_API_SECRET.value, {
+    const token = sign(intercomJwt, Resource.INTERCOM_API_SECRET.value, {
       expiresIn: "1h",
     });
 
     return { token, hash: createIntercomHash(user.id) };
   })
-  .get("/member/novu", async ({ member }) => ({ hash: createNovuHash(member.id) }))
   .get("/member/featurebase", async ({ user, request: { headers } }) => {
     const userData = {
       name: `${user.firstName} ${user.lastName}`,
@@ -66,7 +59,7 @@ export const memberHandle = createElysia({
       })),
     };
 
-    const token = jwt.sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
+    const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
       algorithm: "HS256",
     });
 
@@ -104,7 +97,7 @@ export const memberHandle = createElysia({
         },
       });
 
-      const token = jwt.sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
+      const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
         algorithm: "HS256",
       });
 
@@ -129,93 +122,6 @@ export const memberHandle = createElysia({
       }),
     }
   )
-  .get(
-    "/member/batch",
-    async ({ query: { ids }, org }) => {
-      if (!org) return new Response("Organization not found", { status: 404 });
-
-      const { result: members } = await db.member.findMany({
-        where: {
-          id: { in: ids },
-          organizationId: org.id,
-          deactivated: false,
-        },
-        include: {
-          user: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              image: true,
-            },
-          },
-        },
-      });
-
-      return members.map((member) => ({
-        id: member.id,
-        firstName: member.user.firstName || "",
-        lastName: member.user.lastName || "",
-        image: member.user.image ? getFile({ key: member.user.image, cdn: "apollo" }) : undefined,
-      }));
-    },
-    {
-      query: t.Object({
-        ids: t.Array(t.String()),
-      }),
-    }
-  )
-  .patch(
-    "/member/:id",
-    async ({ body: { role }, params: { id }, org, request: { headers } }) => {
-      const { success } = await auth.api.hasPermission({
-        headers,
-        body: { permission: { member: ["update"] } },
-      });
-      if (!success) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-
-      if (!org) return new Response("Organization not found", { status: 404 });
-
-      const { result: member } = await db.member.findUnique({
-        where: {
-          id,
-          organizationId: org.id,
-        },
-      });
-
-      if (!member) return new Response("Member not found", { status: 404 });
-
-      if (member.role.toLowerCase() === "owner") {
-        return new Response("Cannot update owner role", { status: 400 });
-      }
-
-      const { result: updatedMember } = await db.member.update({
-        where: {
-          id,
-          organizationId: org.id,
-        },
-        data: {
-          role,
-        },
-        uncache: {
-          uncacheKeys: [`reintersect::orgForUser::${org.id}::${member.userId}`],
-          hasPattern: false,
-        },
-      });
-
-      return updatedMember;
-    },
-    {
-      body: t.Object({
-        role: t.Enum({ admin: "admin", member: "member" }),
-      }),
-      params: t.Object({
-        id: t.String(),
-      }),
-    }
-  )
   .post(
     "/member",
     async ({
@@ -223,6 +129,7 @@ export const memberHandle = createElysia({
       body: { email, role },
       org: { id: orgId, name: orgName },
       user: { id: userId, firstName: userFirstName },
+      member: { id: memberId },
     }) => {
       const { success } = await auth.api.hasPermission({
         headers,
@@ -316,7 +223,11 @@ export const memberHandle = createElysia({
           // 7 Days
           await redis.set(
             `reintersect::invite::${newInviteCode}`,
-            JSON.stringify({ memberId: memberMaybe.id, role } satisfies MemberInvite),
+            JSON.stringify({
+              memberId: memberMaybe.id,
+              role,
+              inviterId: memberId,
+            } satisfies MemberInvite),
             "EX",
             7 * 24 * 60 * 60
           );
@@ -351,46 +262,6 @@ export const memberHandle = createElysia({
       }),
     }
   )
-  .delete(
-    "/member/:id",
-    async ({ params: { id }, org, request: { headers }, user }) => {
-      const { success } = await auth.api.hasPermission({
-        headers,
-        body: { permission: { member: ["delete"] } },
-      });
-      if (!success) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-
-      const { result: member } = await db.member.update({
-        where: {
-          id,
-          organizationId: org.id,
-        },
-        data: {
-          deactivated: true,
-        },
-      });
-
-      posthog.capture({
-        distinctId: user.id,
-        event: "member_deleted",
-        properties: {
-          deletedMemberId: id,
-        },
-        groups: {
-          company: org.id,
-        },
-      });
-
-      return member;
-    },
-    {
-      params: t.Object({
-        id: t.String(),
-      }),
-    }
-  )
   .patch(
     "/member/me",
     async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
@@ -408,7 +279,7 @@ export const memberHandle = createElysia({
       const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
-        const { result: updatedUser } = await db.user.update({
+        await db.user.update({
           where: {
             id: user.id,
           },
@@ -424,26 +295,10 @@ export const memberHandle = createElysia({
           },
           include: { members: true },
         });
-
-        for (const member of updatedUser.members) {
-          await novu.subscribers.patch(
-            {
-              email: updatedUser.email,
-              firstName: updatedUser.firstName,
-              lastName: updatedUser.lastName,
-              avatar: resolvedImage ? getFile({ key: resolvedImage }) : undefined,
-              data: {
-                userId: updatedUser.id,
-                orgId: org.id,
-              },
-            },
-            member.id
-          );
-        }
       }
 
       if (subtitle) {
-        const { result: updatedMember } = await db.member.update({
+        await db.member.update({
           where: {
             id: member.id,
           },

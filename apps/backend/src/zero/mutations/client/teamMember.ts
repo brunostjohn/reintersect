@@ -35,7 +35,7 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -80,7 +80,7 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -115,7 +115,7 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)

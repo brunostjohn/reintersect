@@ -13,7 +13,7 @@ export const circleMembers = syncedQueryWithContext(
   ({ memberId }: SessionContext, { circleSlug, searchValue }) => {
     return builder.teamMember
       .whereExists("team", (q) =>
-        q.where("slug", "=", circleSlug).whereExists("members", (q) =>
+        q.where("slug", "=", circleSlug).whereExists("teamMembers", (q) =>
           q
             .where("memberId", "=", memberId)
             .where("disabled", "=", false)

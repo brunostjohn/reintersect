@@ -18,6 +18,7 @@ import {
   currentOrg,
   searchMembersNotInCircle,
   findTeamBySlug,
+  notifications,
 } from "./queries";
 import { createClientMutators } from "./mutations";
 
@@ -45,6 +46,7 @@ export const queries = [
   meMember,
   searchMembersNotInCircle,
   findTeamBySlug,
+  notifications,
   // requiring circle admin access
   circleMembers,
   // requiring org admin access

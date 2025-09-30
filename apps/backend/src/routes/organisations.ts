@@ -41,37 +41,50 @@ export const orgHandle = createElysia({
     }
   )
   .use(
-    createElysia({ guardOrg: true, guardUser: true, detail: { tags: ["Organisations"] } })
-      .patch(
-        "/organisation",
-        async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {
-          const { success } = await auth.api.hasPermission({
-            headers,
-            body: {
-              permission: {
-                organization: ["update"],
-              },
+    createElysia({ guardOrg: true, guardUser: true, detail: { tags: ["Organisations"] } }).patch(
+      "/organisation",
+      async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {
+        const { success } = await auth.api.hasPermission({
+          headers,
+          body: {
+            permission: {
+              organization: ["update"],
+            },
+          },
+        });
+        if (!success) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+
+        const logoUrl = logo ? await uploadOrgImage(logo, orgId) : undefined;
+
+        if (logoUrl) {
+          posthog.capture({
+            distinctId: user.id,
+            event: "org_image_updated",
+            groups: {
+              company: orgId,
             },
           });
-          if (!success) {
-            return new Response("Unauthorized", { status: 401 });
-          }
+        }
 
-          const logoUrl = logo ? await uploadOrgImage(logo, orgId) : undefined;
+        const { result: org } = await db.organization.update({
+          where: { id: orgId },
+          data: { name, logo: logoUrl },
+          uncache: {
+            uncacheKeys: [
+              `reintersect::orgsForUser::${user.id}`,
+              `reintersect::orgForUser::${orgId}::*`,
+            ],
+            hasPattern: true,
+          },
+        });
 
-          if (logoUrl) {
-            posthog.capture({
-              distinctId: user.id,
-              event: "org_image_updated",
-              groups: {
-                company: orgId,
-              },
-            });
-          }
-
-          const { result: org } = await db.organization.update({
+        if (name) {
+          const slug = await genOrgSlug(name, orgId);
+          await db.organization.update({
             where: { id: orgId },
-            data: { name, logo: logoUrl },
+            data: { slug },
             uncache: {
               uncacheKeys: [
                 `reintersect::orgsForUser::${user.id}`,
@@ -81,76 +94,25 @@ export const orgHandle = createElysia({
             },
           });
 
-          if (name) {
-            const slug = await genOrgSlug(name, orgId);
-            await db.organization.update({
-              where: { id: orgId },
-              data: { slug },
-              uncache: {
-                uncacheKeys: [
-                  `reintersect::orgsForUser::${user.id}`,
-                  `reintersect::orgForUser::${orgId}::*`,
-                ],
-                hasPattern: true,
-              },
-            });
-
-            posthog.capture({
-              distinctId: user.id,
-              event: "org_name_updated",
-              groups: {
-                company: orgId,
-              },
-            });
-          }
-
-          return {
-            ...org,
-            logoUrl: logoUrl ? getFile({ key: logoUrl }) : null,
-          };
-        },
-        {
-          body: t.Object({
-            name: t.Optional(t.String()),
-            logo: t.Optional(t.File()),
-          }),
-        }
-      )
-      .get("/organisation/billing", async ({ org: { id: orgId }, request: { headers } }) => {
-        const { success } = await auth.api.hasPermission({
-          body: {
-            organizationId: orgId,
-            permission: {
-              organization: ["update"],
+          posthog.capture({
+            distinctId: user.id,
+            event: "org_name_updated",
+            groups: {
+              company: orgId,
             },
-          },
-          headers,
-        });
-
-        if (!success) {
-          return new Response("Unauthorized", { status: 401 });
+          });
         }
 
-        const plan = await auth.api.listActiveSubscriptions({
-          query: {
-            referenceId: orgId,
-          },
-          headers,
-        });
-
-        if (plan.length === 0) {
-          return null;
-        }
-      })
+        return {
+          ...org,
+          logoUrl: logoUrl ? getFile({ key: logoUrl }) : null,
+        };
+      },
+      {
+        body: t.Object({
+          name: t.Optional(t.String()),
+          logo: t.Optional(t.File()),
+        }),
+      }
+    )
   );
-
-// const addressSort = ({ city, country, line1, line2, postal_code, state }: Stripe.Address) =>
-//   [
-//     line1,
-//     line2,
-//     city,
-//     state,
-//     // eslint-disable-next-line camelcase
-//     postal_code,
-//     country,
-//   ].filter(Boolean);

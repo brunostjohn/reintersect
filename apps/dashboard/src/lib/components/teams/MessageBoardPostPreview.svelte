@@ -115,7 +115,7 @@
       {#if post?.comments?.length > 0}
         <HighCommenters {post} />
       {/if}
-      {#if post?.TeamMessageBoardPostReaction?.length > 0}
+      {#if post?.reactions?.length > 0}
         <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={true} />
       {/if}
     </div>

@@ -5,25 +5,29 @@
   import { useDebounce } from "runed";
   import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { useSession } from "$lib/hooks";
   import { profileFormSchema } from "./profileFormSchema";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { edenRaw } from "$lib/backendClient";
   import { createMutation } from "@tanstack/svelte-query";
+  import type { MeMemberResult } from "@reintersect/backend/zeroSchema";
 
-  const session = useSession();
-  const { user } = $derived(session);
+  interface Props {
+    query: MeMemberResult;
+  }
+
+  const { query }: Props = $props();
+
   const z = useZero();
 
   let hasError = $state(false);
 
   const form = superForm(
     {
-      firstName: $session?.data?.user?.firstName,
-      lastName: $session?.data?.user?.lastName,
-      email: $session?.data?.user?.email,
-      subtitle: $session.data?.member?.subtitle,
+      firstName: query.user?.firstName,
+      lastName: query.user?.lastName,
+      email: query.user?.email,
+      subtitle: query?.subtitle,
     },
     {
       validators: zodClient(profileFormSchema),
@@ -50,11 +54,6 @@
         }
 
         server.catch(standardErrorHandlerFactory("Failed to update profile"));
-
-        await session.updateUser({
-          firstName: $formData.firstName,
-          lastName: $formData.lastName,
-        });
       },
     }
   );
@@ -77,13 +76,7 @@
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    const { resolvedImage } = await $imageUpdateMutation.mutateAsync(file);
-
-    if (resolvedImage) {
-      session.updateUser({
-        image: resolvedImage,
-      });
-    }
+    await $imageUpdateMutation.mutateAsync(file);
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 1000);
@@ -93,13 +86,13 @@
   {#key hasError}
     <div class="relative">
       <ImageCropper.Root
-        src={user?.image ?? undefined}
+        src={query.user?.image ?? undefined}
         onCropped={handleCropped}
         disabled={$imageUpdateMutation.isPending && !hasError}
       >
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
-          {#if user?.image}
+          {#if query.user?.image}
             <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
               <UploadIcon class="size-4" />
             </div>

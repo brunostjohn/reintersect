@@ -107,7 +107,7 @@ export async function main() {
       id: "cmdofvr1g000bslkaqrebubdg",
       emoji: "👨‍💻",
       orgId: reintersect.id,
-      members: {
+      teamMembers: {
         create: {
           memberId: brunoMember.id,
           role: "Owner",
@@ -123,7 +123,7 @@ export async function main() {
       emoji: "👩‍💻",
       id: "cmdofvr1v000jslkanldmtyyl",
       orgId: reintersect.id,
-      members: {
+      teamMembers: {
         create: {
           memberId: fabiaMember.id,
           role: "Owner",
@@ -139,7 +139,7 @@ export async function main() {
       id: "cmdofvr21000nslkare6cwx6f",
       emoji: "👩‍💻",
       orgId: reintersect.id,
-      members: {
+      teamMembers: {
         create: {
           memberId: austinMember.id,
           role: "Owner",
@@ -155,7 +155,7 @@ export async function main() {
       emoji: "👩‍💻",
       id: "cmdofvr28000rslkayemretc8",
       orgId: reintersect.id,
-      members: {
+      teamMembers: {
         createMany: {
           data: [
             {
@@ -194,7 +194,7 @@ export async function main() {
           ],
         },
       },
-      members: {
+      teamMembers: {
         createMany: {
           data: [
             {

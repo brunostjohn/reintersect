@@ -16,7 +16,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
 
 const ignoreRegexpFromHell =
-  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|novu|egoist|zod).*/;
+  /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|egoist|zod).*/;
 
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 export default {
@@ -38,6 +38,15 @@ export default {
         schemes: ["reintersect"],
       },
     ],
+    osxNotarize:
+      process.env.CODESIGN_ME_DADDY === "1"
+        ? {
+            appleId: process.env.APPLE_ID,
+            appleIdPassword: process.env.APPLE_PASSWORD,
+            teamId: process.env.APPLE_TEAM_ID,
+          }
+        : undefined,
+    osxSign: process.env.CODESIGN_ME_DADDY === "1" ? {} : undefined,
   },
   makers: [
     // WINDOWS
