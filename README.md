@@ -45,10 +45,6 @@ The main branch is the production branch. The moment your PR is merges, that shi
 
 ## Stupid ass footguns
 
-### Novu hates you
-
-Whenever you add a new workflow (ie. new type of notification), Novu will attempt to sync while deploying. In 99% of cases, this fucking fails (probably because the in-CI await for AWS deployments to be complete hates us). When that happens, open up the Novu dashboard, set the env to prod, and copy the secret key. Then go into the `backend` package and run `NOVU_SECRET_KEY=the-key pnpm novu:deploy:prod` and let it cook. Make sure the newest deploy is up when this happens. Then your notification should work.
-
 ## How we write code
 
 Before writing any code, take a look at the existing codebase. It's a good idea to get a sense of the codebase and how it's structured. This will also give you a vibe for what conventions we use. It's okay to ask questions if you're not sure. It's also okay if you mess up. We're all learning.

@@ -30,7 +30,8 @@ const prismaInstrumentation = new PrismaInstrumentation({
 const client = Sentry.init({
   dsn: Resource.SENTRY_DSN.value,
   skipOpenTelemetrySetup: true,
-  tracesSampleRate: process.env.APP_ENV === "production" ? 1.0 : 1.0,
+  tracesSampleRate:
+    process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production" ? 1.0 : 1.0,
   integrations: [
     bunServerIntegration(),
     // nodeProfilingIntegration(),
@@ -59,7 +60,10 @@ const client = Sentry.init({
     zodErrorsIntegration(),
     postgresIntegration(),
   ],
-  environment: process.env.APP_ENV === "production" ? "production" : "development",
+  environment:
+    process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
+      ? "production"
+      : "development",
   release: process.env.GIT_VERSION_HASH ?? "unspecified",
   onFatalError: (error) => {
     console.error(error, "A Sentry error occurred");

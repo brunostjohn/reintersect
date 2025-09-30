@@ -14,7 +14,14 @@ const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
   return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
 };
 
+export const objectIf = <T>(expr: boolean, obj: T | undefined): T | undefined => {
+  if (!expr) return undefined;
+  return obj;
+};
+
 export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+
+export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
 export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;

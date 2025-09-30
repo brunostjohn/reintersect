@@ -44,7 +44,6 @@ export default $config({
       process.env.INTERCOM_API_SECRET
     );
     const intercomHmacKey = new sst.Secret("INTERCOM_HMAC_KEY", process.env.INTERCOM_HMAC_KEY);
-    const novuSecretKey = new sst.Secret("NOVU_SECRET_KEY", process.env.NOVU_SECRET_KEY);
     const posthogApiToken = new sst.Secret("POSTHOG_API_TOKEN", process.env.POSTHOG_API_TOKEN);
     const resendApiKey = new sst.Secret("RESEND_API_KEY", process.env.RESEND_API_KEY);
     const sentryDsn = new sst.Secret("SENTRY_DSN", process.env.SENTRY_DSN);
@@ -280,7 +279,6 @@ export default $config({
         googleClientSecret,
         intercomApiSecret,
         intercomHmacKey,
-        novuSecretKey,
         posthogApiToken,
         resendApiKey,
         sentryDsn,
@@ -343,7 +341,6 @@ export default $config({
         googleClientSecret,
         intercomApiSecret,
         intercomHmacKey,
-        novuSecretKey,
         posthogApiToken,
         resendApiKey,
         sentryDsn,
@@ -648,21 +645,5 @@ export default $config({
         },
       },
     });
-
-    new sst.x.DevCommand(
-      "Novu",
-      {
-        dev: {
-          command: "pnpm novu:dev",
-        },
-        link: [backendService],
-        environment: {
-          NOVU_SECRET_KEY: novuSecretKey.value,
-        },
-      },
-      {
-        dependsOn: [backendService],
-      }
-    );
   },
 });

@@ -6,3 +6,4 @@ export * from "./member";
 export * from "./team";
 export * from "./teamMember";
 export * from "./org";
+export * from "./notifications";

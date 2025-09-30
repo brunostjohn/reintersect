@@ -1,538 +1,73 @@
 <script lang="ts">
   import { ContextMenu, Dropdown } from "@reintersect/ui";
-  import { AlarmClock, Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
-  import type { Notification } from "./NotificationsList.svelte";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { toast } from "svelte-sonner";
-  import type { Novu } from "@novu/js";
-  import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
+  import { Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
+  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
+  // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
     variant: "dropdown" | "context-menu";
-    notification: Notification;
-    novu: Novu;
-    archived?: boolean;
-    snoozed?: boolean;
-    unread?: boolean;
+    notification: NotificationsResult[number];
   }
 
-  const { variant, notification, novu, archived, snoozed, unread }: Props = $props();
+  const z = useZero();
 
-  const queryClient = useQueryClient();
-  const auth = useAuthContext();
-
-  const notificationReadMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.read(id),
-    mutationKey: ["novu", "notifications", "read"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, isRead: true }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "unread",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount - 1 : 0;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount }) => {
-      toast.error("Failed to mark as read");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
-
-  const notificationUnreadMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.unread(id),
-    mutationKey: ["novu", "notifications", "unread"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, isRead: false }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "unread",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount + 1 : 1;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount }) => {
-      toast.error("Failed to mark as unread");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
-
-  const notificationArchiveMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.archive(id),
-    mutationKey: ["novu", "notifications", "archive"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, isArchived: true }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "archived",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount + 1 : 1;
-        }
-      );
-
-      const oldDataUnreadCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "unread",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        (oldDataUnreadCount) => {
-          return oldDataUnreadCount ? oldDataUnreadCount - 1 : 0;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-        oldDataUnreadCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount, oldDataUnreadCount }) => {
-      toast.error("Failed to archive");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-        oldDataCount
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        oldDataUnreadCount
-      );
-    },
-  });
-
-  const notificationUnarchiveMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.unarchive(id),
-    mutationKey: ["novu", "notifications", "unarchive"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, isArchived: false }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "archived",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount - 1 : 0;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount }) => {
-      toast.error("Failed to unarchive");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "archived", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
-
-  const notificationSnoozeMutation = createMutation({
-    mutationFn: async ({
-      notification: { id },
-      snoozeUntil,
-    }: {
-      notification: Notification;
-      snoozeUntil: Date;
-    }) => await novu.notifications.inboxService.snooze(id, snoozeUntil.toISOString()),
-    mutationKey: ["novu", "notifications", "snooze"],
-    onMutate: async ({ notification: { id }, snoozeUntil }) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === id
-                    ? { ...notification, snoozeUntil, isSnoozed: true }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "snoozed",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount + 1 : 1;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, { notification, snoozeUntil }, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, { notification, snoozeUntil }, { oldData, oldDataCount }) => {
-      toast.error("Failed to snooze");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
-
-  const notificationUnsnoozeMutation = createMutation({
-    mutationFn: async ({ id }: Notification) => await novu.notifications.inboxService.unsnooze(id),
-    mutationKey: ["novu", "notifications", "unsnooze"],
-    onMutate: async (newNotification) => {
-      const oldData = queryClient.getQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread })
-      );
-
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => {
-              return {
-                ...page,
-                notifications: page.notifications.map((notification) =>
-                  notification.id === newNotification.id
-                    ? { ...notification, snoozeUntil: null, isSnoozed: false }
-                    : notification
-                ),
-              };
-            }),
-          };
-        }
-      );
-
-      const oldDataCount = queryClient.getQueryData<number>([
-        "novu",
-        "notifications",
-        "count",
-        "snoozed",
-        auth.memberId ?? "",
-      ]);
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount - 1 : 0;
-        }
-      );
-
-      return {
-        oldData,
-        oldDataCount,
-      };
-    },
-    onSuccess: (data, notification, { oldData }) => {
-      queryClient.invalidateQueries({
-        queryKey: novuQueryKey(auth, { archived, snoozed, unread }),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-      });
-    },
-    onError: (error, notification, { oldData, oldDataCount }) => {
-      toast.error("Failed to unsnooze");
-      queryClient.setQueryData<InfiniteNotifications>(
-        novuQueryKey(auth, { archived, snoozed, unread }),
-        oldData
-      );
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "snoozed", auth.memberId ?? ""],
-        oldDataCount
-      );
-    },
-  });
+  const { variant, notification }: Props = $props();
 </script>
 
 {#if notification.isRead && !notification.isArchived && !notification.isSnoozed}
   {@render item(
     variant,
-    () => $notificationUnreadMutation.mutate(notification),
+    () => {
+      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: false });
+    },
     BellDot,
     "Mark as unread"
   )}
 {:else if !notification.isSnoozed && !notification.isArchived}
   {@render item(
     variant,
-    () => $notificationReadMutation.mutate(notification),
+    () => {
+      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+    },
     BellMinus,
     "Mark as read"
   )}
 {/if}
 
-{#if !notification.isSnoozed && !notification.isArchived}
-  <RemindMeLaterMenu
-    {variant}
-    onPick={(snoozeUntil) => $notificationSnoozeMutation.mutate({ notification, snoozeUntil })}
-  />
+<!-- {#if !notification.isSnoozed && !notification.isArchived}
+  <RemindMeLaterMenu {variant} onPick={(snoozeUntil) => {}} />
 {:else if notification.isSnoozed}
-  {@render item(
-    variant,
-    () => $notificationUnsnoozeMutation.mutate(notification),
-    AlarmClock,
-    "Unsnooze"
-  )}
-{/if}
+  {@render item(variant, () => {}, AlarmClock, "Unsnooze")}
+{/if} -->
 
 {#if notification.isArchived}
   {@render item(
     variant,
-    () => $notificationUnarchiveMutation.mutate(notification),
+    () => {
+      z.current.mutate.notifications.changeArchivedStatus({
+        id: notification.id,
+        isArchived: false,
+      });
+    },
     ArchiveRestore,
     "Unarchive"
   )}
 {:else if !notification.isSnoozed}
   {@render item(
     variant,
-    () => $notificationArchiveMutation.mutate(notification),
+    () => {
+      z.current.mutate.notifications.changeArchivedStatus({
+        id: notification.id,
+        isArchived: true,
+      });
+    },
     Archive,
     "Archive"
   )}
 {/if}
 
+<!-- eslint-disable-next-line @typescript-eslint/no-explicit-any -->
 {#snippet item(variant: "dropdown" | "context-menu", onclick: () => void, Icon: any, label: string)}
   {#if variant === "dropdown"}
     <Dropdown.Item {onclick}>

@@ -10,52 +10,136 @@
     "package": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "publish": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "make:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "publish:linux:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "package:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "publish:macos:arm64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "make:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "package:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "publish:macos:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     },
     "make:linux:x64": {
       "dependsOn": ["@reintersect/dashboard#build"],
       "outputs": ["out/**"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID", "APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN"]
+      "env": [
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "CODESIGN_ME_DADDY",
+        "APPLE_ID",
+        "APPLE_PASSWORD",
+        "APPLE_TEAM_ID"
+      ]
     }
   }
 }

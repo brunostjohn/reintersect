@@ -12,6 +12,8 @@ import {
   createAuthMiddleware,
   jwt,
   customSession,
+  mcp,
+  oidcProvider,
 } from "better-auth/plugins";
 import { passkey } from "better-auth/plugins/passkey";
 import { sso } from "better-auth/plugins/sso";
@@ -22,7 +24,7 @@ import { log } from "../log";
 import { Resource } from "sst";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
-import { appUrl, dev } from "../utils";
+import { appUrl, backendUrl, dev } from "../utils";
 import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
@@ -46,6 +48,31 @@ export const auth = betterAuth({
   //   },
   // },
   plugins: [
+    oidcProvider({
+      loginPage: `${appUrl}/auth/openid`,
+      useJWTPlugin: true,
+      consentPage: `${appUrl}/auth/openid/consent`,
+    }),
+    mcp({
+      loginPage: `${appUrl}/auth/mcp`,
+      resource: `${backendUrl}/mcp`,
+      oidcConfig: {
+        loginPage: `${appUrl}/auth/mcp`,
+        consentPage: `${appUrl}/auth/mcp/consent`,
+        useJWTPlugin: true,
+        schema: {
+          oauthApplication: {
+            modelName: "OAuthApplication",
+          },
+          oauthAccessToken: {
+            modelName: "OAuthAccessToken",
+          },
+          oauthConsent: {
+            modelName: "OAuthConsent",
+          },
+        },
+      },
+    }),
     customSession(async ({ user, session }) => {
       const orgId = session.activeOrganizationId as string | undefined;
       if (!orgId) {
@@ -120,7 +147,7 @@ export const auth = betterAuth({
           user: { firstName, lastName },
         },
       }) => {
-        const inviteLink = `${appUrl}/auth/acceptInvitation?id=${encodeURIComponent(id)}`;
+        const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`;
 
         if (dev) {
           log.debug({ email, inviteLink, firstName, lastName, organization });
@@ -286,6 +313,7 @@ export const auth = betterAuth({
     disableSignUp: true,
   },
   basePath: "/auth",
+  baseURL: `${backendUrl}`,
   trustedOrigins: !dev
     ? [
         "https://app.reintersect.com",
@@ -316,6 +344,20 @@ export const auth = betterAuth({
     onError: (error, ctx) => {
       captureException(error);
       log.error({ error, ctx }, "An auth error occurred");
+    },
+  },
+  logger: {
+    level: dev ? "debug" : "error",
+    log: (level, message, ...args) => {
+      if (level === "debug") {
+        log.debug({ message, args }, "Auth debug");
+      } else if (level === "info") {
+        log.info({ message, args }, "Auth info");
+      } else if (level === "warn") {
+        log.warn({ message, args }, "Auth warn");
+      } else if (level === "error") {
+        log.error({ message, args }, "Auth error");
+      }
     },
   },
   session: {
@@ -390,12 +432,4 @@ export const auth = betterAuth({
   },
 });
 
-export const betterAuthView = (context: Context) => {
-  const BETTER_AUTH_ACCEPT_METHODS = ["POST", "GET"];
-  // validate request method
-  if (BETTER_AUTH_ACCEPT_METHODS.includes(context.request.method)) {
-    return auth.handler(context.request);
-  }
-
-  context.error(405);
-};
+export const betterAuthView = (context: Context) => auth.handler(context.request);

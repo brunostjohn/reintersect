@@ -16,7 +16,7 @@ export const createCommentClientMutators = (session: SessionContext) =>
     comment: {
       create: async (tx: Transaction<Schema>, { content, postId, id }: CreateCommentArgs) => {
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -48,7 +48,7 @@ export const createCommentClientMutators = (session: SessionContext) =>
           .where("id", "=", id)
           .whereExists("post", (q) =>
             q.whereExists("team", (q) =>
-              q.whereExists("members", (q) =>
+              q.whereExists("teamMembers", (q) =>
                 q
                   .where("memberId", "=", session.memberId)
                   .where("disabled", "=", false)

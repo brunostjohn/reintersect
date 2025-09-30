@@ -1,17 +1,14 @@
 import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import { SessionContext, Schema } from "../..";
 import { createId } from "@paralleldrive/cuid2";
-import { createNewPostReplyTopicKey } from "@/notifications";
-import { novu } from "@/novu";
 import { posthog } from "@/posthog";
 import { CreatePostArgs, DeletePostArgs, createPostClientMutators } from "../client";
 import slugify from "slugify";
 import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
-import { runJob } from "@/worker/jobs";
+import { runJob } from "@/worker/jobs/lib";
 import { log } from "@/log";
-import { captureException } from "@sentry/node";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -50,7 +47,7 @@ export const createPostServerMutators = (session: SessionContext) => {
         await post.create(tx, { teamSlug, id, title, ...rest });
 
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -80,24 +77,10 @@ export const createPostServerMutators = (session: SessionContext) => {
           throw new Error("Team member not found");
         }
 
-        const topicKey = createNewPostReplyTopicKey(session.orgId, team.id, id);
-        await novu.topics.create(
-          {
-            key: topicKey,
-          },
-          topicKey
-        );
-        await novu.topics.subscriptions.create(
-          {
-            subscriberIds: [session.memberId],
-          },
-          topicKey
-        );
-
         await tx.mutate.teamMessageBoardPostSubscriber.insert({
           id: createId(),
           postId: id,
-          memberId: teamMember.id,
+          teamMemberId: teamMember.id,
           receiveNotifications: true,
         });
 
@@ -128,7 +111,7 @@ export const createPostServerMutators = (session: SessionContext) => {
         await post.delete(tx, { postId, teamSlug });
 
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -145,14 +128,6 @@ export const createPostServerMutators = (session: SessionContext) => {
 
         if (!team) {
           throw new Error("Team not found");
-        }
-
-        try {
-          const topicKey = createNewPostReplyTopicKey(session.orgId, team.id, postId);
-          await novu.topics.delete(topicKey, topicKey);
-        } catch (error) {
-          captureException(error);
-          log.warn({ error }, "Error deleting topic, could be that post doesn't have one");
         }
 
         posthog.capture({

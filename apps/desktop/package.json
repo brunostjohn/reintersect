@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "description": "My Electron application description",
   "main": ".vite/build/index.js",
+  "type": "module",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint .",
@@ -25,7 +26,7 @@
   "devDependencies": {
     "@electron-forge/cli": "catalog:",
     "@electron-forge/maker-dmg": "catalog:",
-    "@electron-forge/maker-flatpak": "^7.8.1",
+    "@electron-forge/maker-flatpak": "catalog:",
     "@electron-forge/maker-squirrel": "catalog:",
     "@electron-forge/maker-zip": "catalog:",
     "@electron-forge/plugin-auto-unpack-natives": "catalog:",
@@ -35,7 +36,7 @@
     "@electron-forge/shared-types": "catalog:",
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
-    "@novu/js": "catalog:",
+    "@reintersect/backend": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",

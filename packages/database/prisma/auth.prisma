@@ -1,27 +1,30 @@
 model User {
-  id               String        @id @default(cuid())
-  name             String
-  email            String
-  emailVerified    Boolean
-  image            String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  stripeCustomerId String?
-  role             String?
-  banned           Boolean?
-  banReason        String?
-  banExpires       DateTime?
-  twoFactorEnabled Boolean?
-  normalizedEmail  String?
-  firstName        String?
-  lastName         String?
-  accounts         Account[]
-  members          Member[]
-  invitations      Invitation[]
-  twofactors       TwoFactor[]
-  passkeys         Passkey[]
-  ssoproviders     SsoProvider[]
-  apikeys          Apikey[]
+  id                String             @id @default(cuid())
+  name              String
+  email             String
+  emailVerified     Boolean
+  image             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  stripeCustomerId  String?
+  role              String?
+  banned            Boolean?
+  banReason         String?
+  banExpires        DateTime?
+  twoFactorEnabled  Boolean?
+  normalizedEmail   String?
+  firstName         String?
+  lastName          String?
+  accounts          Account[]
+  members           Member[]
+  invitations       Invitation[]
+  twofactors        TwoFactor[]
+  passkeys          Passkey[]
+  ssoproviders      SsoProvider[]
+  apikeys           Apikey[]
+  oauthApplications OAuthApplication[]
+  oauthAccessTokens OAuthAccessToken[]
+  oauthConsents     OAuthConsent[]
 
   @@unique([email])
   @@unique([normalizedEmail])
@@ -73,18 +76,20 @@ model Verification {
 }
 
 model Organization {
-  id               String         @id @default(cuid())
-  name             String
-  slug             String?
-  logo             String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  stripeCustomerId String?
-  metadata         String?
-  members          Member[]
-  invitations      Invitation[]
-  Team             Team[]
-  subscriptions    Subscription[]
+  id                   String         @id @default(cuid())
+  name                 String
+  slug                 String?
+  logo                 String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  stripeCustomerId     String?
+  emailDomain          String?
+  letUsersJoinByDomain Boolean        @default(false)
+  metadata             String?
+  members              Member[]
+  invitations          Invitation[]
+  Team                 Team[]
+  subscriptions        Subscription[]
 
   @@unique([slug])
   @@index([id])
@@ -111,8 +116,8 @@ model Member {
   toChatMessages               MemberChatMessage[]            @relation("toMember")
   isFavourite                  MemberFavourite[]              @relation(name: "person")
   favourites                   MemberFavourite[]              @relation(name: "owner")
-  TeamMessageBoardPostReaction TeamMessageBoardPostReaction[]
-  MemberChatMessageReaction    MemberChatMessageReaction[]
+  messageReactions             MemberChatMessageReaction[]
+  notifications                Notification[]
 
   @@index([id])
   @@index([organizationId])

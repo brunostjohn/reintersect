@@ -1,6 +1,7 @@
 <script lang="ts">
   import { auth } from "$lib/authClient";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
+  // eslint-disable-next-line import-x/no-duplicates
   import { fromStore } from "svelte/store";
   import { captureException } from "@sentry/sveltekit";
   import { resolve } from "$app/paths";
@@ -8,6 +9,8 @@
   import { Avatar, Separator } from "@reintersect/ui";
   import { ChevronRight } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
+  // eslint-disable-next-line import-x/no-duplicates
+  import { onMount } from "svelte";
 
   const orgsQuery__store = createQuery({
     queryKey: ["orgs"],
@@ -38,7 +41,17 @@
   const orgsQuery = fromStore(orgsQuery__store);
   const pickOrgMutation = fromStore(pickOrgMutation__store);
 
-  // TODO ERROR HANDLING!
+  onMount(() => {
+    orgsQuery.current.refetch().then(() => {
+      if (orgsQuery.current?.data?.length === 1) {
+        pickOrgMutation.current.mutate(orgsQuery.current?.data[0].id);
+      }
+
+      if (orgsQuery.current?.data?.length === 0) {
+        goto(resolve("/onboarding"));
+      }
+    });
+  });
 </script>
 
 <div class="flex flex-col gap-6">

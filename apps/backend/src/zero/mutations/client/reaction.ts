@@ -41,7 +41,7 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const post = await tx.query.teamMessageBoardPost
         .where("id", "=", postId)
         .whereExists("team", (q) =>
-          q.whereExists("members", (q) =>
+          q.whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -63,18 +63,27 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const reaction = await tx.query.teamMessageBoardPostReaction
         .where("postId", "=", postId)
         .where("emoji", "=", emoji)
-        .where("createdByMemberId", "=", session.memberId)
+        .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
         .one();
 
       if (reaction) {
         throw new Error("Reaction already exists");
       }
 
+      const teamMember = await tx.query.teamMember
+        .where("memberId", "=", session.memberId)
+        .where("teamId", "=", post.teamId)
+        .one();
+
+      if (!teamMember) {
+        throw new Error("Team member not found");
+      }
+
       await tx.mutate.teamMessageBoardPostReaction.insert({
         id,
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        createdByMemberId: session.memberId,
+        createdByTeamMemberId: teamMember.id,
         postId,
         emoji,
       });
@@ -83,14 +92,15 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const reaction = await tx.query.teamMessageBoardPostReaction
         .where("postId", "=", postId)
         .where("emoji", "=", emoji)
-        .where("createdByMemberId", "=", session.memberId)
+        .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
+        .related("createdByTeamMember", (q) => q.related("member").one())
         .one();
 
       if (!reaction) {
         throw new Error("Reaction not found");
       }
 
-      if (reaction.createdByMemberId !== session.memberId) {
+      if (reaction.createdByTeamMember?.memberId !== session.memberId) {
         throw new Error("You are not allowed to delete this reaction");
       }
 
@@ -108,7 +118,7 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("id", "=", commentId)
         .whereExists("post", (q) =>
           q.whereExists("team", (q) =>
-            q.whereExists("members", (q) =>
+            q.whereExists("teamMembers", (q) =>
               q
                 .where("memberId", "=", session.memberId)
                 .where("disabled", "=", false)
@@ -132,7 +142,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const reaction = await tx.query.teamMessageBoardPostCommentReaction
         .where("commentId", "=", commentId)
         .where("emoji", "=", emoji)
-        .where("createdByMemberId", "=", session.memberId)
+        .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
+        .related("createdByTeamMember", (q) => q.related("member").one())
         .one();
 
       if (reaction) {
@@ -156,7 +167,7 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         id,
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        createdByMemberId: teamMember.id,
+        createdByTeamMemberId: teamMember.id,
         commentId,
         emoji,
       });
@@ -166,7 +177,7 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("id", "=", commentId)
         .whereExists("post", (q) =>
           q.whereExists("team", (q) =>
-            q.whereExists("members", (q) =>
+            q.whereExists("teamMembers", (q) =>
               q
                 .where("memberId", "=", session.memberId)
                 .where("disabled", "=", false)
@@ -203,7 +214,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const reaction = await tx.query.teamMessageBoardPostCommentReaction
         .where("commentId", "=", commentId)
         .where("emoji", "=", emoji)
-        .where("createdByMemberId", "=", teamMember.id)
+        .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
+        .related("createdByTeamMember", (q) => q.related("member").one())
         .one();
 
       if (!reaction) {

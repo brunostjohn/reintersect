@@ -1,0 +1,80 @@
+import { auth } from "$lib/authClient";
+import { createQuery } from "@tanstack/svelte-query";
+import type { Member } from "@reintersect/database";
+import type { AuthContext } from "./AuthGuard.svelte";
+import { edenRaw } from "$lib/backendClient";
+import { captureException } from "@sentry/sveltekit";
+import { dev } from "$app/environment";
+
+type TAuthClient = typeof auth;
+type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
+  featurebaseHash?: string;
+  featurebaseToken?: string;
+  intercomHash?: string;
+  intercomToken?: string;
+  genericJWT?: string;
+};
+
+export const createAuthQuery = () =>
+  createQuery<SessionData>({
+    queryKey: ["authContext"],
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: true,
+    refetchIntervalInBackground: true,
+    refetchInterval: 30 * 1000,
+    queryFn: async () => {
+      let genericJWT = "";
+
+      const session = await auth.getSession({
+        fetchOptions: {
+          throw: true,
+          onResponse: (ctx) => {
+            genericJWT = ctx.response.headers.get("set-auth-jwt") ?? "";
+          },
+        },
+      });
+
+      try {
+        const member = (await auth.organization.getActiveMember({
+          fetchOptions: { throw: true },
+        })) as unknown as Member;
+
+        const hashes = {
+          featurebaseHash: undefined,
+          featurebaseToken: undefined,
+          intercomHash: undefined,
+          intercomToken: undefined,
+        } as Partial<AuthContext>;
+
+        const [
+          { data: featurebaseData, error: featurebaseError },
+          { data: intercomData, error: intercomError },
+        ] = await Promise.all([edenRaw.member.featurebase.get(), edenRaw.member.intercom.get()]);
+
+        if (featurebaseData) {
+          hashes.featurebaseHash = featurebaseData.userHash;
+          hashes.featurebaseToken = featurebaseData.token;
+        }
+
+        if (intercomData) {
+          hashes.intercomHash = intercomData.hash;
+          hashes.intercomToken = intercomData.token;
+        }
+
+        const errors = [featurebaseError, intercomError].filter(Boolean);
+
+        if (errors.length > 0) {
+          errors.forEach((error) => {
+            if (dev) console.error(error);
+
+            captureException(new Error("Failed to get hashes", { cause: error }));
+          });
+        }
+
+        return { ...session, member, ...hashes, genericJWT } as SessionData;
+      } catch {
+        return session;
+      }
+    },
+  });

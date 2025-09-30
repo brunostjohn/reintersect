@@ -3,16 +3,12 @@ import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
 import {
   AddTeamMemberArgs,
   RemoveTeamMemberArgs,
-  SubscribeTeamMemberArgs,
-  UnsubscribeTeamMemberArgs,
   UpdateTeamMemberRoleArgs,
   createTeamMemberClientMutators,
 } from "../client";
 import { posthog } from "@/posthog";
 import { log } from "@/log";
 import { isCuid } from "@paralleldrive/cuid2";
-import { createNewCirclePostTopicKey } from "@/notifications";
-import { novu } from "@/novu";
 
 export const createTeamMemberServerMutators = (session: SessionContext) => {
   const { teamMember, ...rest } = createTeamMemberClientMutators(session);
@@ -22,12 +18,15 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
     teamMember: {
       ...teamMember,
       add: async (tx: Transaction<Schema>, { teamSlug, memberId, id }: AddTeamMemberArgs) => {
-        log.info("Adding member to team", {
-          teamSlug,
-          memberId,
-          addedBy: session.memberId,
-          orgId: session.orgId,
-        });
+        log.info(
+          {
+            teamSlug,
+            memberId,
+            addedBy: session.memberId,
+            orgId: session.orgId,
+          },
+          "Adding member to team"
+        );
 
         if (!isCuid(id)) {
           throw new Error("Invalid team member id");
@@ -58,12 +57,15 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
       },
 
       remove: async (tx: Transaction<Schema>, { teamSlug, memberId }: RemoveTeamMemberArgs) => {
-        log.info("Removing member from team", {
-          teamSlug,
-          memberId,
-          removedBy: session.memberId,
-          orgId: session.orgId,
-        });
+        log.info(
+          {
+            teamSlug,
+            memberId,
+            removedBy: session.memberId,
+            orgId: session.orgId,
+          },
+          "Removing member from team"
+        );
 
         await teamMember.remove(tx, { teamSlug, memberId });
 
@@ -93,13 +95,16 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
         tx: Transaction<Schema>,
         { teamSlug, memberId, role }: UpdateTeamMemberRoleArgs
       ) => {
-        log.info("Updating team member role", {
-          teamSlug,
-          memberId,
-          role,
-          updatedBy: session.memberId,
-          orgId: session.orgId,
-        });
+        log.info(
+          {
+            teamSlug,
+            memberId,
+            role,
+            updatedBy: session.memberId,
+            orgId: session.orgId,
+          },
+          "Updating team member role"
+        );
 
         await teamMember.updateRole(tx, { teamSlug, memberId, role });
 
@@ -124,52 +129,6 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
             },
           });
         }
-      },
-
-      subscribe: async (
-        tx: Transaction<Schema>,
-        { teamSlug, memberId }: SubscribeTeamMemberArgs
-      ) => {
-        await teamMember.subscribe(tx, { teamSlug, memberId });
-
-        const team = await tx.query.team
-          .where("slug", "=", teamSlug)
-          .where("orgId", "=", session.orgId)
-          .one();
-
-        if (!team) {
-          throw new Error("Team not found");
-        }
-
-        await novu.topics.subscriptions.create(
-          {
-            subscriberIds: [memberId],
-          },
-          createNewCirclePostTopicKey(session.orgId, team.id)
-        );
-      },
-
-      unsubscribe: async (
-        tx: Transaction<Schema>,
-        { teamSlug, memberId }: UnsubscribeTeamMemberArgs
-      ) => {
-        await teamMember.unsubscribe(tx, { teamSlug, memberId });
-
-        const team = await tx.query.team
-          .where("slug", "=", teamSlug)
-          .where("orgId", "=", session.orgId)
-          .one();
-
-        if (!team) {
-          throw new Error("Team not found");
-        }
-
-        await novu.topics.subscriptions.delete(
-          {
-            subscriberIds: [memberId],
-          },
-          createNewCirclePostTopicKey(session.orgId, team.id)
-        );
       },
     },
   } satisfies CustomMutatorDefs;

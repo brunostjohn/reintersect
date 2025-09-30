@@ -18,7 +18,7 @@ export const createPostClientMutators = (session: SessionContext) =>
     post: {
       create: async (tx: Transaction<Schema>, { title, content, teamSlug, id }: CreatePostArgs) => {
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -49,7 +49,7 @@ export const createPostClientMutators = (session: SessionContext) =>
       },
       delete: async (tx: Transaction<Schema>, { postId, teamSlug }: DeletePostArgs) => {
         const team = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)

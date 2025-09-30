@@ -14,6 +14,9 @@
   import { defaults } from "sveltekit-superforms/client";
   import { zod } from "sveltekit-superforms/adapters";
   import { otpFormSchema } from "./otpFormSchema";
+  import { captureException } from "@sentry/sveltekit";
+  import { toast } from "svelte-sonner";
+  import { useTitle } from "$lib/hooks";
 
   interface Props {
     class?: string;
@@ -36,21 +39,105 @@
 
   const acceptInviteMutation = eden.invite.accept.post.createMutation();
 
+  const genericErrorHandler = async (error: {
+    code?: string;
+    message?: string;
+    status?: number;
+    statusText?: string;
+  }) => {
+    captureException(error);
+    toast.error("Something went wrong.", {
+      description: dev
+        ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
+        : "We've encountered an error. Please try again.",
+    });
+    await goto(resolve("/auth"));
+    return;
+  };
+
+  const handleAcceptInvite = async (inviteId?: string | null) => {
+    if (!inviteId) {
+      return false;
+    }
+
+    const result = await $acceptInviteMutation.mutateAsync({ inviteId });
+    if (result.invitation?.organizationId) {
+      await auth.organization.setActive({ organizationId: result.invitation.organizationId });
+      window.localStorage.removeItem("reintersect::pendingInviteId");
+      window.localStorage.setItem(
+        "reintersect::acceptedRecentInvite",
+        result.invitation.organizationId
+      );
+    }
+
+    return { organizationId: result.invitation?.organizationId as string };
+  };
+
   const handleContinue = async () => {
-    await auth.signIn.emailOtp({
+    const { error } = await auth.signIn.emailOtp({
       email: page.state.email ?? "",
       otp: $formData.otp,
     });
-    if (page.state.inviteId) {
-      const result = await $acceptInviteMutation.mutateAsync({ inviteId: page.state.inviteId });
-      if (result.invitation?.organizationId) {
-        await auth.organization.setActive({ organizationId: result.invitation.organizationId });
-      }
+
+    if (error) {
+      await genericErrorHandler(error);
+      return;
+    }
+
+    const { data: sessionData, error: sessionError } = await auth.getSession();
+    if (dev) console.log("sessionData", sessionData);
+    if (sessionError) {
+      await genericErrorHandler(sessionError);
+      await goto(resolve("/auth"));
+      return;
+    }
+
+    const inviteId =
+      page.state.inviteId || window.localStorage.getItem("reintersect::pendingInviteId");
+
+    const acceptedInvite = await handleAcceptInvite(inviteId);
+
+    // @ts-expect-error - this exists
+    if (!sessionData.user.firstName || !sessionData.user.lastName) {
+      await goto(resolve("/onboarding/you"));
+      return;
+    }
+
+    const { data: orgs, error: orgsError } = await auth.organization.list();
+    if (orgsError) {
+      await genericErrorHandler(orgsError);
+      return;
+    }
+
+    // @ts-expect-error - this exists
+    if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
+      await goto(resolve("/onboarding/you"), {
+        state: acceptedInvite
+          ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
+          : undefined,
+      });
+      return;
+    }
+
+    // @ts-expect-error - this exists
+    if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
+      await goto(resolve("/onboarding/workspace"));
+      return;
+    }
+
+    // @ts-expect-error - this exists
+    if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
+      await goto(resolve("/auth/pick-org"));
+      return;
     }
 
     await queryClient.invalidateQueries({ queryKey: ["authContext"] });
     await queryClient.refetchQueries({ queryKey: ["authContext"] });
-    await goto(resolve("/"));
+    await goto(resolve("/"), {
+      state: acceptedInvite
+        ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
+        : undefined,
+    });
   };
 
   onMount(() => {
@@ -60,6 +147,10 @@
   });
 
   const id = $props.id();
+
+  useTitle((titleStore) => {
+    titleStore.title = "Confirm your code | Reintersect";
+  });
 </script>
 
 <div {...props} class={cn("flex flex-col gap-6", className)}>

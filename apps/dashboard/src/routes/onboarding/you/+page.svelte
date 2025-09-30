@@ -1,8 +1,7 @@
 <script lang="ts">
   import { YouForm } from "$lib/components/onboarding";
-  import { SetupScreenShell } from "$lib/components/ui";
 </script>
 
-<SetupScreenShell>
-  <YouForm />
-</SetupScreenShell>
+<div class="flex h-full w-full flex-row gap-4">
+  <YouForm class="bg-background w-full" />
+</div>

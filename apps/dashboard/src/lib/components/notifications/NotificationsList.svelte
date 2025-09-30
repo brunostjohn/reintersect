@@ -1,13 +1,5 @@
-<script lang="ts" module>
-  import { Novu, type InboxNotification } from "@novu/js";
-
-  export type Notification = InboxNotification;
-</script>
-
 <script lang="ts">
   import { useIsDesktop } from "$lib/hooks";
-  import { PUBLIC_NOVU_APPLICATION_ID, PUBLIC_NOVU_DEV_APPLICATION_ID } from "$env/static/public";
-  import { createNovuQuery, novuQueryKey, type InfiniteNotifications } from "./novuQuery.svelte";
   import NotificationGroup from "./NotificationGroup.svelte";
   import NotificationItem from "./NotificationItem.svelte";
   import NoPermission from "./NoPermission.svelte";
@@ -15,21 +7,9 @@
   import NotificationsEmptyStateWithFilters from "./NotificationsEmptyStateWithFilters.svelte";
   import NotificationFilters from "./NotificationFilters.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { PersistedState } from "runed";
-  import { dev } from "$app/environment";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-
-  const auth = useAuthContext();
-  const novu = $derived(
-    auth.memberId && auth.novuHash
-      ? new Novu({
-          subscriber: auth.memberId,
-          subscriberHash: auth.novuHash,
-          applicationIdentifier: dev ? PUBLIC_NOVU_DEV_APPLICATION_ID : PUBLIC_NOVU_APPLICATION_ID,
-        })
-      : undefined
-  );
+  import { useZeroQuery } from "$lib/components/zero";
+  import { notifications, type NotificationsResult } from "@reintersect/backend/zeroSchema";
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
   const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));
@@ -37,128 +17,30 @@
 
   let filtersRef = $state<NotificationFilters>();
 
-  const novuQuery = createNovuQuery(() => ({
-    auth,
-    novu,
-    snoozed: snoozedStore.current,
-    archived: archivedStore.current,
-    unread: unreadStore.current,
-  }));
-
-  const queryClient = useQueryClient();
-
-  $effect(() => {
-    if (!novu) return;
-
-    const unlisten = novu.on("notifications.notification_received", ({ result: notification }) => {
-      const queryKey = novuQueryKey(auth, {
-        archived: false,
-        snoozed: false,
-        unread: false,
-      });
-
-      const unreadQueryKey = novuQueryKey(auth, {
-        archived: false,
-        snoozed: false,
-        unread: true,
-      });
-
-      queryClient.setQueryData<InfiniteNotifications>(queryKey, (old) => {
-        if (!old) return old;
-
-        const firstPage = old.pages[0];
-
-        // If first page is under the limit (100), add to current page
-        if (firstPage && firstPage.notifications.length < 100) {
-          return {
-            pages: [
-              {
-                ...firstPage,
-                notifications: [notification, ...firstPage.notifications],
-              },
-              ...old.pages.slice(1),
-            ],
-            pageParams: old.pageParams,
-          };
-        }
-
-        // If first page is at limit, create a new page
-        return {
-          pages: [
-            {
-              notifications: [notification],
-              hasMore: firstPage?.hasMore ?? false,
-              filter: firstPage?.filter ?? {},
-            },
-            ...old.pages,
-          ],
-          pageParams: [0, ...old.pageParams],
-        };
-      });
-
-      // Also update the unread notifications query
-      queryClient.setQueryData<InfiniteNotifications>(unreadQueryKey, (old) => {
-        if (!old) return old;
-
-        const firstPage = old.pages[0];
-
-        // If first page is under the limit (100), add to current page
-        if (firstPage && firstPage.notifications.length < 100) {
-          return {
-            pages: [
-              {
-                ...firstPage,
-                notifications: [notification, ...firstPage.notifications],
-              },
-              ...old.pages.slice(1),
-            ],
-            pageParams: old.pageParams,
-          };
-        }
-
-        // If first page is at limit, create a new page
-        return {
-          pages: [
-            {
-              notifications: [notification],
-              hasMore: firstPage?.hasMore ?? false,
-              filter: firstPage?.filter ?? {},
-            },
-            ...old.pages,
-          ],
-          pageParams: [0, ...old.pageParams],
-        };
-      });
-
-      queryClient.setQueryData<number>(
-        ["novu", "notifications", "count", "unread", auth.memberId ?? ""],
-        (oldDataCount) => {
-          return oldDataCount ? oldDataCount + 1 : 0;
-        }
-      );
-
-      queryClient.invalidateQueries({ queryKey });
-      queryClient.invalidateQueries({ queryKey: unreadQueryKey });
-    });
-
-    return () => unlisten();
-  });
+  const notificationsQuery = useZeroQuery((auth) =>
+    notifications(auth, {
+      isRead: !unreadStore.current,
+      isArchived: archivedStore.current,
+    })
+  );
 
   const notificationsGroupedByDate = $derived(
-    $novuQuery.data?.pages
-      .flatMap((page) => page.notifications)
+    notificationsQuery?.current
       .filter(
         (notification) =>
           (!notification.isArchived && !archivedStore.current) ||
           (notification.isArchived && archivedStore.current)
       )
-      .reduce((acc: Record<string, any[]>, notification) => {
+      .reduce((acc: Record<string, NotificationsResult[number][]>, notification) => {
         const notificationDate = new Date(notification.createdAt);
         const today = new Date();
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
         const twoDaysAgo = new Date(today);
         twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
         const threeDaysAgo = new Date(today);
         threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
@@ -232,7 +114,7 @@
   const filteredEntries = $derived(
     notificationsGroupedByDate
       ? Object.entries(notificationsGroupedByDate).filter(
-          ([date, notifications]) =>
+          ([_date, notifications]) =>
             notifications.filter(
               (notification) =>
                 !notification.isRead &&
@@ -256,14 +138,13 @@
   <NoPermission {dismiss} {enable} />
 {/if}
 
-{#if novu}
+{#if notificationsQuery?.hasData}
   <div class="flex flex-col gap-6">
     <NotificationFilters
       bind:this={filtersRef}
       bind:snoozed={snoozedStore.current}
       bind:archived={archivedStore.current}
       bind:unread={unreadStore.current}
-      {novu}
     />
     {#if notificationsGroupedByDate}
       {#each filteredEntries as [date, notifications] (date)}
@@ -271,28 +152,16 @@
           {#each notifications
             .filter((notification) => !notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as notification (notification.id)}
-            <NotificationItem
-              {notification}
-              {novu}
-              archived={archivedStore.current}
-              snoozed={snoozedStore.current}
-              unread={unreadStore.current}
-            />
+            <NotificationItem {notification} />
           {/each}
           {#each notifications
             .filter((notification) => notification.isRead && ((!notification.isSnoozed && !snoozedStore.current) || (notification.isSnoozed && snoozedStore.current)))
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) as notification (notification.id)}
-            <NotificationItem
-              {notification}
-              {novu}
-              archived={archivedStore.current}
-              snoozed={snoozedStore.current}
-              unread={unreadStore.current}
-            />
+            <NotificationItem {notification} />
           {/each}
         </NotificationGroup>
       {:else}
-        {#if !$novuQuery.isLoading}
+        {#if !notificationsQuery?.isFetching}
           {#if filtersRef?.getAnyFiltersApplied()}
             <NotificationsEmptyStateWithFilters />
           {:else}

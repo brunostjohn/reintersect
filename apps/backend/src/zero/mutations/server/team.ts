@@ -1,11 +1,7 @@
 import type { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import type { Schema, SessionContext } from "../..";
 import { createTeamClientMutators, type CreateTeamArgs } from "../client/team";
-import { novu } from "@/novu";
 import { posthog } from "@/posthog";
-import { createNewCirclePostTopicKey } from "@/notifications";
-import { captureException } from "@sentry/bun";
-import { log } from "@/log";
 import { isCuid } from "@paralleldrive/cuid2";
 import emojiRegex from "emoji-regex";
 
@@ -58,20 +54,6 @@ export const createTeamServerMutators = (session: SessionContext) => {
           throw new Error("Team not found after creation");
         }
 
-        try {
-          await novu.topics.create(
-            {
-              key: createNewCirclePostTopicKey(session.orgId, createdTeam.id),
-              name,
-            },
-            createNewCirclePostTopicKey(session.orgId, createdTeam.id)
-          );
-        } catch (error) {
-          captureException(error);
-          log.warn({ error }, "Error creating Novu topic for team");
-          throw new Error("Failed to create team");
-        }
-
         posthog.capture({
           distinctId: session.userId,
           event: "team_created",
@@ -83,7 +65,7 @@ export const createTeamServerMutators = (session: SessionContext) => {
       },
       delete: async (tx: Transaction<Schema>, { slug }: { slug: string }) => {
         const teamData = await tx.query.team
-          .whereExists("members", (q) =>
+          .whereExists("teamMembers", (q) =>
             q
               .where("memberId", "=", session.memberId)
               .where("disabled", "=", false)
@@ -94,17 +76,6 @@ export const createTeamServerMutators = (session: SessionContext) => {
 
         if (!teamData) {
           throw new Error("Team not found or you don't have permission to delete it");
-        }
-
-        try {
-          await novu.topics.delete(
-            createNewCirclePostTopicKey(session.orgId, teamData.id),
-            createNewCirclePostTopicKey(session.orgId, teamData.id)
-          );
-        } catch (error) {
-          captureException(error);
-          log.warn({ error }, "Error deleting Novu topic for team");
-          throw new Error("Failed to delete team");
         }
 
         await tx.mutate.team.delete({

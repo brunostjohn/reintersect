@@ -1,3 +1,4 @@
+import { createJob } from "./lib";
 import { db } from "@/db";
 import { z } from "zod";
 import { log } from "@/log";
@@ -10,10 +11,7 @@ import {
   createAISummaryPrompt,
   createAISummaryTitlePrompt,
 } from "./createAISummaryAndNotify.prompt";
-import { novu } from "@/novu";
-import { createNewCirclePostTopicKey, NEW_CIRCLE_POST_WORKFLOW_ID } from "@/notifications";
-import { getFile } from "@/fs";
-import { createJob } from "./job";
+import { createNotification } from "@/worker/notifications/lib";
 
 export const createAISummaryAndNotifyJob = createJob({
   id: "create-ai-summary-and-notify",
@@ -72,7 +70,7 @@ export const createAISummaryAndNotifyJob = createJob({
       prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
     });
 
-    log.debug("Generated summary", { contentSummary, betterTitle });
+    log.debug({ contentSummary, betterTitle }, "Generated summary");
 
     const summary = await db.teamMessageBoardPost.update({
       where: {
@@ -87,24 +85,11 @@ export const createAISummaryAndNotifyJob = createJob({
 
     log.info({ summary }, "Updated post with AI summary");
 
-    await novu.trigger({
-      to: {
-        type: "Topic",
-        topicKey: createNewCirclePostTopicKey(orgId, teamId),
-      },
+    await createNotification("new-circle-post", {
       payload: {
-        tenantId: orgId,
         postId,
-        teamId,
       },
-      workflowId: NEW_CIRCLE_POST_WORKFLOW_ID,
-      actor: {
-        subscriberId: post.author.id,
-        email: post.author.user.email,
-        firstName: post.author.user.firstName ?? undefined,
-        lastName: post.author.user.lastName ?? undefined,
-        avatar: getFile({ key: post.author.user.image }),
-      },
+      idempotencyKey: postId,
     });
   },
 });

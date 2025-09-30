@@ -8,7 +8,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    reactions: ThisPostResult["comments"][number]["TeamMessageBoardPostCommentReaction"][number][];
+    reactions: ThisPostResult["comments"][number]["reactions"][number][];
     emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
@@ -19,7 +19,7 @@
   const auth = useAuthContext();
 
   const isReacted = $derived(
-    reactions.some((reaction) => reaction.createdByMember?.member?.user?.id === auth.userId)
+    reactions.some((reaction) => reaction.createdByTeamMember?.member?.user?.id === auth.userId)
   );
 
   let userClicked = $state(false);
@@ -89,23 +89,23 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
-      {#each reactions ?? [] as reaction (reaction.createdByMember?.member?.user?.id)}
+      {#each reactions ?? [] as reaction (reaction.createdByTeamMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <Avatar.Root class="size-4">
             <Avatar.Image
-              src={wrapApollo(reaction.createdByMember?.member?.user?.image)}
-              alt={reaction.createdByMember?.member?.user?.firstName}
+              src={wrapApollo(reaction.createdByTeamMember?.member?.user?.image)}
+              alt={reaction.createdByTeamMember?.member?.user?.firstName}
             />
             <Avatar.Fallback class="text-[0.5rem]">
-              {reaction.createdByMember?.member?.user?.firstName?.slice(
+              {reaction.createdByTeamMember?.member?.user?.firstName?.slice(
                 0,
                 1
-              )}{reaction.createdByMember?.member?.user?.lastName?.slice(0, 1)}
+              )}{reaction.createdByTeamMember?.member?.user?.lastName?.slice(0, 1)}
             </Avatar.Fallback>
           </Avatar.Root>
           <p class="text-sm">
-            {reaction.createdByMember?.member?.user?.firstName}
-            {reaction.createdByMember?.member?.user?.lastName}
+            {reaction.createdByTeamMember?.member?.user?.firstName}
+            {reaction.createdByTeamMember?.member?.user?.lastName}
           </p>
         </div>
       {/each}

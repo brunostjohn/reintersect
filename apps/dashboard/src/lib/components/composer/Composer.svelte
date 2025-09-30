@@ -200,7 +200,7 @@
 
     write.server.catch((e) => {
       if (dev) console.error(e);
-      toast.error("Something went wrong while creating the post.", {
+      toast.error("Something went wrong while creating the conversation.", {
         description: "Please try again.",
       });
 
@@ -239,7 +239,7 @@
     <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
       <Tiptap
         class="mb-4 text-3xl font-semibold"
-        placeholder="What is this post about?"
+        placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
         json={titleContent}
         bind:this={titleEditorRef}
@@ -257,7 +257,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Post <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Start Conversation <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

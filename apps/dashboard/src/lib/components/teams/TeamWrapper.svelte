@@ -32,7 +32,7 @@
 </script>
 
 {#if thisCircleQuery.current && !thisCircleQuery.isFetching}
-  {@const { emoji, name, members } = thisCircleQuery.current}
+  {@const { emoji, name, teamMembers } = thisCircleQuery.current}
   <div class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4">
     <div
       class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
@@ -44,7 +44,7 @@
       <p class="mb-2 text-7xl">{emoji}</p>
       <div class="flex items-center gap-2">
         <p class="mr-auto text-4xl font-bold">{name}</p>
-        {#if members.find((member) => member.member?.id === auth.memberId)?.role !== "Member"}
+        {#if teamMembers.find((member) => member.member?.id === auth.memberId)?.role !== "Member"}
           <InviteTrigger />
           <EditModal {name} {slug} imageUrl={bannerUrl} />
         {/if}
@@ -57,7 +57,7 @@
         {@render child?.(thisCircleQuery.current)}
       </div>
       <Separator orientation="vertical" class="" />
-      <TeamSidebar {members} />
+      <TeamSidebar members={teamMembers} />
     </div>
   </div>
 {:else if thisCircleQuery.isFetching}
