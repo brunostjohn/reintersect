@@ -32,7 +32,7 @@
     "db:generate:prod": "bun ./stupidFuckingCrossEnvRunnerFuckWindowsFuck.ts",
     "db:migrate": "infisical run --env=dev -- prisma migrate dev",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
-    "db:migrate:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
+    "db:migrate:deploy:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- prisma migrate deploy",
     "db:migrate:prod": "infisical run --env=prod -- prisma migrate dev",
     "db:push": "infisical run --env=dev -- prisma db push --skip-generate --accept-data-loss --force-reset",
     "db:push:prod": "infisical run --env=prod -- prisma db push --skip-generate --accept-data-loss --force-reset",
