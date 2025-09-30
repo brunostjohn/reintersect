@@ -41,7 +41,7 @@ export const onboardingHandle = createElysia({
     body: t.Object({
       firstName: t.String({ minLength: 1 }),
       lastName: t.String({ minLength: 1 }),
-      profilePic: t.Optional(t.File({ type: "image/*" })),
+      profilePic: t.Optional(t.File()),
     }),
   }
 );
