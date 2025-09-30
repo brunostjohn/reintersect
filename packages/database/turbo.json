@@ -12,6 +12,7 @@
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "db:migrate:deploy:prod": {
+      "outputs": ["generatedClient/**", "generatedZero/**"],
       "cache": false,
       "dependsOn": ["^build"],
       "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
