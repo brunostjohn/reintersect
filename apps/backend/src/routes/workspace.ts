@@ -17,7 +17,7 @@ export const workspaceHandle = createElysia({
       const slug = await genOrgSlug(name);
       const org = await auth.api.createOrganization({ headers, body: { name, slug } });
       if (!org) {
-        return new Response("Failed to create organization", { status: 400 });
+        throw new Response("Failed to create organization", { status: 400 });
       }
 
       await redis.unlink(`reintersect::orgsForUser::${user.id}`);
@@ -85,23 +85,20 @@ export const workspaceHandle = createElysia({
           inviteId,
         };
 
-      if (!invite && !inviteId.endsWith("rein"))
-        return new Response("sorry bestie", {
-          status: 404,
-        });
+      if (!invite && !inviteId.endsWith("rein")) throw new Error("sorry bestie");
 
       const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
-      if (!redisValue) return new Response("invite not found!", { status: 404 });
+      if (!redisValue) throw new Error("invite not found!");
       const { inviterId } = (await JSON.parse(redisValue)) as MemberInvite;
       const { result: memberInviter } = await db.member.findUnique({
         where: { id: inviterId },
         include: { user: true },
       });
-      if (!memberInviter) return new Response("inviter not found!", { status: 404 });
+      if (!memberInviter) throw new Error("inviter not found!");
       const { result: orgInviter } = await db.organization.findUnique({
         where: { id: memberInviter.organizationId },
       });
-      if (!orgInviter) return new Response("org inviter not found!", { status: 404 });
+      if (!orgInviter) throw new Error("org inviter not found!");
 
       return {
         inviterProfile: memberInviter.user.imageUrl,

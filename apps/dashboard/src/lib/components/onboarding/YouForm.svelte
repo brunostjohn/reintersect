@@ -62,6 +62,11 @@
         profilePic: data.profile,
       });
 
+      await auth.updateUser({
+        firstName: data.firstName,
+        lastName: data.lastName,
+      });
+
       const { data: orgs, error } = await auth.organization.list();
       if (error) {
         captureException(error);

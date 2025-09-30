@@ -24,20 +24,20 @@ export const inviteHandle = createElysia({
           inviteId,
         },
       });
-      if (!inviteAcceptResult) return new Response("invite is invalid!", { status: 401 });
+      if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
 
       return inviteAcceptResult;
     }
 
     // handle reactivated members
     const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
-    if (!redisValue) return new Response("invite not found!", { status: 404 });
+    if (!redisValue) throw new Response("invite not found!", { status: 404 });
     const { memberId, role } = (await JSON.parse(redisValue)) as MemberInvite;
     const { result: member } = await db.member.findUnique({
       where: { id: memberId },
       include: { user: true },
     });
-    if (!member) return new Response("invite is invalid!", { status: 401 });
+    if (!member) throw new Response("invite is invalid!", { status: 401 });
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
 

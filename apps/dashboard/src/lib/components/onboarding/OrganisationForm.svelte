@@ -45,7 +45,7 @@
       await qc.invalidateQueries({ queryKey: ["authContext"] });
       await qc.refetchQueries({ queryKey: ["authContext"] });
 
-      goto(resolve("/"));
+      await goto(resolve("/"));
 
       if (!renderInCard) onDone();
     },

@@ -9,6 +9,8 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { useTitleOverride } from "$lib/hooks";
+  import { dev } from "$app/environment";
+
   interface Props {
     children: Snippet;
   }
@@ -27,13 +29,21 @@
 
   onMount(() => {
     authQuery.current.refetch().then(() => {
+      console.log("authQuery", authQuery.current.data);
       if (!assertUser()) {
+        if (dev) console.warn("no user, redirecting to auth");
         goto(resolve("/auth"));
         return;
       }
 
       if (!assertHasName() && page.url.pathname !== "/onboarding/you") {
+        if (dev) console.warn("no name, redirecting to onboarding/you");
         goto(resolve("/onboarding/you"));
+        return;
+      }
+
+      if (!assertHasName() && page.url.pathname === "/onboarding/you") {
+        return;
       }
 
       const hasInvite =
@@ -41,10 +51,16 @@
       if (hasInvite) window.localStorage.setItem("reintersect::pendingInviteId", hasInvite);
       const correctUrl = hasInvite ? "/onboarding/join-workspace" : "/onboarding/workspace";
       if (!assertOrganization() && page.url.pathname !== correctUrl) {
+        if (dev) console.warn("no organization, redirecting to", correctUrl);
         goto(resolve(correctUrl));
         return;
       }
 
+      if (!assertOrganization() && page.url.pathname === correctUrl) {
+        return;
+      }
+
+      if (dev) console.warn("redirecting to /");
       goto(resolve("/"));
     });
   });
