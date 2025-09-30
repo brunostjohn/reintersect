@@ -54,6 +54,19 @@ export default $config({
       "STRIPE_WEBHOOK_SECRET",
       process.env.STRIPE_WEBHOOK_SECRET
     );
+    const meilisearchMasterKey = new sst.Secret(
+      "MEILISEARCH_MASTER_KEY",
+      process.env.MEILISEARCH_MASTER_KEY
+    );
+    const meilisearchUrl = new sst.Secret("MEILISEARCH_URL", "https://edge.meilisearch.com");
+    const meilisearchSearchApiKey = new sst.Secret(
+      "MEILISEARCH_SEARCH_API_KEY",
+      process.env.MEILISEARCH_SEARCH_API_KEY
+    );
+    const meilisearchSearchApiKeyUid = new sst.Secret(
+      "MEILISEARCH_SEARCH_API_KEY_UID",
+      process.env.MEILISEARCH_SEARCH_API_KEY_UID
+    );
 
     const apollo = new sst.aws.Bucket("ApolloBucket", { access: "cloudfront" });
     const apolloRouter = new sst.aws.Router("ApolloRouter", {
@@ -288,6 +301,10 @@ export default $config({
         stripeWebhookSecret,
         aphroditeRouter,
         apolloRouter,
+        meilisearchMasterKey,
+        meilisearchUrl,
+        meilisearchSearchApiKey,
+        meilisearchSearchApiKeyUid,
       ],
       environment: {
         APP_ENV: "production",
@@ -350,6 +367,10 @@ export default $config({
         stripeWebhookSecret,
         aphroditeRouter,
         apolloRouter,
+        meilisearchMasterKey,
+        meilisearchUrl,
+        meilisearchSearchApiKey,
+        meilisearchSearchApiKeyUid,
       ],
       cluster,
       image: {

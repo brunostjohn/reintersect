@@ -4,6 +4,8 @@ import { auth } from "@/auth";
 import { db, redis } from "@/db";
 import { MemberInvite } from "./member";
 import { posthog } from "@/posthog";
+import { getMeiliIndex } from "@/meilisearch";
+import { log } from "@/log";
 
 export const inviteHandle = createElysia({
   guardUser: true,
@@ -25,6 +27,28 @@ export const inviteHandle = createElysia({
         },
       });
       if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
+
+      const { result: member } = await db.member.findUnique({
+        where: { id: inviteAcceptResult!.member.id },
+        include: { user: true },
+      });
+      if (!member) throw new Response("member not found!", { status: 404 });
+
+      const task = await getMeiliIndex("members").addDocuments(
+        [
+          {
+            id: member.id,
+            userId: member.userId,
+            firstName: member.user.firstName,
+            lastName: member.user.lastName,
+            subtitle: member.subtitle,
+          },
+        ],
+        {
+          primaryKey: "id",
+        }
+      );
+      log.debug(task, "Added member to MeiliSearch");
 
       return inviteAcceptResult;
     }
@@ -48,6 +72,22 @@ export const inviteHandle = createElysia({
         memberId,
       },
     });
+
+    const task = await getMeiliIndex("members").addDocuments(
+      [
+        {
+          id: member.id,
+          userId: member.userId,
+          firstName: member.user.firstName,
+          lastName: member.user.lastName,
+          subtitle: member.subtitle,
+        },
+      ],
+      {
+        primaryKey: "id",
+      }
+    );
+    log.debug(task, "Added member to MeiliSearch");
 
     return { SUCCESS: "OK", invitation: { organizationId: member.organizationId } };
   },

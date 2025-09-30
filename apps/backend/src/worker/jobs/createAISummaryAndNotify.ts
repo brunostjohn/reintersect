@@ -12,6 +12,9 @@ import {
   createAISummaryTitlePrompt,
 } from "./createAISummaryAndNotify.prompt";
 import { createNotification } from "@/worker/notifications/lib";
+import { getMeiliIndex } from "@/meilisearch";
+import removeMarkdown from "remove-markdown";
+import { getFile } from "@/fs";
 
 export const createAISummaryAndNotifyJob = createJob({
   id: "create-ai-summary-and-notify",
@@ -91,5 +94,35 @@ export const createAISummaryAndNotifyJob = createJob({
       },
       idempotencyKey: postId,
     });
+
+    const task = await getMeiliIndex("posts").addDocuments(
+      [
+        {
+          id: postId,
+          orgId,
+          teamId,
+          title: post.title,
+          titleMarkdown: titleMarkdown,
+          titleWithoutMarkdown: removeMarkdown(titleMarkdown),
+          content: post.content,
+          contentMarkdown: contentMarkdown,
+          contentWithoutMarkdown: removeMarkdown(contentMarkdown),
+          summary: contentSummary,
+          summaryWithoutMarkdown: removeMarkdown(contentSummary),
+          betterTitle: betterTitle,
+          authorFirstName: post.author.user.firstName,
+          authorLastName: post.author.user.lastName,
+          authorEmail: post.author.user.email,
+          authorAvatar: getFile({ key: post.author.user.image }),
+          authorSubtitle: post.author.subtitle,
+          createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
+        },
+      ],
+      {
+        primaryKey: "id",
+      }
+    );
+
+    log.debug(task, "Added documents to MeiliSearch");
   },
 });

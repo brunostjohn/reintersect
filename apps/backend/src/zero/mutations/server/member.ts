@@ -1,6 +1,11 @@
-import { CustomMutatorDefs } from "@rocicorp/zero";
+import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import { SessionContext } from "../..";
-import { createMemberClientMutators } from "../client";
+import { createMemberClientMutators, UpdateMemberProfileArgs } from "../client";
+import { Schema } from "@/zero";
+import { getMeiliIndex } from "@/meilisearch";
+import assert from "assert";
+import { getFile } from "@/fs";
+import { log } from "@/log";
 
 export const createMemberServerMutators = (session: SessionContext) => {
   const { member, ...rest } = createMemberClientMutators(session);
@@ -9,6 +14,39 @@ export const createMemberServerMutators = (session: SessionContext) => {
     ...rest,
     member: {
       ...member,
+      updateProfile: async (
+        tx: Transaction<Schema>,
+        { firstName, lastName, subtitle }: UpdateMemberProfileArgs
+      ) => {
+        await member.updateProfile(tx, { firstName, lastName, subtitle });
+
+        const memberProfile = await tx.query.member
+          .where("id", "=", session.memberId)
+          .related("user", (q) => q.one())
+          .one();
+
+        assert(!!memberProfile, "Member profile not found");
+        assert(!!memberProfile.user, "User not found");
+
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: memberProfile.id,
+              userId: memberProfile.user.id,
+              firstName: memberProfile.user.firstName,
+              lastName: memberProfile.user.lastName,
+              subtitle: memberProfile.subtitle,
+              avatar: getFile({ key: memberProfile.user.image }),
+              orgId: memberProfile.organizationId,
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added member to MeiliSearch");
+      },
     },
   } satisfies CustomMutatorDefs;
 };

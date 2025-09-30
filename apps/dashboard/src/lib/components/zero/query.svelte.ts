@@ -240,6 +240,7 @@ export class Query<
             z.current,
             extract(enabled),
             (data) => {
+              if (data === undefined || (Array.isArray(data) && data.length === 0)) return;
               this.#dataSnapshot = data;
             }
           )

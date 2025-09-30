@@ -66,6 +66,7 @@
     "jsonwebtoken": "^9.0.2",
     "logestic": "^1.2.4",
     "mcp-handler": "^1.0.2",
+    "meilisearch": "catalog:",
     "node-html-markdown": "^1.3.0",
     "nodejs-base64": "^2.0.0",
     "pino": "catalog:",

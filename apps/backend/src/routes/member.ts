@@ -11,6 +11,10 @@ import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { Resource } from "sst";
 import { error } from "console";
+import { log } from "@/log";
+import { getMeiliIndex, getMeiliIndexName } from "@/meilisearch";
+import { generateTenantToken } from "meilisearch/token";
+import { TokenSearchRules } from "meilisearch";
 
 export interface MemberInvite {
   memberId: string;
@@ -66,6 +70,46 @@ export const memberHandle = createElysia({
     const hash = createFeaturebaseHash(user.id);
 
     return { token, userHash: hash };
+  })
+  .get("/member/meilisearch", async ({ member, user, org }) => {
+    const { result: circles } = await db.team.findMany({
+      where: {
+        orgId: org.id,
+        teamMembers: {
+          some: {
+            memberId: member.id,
+            disabled: false,
+            member: {
+              deactivated: false,
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const searchRules = {
+      [getMeiliIndexName("members")]: {
+        filter: `orgId = "${org.id}"`,
+      },
+      [getMeiliIndexName("circles")]: {
+        filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
+      [getMeiliIndexName("posts")]: {
+        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
+    } satisfies TokenSearchRules;
+
+    log.debug({ searchRules, member, user, org }, "Generated search rules for MeiliSearch");
+
+    const token = await generateTenantToken({
+      apiKey: Resource.MEILISEARCH_SEARCH_API_KEY.value,
+      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
+      apiKeyUid: Resource.MEILISEARCH_SEARCH_API_KEY_UID.value,
+      searchRules,
+    });
+
+    return { token };
   })
   .get(
     "/member/featurebase/sso",
@@ -279,7 +323,7 @@ export const memberHandle = createElysia({
       const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
-        await db.user.update({
+        const { result: userUpdated } = await db.user.update({
           where: {
             id: user.id,
           },
@@ -295,10 +339,30 @@ export const memberHandle = createElysia({
           },
           include: { members: true },
         });
+
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: member.id,
+              userId: userUpdated.id,
+              firstName: userUpdated.firstName,
+              lastName: userUpdated.lastName,
+              subtitle: member.subtitle,
+              avatar: getFile({ key: userUpdated.image }),
+              email: userUpdated.email,
+              orgId: org.id,
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added member to MeiliSearch");
       }
 
       if (subtitle) {
-        await db.member.update({
+        const { result: memberUpdated } = await db.member.update({
           where: {
             id: member.id,
           },
@@ -309,7 +373,28 @@ export const memberHandle = createElysia({
             uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
             hasPattern: false,
           },
+          include: { user: true },
         });
+
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: memberUpdated.id,
+              userId: memberUpdated.user.id,
+              firstName: memberUpdated.user.firstName,
+              lastName: memberUpdated.user.lastName,
+              subtitle: memberUpdated.subtitle,
+              avatar: getFile({ key: memberUpdated.user.image }),
+              email: memberUpdated.user.email,
+              orgId: org.id,
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added member to MeiliSearch");
       }
     },
     {
@@ -317,7 +402,7 @@ export const memberHandle = createElysia({
         firstName: t.Optional(t.String()),
         lastName: t.Optional(t.String()),
         email: t.Optional(t.String()),
-        image: t.Optional(t.File({ type: "image/*" })),
+        image: t.Optional(t.File()),
         subtitle: t.Optional(t.String()),
       }),
     }
@@ -327,7 +412,7 @@ export const memberHandle = createElysia({
     async ({ body: { image }, member }) => {
       const resolvedImage = await uploadUserImage(image, member.userId);
 
-      await db.user.update({
+      const { result: userUpdated } = await db.user.update({
         where: {
           id: member.userId,
         },
@@ -343,6 +428,24 @@ export const memberHandle = createElysia({
           $set_once: { member_image_updated: true },
         },
       });
+
+      const task = await getMeiliIndex("members").addDocuments(
+        [
+          {
+            id: member.id,
+            userId: userUpdated.id,
+            firstName: userUpdated.firstName,
+            lastName: userUpdated.lastName,
+            subtitle: member.subtitle,
+            avatar: getFile({ key: userUpdated.image }),
+            orgId: member.organizationId,
+          },
+        ],
+        {
+          primaryKey: "id",
+        }
+      );
+      log.debug(task, "Added member to MeiliSearch");
 
       return { resolvedImage };
     },

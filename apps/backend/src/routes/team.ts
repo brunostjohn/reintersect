@@ -2,8 +2,10 @@ import { t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { createElysia } from "./elysia";
 import { db } from "@/db";
-import { uploadFile } from "@/fs";
+import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { getMeiliIndex } from "@/meilisearch";
+import { log } from "@/log";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,
@@ -50,7 +52,7 @@ export const teamHandle = createElysia({
         file: await banner.arrayBuffer(),
       });
 
-      await db.team.update({
+      const { result: teamUpdated } = await db.team.update({
         where: { id: team.id },
         data: { image: key },
         uncache: {
@@ -63,6 +65,23 @@ export const teamHandle = createElysia({
           hasPattern: false,
         },
       });
+
+      const task = await getMeiliIndex("circles").addDocuments(
+        [
+          {
+            id: teamUpdated.id,
+            name: teamUpdated.name,
+            emoji: teamUpdated.emoji,
+            slug: teamUpdated.slug,
+            orgId: teamUpdated.orgId,
+            image: getFile({ key: teamUpdated.image }),
+          },
+        ],
+        {
+          primaryKey: "id",
+        }
+      );
+      log.debug(task, "Added team to MeiliSearch");
     }
 
     return { success: true };

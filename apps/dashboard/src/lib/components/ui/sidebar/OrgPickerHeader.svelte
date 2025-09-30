@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Avatar, Button, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
-  import { Check, ChevronsUpDown } from "@reintersect/ui/icons";
+  import { Avatar, Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
+  import { Check, ChevronsUpDown, Search } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
@@ -13,6 +13,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
+  import { page } from "$app/state";
 
   const thisOrg = useZeroQuery((auth) => currentOrg(auth));
 
@@ -98,9 +99,15 @@
       New Conversation
       <span class="text-muted-foreground text-xs">⎇N</span>
     </Button>
-    <!-- <Button variant="secondary" class="aspect-square h-full w-auto p-2">
+    <Button
+      variant="secondary"
+      class={cn("aspect-square h-full w-auto p-2 transition-all", {
+        "bg-primary/50 hover:bg-primary/70": page.url.pathname.startsWith("/search"),
+      })}
+      href="/search"
+    >
       <Search class="size-4" />
       <span class="sr-only">Search</span>
-    </Button> -->
+    </Button>
   </div>
 </Sidebar.Header>

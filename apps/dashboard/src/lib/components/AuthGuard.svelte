@@ -9,6 +9,7 @@
     featurebaseToken: string | undefined;
     intercomHash: string | undefined;
     intercomToken: string | undefined;
+    meilisearchToken: string | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -41,6 +42,7 @@
     featurebaseHash: undefined,
     intercomHash: undefined,
     intercomToken: undefined,
+    meilisearchToken: undefined,
   });
 
   setContext(AUTH_CTX_KEY, authContext);
@@ -68,6 +70,7 @@
     authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
     authContext.intercomHash = queryResult.current.data?.intercomHash;
     authContext.intercomToken = queryResult.current.data?.intercomToken;
+    authContext.meilisearchToken = queryResult.current.data?.meilisearchToken;
   };
 
   const handleInit = () => {
@@ -110,6 +113,7 @@
       () => queryResult.current.data?.user?.firstName,
       // @ts-expect-error - this exists
       () => queryResult.current.data?.user?.lastName,
+      () => queryResult.current.data?.meilisearchToken,
     ],
     assignAuthContext
   );
