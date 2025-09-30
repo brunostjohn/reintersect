@@ -15,6 +15,7 @@ import { error } from "console";
 export interface MemberInvite {
   memberId: string;
   role: "admin" | "member";
+  inviterId: string;
 }
 
 const validateBetterAuthError = (error: unknown, code: string) =>
@@ -128,6 +129,7 @@ export const memberHandle = createElysia({
       body: { email, role },
       org: { id: orgId, name: orgName },
       user: { id: userId, firstName: userFirstName },
+      member: { id: memberId },
     }) => {
       const { success } = await auth.api.hasPermission({
         headers,
@@ -221,7 +223,11 @@ export const memberHandle = createElysia({
           // 7 Days
           await redis.set(
             `reintersect::invite::${newInviteCode}`,
-            JSON.stringify({ memberId: memberMaybe.id, role } satisfies MemberInvite),
+            JSON.stringify({
+              memberId: memberMaybe.id,
+              role,
+              inviterId: memberId,
+            } satisfies MemberInvite),
             "EX",
             7 * 24 * 60 * 60
           );

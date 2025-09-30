@@ -38,6 +38,7 @@
 
       const hasInvite =
         window.localStorage.getItem("reintersect::pendingInviteId") ?? page.state.inviteId;
+      if (hasInvite) window.localStorage.setItem("reintersect::pendingInviteId", hasInvite);
       const correctUrl = hasInvite ? "/onboarding/join-workspace" : "/onboarding/workspace";
       if (!assertOrganization() && page.url.pathname !== correctUrl) {
         goto(resolve(correctUrl));

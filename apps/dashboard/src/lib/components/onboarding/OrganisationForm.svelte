@@ -71,16 +71,18 @@
     class={renderInCard ? "mx-auto my-auto w-full max-w-sm pb-24" : ""}
   >
     <div class="flex flex-col">
-      <div class="mb-8 flex flex-col items-center gap-2">
-        <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
-          <div class="flex items-center justify-center rounded-md">
-            <LogoOnly class="h-10 w-fit" />
-          </div>
-          <span class="sr-only">Reintersect</span>
-        </a>
-        <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">Let's get your workspace set up.</div>
-      </div>
+      {#if !renderInCard}
+        <div class="mb-8 flex flex-col items-center gap-2">
+          <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
+            <div class="flex items-center justify-center rounded-md">
+              <LogoOnly class="h-10 w-fit" />
+            </div>
+            <span class="sr-only">Reintersect</span>
+          </a>
+          <h1 class="text-xl font-bold">Reintersect</h1>
+          <div class="text-center text-sm">Let's get your workspace set up.</div>
+        </div>
+      {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key $createOrgMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>

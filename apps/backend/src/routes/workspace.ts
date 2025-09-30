@@ -4,6 +4,7 @@ import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { posthog } from "@/posthog";
+import { MemberInvite } from "./member";
 
 export const workspaceHandle = createElysia({
   guardUser: true,
@@ -84,10 +85,32 @@ export const workspaceHandle = createElysia({
           inviteId,
         };
 
-      // if (!invite && !inviteId.endsWith("rein"))
-      return new Response("sorry bestie", {
-        status: 404,
+      if (!invite && !inviteId.endsWith("rein"))
+        return new Response("sorry bestie", {
+          status: 404,
+        });
+
+      const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
+      if (!redisValue) return new Response("invite not found!", { status: 404 });
+      const { inviterId } = (await JSON.parse(redisValue)) as MemberInvite;
+      const { result: memberInviter } = await db.member.findUnique({
+        where: { id: inviterId },
+        include: { user: true },
       });
+      if (!memberInviter) return new Response("inviter not found!", { status: 404 });
+      const { result: orgInviter } = await db.organization.findUnique({
+        where: { id: memberInviter.organizationId },
+      });
+      if (!orgInviter) return new Response("org inviter not found!", { status: 404 });
+
+      return {
+        inviterProfile: memberInviter.user.imageUrl,
+        orgProfile: orgInviter.logoUrl,
+        inviterFirstName: memberInviter.user.firstName,
+        inviterLastName: memberInviter.user.lastName,
+        orgName: orgInviter.name,
+        inviteId,
+      };
     },
     {
       params: t.Object({

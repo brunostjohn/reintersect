@@ -12,6 +12,7 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
   featurebaseToken?: string;
   intercomHash?: string;
   intercomToken?: string;
+  genericJWT?: string;
 };
 
 export const createAuthQuery = () =>
@@ -23,8 +24,15 @@ export const createAuthQuery = () =>
     refetchIntervalInBackground: true,
     refetchInterval: 30 * 1000,
     queryFn: async () => {
+      let genericJWT = "";
+
       const session = await auth.getSession({
-        fetchOptions: { throw: true },
+        fetchOptions: {
+          throw: true,
+          onResponse: (ctx) => {
+            genericJWT = ctx.response.headers.get("set-auth-jwt") ?? "";
+          },
+        },
       });
 
       try {
@@ -64,7 +72,7 @@ export const createAuthQuery = () =>
           });
         }
 
-        return { ...session, member, ...hashes } as SessionData;
+        return { ...session, member, ...hashes, genericJWT } as SessionData;
       } catch {
         return session;
       }

@@ -38,6 +38,15 @@ export default {
         schemes: ["reintersect"],
       },
     ],
+    osxNotarize:
+      process.env.CODESIGN_ME_DADDY === "1"
+        ? {
+            appleId: process.env.APPLE_ID,
+            appleIdPassword: process.env.APPLE_PASSWORD,
+            teamId: process.env.APPLE_TEAM_ID,
+          }
+        : undefined,
+    osxSign: process.env.CODESIGN_ME_DADDY === "1" ? {} : undefined,
   },
   makers: [
     // WINDOWS

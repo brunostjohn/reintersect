@@ -7,7 +7,7 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import { youFormSchema } from "./youFormSchema";
-  import { eden } from "$lib/backendClient";
+  import { eden, edenRaw } from "$lib/backendClient";
   import { goto } from "$app/navigation";
   import { auth } from "$lib/authClient";
   import { resolve } from "$app/paths";
@@ -75,11 +75,9 @@
         return;
       }
 
-      const { data: invitation, error: invitationError } = await auth.organization.getInvitation({
-        query: {
-          id: inviteId,
-        },
-      });
+      const { data: invitation, error: invitationError } = await edenRaw.workspace
+        .invite({ inviteId })
+        .get();
       if (invitationError) {
         captureException(invitationError);
         await bye(orgs);
