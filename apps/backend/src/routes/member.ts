@@ -317,7 +317,7 @@ export const memberHandle = createElysia({
         firstName: t.Optional(t.String()),
         lastName: t.Optional(t.String()),
         email: t.Optional(t.String()),
-        image: t.Optional(t.File({ type: "image/*" })),
+        image: t.Optional(t.File()),
         subtitle: t.Optional(t.String()),
       }),
     }
