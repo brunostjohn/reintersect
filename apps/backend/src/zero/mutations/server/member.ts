@@ -38,6 +38,8 @@ export const createMemberServerMutators = (session: SessionContext) => {
               subtitle: memberProfile.subtitle,
               avatar: getFile({ key: memberProfile.user.image }),
               orgId: memberProfile.organizationId,
+              createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
+              name: `${memberProfile.user.firstName} ${memberProfile.user.lastName}`,
             },
           ],
           {

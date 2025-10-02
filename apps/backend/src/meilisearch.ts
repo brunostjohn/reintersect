@@ -1,20 +1,75 @@
+import { JsonValue } from "@reintersect/database";
 import { startSpan } from "@sentry/node";
 import { Meilisearch } from "meilisearch";
 import { Resource } from "sst";
 
-export const getMeiliIndex = (indexName: string) => {
+export type MeiliIndexName = keyof MeiliIndexByName;
+
+export interface MembersIndexDocument {
+  id: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
+  subtitle: string;
+  avatar: string;
+  orgId: string;
+  createdAt: number;
+  name: string;
+  email: string;
+}
+
+export interface CirclesIndexDocument {
+  id: string;
+  name: string;
+  emoji: string;
+  slug: string;
+  image?: string;
+  orgId: string;
+}
+
+export interface PostsIndexDocument {
+  id: string;
+  orgId: string;
+  teamId: string;
+  title: JsonValue;
+  titleMarkdown: string;
+  titleWithoutMarkdown: string;
+  content: JsonValue;
+  contentMarkdown: string;
+  contentWithoutMarkdown: string;
+  summary: string;
+  summaryWithoutMarkdown: string;
+  betterTitle: string;
+  authorFirstName: string;
+  authorLastName: string;
+  authorEmail: string;
+  authorAvatar: string;
+  authorSubtitle: string;
+  createdAt: number;
+  teamSlug: string;
+}
+
+export type MeiliIndexDocument = MembersIndexDocument | CirclesIndexDocument | PostsIndexDocument;
+
+export type MeiliIndexByName = {
+  members: MembersIndexDocument;
+  circles: CirclesIndexDocument;
+  posts: PostsIndexDocument;
+};
+
+export const getMeiliIndex = (indexName: MeiliIndexName) => {
   if (process.env.RUNNING_IN_SST_DEV) {
-    return meili.index(`${indexName}-local-dev`);
+    return meili.index<MeiliIndexByName[typeof indexName]>(`${indexName}-local-dev`);
   }
 
   if (process.env.APP_STAGE === "production") {
-    return meili.index(indexName);
+    return meili.index<MeiliIndexByName[typeof indexName]>(indexName);
   }
 
-  return meili.index(`${indexName}-${process.env.APP_STAGE}`);
+  return meili.index<MeiliIndexByName[typeof indexName]>(`${indexName}-${process.env.APP_STAGE}`);
 };
 
-export const getMeiliIndexName = (indexName: string) => {
+export const getMeiliIndexName = (indexName: MeiliIndexName) => {
   if (process.env.RUNNING_IN_SST_DEV) {
     return `${indexName}-local-dev`;
   }

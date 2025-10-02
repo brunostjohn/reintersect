@@ -14,7 +14,7 @@ const teamWithSlugWhereUserIsAdminOrOwner = (
 ) => ({
   slug,
   orgId: org.id,
-  members: {
+  teamMembers: {
     some: {
       role: { not: "Member" as const },
       member: {

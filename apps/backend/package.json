@@ -114,6 +114,11 @@
       "import": "./src/zeroSchema.ts",
       "require": "./src/zeroSchema.ts",
       "types": "./src/zeroSchema.ts"
+    },
+    "./meilisearch": {
+      "types": "./src/meilisearch.ts",
+      "import": "./src/meilisearch.ts",
+      "require": "./src/meilisearch.ts"
     }
   }
 }

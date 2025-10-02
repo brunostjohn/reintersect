@@ -15,6 +15,7 @@ import { createNotification } from "@/worker/notifications/lib";
 import { getMeiliIndex } from "@/meilisearch";
 import removeMarkdown from "remove-markdown";
 import { getFile } from "@/fs";
+import assert from "assert";
 
 export const createAISummaryAndNotifyJob = createJob({
   id: "create-ai-summary-and-notify",
@@ -95,6 +96,12 @@ export const createAISummaryAndNotifyJob = createJob({
       idempotencyKey: postId,
     });
 
+    assert(post.author.user.firstName, "Author first name is required");
+    assert(post.author.user.lastName, "Author last name is required");
+    assert(post.author.user.email, "Author email is required");
+    assert(post.author.user.image, "Author image is required");
+    assert(post.author.subtitle, "Author subtitle is required");
+
     const task = await getMeiliIndex("posts").addDocuments(
       [
         {
@@ -116,6 +123,7 @@ export const createAISummaryAndNotifyJob = createJob({
           authorAvatar: getFile({ key: post.author.user.image }),
           authorSubtitle: post.author.subtitle,
           createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
+          teamSlug: post.team.slug,
         },
       ],
       {

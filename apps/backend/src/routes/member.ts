@@ -15,6 +15,7 @@ import { log } from "@/log";
 import { getMeiliIndex, getMeiliIndexName } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
 import { TokenSearchRules } from "meilisearch";
+import assert from "assert";
 
 export interface MemberInvite {
   memberId: string;
@@ -340,6 +341,12 @@ export const memberHandle = createElysia({
           include: { members: true },
         });
 
+        assert(userUpdated.firstName, "User first name is required");
+        assert(userUpdated.lastName, "User last name is required");
+        assert(userUpdated.email, "User email is required");
+        assert(userUpdated.image, "User image is required");
+        assert(member.subtitle, "Member subtitle is required");
+
         const task = await getMeiliIndex("members").addDocuments(
           [
             {
@@ -351,6 +358,8 @@ export const memberHandle = createElysia({
               avatar: getFile({ key: userUpdated.image }),
               email: userUpdated.email,
               orgId: org.id,
+              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+              name: `${userUpdated.firstName} ${userUpdated.lastName}`,
             },
           ],
           {
@@ -387,6 +396,8 @@ export const memberHandle = createElysia({
               avatar: getFile({ key: memberUpdated.user.image }),
               email: memberUpdated.user.email,
               orgId: org.id,
+              createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
+              name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
             },
           ],
           {
@@ -439,6 +450,8 @@ export const memberHandle = createElysia({
             subtitle: member.subtitle,
             avatar: getFile({ key: userUpdated.image }),
             orgId: member.organizationId,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
           },
         ],
         {

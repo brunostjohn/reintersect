@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createNotificationJob } from "@/worker/notifications/lib";
 import { db } from "@/db";
 import { appUrl, objectIf } from "@/utils";
+import { getFile } from "@/fs";
 
 export const newPostNotification = createNotificationJob({
   id: "new-circle-post",
@@ -34,6 +35,11 @@ export const newPostNotification = createNotificationJob({
       },
       include: {
         team: true,
+        author: {
+          include: {
+            user: true,
+          },
+        },
       },
     });
 
@@ -41,6 +47,7 @@ export const newPostNotification = createNotificationJob({
       tags: ["circles", "posts"],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
+      avatar: getFile({ key: post.author.user.image }),
       data: {
         circleId: post.team.id,
         circleName: post.team.name,

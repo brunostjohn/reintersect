@@ -42,6 +42,7 @@ export const inviteHandle = createElysia({
             firstName: member.user.firstName,
             lastName: member.user.lastName,
             subtitle: member.subtitle,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
           },
         ],
         {
@@ -81,6 +82,7 @@ export const inviteHandle = createElysia({
           firstName: member.user.firstName,
           lastName: member.user.lastName,
           subtitle: member.subtitle,
+          createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
         },
       ],
       {

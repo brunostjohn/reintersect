@@ -102,7 +102,7 @@
     <Button
       variant="secondary"
       class={cn("aspect-square h-full w-auto p-2 transition-all", {
-        "bg-primary/50 hover:bg-primary/70": page.url.pathname.startsWith("/search"),
+        "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
       })}
       href="/search"
     >
