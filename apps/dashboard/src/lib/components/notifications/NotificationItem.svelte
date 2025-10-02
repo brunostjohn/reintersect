@@ -171,8 +171,7 @@
   <a
     class="contents"
     href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
-    onclick={() =>
-      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true })}
+    onclick={() => z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true })}
   >
     {@render contents()}
   </a>

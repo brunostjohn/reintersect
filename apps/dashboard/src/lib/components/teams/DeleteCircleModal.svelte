@@ -17,7 +17,7 @@
   const deleteCircle = async () => {
     isPending = true;
 
-    const { client, server } = z.current.mutate.team.delete({
+    const { client, server } = z.mutate.team.delete({
       slug,
     });
 

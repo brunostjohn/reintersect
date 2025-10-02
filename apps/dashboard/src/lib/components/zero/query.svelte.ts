@@ -252,7 +252,11 @@ export class Query<
   }
 
   get current() {
-    return this.#view_current ?? this.#dataSnapshot ?? this.#default_snapshot_current;
+    if (this.#view_current === this.#default_snapshot_current && this.#dataSnapshot) {
+      return this.#dataSnapshot;
+    }
+
+    return this.#view_current ?? this.#default_snapshot_current;
   }
 
   get details() {

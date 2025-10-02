@@ -23,7 +23,7 @@
   let isUpdating = $state(false);
 
   const mutate = async (role: "admin" | "member") => {
-    const { client, server } = z.current.mutate.org.setMemberRole({
+    const { client, server } = z.mutate.org.setMemberRole({
       memberId: id,
       role,
     });

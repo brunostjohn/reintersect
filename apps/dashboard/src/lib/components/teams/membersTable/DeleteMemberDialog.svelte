@@ -23,7 +23,7 @@
 
     isDeleting = true;
 
-    const { client, server } = z.current.mutate.teamMember.remove({
+    const { client, server } = z.mutate.teamMember.remove({
       teamSlug: slug,
       memberId: id,
     });

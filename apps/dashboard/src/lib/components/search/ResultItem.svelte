@@ -8,6 +8,9 @@
     MembersIndexDocument,
   } from "@reintersect/backend/meilisearch";
   import type { Hit } from "meilisearch";
+  import { Avatar, Command } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import PostResult from "./PostResult.svelte";
 
   interface Props {
     hit: Hit<MeiliIndexDocument>;
@@ -15,8 +18,6 @@
   }
 
   const { hit, hitType }: Props = $props();
-  $inspect(hitType);
-  $inspect(hit);
 
   const postHit = $derived(hitType === "posts" ? (hit as PostsIndexDocument) : null);
   const circleHit = $derived(hitType === "circles" ? (hit as CirclesIndexDocument) : null);
@@ -24,25 +25,24 @@
 </script>
 
 {#if postHit}
-  <a class="contents" href={resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`)}>
-    <div>
-      <p>{postHit.titleWithoutMarkdown}</p>
-    </div>
-  </a>
+  <PostResult {postHit} />
 {/if}
 
 {#if circleHit}
-  <a class="contents" href={resolve(`/circles/${circleHit.slug}`)}>
-    <div>
-      <p>{circleHit.name}</p>
-    </div>
-  </a>
+  <Command.Item value={circleHit.id} onSelect={() => goto(resolve(`/circles/${circleHit.slug}`))}>
+    <p>{circleHit.emoji}</p>
+    <p>{circleHit.name}</p>
+  </Command.Item>
 {/if}
 
 {#if memberHit}
-  <a class="contents" href={resolve(`/people/${memberHit.id}`)}>
-    <div>
-      <p>{memberHit.name}</p>
-    </div>
-  </a>
+  <Command.Item value={memberHit.id} onSelect={() => goto(resolve(`/people/${memberHit.id}`))}>
+    <Avatar.Root class="size-6">
+      <Avatar.Image src={memberHit?.avatar} />
+      <Avatar.Fallback class="text-[0.4rem]">
+        {memberHit.firstName.charAt(0).toUpperCase()}{memberHit.lastName.charAt(0).toUpperCase()}
+      </Avatar.Fallback>
+    </Avatar.Root>
+    <p>{memberHit.name}</p>
+  </Command.Item>
 {/if}

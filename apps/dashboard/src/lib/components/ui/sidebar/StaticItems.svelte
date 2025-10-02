@@ -59,7 +59,7 @@
     });
 
     notif.onclick = () => {
-      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
       // eslint-disable-next-line svelte/no-navigation-without-resolve
       goto(notification.redirectUrl?.replace(DASHBOARD_URL, "") ?? "/");
     };

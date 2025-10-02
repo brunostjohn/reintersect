@@ -23,7 +23,7 @@
 
   const mutate = async () => {
     isPending = true;
-    const { client, server } = z.current.mutate.comment.delete({
+    const { client, server } = z.mutate.comment.delete({
       id: commentId,
     });
 

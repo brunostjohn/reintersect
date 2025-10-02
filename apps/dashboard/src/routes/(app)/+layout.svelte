@@ -88,13 +88,13 @@
     >
       <Composer />
       <AppSidebar />
-      <Sidebar.Inset class="bg-background desktop:!bg-transparent">
+      <Sidebar.Inset class="bg-background desktop:!bg-transparent max-w-full overflow-x-hidden">
         <!-- <AppHeader /> -->
         <div
-          class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full"
+          class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full max-w-full overflow-x-hidden"
         >
           <main
-            class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full"
+            class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full overflow-x-hidden"
           >
             <svelte:boundary
               onerror={(error) => {

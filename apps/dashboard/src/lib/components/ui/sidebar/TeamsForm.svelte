@@ -30,7 +30,7 @@
 
       isPending = true;
 
-      const { client, server } = z.current.mutate.team.create({
+      const { client, server } = z.mutate.team.create({
         name: form.data.name,
         slug: form.data.slug,
         emoji: form.data.emoji,

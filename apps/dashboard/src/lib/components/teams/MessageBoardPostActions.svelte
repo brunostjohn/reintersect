@@ -38,7 +38,7 @@
   const z = useZero();
   const handleSubmitReaction = async (e: Emoji) => {
     reactionPickerOpen = false;
-    z.current.mutate.postReaction.create({
+    z.mutate.postReaction.create({
       emoji: e.skins[0].native,
       postId: post.id,
       id: createId(),

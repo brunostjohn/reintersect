@@ -93,6 +93,7 @@ export const createAISummaryAndNotifyJob = createJob({
       payload: {
         postId,
       },
+      actorId: post.author.user.id,
       idempotencyKey: postId,
     });
 
@@ -124,6 +125,8 @@ export const createAISummaryAndNotifyJob = createJob({
           authorSubtitle: post.author.subtitle,
           createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
           teamSlug: post.team.slug,
+          teamEmoji: post.team.emoji,
+          teamName: post.team.name,
         },
       ],
       {

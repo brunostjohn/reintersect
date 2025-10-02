@@ -28,7 +28,7 @@
   const submit = () => {
     if (editorRef?.isContentEmpty()) return;
 
-    z.current.mutate.comment.create({
+    z.mutate.comment.create({
       id: createId(),
       content: editorRef?.getTrimmedContent(),
       postId,

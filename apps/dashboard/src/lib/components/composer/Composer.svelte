@@ -186,7 +186,7 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const write = z.current.mutate.post.create({
+    const write = z.mutate.post.create({
       title,
       content: editorRef?.getTrimmedContent()!,
       teamSlug: selectedTeam!,

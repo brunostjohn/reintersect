@@ -47,6 +47,8 @@ export interface PostsIndexDocument {
   authorSubtitle: string;
   createdAt: number;
   teamSlug: string;
+  teamEmoji: string;
+  teamName: string;
 }
 
 export type MeiliIndexDocument = MembersIndexDocument | CirclesIndexDocument | PostsIndexDocument;
