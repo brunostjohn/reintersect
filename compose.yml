@@ -19,6 +19,17 @@ services:
       POSTGRES_DB: postgres
     command: postgres -c wal_level=logical
 
+  meilisearch:
+    image: getmeili/meilisearch:v1.16
+    ports:
+      - 7700:7700
+    volumes:
+      - meili-data:/meili_data
+    environment:
+      MEILI_NO_ANALYTICS: 1
+      MEILI_MASTER_KEY: masterKey
+
 volumes:
   redis-data:
   postgres-data:
+  meili-data:

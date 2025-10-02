@@ -116,6 +116,11 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "MeilisearchService": {
+      "service": string
+      "type": "sst.aws.Service"
+      "url": string
+    }
     "POSTHOG_API_TOKEN": {
       "type": "sst.sst.Secret"
       "value": string
