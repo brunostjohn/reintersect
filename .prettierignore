@@ -8,7 +8,6 @@ build
 storybook-static
 packages/database/docker/data/**/*
 pnpm-lock.yaml
-infra
 generatedClient
 generatedZero
 .turbo

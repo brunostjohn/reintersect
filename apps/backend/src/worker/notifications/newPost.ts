@@ -26,7 +26,7 @@ export const newPostNotification = createNotificationJob({
       },
     });
 
-    return members.map(({ memberId }) => memberId);
+    return members.map(({ memberId }) => memberId).filter((memberId) => memberId !== actorId);
   },
   create: async ({ postId }) => {
     const { result: post } = await db.teamMessageBoardPost.findUniqueOrThrow({

@@ -57,6 +57,7 @@ export const createCommentServerMutators = (session: SessionContext) => {
             replyId: id,
           },
           idempotencyKey: id,
+          actorId: session.memberId,
         });
       },
     },
