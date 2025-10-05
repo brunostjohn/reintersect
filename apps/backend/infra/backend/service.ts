@@ -147,7 +147,10 @@ const backendService = new sst.aws.Service("BackendService", {
         : `https://${$app.stage}.api${INTERNAL_PFX}.${DOMAIN}`,
     GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
     APP_STAGE: $app.stage,
-    MEILISEARCH_URL: $interpolate`http://${meiliLb.dnsName}`,
+    MEILISEARCH_URL:
+      $app.stage === "local-dev"
+        ? "http://localhost:7700"
+        : $interpolate`http://${meiliLb.dnsName}`,
   },
   wait: true,
 });

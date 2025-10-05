@@ -12,7 +12,7 @@ import { posthog } from "@/posthog";
 import { Resource } from "sst";
 import { error } from "console";
 import { log } from "@/log";
-import { getMeiliIndex, getMeiliIndexName } from "@/meilisearch";
+import { getMeiliIndex, meili } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
 import { TokenSearchRules } from "meilisearch";
 import assert from "assert";
@@ -90,23 +90,33 @@ export const memberHandle = createElysia({
     });
 
     const searchRules = {
-      [getMeiliIndexName("members")]: {
+      members: {
         filter: `orgId = "${org.id}"`,
       },
-      [getMeiliIndexName("circles")]: {
+      circles: {
         filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
       },
-      [getMeiliIndexName("posts")]: {
+      posts: {
         filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
       },
     } satisfies TokenSearchRules;
 
     log.debug({ searchRules, member, user, org }, "Generated search rules for MeiliSearch");
 
+    const { results: keys } = await meili.getKeys();
+    const searchKey = keys.find(
+      ({ name, actions }) =>
+        name === "Default Search API Key" && actions.length === 1 && actions[0] === "search"
+    );
+
+    if (!searchKey) {
+      throw new Error("Search key not found");
+    }
+
     const token = await generateTenantToken({
-      apiKey: Resource.MEILISEARCH_SEARCH_API_KEY.value,
+      apiKey: searchKey.key,
       expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
-      apiKeyUid: Resource.MEILISEARCH_SEARCH_API_KEY_UID.value,
+      apiKeyUid: searchKey.uid,
       searchRules,
     });
 

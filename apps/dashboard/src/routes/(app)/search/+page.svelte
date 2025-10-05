@@ -6,7 +6,6 @@
   // eslint-disable-next-line import-x/no-duplicates
   import { onMount } from "svelte";
   import { resource } from "runed";
-  import { getMeiliIndexName } from "$lib/constants";
   import { FilterChip, ResultGroup } from "$lib/components/search";
   import type { MeiliIndexDocument } from "@reintersect/backend/meilisearch";
   import { Command } from "@reintersect/ui";
@@ -44,17 +43,17 @@
         {
           queries: [
             {
-              indexUid: getMeiliIndexName("members"),
+              indexUid: "members",
               q: searchGot,
               limit: 1000,
             },
             {
-              indexUid: getMeiliIndexName("circles"),
+              indexUid: "circles",
               q: searchGot,
               limit: 1000,
             },
             {
-              indexUid: getMeiliIndexName("posts"),
+              indexUid: "posts",
               q: searchGot,
               limit: 1000,
               showMatchesPosition: true,
