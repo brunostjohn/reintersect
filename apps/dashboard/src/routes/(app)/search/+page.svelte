@@ -11,13 +11,14 @@
   import { Command } from "@reintersect/ui";
   // eslint-disable-next-line import-x/no-duplicates
   import { crossfade, fade } from "svelte/transition";
+  import { MEILISEARCH_URL } from "$lib/constants";
 
   const authContext = useAuthContext();
 
   const meili = $derived(
     authContext.meilisearchToken
       ? new Meilisearch({
-          host: "https://edge.meilisearch.com",
+          host: MEILISEARCH_URL,
           apiKey: authContext.meilisearchToken,
         })
       : undefined
