@@ -57,21 +57,16 @@ export const createTeamServerMutators = (session: SessionContext) => {
           throw new Error("Team not found after creation");
         }
 
-        const task = await getMeiliIndex("circles").addDocuments(
-          [
-            {
-              id: createdTeam.id,
-              name: createdTeam.name,
-              emoji: createdTeam.emoji,
-              slug: createdTeam.slug,
-              orgId: createdTeam.orgId,
-              image: getFile({ key: createdTeam.image }),
-            },
-          ],
+        const task = await getMeiliIndex("circles").addDocuments([
           {
-            primaryKey: "id",
-          }
-        );
+            id: createdTeam.id,
+            name: createdTeam.name,
+            emoji: createdTeam.emoji,
+            slug: createdTeam.slug,
+            orgId: createdTeam.orgId,
+            image: getFile({ key: createdTeam.image }),
+          },
+        ]);
 
         log.debug(task, "Added team to MeiliSearch");
 

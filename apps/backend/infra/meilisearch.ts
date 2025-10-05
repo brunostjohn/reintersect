@@ -117,16 +117,14 @@ const meilisearchService = new sst.aws.Service("MeilisearchService", {
         zone: CLOUDFLARE_ZONE_ID,
       }),
     },
-    ports: [
-      {
-        listen: "443/https",
-        forward: "7700/http",
-      },
-    ],
     rules: [
       {
         listen: "80/http",
         redirect: "443/https",
+      },
+      {
+        listen: "443/https",
+        forward: "7700/http",
       },
     ],
   },

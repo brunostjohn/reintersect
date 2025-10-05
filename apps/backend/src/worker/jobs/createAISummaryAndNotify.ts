@@ -100,39 +100,32 @@ export const createAISummaryAndNotifyJob = createJob({
     assert(post.author.user.firstName, "Author first name is required");
     assert(post.author.user.lastName, "Author last name is required");
     assert(post.author.user.email, "Author email is required");
-    assert(post.author.user.image, "Author image is required");
-    assert(post.author.subtitle, "Author subtitle is required");
 
-    const task = await getMeiliIndex("posts").addDocuments(
-      [
-        {
-          id: postId,
-          orgId,
-          teamId,
-          title: post.title,
-          titleMarkdown: titleMarkdown,
-          titleWithoutMarkdown: removeMarkdown(titleMarkdown),
-          content: post.content,
-          contentMarkdown: contentMarkdown,
-          contentWithoutMarkdown: removeMarkdown(contentMarkdown),
-          summary: contentSummary,
-          summaryWithoutMarkdown: removeMarkdown(contentSummary),
-          betterTitle: betterTitle,
-          authorFirstName: post.author.user.firstName,
-          authorLastName: post.author.user.lastName,
-          authorEmail: post.author.user.email,
-          authorAvatar: getFile({ key: post.author.user.image }),
-          authorSubtitle: post.author.subtitle,
-          createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
-          teamSlug: post.team.slug,
-          teamEmoji: post.team.emoji,
-          teamName: post.team.name,
-        },
-      ],
+    const task = await getMeiliIndex("posts").addDocuments([
       {
-        primaryKey: "id",
-      }
-    );
+        id: postId,
+        orgId,
+        teamId,
+        title: post.title,
+        titleMarkdown: titleMarkdown,
+        titleWithoutMarkdown: removeMarkdown(titleMarkdown),
+        content: post.content,
+        contentMarkdown: contentMarkdown,
+        contentWithoutMarkdown: removeMarkdown(contentMarkdown),
+        summary: contentSummary,
+        summaryWithoutMarkdown: removeMarkdown(contentSummary),
+        betterTitle: betterTitle,
+        authorFirstName: post.author.user.firstName,
+        authorLastName: post.author.user.lastName,
+        authorEmail: post.author.user.email,
+        authorAvatar: getFile({ key: post.author.user.image }),
+        authorSubtitle: post.author.subtitle ?? undefined,
+        createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
+        teamSlug: post.team.slug,
+        teamEmoji: post.team.emoji,
+        teamName: post.team.name,
+      },
+    ]);
 
     log.debug(task, "Added documents to MeiliSearch");
   },

@@ -10,8 +10,8 @@ export interface MembersIndexDocument {
   userId: string;
   firstName: string;
   lastName: string;
-  subtitle: string;
-  avatar: string;
+  subtitle?: string;
+  avatar?: string;
   orgId: string;
   createdAt: number;
   name: string;
@@ -43,20 +43,47 @@ export interface PostsIndexDocument {
   authorFirstName: string;
   authorLastName: string;
   authorEmail: string;
-  authorAvatar: string;
-  authorSubtitle: string;
+  authorAvatar?: string;
+  authorSubtitle?: string;
   createdAt: number;
   teamSlug: string;
   teamEmoji: string;
   teamName: string;
 }
 
-export type MeiliIndexDocument = MembersIndexDocument | CirclesIndexDocument | PostsIndexDocument;
+export interface CommentsIndexDocument {
+  id: string;
+  orgId: string;
+  teamId: string;
+  teamSlug: string;
+  teamEmoji: string;
+  teamName: string;
+  postId: string;
+  createdAt: number;
+  content: JsonValue;
+  contentMarkdown: string;
+  contentWithoutMarkdown: string;
+  authorFirstName: string;
+  authorLastName: string;
+  authorEmail: string;
+  authorAvatar?: string;
+  authorSubtitle?: string;
+  repliesToPostId: string;
+  repliesToPostTitleMarkdown: string;
+  repliesToPostSummaryMarkdown: string;
+}
+
+export type MeiliIndexDocument =
+  | MembersIndexDocument
+  | CirclesIndexDocument
+  | PostsIndexDocument
+  | CommentsIndexDocument;
 
 export type MeiliIndexByName = {
   members: MembersIndexDocument;
   circles: CirclesIndexDocument;
   posts: PostsIndexDocument;
+  comments: CommentsIndexDocument;
 };
 
 export const getMeiliIndex = (indexName: MeiliIndexName) =>

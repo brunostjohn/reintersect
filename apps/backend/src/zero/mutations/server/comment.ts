@@ -1,9 +1,12 @@
 import { SessionContext, Schema } from "@/zero";
-import { CreateCommentArgs, createCommentClientMutators } from "../client";
+import { CreateCommentArgs, DeleteCommentArgs, createCommentClientMutators } from "../client";
 import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
 import { isCuid } from "@paralleldrive/cuid2";
 import { posthog } from "@/posthog";
 import { createNotification } from "@/worker/notifications/lib";
+import { runJob } from "@/worker/jobs/lib";
+import { getMeiliIndex } from "@/meilisearch";
+import assert from "assert";
 
 export const createCommentServerMutators = (session: SessionContext) => {
   const { comment, ...rest } = createCommentClientMutators(session);
@@ -12,6 +15,11 @@ export const createCommentServerMutators = (session: SessionContext) => {
     ...rest,
     comment: {
       ...comment,
+      delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {
+        await comment.delete(tx, { id });
+
+        getMeiliIndex("comments").deleteDocument(id);
+      },
       create: async (tx: Transaction<Schema>, { id, postId, ...rest }: CreateCommentArgs) => {
         if (!isCuid(id)) {
           throw new Error("Invalid comment id");
@@ -37,9 +45,7 @@ export const createCommentServerMutators = (session: SessionContext) => {
           .related("team")
           .one();
 
-        if (!post) {
-          throw new Error("Post not found");
-        }
+        assert(post, "Post not found");
 
         posthog.capture({
           distinctId: session.userId,
@@ -58,6 +64,18 @@ export const createCommentServerMutators = (session: SessionContext) => {
           },
           idempotencyKey: id,
           actorId: session.memberId,
+        });
+
+        await runJob("add-comment-to-meilisearch", {
+          idempotencyKey: id,
+          payload: {
+            commentId: id,
+          },
+          attempts: 3,
+          backoff: {
+            type: "fixed",
+            delay: 1000,
+          },
         });
       },
     },

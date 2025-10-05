@@ -27,25 +27,23 @@ export const createMemberServerMutators = (session: SessionContext) => {
 
         assert(!!memberProfile, "Member profile not found");
         assert(!!memberProfile.user, "User not found");
+        assert(!!memberProfile.user.firstName, "User first name not found");
+        assert(!!memberProfile.user.lastName, "User last name not found");
 
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: memberProfile.id,
-              userId: memberProfile.user.id,
-              firstName: memberProfile.user.firstName,
-              lastName: memberProfile.user.lastName,
-              subtitle: memberProfile.subtitle,
-              avatar: getFile({ key: memberProfile.user.image }),
-              orgId: memberProfile.organizationId,
-              createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
-              name: `${memberProfile.user.firstName} ${memberProfile.user.lastName}`,
-            },
-          ],
+        const task = await getMeiliIndex("members").addDocuments([
           {
-            primaryKey: "id",
-          }
-        );
+            id: memberProfile.id,
+            userId: memberProfile.user.id,
+            firstName: memberProfile.user.firstName,
+            lastName: memberProfile.user.lastName,
+            subtitle: memberProfile.subtitle ?? undefined,
+            avatar: getFile({ key: memberProfile.user.image }),
+            orgId: memberProfile.organizationId,
+            createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
+            name: `${memberProfile.user.firstName} ${memberProfile.user.lastName}`,
+            email: memberProfile.user.email,
+          },
+        ]);
 
         log.debug(task, "Added member to MeiliSearch");
       },

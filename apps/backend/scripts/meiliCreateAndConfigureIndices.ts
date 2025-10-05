@@ -5,17 +5,28 @@ const meili = new Meilisearch({
   apiKey: process.env.MEILISEARCH_MASTER_KEY,
 });
 
-const membersTask = await meili.createIndex("members");
-const circlesTask = await meili.createIndex("circles");
-const postsTask = await meili.createIndex("posts");
+const membersTask = await meili.createIndex("members", {
+  primaryKey: "id",
+});
+const circlesTask = await meili.createIndex("circles", {
+  primaryKey: "id",
+});
+const postsTask = await meili.createIndex("posts", {
+  primaryKey: "id",
+});
+const commentsTask = await meili.createIndex("comments", {
+  primaryKey: "id",
+});
 
 await meili.tasks.waitForTask(membersTask.taskUid);
 await meili.tasks.waitForTask(circlesTask.taskUid);
 await meili.tasks.waitForTask(postsTask.taskUid);
+await meili.tasks.waitForTask(commentsTask.taskUid);
 
 const membersIndex = meili.index("members");
 const circlesIndex = meili.index("circles");
 const postsIndex = meili.index("posts");
+const commentsIndex = meili.index("comments");
 
 const membersFilterUpdateTask = await membersIndex.updateFilterableAttributes([
   "id",
@@ -116,3 +127,39 @@ await meili.tasks.waitForTask(postsFilterUpdateTask.taskUid);
 await meili.tasks.waitForTask(postsSearchableUpdateTask.taskUid);
 await meili.tasks.waitForTask(postsSortableUpdateTask.taskUid);
 await meili.tasks.waitForTask(postsDisplayedUpdateTask.taskUid);
+
+const commentsFilterUpdateTask = await commentsIndex.updateFilterableAttributes([
+  "id",
+  "orgId",
+  "teamId",
+  "createdAt",
+]);
+const commentsSearchableUpdateTask = await commentsIndex.updateSearchableAttributes([
+  "contentWithoutMarkdown",
+]);
+const commentsSortableUpdateTask = await commentsIndex.updateSortableAttributes(["createdAt"]);
+const commentsDisplayedUpdateTask = await commentsIndex.updateDisplayedAttributes([
+  "id",
+  "orgId",
+  "teamId",
+  "teamSlug",
+  "teamEmoji",
+  "teamName",
+  "postId",
+  "createdAt",
+  "content",
+  "contentMarkdown",
+  "contentWithoutMarkdown",
+  "authorFirstName",
+  "authorLastName",
+  "authorEmail",
+  "authorAvatar",
+  "authorSubtitle",
+  "repliesToPostId",
+  "repliesToPostTitleMarkdown",
+  "repliesToPostSummaryMarkdown",
+]);
+await meili.tasks.waitForTask(commentsFilterUpdateTask.taskUid);
+await meili.tasks.waitForTask(commentsSearchableUpdateTask.taskUid);
+await meili.tasks.waitForTask(commentsSortableUpdateTask.taskUid);
+await meili.tasks.waitForTask(commentsDisplayedUpdateTask.taskUid);

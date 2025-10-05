@@ -354,28 +354,21 @@ export const memberHandle = createElysia({
         assert(userUpdated.firstName, "User first name is required");
         assert(userUpdated.lastName, "User last name is required");
         assert(userUpdated.email, "User email is required");
-        assert(userUpdated.image, "User image is required");
-        assert(member.subtitle, "Member subtitle is required");
 
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: member.id,
-              userId: userUpdated.id,
-              firstName: userUpdated.firstName,
-              lastName: userUpdated.lastName,
-              subtitle: member.subtitle,
-              avatar: getFile({ key: userUpdated.image }),
-              email: userUpdated.email,
-              orgId: org.id,
-              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-              name: `${userUpdated.firstName} ${userUpdated.lastName}`,
-            },
-          ],
+        const task = await getMeiliIndex("members").addDocuments([
           {
-            primaryKey: "id",
-          }
-        );
+            id: member.id,
+            userId: userUpdated.id,
+            firstName: userUpdated.firstName,
+            lastName: userUpdated.lastName,
+            subtitle: member.subtitle ?? undefined,
+            avatar: getFile({ key: userUpdated.image }),
+            email: userUpdated.email,
+            orgId: org.id,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+          },
+        ]);
 
         log.debug(task, "Added member to MeiliSearch");
       }
@@ -395,25 +388,23 @@ export const memberHandle = createElysia({
           include: { user: true },
         });
 
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: memberUpdated.id,
-              userId: memberUpdated.user.id,
-              firstName: memberUpdated.user.firstName,
-              lastName: memberUpdated.user.lastName,
-              subtitle: memberUpdated.subtitle,
-              avatar: getFile({ key: memberUpdated.user.image }),
-              email: memberUpdated.user.email,
-              orgId: org.id,
-              createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
-              name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
-            },
-          ],
+        assert(memberUpdated.user.firstName, "User first name is required");
+        assert(memberUpdated.user.lastName, "User last name is required");
+
+        const task = await getMeiliIndex("members").addDocuments([
           {
-            primaryKey: "id",
-          }
-        );
+            id: memberUpdated.id,
+            userId: memberUpdated.user.id,
+            firstName: memberUpdated.user.firstName,
+            lastName: memberUpdated.user.lastName,
+            subtitle: memberUpdated.subtitle ?? undefined,
+            avatar: getFile({ key: memberUpdated.user.image }),
+            email: memberUpdated.user.email,
+            orgId: org.id,
+            createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
+            name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
+          },
+        ]);
 
         log.debug(task, "Added member to MeiliSearch");
       }
@@ -450,24 +441,19 @@ export const memberHandle = createElysia({
         },
       });
 
-      const task = await getMeiliIndex("members").addDocuments(
-        [
-          {
-            id: member.id,
-            userId: userUpdated.id,
-            firstName: userUpdated.firstName,
-            lastName: userUpdated.lastName,
-            subtitle: member.subtitle,
-            avatar: getFile({ key: userUpdated.image }),
-            orgId: member.organizationId,
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
-          },
-        ],
+      const task = await getMeiliIndex("members").addDocuments([
         {
-          primaryKey: "id",
-        }
-      );
+          id: member.id,
+          userId: userUpdated.id,
+          firstName: userUpdated.firstName,
+          lastName: userUpdated.lastName,
+          subtitle: member.subtitle,
+          avatar: getFile({ key: userUpdated.image }),
+          orgId: member.organizationId,
+          createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+          name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+        },
+      ]);
       log.debug(task, "Added member to MeiliSearch");
 
       return { resolvedImage };
