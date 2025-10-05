@@ -3,13 +3,11 @@
   import { Meilisearch, type MultiSearchResult } from "meilisearch";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
-  // eslint-disable-next-line import-x/no-duplicates
   import { onMount } from "svelte";
   import { resource } from "runed";
   import { FilterChip, ResultGroup } from "$lib/components/search";
   import type { MeiliIndexDocument } from "@reintersect/backend/meilisearch";
   import { Command } from "@reintersect/ui";
-  // eslint-disable-next-line import-x/no-duplicates
   import { crossfade, fade } from "svelte/transition";
   import { MEILISEARCH_URL } from "$lib/constants";
 
