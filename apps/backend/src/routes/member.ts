@@ -99,17 +99,27 @@ export const memberHandle = createElysia({
       posts: {
         filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
       },
+      comments: {
+        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
     } satisfies TokenSearchRules;
 
     log.debug({ searchRules, member, user, org }, "Generated search rules for MeiliSearch");
 
-    const { results: keys } = await meili.getKeys();
+    const { results: keys } = await meili.getKeys({
+      limit: 20,
+      offset: 0,
+    });
     const searchKey = keys.find(
       ({ name, actions }) =>
-        name === "Default Search API Key" && actions.length === 1 && actions[0] === "search"
+        name === "Default Chat API Key" &&
+        actions.length === 2 &&
+        actions.some((action) => action === "search") &&
+        actions.some((action) => action === "chatCompletions")
     );
 
     if (!searchKey) {
+      log.error({ keys }, "Search key not found");
       throw new Error("Search key not found");
     }
 

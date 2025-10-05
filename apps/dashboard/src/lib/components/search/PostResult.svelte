@@ -3,9 +3,12 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     postHit: PostsIndexDocument;
+    query: string;
   }
 
   interface MatchesPosition {
@@ -38,7 +41,7 @@
   type Token = TextToken | MatchToken;
   type Tokens = Token[];
 
-  const { postHit }: Props = $props();
+  const { postHit, query }: Props = $props();
   const postHitExt = $derived(postHit as PostsIndexDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
@@ -97,11 +100,21 @@
 
     return textToTokens(matchedField.text, matchedField.matches, 50);
   });
+
+  const z = useZero();
+  const handleSelect = async () => {
+    z.mutate.searches.create({
+      id: createId(),
+      query,
+    });
+
+    await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
+  };
 </script>
 
 <Command.Item
   value={postHit.id}
-  onSelect={() => goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`))}
+  onSelect={handleSelect}
   class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
 >
   <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">

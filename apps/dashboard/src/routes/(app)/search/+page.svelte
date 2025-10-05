@@ -5,7 +5,7 @@
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
   import { onMount } from "svelte";
   import { resource } from "runed";
-  import { FilterChip, ResultGroup } from "$lib/components/search";
+  import { FilterChip, ResultGroup, SearchEmpty } from "$lib/components/search";
   import type { MeiliIndexDocument } from "@reintersect/backend/meilisearch";
   import { Command } from "@reintersect/ui";
   import { crossfade, fade } from "svelte/transition";
@@ -23,6 +23,7 @@
   );
 
   let search = $state("");
+  let searchCleaned = $derived(search.trim());
   let searchBox = $state<HTMLInputElement | null>(null);
 
   useTitle((titleStore) => {
@@ -36,8 +37,11 @@
   });
 
   const searchQuery = resource(
-    [() => search, () => meili],
+    [() => searchCleaned, () => meili],
     async ([searchGot, meiliGot], _, { signal }) => {
+      if (searchGot.length === 0) return null;
+      if (!meiliGot) return null;
+
       const results = await meiliGot?.multiSearch(
         {
           queries: [
@@ -68,7 +72,10 @@
 
       return results.results;
     },
-    {}
+    {
+      debounce: 50,
+      lazy: true,
+    }
   );
 
   const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
@@ -132,7 +139,7 @@
     <div class="flex w-full items-center gap-4 border-b p-4">
       {#if !searchQuery.loading}
         <Search class="text-muted-foreground size-6" />
-      {:else}
+      {:else if searchCleaned.length > 0}
         <LoaderCircle class="text-muted-foreground size-6 animate-spin" />
       {/if}
       <Command.Input renderNothing>
@@ -157,14 +164,19 @@
     </div>
 
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
-      <Command.Empty>No results found.</Command.Empty>
       <div>
+        {#if !searchQuery.loading && searchQuery.current?.length === 0 && searchCleaned.length === 0}
+          <SearchEmpty />
+        {:else}
+          <Command.Empty>No results found.</Command.Empty>
+        {/if}
         {#each (searchQuery?.current as MultiSearchResult<MeiliIndexDocument>[]) ?? [] as { indexUid, hits } (indexUid)}
           <ResultGroup
             indexUid={normaliseIndexUid(indexUid)}
             {hits}
             isDisplayed={multiToggleState.get(indexUidToFilterKey(normaliseIndexUid(indexUid))) ||
               multiToggleState.get("everything")}
+            query={searchCleaned}
           />
         {/each}
       </div>

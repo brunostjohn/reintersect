@@ -11,32 +11,53 @@
   import { Avatar, Command } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import PostResult from "./PostResult.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     hit: Hit<MeiliIndexDocument>;
     hitType: MeiliIndexName;
+    query: string;
   }
 
-  const { hit, hitType }: Props = $props();
+  const { hit, hitType, query }: Props = $props();
+
+  const z = useZero();
 
   const postHit = $derived(hitType === "posts" ? (hit as PostsIndexDocument) : null);
   const circleHit = $derived(hitType === "circles" ? (hit as CirclesIndexDocument) : null);
   const memberHit = $derived(hitType === "members" ? (hit as MembersIndexDocument) : null);
+
+  const handleCircleSelect = async (circleSlug: string) => {
+    z.mutate.searches.create({
+      id: createId(),
+      query,
+    });
+    await goto(resolve(`/circles/${circleSlug}`));
+  };
+
+  const handleMemberSelect = async (memberId: string) => {
+    z.mutate.searches.create({
+      id: createId(),
+      query,
+    });
+    await goto(resolve(`/people/${memberId}`));
+  };
 </script>
 
 {#if postHit}
-  <PostResult {postHit} />
+  <PostResult {postHit} {query} />
 {/if}
 
 {#if circleHit}
-  <Command.Item value={circleHit.id} onSelect={() => goto(resolve(`/circles/${circleHit.slug}`))}>
+  <Command.Item value={circleHit.id} onSelect={() => handleCircleSelect(circleHit.slug)}>
     <p>{circleHit.emoji}</p>
     <p>{circleHit.name}</p>
   </Command.Item>
 {/if}
 
 {#if memberHit}
-  <Command.Item value={memberHit.id} onSelect={() => goto(resolve(`/people/${memberHit.id}`))}>
+  <Command.Item value={memberHit.id} onSelect={() => handleMemberSelect(memberHit.id)}>
     <Avatar.Root class="size-6">
       <Avatar.Image src={memberHit?.avatar} />
       <Avatar.Fallback class="text-[0.4rem]">

@@ -148,9 +148,9 @@ const backendService = new sst.aws.Service("BackendService", {
     GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
     APP_STAGE: $app.stage,
     MEILISEARCH_URL:
-      $app.stage === "local-dev"
-        ? "http://localhost:7700"
-        : $interpolate`http://${meiliLb.dnsName}`,
+      $app.stage === "dev" || $app.stage === "production"
+        ? $interpolate`http://${meiliLb.dnsName}`
+        : "http://localhost:7700",
   },
   wait: true,
 });

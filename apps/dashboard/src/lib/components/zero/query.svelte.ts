@@ -214,7 +214,7 @@ export class Query<
   ) {
     const z = useZeroGeneric<TSchema>();
     const authContext = useAuthContext();
-    this.#id = $derived(z?.current?.clientID);
+    this.#id = $derived(z?.clientID);
     this.#query_impl = $derived.by(() => {
       if (typeof query === "function") {
         const getter = query;
