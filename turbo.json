@@ -18,6 +18,10 @@
         "CLOUDFLARE_ACCOUNT_ID"
       ]
     },
+    "kill:basti": {
+      "cache": false,
+      "dependsOn": ["^build", "@reintersect/database#db:connect", "^deploy:dev", "^deploy:prod"]
+    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],

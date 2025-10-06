@@ -26,6 +26,8 @@
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
     "db:connect": "basti connect $DATABASE_CONNECT_TARGET & wait-on tcp:5432",
+    "db:connect:dev": "basti connect database-dev & wait-on tcp:5432",
+    "db:connect:prod": "basti connect database-prod & wait-on tcp:5432",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
     "db:format": "prisma format",
@@ -43,6 +45,7 @@
     "db:studio": "infisical run --env=dev -- prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
     "format": "prettier --write .",
+    "kill:basti": "kill $(lsof -t -i:5432)",
     "lint": "eslint . --ext .ts"
   },
   "prettier": "@reintersect/prettier-config",
