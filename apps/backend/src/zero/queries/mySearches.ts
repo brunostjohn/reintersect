@@ -1,6 +1,6 @@
 import { syncedQueryWithContext } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext } from "..";
+import { builder, SessionContext, SyncedQueryOutput } from "..";
 
 export const mySearches = syncedQueryWithContext(
   "mySearches",
@@ -18,3 +18,5 @@ export const mySearches = syncedQueryWithContext(
       .limit(limit);
   }
 );
+
+export type Search = SyncedQueryOutput<typeof mySearches>;

@@ -34,22 +34,27 @@ export const inviteHandle = createElysia({
       });
       if (!member) throw new Response("member not found!", { status: 404 });
 
-      const task = await getMeiliIndex("members").addDocuments(
-        [
+      if (member.user.firstName && member.user.lastName) {
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: member.id,
+              userId: member.userId,
+              firstName: member.user.firstName,
+              lastName: member.user.lastName,
+              subtitle: member.subtitle ?? undefined,
+              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+              orgId: member.organizationId,
+              name: `${member.user.firstName} ${member.user.lastName}`,
+              email: member.user.email,
+            },
+          ],
           {
-            id: member.id,
-            userId: member.userId,
-            firstName: member.user.firstName,
-            lastName: member.user.lastName,
-            subtitle: member.subtitle,
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-          },
-        ],
-        {
-          primaryKey: "id",
-        }
-      );
-      log.debug(task, "Added member to MeiliSearch");
+            primaryKey: "id",
+          }
+        );
+        log.debug(task, "Added member to MeiliSearch");
+      }
 
       return inviteAcceptResult;
     }
@@ -74,23 +79,27 @@ export const inviteHandle = createElysia({
       },
     });
 
-    const task = await getMeiliIndex("members").addDocuments(
-      [
+    if (member.user.firstName && member.user.lastName) {
+      const task = await getMeiliIndex("members").addDocuments(
+        [
+          {
+            id: member.id,
+            userId: member.userId,
+            firstName: member.user.firstName,
+            lastName: member.user.lastName,
+            subtitle: member.subtitle ?? undefined,
+            orgId: member.organizationId,
+            name: `${member.user.firstName} ${member.user.lastName}`,
+            email: member.user.email,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+          },
+        ],
         {
-          id: member.id,
-          userId: member.userId,
-          firstName: member.user.firstName,
-          lastName: member.user.lastName,
-          subtitle: member.subtitle,
-          createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-        },
-      ],
-      {
-        primaryKey: "id",
-      }
-    );
-    log.debug(task, "Added member to MeiliSearch");
-
+          primaryKey: "id",
+        }
+      );
+      log.debug(task, "Added member to MeiliSearch");
+    }
     return { SUCCESS: "OK", invitation: { organizationId: member.organizationId } };
   },
   { body: t.Object({ inviteId: t.String() }) }

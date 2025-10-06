@@ -66,16 +66,21 @@ export const teamHandle = createElysia({
         },
       });
 
-      const task = await getMeiliIndex("circles").addDocuments([
+      const task = await getMeiliIndex("circles").addDocuments(
+        [
+          {
+            id: teamUpdated.id,
+            name: teamUpdated.name,
+            emoji: teamUpdated.emoji,
+            slug: teamUpdated.slug,
+            orgId: teamUpdated.orgId,
+            image: getFile({ key: teamUpdated.image }),
+          },
+        ],
         {
-          id: teamUpdated.id,
-          name: teamUpdated.name,
-          emoji: teamUpdated.emoji,
-          slug: teamUpdated.slug,
-          orgId: teamUpdated.orgId,
-          image: getFile({ key: teamUpdated.image }),
-        },
-      ]);
+          primaryKey: "id",
+        }
+      );
       log.debug(task, "Added team to MeiliSearch");
     }
 

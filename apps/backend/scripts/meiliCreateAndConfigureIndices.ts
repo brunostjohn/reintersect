@@ -121,6 +121,8 @@ const postsDisplayedUpdateTask = await postsIndex.updateDisplayedAttributes([
   "title",
   "titleMarkdown",
   "titleWithoutMarkdown",
+  "teamEmoji",
+  "teamName",
 ]);
 
 await meili.tasks.waitForTask(postsFilterUpdateTask.taskUid);

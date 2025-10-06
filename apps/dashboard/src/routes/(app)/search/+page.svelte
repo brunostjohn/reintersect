@@ -165,7 +165,7 @@
 
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
       <div>
-        {#if !searchQuery.loading && searchQuery.current?.length === 0 && searchCleaned.length === 0}
+        {#if searchCleaned.length === 0}
           <SearchEmpty />
         {:else}
           <Command.Empty>No results found.</Command.Empty>

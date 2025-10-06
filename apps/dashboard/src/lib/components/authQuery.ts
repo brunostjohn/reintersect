@@ -23,7 +23,7 @@ export const createAuthQuery = () =>
     refetchOnReconnect: false,
     refetchOnMount: true,
     refetchIntervalInBackground: true,
-    refetchInterval: 30 * 1000,
+    refetchInterval: 12 * 60 * 60 * 1000,
     queryFn: async () => {
       let genericJWT = "";
 
