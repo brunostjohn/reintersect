@@ -45,7 +45,8 @@
     "db:studio": "infisical run --env=dev -- prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
     "format": "prettier --write .",
-    "kill:basti": "kill $(lsof -t -i:5432)",
+    "kill:basti:dev": "kill $(lsof -t -i:5432)",
+    "kill:basti:prod": "kill $(lsof -t -i:5432)",
     "lint": "eslint . --ext .ts"
   },
   "prettier": "@reintersect/prettier-config",

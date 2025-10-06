@@ -25,9 +25,13 @@
       "cache": false,
       "dependsOn": ["^build"]
     },
-    "kill:basti": {
+    "kill:basti:dev": {
       "cache": false,
-      "dependsOn": ["^build", "db:connect", "^deploy:dev", "^deploy:prod"]
+      "dependsOn": ["^build", "db:connect", "^deploy:dev"]
+    },
+    "kill:basti:prod": {
+      "cache": false,
+      "dependsOn": ["^build", "db:connect", "^deploy:prod"]
     }
   }
 }
