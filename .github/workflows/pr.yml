@@ -147,7 +147,7 @@ jobs:
         name: Connect to database 🔗
         with:
           run: |
-            pnpm basti connect database-dev-noprofile
+            pnpm basti connect database-dev-noprofile &
           wait-on: |
             tcp:localhost:5432
           tail: true
@@ -216,7 +216,7 @@ jobs:
         name: Connect to database 🔗
         with:
           run: |
-            pnpm basti connect database-dev-noprofile
+            pnpm basti connect database-dev-noprofile &
           wait-on: |
             tcp:localhost:5432
           tail: true

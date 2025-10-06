@@ -63,7 +63,8 @@ jobs:
       - uses: JarvusInnovations/background-action@v1
         name: Connect to database 🔗
         with:
-          run: pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
+          run: |
+            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }} &
           wait-on: |
             tcp:localhost:5432
           tail: true
@@ -193,7 +194,7 @@ jobs:
         name: Connect to database 🔗
         with:
           run: |
-            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
+            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }} &
           wait-on: |
             tcp:localhost:5432
           tail: true
