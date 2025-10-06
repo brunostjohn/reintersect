@@ -9,6 +9,7 @@
     featurebaseToken: string | undefined;
     intercomHash: string | undefined;
     intercomToken: string | undefined;
+    meilisearchToken: string | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -41,6 +42,7 @@
     featurebaseHash: undefined,
     intercomHash: undefined,
     intercomToken: undefined,
+    meilisearchToken: undefined,
   });
 
   setContext(AUTH_CTX_KEY, authContext);
@@ -58,16 +60,41 @@
     !!queryResult.current.data?.user?.firstName && !!queryResult.current.data?.user?.lastName;
 
   const assignAuthContext = () => {
+    if (authContext.memberId !== queryResult.current.data?.member?.id) {
+      // @ts-expect-error - this is fine
+      authContext.memberId = queryResult.current.data?.member?.id;
+    }
+
     // @ts-expect-error - this is fine
-    authContext.memberId = queryResult.current.data?.member?.id;
-    // @ts-expect-error - this is fine
-    authContext.orgId = queryResult.current.data?.session?.activeOrganizationId;
-    // @ts-expect-error - this is fine
-    authContext.userId = queryResult.current.data?.user?.id;
-    authContext.featurebaseHash = queryResult.current.data?.featurebaseHash;
-    authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
-    authContext.intercomHash = queryResult.current.data?.intercomHash;
-    authContext.intercomToken = queryResult.current.data?.intercomToken;
+    if (authContext.orgId !== queryResult.current.data?.session?.activeOrganizationId) {
+      // @ts-expect-error - this is fine
+      authContext.orgId = queryResult.current.data?.session?.activeOrganizationId;
+    }
+
+    if (authContext.userId !== queryResult.current.data?.user?.id) {
+      // @ts-expect-error - this is fine
+      authContext.userId = queryResult.current.data?.user?.id;
+    }
+
+    if (authContext.featurebaseHash !== queryResult.current.data?.featurebaseHash) {
+      authContext.featurebaseHash = queryResult.current.data?.featurebaseHash;
+    }
+
+    if (authContext.featurebaseToken !== queryResult.current.data?.featurebaseToken) {
+      authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
+    }
+
+    if (authContext.intercomHash !== queryResult.current.data?.intercomHash) {
+      authContext.intercomHash = queryResult.current.data?.intercomHash;
+    }
+
+    if (authContext.intercomToken !== queryResult.current.data?.intercomToken) {
+      authContext.intercomToken = queryResult.current.data?.intercomToken;
+    }
+
+    if (authContext.meilisearchToken !== queryResult.current.data?.meilisearchToken) {
+      authContext.meilisearchToken = queryResult.current.data?.meilisearchToken;
+    }
   };
 
   const handleInit = () => {
@@ -110,6 +137,7 @@
       () => queryResult.current.data?.user?.firstName,
       // @ts-expect-error - this exists
       () => queryResult.current.data?.user?.lastName,
+      () => queryResult.current.data?.meilisearchToken,
     ],
     assignAuthContext
   );

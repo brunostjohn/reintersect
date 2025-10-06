@@ -13,11 +13,11 @@
   const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    z.current.mutate.postReaction.create({ emoji, postId: post.id, id: createId() });
+    z.mutate.postReaction.create({ emoji, postId: post.id, id: createId() });
   };
 
   const unreactMutate = async (emoji: string) => {
-    z.current.mutate.postReaction.delete({ emoji, postId: post.id });
+    z.mutate.postReaction.delete({ emoji, postId: post.id });
   };
 
   const groupedReactions = $derived(

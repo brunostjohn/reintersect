@@ -4,6 +4,9 @@ import { createTeamClientMutators, type CreateTeamArgs } from "../client/team";
 import { posthog } from "@/posthog";
 import { isCuid } from "@paralleldrive/cuid2";
 import emojiRegex from "emoji-regex";
+import { getMeiliIndex } from "@/meilisearch";
+import { log } from "@/log";
+import { getFile } from "@/fs";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -54,6 +57,24 @@ export const createTeamServerMutators = (session: SessionContext) => {
           throw new Error("Team not found after creation");
         }
 
+        const task = await getMeiliIndex("circles").addDocuments(
+          [
+            {
+              id: createdTeam.id,
+              name: createdTeam.name,
+              emoji: createdTeam.emoji,
+              slug: createdTeam.slug,
+              orgId: createdTeam.orgId,
+              image: getFile({ key: createdTeam.image }),
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added team to MeiliSearch");
+
         posthog.capture({
           distinctId: session.userId,
           event: "team_created",
@@ -81,6 +102,9 @@ export const createTeamServerMutators = (session: SessionContext) => {
         await tx.mutate.team.delete({
           id: teamData.id,
         });
+
+        const task = await getMeiliIndex("circles").deleteDocument(teamData.id);
+        log.debug(task, "Deleted team from MeiliSearch");
 
         posthog.capture({
           distinctId: session.userId,

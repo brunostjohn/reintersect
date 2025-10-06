@@ -36,7 +36,7 @@
   const z = useZero();
 
   const handleItemSelect = async (memberId: string) => {
-    const { client, server } = z.current.mutate.teamMember.add({
+    const { client, server } = z.mutate.teamMember.add({
       teamSlug: slug,
       memberId,
       id: createId(),

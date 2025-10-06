@@ -29,7 +29,7 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
-        const { client, server } = z.current.mutate.org.update({
+        const { client, server } = z.mutate.org.update({
           name: $formData.name,
         });
 

@@ -13,6 +13,7 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
   intercomHash?: string;
   intercomToken?: string;
   genericJWT?: string;
+  meilisearchToken?: string;
 };
 
 export const createAuthQuery = () =>
@@ -22,7 +23,7 @@ export const createAuthQuery = () =>
     refetchOnReconnect: false,
     refetchOnMount: true,
     refetchIntervalInBackground: true,
-    refetchInterval: 30 * 1000,
+    refetchInterval: 12 * 60 * 60 * 1000,
     queryFn: async () => {
       let genericJWT = "";
 
@@ -45,12 +46,18 @@ export const createAuthQuery = () =>
           featurebaseToken: undefined,
           intercomHash: undefined,
           intercomToken: undefined,
+          meilisearchToken: undefined,
         } as Partial<AuthContext>;
 
         const [
           { data: featurebaseData, error: featurebaseError },
           { data: intercomData, error: intercomError },
-        ] = await Promise.all([edenRaw.member.featurebase.get(), edenRaw.member.intercom.get()]);
+          { data: meilisearchData, error: meilisearchError },
+        ] = await Promise.all([
+          edenRaw.member.featurebase.get(),
+          edenRaw.member.intercom.get(),
+          edenRaw.member.meilisearch.get(),
+        ]);
 
         if (featurebaseData) {
           hashes.featurebaseHash = featurebaseData.userHash;
@@ -62,7 +69,11 @@ export const createAuthQuery = () =>
           hashes.intercomToken = intercomData.token;
         }
 
-        const errors = [featurebaseError, intercomError].filter(Boolean);
+        if (meilisearchData) {
+          hashes.meilisearchToken = meilisearchData.token;
+        }
+
+        const errors = [featurebaseError, intercomError, meilisearchError].filter(Boolean);
 
         if (errors.length > 0) {
           errors.forEach((error) => {
@@ -72,9 +83,15 @@ export const createAuthQuery = () =>
           });
         }
 
-        return { ...session, member, ...hashes, genericJWT } as SessionData;
+        return {
+          ...session,
+          member,
+          ...hashes,
+          genericJWT,
+          meilisearchToken: meilisearchData?.token,
+        } as SessionData;
       } catch {
-        return session;
+        return { ...session, meilisearchToken: undefined } as SessionData;
       }
     },
   });

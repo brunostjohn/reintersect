@@ -38,7 +38,7 @@
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
-    const message = z.current.mutate.message.create({
+    const message = z.mutate.message.create({
       content: trimmedContent,
       toMemberId,
       id: createId(),
@@ -132,11 +132,11 @@
   const z = useZero();
 
   const createReaction = (messageId: string, reaction: string) => {
-    z.current.mutate.messageReaction.create({ emoji: reaction, messageId, id: createId() });
+    z.mutate.messageReaction.create({ emoji: reaction, messageId, id: createId() });
   };
 
   const removeReaction = (messageId: string, reaction: string) => {
-    z.current.mutate.messageReaction.delete({ emoji: reaction, messageId });
+    z.mutate.messageReaction.delete({ emoji: reaction, messageId });
   };
 
   useTitle((titleStore) => {

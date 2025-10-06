@@ -70,6 +70,7 @@
     "immer": "catalog:",
     "jsdom": "catalog:",
     "jwt-decode": "^4.0.0",
+    "meilisearch": "catalog:",
     "mode-watcher": "catalog:",
     "moment": "^2.30.1",
     "motion": "^12.18.1",

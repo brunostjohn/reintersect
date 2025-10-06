@@ -11,6 +11,11 @@ import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { Resource } from "sst";
 import { error } from "console";
+import { log } from "@/log";
+import { getMeiliIndex, meili } from "@/meilisearch";
+import { generateTenantToken } from "meilisearch/token";
+import { TokenSearchRules } from "meilisearch";
+import assert from "assert";
 
 export interface MemberInvite {
   memberId: string;
@@ -66,6 +71,66 @@ export const memberHandle = createElysia({
     const hash = createFeaturebaseHash(user.id);
 
     return { token, userHash: hash };
+  })
+  .get("/member/meilisearch", async ({ member, user, org }) => {
+    const { result: circles } = await db.team.findMany({
+      where: {
+        orgId: org.id,
+        teamMembers: {
+          some: {
+            memberId: member.id,
+            disabled: false,
+            member: {
+              deactivated: false,
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const searchRules = {
+      members: {
+        filter: `orgId = "${org.id}"`,
+      },
+      circles: {
+        filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
+      posts: {
+        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
+      comments: {
+        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+      },
+    } satisfies TokenSearchRules;
+
+    log.debug({ searchRules, member, user, org }, "Generated search rules for MeiliSearch");
+
+    const { results: keys } = await meili.getKeys({
+      limit: 20,
+      offset: 0,
+    });
+    const searchKey = keys.find(
+      ({ name, actions }) =>
+        name === "Default Chat API Key" &&
+        actions.length === 2 &&
+        actions.some((action) => action === "search") &&
+        actions.some((action) => action === "chatCompletions")
+    );
+
+    if (!searchKey) {
+      log.error({ keys }, "Search key not found");
+      throw new Error("Search key not found");
+    }
+
+    const token = await generateTenantToken({
+      apiKey: searchKey.key,
+      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
+      apiKeyUid: searchKey.uid,
+      searchRules,
+    });
+
+    return { token };
   })
   .get(
     "/member/featurebase/sso",
@@ -279,7 +344,7 @@ export const memberHandle = createElysia({
       const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
       if (firstName || lastName || email || image) {
-        await db.user.update({
+        const { result: userUpdated } = await db.user.update({
           where: {
             id: user.id,
           },
@@ -295,10 +360,36 @@ export const memberHandle = createElysia({
           },
           include: { members: true },
         });
+
+        assert(userUpdated.firstName, "User first name is required");
+        assert(userUpdated.lastName, "User last name is required");
+        assert(userUpdated.email, "User email is required");
+
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: member.id,
+              userId: userUpdated.id,
+              firstName: userUpdated.firstName,
+              lastName: userUpdated.lastName,
+              subtitle: member.subtitle ?? undefined,
+              avatar: getFile({ key: userUpdated.image }),
+              email: userUpdated.email,
+              orgId: org.id,
+              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+              name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added member to MeiliSearch");
       }
 
       if (subtitle) {
-        await db.member.update({
+        const { result: memberUpdated } = await db.member.update({
           where: {
             id: member.id,
           },
@@ -309,7 +400,33 @@ export const memberHandle = createElysia({
             uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
             hasPattern: false,
           },
+          include: { user: true },
         });
+
+        assert(memberUpdated.user.firstName, "User first name is required");
+        assert(memberUpdated.user.lastName, "User last name is required");
+
+        const task = await getMeiliIndex("members").addDocuments(
+          [
+            {
+              id: memberUpdated.id,
+              userId: memberUpdated.user.id,
+              firstName: memberUpdated.user.firstName,
+              lastName: memberUpdated.user.lastName,
+              subtitle: memberUpdated.subtitle ?? undefined,
+              avatar: getFile({ key: memberUpdated.user.image }),
+              email: memberUpdated.user.email,
+              orgId: org.id,
+              createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
+              name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
+            },
+          ],
+          {
+            primaryKey: "id",
+          }
+        );
+
+        log.debug(task, "Added member to MeiliSearch");
       }
     },
     {
@@ -327,7 +444,7 @@ export const memberHandle = createElysia({
     async ({ body: { image }, member }) => {
       const resolvedImage = await uploadUserImage(image, member.userId);
 
-      await db.user.update({
+      const { result: userUpdated } = await db.user.update({
         where: {
           id: member.userId,
         },
@@ -343,6 +460,26 @@ export const memberHandle = createElysia({
           $set_once: { member_image_updated: true },
         },
       });
+
+      const task = await getMeiliIndex("members").addDocuments(
+        [
+          {
+            id: member.id,
+            userId: userUpdated.id,
+            firstName: userUpdated.firstName,
+            lastName: userUpdated.lastName,
+            subtitle: member.subtitle ?? undefined,
+            avatar: getFile({ key: userUpdated.image }),
+            orgId: member.organizationId,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+          },
+        ],
+        {
+          primaryKey: "id",
+        }
+      );
+      log.debug(task, "Added member to MeiliSearch");
 
       return { resolvedImage };
     },
