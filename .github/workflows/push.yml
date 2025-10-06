@@ -60,6 +60,19 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
+      - uses: JarvusInnovations/background-action@v1
+        name: Connect to database
+        with:
+          run: |
+            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
+          wait-on: |
+            tcp:localhost:5432
+          tail: true
+          log-output-resume: stderr
+          wait-for: 5m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: packages/database
       - name: Deploy to dev 🚀
         if: ${{ github.ref_name == 'dev' }}
         env:
@@ -78,8 +91,7 @@ jobs:
           NOVU_SECRET_KEY: ${{ secrets.NOVU_SECRET_KEY }}
           IN_GHA: 1
           APP_DEPLOYMENT_ENV: dev
-          DATABASE_CONNECT_TARGET: database-dev-noprofile
-          DATABASE_DEPLOY_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm run deploy:dev
@@ -101,8 +113,7 @@ jobs:
           NOVU_SECRET_KEY: ${{ secrets.NOVU_SECRET_KEY }}
           IN_GHA: 1
           APP_DEPLOYMENT_ENV: production
-          DATABASE_CONNECT_TARGET: database-prod-noprofile
-          DATABASE_DEPLOY_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_PROD }}@localhost:5432/reintersect
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_PROD }}@localhost:5432/reintersect
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm run deploy:prod
@@ -148,6 +159,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
+      - name: Configure dev AWS credentials 🔑
+        if: ${{ github.ref_name == 'dev' }}
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
+          aws-region: eu-west-1
+      - name: Configure prod AWS credentials 🔑
+        if: ${{ github.ref_name == 'main' }}
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_PROD }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_PROD }}
+          aws-region: eu-west-1
       - name: Cache Turbo 💾
         uses: actions/cache@v4
         with:
@@ -165,6 +190,19 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
+      - uses: JarvusInnovations/background-action@v1
+        name: Connect to database
+        with:
+          run: |
+            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
+          wait-on: |
+            tcp:localhost:5432
+          tail: true
+          log-output-resume: stderr
+          wait-for: 5m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: packages/database
       - name: Install Apple codesigning certificate 🔑
         if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-13' }}
         env:
@@ -199,6 +237,8 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
+          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+          DATABASE_URL: postgres://postgres:${{ github.ref_name == 'main' && secrets.DATABASE_PASSWORD_PROD || secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
       - name: Publish to S3 - MacOS arm64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -216,6 +256,8 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
+          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+          DATABASE_URL: postgres://postgres:${{ github.ref_name == 'main' && secrets.DATABASE_PASSWORD_PROD || secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
       - name: Publish to S3 - MacOS x64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -233,6 +275,8 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+          DATABASE_URL: postgres://postgres:${{ github.ref_name == 'main' && secrets.DATABASE_PASSWORD_PROD || secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
       - name: Publish to S3 - Linux x64 🐧
         run: |
           sudo apt update && sudo apt install -y elfutils flatpak flatpak-builder
@@ -248,6 +292,8 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
+          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+          DATABASE_URL: postgres://postgres:${{ github.ref_name == 'main' && secrets.DATABASE_PASSWORD_PROD || secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
       - name: Clean up keychain 🧹
         if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-13' }}
         run: |

@@ -102,7 +102,10 @@ export default {
   ],
   publishers: [
     new PublisherS3({
-      bucket: "reintersect-hermes-production",
+      bucket:
+        process.env.APP_BUCKET === "prod"
+          ? "reintersect-hermes-production"
+          : "reintersect-hermes-dev",
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       public: true,
