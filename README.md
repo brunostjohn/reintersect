@@ -6,6 +6,11 @@ This is the company monorepo. It contains _all_ of our code.
 
 ## Development flow
 
+Before you submit a PR:
+
+- If you changed the DB schema, make sure there are migrations and they apply correctly to your local database.
+- PR against `dev`, not `main`. `main` is the production branch so if your PR breaks shit, it breaks it for everyone. Praise be to staging.
+
 ## How to get started
 
 1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine.
