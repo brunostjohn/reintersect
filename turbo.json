@@ -25,7 +25,7 @@
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
+      "dependsOn": ["@reintersect/database#db:generate:prod", "@reintersect/database#db:connect"]
     },
     "db:push": {
       "cache": false,
@@ -53,9 +53,14 @@
         "APP_DEPLOYMENT_ENV"
       ]
     },
+    "db:connect": {
+      "cache": false,
+      "env": ["DATABASE_CONNECT_TARGET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+    },
     "deploy:prod": {
       "dependsOn": [
         "refresh:prod",
+        "@reintersect/database#db:connect",
         "@reintersect/database#db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
@@ -78,6 +83,7 @@
     },
     "deploy:dev": {
       "dependsOn": [
+        "@reintersect/database#db:connect",
         "@reintersect/database#db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",

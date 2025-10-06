@@ -14,8 +14,12 @@
     "db:migrate:deploy:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "cache": false,
-      "dependsOn": ["^build"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "dependsOn": ["^build", "db:connect"],
+      "env": ["DATABASE_DEPLOY_URL"]
+    },
+    "db:connect": {
+      "cache": false,
+      "env": ["DATABASE_CONNECT_TARGET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
     },
     "db:migrate:prod": {
       "cache": false,

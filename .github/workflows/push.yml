@@ -78,6 +78,8 @@ jobs:
           NOVU_SECRET_KEY: ${{ secrets.NOVU_SECRET_KEY }}
           IN_GHA: 1
           APP_DEPLOYMENT_ENV: dev
+          DATABASE_CONNECT_TARGET: database-dev-noprofile
+          DATABASE_DEPLOY_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_DEV }}@localhost:5432/reintersect
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm run deploy:dev
@@ -99,6 +101,8 @@ jobs:
           NOVU_SECRET_KEY: ${{ secrets.NOVU_SECRET_KEY }}
           IN_GHA: 1
           APP_DEPLOYMENT_ENV: production
+          DATABASE_CONNECT_TARGET: database-prod-noprofile
+          DATABASE_DEPLOY_URL: postgres://postgres:${{ secrets.DATABASE_PASSWORD_PROD }}@localhost:5432/reintersect
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm run deploy:prod

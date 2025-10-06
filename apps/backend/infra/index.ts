@@ -4,3 +4,5 @@
 await import("./worker");
 await import("./backend");
 await import("./zero");
+await import("./meilisearch");
+await import("./basti");

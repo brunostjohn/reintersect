@@ -3,6 +3,8 @@
 
 const { vpc } = await import("./vpc");
 
+const { bastiConnectSecurityGroup } = await import("./basti");
+
 const redis = new sst.aws.Redis("BackendRedis", {
   vpc,
   cluster: { nodes: $app.stage === "production" ? 2 : 1 },
@@ -16,6 +18,14 @@ const redis = new sst.aws.Redis("BackendRedis", {
   },
   parameters: {
     "maxmemory-policy": "noeviction",
+  },
+  transform: {
+    cluster: (args) => {
+      // @ts-expect-error - this works but its a lil hacky
+      args.securityGroupIds.apply((groupIds) => {
+        groupIds.push(bastiConnectSecurityGroup.id);
+      });
+    },
   },
 });
 

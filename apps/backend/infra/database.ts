@@ -1,6 +1,7 @@
 /* eslint-disable */
 /// <reference path="../.sst/platform/config.d.ts" />
 
+const { bastiConnectSecurityGroup } = await import("./basti");
 const { vpc } = await import("./vpc");
 
 const database = new sst.aws.Aurora("BackendDatabase", {
@@ -23,6 +24,12 @@ const database = new sst.aws.Aurora("BackendDatabase", {
           applyMethod: "pending-reboot",
         },
       ],
+    },
+    cluster: (args) => {
+      // @ts-expect-error - this works but its a lil hacky
+      args.vpcSecurityGroupIds?.apply((groupIds) => {
+        groupIds.push(bastiConnectSecurityGroup.id);
+      });
     },
   },
   dev: {
