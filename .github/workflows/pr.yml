@@ -166,6 +166,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
           NODE_OPTIONS: --max_old_space_size=4096
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
           IN_GHA: 1
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -231,6 +232,7 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
         run: |
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
@@ -242,6 +244,7 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -253,6 +256,7 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -272,3 +276,4 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
+          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
