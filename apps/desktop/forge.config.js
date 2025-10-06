@@ -21,7 +21,7 @@ const ignoreRegexpFromHell =
 /** @type {import('@electron-forge/shared-types').ForgeConfig} */
 export default {
   packagerConfig: {
-    icon: process.env.APP_RELEASE_TYPE === "prod" ? "icons/ProdIcon" : "icons/NonProdIcon",
+    icon: process.env.APP_BUCKET === "prod" ? "icons/ProdIcon" : "icons/NonProdIcon",
     // we don't prune because this fuck ass piece of software
     // does not understand pnpm's node_modules
     prune: false,
@@ -60,8 +60,7 @@ export default {
     new MakerDMG({
       background: "resources/appdmg.png",
       title: "Reintersect",
-      icon:
-        process.env.APP_RELEASE_TYPE === "prod" ? "icons/ProdIcon.icns" : "icons/NonProdIcon.icns",
+      icon: process.env.APP_BUCKET === "prod" ? "icons/ProdIcon.icns" : "icons/NonProdIcon.icns",
       additionalDMGOptions: {
         "background-color": "#0c0c0c",
       },
@@ -72,6 +71,11 @@ export default {
       options: {
         categories: ["Office"],
         mimeType: ["x-scheme-handler/reintersect"],
+        id: "com.reintersect.desktop",
+        productName: "Reintersect",
+        genericName: "Communication App",
+        branch: process.env.APP_BUCKET === "prod" ? "stable" : "unstable",
+        icon: process.env.APP_BUCKET === "prod" ? "icons/ProdIcon.png" : "icons/NonProdIcon.png",
       },
     }),
   ],
@@ -130,7 +134,7 @@ export default {
         await rm(map);
       }
 
-      if (process.env.APP_RELEASE_TYPE === "prod") {
+      if (process.env.APP_BUCKET === "prod") {
         await cp(
           join(buildPath, "icons", "ProdIcon.png"),
           join(buildPath, "resources", "Icon.png")

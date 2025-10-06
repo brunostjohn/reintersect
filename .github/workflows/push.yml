@@ -119,23 +119,32 @@ jobs:
         run: |
           calculatedSha=$(git rev-parse --short ${{ github.sha }})
           echo "COMMIT_SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
-      - name: Create Sentry Release 📦
+      - name: Create Sentry release for backend 📦
         uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: reintersect
           SENTRY_PROJECT: backend
         with:
-          environment: production
+          environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
-      - name: Create Sentry Release 📦
+      - name: Create Sentry release for worker 📦
+        uses: getsentry/action-release@v3
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: reintersect
+          SENTRY_PROJECT: background-jobs
+        with:
+          environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+          release: ${{ env.COMMIT_SHORT_SHA }}
+      - name: Create Sentry release for dashboard 📦
         uses: getsentry/action-release@v3
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: reintersect
           SENTRY_PROJECT: dashboard
         with:
-          environment: production
+          environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
 
   build-publish-desktop:

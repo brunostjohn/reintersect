@@ -20,6 +20,10 @@
     "db:migrate:prod": {
       "cache": false,
       "dependsOn": ["^build"]
+    },
+    "db:migrate:check": {
+      "cache": false,
+      "env": ["DATABASE_URL"]
     }
   }
 }

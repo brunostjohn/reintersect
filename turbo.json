@@ -28,6 +28,10 @@
       "dependsOn": ["@reintersect/database#db:generate:prod"],
       "env": ["DATABASE_URL"]
     },
+    "db:migrate:check": {
+      "cache": false,
+      "env": ["DATABASE_URL"]
+    },
     "db:push": {
       "cache": false,
       "dependsOn": ["@reintersect/database#db:generate"]
