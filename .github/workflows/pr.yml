@@ -107,6 +107,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
+      - name: Configure dev AWS credentials 🔑
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
+          aws-region: eu-west-1
       - name: Cache Turbo 💾
         uses: actions/cache@v4
         with:
@@ -137,6 +143,19 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
+      - uses: JarvusInnovations/background-action@v1
+        name: Connect to database 🔗
+        with:
+          run: |
+            pnpm basti connect database-dev-noprofile
+          wait-on: |
+            tcp:localhost:5432
+          tail: true
+          log-output-resume: stderr
+          wait-for: 5m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: packages/database
       - name: Build 🔨
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -170,6 +189,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
+      - name: Configure dev AWS credentials 🔑
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
+          aws-region: eu-west-1
       - name: Cache Turbo 💾
         uses: actions/cache@v4
         with:
@@ -187,6 +212,19 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
+      - uses: JarvusInnovations/background-action@v1
+        name: Connect to database 🔗
+        with:
+          run: |
+            pnpm basti connect database-dev-noprofile
+          wait-on: |
+            tcp:localhost:5432
+          tail: true
+          log-output-resume: stderr
+          wait-for: 5m
+          log-output: stderr,stdout
+          log-output-if: failure
+          working-directory: packages/database
       - name: Build Desktop - Windows 🪟
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}

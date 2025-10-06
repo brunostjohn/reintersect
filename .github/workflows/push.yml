@@ -61,10 +61,9 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - uses: JarvusInnovations/background-action@v1
-        name: Connect to database
+        name: Connect to database 🔗
         with:
-          run: |
-            pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
+          run: pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
           wait-on: |
             tcp:localhost:5432
           tail: true
@@ -191,7 +190,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - uses: JarvusInnovations/background-action@v1
-        name: Connect to database
+        name: Connect to database 🔗
         with:
           run: |
             pnpm basti connect ${{ github.ref_name == 'main' && 'database-prod-noprofile' || 'database-dev-noprofile' }}
