@@ -130,9 +130,16 @@
     duration: 200,
   });
 
+  let hasSelectedFromPreviousSearch = $state(false);
+
   const handleSearchSelect = (query: string) => {
     search = query;
     searchBox?.focus();
+    hasSelectedFromPreviousSearch = true;
+  };
+
+  const handleInput = () => {
+    hasSelectedFromPreviousSearch = false;
   };
 </script>
 
@@ -157,6 +164,7 @@
             bind:value={search}
             bind:this={searchBox}
             onkeydown={handleKeyDown}
+            oninput={handleInput}
           />
         {/snippet}
       </Command.Input>
@@ -182,6 +190,7 @@
             isDisplayed={multiToggleState.get(indexUidToFilterKey(normaliseIndexUid(indexUid))) ||
               multiToggleState.get("everything")}
             query={searchCleaned}
+            {hasSelectedFromPreviousSearch}
           />
         {/each}
       </div>

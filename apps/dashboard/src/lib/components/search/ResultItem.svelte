@@ -18,9 +18,10 @@
     hit: Hit<MeiliIndexDocument>;
     hitType: MeiliIndexName;
     query: string;
+    hasSelectedFromPreviousSearch: boolean;
   }
 
-  const { hit, hitType, query }: Props = $props();
+  const { hit, hitType, query, hasSelectedFromPreviousSearch }: Props = $props();
 
   const z = useZero();
 
@@ -37,16 +38,17 @@
   };
 
   const handleMemberSelect = async (memberId: string) => {
-    z.mutate.searches.create({
-      id: createId(),
-      query,
-    });
+    if (!hasSelectedFromPreviousSearch)
+      z.mutate.searches.create({
+        id: createId(),
+        query,
+      });
     await goto(resolve(`/people/${memberId}`));
   };
 </script>
 
 {#if postHit}
-  <PostResult {postHit} {query} />
+  <PostResult {postHit} {query} {hasSelectedFromPreviousSearch} />
 {/if}
 
 {#if circleHit}

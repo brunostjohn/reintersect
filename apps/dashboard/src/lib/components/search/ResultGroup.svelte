@@ -9,9 +9,16 @@
     hits: H[];
     isDisplayed: boolean;
     query: string;
+    hasSelectedFromPreviousSearch: boolean;
   }
 
-  const { indexUid: hitType, hits, isDisplayed, query }: Props<HitType, D> = $props();
+  const {
+    indexUid: hitType,
+    hits,
+    isDisplayed,
+    query,
+    hasSelectedFromPreviousSearch,
+  }: Props<HitType, D> = $props();
 
   const hitTypeToName = (hitType: MeiliIndexName) => {
     if (hitType === "posts") return "Conversations";
@@ -24,7 +31,7 @@
 {#if isDisplayed && hits.length > 0}
   <Command.Group heading={hitTypeToName(hitType)} class="max-w-full overflow-x-hidden">
     {#each hits as hit (hit.id)}
-      <ResultItem {hit} {hitType} {query} />
+      <ResultItem {hit} {hitType} {query} {hasSelectedFromPreviousSearch} />
     {/each}
   </Command.Group>
 {/if}

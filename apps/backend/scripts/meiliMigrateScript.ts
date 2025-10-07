@@ -7,7 +7,7 @@ import { JSONContent } from "@tiptap/core";
 const getFile = ({ key }: { key: string | null }) => {
   if (!key) return undefined;
 
-  if (process.env.STAGE === "production") {
+  if (process.env.APP_STAGE === "production") {
     return `https://apollo.cdn.reintersect.com/${key}`;
   }
   return `https://${process.env.APP_STAGE}.apollo.cdn-internal.corp.reintersect.com/${key}`;
@@ -76,10 +76,11 @@ const allCircles = await prisma.team.findMany();
 console.log(`Found ${allCircles.length} circles`);
 
 console.log("Adding circles to MeiliSearch");
-const circlesMapped = allCircles.map(({ id, name, emoji, image, orgId }) => ({
+const circlesMapped = allCircles.map(({ id, name, emoji, image, orgId, slug }) => ({
   id,
   name,
   emoji,
+  slug,
   image: getFile({ key: image }),
   orgId,
 }));

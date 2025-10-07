@@ -9,6 +9,7 @@
   interface Props {
     postHit: PostsIndexDocument;
     query: string;
+    hasSelectedFromPreviousSearch: boolean;
   }
 
   interface MatchesPosition {
@@ -41,7 +42,7 @@
   type Token = TextToken | MatchToken;
   type Tokens = Token[];
 
-  const { postHit, query }: Props = $props();
+  const { postHit, query, hasSelectedFromPreviousSearch }: Props = $props();
   const postHitExt = $derived(postHit as PostsIndexDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
@@ -103,10 +104,11 @@
 
   const z = useZero();
   const handleSelect = async () => {
-    z.mutate.searches.create({
-      id: createId(),
-      query,
-    });
+    if (!hasSelectedFromPreviousSearch)
+      z.mutate.searches.create({
+        id: createId(),
+        query,
+      });
 
     await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
   };
