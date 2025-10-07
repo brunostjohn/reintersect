@@ -32,7 +32,7 @@ const {
 const { aphroditeRouter, apolloRouter } = await import("../buckets");
 const { commitHash } = await import("../commitHash");
 const { cluster } = await import("../cluster");
-const { meiliLb } = await import("../meilisearch");
+const { privateAlb } = await import("../meilisearch");
 const { lbTargetGroup } = await import("./lbTargetGroup");
 const { CLOUDFLARE_ZONE_ID, DOMAIN, INTERNAL_PFX } = await import("../constants");
 
@@ -149,7 +149,7 @@ const backendService = new sst.aws.Service("BackendService", {
     APP_STAGE: $app.stage,
     MEILISEARCH_URL:
       $app.stage === "dev" || $app.stage === "production"
-        ? $interpolate`http://${meiliLb.dnsName}`
+        ? $interpolate`http://${privateAlb.loadBalancer.dnsName}`
         : "http://localhost:7700",
   },
   wait: true,

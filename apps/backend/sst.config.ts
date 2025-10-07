@@ -1,6 +1,5 @@
 /* eslint-disable */
 /// <reference path="./.sst/platform/config.d.ts" />
-
 export default $config({
   app(input) {
     return {
@@ -18,6 +17,7 @@ export default $config({
           region: "eu-west-1",
         },
         cloudflare: "6.8.0",
+        awsx: "3.0.0",
       },
     };
   },

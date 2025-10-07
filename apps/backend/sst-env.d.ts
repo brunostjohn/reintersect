@@ -61,7 +61,6 @@ declare module "sst" {
       "url": string
     }
     "BackendVPC": {
-      "bastion": string
       "type": "sst.aws.Vpc"
     }
     "CLOUDFRONT_KEYPAIR_ID": {
@@ -115,11 +114,6 @@ declare module "sst" {
     "MEILISEARCH_URL": {
       "type": "sst.sst.Secret"
       "value": string
-    }
-    "MeilisearchService": {
-      "service": string
-      "type": "sst.aws.Service"
-      "url": string
     }
     "POSTHOG_API_TOKEN": {
       "type": "sst.sst.Secret"

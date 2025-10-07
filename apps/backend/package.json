@@ -85,7 +85,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@pulumi/pulumi": "^3.194.0",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/jsonwebtoken": "^9.0.9",

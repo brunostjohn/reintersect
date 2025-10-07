@@ -1,7 +1,6 @@
 /* eslint-disable */
 /// <reference path="../../.sst/platform/config.d.ts" />
 
-const pulumi = await import("@pulumi/pulumi");
 const { cdnKeyGroup } = await import("./keygroup");
 const { CLOUDFLARE_ZONE_ID, DOMAIN, INTERNAL_PFX } = await import("../constants");
 
@@ -19,7 +18,7 @@ const aphroditeRouter = new sst.aws.Router("AphroditeRouter", {
   },
   transform: {
     cdn: (args) => {
-      args.orderedCacheBehaviors = pulumi
+      args.orderedCacheBehaviors = $util
         .all([args.orderedCacheBehaviors, args.defaultCacheBehavior])
         .apply(([existing, defaultBehavior]) => {
           const newBehavior = {

@@ -3,7 +3,6 @@
 
 const { generateShortId } = await import("./bastiHelper");
 const { TARGET_ACCESS_SECURITY_GROUP_NAME_PREFIX } = await import("./bastiConstants");
-const { all } = await import("@pulumi/pulumi");
 
 export interface BastiAccessSecurityGroupProps {
   /**

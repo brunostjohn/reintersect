@@ -33,7 +33,7 @@ const { aphroditeRouter, apolloRouter } = await import("./buckets");
 const { commitHash } = await import("./commitHash");
 const { cluster } = await import("./cluster");
 const { DOMAIN, INTERNAL_PFX } = await import("./constants");
-const { meiliLb } = await import("./meilisearch");
+const { privateAlb } = await import("./meilisearch");
 
 const workerService = new sst.aws.Service("WorkerService", {
   cluster,
@@ -85,7 +85,10 @@ const workerService = new sst.aws.Service("WorkerService", {
     GIT_VERSION_HASH: `${$app.stage === "production" ? "" : `nonprod-${$app.stage}-`}${commitHash}`,
     APP_STAGE: $app.stage,
     REINTERSECT_WORKER: "1",
-    MEILISEARCH_URL: $app.stage === "local-dev" ? "http://localhost:7700" : meiliLb.dnsName,
+    MEILISEARCH_URL:
+      $app.stage === "local-dev"
+        ? "http://localhost:7700"
+        : $interpolate`http://${privateAlb.loadBalancer.dnsName}`,
   },
   health: {
     command: ["CMD-SHELL", "curl -f http://localhost:3001/healthz || exit 1"],
