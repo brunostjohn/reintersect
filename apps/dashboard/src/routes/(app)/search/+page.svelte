@@ -129,6 +129,11 @@
     fallback: (e) => fade(e, { duration: 100 }),
     duration: 200,
   });
+
+  const handleSearchSelect = (query: string) => {
+    search = query;
+    searchBox?.focus();
+  };
 </script>
 
 <Command.Root
@@ -166,7 +171,7 @@
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
       <div>
         {#if searchCleaned.length === 0}
-          <SearchEmpty />
+          <SearchEmpty onSelect={(query) => handleSearchSelect(query)} />
         {:else}
           <Command.Empty>No results found.</Command.Empty>
         {/if}
