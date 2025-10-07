@@ -131,6 +131,8 @@ const meilisearchService = new sst.aws.Service("MeilisearchService", {
   environment: {
     MEILI_MASTER_KEY: meilisearchMasterKey.value,
     MEILI_NO_ANALYTICS: "true",
+    MEILI_ENV: "production",
+    MEILI_EXPERIMENTAL_LOGS_MODE: "json",
   },
   wait: true,
   scaling: {
@@ -164,6 +166,7 @@ const meilisearchService = new sst.aws.Service("MeilisearchService", {
       healthCheck: {
         path: "/health",
         protocol: "HTTP",
+        port: "7700",
         interval: 30,
         timeout: 3,
         healthyThreshold: 2,
