@@ -120,7 +120,7 @@ const ebsVolume = new aws.ebs.Volume(
     availabilityZone: meiliServer.availabilityZone,
   },
   {
-    // retainOnDelete: true,
+    retainOnDelete: true,
   }
 );
 
