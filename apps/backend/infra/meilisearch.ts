@@ -45,6 +45,7 @@ const meiliLbTargetGroup = new aws.lb.TargetGroup("MeilisearchInternalLoadBalanc
   healthCheck: {
     path: "/health",
     protocol: "HTTP",
+    port: "7700",
     interval: 30,
     timeout: 3,
   },
