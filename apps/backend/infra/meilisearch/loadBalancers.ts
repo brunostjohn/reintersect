@@ -67,6 +67,8 @@ const privateAlb = new awsx.lb.ApplicationLoadBalancer(
     securityGroups: [securityGroup.id],
     subnetIds: vpc.privateSubnets,
     defaultTargetGroup: {
+      port: 80,
+      protocol: "HTTP",
       healthCheck: {
         path: "/health",
         protocol: "HTTP",
@@ -112,6 +114,8 @@ const publicAlb = new awsx.lb.ApplicationLoadBalancer(
     securityGroups: [securityGroup.id],
     subnetIds: vpc.publicSubnets,
     defaultTargetGroup: {
+      port: 80,
+      protocol: "HTTP",
       healthCheck: {
         path: "/health",
         protocol: "HTTP",

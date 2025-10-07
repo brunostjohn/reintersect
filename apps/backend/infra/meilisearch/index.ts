@@ -32,15 +32,72 @@ const ec2SecurityGroup = new aws.ec2.SecurityGroup("MeilisearchEC2SecurityGroup"
       fromPort: 80,
       toPort: 80,
       protocol: "tcp",
-      cidrBlocks: ["0.0.0.0/0"],
-    },
-    {
-      fromPort: 22,
-      toPort: 22,
-      protocol: "tcp",
-      cidrBlocks: ["0.0.0.0/0"],
+      cidrBlocks: $util
+        .all([vpc.nodes.privateSubnets, vpc.nodes.publicSubnets])
+        .apply(([privateSubnets, publicSubnets]) => [
+          ...privateSubnets.map((subnet) => subnet.cidrBlock.apply((cidr) => cidr as string)),
+          ...publicSubnets.map((subnet) => subnet.cidrBlock.apply((cidr) => cidr as string)),
+        ]),
     },
   ],
+});
+
+const meilisearchRole = new aws.iam.Role("MeilisearchRole", {
+  assumeRolePolicy: aws.iam.assumeRolePolicyForPrincipal({
+    Service: "ec2.amazonaws.com",
+  }),
+  inlinePolicies: [
+    {
+      name: "session-manager-access",
+      policy: JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [
+          {
+            Effect: "Allow",
+            Action: [
+              "ssm:UpdateInstanceInformation",
+              "ssmmessages:CreateControlChannel",
+              "ssmmessages:CreateDataChannel",
+              "ssmmessages:OpenControlChannel",
+              "ssmmessages:OpenDataChannel",
+            ],
+            Resource: "*",
+          },
+        ],
+      }),
+    },
+    {
+      name: "allow-cloudwatch-access",
+      policy: $util
+        .all([aws.getRegionOutput(), aws.getCallerIdentityOutput()])
+        .apply(([region, identity]) =>
+          JSON.stringify({
+            Version: "2012-10-17",
+            Statement: [
+              {
+                Action: [
+                  "logs:CreateLogStream",
+                  "logs:CreateLogGroup",
+                  "logs:PutLogEvents",
+                  "logs:DescribeLogStreams",
+                ],
+                Effect: "Allow",
+                Resource: `arn:aws:logs:${region.id}:${identity.accountId}:log-group:*:*`,
+              },
+            ],
+          })
+        ),
+    },
+  ],
+});
+
+const ssmPolicyAttachment = new aws.iam.RolePolicyAttachment("MeilisearchSSMPolicy", {
+  role: meilisearchRole.name,
+  policyArn: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+});
+
+const meilisearchInstanceProfile = new aws.iam.InstanceProfile("MeilisearchInstanceProfile", {
+  role: meilisearchRole.name,
 });
 
 const meiliServer = new aws.ec2.Instance("MeilisearchServer", {
@@ -48,14 +105,24 @@ const meiliServer = new aws.ec2.Instance("MeilisearchServer", {
   ami: ami.then((ami) => ami.id),
   vpcSecurityGroupIds: [ec2SecurityGroup.id],
   associatePublicIpAddress: true,
-  subnetId: vpc.privateSubnets[0].apply((subnet) => subnet),
+  subnetId: vpc.publicSubnets[0].apply((subnet) => subnet),
   userData: MEILISEARCH_CLOUD_INIT,
+  iamInstanceProfile: meilisearchInstanceProfile.name,
+  metadataOptions: {
+    httpTokens: "required",
+  },
 });
 
-const ebsVolume = new aws.ebs.Volume("MeilisearchData", {
-  size: 20,
-  availabilityZone: meiliServer.availabilityZone,
-});
+const ebsVolume = new aws.ebs.Volume(
+  "MeilisearchData",
+  {
+    size: 50,
+    availabilityZone: meiliServer.availabilityZone,
+  },
+  {
+    // retainOnDelete: true,
+  }
+);
 
 const ebsAttachment = new aws.ec2.VolumeAttachment("MeilisearchDataAttachment", {
   deviceName: "/dev/xvdb",
@@ -75,4 +142,4 @@ const publicAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPublicAtt
   instance: meiliServer,
 });
 
-export { meiliServer, securityGroup, publicAlb, privateAlb };
+export { securityGroup, publicAlb, privateAlb };

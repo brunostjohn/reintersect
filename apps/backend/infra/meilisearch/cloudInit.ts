@@ -3,28 +3,62 @@
 
 const { meilisearchMasterKey } = await import("../secrets");
 
+const meilisearchLogGroup = new aws.cloudwatch.LogGroup("MeilisearchLogGroup", {
+  retentionInDays: 7,
+});
+
 export const MEILISEARCH_CLOUD_INIT = $interpolate`#cloud-config
 package_update: true
 package_upgrade: true
 
 packages:
   - docker
-  - docker-compose
   - amazon-ssm-agent
 
+write_files:
+  - path: /etc/sysctl.d/enabled_ipv4_forwarding.conf
+    content: |
+      net.ipv4.conf.all.forwarding=1
+  - path: /tmp/docker-compose.yml
+    content: |
+      services:
+        meilisearch:
+          image: getmeili/meilisearch:v1.16
+          container_name: meilisearch
+          logging:
+            driver: awslogs
+            options:
+              awslogs-group: ${meilisearchLogGroup.name}
+              awslogs-region: ${aws.getRegionOutput().name}
+          ports:
+            - "80:80"
+          environment:
+            - MEILI_ENV=production
+            - MEILI_HTTP_ADDR=0.0.0.0:80
+            - MEILI_DB_PATH=/meili_data
+            - MEILI_DUMP_DIR=/meili_data/dumps
+            - MEILI_SNAPSHOT_DIR=/meili_data/snapshots
+            - MEILI_MAX_INDEXING_MEMORY=2GB
+            - MEILI_MAX_INDEXING_THREADS=4
+            - MEILI_EXPERIMENTAL_LOGS_MODE=json
+            - MEILI_NO_ANALYTICS=true
+            - MEILI_MASTER_KEY=${meilisearchMasterKey.value}
+          volumes:
+            - /opt/meilisearch/data:/meili_data
+          restart: always
+          healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost:80/health"]
+            interval: 30s
+            timeout: 10s
+            retries: 3
+            start_period: 40s
+
 runcmd:
-  # Start and enable Docker service
   - systemctl start docker
   - systemctl enable docker
-  
-  # Start and enable Amazon SSM Agent
   - systemctl start amazon-ssm-agent
   - systemctl enable amazon-ssm-agent
-  
-  # Add ec2-user to docker group
   - usermod -a -G docker ec2-user
-  
-  # Format and mount the EBS block device (/dev/xvdb) - only format if not already formatted
   - |
     if ! blkid /dev/xvdb; then
       echo "Formatting /dev/xvdb as it appears to be unformatted"
@@ -39,64 +73,9 @@ runcmd:
     if ! grep -q "/dev/xvdb /opt/meilisearch" /etc/fstab; then
       echo '/dev/xvdb /opt/meilisearch ext4 defaults,nofail 0 2' >> /etc/fstab
     fi
-  
-  # Create meilisearch data directory on the mounted volume
   - mkdir -p /opt/meilisearch/data
-  - cd /opt/meilisearch
-  
-  # Create docker-compose.yml for meilisearch
-  - |
-    cat > docker-compose.yml << 'EOF'
-    services:
-      meilisearch:
-        image: getmeili/meilisearch:v1.16
-        container_name: meilisearch
-        ports:
-          - "80:80"
-        environment:
-          - MEILI_ENV=production
-          - MEILI_HTTP_ADDR=0.0.0.0:80
-          - MEILI_DB_PATH=/meili_data
-          - MEILI_DUMP_DIR=/meili_data/dumps
-          - MEILI_SNAPSHOT_DIR=/meili_data/snapshots
-          - MEILI_MAX_INDEXING_MEMORY=2GB
-          - MEILI_MAX_INDEXING_THREADS=4
-          - MEILI_EXPERIMENTAL_LOGS_MODE=json
-          - MEILI_NO_ANALYTICS=true
-          - MEILI_MASTER_KEY=${meilisearchMasterKey.value}
-        volumes:
-          - /opt/meilisearch/data:/meili_data
-        restart: unless-stopped
-        healthcheck:
-          test: ["CMD", "curl", "-f", "http://localhost:80/health"]
-          interval: 30s
-          timeout: 10s
-          retries: 3
-          start_period: 40s
-    EOF
-  
-  # Create environment file for meilisearch master key
-  - |
-    cat > .env << 'EOF'
-    MEILISEARCH_MASTER_KEY=${meilisearchMasterKey.value}
-    EOF
-  
-  # Set proper permissions
   - chown -R ec2-user:ec2-user /opt/meilisearch
-  - chmod 600 /opt/meilisearch/.env
-  
-  # Pull meilisearch image
-  - docker pull getmeili/meilisearch:v1.16
-  
-  # Start meilisearch with docker-compose
-  - cd /opt/meilisearch && docker-compose up -d
-  
-  # Wait for meilisearch to be ready
-  - sleep 30
-  
-  # Verify meilisearch is running
-  - docker ps | grep meilisearch
-  - curl -f http://localhost:80/health || echo "Meilisearch health check failed"
-
-final_message: "Meilisearch setup completed successfully!"
+  - curl -L https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m) -o /usr/bin/docker-compose
+  - chmod +x /usr/bin/docker-compose
+  - cd /opt/meilisearch && docker-compose -f /tmp/docker-compose.yml up -d
 `;
