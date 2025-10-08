@@ -12,6 +12,25 @@ on:
       - ready_for_review
 
 jobs:
+  warn-prod:
+    name: Warn prod 🔔
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment PR
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          message: |
+            # FUCKING DANGEROUS 🚨
+
+            This PR is targeting the production environment.
+            If you merge, you _might_ break production.
+            Please be careful with merging this PR.
+
+            Avoid fucking up production please.
+
   check-migrations:
     name: Check migrations 📝
     runs-on: ubuntu-latest
