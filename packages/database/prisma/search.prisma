@@ -1,10 +1,17 @@
 model SearchQuery {
-    id        String   @id @default(cuid())
-    memberId  String
-    member    Member   @relation(fields: [memberId], references: [id])
-    query     String
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
+    id               String                @id @default(cuid())
+    memberId         String
+    member           Member                @relation("searches", fields: [memberId], references: [id])
+    query            String
+    type             String
+    selectedPostId   String?
+    selectedPost     TeamMessageBoardPost? @relation(fields: [selectedPostId], references: [id])
+    selectedCircleId String?
+    selectedCircle   Team?                 @relation(fields: [selectedCircleId], references: [id])
+    selectedMemberId String?
+    selectedMember   Member?               @relation(fields: [selectedMemberId], references: [id])
+    createdAt        DateTime              @default(now())
+    updatedAt        DateTime              @updatedAt
 
     @@index([id])
     @@index([query])

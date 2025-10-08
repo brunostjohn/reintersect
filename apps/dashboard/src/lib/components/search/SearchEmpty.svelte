@@ -2,22 +2,16 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { mySearches } from "@reintersect/backend/zeroSchema";
   import { Command } from "@reintersect/ui";
-  import { Search } from "@reintersect/ui/icons";
+  import RecentSearchResolver from "./RecentSearchResolver.svelte";
 
-  interface Props {
-    onSelect?: (query: string) => void;
-  }
-  const { onSelect }: Props = $props();
-
-  let limit = $state<number | undefined>(undefined);
+  let limit = $state<number | undefined>(20);
   const searchQuery = useZeroQuery((auth) => mySearches(auth, { limit }));
 </script>
 
-<Command.Group heading="Recent Searches">
-  {#each searchQuery.current as search (search.id)}
-    <Command.Item value={search.id} onSelect={() => onSelect?.(search.query)}>
-      <Search class="size-4 shrink-0 opacity-50" />
-      {search.query}
-    </Command.Item>
-  {/each}
-</Command.Group>
+{#if searchQuery.current.length > 0}
+  <Command.Group heading="Recent searches">
+    {#each searchQuery.current as search (search.id)}
+      <RecentSearchResolver item={search} />
+    {/each}
+  </Command.Group>
+{/if}

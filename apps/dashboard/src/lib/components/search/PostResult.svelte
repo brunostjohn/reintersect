@@ -105,10 +105,12 @@
   const z = useZero();
   const handleSelect = async () => {
     if (!hasSelectedFromPreviousSearch)
-      z.mutate.searches.create({
+      await z.mutate.searches.create({
         id: createId(),
         query,
-      });
+        postId: postHit.id,
+        type: "post",
+      }).client;
 
     await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
   };

@@ -5,6 +5,10 @@ import { CustomMutatorDefs } from "@rocicorp/zero";
 export interface CreateSearchArgs {
   id: string;
   query: string;
+  postId?: string;
+  circleId?: string;
+  memberId?: string;
+  type: string;
 }
 
 export interface DeleteSearchArgs {
@@ -14,11 +18,18 @@ export interface DeleteSearchArgs {
 export const createSearchClientMutators = (session: SessionContext) =>
   ({
     searches: {
-      create: async (tx: Transaction<Schema>, { query, id }: CreateSearchArgs) => {
+      create: async (
+        tx: Transaction<Schema>,
+        { query, id, postId, circleId, memberId, type }: CreateSearchArgs
+      ) => {
         await tx.mutate.searchQuery.insert({
           id,
           query,
           memberId: session.memberId,
+          selectedPostId: postId,
+          selectedCircleId: circleId,
+          selectedMemberId: memberId,
+          type,
           createdAt: Date.now(),
           updatedAt: Date.now(),
         });

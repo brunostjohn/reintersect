@@ -1,15 +1,16 @@
 <script lang="ts">
   import { Search, LoaderCircle } from "@reintersect/ui/icons";
-  import { Meilisearch, type MultiSearchResult } from "meilisearch";
+  import { Meilisearch, type Hit } from "meilisearch";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
   import { onMount } from "svelte";
   import { resource } from "runed";
-  import { FilterChip, ResultGroup, SearchEmpty } from "$lib/components/search";
-  import type { MeiliIndexDocument } from "@reintersect/backend/meilisearch";
+  import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
+  import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
   import { Command } from "@reintersect/ui";
   import { crossfade, fade } from "svelte/transition";
   import { MEILISEARCH_URL } from "$lib/constants";
+  import { VList } from "virtua/svelte";
 
   const authContext = useAuthContext();
 
@@ -36,32 +37,64 @@
     }
   });
 
+  const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
+  const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
+
+  const getQueriesByFilter = (search: string) => {
+    if (multiToggleState.get("conversations"))
+      return [
+        {
+          indexUid: "posts",
+          q: search,
+          showMatchesPosition: true,
+        },
+      ];
+
+    if (multiToggleState.get("people"))
+      return [
+        {
+          indexUid: "members",
+          q: search,
+        },
+      ];
+
+    if (multiToggleState.get("circles"))
+      return [
+        {
+          indexUid: "circles",
+          q: search,
+        },
+      ];
+
+    return [
+      {
+        indexUid: "members",
+        q: search,
+      },
+      {
+        indexUid: "circles",
+        q: search,
+      },
+      {
+        indexUid: "posts",
+        q: search,
+        showMatchesPosition: true,
+      },
+    ];
+  };
+
+  const queriesFilter = $derived(getQueriesByFilter(searchCleaned));
+
   const searchQuery = resource(
-    [() => searchCleaned, () => meili],
-    async ([searchGot, meiliGot], _, { signal }) => {
+    [() => searchCleaned, () => meili, () => queriesFilter],
+    async ([searchGot, meiliGot, queriesFilter], _, { signal }) => {
       if (searchGot.length === 0) return null;
       if (!meiliGot) return null;
 
       const results = await meiliGot?.multiSearch(
         {
-          queries: [
-            {
-              indexUid: "members",
-              q: searchGot,
-              limit: 1000,
-            },
-            {
-              indexUid: "circles",
-              q: searchGot,
-              limit: 1000,
-            },
-            {
-              indexUid: "posts",
-              q: searchGot,
-              limit: 1000,
-              showMatchesPosition: true,
-            },
-          ],
+          federation: {},
+          queries: queriesFilter,
         },
         {
           signal,
@@ -70,30 +103,13 @@
 
       if (!results) throw new Error("Failed to search");
 
-      return results.results;
+      return results.hits;
     },
     {
       debounce: 50,
       lazy: true,
     }
   );
-
-  const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
-  const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
-
-  const normaliseIndexUid = (indexUid: string) => {
-    return indexUid
-      .replace(/-local-dev$/, "")
-      .replace(/-production$/, "")
-      .replace(/-staging$/, "") as "members" | "circles" | "posts";
-  };
-
-  const indexUidToFilterKey = (indexUid: string) => {
-    if (indexUid === "members") return "people";
-    if (indexUid === "circles") return "circles";
-    if (indexUid === "posts") return "conversations";
-    throw new Error(`Invalid index uid: ${indexUid}`);
-  };
 
   const moveToggleBy = (offset: number) => {
     // Find the current active toggle
@@ -177,23 +193,21 @@
     </div>
 
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
-      <div>
-        {#if searchCleaned.length === 0}
-          <SearchEmpty onSelect={(query) => handleSearchSelect(query)} />
-        {:else}
-          <Command.Empty>No results found.</Command.Empty>
-        {/if}
-        {#each (searchQuery?.current as MultiSearchResult<MeiliIndexDocument>[]) ?? [] as { indexUid, hits } (indexUid)}
-          <ResultGroup
-            indexUid={normaliseIndexUid(indexUid)}
-            {hits}
-            isDisplayed={multiToggleState.get(indexUidToFilterKey(normaliseIndexUid(indexUid))) ||
-              multiToggleState.get("everything")}
+      {#if searchCleaned.length === 0}
+        <SearchEmpty onSelect={(query) => handleSearchSelect(query)} />
+      {:else}
+        <Command.Empty>No results found.</Command.Empty>
+      {/if}
+      <VList data={searchQuery?.current ?? []} getKey={({ id }) => id} class="mt-2 h-full">
+        {#snippet children(hit)}
+          <ResultItem
+            hit={hit as Hit<MeiliIndexDocument>}
+            hitType={hit._federation!.indexUid as MeiliIndexName}
             query={searchCleaned}
             {hasSelectedFromPreviousSearch}
           />
-        {/each}
-      </div>
+        {/snippet}
+      </VList>
     </Command.List>
   </div>
 </Command.Root>

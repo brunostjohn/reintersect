@@ -14,10 +14,14 @@ export const createSearchServerMutators = (session: SessionContext) => {
       delete: async (tx: Transaction<Schema>, { id }: DeleteSearchArgs) => {
         await searches.delete(tx, { id });
       },
-      create: async (tx: Transaction<Schema>, { query, id }: CreateSearchArgs) => {
+      create: async (tx: Transaction<Schema>, { query, id, ...rest }: CreateSearchArgs) => {
         assert(isCuid(id), "Invalid search id");
 
-        await searches.create(tx, { query, id });
+        await searches.create(tx, {
+          query,
+          id,
+          ...rest,
+        });
       },
     },
   } satisfies CustomMutatorDefs;

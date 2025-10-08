@@ -119,6 +119,7 @@ model Member {
   messageReactions            MemberChatMessageReaction[]
   notifications               Notification[]
   searches                    SearchQuery[]
+  searchedFor                 SearchQuery[]                 @relation("searches")
 
   @@index([id])
   @@index([organizationId])
