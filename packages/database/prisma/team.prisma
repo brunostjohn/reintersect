@@ -10,6 +10,7 @@ model Team {
   pinned      TeamPin[]
   posts       TeamMessageBoardPost[]
   isFavourite MemberFavourite[]      @relation(name: "team")
+  searchedFor SearchQuery[]
 
   @@index([id])
   @@index([slug])
@@ -32,6 +33,7 @@ model TeamMessageBoardPost {
   comments           TeamMessageBoardPostComment[]
   subscribers        TeamMessageBoardPostSubscriber[]
   reactions          TeamMessageBoardPostReaction[]
+  searchedFor        SearchQuery[]
 
   @@index([id])
 }

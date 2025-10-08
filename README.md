@@ -4,6 +4,13 @@
 
 This is the company monorepo. It contains _all_ of our code.
 
+## Development flow
+
+Before you submit a PR:
+
+- If you changed the DB schema, make sure there are migrations and they apply correctly to your local database.
+- PR against `dev`, not `main`. `main` is the production branch so if your PR breaks shit, it breaks it for everyone. Praise be to staging.
+
 ## How to get started
 
 1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine.
@@ -34,13 +41,14 @@ The main branch is the production branch. The moment your PR is merges, that shi
     ├── packages/ - this contains shared code between apps
     │   ├── ui/ - shared ui components (all the <Button />s and whatnot)
     │   ├── redis/ - package for redis. this will contain fancier stuff later
+    │   ├── frecency/ - our rewrite of the frecency package from flow to ts
+    │   ├── prisma-extension-redis/ - extension that caches prisma db results in redis. currently not used extensively
     │   └── database/ - shared prisma instance
     ├── config/ - all of this is self explanatory
     │   ├── eslint-config/
     │   ├── prettier-config/
     │   ├── tailwind-config/
-    │   └── typescript-config/
-    └── infra/ - Terraform we use to deploy infra
+    └── └── typescript-config/
 ```
 
 ## Stupid ass footguns

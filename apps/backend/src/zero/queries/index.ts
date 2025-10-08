@@ -16,6 +16,8 @@ export * from "./currentOrg";
 export * from "./searchMembersNotInCircle";
 export * from "./findTeamBySlug";
 export * from "./notifications";
+export * from "./mySearches";
+export * from "./circleById";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type SyncedQueryOutput<Q extends (...args: any) => any> = NonNullable<

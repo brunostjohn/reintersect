@@ -21,11 +21,16 @@
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["DATABASE_URL"]
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["@reintersect/database#db:generate:prod"]
+      "dependsOn": ["@reintersect/database#db:generate:prod"],
+      "env": ["DATABASE_URL"]
+    },
+    "db:migrate:check": {
+      "cache": false,
+      "env": ["DATABASE_URL"]
     },
     "db:push": {
       "cache": false,
@@ -73,7 +78,9 @@
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
         "IN_GHA",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "deploy:dev": {
@@ -95,7 +102,9 @@
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
         "IN_GHA",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "db:generate": {
@@ -111,7 +120,9 @@
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "make:macos:arm64": {
@@ -127,7 +138,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "make:macos:x64": {
@@ -143,7 +156,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "package": {
@@ -157,7 +172,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "package:macos:arm64": {
@@ -171,13 +188,22 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "package:macos:x64": {
       "dependsOn": ["^build"],
       "outputs": ["out/**"],
-      "env": ["APP_RELEASE_TYPE", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
+      "env": [
+        "APP_RELEASE_TYPE",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
+      ]
     },
     "publish": {
       "dependsOn": ["^build"],
@@ -192,7 +218,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "publish:macos:arm64": {
@@ -208,7 +236,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "publish:macos:x64": {
@@ -224,7 +254,9 @@
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",
-        "APPLE_TEAM_ID"
+        "APPLE_TEAM_ID",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "publish:linux:x64": {
@@ -236,7 +268,9 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "DATABASE_URL",
+        "APP_BUCKET"
       ]
     },
     "make:linux:x64": {
@@ -248,7 +282,9 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "APP_BUCKET",
+        "DATABASE_URL"
       ]
     },
     "dev": {

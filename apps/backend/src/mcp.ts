@@ -13,7 +13,7 @@ export const mcp = withMcpAuth(auth, (req, session) => {
         const { result: posts } = await db.teamMessageBoardPost.findMany({
           where: {
             team: {
-              members: {
+              teamMembers: {
                 some: {
                   member: {
                     userId: session.userId,

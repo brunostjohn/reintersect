@@ -25,14 +25,17 @@
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
+    "db:connect:dev": "basti connect database-dev",
+    "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
     "db:format": "prisma format",
     "db:generate": "infisical run --env=dev -- prisma generate --sql",
-    "db:generate:prod": "bun ./stupidFuckingCrossEnvRunnerFuckWindowsFuck.ts",
+    "db:generate:prod": "prisma generate --sql",
     "db:migrate": "infisical run --env=dev -- prisma migrate dev",
+    "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema/schema.prisma --shadow-database-url $DATABASE_URL",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
-    "db:migrate:deploy:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- prisma migrate deploy",
+    "db:migrate:deploy:prod": "prisma migrate deploy",
     "db:migrate:prod": "infisical run --env=prod -- prisma migrate dev",
     "db:push": "infisical run --env=dev -- prisma db push --skip-generate --accept-data-loss --force-reset",
     "db:push:prod": "infisical run --env=prod -- prisma db push --skip-generate --accept-data-loss --force-reset",
@@ -56,7 +59,8 @@
     "eslint": "catalog:",
     "ioredis": "^5.6.1",
     "prettier": "catalog:",
-    "prisma": "catalog:"
+    "prisma": "catalog:",
+    "wait-on": "^9.0.1"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"

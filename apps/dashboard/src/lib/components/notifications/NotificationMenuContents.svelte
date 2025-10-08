@@ -19,7 +19,7 @@
   {@render item(
     variant,
     () => {
-      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: false });
+      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: false });
     },
     BellDot,
     "Mark as unread"
@@ -28,7 +28,7 @@
   {@render item(
     variant,
     () => {
-      z.current.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
     },
     BellMinus,
     "Mark as read"
@@ -45,7 +45,7 @@
   {@render item(
     variant,
     () => {
-      z.current.mutate.notifications.changeArchivedStatus({
+      z.mutate.notifications.changeArchivedStatus({
         id: notification.id,
         isArchived: false,
       });
@@ -57,7 +57,7 @@
   {@render item(
     variant,
     () => {
-      z.current.mutate.notifications.changeArchivedStatus({
+      z.mutate.notifications.changeArchivedStatus({
         id: notification.id,
         isArchived: true,
       });

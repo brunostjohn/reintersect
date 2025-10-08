@@ -24,7 +24,7 @@
 
     isUpdating = true;
 
-    const { client, server } = z.current.mutate.teamMember.updateRole({
+    const { client, server } = z.mutate.teamMember.updateRole({
       teamSlug: slug,
       memberId: id,
       role: newRole as "Admin" | "Member",

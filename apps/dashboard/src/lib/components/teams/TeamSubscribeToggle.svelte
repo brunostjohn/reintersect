@@ -23,11 +23,11 @@
   let isPending = $state(false);
   const handleClick = async () => {
     const { client, server } = subscribed
-      ? z.current.mutate.teamMember.unsubscribe({
+      ? z.mutate.teamMember.unsubscribe({
           teamSlug,
           memberId: auth.memberId,
         })
-      : z.current.mutate.teamMember.subscribe({
+      : z.mutate.teamMember.subscribe({
           teamSlug,
           memberId: auth.memberId,
         });

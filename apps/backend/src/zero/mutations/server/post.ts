@@ -9,6 +9,7 @@ import removeMarkdown from "remove-markdown";
 import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs/lib";
 import { log } from "@/log";
+import { getMeiliIndex } from "@/meilisearch";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -129,6 +130,10 @@ export const createPostServerMutators = (session: SessionContext) => {
         if (!team) {
           throw new Error("Team not found");
         }
+
+        const task = await getMeiliIndex("posts").deleteDocument(postId);
+
+        log.debug(task, "Deleted post from MeiliSearch");
 
         posthog.capture({
           distinctId: session.userId,

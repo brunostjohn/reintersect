@@ -21,7 +21,7 @@
     isPending = true;
 
     try {
-      const { client, server } = z.current.mutate.post.delete({
+      const { client, server } = z.mutate.post.delete({
         postId,
         teamSlug,
       });

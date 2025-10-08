@@ -1,9 +1,19 @@
-import { Zero, type Schema, type ZeroOptions, type CustomMutatorDefs } from "@rocicorp/zero";
+import {
+  Zero,
+  type Schema,
+  type ZeroOptions,
+  type CustomMutatorDefs,
+  type TypedView,
+  type HumanReadable,
+  type Query as QueryDef,
+} from "@rocicorp/zero";
 
 // This is the state of the Zero instance
 // You can reset it on login or logout
 export class Z<TSchema extends Schema, MD extends CustomMutatorDefs | undefined = undefined> {
-  current: Zero<TSchema, MD> = $state(null!);
+  #zero: Zero<TSchema, MD> = $state(null!);
+  #online = $state(true);
+  #onlineUnsubscribe?: () => void;
 
   constructor(z_options: () => ZeroOptions<TSchema, MD>) {
     // watch(
@@ -16,14 +26,55 @@ export class Z<TSchema extends Schema, MD extends CustomMutatorDefs | undefined 
     // );
   }
 
-  build(z_options: ZeroOptions<TSchema, MD>) {
-    // Create new Zero instance
-    this.current = new Zero<TSchema, MD>(z_options);
-  }
-
   close() {
     if (this.current) {
+      this.#onlineUnsubscribe?.();
       this.current.close();
     }
+  }
+
+  get query(): Zero<TSchema, MD>["query"] {
+    return this.#zero.query;
+  }
+
+  get mutate(): Zero<TSchema, MD>["mutate"] {
+    return this.#zero.mutate;
+  }
+
+  get clientID(): string {
+    return this.#zero.clientID;
+  }
+
+  get userID(): string {
+    return this.#zero.userID;
+  }
+
+  get online(): boolean {
+    return this.#online;
+  }
+
+  materialize<TTable extends keyof TSchema["tables"] & string, TReturn>(
+    query: QueryDef<TSchema, TTable, TReturn>
+  ): TypedView<HumanReadable<TReturn>> {
+    return this.#zero.materialize<QueryDef<TSchema, TTable, TReturn>>(query);
+  }
+
+  /**
+   * @deprecated Use direct accessors or methods instead. ie z.query, z.mutate, z.build
+   */
+  get current(): Zero<TSchema, MD> {
+    return this.#zero;
+  }
+
+  build(z_options: ZeroOptions<TSchema, MD>) {
+    // Clean up previous subscription if it exists
+    this.#onlineUnsubscribe?.();
+    // Create new Zero instance
+    this.#zero = new Zero(z_options);
+
+    // Subscribe to online status changes
+    this.#onlineUnsubscribe = this.#zero.onOnline((online) => {
+      this.#online = online;
+    });
   }
 }

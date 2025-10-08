@@ -214,7 +214,7 @@ export class Query<
   ) {
     const z = useZeroGeneric<TSchema>();
     const authContext = useAuthContext();
-    this.#id = $derived(z?.current?.clientID);
+    this.#id = $derived(z?.clientID);
     this.#query_impl = $derived.by(() => {
       if (typeof query === "function") {
         const getter = query;
@@ -240,6 +240,7 @@ export class Query<
             z.current,
             extract(enabled),
             (data) => {
+              if (data === undefined || (Array.isArray(data) && data.length === 0)) return;
               this.#dataSnapshot = data;
             }
           )
@@ -251,7 +252,11 @@ export class Query<
   }
 
   get current() {
-    return this.#view_current ?? this.#dataSnapshot ?? this.#default_snapshot_current;
+    if (this.#view_current === this.#default_snapshot_current && this.#dataSnapshot) {
+      return this.#dataSnapshot;
+    }
+
+    return this.#view_current ?? this.#default_snapshot_current;
   }
 
   get details() {

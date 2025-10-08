@@ -1,3 +1,3 @@
-import { createAISummaryAndNotifyJob } from "@/worker/jobs";
+import { createAISummaryAndNotifyJob, addCommentToMeilisearchJob } from "@/worker/jobs";
 
-export const jobs = [createAISummaryAndNotifyJob] as const;
+export const jobs = [createAISummaryAndNotifyJob, addCommentToMeilisearchJob] as const;

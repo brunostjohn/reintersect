@@ -9,17 +9,21 @@
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["^build"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["DATABASE_URL"]
     },
     "db:migrate:deploy:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "cache": false,
       "dependsOn": ["^build"],
-      "env": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
+      "env": ["DATABASE_URL"]
     },
     "db:migrate:prod": {
       "cache": false,
       "dependsOn": ["^build"]
+    },
+    "db:migrate:check": {
+      "cache": false,
+      "env": ["DATABASE_URL"]
     }
   }
 }

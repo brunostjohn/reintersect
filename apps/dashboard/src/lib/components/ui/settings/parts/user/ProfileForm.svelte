@@ -7,7 +7,7 @@
   import { fade } from "svelte/transition";
   import { profileFormSchema } from "./profileFormSchema";
   import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { edenRaw } from "$lib/backendClient";
   import { createMutation } from "@tanstack/svelte-query";
   import type { MeMemberResult } from "@reintersect/backend/zeroSchema";
@@ -40,7 +40,7 @@
 
         hasError = false;
 
-        const { client, server } = z.current.mutate.member.updateProfile({
+        const { client, server } = z.mutate.member.updateProfile({
           firstName: $formData.firstName ?? "",
           lastName: $formData.lastName ?? "",
           subtitle: $formData.subtitle ?? "",
@@ -86,7 +86,7 @@
   {#key hasError}
     <div class="relative">
       <ImageCropper.Root
-        src={query.user?.image ?? undefined}
+        src={wrapApollo(query.user?.image)}
         onCropped={handleCropped}
         disabled={$imageUpdateMutation.isPending && !hasError}
       >

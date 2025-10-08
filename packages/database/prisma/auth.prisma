@@ -97,27 +97,29 @@ model Organization {
 }
 
 model Member {
-  id                           String                         @id @default(cuid())
-  organizationId               String
-  organization                 Organization                   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId                       String
-  user                         User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role                         String
-  subtitle                     String?
-  teamId                       String?
-  slug                         String?
-  deactivated                  Boolean                        @default(false)
-  createdAt                    DateTime                       @default(now())
-  updatedAt                    DateTime                       @updatedAt
-  teamMessageBoardPost         TeamMessageBoardPost[]
-  teamMessageBoardPostComment  TeamMessageBoardPostComment[]
-  teamMember                   TeamMember[]
-  fromChatMessages             MemberChatMessage[]            @relation("fromMember")
-  toChatMessages               MemberChatMessage[]            @relation("toMember")
-  isFavourite                  MemberFavourite[]              @relation(name: "person")
-  favourites                   MemberFavourite[]              @relation(name: "owner")
-  messageReactions             MemberChatMessageReaction[]
-  notifications                Notification[]
+  id                          String                        @id @default(cuid())
+  organizationId              String
+  organization                Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId                      String
+  user                        User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                        String
+  subtitle                    String?
+  teamId                      String?
+  slug                        String?
+  deactivated                 Boolean                       @default(false)
+  createdAt                   DateTime                      @default(now())
+  updatedAt                   DateTime                      @updatedAt
+  teamMessageBoardPost        TeamMessageBoardPost[]
+  teamMessageBoardPostComment TeamMessageBoardPostComment[]
+  teamMember                  TeamMember[]
+  fromChatMessages            MemberChatMessage[]           @relation("fromMember")
+  toChatMessages              MemberChatMessage[]           @relation("toMember")
+  isFavourite                 MemberFavourite[]             @relation(name: "person")
+  favourites                  MemberFavourite[]             @relation(name: "owner")
+  messageReactions            MemberChatMessageReaction[]
+  notifications               Notification[]
+  searches                    SearchQuery[]
+  searchedFor                 SearchQuery[]                 @relation("searches")
 
   @@index([id])
   @@index([organizationId])

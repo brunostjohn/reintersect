@@ -1,9 +1,7 @@
-// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
-
 import { defineConfig, globalIgnores } from "eslint/config";
 import js from "@eslint/js";
 import svelte from "eslint-plugin-svelte";
-import ts from "typescript-eslint";
+import { parser as tsParser, configs as tsConfigs } from "typescript-eslint";
 import globals from "globals";
 import { importX } from "eslint-plugin-import-x";
 import pluginQuery from "@tanstack/eslint-plugin-query";
@@ -33,7 +31,7 @@ export default defineConfig([
   globalIgnores(ignores),
   // ...turboConfig,
   js.configs.recommended,
-  ...ts.configs.recommended,
+  ...tsConfigs.recommended,
   ...svelte.configs.recommended,
   {
     languageOptions: {
@@ -49,7 +47,7 @@ export default defineConfig([
       parserOptions: {
         projectService: true,
         extraFileExtensions: [".svelte"],
-        parser: ts.parser,
+        parser: tsParser,
       },
     },
   },
@@ -62,6 +60,19 @@ export default defineConfig([
   {
     rules: {
       "import-x/no-unresolved": "off",
+      "import-x/no-duplicates": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        {
+          args: "all",
+          argsIgnorePattern: "^_",
+          caughtErrors: "all",
+          caughtErrorsIgnorePattern: "^_",
+          destructuredArrayIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          ignoreRestSiblings: true,
+        },
+      ],
     },
   },
   // {

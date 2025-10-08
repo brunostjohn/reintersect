@@ -17,7 +17,7 @@
   const z = useZero();
   let isMutating = $state(false);
   const mutate = async () => {
-    const { client, server } = z.current.mutate.org.removeMember({
+    const { client, server } = z.mutate.org.removeMember({
       memberId: id,
     });
 
