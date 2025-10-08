@@ -47,9 +47,11 @@
           });
         });
       }
-    } else {
+    }
+
+    return () => {
       setUser(null);
       posthog.reset();
-    }
+    };
   });
 </script>
