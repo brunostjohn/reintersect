@@ -1,15 +1,15 @@
 model SearchQuery {
     id               String                @id @default(cuid())
     memberId         String
-    member           Member                @relation("searches", fields: [memberId], references: [id])
+    member           Member                @relation("searches", fields: [memberId], references: [id], onDelete: Cascade)
     query            String
     type             String
     selectedPostId   String?
-    selectedPost     TeamMessageBoardPost? @relation(fields: [selectedPostId], references: [id])
+    selectedPost     TeamMessageBoardPost? @relation(fields: [selectedPostId], references: [id], onDelete: Cascade)
     selectedCircleId String?
-    selectedCircle   Team?                 @relation(fields: [selectedCircleId], references: [id])
+    selectedCircle   Team?                 @relation(fields: [selectedCircleId], references: [id], onDelete: Cascade)
     selectedMemberId String?
-    selectedMember   Member?               @relation(fields: [selectedMemberId], references: [id])
+    selectedMember   Member?               @relation(fields: [selectedMemberId], references: [id], onDelete: Cascade)
     createdAt        DateTime              @default(now())
     updatedAt        DateTime              @updatedAt
 
