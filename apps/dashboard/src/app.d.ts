@@ -63,6 +63,7 @@ declare global {
       inviteId?: string;
       focusReply?: boolean;
       acceptedInvite?: { organizationId: string };
+      settingsReturnMeToUrl?: string;
     }
     // interface Platform {}
   }

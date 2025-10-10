@@ -14,13 +14,15 @@ export const notifications = syncedQueryWithContext(
     if (isRead) {
       return builder.notification
         .where("memberId", "=", memberId)
-        .where("isArchived", "=", isArchived ?? false);
+        .where("isArchived", "=", isArchived ?? false)
+        .orderBy("createdAt", "desc");
     }
 
     return builder.notification
       .where("memberId", "=", memberId)
       .where("isRead", "=", isRead ?? false)
-      .where("isArchived", "=", isArchived ?? false);
+      .where("isArchived", "=", isArchived ?? false)
+      .orderBy("createdAt", "desc");
   }
 );
 

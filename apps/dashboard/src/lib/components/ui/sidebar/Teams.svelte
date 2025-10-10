@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Sidebar, Dialog, Skeleton, Tooltip, mergeProps } from "@reintersect/ui";
-  import { Plus, Shapes } from "@reintersect/ui/icons";
+  import { Plus } from "@reintersect/ui/icons";
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsForm from "./TeamsForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { myCircles, meMember, notifications } from "@reintersect/backend/zeroSchema";
+  import TeamsEmptyState from "./TeamsEmptyState.svelte";
 
   const teamsQuery = useZeroQuery((auth) => myCircles(auth));
   const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
@@ -69,12 +70,11 @@
             />
           {/if}
         {:else}
-          <div
-            class="mx-2 p-4 rounded-md text-muted-foreground flex items-center flex-col justify-center border gap-2"
-          >
-            <Shapes />
-            <p class="text-xs text-center">No circles yet. Why not create one?</p>
-          </div>
+          <TeamsEmptyState
+            isAdmin={meMemberQuery.current?.role === "admin" ||
+              meMemberQuery.current?.role === "owner"}
+            onClickCreateCircle={() => (createNewOpen = true)}
+          />
         {/each}
       {:else}
         {#each Array(2) as _, i (i)}

@@ -11,13 +11,13 @@
   const { title, description, children }: Props = $props();
 </script>
 
-<div class="h-full space-y-6 p-4">
+<div class="mx-auto h-full max-w-screen-lg space-y-6 pt-8">
   <div>
     {#if title}
       <h3 class="text-lg font-medium">{title}</h3>
     {/if}
     {#if description}
-      <p class="text-sm text-muted-foreground">{description}</p>
+      <p class="text-muted-foreground text-sm">{description}</p>
     {/if}
   </div>
   <Separator />

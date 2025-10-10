@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type Snippet } from "svelte";
   import { Sidebar } from "@reintersect/ui";
-  import { AppSidebar } from "$lib/components/ui/sidebar";
+  import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { Composer, composerState } from "$lib/components/composer";
   import Intercom from "$lib/components/Intercom.svelte";
   import { AuthGuard, FeatureBaseSDK } from "$lib/components";
@@ -11,6 +11,8 @@
   import ErrorBoundary from "./ErrorBoundary.svelte";
   import { captureException } from "@sentry/sveltekit";
   import Tracker from "$lib/components/Tracker.svelte";
+  import { page } from "$app/state";
+  import { TitleGuy, Notifier } from "$lib/components/ui";
 
   interface Props {
     children: Snippet;
@@ -25,6 +27,8 @@
     }
   };
 
+  const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
+
   createAIContext();
 </script>
 
@@ -32,16 +36,22 @@
 
 <AuthGuard>
   <ZeroInit>
+    <TitleGuy />
     <Intercom />
     <FeatureBaseSDK />
     <FeatureBase />
     <Tracker />
+    <Notifier />
     <Sidebar.Provider
       style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
       class="bg-background desktop:!bg-background/70"
     >
       <Composer />
-      <AppSidebar />
+      {#if isSettingsRoute}
+        <SettingsSidebar />
+      {:else}
+        <AppSidebar />
+      {/if}
       <Sidebar.Inset class="bg-background desktop:!bg-transparent max-w-full overflow-x-hidden">
         <!-- <AppHeader /> -->
         <div
