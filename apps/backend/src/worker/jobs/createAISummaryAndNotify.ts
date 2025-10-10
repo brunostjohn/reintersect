@@ -93,7 +93,7 @@ export const createAISummaryAndNotifyJob = createJob({
       payload: {
         postId,
       },
-      actorId: post.author.user.id,
+      actorId: post.author.id,
       idempotencyKey: postId,
     });
 
