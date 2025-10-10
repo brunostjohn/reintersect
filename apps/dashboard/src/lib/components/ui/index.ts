@@ -4,3 +4,5 @@ export { default as EmojiPicker } from "./EmojiPicker.svelte";
 export { default as UserAvatar } from "./UserAvatar.svelte";
 export { default as PickOrgDialog } from "./PickOrgDialog.svelte";
 export { default as SetupScreenShell } from "./SetupScreenShell.svelte";
+export { default as Notifier } from "./Notifier.svelte";
+export { default as TitleGuy } from "./TitleGuy.svelte";
