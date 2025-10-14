@@ -21,4 +21,7 @@ export default defineConfig({
         ]
       : [],
   ],
+  define: {
+    "import.meta.env.APP_RELEASE_TYPE": `"${process.env.APP_RELEASE_TYPE}"`,
+  },
 });

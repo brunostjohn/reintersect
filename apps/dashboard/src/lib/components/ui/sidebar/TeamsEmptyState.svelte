@@ -10,7 +10,7 @@
   const { isAdmin, onClickCreateCircle }: Props = $props();
 </script>
 
-{#if !isAdmin}
+{#if isAdmin}
   <div
     class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
   >

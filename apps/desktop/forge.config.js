@@ -13,7 +13,12 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const UPDATE_BASE_URL = "https://hermes.cdn.reintersect.com";
+const resolveRootSubdomain = (resource) => {
+  const subdomain = process.env.APP_RELEASE_TYPE;
+  if (subdomain === "production") return `https://${resource}.cdn.reintersect.com`;
+  return `https://${subdomain}.${resource}.cdn-internal.corp.reintersect.com`;
+};
+const UPDATE_BASE_URL = resolveRootSubdomain("hermes");
 
 const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|egoist|zod).*/;
