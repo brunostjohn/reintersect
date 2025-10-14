@@ -114,7 +114,7 @@ const bastionInstance = new aws.ec2.Instance(
   }
 );
 
-new aws.iam.RolePolicy("BastiInstanceEc2Access", {
+const bastiInstanceEc2Access = new aws.iam.RolePolicy("BastiInstanceEc2Access", {
   role: bastionRole.id,
   policy: {
     Version: "2012-10-17",
@@ -138,4 +138,12 @@ const bastiConnectSecurityGroup = new BastiSecurityGroup("BastiConnectSecurityGr
   bastionInstance,
 });
 
-export { bastionInstance, bastionRole, bastionSecurityGroup, bastiId, bastiConnectSecurityGroup };
+export {
+  bastionInstance,
+  bastionRole,
+  bastionSecurityGroup,
+  bastiId,
+  bastiConnectSecurityGroup,
+  bastiInstanceEc2Access,
+  bastionInstanceProfile,
+};
