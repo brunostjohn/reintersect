@@ -233,7 +233,9 @@
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
       ]
     },
     "publish:macos:arm64": {
@@ -251,7 +253,9 @@
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
       ]
     },
     "publish:macos:x64": {
@@ -269,7 +273,9 @@
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
       ]
     },
     "publish:linux:x64": {
@@ -283,7 +289,9 @@
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
       ]
     },
     "make:linux:x64": {

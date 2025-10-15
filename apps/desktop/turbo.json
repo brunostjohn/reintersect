@@ -30,6 +30,8 @@
         "SENTRY_AUTH_TOKEN",
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID"
       ]
@@ -58,6 +60,8 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "CODESIGN_ME_DADDY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "APPLE_ID",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID"
@@ -85,6 +89,8 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "CODESIGN_ME_DADDY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "APPLE_ID",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID"
@@ -99,6 +105,8 @@
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "CODESIGN_ME_DADDY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "APPLE_ID",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID"
@@ -111,6 +119,8 @@
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "CODESIGN_ME_DADDY",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "APPLE_ID",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID"
@@ -125,6 +135,8 @@
         "APP_BUCKET",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
         "CODESIGN_ME_DADDY",
         "APPLE_ID",
         "APPLE_PASSWORD",

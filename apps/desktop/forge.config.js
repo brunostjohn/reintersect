@@ -114,12 +114,10 @@ export default {
       bucket:
         process.env.APP_BUCKET === "prod"
           ? "reintersect-hermes-production"
-          : "reintersect-hermes-dev",
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+          : "reintersect-backend-dev-hermesbucketbucket-bdtbekrz",
       public: true,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      region: process.env.AWS_REGION,
+      region: "eu-west-1",
       omitAcl: true,
     }),
   ],
