@@ -18,6 +18,16 @@
         "CLOUDFLARE_ACCOUNT_ID"
       ]
     },
+    "refresh:dev": {
+      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "IN_GHA"
+      ]
+    },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
       "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
@@ -85,6 +95,7 @@
     },
     "deploy:dev": {
       "dependsOn": [
+        "@reintersect/backend#refresh:dev",
         "@reintersect/database#db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",

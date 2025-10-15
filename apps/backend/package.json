@@ -12,6 +12,7 @@
     "email": "DEV_NOVALIDATE_ENV=1 email dev --dir src/emails --port 4000",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
+    "refresh:dev": "infisical run --env=dev --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage dev",
     "refresh:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage production",
     "sso": "aws sso login --sso-session=reintersect",
     "test": "infisical run --env=dev -- bun test",

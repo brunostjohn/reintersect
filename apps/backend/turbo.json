@@ -2,6 +2,16 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
+    "refresh:dev": {
+      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "env": [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "IN_GHA"
+      ]
+    },
     "email": {
       "persistent": true
     },
@@ -22,7 +32,7 @@
       "outputs": ["dist/**"]
     },
     "deploy:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/backend#refresh:dev"],
       "env": [
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
