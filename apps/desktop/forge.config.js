@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const resolveRootSubdomain = (resource) => {
-  const subdomain = process.env.APP_RELEASE_TYPE;
-  if (subdomain === "production") return `https://${resource}.cdn.reintersect.com`;
+  const subdomain = process.env.APP_BUCKET;
+  if (subdomain === "prod") return `https://${resource}.cdn.reintersect.com`;
   return `https://${subdomain}.${resource}.cdn-internal.corp.reintersect.com`;
 };
 const UPDATE_BASE_URL = resolveRootSubdomain("hermes");
