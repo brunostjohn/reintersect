@@ -10,7 +10,7 @@ const ami = aws.ec2.getAmi({
   filters: [
     {
       name: "name",
-      values: ["amzn2-ami-kernel-5.10-hvm-*-arm64-gp2"],
+      values: ["amzn2-ami-kernel-5.10-hvm-2.0.20250929.2-arm64-gp2"],
     },
   ],
 });
@@ -124,18 +124,11 @@ const ebsVolume = new aws.ebs.Volume(
   }
 );
 
-const ebsAttachment = new aws.ec2.VolumeAttachment(
-  "MeilisearchDataAttachment",
-  {
-    deviceName: "/dev/xvdb",
-    volumeId: ebsVolume.id,
-    instanceId: meiliServer.id,
-  },
-  {
-    import:
-      $app.stage === "dev" ? "/dev/xvdb:vol-0f50af7dbcc5a32ac:i-0163054c1373492a9" : undefined,
-  }
-);
+const ebsAttachment = new aws.ec2.VolumeAttachment("MeilisearchDataAttachment", {
+  deviceName: "/dev/xvdb",
+  volumeId: ebsVolume.id,
+  instanceId: meiliServer.id,
+});
 
 const privateAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPrivateAttachment", {
   targetGroup: privateAlb.defaultTargetGroup,
@@ -149,4 +142,13 @@ const publicAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPublicAtt
   instance: meiliServer,
 });
 
-export { securityGroup, publicAlb, privateAlb, ebsAttachment };
+export {
+  securityGroup,
+  publicAlb,
+  privateAlb,
+  ebsAttachment,
+  meiliServer,
+  privateAttachment,
+  publicAttachment,
+  ssmPolicyAttachment,
+};
