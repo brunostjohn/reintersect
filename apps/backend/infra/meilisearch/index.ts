@@ -132,7 +132,8 @@ const ebsAttachment = new aws.ec2.VolumeAttachment(
     instanceId: meiliServer.id,
   },
   {
-    import: "/dev/xvdb:vol-0f50af7dbcc5a32ac:i-0163054c1373492a9",
+    import:
+      $app.stage === "dev" ? "/dev/xvdb:vol-0f50af7dbcc5a32ac:i-0163054c1373492a9" : undefined,
   }
 );
 
