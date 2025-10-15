@@ -124,11 +124,17 @@ const ebsVolume = new aws.ebs.Volume(
   }
 );
 
-const ebsAttachment = new aws.ec2.VolumeAttachment("MeilisearchDataAttachment", {
-  deviceName: "/dev/xvdb",
-  volumeId: ebsVolume.id,
-  instanceId: meiliServer.id,
-});
+const ebsAttachment = new aws.ec2.VolumeAttachment(
+  "MeilisearchDataAttachment",
+  {
+    deviceName: "/dev/xvdb",
+    volumeId: ebsVolume.id,
+    instanceId: meiliServer.id,
+  },
+  {
+    import: "/dev/xvdb:vol-0f50af7dbcc5a32ac:i-0163054c1373492a9",
+  }
+);
 
 const privateAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPrivateAttachment", {
   targetGroup: privateAlb.defaultTargetGroup,
@@ -142,4 +148,4 @@ const publicAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPublicAtt
   instance: meiliServer,
 });
 
-export { securityGroup, publicAlb, privateAlb };
+export { securityGroup, publicAlb, privateAlb, ebsAttachment };
