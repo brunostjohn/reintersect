@@ -55,6 +55,28 @@ const bastionRole = new aws.iam.Role("BastiInstanceRole", {
         ],
       }),
     },
+    {
+      name: "basti-instance-ec2-access",
+      policy: $util
+        .all([aws.getRegionOutput(), aws.getCallerIdentityOutput()])
+        .apply(([region, identity]) =>
+          JSON.stringify({
+            Version: "2012-10-17",
+            Statement: [
+              {
+                Effect: "Allow",
+                Action: ["ec2:DescribeInstances"],
+                Resource: "*",
+              },
+              {
+                Effect: "Allow",
+                Action: ["ec2:CreateTags"],
+                Resource: `arn:aws:ec2:${region.id}:${identity.accountId}:instance/*`,
+              },
+            ],
+          })
+        ),
+    },
   ],
 });
 
@@ -114,25 +136,6 @@ const bastionInstance = new aws.ec2.Instance(
   }
 );
 
-const bastiInstanceEc2Access = new aws.iam.RolePolicy("BastiInstanceEc2Access", {
-  role: bastionRole.id,
-  policy: {
-    Version: "2012-10-17",
-    Statement: [
-      {
-        Effect: "Allow",
-        Action: ["ec2:DescribeInstances"],
-        Resource: "*",
-      },
-      {
-        Effect: "Allow",
-        Action: ["ec2:CreateTags"],
-        Resource: $interpolate`arn:aws:ec2:${aws.getRegionOutput().id}:${aws.getCallerIdentityOutput().accountId}:instance/${bastionInstance.id}`,
-      },
-    ],
-  },
-});
-
 const bastiConnectSecurityGroup = new BastiSecurityGroup("BastiConnectSecurityGroup", bastiId, {
   vpc,
   bastionInstance,
@@ -144,6 +147,5 @@ export {
   bastionSecurityGroup,
   bastiId,
   bastiConnectSecurityGroup,
-  bastiInstanceEc2Access,
   bastionInstanceProfile,
 };

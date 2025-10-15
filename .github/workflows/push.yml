@@ -6,6 +6,10 @@ on:
       - main
       - dev
 
+concurrency:
+  group: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+  cancel-in-progress: false
+
 jobs:
   deploy-monorepo:
     name: Deploy monorepo 🚀
@@ -149,8 +153,11 @@ jobs:
 
   build-publish-desktop:
     name: Build and Publish Desktop App 💻
+    needs: [deploy-monorepo]
+    if: ${{ needs.deploy-monorepo.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, macos-13, ubuntu-latest]
         include:

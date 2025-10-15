@@ -10,7 +10,7 @@ const ami = aws.ec2.getAmi({
   filters: [
     {
       name: "name",
-      values: ["amzn2-ami-kernel-5.10-hvm-*-arm64-gp2"],
+      values: ["amzn2-ami-kernel-5.10-hvm-2.0.20250929.2-arm64-gp2"],
     },
   ],
 });
@@ -142,4 +142,13 @@ const publicAttachment = new awsx.lb.TargetGroupAttachment("MeilisearchPublicAtt
   instance: meiliServer,
 });
 
-export { securityGroup, publicAlb, privateAlb };
+export {
+  securityGroup,
+  publicAlb,
+  privateAlb,
+  ebsAttachment,
+  meiliServer,
+  privateAttachment,
+  publicAttachment,
+  ssmPolicyAttachment,
+};

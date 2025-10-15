@@ -34,6 +34,7 @@ jobs:
   check-migrations:
     name: Check migrations 📝
     runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
@@ -94,8 +95,8 @@ jobs:
   lint:
     name: Lint 📝
     runs-on: ubuntu-latest
-    # permissions:
-    #   contents: read
+    permissions:
+      contents: read
     #   pull-requests: write
     steps:
       - uses: actions/checkout@v4
@@ -138,8 +139,8 @@ jobs:
   check-format:
     name: Check Format 📝
     runs-on: ubuntu-latest
-    # permissions:
-    #   contents: read
+    permissions:
+      contents: read
     #   pull-requests: write
     steps:
       - uses: actions/checkout@v4

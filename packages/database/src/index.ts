@@ -29,7 +29,7 @@ export const getPrismaClient = (
   return { prisma, extendedPrisma };
 };
 
-export { plainToTsQuery } from "../generatedClient/sql";
+// export { plainToTsQuery } from "../generatedClient/sql";
 export type { AutoCacheConfig } from "@reintersect/prisma-extension-redis";
 export { CacheCase } from "@reintersect/prisma-extension-redis";
 export type {
