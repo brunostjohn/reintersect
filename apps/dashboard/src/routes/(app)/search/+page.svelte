@@ -124,7 +124,7 @@
       return results.hits;
     },
     {
-      debounce: 50,
+      debounce: 80,
       lazy: true,
     }
   );
