@@ -91,6 +91,14 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "HermesBucket": {
+      "name": string
+      "type": "sst.aws.Bucket"
+    }
+    "HermesRouter": {
+      "type": "sst.aws.Router"
+      "url": string
+    }
     "INTERCOM_API_SECRET": {
       "type": "sst.sst.Secret"
       "value": string

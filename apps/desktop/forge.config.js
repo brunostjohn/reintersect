@@ -113,7 +113,7 @@ export default {
     new PublisherS3({
       bucket:
         process.env.APP_BUCKET === "prod"
-          ? "reintersect-hermes-production"
+          ? "reintersect-backend-production-hermesbucketbucket-mnnhvdbh"
           : "reintersect-backend-dev-hermesbucketbucket-bdtbekrz",
       public: true,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
