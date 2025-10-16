@@ -19,10 +19,9 @@
     hit: Hit<MeiliIndexDocument>;
     hitType: MeiliIndexName;
     query: string;
-    hasSelectedFromPreviousSearch: boolean;
   }
 
-  const { hit, hitType, query, hasSelectedFromPreviousSearch }: Props = $props();
+  const { hit, hitType, query }: Props = $props();
 
   const z = useZero();
 
@@ -34,31 +33,29 @@
     const circleId = circleHit?.id;
     if (!circleId) return;
 
-    if (!hasSelectedFromPreviousSearch)
-      await z.mutate.searches.create({
-        id: createId(),
-        query,
-        circleId,
-        type: "circle",
-      }).client;
+    await z.mutate.searches.create({
+      id: createId(),
+      query,
+      circleId,
+      type: "circle",
+    }).client;
 
     await goto(resolve(`/circles/${circleSlug}`));
   };
 
   const handleMemberSelect = async (memberId: string) => {
-    if (!hasSelectedFromPreviousSearch)
-      await z.mutate.searches.create({
-        id: createId(),
-        query,
-        memberId,
-        type: "member",
-      }).client;
+    await z.mutate.searches.create({
+      id: createId(),
+      query,
+      memberId,
+      type: "member",
+    }).client;
     await goto(resolve(`/people/${memberId}`));
   };
 </script>
 
 {#if postHit}
-  <PostResult {postHit} {query} {hasSelectedFromPreviousSearch} />
+  <PostResult {postHit} {query} />
 {/if}
 
 {#if circleHit}
