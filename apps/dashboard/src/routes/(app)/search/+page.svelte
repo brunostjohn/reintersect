@@ -58,9 +58,6 @@
         {
           indexUid: "members",
           q: search,
-          hybrid: {
-            embedder: "members-openai",
-          },
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -69,9 +66,6 @@
         {
           indexUid: "circles",
           q: search,
-          hybrid: {
-            embedder: "circles-openai",
-          },
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -79,16 +73,10 @@
       {
         indexUid: "members",
         q: search,
-        hybrid: {
-          embedder: "members-openai",
-        },
       },
       {
         indexUid: "circles",
         q: search,
-        hybrid: {
-          embedder: "circles-openai",
-        },
       },
       {
         indexUid: "posts",
@@ -111,7 +99,7 @@
 
       const results = await meiliGot?.multiSearch(
         {
-          federation: {},
+          federation: { limit: 50 },
           queries: queriesFilter,
         },
         {
