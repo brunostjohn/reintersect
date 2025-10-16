@@ -1,7 +1,7 @@
 connections:
   database-dev:
     target: database-dev
-    localPort: 5432
+    localPort: 6666
 
   database-dev-noprofile:
     target: database-dev-noprofile
@@ -9,7 +9,7 @@ connections:
 
   database-prod:
     target: database-prod
-    localPort: 5432
+    localPort: 6666
 
   database-prod-noprofile:
     target: database-prod-noprofile
