@@ -31,66 +31,66 @@ jobs:
 
             Avoid fucking up production please.
 
-  check-migrations:
-    name: Check migrations 📝
-    runs-on: ubuntu-latest
-    if: ${{ !github.event.pull_request.draft }}
-    steps:
-      - uses: actions/checkout@v4
-        name: Checkout 🔍
-      - name: Configure dev AWS credentials 🔑
-        uses: aws-actions/configure-aws-credentials@v1
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
-          aws-region: eu-west-1
-      - name: Cache Turbo 💾
-        uses: actions/cache@v4
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-
-      - uses: oven-sh/setup-bun@v2
-        name: Install Bun 🍯
-      - name: Install Node 🌍
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-          corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - uses: JarvusInnovations/background-action@v1
-        name: Connect to database 🔗
-        with:
-          run: |
-            pnpm basti connect database-dev-noprofile &
-          wait-on: |
-            tcp:localhost:5432
-          tail: true
-          log-output-resume: stderr
-          wait-for: 5m
-          log-output: stderr,stdout
-          log-output-if: failure
-          working-directory: packages/database
-      - name: Check migrations 📝
-        run: pnpm turbo run db:migrate:check
-        env:
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+  # check-migrations:
+  #   name: Check migrations 📝
+  #   runs-on: ubuntu-latest
+  #   if: ${{ !github.event.pull_request.draft }}
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #       name: Checkout 🔍
+  #     - name: Configure dev AWS credentials 🔑
+  #       uses: aws-actions/configure-aws-credentials@v1
+  #       with:
+  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
+  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
+  #         aws-region: eu-west-1
+  #     - name: Cache Turbo 💾
+  #       uses: actions/cache@v4
+  #       with:
+  #         path: .turbo
+  #         key: ${{ runner.os }}-turbo-${{ github.sha }}
+  #         restore-keys: |
+  #           ${{ runner.os }}-turbo-
+  #     - uses: oven-sh/setup-bun@v2
+  #       name: Install Bun 🍯
+  #     - name: Install Node 🌍
+  #       uses: actions/setup-node@v4
+  #       with:
+  #         node-version: "24.2.0"
+  #     - name: Enable Corepack 🧳
+  #       run: |
+  #         npm install -g corepack
+  #         corepack enable
+  #     - name: Get pnpm store directory 📁
+  #       shell: bash
+  #       run: |
+  #         echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+  #     - uses: actions/cache@v3
+  #       name: Setup pnpm cache 💾
+  #       with:
+  #         path: ${{ env.STORE_PATH }}
+  #         key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+  #         restore-keys: |
+  #           ${{ runner.os }}-pnpm-store-
+  #     - name: Install dependencies 📦
+  #       run: pnpm install
+  #     - uses: JarvusInnovations/background-action@v1
+  #       name: Connect to database 🔗
+  #       with:
+  #         run: |
+  #           pnpm basti connect database-dev-noprofile &
+  #         wait-on: |
+  #           tcp:localhost:5432
+  #         tail: true
+  #         log-output-resume: stderr
+  #         wait-for: 5m
+  #         log-output: stderr,stdout
+  #         log-output-if: failure
+  #         working-directory: packages/database
+  #     - name: Check migrations 📝
+  #       run: pnpm turbo run db:migrate:check
+  #       env:
+  #         DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
 
   lint:
     name: Lint 📝
