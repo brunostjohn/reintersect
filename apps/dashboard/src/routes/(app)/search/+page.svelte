@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Search, LoaderCircle } from "@reintersect/ui/icons";
-  import { Meilisearch, type Hit } from "meilisearch";
+  import { Meilisearch, type Hit, type MultiSearchQueryWithFederation } from "meilisearch";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
   import { onMount } from "svelte";
@@ -47,40 +47,58 @@
           indexUid: "posts",
           q: search,
           showMatchesPosition: true,
+          hybrid: {
+            embedder: "posts-openai",
+          },
         },
-      ];
+      ] satisfies MultiSearchQueryWithFederation[];
 
     if (multiToggleState.get("people"))
       return [
         {
           indexUid: "members",
           q: search,
+          hybrid: {
+            embedder: "members-openai",
+          },
         },
-      ];
+      ] satisfies MultiSearchQueryWithFederation[];
 
     if (multiToggleState.get("circles"))
       return [
         {
           indexUid: "circles",
           q: search,
+          hybrid: {
+            embedder: "circles-openai",
+          },
         },
-      ];
+      ] satisfies MultiSearchQueryWithFederation[];
 
     return [
       {
         indexUid: "members",
         q: search,
+        hybrid: {
+          embedder: "members-openai",
+        },
       },
       {
         indexUid: "circles",
         q: search,
+        hybrid: {
+          embedder: "circles-openai",
+        },
       },
       {
         indexUid: "posts",
         q: search,
         showMatchesPosition: true,
+        hybrid: {
+          embedder: "posts-openai",
+        },
       },
-    ];
+    ] satisfies MultiSearchQueryWithFederation[];
   };
 
   const queriesFilter = $derived(getQueriesByFilter(searchCleaned));
@@ -112,18 +130,12 @@
   );
 
   const moveToggleBy = (offset: number) => {
-    // Find the current active toggle
     const currentActiveToggle = possibleFilters.find((filter) => multiToggleState.get(filter));
-
     if (!currentActiveToggle) return;
 
-    // Find the current index
     const currentIndex = possibleFilters.indexOf(currentActiveToggle);
-
-    // Calculate the new index with wrapping
     const newIndex = (currentIndex + offset + possibleFilters.length) % possibleFilters.length;
 
-    // Set the new toggle as active
     multiToggleState.set(possibleFilters[newIndex], true);
   };
 
@@ -145,18 +157,6 @@
     fallback: (e) => fade(e, { duration: 100 }),
     duration: 200,
   });
-
-  let hasSelectedFromPreviousSearch = $state(false);
-
-  const handleSearchSelect = (query: string) => {
-    search = query;
-    searchBox?.focus();
-    hasSelectedFromPreviousSearch = true;
-  };
-
-  const handleInput = () => {
-    hasSelectedFromPreviousSearch = false;
-  };
 </script>
 
 <Command.Root
@@ -179,8 +179,6 @@
             placeholder="Search or ask a question..."
             bind:value={search}
             bind:this={searchBox}
-            onkeydown={handleKeyDown}
-            oninput={handleInput}
           />
         {/snippet}
       </Command.Input>
@@ -194,7 +192,7 @@
 
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
       {#if searchCleaned.length === 0}
-        <SearchEmpty onSelect={(query) => handleSearchSelect(query)} />
+        <SearchEmpty />
       {:else}
         <Command.Empty>No results found.</Command.Empty>
       {/if}
@@ -204,7 +202,6 @@
             hit={hit as Hit<MeiliIndexDocument>}
             hitType={hit._federation!.indexUid as MeiliIndexName}
             query={searchCleaned}
-            {hasSelectedFromPreviousSearch}
           />
         {/snippet}
       </VList>

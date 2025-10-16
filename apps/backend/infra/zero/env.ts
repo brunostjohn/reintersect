@@ -16,4 +16,6 @@ export const commonEnv = {
   ZERO_CVR_MAX_CONNS: "10",
   ZERO_UPSTREAM_MAX_CONNS: "10",
   ZERO_AUTH_JWKS_URL: $interpolate`http://${backendLb.dnsName}/auth/jwks`,
+  ZERO_GET_QUERIES_FORWARD_COOKIES: "true",
+  ZERO_MUTATE_FORWARD_COOKIES: "true",
 };

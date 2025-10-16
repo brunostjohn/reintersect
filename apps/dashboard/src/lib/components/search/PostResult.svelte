@@ -9,7 +9,6 @@
   interface Props {
     postHit: PostsIndexDocument;
     query: string;
-    hasSelectedFromPreviousSearch: boolean;
   }
 
   interface MatchesPosition {
@@ -42,14 +41,12 @@
   type Token = TextToken | MatchToken;
   type Tokens = Token[];
 
-  const { postHit, query, hasSelectedFromPreviousSearch }: Props = $props();
+  const { postHit, query }: Props = $props();
   const postHitExt = $derived(postHit as PostsIndexDocument & MatchesPositionExt);
 
   const desiredFieldsInOrder = [
     "contentWithoutMarkdown",
     "summaryWithoutMarkdown",
-    "titleWithoutMarkdown",
-    "betterTitle",
   ] as const satisfies (keyof PostsIndexDocument)[];
 
   const matchedField = $derived.by(() => {
@@ -104,13 +101,12 @@
 
   const z = useZero();
   const handleSelect = async () => {
-    if (!hasSelectedFromPreviousSearch)
-      await z.mutate.searches.create({
-        id: createId(),
-        query,
-        postId: postHit.id,
-        type: "post",
-      }).client;
+    await z.mutate.searches.create({
+      id: createId(),
+      query,
+      postId: postHit.id,
+      type: "post",
+    }).client;
 
     await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
   };

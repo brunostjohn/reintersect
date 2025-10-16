@@ -15,7 +15,7 @@ const embeddersUpdateTask = await membersIndex.updateEmbedders({
     model: "text-embedding-3-small",
     source: "openAi",
     apiKey: process.env.OPENAI_API_KEY,
-    documentTemplate: "",
+    documentTemplate: "A workspace member named {{doc.firstName}} {{doc.lastName}}",
   },
 });
 
@@ -26,7 +26,7 @@ const circlesEmbeddersUpdateTask = await circlesIndex.updateEmbedders({
     model: "text-embedding-3-small",
     source: "openAi",
     apiKey: process.env.OPENAI_API_KEY,
-    documentTemplate: "",
+    documentTemplate: "A circle named {{doc.name}}",
   },
 });
 
@@ -37,7 +37,8 @@ const postsEmbeddersUpdateTask = await postsIndex.updateEmbedders({
     model: "text-embedding-3-small",
     source: "openAi",
     apiKey: process.env.OPENAI_API_KEY,
-    documentTemplate: "",
+    documentTemplate:
+      "A conversation titled {{doc.titleWithoutMarkdown}} in the circle {{doc.teamName}} {% if doc.summaryWithoutMarkdown %}where {{doc.summaryWithoutMarkdown}}{%else%}with the content {{doc.contentWithoutMarkdown | truncatewords: 20}}{% endif %} by {{doc.authorFirstName}} {{doc.authorLastName}}",
   },
 });
 
@@ -48,7 +49,8 @@ const commentsEmbeddersUpdateTask = await commentsIndex.updateEmbedders({
     model: "text-embedding-3-small",
     source: "openAi",
     apiKey: process.env.OPENAI_API_KEY,
-    documentTemplate: "",
+    documentTemplate:
+      "A reply to a conversation named {{doc.repliesToPostTitleMarkdown}} with the content {{doc.contentMarkdown | truncatewords: 20}} by {{doc.authorFirstName}} {{doc.authorLastName}}",
   },
 });
 
