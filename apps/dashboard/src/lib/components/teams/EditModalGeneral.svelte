@@ -31,7 +31,7 @@
   };
 </script>
 
-<SettingPartContainer title="General" description="Configure how others see your circle.">
+<SettingPartContainer title="General" description="Configure how others see your circle." inModal>
   <div class="flex flex-col items-start justify-start pb-4 align-middle">
     <p class="font-medium">Appearance</p>
     <p class="text-muted-foreground mb-6 text-sm">Change your circle's banner, name, and more.</p>

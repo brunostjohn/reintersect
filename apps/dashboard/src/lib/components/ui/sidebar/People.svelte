@@ -5,6 +5,9 @@
   import { myPeople, meMember } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import PeopleEmptyState from "./PeopleEmptyState.svelte";
+  import { Plus } from "@reintersect/ui/icons";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
 
   const personQuery = useZeroQuery((auth) => myPeople(auth));
   const meMemberQuery = useZeroQuery((auth) => meMember(auth));
@@ -31,6 +34,20 @@
         {:else}
           <PeopleEmptyState {isAdmin} />
         {/each}
+        {#if (personQuery.current?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton
+              class="text-muted-foreground hover:text-primary"
+              onclick={() =>
+                goto("/settings/workspace/members?invite=true", {
+                  state: { settingsReturnMeToUrl: page.url.pathname },
+                })}
+            >
+              <Plus />
+              <span>Invite new person</span>
+            </Sidebar.MenuButton>
+          </Sidebar.MenuItem>
+        {/if}
       {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>

@@ -71,7 +71,7 @@
     class={renderInCard ? "mx-auto my-auto w-full max-w-sm pb-24" : ""}
   >
     <div class="flex flex-col">
-      {#if !renderInCard}
+      {#if renderInCard}
         <div class="mb-8 flex flex-col items-center gap-2">
           <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
             <div class="flex items-center justify-center rounded-md">

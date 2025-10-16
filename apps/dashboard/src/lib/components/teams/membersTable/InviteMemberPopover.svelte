@@ -6,6 +6,8 @@
   import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
 
   interface Props {
     disabled?: boolean;
@@ -70,7 +72,21 @@
         <Command.Input placeholder="Search for a teammate..." bind:value={search} />
 
         <Command.List>
-          <Command.Empty>No results found.</Command.Empty>
+          <Command.Empty class="flex flex-col items-center justify-center gap-2 p-8">
+            <p>We couldn't find the person you're looking for.</p>
+            <p>To add someone to a circle, they must be a member of your workspace.</p>
+
+            <Button
+              variant="secondary"
+              class="mt-2"
+              onclick={() =>
+                goto("/settings/workspace/members?invite=true", {
+                  state: { settingsReturnMeToUrl: page.url.pathname },
+                })}
+            >
+              Invite new person
+            </Button>
+          </Command.Empty>
           {#if isFetchingMembersNotInCircle && membersNotInCircle}
             {#each membersNotInCircle ?? [] as member (member.id)}
               <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
