@@ -15,7 +15,7 @@
 <div
   class={inModal
     ? "max-h-full space-y-6 overflow-y-auto p-4"
-    : "mx-auto h-full max-w-screen-lg space-y-6 pt-8"}
+    : "mx-auto h-full max-w-screen-lg space-y-6 px-8 pt-8 2xl:px-0"}
 >
   <div>
     {#if title}
