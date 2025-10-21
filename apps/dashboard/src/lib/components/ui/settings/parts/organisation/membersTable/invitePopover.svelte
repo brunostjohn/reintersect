@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button, Popover } from "@reintersect/ui";
   import InviteMemberForm from "./inviteMemberForm.svelte";
+  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
 
   interface Props {
     disabled?: boolean;
@@ -8,10 +9,10 @@
 
   const { disabled = false }: Props = $props();
 
-  let open = $state(false);
+  const open = useQueryState("invite", parseAsBoolean.withDefault(false));
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open={open.current}>
   <Popover.Trigger>
     {#snippet child({ props })}
       <Button {...props} class="ml-auto" variant="secondary" {disabled}>Invite</Button>
@@ -21,11 +22,11 @@
     <div class="grid gap-4">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Invite member</h4>
-        <p class="text-sm text-muted-foreground">
+        <p class="text-muted-foreground text-sm">
           Invite a member to your workspace. They will receive an email to join.
         </p>
       </div>
-      <InviteMemberForm onInvited={() => (open = false)} />
+      <InviteMemberForm onInvited={() => (open.current = false)} />
     </div>
   </Popover.Content>
 </Popover.Root>

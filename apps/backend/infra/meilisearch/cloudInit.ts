@@ -23,7 +23,7 @@ write_files:
     content: |
       services:
         meilisearch:
-          image: getmeili/meilisearch:v1.16
+          image: getmeili/meilisearch:v1.23.0
           container_name: meilisearch
           logging:
             driver: awslogs
@@ -42,6 +42,7 @@ write_files:
             - MEILI_MAX_INDEXING_THREADS=4
             - MEILI_EXPERIMENTAL_LOGS_MODE=json
             - MEILI_NO_ANALYTICS=true
+            - MEILI_EXPERIMENTAL_DUMPLESS_UPGRADE=true
             - MEILI_MASTER_KEY=${meilisearchMasterKey.value}
           volumes:
             - /opt/meilisearch/data:/meili_data

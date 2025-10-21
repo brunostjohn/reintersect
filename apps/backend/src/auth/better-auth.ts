@@ -312,6 +312,14 @@ export const auth = betterAuth({
     enabled: false,
     disableSignUp: true,
   },
+  advanced: {
+    crossSubDomainCookies: !dev
+      ? {
+          enabled: true,
+          domain: "reintersect.com",
+        }
+      : undefined,
+  },
   basePath: "/auth",
   baseURL: `${backendUrl}`,
   trustedOrigins: !dev

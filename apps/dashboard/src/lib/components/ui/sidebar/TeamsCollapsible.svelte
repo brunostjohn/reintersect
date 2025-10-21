@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Sidebar, Collapsible } from "@reintersect/ui";
-  import { Home } from "@reintersect/ui/icons";
+  import { Sidebar } from "@reintersect/ui";
+  // import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
   import { useHoverPrefetch } from "$lib/hooks";
@@ -22,26 +22,26 @@
     ttl: "10m",
   }));
 
-  const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
-  const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
+  // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
+  // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
 <Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
-  <Collapsible.Root open={isCollapsibleOpen}>
+  <!-- <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
-      {#snippet child()}
-        <Sidebar.MenuButton isActive={!isHomeActive && isCollapsibleOpen}>
-          {#snippet child({ props })}
-            <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
-              <p>{emoji}</p>
-              <span class:font-medium={isNotify}>{name}</span>
-            </a>
-          {/snippet}
-        </Sidebar.MenuButton>
-        {#if isNotify}
-          <Sidebar.MenuBadge>{notificationCount}</Sidebar.MenuBadge>
-        {/if}
-      {/snippet}
+      {#snippet child()} -->
+  <Sidebar.MenuButton isActive={page.url.pathname.startsWith(`/circles/${slug}`)}>
+    {#snippet child({ props })}
+      <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
+        <p>{emoji}</p>
+        <span class:font-medium={isNotify}>{name}</span>
+      </a>
+    {/snippet}
+  </Sidebar.MenuButton>
+  {#if isNotify}
+    <Sidebar.MenuBadge>{notificationCount}</Sidebar.MenuBadge>
+  {/if}
+  <!-- {/snippet}
     </Collapsible.Trigger>
     <Collapsible.Content>
       <Sidebar.MenuSub class="border-muted-foreground/30">
@@ -50,8 +50,8 @@
             <Home />
             <a href={resolve(`/circles/${slug}`)}>Home</a>
           </Sidebar.MenuSubButton>
-        </Sidebar.MenuSubItem>
-        <!-- <Sidebar.MenuSubItem>
+        </Sidebar.MenuSubItem> -->
+  <!-- <Sidebar.MenuSubItem>
           <Sidebar.MenuSubButton
             isActive={page.url.pathname.startsWith(`/circles/${slug}/messageboard`)}
           >
@@ -79,7 +79,7 @@
             <a href="/circles/{slug}/docs">Docs</a>
           </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem> -->
-      </Sidebar.MenuSub>
+  <!-- </Sidebar.MenuSub>
     </Collapsible.Content>
-  </Collapsible.Root>
+  </Collapsible.Root> -->
 </Sidebar.MenuItem>

@@ -9,13 +9,13 @@
     type SessionContext,
   } from "@reintersect/backend/zeroSchema";
   import { API_URL, ZERO_URL } from "$lib/constants";
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { captureException } from "@sentry/sveltekit";
   import { dev } from "$app/environment";
-  import { jwtDecode } from "jwt-decode";
   import { useAuthContext } from "../AuthGuard.svelte";
   import { createQuery } from "@tanstack/svelte-query";
   import { reactiveQueryArgs } from "$lib/hooks";
+  import { fromStore } from "svelte/store";
 
   interface Props
     extends Omit<
@@ -28,7 +28,7 @@
   const { children, kvStore, ...rest }: Props = $props();
 
   const auth = useAuthContext();
-  const jwt = createQuery(
+  const __jwtQuery = createQuery(
     reactiveQueryArgs(() => ({
       queryKey: ["zeroJwt", auth.memberId],
       refetchInterval: false,
@@ -53,7 +53,8 @@
     }))
   );
 
-  const decodedJwt = $derived($jwt.data ? jwtDecode($jwt.data) : undefined);
+  const jwtQuery = fromStore(__jwtQuery);
+  const jwt = $derived(jwtQuery.current.data);
 
   // If using custom mutators, pass them in as the second type argument, such as: ZeroOptions<Schema, ReturnType<typeof createMutators>>
   const zeroOpts: ZeroOptions<Schema, Mutators> = $derived({
@@ -61,17 +62,25 @@
     server: ZERO_URL,
     auth: async (e) => {
       if (e === "invalid-token") {
-        await $jwt.refetch();
-        return $jwt.data;
+        await jwtQuery.current.refetch();
+        await tick();
+        return jwt;
       }
 
-      return $jwt.data;
+      return jwt;
     },
     schema,
     logLevel: dev ? "debug" : "error",
     userID: auth.memberId,
     kvStore: kvStore ?? "idb",
-    mutators: decodedJwt ? createClientMutators(decodedJwt as SessionContext) : undefined,
+    mutators:
+      auth?.memberId && auth?.orgId && auth?.userId
+        ? createClientMutators({
+            memberId: auth.memberId,
+            orgId: auth.orgId,
+            userId: auth.userId,
+          } satisfies SessionContext)
+        : undefined,
     onError: (msg, ...rest) => {
       captureException(new Error(msg), {
         extra: { restArray: rest },

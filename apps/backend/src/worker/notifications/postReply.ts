@@ -35,7 +35,9 @@ export const postReplyNotification = createNotificationJob({
         },
         receiveNotifications: true,
         teamMember: objectIf(!!actorId, {
-          memberId: actorId,
+          memberId: {
+            not: actorId,
+          },
         }),
       },
       include: {

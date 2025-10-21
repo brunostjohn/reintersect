@@ -6,6 +6,6 @@
   const { slug }: EditModalChildProps = $props();
 </script>
 
-<SettingPartContainer title="Members" description="Manage your circle's members.">
+<SettingPartContainer title="Members" description="Manage your circle's members." inModal>
   <MembersTable {slug} />
 </SettingPartContainer>

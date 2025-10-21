@@ -143,6 +143,7 @@
   onMount(() => {
     if (!dev && !page.state.email) {
       goto(resolve("/auth"));
+      return;
     }
   });
 

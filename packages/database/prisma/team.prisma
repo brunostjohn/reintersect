@@ -92,7 +92,7 @@ model TeamMember {
   memberId          String
   member            Member                                @relation(fields: [memberId], references: [id], onDelete: Cascade)
   role              TeamRole
-  subscribed        Boolean                               @default(false)
+  subscribed        Boolean                               @default(true)
   commentReactions  TeamMessageBoardPostCommentReaction[]
   postSubscriptions TeamMessageBoardPostSubscriber[]
   postReactions     TeamMessageBoardPostReaction[]

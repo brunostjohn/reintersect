@@ -58,9 +58,6 @@
         {
           indexUid: "members",
           q: search,
-          hybrid: {
-            embedder: "members-openai",
-          },
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -69,9 +66,6 @@
         {
           indexUid: "circles",
           q: search,
-          hybrid: {
-            embedder: "circles-openai",
-          },
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -79,16 +73,10 @@
       {
         indexUid: "members",
         q: search,
-        hybrid: {
-          embedder: "members-openai",
-        },
       },
       {
         indexUid: "circles",
         q: search,
-        hybrid: {
-          embedder: "circles-openai",
-        },
       },
       {
         indexUid: "posts",
@@ -111,7 +99,7 @@
 
       const results = await meiliGot?.multiSearch(
         {
-          federation: {},
+          federation: { limit: 50 },
           queries: queriesFilter,
         },
         {
@@ -124,7 +112,7 @@
       return results.hits;
     },
     {
-      debounce: 50,
+      debounce: 80,
       lazy: true,
     }
   );
@@ -140,13 +128,13 @@
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.shiftKey && e.key === "ArrowLeft") {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.key === "ArrowLeft") {
       e.preventDefault();
       e.stopPropagation();
       moveToggleBy(-1);
     }
 
-    if (e.shiftKey && e.key === "ArrowRight") {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.key === "ArrowRight") {
       e.preventDefault();
       e.stopPropagation();
       moveToggleBy(1);
@@ -179,6 +167,7 @@
             placeholder="Search or ask a question..."
             bind:value={search}
             bind:this={searchBox}
+            onkeydown={handleKeyDown}
           />
         {/snippet}
       </Command.Input>

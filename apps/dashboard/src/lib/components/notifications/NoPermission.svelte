@@ -11,7 +11,7 @@
 </script>
 
 <Card.Root class="flex items-center gap-3 p-4 align-middle">
-  <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+  <div class="bg-muted flex size-12 min-h-12 min-w-12 items-center justify-center rounded-full">
     <Bell class="size-6 max-h-6 min-h-6 min-w-6 max-w-6" />
   </div>
   <div>
