@@ -1,6 +1,6 @@
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext, SyncedQueryOutput } from "..";
+import { builder, SessionContext } from "..";
 
 export const circleMembers = syncedQueryWithContext(
   "circleMembers",
@@ -41,4 +41,4 @@ export const circleMembers = syncedQueryWithContext(
   }
 );
 
-export type CircleMembersResult = SyncedQueryOutput<typeof circleMembers>;
+export type CircleMembersResult = QueryResultType<typeof circleMembers>;

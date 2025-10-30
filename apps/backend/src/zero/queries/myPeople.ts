@@ -1,4 +1,4 @@
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { builder, SessionContext } from "../";
 import { z } from "zod";
 
@@ -20,3 +20,5 @@ export const myPeople = syncedQueryWithContext(
       .orderBy("createdAt", "desc");
   }
 );
+
+export type MyPeopleResult = QueryResultType<typeof myPeople>;

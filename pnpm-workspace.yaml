@@ -15,7 +15,7 @@ catalog:
   "@ap0nia/eden-svelte-query": 0.1.0-next.21
   "@ap0nia/eden": 1.0.0-next.21
   "@ap0nia/eden-tanstack-query": 1.0.0-next.21
-  "@rocicorp/zero": 0.23.2025090100
+  "@rocicorp/zero": 0.24.2025101500
   "@rocicorp/logger": 5.4.0
   "@passionfroot/prisma-generator-zero": 0.4.0
   ## SVELTE PACKAGES ##

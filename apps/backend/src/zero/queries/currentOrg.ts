@@ -1,6 +1,6 @@
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext, SyncedQueryOutput } from "..";
+import { builder, SessionContext } from "..";
 
 export const currentOrg = syncedQueryWithContext(
   "currentOrg",
@@ -19,4 +19,4 @@ export const currentOrg = syncedQueryWithContext(
   }
 );
 
-export type CurrentOrgResult = SyncedQueryOutput<typeof currentOrg>;
+export type CurrentOrgResult = QueryResultType<typeof currentOrg>;

@@ -55,6 +55,7 @@ const zeroPostgresConnectionString = new sst.Secret(
   "ZERO_POSTGRES_CONNECTION_STRING",
   $interpolate`postgres://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`
 );
+const zeroAdminPassword = new sst.Secret("ZERO_ADMIN_PASSWORD", process.env.ZERO_ADMIN_PASSWORD);
 
 const axiomToken = new sst.Secret("AXIOM_TOKEN", process.env.AXIOM_TOKEN);
 
@@ -84,4 +85,5 @@ export {
   meilisearchSearchApiKeyUid,
   zeroPostgresConnectionString,
   axiomToken,
+  zeroAdminPassword,
 };

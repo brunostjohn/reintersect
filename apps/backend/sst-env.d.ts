@@ -17,6 +17,10 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "AXIOM_TOKEN": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "AphroditeBucket": {
       "name": string
       "type": "sst.aws.Bucket"
