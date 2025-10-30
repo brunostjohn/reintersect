@@ -1,7 +1,7 @@
 import { ZodObject, z } from "zod";
 import type { CreateJobOptions } from "./jobTypes";
 import { Job } from "bullmq";
-import { continueTrace, startSpan } from "@sentry/node";
+import { captureException, continueTrace, startSpan } from "@sentry/node";
 
 export const createJob = <
   Id extends string,
@@ -40,11 +40,36 @@ export const createJob = <
               },
             },
             async () => {
-              const returned = this.run(payload);
-              if (returned instanceof Promise) {
-                await returned;
+              try {
+                const returned = this.run(payload);
+                if (returned instanceof Promise) {
+                  await returned;
+                }
+                parent.setStatus({ code: 1, message: "ok" });
+              } catch (error) {
+                captureException(
+                  error instanceof Error
+                    ? error
+                    : new Error(`Failed to run job ${id}`, { cause: error }),
+                  {
+                    extra: {
+                      payload,
+                      id,
+                      timestamp,
+                      sentryTrace,
+                      sentryBaggage,
+                    },
+                    tags: {
+                      "background-jobs.job.id": jobId,
+                      "background-jobs.job.name": id,
+                      "background-jobs.job.type": id,
+                      "background-jobs.job.status": "failed",
+                      "background-jobs.job.attempts": attemptsMade,
+                    },
+                  }
+                );
+                parent.setStatus({ code: 0, message: "failed" });
               }
-              parent.setStatus({ code: 1, message: "ok" });
             }
           );
         });

@@ -6,6 +6,7 @@ import type {
 import { Job } from "bullmq";
 import { continueTrace, startSpan } from "@sentry/node";
 import { createNotifications, extract } from "./utils";
+import { captureException } from "@sentry/node";
 
 export const createUndigestedNotificationJob = <
   Id extends string,
@@ -54,11 +55,38 @@ export const createUndigestedNotificationJob = <
             },
           },
           async () => {
-            const returned = this.run(payload, actorId);
-            if (returned instanceof Promise) {
-              await returned;
+            try {
+              const returned = this.run(payload, actorId);
+              if (returned instanceof Promise) {
+                await returned;
+              }
+              parent.setStatus({ code: 1, message: "ok" });
+            } catch (error) {
+              captureException(
+                error instanceof Error
+                  ? error
+                  : new Error(`Failed to run job ${id}`, { cause: error }),
+                {
+                  extra: {
+                    payload,
+                    actorId,
+                    jobId,
+                    id,
+                    timestamp,
+                    sentryTrace,
+                    sentryBaggage,
+                  },
+                  tags: {
+                    "background-jobs.job.id": jobId,
+                    "background-jobs.job.name": id,
+                    "background-jobs.job.type": "undigested",
+                    "background-jobs.job.status": "failed",
+                    "background-jobs.job.attempts": attemptsMade,
+                  },
+                }
+              );
+              parent.setStatus({ code: 0, message: "failed" });
             }
-            parent.setStatus({ code: 1, message: "ok" });
           }
         );
       });
