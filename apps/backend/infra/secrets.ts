@@ -56,6 +56,8 @@ const zeroPostgresConnectionString = new sst.Secret(
   $interpolate`postgres://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`
 );
 
+const axiomToken = new sst.Secret("AXIOM_TOKEN", process.env.AXIOM_TOKEN);
+
 export {
   cloudfrontPublicKeyBase64Encoded,
   cloudfrontPrivateKeyBase64Encoded,
@@ -81,4 +83,5 @@ export {
   meilisearchSearchApiKey,
   meilisearchSearchApiKeyUid,
   zeroPostgresConnectionString,
+  axiomToken,
 };

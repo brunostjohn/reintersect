@@ -18,11 +18,11 @@ export const extract = <Shape>(
   return () => potential;
 };
 
-export const notificationKey = (memberId: string) => `reintersect::notifications::${memberId}`;
+export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
 export const digestArrayKey = (memberId: string, digestKey: string) =>
-  `reintersect::digests::${digestKey}::${memberId}`;
+  `reintersect::digests::{${digestKey}::${memberId}}`;
 export const digestDateTimeKey = (memberId: string, digestKey: string) =>
-  `reintersect::digests::${digestKey}::${memberId}::datetime`;
+  `reintersect::digests::{${digestKey}::${memberId}}::datetime`;
 
 export const checkIfHasDigestKeySingle = (
   digestKey: string,

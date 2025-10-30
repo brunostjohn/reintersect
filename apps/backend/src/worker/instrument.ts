@@ -28,6 +28,14 @@ const prismaInstrumentation = new PrismaInstrumentation({
   enabled: true,
 });
 
+const traceExporter = new OTLPTraceExporter({
+  url: "https://api.axiom.co/v1/traces",
+  headers: {
+    Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
+    "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+  },
+});
+
 if (!dev && process.env.REINTERSECT_WORKER) {
   const client = initSentry({
     dsn: "https://f3f41eea0f78fac24d7d65da62b11162@o4508829613686784.ingest.de.sentry.io/4509559456792656",
@@ -71,7 +79,11 @@ if (!dev && process.env.REINTERSECT_WORKER) {
 
   const sdk = new NodeSDK({
     serviceName: "reintersect-background-jobs",
-    spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
+    spanProcessors: [
+      new BatchSpanProcessor(new OTLPTraceExporter({})),
+      new SentrySpanProcessor(),
+      new BatchSpanProcessor(traceExporter),
+    ],
     sampler: new SentrySampler(client!),
     instrumentations: [
       new IORedisInstrumentation(),

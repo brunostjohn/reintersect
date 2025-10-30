@@ -27,6 +27,14 @@ const prismaInstrumentation = new PrismaInstrumentation({
   enabled: true,
 });
 
+const traceExporter = new OTLPTraceExporter({
+  url: "https://api.axiom.co/v1/traces",
+  headers: {
+    Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
+    "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+  },
+});
+
 const client = Sentry.init({
   dsn: Resource.SENTRY_DSN.value,
   skipOpenTelemetrySetup: true,
@@ -73,7 +81,11 @@ const client = Sentry.init({
 
 const otel = opentelemetry({
   serviceName: "reintersect-backend",
-  spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
+  spanProcessors: [
+    new BatchSpanProcessor(new OTLPTraceExporter({})),
+    new SentrySpanProcessor(),
+    new BatchSpanProcessor(traceExporter),
+  ],
   sampler: new SentrySampler(client!),
   instrumentations: [
     new IORedisInstrumentation(),

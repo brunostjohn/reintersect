@@ -191,6 +191,9 @@ export const auth = betterAuth({
             name: "Pro",
             priceId: "price_1RU9HMAmTcK8pAONLEMhc7qB",
             annualDiscountPriceId: "price_1RU9HMAmTcK8pAONdRCrIWiy",
+            freeTrial: {
+              days: 14,
+            },
           },
         ],
       },
