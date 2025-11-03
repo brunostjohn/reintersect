@@ -6,7 +6,6 @@
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
   import { useZeroQuery } from "$lib/components/zero";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
-  import { on } from "svelte/events";
   import { useResizeObserver } from "runed";
 
   const { data }: PageProps = $props();
