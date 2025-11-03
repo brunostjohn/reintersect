@@ -29,6 +29,7 @@
   import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
   import { getExtensions, type ExtensionType } from "./extensions/extensions";
   import { appendIf, isEmptyContent, trimJsonContent } from "./utils";
+  import { splitter } from "./stateOriginSplitter.svelte";
 
   let {
     class: className,
@@ -49,9 +50,21 @@
     type,
   }: TiptapProps = $props();
 
+  let editor: Editor | null = $state.raw(null);
+
+  const { set: editorSetContent } = splitter({
+    originalGetter: () => json,
+    originalSetter: (newValue) => (json = newValue),
+    onchange: (newValue) => {
+      if (!newValue) return;
+
+      editor?.commands.setContent(newValue);
+      onContentChange(newValue);
+    },
+  });
+
   const editorId = $props.id();
 
-  let editor: Editor | null = $state.raw(null);
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
@@ -108,7 +121,8 @@
           },
           onUpdate: ({ editor }) => {
             editor = editor;
-            onContentChange(editor.getJSON());
+            editorSetContent(editor.getJSON());
+            onContentChange(getContent()!);
           },
           onFocus: () => {
             onFocusChange(true);

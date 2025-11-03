@@ -50,14 +50,12 @@
       </div>
     </div>
     <div>
-      {#key comment.content}
-        <Tiptap
-          json={comment.content as JSONContent}
-          editable={false}
-          autofocus={false}
-          type="comments"
-        />
-      {/key}
+      <Tiptap
+        json={comment.content as JSONContent}
+        editable={false}
+        autofocus={false}
+        type="comments"
+      />
     </div>
     <div class="relative -left-1 mt-1 flex flex-wrap items-center gap-1">
       <MessageBoardPostCommentActions {comment} />

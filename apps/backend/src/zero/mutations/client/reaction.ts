@@ -54,7 +54,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
               )
           )
         )
-        .one();
+        .one()
+        .run();
 
       if (!post) {
         throw new Error("Post not found");
@@ -64,7 +65,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("postId", "=", postId)
         .where("emoji", "=", emoji)
         .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
-        .one();
+        .one()
+        .run();
 
       if (reaction) {
         throw new Error("Reaction already exists");
@@ -73,7 +75,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const teamMember = await tx.query.teamMember
         .where("memberId", "=", session.memberId)
         .where("teamId", "=", post.teamId)
-        .one();
+        .one()
+        .run();
 
       if (!teamMember) {
         throw new Error("Team member not found");
@@ -94,7 +97,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("emoji", "=", emoji)
         .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
         .related("createdByTeamMember", (q) => q.related("member").one())
-        .one();
+        .one()
+        .run();
 
       if (!reaction) {
         throw new Error("Reaction not found");
@@ -133,7 +137,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
           )
         )
         .related("post")
-        .one();
+        .one()
+        .run();
 
       if (!comment) {
         throw new Error("Comment not found");
@@ -144,7 +149,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("emoji", "=", emoji)
         .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
         .related("createdByTeamMember", (q) => q.related("member").one())
-        .one();
+        .one()
+        .run();
 
       if (reaction) {
         throw new Error("Reaction already exists");
@@ -157,7 +163,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const teamMember = await tx.query.teamMember
         .where("memberId", "=", session.memberId)
         .where("teamId", "=", comment.post.teamId)
-        .one();
+        .one()
+        .run();
 
       if (!teamMember) {
         throw new Error("Team member not found");
@@ -192,7 +199,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
           )
         )
         .related("post")
-        .one();
+        .one()
+        .run();
 
       if (!comment) {
         throw new Error("Comment not found");
@@ -205,7 +213,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
       const teamMember = await tx.query.teamMember
         .where("memberId", "=", session.memberId)
         .where("teamId", "=", comment.post.teamId)
-        .one();
+        .one()
+        .run();
 
       if (!teamMember) {
         throw new Error("Team member not found");
@@ -216,7 +225,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("emoji", "=", emoji)
         .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", session.memberId))
         .related("createdByTeamMember", (q) => q.related("member").one())
-        .one();
+        .one()
+        .run();
 
       if (!reaction) {
         throw new Error("Reaction not found");
@@ -254,7 +264,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
             )
           )
         )
-        .one();
+        .one()
+        .run();
 
       if (!message) {
         throw new Error("Message not found");
@@ -264,7 +275,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("messageId", "=", messageId)
         .where("emoji", "=", emoji)
         .where("memberId", "=", session.memberId)
-        .one();
+        .one()
+        .run();
 
       if (reaction) {
         throw new Error("Reaction already exists");
@@ -300,7 +312,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
             )
           )
         )
-        .one();
+        .one()
+        .run();
 
       if (!message) {
         throw new Error("Message not found");
@@ -310,7 +323,8 @@ export const createReactionClientMutators = (session: SessionContext) => ({
         .where("messageId", "=", messageId)
         .where("emoji", "=", emoji)
         .where("memberId", "=", session.memberId)
-        .one();
+        .one()
+        .run();
 
       if (!reaction) {
         throw new Error("Reaction already exists");

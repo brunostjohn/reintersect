@@ -61,7 +61,7 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
         { name: "zero-process-push", op: "zero.push" },
         async () =>
           await processor.process(
-            startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
+            await startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
               createServerMutators(zeroSession)
             ),
             request

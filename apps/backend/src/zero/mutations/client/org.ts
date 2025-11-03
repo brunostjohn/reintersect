@@ -29,7 +29,8 @@ export const createOrgClientMutators = (session: SessionContext) =>
                 q.where("firstName", "!=", "null").where("lastName", "!=", "null")
               )
           )
-          .one();
+          .one()
+          .run();
 
         if (!org) {
           throw new Error("Organization not found");
@@ -63,7 +64,8 @@ export const createOrgClientMutators = (session: SessionContext) =>
                 q.where("firstName", "!=", "null").where("lastName", "!=", "null")
               )
           )
-          .one();
+          .one()
+          .run();
 
         if (!org) {
           throw new Error("Organization not found");
@@ -95,7 +97,8 @@ export const createOrgClientMutators = (session: SessionContext) =>
               .where("deactivated", "=", false)
               .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
           )
-          .one();
+          .one()
+          .run();
 
         if (!org) {
           throw new Error("Organization not found");
@@ -108,7 +111,8 @@ export const createOrgClientMutators = (session: SessionContext) =>
           .whereExists("user", (q) =>
             q.where("firstName", "!=", "null").where("lastName", "!=", "null")
           )
-          .one();
+          .one()
+          .run();
 
         if (!member) {
           throw new Error("Member not found");

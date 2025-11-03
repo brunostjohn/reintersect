@@ -114,7 +114,6 @@
       </div>
     </div>
 
-    {#key post.title}
       <Tiptap
         class="mb-2 px-6 text-3xl font-semibold"
         json={post.title as unknown as JSONContent}
@@ -123,8 +122,7 @@
         autofocus={false}
         disableDefaultExtensions
       />
-    {/key}
-    {#key post.content}
+
       <Tiptap
         json={post.content as JSONContent}
         editable={false}
@@ -133,7 +131,6 @@
         class="mb-6 px-6"
         type="posts"
       />
-    {/key}
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={false} />

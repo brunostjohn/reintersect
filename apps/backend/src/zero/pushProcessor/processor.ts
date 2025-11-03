@@ -15,6 +15,7 @@ import { assert } from "../../../node_modules/@rocicorp/zero/out/shared/src/asse
 import { must } from "../../../node_modules/@rocicorp/zero/out/shared/src/must";
 import type { LogLevel } from "@rocicorp/logger";
 import { startSpan } from "@sentry/opentelemetry";
+import { log } from "@/log";
 
 export class PushProcessor<
   D extends Database<ExtractTransactionType<D>>,
@@ -91,6 +92,8 @@ export class PushProcessor<
     key: string,
     args: ReadonlyJSONValue
   ): Promise<void> {
+    log.debug({ key, args }, "Dispatching mutation");
+
     const [namespace, name] = splitMutatorKey(key);
     if (name === undefined) {
       const mutator = mutators[namespace];

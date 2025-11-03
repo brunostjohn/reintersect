@@ -38,7 +38,8 @@ export const createSearchClientMutators = (session: SessionContext) =>
         const search = await tx.query.searchQuery
           .where("id", "=", id)
           .where("memberId", "=", session.memberId)
-          .one();
+          .one()
+          .run();
         if (!search) {
           throw new Error("Search not found");
         }

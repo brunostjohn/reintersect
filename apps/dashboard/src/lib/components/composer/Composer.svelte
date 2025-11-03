@@ -172,6 +172,7 @@
 
   const z = useZero();
   let isPending = $state(false);
+
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
 

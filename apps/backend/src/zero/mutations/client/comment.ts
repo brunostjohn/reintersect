@@ -28,7 +28,8 @@ export const createCommentClientMutators = (session: SessionContext) =>
                   )
               )
           )
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found");
@@ -62,7 +63,8 @@ export const createCommentClientMutators = (session: SessionContext) =>
               )
             )
           )
-          .one();
+          .one()
+          .run();
 
         if (!comment) {
           throw new Error("Comment not found");
