@@ -1,6 +1,7 @@
 import { default as pino, transport } from "pino";
 import { dev } from "./dev";
 import { Resource } from "sst";
+import "@axiomhq/pino";
 
 export const log = pino(
   dev

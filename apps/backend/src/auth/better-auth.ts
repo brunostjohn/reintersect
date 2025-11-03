@@ -332,6 +332,8 @@ export const auth = betterAuth({
         "app://",
         "app://-",
         "https://dev.dashboard-internal.corp.reintersect.com",
+        "https://dev.panopticon-internal.corp.reintersect.com",
+        "https://panopticon.reintersect.com",
       ]
     : [
         "http://localhost:5173",
