@@ -1,7 +1,7 @@
-import { default as pino, transport } from "pino";
+import { default as pino } from "pino";
 import { dev } from "./dev";
 import { Resource } from "sst";
-import "@axiomhq/pino";
+import axiomTransport from "@axiomhq/pino";
 
 export const log = pino(
   dev
@@ -14,14 +14,8 @@ export const log = pino(
           },
         },
       }
-    : { level: "info" },
-  dev
-    ? undefined
-    : transport({
-        target: "@axiomhq/pino",
-        options: {
-          dataset: process.env.AXIOM_DATASET,
-          token: Resource.AXIOM_TOKEN.value,
-        },
+    : axiomTransport({
+        dataset: process.env.AXIOM_DATASET!,
+        token: Resource.AXIOM_TOKEN.value,
       })
 );
