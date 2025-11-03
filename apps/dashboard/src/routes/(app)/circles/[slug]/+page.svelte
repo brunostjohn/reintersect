@@ -7,6 +7,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
   import { useResizeObserver } from "runed";
+  import { onMount } from "svelte";
 
   const { data }: PageProps = $props();
 
@@ -20,15 +21,31 @@
     }
   });
 
-  const teamWrapper = document.getElementById("team-wrapper") as HTMLElement;
-  const mainContent = document.getElementById("main-content") as HTMLElement;
+  let teamWrapper = $state<HTMLElement | null>(
+    document.getElementById("team-wrapper") as HTMLElement
+  );
+  let mainContent = $state<HTMLElement | null>(
+    document.getElementById("main-content") as HTMLElement
+  );
   let list = $state<VirtualizerHandle | null>(null);
-  let teamWrapperHeight = $state(teamWrapper?.clientHeight);
-  const marginHeight = $derived(teamWrapperHeight - (list?.getScrollSize() ?? 0));
+  // we just need this for init
+  // svelte-ignore state_referenced_locally
+  let teamWrapperHeight = $state(teamWrapper?.clientHeight ?? 0);
+  const marginHeight = $derived(Math.max(0, teamWrapperHeight - (list?.getScrollSize() ?? 0)));
 
-  useResizeObserver(teamWrapper, ([entry]) => {
-    teamWrapperHeight = entry.contentRect.height;
+  onMount(() => {
+    teamWrapper = document.getElementById("team-wrapper") as HTMLElement;
+    mainContent = document.getElementById("main-content") as HTMLElement;
+
+    teamWrapperHeight = teamWrapper?.clientHeight ?? 0;
   });
+
+  useResizeObserver(
+    () => teamWrapper,
+    ([entry]) => {
+      teamWrapperHeight = entry.contentRect.height;
+    }
+  );
 </script>
 
 <NewPost teamName={teamQuery.current?.name} teamSlug={data.slug} />

@@ -65,7 +65,11 @@ if (!dev) {
       cowsay,
       /\[Featurebase SDK\] Initializing SDK!/,
       /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
+      "[Featurebase SDK] Skipping 'identify' action because the same data was sent in the last",
+      "[Featurebase SDK] Error in 'identify' action: Failed to fetch",
+      "IDBNotFoundError",
       "data is undefined",
+      "No error message",
       "%c",
     ],
   });

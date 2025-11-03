@@ -52,15 +52,15 @@ export const auth = createAuthClient({
 
         scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
 
-        captureException(
-          new Error(error.statusText ?? error.message ?? "Unknown error", { cause: error }),
-          {
+        const msg = error.statusText ?? error.message ?? "Unknown error";
+
+        if (!msg.includes("No error message"))
+          captureException(new Error(msg, { cause: error }), {
             extra: {
               request,
               response,
             },
-          }
-        );
+          });
       });
     },
   },

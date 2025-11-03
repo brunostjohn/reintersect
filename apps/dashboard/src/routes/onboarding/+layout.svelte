@@ -25,7 +25,6 @@
 
   onMount(() => {
     authQuery.refetch().then(() => {
-      console.log("authQuery", authQuery.data);
       if (!assertUser()) {
         if (dev) console.warn("no user, redirecting to auth");
         goto(resolve("/auth"));

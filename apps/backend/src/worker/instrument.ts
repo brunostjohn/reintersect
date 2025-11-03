@@ -74,7 +74,7 @@ if (!dev && process.env.REINTERSECT_WORKER) {
     onFatalError: (error) => {
       log.error(error, "A Sentry error occurred");
     },
-    ignoreErrors: ["Connection is closed."],
+    ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
   });
 
   const sdk = new NodeSDK({
