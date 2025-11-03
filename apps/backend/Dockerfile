@@ -9,8 +9,10 @@ WORKDIR /usr/src/app
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --filter=@reintersect/backend
 RUN pnpm deploy --filter=@reintersect/backend --prod /prod/backend
 
-FROM oven/bun:1.3.1-debian AS runner
+FROM oven/bun:1.3.1-debian AS base_runner
 RUN apt-get update && apt-get install -y openssl libc-bin curl
+
+FROM base_runner
 COPY --from=build /prod/backend /prod/backend
 WORKDIR /prod/backend
 ARG APP_ENV=production
