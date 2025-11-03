@@ -7,6 +7,7 @@ import { withValidation, type ReadonlyJSONValue } from "@rocicorp/zero";
 import { Resource } from "sst";
 import { auth } from "@/auth";
 import { createServerMutators } from "@/zero/mutations/server";
+import { startSpan } from "@sentry/opentelemetry";
 
 const processor = new PushProcessor(
   new ZQLDatabase(
@@ -56,7 +57,16 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
         userId: user.id,
       };
 
-      const result = await processor.process(createServerMutators(zeroSession), request);
+      const result = await startSpan(
+        { name: "zero-process-push", op: "zero.push" },
+        async () =>
+          await processor.process(
+            startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
+              createServerMutators(zeroSession)
+            ),
+            request
+          )
+      );
 
       return result;
     },
@@ -85,10 +95,17 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
         userId: user.id,
       };
 
-      const res = await handleGetQueriesRequest(
-        (name, args) => getQuery(zeroSession, name, args),
-        schema,
-        request
+      const res = startSpan(
+        { name: "zero-handle-queries", op: "zero.queries" },
+        async () =>
+          await handleGetQueriesRequest(
+            (name, args) =>
+              startSpan({ name: `QUERY ${name}`, op: "zero.query" }, async () =>
+                getQuery(zeroSession, name, args)
+              ),
+            schema,
+            request
+          )
       );
       return res;
     },

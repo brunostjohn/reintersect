@@ -1,22 +1,17 @@
 import { bunPluginPino } from "bun-plugin-pino";
 
 await Bun.build({
-  outdir: "dist",
+  outdir: "dist/server",
   sourcemap: true,
   minify: true,
-  entrypoints: [
-    "./src/index.ts",
-    "./dist/@axiomhq-pino.js",
-    "./dist/pino-file.js",
-    "./dist/pino-worker.js",
-    "./dist/thread-stream-worker.js",
-  ],
+  entrypoints: ["./src/index.ts"],
   minifyWhitespace: true,
   minifySyntax: true,
   target: "bun",
-  compile: {
-    target: "bun-linux-arm64",
-    outfile: "server",
-  },
+  external: ["@axiomhq/pino", "ioredis", "pino", "postgres"],
+  //   compile: {
+  //     target: "bun-linux-arm64",
+  //     outfile: "server",
+  //   },
   plugins: [bunPluginPino({ transports: ["@axiomhq/pino"] })],
 });
