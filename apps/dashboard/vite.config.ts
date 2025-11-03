@@ -6,6 +6,7 @@ import devtoolsJson from "vite-plugin-devtools-json";
 import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 import { existsSync } from "fs";
 import { join } from "path";
+import bannerPlugin from "vite-plugin-banner";
 
 const commitHash =
   process.env.CF_PAGES === "1"
@@ -19,6 +20,8 @@ const initTasks = async () => {
 };
 
 initTasks();
+
+const banner = `Made with love in Dublin and SF by Reintersect.`;
 
 export default defineConfig({
   test: {
@@ -60,6 +63,7 @@ export default defineConfig({
     }),
     sveltekit(),
     devtoolsJson(),
+    bannerPlugin(banner),
   ],
   optimizeDeps: {
     include: ["@reintersect/ui"],

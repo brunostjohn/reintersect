@@ -92,6 +92,7 @@
     "undici-types": "catalog:",
     "virtua": "0.45.3",
     "vite": "catalog:",
+    "vite-plugin-banner": "catalog:",
     "vite-plugin-devtools-json": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:",
