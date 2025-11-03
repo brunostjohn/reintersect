@@ -19,7 +19,7 @@ import {
 } from "@sentry/node";
 import { Resource } from "sst";
 import { posthog } from "@/posthog";
-import { log } from "@/log";
+import { log } from "@/worker/log";
 import { register } from "node:module";
 register("@opentelemetry/instrumentation/hook.mjs");
 

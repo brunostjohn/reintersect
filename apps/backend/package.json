@@ -92,6 +92,7 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/react": "catalog:",
     "@types/turndown": "^5.0.5",
+    "bun-plugin-pino": "^1.4.0",
     "bun-types": "latest",
     "eslint": "catalog:",
     "import-in-the-middle": "^1.14.2",

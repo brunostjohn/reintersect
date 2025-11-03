@@ -785,6 +785,9 @@ importers:
       '@types/turndown':
         specifier: ^5.0.5
         version: 5.0.5
+      bun-plugin-pino:
+        specifier: ^1.4.0
+        version: 1.4.0(typescript@5.9.2)
       bun-types:
         specifier: latest
         version: 1.3.1(@types/react@19.0.9)
@@ -7972,6 +7975,11 @@ packages:
 
   bullmq@5.58.5:
     resolution: {integrity: sha512-0A6Qjxdn8j7aOcxfRZY798vO/aMuwvoZwfE6a9EOXHb1pzpBVAogsc/OfRWeUf+5wMBoYB5nthstnJo/zrQOeQ==}
+
+  bun-plugin-pino@1.4.0:
+    resolution: {integrity: sha512-Ue+ZZTwrifKZkyau9yvLL689eRnBo6FsAK1C4QC8gAPKJMmj/U/9By+UgDsxas6OsTWArl0QqkWommdK/pzrCA==}
+    peerDependencies:
+      typescript: ^5.0.0
 
   bun-types@1.2.22:
     resolution: {integrity: sha512-hwaAu8tct/Zn6Zft4U9BsZcXkYomzpHJX28ofvx7k0Zz2HNz54n1n+tDgxoWFGB4PcFvJXJQloPhaV2eP3Q6EA==}
@@ -15747,7 +15755,7 @@ snapshots:
       '@prisma/client': 5.22.0(prisma@5.22.0)
       '@types/better-sqlite3': 7.6.13
       '@types/prompts': 2.4.9
-      better-auth: 1.3.18(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1))(react-dom@19.1.1(react@19.1.1))(react@19.1.1)(solid-js@1.9.9)(svelte@5.39.13)
+      better-auth: 1.3.18(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1))(react-dom@19.1.1(react@19.1.1))(react@19.1.1)(solid-js@1.9.9)(svelte@5.39.13)
       better-sqlite3: 12.2.0
       c12: 3.3.0(magicast@0.3.5)
       chalk: 5.6.2
@@ -22487,7 +22495,7 @@ snapshots:
   '@vercel/analytics@1.5.0(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1))(react@19.1.1)(svelte@5.39.13)':
     optionalDependencies:
       '@sveltejs/kit': 2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1))
-      next: 15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
+      next: 15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
       react: 19.1.1
       svelte: 5.39.13
 
@@ -22513,7 +22521,7 @@ snapshots:
   '@vercel/speed-insights@1.2.0(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1))(react@19.1.1)(svelte@5.39.13)':
     optionalDependencies:
       '@sveltejs/kit': 2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1))
-      next: 15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
+      next: 15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
       react: 19.1.1
       svelte: 5.39.13
 
@@ -22897,29 +22905,6 @@ snapshots:
       mailchecker: 6.0.18
       validator: 13.15.15
 
-  better-auth@1.3.18(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1))(react-dom@19.1.1(react@19.1.1))(react@19.1.1)(solid-js@1.9.9)(svelte@5.39.13):
-    dependencies:
-      '@better-auth/core': 1.3.18
-      '@better-auth/utils': 0.3.0
-      '@better-fetch/fetch': 1.1.18
-      '@noble/ciphers': 2.0.1
-      '@noble/hashes': 2.0.1
-      '@simplewebauthn/browser': 13.2.0
-      '@simplewebauthn/server': 13.2.0
-      better-call: 1.0.19
-      defu: 6.1.4
-      jose: 6.1.0
-      kysely: 0.28.7
-      nanostores: 1.0.1
-      zod: 4.1.8
-    optionalDependencies:
-      '@sveltejs/kit': 2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1))
-      next: 15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
-      react: 19.1.1
-      react-dom: 19.1.1(react@19.1.1)
-      solid-js: 1.9.9
-      svelte: 5.39.13
-
   better-auth@1.3.18(@sveltejs/kit@2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(next@15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.0.0(react@19.0.0))(react@19.0.0))(react-dom@19.0.0(react@19.0.0))(react@19.0.0)(solid-js@1.9.9)(svelte@5.39.13):
     dependencies:
       '@better-auth/core': 1.3.18
@@ -22960,7 +22945,7 @@ snapshots:
       zod: 4.1.8
     optionalDependencies:
       '@sveltejs/kit': 2.46.5(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1)))(svelte@5.39.13)(vite@7.1.5(@types/node@22.18.3)(jiti@2.6.0)(tsx@4.20.5)(yaml@2.8.1))
-      next: 15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
+      next: 15.5.3(@babel/core@7.28.4)(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1)
       react: 19.1.1
       react-dom: 19.1.1(react@19.1.1)
       solid-js: 1.9.9
@@ -23115,6 +23100,10 @@ snapshots:
       uuid: 9.0.1
     transitivePeerDependencies:
       - supports-color
+
+  bun-plugin-pino@1.4.0(typescript@5.9.2):
+    dependencies:
+      typescript: 5.9.2
 
   bun-types@1.2.22(@types/react@19.1.13):
     dependencies:
@@ -26685,31 +26674,6 @@ snapshots:
     transitivePeerDependencies:
       - '@babel/core'
       - babel-plugin-macros
-
-  next@15.5.3(@opentelemetry/api@1.9.0)(react-dom@19.1.1(react@19.1.1))(react@19.1.1):
-    dependencies:
-      '@next/env': 15.5.3
-      '@swc/helpers': 0.5.15
-      caniuse-lite: 1.0.30001741
-      postcss: 8.4.31
-      react: 19.1.1
-      react-dom: 19.1.1(react@19.1.1)
-      styled-jsx: 5.1.6(@babel/core@7.28.4)(react@19.1.1)
-    optionalDependencies:
-      '@next/swc-darwin-arm64': 15.5.3
-      '@next/swc-darwin-x64': 15.5.3
-      '@next/swc-linux-arm64-gnu': 15.5.3
-      '@next/swc-linux-arm64-musl': 15.5.3
-      '@next/swc-linux-x64-gnu': 15.5.3
-      '@next/swc-linux-x64-musl': 15.5.3
-      '@next/swc-win32-arm64-msvc': 15.5.3
-      '@next/swc-win32-x64-msvc': 15.5.3
-      '@opentelemetry/api': 1.9.0
-      sharp: 0.34.3
-    transitivePeerDependencies:
-      - '@babel/core'
-      - babel-plugin-macros
-    optional: true
 
   nice-try@1.0.5: {}
 
