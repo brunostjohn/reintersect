@@ -1,11 +1,11 @@
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import Typography from "@tiptap/extension-typography";
+import { Typography } from "@tiptap/extension-typography";
 import type { TiptapProps } from "../Tiptap.svelte";
-import Emoji from "@tiptap/extension-emoji";
+import { Emoji } from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
 import { EditorIdExtension } from "../editorIdExtension";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { createLowlight, all } from "lowlight";
 import { ignoreEnter } from "../ignoreEnter";
 import { ignoreCmdEnter } from "../ignoreCmdEnter";
