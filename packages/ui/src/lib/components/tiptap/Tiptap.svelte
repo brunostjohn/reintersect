@@ -16,12 +16,14 @@
     fuckYourPadding?: boolean;
     placeholderOnlyFirstLine?: boolean;
     shiftEnterIsNewLine?: boolean;
+    disableBubbleMenu?: boolean;
+    disableLinkBubbleMenu?: boolean;
     type: ExtensionType;
   }
 </script>
 
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { getAllContexts, tick, untrack } from "svelte";
   import { Editor, type JSONContent } from "@tiptap/core";
   import { cn } from "$lib/components/ui";
   import BubbleMenuExt from "@tiptap/extension-bubble-menu";
@@ -30,6 +32,7 @@
   import { getExtensions, type ExtensionType } from "./extensions/extensions";
   import { appendIf, isEmptyContent, trimJsonContent } from "./utils";
   import { splitter } from "./stateOriginSplitter.svelte";
+  import type { HTMLAttributes } from "svelte/elements";
 
   let {
     class: className,
@@ -47,8 +50,11 @@
     placeholderOnlyFirstLine = false,
     ignoreEnter = false,
     shiftEnterIsNewLine = false,
+    disableBubbleMenu = false,
     type,
-  }: TiptapProps = $props();
+    disableLinkBubbleMenu = false,
+    ...rest
+  }: TiptapProps & HTMLAttributes<HTMLDivElement> = $props();
 
   let editor: Editor | null = $state.raw(null);
 
@@ -83,7 +89,7 @@
   export const getEditorId = () => editorId;
   export const scollIntoView = () => editorContainer?.scrollIntoView({ behavior: "smooth" });
 
-  // let bitchAss = undefined;
+  const contexts = getAllContexts();
 
   $effect(() => {
     tick().then(() => {
@@ -93,7 +99,7 @@
         editor = new Editor({
           element: editorContainer,
           extensions: [
-            ...getExtensions(type, {
+            ...getExtensions(type, contexts, {
               bubbleMenuContainer: bubbleMenuContainer!,
               editable,
               disableDragHandle,
@@ -105,7 +111,9 @@
               editorId,
             }),
             ...appendIf(
-              !!bubbleMenuContainer && (type === "posts" || type === "comments"),
+              !disableBubbleMenu &&
+                !!bubbleMenuContainer &&
+                (type === "posts" || type === "comments"),
               BubbleMenuExt.configure({
                 element: bubbleMenuContainer!,
                 options: {
@@ -144,14 +152,14 @@
   });
 </script>
 
-<div class="w-full {className}">
-  {#if !disableDefaultExtensions && editable && (type === "posts" || type === "comments")}
-    <div bind:this={bubbleMenuContainer}>
+<div {...rest} class="w-full {className}">
+  {#if !disableDefaultExtensions && editable && (type === "posts" || type === "comments") && !disableBubbleMenu}
+    <div tabindex="-1" bind:this={bubbleMenuContainer}>
       <BubbleMenu {editor} />
     </div>
   {/if}
 
-  {#if editable && editor}
+  {#if editable && editor && !disableLinkBubbleMenu}
     <LinkBubbleMenu {editor} />
   {/if}
 

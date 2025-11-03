@@ -40,7 +40,7 @@ export interface SvelteNodeViewRendererOptions extends NodeViewRendererOptions {
 class SvelteNodeView extends NodeView<
   Component<NodeViewProps>,
   Editor,
-  SvelteNodeViewRendererOptions
+  SvelteNodeViewRendererOptions & { context: Map<any, any> }
 > {
   declare renderer: SvelteRenderer<Component<NodeViewProps>, NodeViewProps>;
 
@@ -77,6 +77,9 @@ class SvelteNodeView extends NodeView<
     const context = new Map();
     context.set(TIPTAP_NODE_VIEW, {
       onDragStart: this.onDragStart.bind(this),
+    });
+    Object.entries(this.options?.context ?? {}).forEach(([key, value]) => {
+      context.set(key, value);
     });
 
     const as = this.options.as ?? (this.node.isInline ? "span" : "div");
@@ -249,9 +252,10 @@ class SvelteNodeView extends NodeView<
 const SvelteNodeViewRenderer =
   (
     component: Component<NodeViewProps>,
+    contexts: Map<any, any>,
     options?: Partial<SvelteNodeViewRendererOptions>
   ): NodeViewRenderer =>
   (props): SvelteNodeView =>
-    new SvelteNodeView(component, props, options);
+    new SvelteNodeView(component, props, { ...options, context: contexts });
 
 export default SvelteNodeViewRenderer;

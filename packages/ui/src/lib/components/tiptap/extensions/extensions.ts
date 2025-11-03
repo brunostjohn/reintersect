@@ -3,7 +3,7 @@ import { getMessagesExtensions } from "./messages";
 import { getPostsExtensions } from "./posts";
 import { getCommentsExtensions } from "./comments";
 import { getTitleExtensions } from "./title";
-import memoise from "memoize";
+import type { Contexts } from "../context";
 
 type ExtensionConfig = Omit<TiptapProps, "type"> & {
   bubbleMenuContainer?: HTMLElement;
@@ -20,26 +20,8 @@ const extensionCallbacks = {
   title: getTitleExtensions,
 } as const;
 
-export const getExtensions = memoise(
-  (type: ExtensionType, config: ExtensionConfig) => {
-    return extensionCallbacks[type]({ ...config, type });
-  },
-  {
-    cacheKey: ([
-      type,
-      {
-        autofocus,
-        editable,
-        disableDragHandle,
-        ignoreCmdEnter,
-        ignoreEnter,
-        disableDefaultExtensions,
-        placeholderOnlyFirstLine,
-        shiftEnterIsNewLine,
-      },
-    ]) =>
-      `${type}-${autofocus}-${editable}-${disableDragHandle}-${ignoreCmdEnter}-${ignoreEnter}-${disableDefaultExtensions}-${placeholderOnlyFirstLine}-${shiftEnterIsNewLine}`,
-  }
-);
+export const getExtensions = (type: ExtensionType, contexts: Contexts, config: ExtensionConfig) => {
+  return extensionCallbacks[type]({ ...config, type, contexts });
+};
 
 export type { ExtensionConfig, ExtensionType, ExtensionCallback };

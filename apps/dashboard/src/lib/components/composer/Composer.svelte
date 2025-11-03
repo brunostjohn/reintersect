@@ -254,6 +254,7 @@
         bind:this={editorRef}
         ignoreCmdEnter
         type="posts"
+        disableBubbleMenu
       />
     </div>
     <div class="flex justify-end">

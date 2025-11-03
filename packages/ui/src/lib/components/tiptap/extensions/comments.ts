@@ -12,10 +12,12 @@ import Emoji from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
 import { EditorIdExtension } from "../editorIdExtension";
 import { SlashCommandExtension } from "../slashMenu";
+import type { Contexts } from "../context";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
   editorId?: string;
+  contexts: Contexts;
 };
 
 export const getCommentsExtensions = (config: ExtensionConfig) => {
@@ -24,6 +26,7 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
     placeholder = "Press '/' for commands...",
     bubbleMenuContainer = undefined,
     editorId = "",
+    contexts,
   } = config;
 
   const lowlight = createLowlight(all);
@@ -49,8 +52,8 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
       lowlight,
     }),
     Typography.configure({}),
-    FileNode,
-    Image,
+    FileNode.configure({ contexts }),
+    Image.configure({ contexts }),
     FileHandler.configure({
       allowBase64: true,
       allowedMimeTypes: [], // allow all mime types
