@@ -14,6 +14,7 @@ import {
 import { assert } from "../../../node_modules/@rocicorp/zero/out/shared/src/asserts";
 import { must } from "../../../node_modules/@rocicorp/zero/out/shared/src/must";
 import type { LogLevel } from "@rocicorp/logger";
+import { startSpan } from "@sentry/opentelemetry";
 
 export class PushProcessor<
   D extends Database<ExtractTransactionType<D>>,
@@ -74,11 +75,13 @@ export class PushProcessor<
   #processMutation(
     mutators: MD,
     transact: TransactFn,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
     _mutation: CustomMutation
   ): Promise<MutationResponse> {
     return transact(this.#dbProvider, (tx, name, args) =>
-      this.#dispatchMutation(mutators, tx, name, args)
+      startSpan({ name: `MUTATE ${name}`, op: "zero.mutate" }, async () =>
+        this.#dispatchMutation(mutators, tx, name, args)
+      )
     );
   }
 

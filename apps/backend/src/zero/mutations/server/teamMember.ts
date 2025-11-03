@@ -46,7 +46,7 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
             properties: {
               teamSlug,
               memberId,
-              teamId: team.id,
+              teamId: team?.id,
             },
             groups: {
               company: session.orgId,
