@@ -19,7 +19,6 @@
 
 <script lang="ts">
   import { onMount, setContext, type Snippet } from "svelte";
-  import { fromStore } from "svelte/store";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { watch } from "runed";
@@ -47,53 +46,51 @@
 
   setContext(AUTH_CTX_KEY, authContext);
 
-  const store_queryResult = createAuthQuery();
+  const queryResult = createAuthQuery();
 
-  const queryResult = fromStore(store_queryResult);
-
-  const assertMember = () => !!queryResult.current.data?.member?.id;
+  const assertMember = () => !!queryResult.data?.member?.id;
   // @ts-expect-error - this exists
-  const assertOrganization = () => !!queryResult.current.data?.session?.activeOrganizationId;
-  const assertUser = () => !!queryResult.current.data?.user?.id;
+  const assertOrganization = () => !!queryResult.data?.session?.activeOrganizationId;
+  const assertUser = () => !!queryResult.data?.user?.id;
   const assertUserCompletedOnboarding = () =>
     // @ts-expect-error - this exists
-    !!queryResult.current.data?.user?.firstName && !!queryResult.current.data?.user?.lastName;
+    !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
 
   const assignAuthContext = () => {
-    if (authContext.memberId !== queryResult.current.data?.member?.id) {
+    if (authContext.memberId !== queryResult.data?.member?.id) {
       // @ts-expect-error - this is fine
-      authContext.memberId = queryResult.current.data?.member?.id;
+      authContext.memberId = queryResult.data?.member?.id;
     }
 
     // @ts-expect-error - this is fine
-    if (authContext.orgId !== queryResult.current.data?.session?.activeOrganizationId) {
+    if (authContext.orgId !== queryResult.data?.session?.activeOrganizationId) {
       // @ts-expect-error - this is fine
-      authContext.orgId = queryResult.current.data?.session?.activeOrganizationId;
+      authContext.orgId = queryResult.data?.session?.activeOrganizationId;
     }
 
-    if (authContext.userId !== queryResult.current.data?.user?.id) {
+    if (authContext.userId !== queryResult.data?.user?.id) {
       // @ts-expect-error - this is fine
-      authContext.userId = queryResult.current.data?.user?.id;
+      authContext.userId = queryResult.data?.user?.id;
     }
 
-    if (authContext.featurebaseHash !== queryResult.current.data?.featurebaseHash) {
-      authContext.featurebaseHash = queryResult.current.data?.featurebaseHash;
+    if (authContext.featurebaseHash !== queryResult.data?.featurebaseHash) {
+      authContext.featurebaseHash = queryResult.data?.featurebaseHash;
     }
 
-    if (authContext.featurebaseToken !== queryResult.current.data?.featurebaseToken) {
-      authContext.featurebaseToken = queryResult.current.data?.featurebaseToken;
+    if (authContext.featurebaseToken !== queryResult.data?.featurebaseToken) {
+      authContext.featurebaseToken = queryResult.data?.featurebaseToken;
     }
 
-    if (authContext.intercomHash !== queryResult.current.data?.intercomHash) {
-      authContext.intercomHash = queryResult.current.data?.intercomHash;
+    if (authContext.intercomHash !== queryResult.data?.intercomHash) {
+      authContext.intercomHash = queryResult.data?.intercomHash;
     }
 
-    if (authContext.intercomToken !== queryResult.current.data?.intercomToken) {
-      authContext.intercomToken = queryResult.current.data?.intercomToken;
+    if (authContext.intercomToken !== queryResult.data?.intercomToken) {
+      authContext.intercomToken = queryResult.data?.intercomToken;
     }
 
-    if (authContext.meilisearchToken !== queryResult.current.data?.meilisearchToken) {
-      authContext.meilisearchToken = queryResult.current.data?.meilisearchToken;
+    if (authContext.meilisearchToken !== queryResult.data?.meilisearchToken) {
+      authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
   };
 
@@ -125,25 +122,25 @@
 
   watch.pre(
     [
-      () => queryResult.current.data?.member?.id,
+      () => queryResult.data?.member?.id,
       // @ts-expect-error - this exists
-      () => queryResult.current.data?.session?.activeOrganizationId,
-      () => queryResult.current.data?.user?.id,
-      () => queryResult.current.data?.featurebaseHash,
-      () => queryResult.current.data?.featurebaseToken,
-      () => queryResult.current.data?.intercomHash,
-      () => queryResult.current.data?.intercomToken,
+      () => queryResult.data?.session?.activeOrganizationId,
+      () => queryResult.data?.user?.id,
+      () => queryResult.data?.featurebaseHash,
+      () => queryResult.data?.featurebaseToken,
+      () => queryResult.data?.intercomHash,
+      () => queryResult.data?.intercomToken,
       // @ts-expect-error - this exists
-      () => queryResult.current.data?.user?.firstName,
+      () => queryResult.data?.user?.firstName,
       // @ts-expect-error - this exists
-      () => queryResult.current.data?.user?.lastName,
-      () => queryResult.current.data?.meilisearchToken,
+      () => queryResult.data?.user?.lastName,
+      () => queryResult.data?.meilisearchToken,
     ],
     assignAuthContext
   );
 
   onMount(() => {
-    queryResult.current.refetch().then(() => {
+    queryResult.refetch().then(() => {
       assignAuthContext();
       handleInit();
     });

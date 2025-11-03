@@ -7,7 +7,6 @@
   import { captureException } from "@sentry/sveltekit";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { inviteMemberFormSchema } from "./inviteMemberFormSchema";
-  import { reactiveQueryArgs } from "$lib/hooks";
   import { edenRaw, type InferInput } from "$lib/backendClient";
 
   interface Props {
@@ -16,34 +15,35 @@
 
   const { onInvited }: Props = $props();
 
-  const inviteMemberMutation = createMutation(
-    reactiveQueryArgs(() => ({
-      mutationFn: async (member: InferInput["member"]["post"]["body"]) => {
-        const { data, error } = await edenRaw.member.post(member, {
-          headers: {
-            transformed: true,
-          },
-        });
-        if (error) throw error;
+  const inviteMemberMutation = createMutation(() => ({
+    mutationFn: async (member: InferInput["member"]["post"]["body"]) => {
+      const { data, error } = await edenRaw.member.post(member, {
+        headers: {
+          transformed: true,
+        },
+      });
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to invite member", { cause: error });
 
-        return data;
-      },
-      onSuccess: async () => {
-        toast.success("Member invited");
-        onInvited();
-      },
-      onError: (e) => {
-        captureException(e);
-        toast.error("Failed to invite member");
-      },
-    }))
-  );
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("Member invited");
+      onInvited();
+    },
+    onError: (e) => {
+      captureException(e);
+      toast.error("Failed to invite member");
+    },
+  }));
 
   const form = superForm(defaults(zod(inviteMemberFormSchema)), {
     validators: zodClient(inviteMemberFormSchema),
     SPA: true,
     onUpdate: async () => {
-      await $inviteMemberMutation.mutateAsync({
+      await inviteMemberMutation.mutateAsync({
         email: $formData.email,
         role: $formData.role,
       });

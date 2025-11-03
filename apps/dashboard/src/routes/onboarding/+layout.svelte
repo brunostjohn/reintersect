@@ -1,11 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { createAuthQuery } from "$lib/components/authQuery";
-  // eslint-disable-next-line import-x/no-duplicates
-  import { fromStore } from "svelte/store";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  // eslint-disable-next-line import-x/no-duplicates
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { useTitleOverride } from "$lib/hooks";
@@ -17,19 +14,18 @@
 
   const { children }: Props = $props();
 
-  const authQuery__store = createAuthQuery();
-  const authQuery = fromStore(authQuery__store);
+  const authQuery = createAuthQuery();
 
-  const assertUser = () => !!authQuery.current.data?.user?.id;
+  const assertUser = () => !!authQuery.data?.user?.id;
   // @ts-expect-error - this exists
-  const assertOrganization = () => !!authQuery.current.data?.session?.activeOrganizationId;
+  const assertOrganization = () => !!authQuery.data?.session?.activeOrganizationId;
   const assertHasName = () =>
     // @ts-expect-error - this exists
-    !!authQuery.current.data?.user?.firstName && !!authQuery.current.data?.user?.lastName;
+    !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
 
   onMount(() => {
-    authQuery.current.refetch().then(() => {
-      console.log("authQuery", authQuery.current.data);
+    authQuery.refetch().then(() => {
+      console.log("authQuery", authQuery.data);
       if (!assertUser()) {
         if (dev) console.warn("no user, redirecting to auth");
         goto(resolve("/auth"));

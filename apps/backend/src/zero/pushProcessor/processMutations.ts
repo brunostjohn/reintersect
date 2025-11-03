@@ -10,7 +10,7 @@ import {
   type PushBody,
   type PushResponse,
 } from "../../../node_modules/@rocicorp/zero/out/zero-protocol/src/push";
-import { MutationAlreadyProcessedError } from "../../../node_modules/@rocicorp/zero/out/zero-cache/src/services/mutagen/mutagen";
+import { MutationAlreadyProcessedError } from "../../../node_modules/@rocicorp/zero/out/zero-cache/src/services/mutagen/error";
 import { assert } from "../../../node_modules/@rocicorp/zero/out/shared/src/asserts";
 import type { LogContext, LogLevel } from "@rocicorp/logger";
 import { createLogContext } from "./logging";

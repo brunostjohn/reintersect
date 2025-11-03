@@ -1,18 +1,15 @@
 <script lang="ts">
   import { auth } from "$lib/authClient";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
-  // eslint-disable-next-line import-x/no-duplicates
-  import { fromStore } from "svelte/store";
   import { captureException } from "@sentry/sveltekit";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "$lib/components";
   import { Avatar, Separator } from "@reintersect/ui";
   import { ChevronRight } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
-  // eslint-disable-next-line import-x/no-duplicates
   import { onMount } from "svelte";
 
-  const orgsQuery__store = createQuery({
+  const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
     queryFn: async () => {
       const { data, error } = await auth.organization.list();
@@ -22,9 +19,9 @@
       }
       return data;
     },
-  });
+  }));
 
-  const pickOrgMutation__store = createMutation({
+  const pickOrgMutation = createMutation(() => ({
     mutationKey: ["pickOrg"],
     mutationFn: async (organizationId: string) => {
       const { error } = await auth.organization.setActive({ organizationId });
@@ -36,18 +33,15 @@
     onSuccess: async () => {
       await goto(resolve("/"));
     },
-  });
-
-  const orgsQuery = fromStore(orgsQuery__store);
-  const pickOrgMutation = fromStore(pickOrgMutation__store);
+  }));
 
   onMount(() => {
-    orgsQuery.current.refetch().then(() => {
-      if (orgsQuery.current?.data?.length === 1) {
-        pickOrgMutation.current.mutate(orgsQuery.current?.data[0].id);
+    orgsQuery.refetch().then(() => {
+      if (orgsQuery.data?.length === 1) {
+        pickOrgMutation.mutate(orgsQuery.data[0].id);
       }
 
-      if (orgsQuery.current?.data?.length === 0) {
+      if (orgsQuery.data?.length === 0) {
         goto(resolve("/onboarding"));
       }
     });
@@ -67,10 +61,10 @@
       <div class="text-center text-sm">Please pick an organisation to continue.</div>
     </div>
     <div class="flex flex-col gap-4">
-      {#if orgsQuery.current?.data}
-        {#each orgsQuery.current?.data as org, i (org.id)}
+      {#if orgsQuery.data}
+        {#each orgsQuery.data as org, i (org.id)}
           <button
-            onclick={() => pickOrgMutation.current.mutate(org.id)}
+            onclick={() => pickOrgMutation.mutate(org.id)}
             class="group flex items-center gap-4"
           >
             <Avatar.Root class="size-8 rounded-md">
@@ -86,7 +80,7 @@
               class="group-hover:text-primary text-muted-foreground ml-auto size-4 transition-all"
             />
           </button>
-          {@const isLast = i === orgsQuery.current?.data?.length - 1}
+          {@const isLast = i === orgsQuery.data?.length - 1}
           {#if !isLast}
             <div
               aria-hidden="true"

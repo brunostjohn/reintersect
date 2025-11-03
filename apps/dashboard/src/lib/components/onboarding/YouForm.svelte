@@ -4,10 +4,10 @@
   import { zod, zodClient } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import { youFormSchema } from "./youFormSchema";
-  import { eden, edenRaw } from "$lib/backendClient";
+  import { edenRaw, type InferInput } from "$lib/backendClient";
   import { goto } from "$app/navigation";
   import { auth } from "$lib/authClient";
   import { resolve } from "$app/paths";
@@ -31,7 +31,19 @@
   }: Props = $props();
 
   const qc = useQueryClient();
-  const youMutation = eden.onboarding.you.post.createMutation({
+  const youMutation = createMutation(() => ({
+    mutationFn: async (data: InferInput["onboarding"]["you"]["post"]["body"]) => {
+      const { data: result, error } = await edenRaw.onboarding.you.post(data, {
+        headers: {
+          transformed: true,
+        },
+      });
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to create onboarding", { cause: error });
+      return result;
+    },
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["authContext"] });
       await qc.refetchQueries({ queryKey: ["authContext"] });
@@ -39,7 +51,7 @@
     onError: async (e) => {
       captureException(e);
     },
-  });
+  }));
 
   const bye = async (orgs?: unknown[] | null) => {
     if (orgs?.length) {
@@ -56,7 +68,7 @@
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
-      await $youMutation.mutateAsync({
+      await youMutation.mutateAsync({
         firstName: data.firstName,
         lastName: data.lastName,
         profilePic: data.profile,
@@ -138,7 +150,7 @@
         </div>
       </div>
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
-        {#key $youMutation.isError}
+        {#key youMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
             <ImageCropper.UploadTrigger>
               <ImageCropper.Preview />

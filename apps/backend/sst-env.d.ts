@@ -173,6 +173,10 @@ declare module "sst" {
       "service": string
       "type": "sst.aws.Service"
     }
+    "ZERO_ADMIN_PASSWORD": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "ZERO_POSTGRES_CONNECTION_STRING": {
       "type": "sst.sst.Secret"
       "value": string

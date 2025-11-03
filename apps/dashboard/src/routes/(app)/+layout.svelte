@@ -59,6 +59,7 @@
         >
           <main
             class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full overflow-x-hidden"
+            id="main-content"
           >
             <svelte:boundary
               onerror={(error) => {

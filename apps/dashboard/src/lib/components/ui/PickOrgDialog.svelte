@@ -4,14 +4,28 @@
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { eden } from "$lib/backendClient";
+  import { edenRaw } from "$lib/backendClient";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { useAuthContext } from "..";
   import { auth } from "$lib/authClient";
 
   interface Props {
     open?: boolean;
   }
 
-  const orgs = eden.organisations.get.createQuery();
+  const authContext = useAuthContext();
+  const orgs = createQuery(() => ({
+    queryKey: ["orgs", authContext.memberId],
+    queryFn: async () => {
+      const { data, error } = await edenRaw.organisations.get();
+      if (error) {
+        captureException(error);
+        throw new Error("Failed to get organisations", { cause: error });
+      }
+      return data;
+    },
+    enabled: !!authContext.memberId,
+  }));
   const qc = useQueryClient();
 
   let { open = $bindable(false) }: Props = $props();
@@ -44,8 +58,8 @@
       <Dialog.Title>Pick an organisation</Dialog.Title>
     </Dialog.Header>
     <div class="flex flex-col gap-2">
-      {#if $orgs.data}
-        {#each $orgs.data?.filter?.((org) => org?.id) as org, i (org.id)}
+      {#if orgs.data}
+        {#each orgs.data?.filter?.((org) => org?.id) as org, i (org.id)}
           <button
             class="flex items-center gap-2"
             onclick={() => setActive(org.id)}
@@ -64,7 +78,7 @@
               <ChevronRight class="ml-auto size-4" />
             {/if}
           </button>
-          {#if i < $orgs.data.length - 1}
+          {#if i < orgs.data.length - 1}
             <div class="px-8">
               <Separator class="my-1" />
             </div>
