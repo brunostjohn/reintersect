@@ -18,7 +18,8 @@ export const createNotificationsClientMutators = (session: SessionContext) =>
         const notification = await tx.query.notification
           .where("id", "=", id)
           .where("memberId", "=", session.memberId)
-          .one();
+          .one()
+          .run();
         if (!notification) {
           throw new Error("Notification not found");
         }
@@ -31,7 +32,8 @@ export const createNotificationsClientMutators = (session: SessionContext) =>
         const notification = await tx.query.notification
           .where("id", "=", id)
           .where("memberId", "=", session.memberId)
-          .one();
+          .one()
+          .run();
         if (!notification) {
           throw new Error("Notification not found");
         }

@@ -28,6 +28,7 @@ const {
   meilisearchUrl,
   meilisearchSearchApiKey,
   meilisearchSearchApiKeyUid,
+  axiomToken,
 } = await import("./secrets");
 const { aphroditeRouter, apolloRouter } = await import("./buckets");
 const { commitHash } = await import("./commitHash");
@@ -75,6 +76,7 @@ const workerService = new sst.aws.Service("WorkerService", {
     meilisearchUrl,
     meilisearchSearchApiKey,
     meilisearchSearchApiKeyUid,
+    axiomToken,
   ],
   environment: {
     APP_ENV: "production",
@@ -89,6 +91,7 @@ const workerService = new sst.aws.Service("WorkerService", {
       $app.stage === "local-dev"
         ? "http://localhost:7700"
         : $interpolate`http://${privateAlb.loadBalancer.dnsName}`,
+    AXIOM_DATASET: `${$app.stage}-reintersect-worker`,
   },
   health: {
     command: ["CMD-SHELL", "curl -f http://localhost:3001/healthz || exit 1"],

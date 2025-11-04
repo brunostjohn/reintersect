@@ -23,7 +23,8 @@ export const createMemberServerMutators = (session: SessionContext) => {
         const memberProfile = await tx.query.member
           .where("id", "=", session.memberId)
           .related("user", (q) => q.one())
-          .one();
+          .one()
+          .run();
 
         assert(!!memberProfile, "Member profile not found");
         assert(!!memberProfile.user, "User not found");

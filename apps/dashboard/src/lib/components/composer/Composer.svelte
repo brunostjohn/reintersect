@@ -172,6 +172,7 @@
 
   const z = useZero();
   let isPending = $state(false);
+
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
 
@@ -253,6 +254,7 @@
         bind:this={editorRef}
         ignoreCmdEnter
         type="posts"
+        disableBubbleMenu
       />
     </div>
     <div class="flex justify-end">

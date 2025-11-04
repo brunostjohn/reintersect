@@ -17,6 +17,10 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "AXIOM_TOKEN": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "AphroditeBucket": {
       "name": string
       "type": "sst.aws.Bucket"
@@ -168,6 +172,10 @@ declare module "sst" {
     "WorkerService": {
       "service": string
       "type": "sst.aws.Service"
+    }
+    "ZERO_ADMIN_PASSWORD": {
+      "type": "sst.sst.Secret"
+      "value": string
     }
     "ZERO_POSTGRES_CONNECTION_STRING": {
       "type": "sst.sst.Secret"

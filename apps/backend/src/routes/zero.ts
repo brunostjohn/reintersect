@@ -1,13 +1,13 @@
 import { Elysia } from "elysia";
-import { ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
+import { ZQLDatabase, PostgresJSConnection, handleGetQueriesRequest } from "@rocicorp/zero/pg";
 import { PushProcessor } from "@/zero/pushProcessor";
-import { handleGetQueriesRequest } from "@rocicorp/zero/server";
 import { queries, schema } from "@/zeroSchema";
-import { createServerMutators } from "@/zero/mutations/server";
 import postgres from "postgres";
-import { withValidation, ReadonlyJSONValue } from "@rocicorp/zero";
-import { decode } from "jsonwebtoken";
+import { withValidation, type ReadonlyJSONValue } from "@rocicorp/zero";
 import { Resource } from "sst";
+import { auth } from "@/auth";
+import { createServerMutators } from "@/zero/mutations/server";
+import { startSpan } from "@sentry/opentelemetry";
 
 const processor = new PushProcessor(
   new ZQLDatabase(
@@ -42,15 +42,31 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
   .post(
     "/push",
     async ({ request }) => {
-      const jwt = request.headers.get("Authorization")?.split(" ")[1];
-      if (!jwt) {
-        console.log("No JWT in push request");
+      const { session, user } = (await auth.api.getSession({ headers: request.headers })) ?? {
+        session: null,
+        user: null,
+      };
+
+      if (!session || !user) {
         return new Response("Unauthorized", { status: 401 });
       }
 
-      const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+      const zeroSession = {
+        memberId: session.activeMemberId,
+        orgId: session.activeOrganizationId,
+        userId: user.id,
+      };
 
-      const result = await processor.process(createServerMutators(session), request);
+      const result = await startSpan(
+        { name: "zero-process-push", op: "zero.push" },
+        async () =>
+          await processor.process(
+            await startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
+              createServerMutators(zeroSession)
+            ),
+            request
+          )
+      );
 
       return result;
     },
@@ -64,18 +80,32 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
   .post(
     "/queries",
     async ({ request }) => {
-      const jwt = request.headers.get("Authorization")?.split(" ")[1];
-      if (!jwt) {
-        console.log("No JWT in queries request");
+      const { session, user } = (await auth.api.getSession({ headers: request.headers })) ?? {
+        session: null,
+        user: null,
+      };
+
+      if (!session || !user) {
         return new Response("Unauthorized", { status: 401 });
       }
 
-      const session = decode(jwt) as { memberId: string; orgId: string; userId: string };
+      const zeroSession = {
+        memberId: session.activeMemberId,
+        orgId: session.activeOrganizationId,
+        userId: user.id,
+      };
 
-      const res = await handleGetQueriesRequest(
-        (name, args) => getQuery(session, name, args),
-        schema,
-        request
+      const res = startSpan(
+        { name: "zero-handle-queries", op: "zero.queries" },
+        async () =>
+          await handleGetQueriesRequest(
+            (name, args) =>
+              startSpan({ name: `QUERY ${name}`, op: "zero.query" }, async () =>
+                getQuery(zeroSession, name, args)
+              ),
+            schema,
+            request
+          )
       );
       return res;
     },

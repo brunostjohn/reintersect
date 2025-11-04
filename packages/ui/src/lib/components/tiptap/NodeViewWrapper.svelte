@@ -1,5 +1,4 @@
 <script lang="ts" generics="T extends keyof SvelteHTMLElements = 'div'">
-  import { Tooltip } from "$lib/components/ui";
   import { getContext, onMount, tick } from "svelte";
   import type { SvelteHTMLElements } from "svelte/elements";
 
@@ -23,17 +22,15 @@
   });
 </script>
 
-<Tooltip.Provider delayDuration={700}>
-  <svelte:element
-    this={as}
-    bind:this={element}
-    data-node-view-wrapper=""
-    role="none"
-    {...rest}
-    ondragstart={onDragStart}
-  >
-    {#if children}
-      {@render children()}
-    {/if}
-  </svelte:element>
-</Tooltip.Provider>
+<svelte:element
+  this={as}
+  bind:this={element}
+  data-node-view-wrapper=""
+  role="none"
+  {...rest}
+  ondragstart={onDragStart}
+>
+  {#if children}
+    {@render children()}
+  {/if}
+</svelte:element>

@@ -4,8 +4,7 @@
   import { toast } from "svelte-sonner";
   import type { EditModalChildProps } from "./editModalTypes";
   import DeleteCircleModal from "./DeleteCircleModal.svelte";
-  import { queries } from "$lib/backendClient";
-  import { reactiveQueryArgs } from "$lib/hooks";
+  import { edenRaw } from "$lib/backendClient";
   import { dev } from "$app/environment";
   import SettingPartContainer from "../ui/settings/SettingPartContainer.svelte";
   import { createMutation } from "@tanstack/svelte-query";
@@ -13,14 +12,32 @@
   const { slug, name, imageUrl, onSuccess }: EditModalChildProps & { onSuccess: () => void } =
     $props();
 
-  const options = $derived(queries.team({ slug }).patch.mutationOptions());
-  const teamMutation = createMutation(reactiveQueryArgs(() => options));
+  const teamMutation = createMutation(() => ({
+    mutationFn: async (banner: File) => {
+      const { data, error } = await edenRaw.team({ slug }).patch(
+        { banner },
+        {
+          headers: {
+            transformed: true,
+          },
+        }
+      );
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to update team banner", { cause: error });
+      return data;
+    },
+    onSuccess: async () => {
+      toast.success("Banner updated");
+      onSuccess();
+    },
+    onError: (e) => {
+      toast.error("Failed to update banner", { description: dev ? e.message : undefined });
+    },
+  }));
   const mutate = (banner: File) => {
-    $teamMutation.mutateAsync({ banner }).catch((e) => {
-      toast.error("Failed to update banner", {
-        description: dev ? e.message : undefined,
-      });
-    });
+    teamMutation.mutateAsync(banner);
   };
 
   const onCropped = async (url: string) => {
@@ -37,7 +54,7 @@
     <p class="text-muted-foreground mb-6 text-sm">Change your circle's banner, name, and more.</p>
     <div class="flex flex-col items-start justify-start gap-2 align-middle">
       <p class="mb-2 text-sm font-medium">Banner</p>
-      {#key $teamMutation.isPending}
+      {#key teamMutation.isPending}
         <ImageCropper.Root {onCropped} src={imageUrl}>
           <ImageCropper.UploadTrigger>
             <ImageCropper.Preview>

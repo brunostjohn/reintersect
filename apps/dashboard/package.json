@@ -19,8 +19,6 @@
   "devDependencies": {
     "@ai-sdk/svelte": "^2.1.12",
     "@ap0nia/eden": "catalog:",
-    "@ap0nia/eden-svelte-query": "catalog:",
-    "@ap0nia/eden-tanstack-query": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@egoist/tipc": "catalog:",
     "@elysiajs/eden": "catalog:",
@@ -94,6 +92,7 @@
     "undici-types": "catalog:",
     "virtua": "0.45.3",
     "vite": "catalog:",
+    "vite-plugin-banner": "catalog:",
     "vite-plugin-devtools-json": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:",

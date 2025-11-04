@@ -214,4 +214,31 @@ export async function main() {
       },
     },
   });
+
+  for (let number = 0; number < 100; number++) {
+    await db.teamMessageBoardPost.create({
+      data: {
+        title: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: `Test Post ${number}` }],
+            },
+          ],
+        },
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: `This is a test post ${number}` }],
+            },
+          ],
+        },
+        teamId: "cmdofvr28000rslkayemretc8",
+        authorId: brunoMember.id,
+      },
+    });
+  }
 }

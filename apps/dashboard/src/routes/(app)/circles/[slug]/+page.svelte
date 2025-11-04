@@ -5,7 +5,9 @@
   import { useTitle } from "$lib/hooks";
   import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
   import { useZeroQuery } from "$lib/components/zero";
-  import { WindowVirtualizer } from "virtua/svelte";
+  import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
+  import { useResizeObserver } from "runed";
+  import { onMount } from "svelte";
 
   const { data }: PageProps = $props();
 
@@ -18,13 +20,46 @@
       titleStore.title = `${teamQuery.current?.emoji}${teamQuery.current?.name} | Reintersect`;
     }
   });
+
+  let teamWrapper = $state<HTMLElement | null>(
+    document.getElementById("team-wrapper") as HTMLElement
+  );
+  let mainContent = $state<HTMLElement | null>(
+    document.getElementById("main-content") as HTMLElement
+  );
+  let list = $state<VirtualizerHandle | null>(null);
+  // we just need this for init
+  // svelte-ignore state_referenced_locally
+  let teamWrapperHeight = $state(teamWrapper?.clientHeight ?? 0);
+  const marginHeight = $derived(Math.max(0, teamWrapperHeight - (list?.getScrollSize() ?? 0)));
+
+  onMount(() => {
+    teamWrapper = document.getElementById("team-wrapper") as HTMLElement;
+    mainContent = document.getElementById("main-content") as HTMLElement;
+
+    teamWrapperHeight = teamWrapper?.clientHeight ?? 0;
+  });
+
+  useResizeObserver(
+    () => teamWrapper,
+    ([entry]) => {
+      teamWrapperHeight = entry.contentRect.height;
+    }
+  );
 </script>
 
 <NewPost teamName={teamQuery.current?.name} teamSlug={data.slug} />
 <div class="mt-8 flex flex-col">
   {#if postsInCircleQuery.current && !postsInCircleQuery.isFetching}
     {#if postsInCircleQuery.current.length > 0}
-      <WindowVirtualizer data={postsInCircleQuery.current} getKey={(post) => post.id} overscan={2}>
+      <Virtualizer
+        data={postsInCircleQuery.current}
+        overscan={2}
+        getKey={(post) => post.id}
+        startMargin={marginHeight}
+        scrollRef={mainContent}
+        bind:this={list}
+      >
         {#snippet children(post, index)}
           <MessageBoardPostPreview
             {post}
@@ -32,7 +67,7 @@
             isLastPost={index === postsInCircleQuery.current.length - 1}
           />
         {/snippet}
-      </WindowVirtualizer>
+      </Virtualizer>
     {:else}
       <MessageBoardEmptyState />
     {/if}

@@ -61,7 +61,8 @@ export const createPostServerMutators = (session: SessionContext) => {
               )
           )
           .where("slug", "=", teamSlug)
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           log.error({ teamSlug, id, title, ...rest }, "Team not found");
@@ -71,7 +72,8 @@ export const createPostServerMutators = (session: SessionContext) => {
         const teamMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", session.memberId)
-          .one();
+          .one()
+          .run();
 
         if (!teamMember) {
           log.error({ teamId: team.id, memberId: session.memberId }, "Team member not found");
@@ -125,7 +127,8 @@ export const createPostServerMutators = (session: SessionContext) => {
               )
           )
           .where("slug", "=", teamSlug)
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found");

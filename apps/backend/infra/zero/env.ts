@@ -2,7 +2,7 @@
 /// <reference path="../../.sst/platform/config.d.ts" />
 
 const { backendLb } = await import("../backend/lb");
-const { zeroPostgresConnectionString } = await import("../secrets");
+const { zeroPostgresConnectionString, zeroAdminPassword } = await import("../secrets");
 const { zeroVersion } = await import("./version");
 
 export const commonEnv = {
@@ -18,4 +18,5 @@ export const commonEnv = {
   ZERO_AUTH_JWKS_URL: $interpolate`http://${backendLb.dnsName}/auth/jwks`,
   ZERO_GET_QUERIES_FORWARD_COOKIES: "true",
   ZERO_MUTATE_FORWARD_COOKIES: "true",
+  ZERO_ADMIN_PASSWORD: zeroAdminPassword.value,
 };

@@ -117,11 +117,38 @@ export const createDigestedNotificationJob = <
               },
             },
             async () => {
-              const returned = this.run(payload, actorId);
-              if (returned instanceof Promise) {
-                await returned;
+              try {
+                const returned = this.run(payload, actorId);
+                if (returned instanceof Promise) {
+                  await returned;
+                }
+                parent.setStatus({ code: 1, message: "ok" });
+              } catch (error) {
+                captureException(
+                  error instanceof Error
+                    ? error
+                    : new Error(`Failed to run job ${id}`, { cause: error }),
+                  {
+                    extra: {
+                      payload,
+                      actorId,
+                      jobId,
+                      id,
+                      timestamp,
+                      sentryTrace,
+                      sentryBaggage,
+                    },
+                    tags: {
+                      "background-jobs.job.id": jobId,
+                      "background-jobs.job.name": id,
+                      "background-jobs.job.type": "digested-first",
+                      "background-jobs.job.status": "failed",
+                      "background-jobs.job.attempts": attemptsMade,
+                    },
+                  }
+                );
+                parent.setStatus({ code: 0, message: "failed" });
               }
-              parent.setStatus({ code: 1, message: "ok" });
             }
           );
         });
@@ -133,38 +160,57 @@ export const createDigestedNotificationJob = <
     payload: digestPayloadSchema,
     isDigested: true,
     run: async ({ memberId, digestKey, originalPayload }) => {
-      const groupId = await extractGroupId(originalPayload);
-      const groupedKey = `${digestKey}-${groupId}`;
+      try {
+        const groupId = await extractGroupId(originalPayload);
+        const groupedKey = `${digestKey}-${groupId}`;
 
-      log.debug({ memberId, digestKey, originalPayload }, "Running digested notification");
+        log.debug({ memberId, digestKey, originalPayload }, "Running digested notification");
 
-      const txn = redis.multi();
+        const txn = redis.multi();
 
-      txn.lrange(digestArrayKey(memberId, groupedKey), 0, -1);
-      txn.del(digestArrayKey(memberId, groupedKey));
-      txn.del(digestDateTimeKey(memberId, groupedKey));
+        txn.lrange(digestArrayKey(memberId, groupedKey), 0, -1);
+        txn.del(digestArrayKey(memberId, groupedKey));
+        txn.del(digestDateTimeKey(memberId, groupedKey));
 
-      const results = await txn.exec();
-      log.debug({ results }, "Digested notification results");
+        const results = await txn.exec();
+        log.debug({ results }, "Digested notification results");
 
-      const [err, collectedEventIdx] = results?.[0] ?? [null, null];
-      results?.forEach(([err]) => {
-        if (err) {
-          captureException(err);
+        const [err, collectedEventIdx] = results?.[0] ?? [null, null];
+        results?.forEach(([err]) => {
+          if (err) {
+            captureException(err);
+            log.error({ err }, "Failed to get collected event idx");
+          }
+        });
+
+        if (err || !collectedEventIdx) {
           log.error({ err }, "Failed to get collected event idx");
+          return;
         }
-      });
 
-      if (err || !collectedEventIdx) {
-        log.error({ err }, "Failed to get collected event idx");
-        return;
+        const eventIdx = collectedEventIdx as string[];
+
+        const notification = await createDigested(originalPayload, eventIdx);
+
+        await createNotifications([memberId], { ...notification, notificationType: id });
+      } catch (error) {
+        captureException(
+          error instanceof Error ? error : new Error(`Failed to run job ${id}`, { cause: error }),
+          {
+            extra: {
+              originalPayload,
+              memberId,
+              digestKey,
+            },
+            tags: {
+              "background-jobs.job.id": `${id}-digested`,
+              "background-jobs.job.name": id,
+              "background-jobs.job.type": "digested-digested",
+              "background-jobs.job.status": "failed",
+            },
+          }
+        );
       }
-
-      const eventIdx = collectedEventIdx as string[];
-
-      const notification = await createDigested(originalPayload, eventIdx);
-
-      await createNotifications([memberId], { ...notification, notificationType: id });
     },
     isJob: (jobId) => jobId.startsWith(`${id}-digested`),
     parsePayload: (payloadUnknown) =>

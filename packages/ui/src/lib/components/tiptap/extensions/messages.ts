@@ -1,24 +1,26 @@
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
-import Typography from "@tiptap/extension-typography";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import { Typography } from "@tiptap/extension-typography";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { toast } from "svelte-sonner";
 import { Image } from "../image";
 import { FileHandler, File as FileNode } from "../file";
 import { HandleFileInsertion, HandleFilePaste } from "../file/handers";
 import type { TiptapProps } from "../Tiptap.svelte";
 import { createLowlight, all } from "lowlight";
-import Emoji from "@tiptap/extension-emoji";
+import { Emoji } from "@tiptap/extension-emoji";
 import { emojiSuggestion } from "../emoji";
 import { EditorIdExtension } from "../editorIdExtension";
+import type { Contexts } from "../context";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
   editorId?: string;
+  contexts: Contexts;
 };
 
 export const getMessagesExtensions = (config: ExtensionConfig) => {
-  const { placeholder = "Press '/' for commands...", editorId = "" } = config;
+  const { placeholder = "Press '/' for commands...", editorId = "", contexts } = config;
 
   const lowlight = createLowlight(all);
 
@@ -42,8 +44,8 @@ export const getMessagesExtensions = (config: ExtensionConfig) => {
       lowlight,
     }),
     Typography.configure({}),
-    FileNode,
-    Image,
+    FileNode.configure({ contexts }),
+    Image.configure({ contexts }),
     FileHandler.configure({
       allowBase64: true,
       allowedMimeTypes: [], // allow all mime types

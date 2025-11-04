@@ -24,9 +24,9 @@
 
   const form = superForm(
     {
-      firstName: query.user?.firstName,
-      lastName: query.user?.lastName,
-      email: query.user?.email,
+      firstName: query?.user?.firstName,
+      lastName: query?.user?.lastName,
+      email: query?.user?.email,
       subtitle: query?.subtitle,
     },
     {
@@ -59,24 +59,33 @@
   );
   const { form: formData, enhance, delayed } = form;
 
-  const imageUpdateMutation = createMutation({
+  const imageUpdateMutation = createMutation(() => ({
     mutationFn: async (file: File) => {
-      const { data, error } = await edenRaw.member.me.image.patch({
-        image: file,
-      });
+      const { data, error } = await edenRaw.member.me.image.patch(
+        {
+          image: file,
+        },
+        {
+          headers: {
+            transformed: true,
+          },
+        }
+      );
 
       if (error) {
-        throw new Error("Failed to update profile image", { cause: error });
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to update profile image", { cause: error });
       }
 
       return data;
     },
-  });
+  }));
 
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    await $imageUpdateMutation.mutateAsync(file);
+    await imageUpdateMutation.mutateAsync(file);
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 1000);
@@ -86,13 +95,13 @@
   {#key hasError}
     <div class="relative">
       <ImageCropper.Root
-        src={wrapApollo(query.user?.image)}
+        src={wrapApollo(query?.user?.image)}
         onCropped={handleCropped}
-        disabled={$imageUpdateMutation.isPending && !hasError}
+        disabled={imageUpdateMutation.isPending && !hasError}
       >
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
-          {#if query.user?.image}
+          {#if query?.user?.image}
             <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
               <UploadIcon class="size-4" />
             </div>

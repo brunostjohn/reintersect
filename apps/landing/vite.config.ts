@@ -1,6 +1,9 @@
 import { sveltekit } from "@sveltejs/kit/vite";
 import { enhancedImages } from "@sveltejs/enhanced-img";
 import { defineConfig } from "vitest/config";
+import bannerPlugin from "vite-plugin-banner";
+
+const banner = `Made with love in Dublin and SF by Reintersect.`;
 
 export default defineConfig({
   test: {
@@ -19,7 +22,7 @@ export default defineConfig({
   build: {
     sourcemap: false,
   },
-  plugins: [enhancedImages(), sveltekit()],
+  plugins: [enhancedImages(), sveltekit(), bannerPlugin(banner)],
   optimizeDeps: {
     include: ["@reintersect/ui"],
   },

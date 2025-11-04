@@ -43,7 +43,8 @@ export const createCommentServerMutators = (session: SessionContext) => {
             )
           )
           .related("team")
-          .one();
+          .one()
+          .run();
 
         assert(post, "Post not found");
 

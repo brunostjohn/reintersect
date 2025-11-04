@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import SvelteNodeViewRenderer from "../SvelteNodeViewRenderer.svelte";
 import FileNodeView from "./components/FileNodeView.svelte";
+import type { Contexts } from "../context";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -19,16 +20,20 @@ export interface FileOptions {
   inline: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   HTMLAttributes: Record<string, any>;
+  contexts: Contexts;
 }
 
 export const File = Node.create<FileOptions>({
   name: "file",
   atom: true,
   group: () => "block",
-  addOptions: () => ({
-    inline: true,
-    HTMLAttributes: {},
-  }),
+  addOptions() {
+    return {
+      inline: true,
+      HTMLAttributes: {},
+      contexts: new Map(),
+    };
+  },
   addAttributes: () => ({
     file: {
       default: null,
@@ -73,6 +78,6 @@ export const File = Node.create<FileOptions>({
     };
   },
   addNodeView() {
-    return SvelteNodeViewRenderer(FileNodeView);
+    return SvelteNodeViewRenderer(FileNodeView, this.options.contexts);
   },
 });

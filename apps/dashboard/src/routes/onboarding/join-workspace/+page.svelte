@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { edenRaw } from "$lib/backendClient";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
-  import { reactiveQueryArgs, useTitle } from "$lib/hooks";
+  import { useTitle } from "$lib/hooks";
   import { Avatar, Button } from "@reintersect/ui";
   import { dev } from "$app/environment";
   import { captureException } from "@sentry/sveltekit";
@@ -16,19 +16,17 @@
   const inviteId =
     page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
 
-  const inviteQuery = createQuery(
-    reactiveQueryArgs(() => ({
-      queryKey: ["invite", inviteId],
-      queryFn: async () => {
-        const { data, error } = await edenRaw.workspace
-          .invite({ inviteId: inviteId as string })
-          .get();
-        if (error) throw new Error("failed", { cause: error });
-        return data;
-      },
-      disabled: !inviteId,
-    }))
-  );
+  const inviteQuery = createQuery(() => ({
+    queryKey: ["invite", inviteId],
+    queryFn: async () => {
+      const { data, error } = await edenRaw.workspace
+        .invite({ inviteId: inviteId as string })
+        .get();
+      if (error) throw new Error("failed", { cause: error });
+      return data;
+    },
+    disabled: !inviteId,
+  }));
 
   onMount(() => {
     if (!inviteId && !dev) {
@@ -45,7 +43,7 @@
     goto(resolve("/onboarding/workspace"));
   };
 
-  const joinWorkspaceMutation = createMutation({
+  const joinWorkspaceMutation = createMutation(() => ({
     mutationFn: async (inviteId: string) => {
       const { data, error } = await edenRaw.invite.accept.post(
         { inviteId },
@@ -73,10 +71,10 @@
       captureException(e);
       toast.error("Failed to join workspace");
     },
-  });
+  }));
 
   const handleJoin = () => {
-    $joinWorkspaceMutation.mutate(inviteId as string);
+    joinWorkspaceMutation.mutate(inviteId as string);
   };
 </script>
 
@@ -96,19 +94,19 @@
 
       <div class="mb-4 flex flex-row justify-center gap-2">
         <Avatar.Root class="size-16">
-          <Avatar.Image src={$inviteQuery.data?.inviterProfile} class="size-16" />
+          <Avatar.Image src={inviteQuery.data?.inviterProfile} class="size-16" />
           <Avatar.Fallback class="size-16 text-xl">
-            {($inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}{(
-              $inviteQuery.data?.inviterLastName ?? "Someone"
+            {(inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}{(
+              inviteQuery.data?.inviterLastName ?? "Someone"
             )
               .charAt(0)
               .toUpperCase()}
           </Avatar.Fallback>
         </Avatar.Root>
         <Avatar.Root class="size-16">
-          <Avatar.Image src={$inviteQuery.data?.orgProfile} class="size-16" />
+          <Avatar.Image src={inviteQuery.data?.orgProfile} class="size-16" />
           <Avatar.Fallback class="size-16 text-xl">
-            {($inviteQuery.data?.orgName ?? "a workspace").slice(0, 1).toUpperCase()}
+            {(inviteQuery.data?.orgName ?? "a workspace").slice(0, 1).toUpperCase()}
           </Avatar.Fallback>
         </Avatar.Root>
       </div>
@@ -116,8 +114,8 @@
       <div class="mb-6 flex flex-col gap-2">
         <div class="text-center text-sm">
           <p class="text-sm">
-            <b>{$inviteQuery.data?.inviterFirstName ?? "Someone"}</b> invited you to join
-            <b>{$inviteQuery.data?.orgName ?? "a workspace"}</b> on Reintersect.
+            <b>{inviteQuery.data?.inviterFirstName ?? "Someone"}</b> invited you to join
+            <b>{inviteQuery.data?.orgName ?? "a workspace"}</b> on Reintersect.
           </p>
         </div>
       </div>
@@ -125,7 +123,7 @@
       <div class="flex w-full flex-col gap-2">
         <Button
           class="bg-brand-600 hover:bg-brand-700 text-primary transition-colors"
-          onclick={handleJoin}>Join {$inviteQuery.data?.orgName ?? "their workspace"}</Button
+          onclick={handleJoin}>Join {inviteQuery.data?.orgName ?? "their workspace"}</Button
         >
         <Button variant="ghost" onclick={handleCreateOwn}>Create my own</Button>
       </div>

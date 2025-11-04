@@ -33,7 +33,10 @@
 
 {#if thisCircleQuery.current && !thisCircleQuery.isFetching}
   {@const { emoji, name, teamMembers } = thisCircleQuery.current}
-  <div class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4">
+  <div
+    class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4"
+    id="team-wrapper"
+  >
     <div
       class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
     >

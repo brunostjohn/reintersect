@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { builder, SessionContext, SyncedQueryOutput } from "..";
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { builder, SessionContext } from "..";
+import { type QueryResultType, syncedQueryWithContext } from "@rocicorp/zero";
 
 export const circleById = syncedQueryWithContext(
   "circleById",
@@ -18,4 +18,4 @@ export const circleById = syncedQueryWithContext(
   }
 );
 
-export type CircleByIdResult = SyncedQueryOutput<typeof circleById>;
+export type CircleByIdResult = QueryResultType<typeof circleById>;

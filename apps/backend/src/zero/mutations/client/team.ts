@@ -23,7 +23,8 @@ export const createTeamClientMutators = (session: SessionContext) =>
         const existingTeam = await tx.query.team
           .where("slug", "=", slug)
           .where("orgId", "=", session.orgId)
-          .one();
+          .one()
+          .run();
 
         if (existingTeam) {
           throw new Error("Slug already exists");
@@ -57,7 +58,8 @@ export const createTeamClientMutators = (session: SessionContext) =>
               .where("role", "IN", ["Owner", "Admin"])
           )
           .where("slug", "=", slug)
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found or you don't have permission to delete it");

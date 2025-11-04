@@ -41,7 +41,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
               .where("disabled", "=", false)
               .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin")))
           )
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found or insufficient permissions");
@@ -50,7 +51,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const existingMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", memberId)
-          .one();
+          .one()
+          .run();
 
         if (existingMember && !existingMember.disabled) {
           throw new Error("Member already in team");
@@ -86,7 +88,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
               .where("disabled", "=", false)
               .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin")))
           )
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found or insufficient permissions");
@@ -95,7 +98,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const teamMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", memberId)
-          .one();
+          .one()
+          .run();
 
         if (!teamMember) {
           throw new Error("Member not found in team");
@@ -121,7 +125,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
               .where("disabled", "=", false)
               .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin")))
           )
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found or insufficient permissions");
@@ -130,7 +135,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
         const teamMember = await tx.query.teamMember
           .where("teamId", "=", team.id)
           .where("memberId", "=", memberId)
-          .one();
+          .one()
+          .run();
 
         if (!teamMember) {
           throw new Error("Member not found in team");
@@ -169,7 +175,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
                 q.where("firstName", "!=", "null").where("lastName", "!=", "null")
               )
           )
-          .one();
+          .one()
+          .run();
 
         if (!teamMember) {
           throw new Error("Team not found");
@@ -200,7 +207,8 @@ export const createTeamMemberClientMutators = (session: SessionContext) =>
                 q.where("firstName", "!=", "null").where("lastName", "!=", "null")
               )
           )
-          .one();
+          .one()
+          .run();
 
         if (!teamMember) {
           throw new Error("Team not found");

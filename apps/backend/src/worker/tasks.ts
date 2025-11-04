@@ -1,4 +1,4 @@
-import { log } from "@/log";
+import { log } from "@/worker/log";
 import { captureException, close } from "@sentry/node";
 import { db } from "@/db";
 import { redis } from "@/worker/redis";

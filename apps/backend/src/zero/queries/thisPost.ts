@@ -1,6 +1,6 @@
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { z } from "zod";
-import { builder, SessionContext, SyncedQueryOutput } from "..";
+import { builder, SessionContext } from "..";
 
 export const thisPost = syncedQueryWithContext(
   "thisPost",
@@ -33,4 +33,4 @@ export const thisPost = syncedQueryWithContext(
   }
 );
 
-export type ThisPostResult = SyncedQueryOutput<typeof thisPost>;
+export type ThisPostResult = QueryResultType<typeof thisPost>;

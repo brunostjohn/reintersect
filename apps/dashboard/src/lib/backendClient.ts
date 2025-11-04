@@ -1,6 +1,4 @@
 import type { App } from "@reintersect/backend";
-import { edenTreatySvelteQuery } from "@ap0nia/eden-svelte-query";
-import { edenTreatyTanstackQuery } from "@ap0nia/eden-tanstack-query";
 import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
 import { treaty } from "@elysiajs/eden";
 import SuperJSON, { stringify, parse } from "superjson";
@@ -11,14 +9,6 @@ import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden"
 import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
 import { captureException, startSpan, withScope } from "@sentry/sveltekit";
 import { onMount, setContext } from "svelte";
-
-export const eden = edenTreatySvelteQuery<App>(API_URL, {
-  abortOnUnmount: true,
-});
-
-export const queries = edenTreatyTanstackQuery<App>(API_URL, {
-  abortOnUnmount: true,
-});
 
 export const edenRaw = treaty<App>(API_URL, {
   fetcher: async (url, options) => {
@@ -153,9 +143,6 @@ export const createQueryClients = () => {
       }),
     ],
   });
-
-  eden.treaty.client = edenClient;
-  queries.treaty.client = edenClient;
 
   setContext("$$_queryClient", queryClient);
 

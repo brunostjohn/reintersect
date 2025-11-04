@@ -17,7 +17,7 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
 };
 
 export const createAuthQuery = () =>
-  createQuery<SessionData>({
+  createQuery(() => ({
     queryKey: ["authContext"],
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -28,6 +28,7 @@ export const createAuthQuery = () =>
       let genericJWT = "";
 
       const session = await auth.getSession({
+        query: { disableCookieCache: true },
         fetchOptions: {
           throw: true,
           onResponse: (ctx) => {
@@ -94,4 +95,4 @@ export const createAuthQuery = () =>
         return { ...session, meilisearchToken: undefined } as SessionData;
       }
     },
-  });
+  }));

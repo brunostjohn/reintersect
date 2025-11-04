@@ -2,11 +2,11 @@
   import { InputOTP, Button, cn, Label, Form } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { auth } from "$lib/authClient";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { eden } from "$lib/backendClient";
+  import { edenRaw } from "$lib/backendClient";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "..";
   import { dev } from "$app/environment";
@@ -37,7 +37,23 @@
 
   const { form: formData, enhance, delayed, submit } = form;
 
-  const acceptInviteMutation = eden.invite.accept.post.createMutation();
+  const acceptInviteMutation = createMutation(() => ({
+    mutationFn: async (inviteId: string) => {
+      const { data, error } = await edenRaw.invite.accept.post(
+        { inviteId },
+        {
+          headers: {
+            transformed: true,
+          },
+        }
+      );
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to accept invite", { cause: error });
+      return data;
+    },
+  }));
 
   const genericErrorHandler = async (error: {
     code?: string;
@@ -60,7 +76,7 @@
       return false;
     }
 
-    const result = await $acceptInviteMutation.mutateAsync({ inviteId });
+    const result = await acceptInviteMutation.mutateAsync(inviteId);
     if (result.invitation?.organizationId) {
       await auth.organization.setActive({ organizationId: result.invitation.organizationId });
       window.localStorage.removeItem("reintersect::pendingInviteId");

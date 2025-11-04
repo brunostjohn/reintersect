@@ -13,13 +13,13 @@
   import { createMutation } from "@tanstack/svelte-query";
 
   interface Props {
-    thisOrg: ThisOrgResult;
+    thisOrg: NonNullable<ThisOrgResult>;
   }
   const { thisOrg }: Props = $props();
 
   const z = useZero();
   const form = superForm(
-    { name: thisOrg.name! },
+    { name: thisOrg.name },
     {
       validators: zod(workspaceFormSchema),
       SPA: true,
@@ -45,37 +45,47 @@
   );
   const { form: formData, enhance, delayed } = form;
 
-  const imageMutation = createMutation({
+  const imageMutation = createMutation(() => ({
     mutationFn: async (file: File) => {
-      const { data, error } = await edenRaw.workspace.image.patch({
-        image: file,
-      });
-      if (error) throw new Error("Failed to update workspace image", { cause: error });
+      const { data, error } = await edenRaw.workspace.image.patch(
+        {
+          image: file,
+        },
+        {
+          headers: {
+            transformed: true,
+          },
+        }
+      );
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to update workspace image", { cause: error });
       return data;
     },
-  });
+  }));
 
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
 
-    await $imageMutation.mutateAsync(file);
+    await imageMutation.mutateAsync(file);
   };
 
   const debouncedInput = useDebounce(() => form.submit(), 100);
 </script>
 
 <div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
-  {#key $imageMutation.isError}
+  {#key imageMutation.isError}
     <div class="relative">
       <ImageCropper.Root
-        src={wrapApollo(thisOrg.logo)}
+        src={wrapApollo(thisOrg?.logo)}
         onCropped={handleCropped}
         disabled={$delayed}
       >
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
-          {#if thisOrg.logo}
+          {#if thisOrg?.logo}
             <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
               <UploadIcon class="size-4" />
             </div>
@@ -115,7 +125,7 @@
   </div>
 {/if}
 
-{#if $imageMutation.isError}
+{#if imageMutation.isError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-red-400">
       There was an error while saving your workspace. Please try again.

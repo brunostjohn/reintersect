@@ -19,13 +19,21 @@ import {
 } from "@sentry/node";
 import { Resource } from "sst";
 import { posthog } from "@/posthog";
-import { log } from "@/log";
+import { log } from "@/worker/log";
 import { register } from "node:module";
 register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation = new PrismaInstrumentation({
   middleware: true,
   enabled: true,
+});
+
+const traceExporter = new OTLPTraceExporter({
+  url: "https://api.axiom.co/v1/traces",
+  headers: {
+    Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
+    "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+  },
 });
 
 if (!dev && process.env.REINTERSECT_WORKER) {
@@ -66,12 +74,16 @@ if (!dev && process.env.REINTERSECT_WORKER) {
     onFatalError: (error) => {
       log.error(error, "A Sentry error occurred");
     },
-    ignoreErrors: ["Connection is closed."],
+    ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
   });
 
   const sdk = new NodeSDK({
     serviceName: "reintersect-background-jobs",
-    spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({})), new SentrySpanProcessor()],
+    spanProcessors: [
+      new BatchSpanProcessor(new OTLPTraceExporter({})),
+      new SentrySpanProcessor(),
+      new BatchSpanProcessor(traceExporter),
+    ],
     sampler: new SentrySampler(client!),
     instrumentations: [
       new IORedisInstrumentation(),

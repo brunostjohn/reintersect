@@ -37,7 +37,8 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .one();
+          .one()
+          .run();
 
         if (team) {
           posthog.capture({
@@ -46,7 +47,7 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
             properties: {
               teamSlug,
               memberId,
-              teamId: team.id,
+              teamId: team?.id,
             },
             groups: {
               company: session.orgId,
@@ -72,7 +73,8 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .one();
+          .one()
+          .run();
 
         if (team) {
           posthog.capture({
@@ -111,7 +113,8 @@ export const createTeamMemberServerMutators = (session: SessionContext) => {
         const team = await tx.query.team
           .where("slug", "=", teamSlug)
           .where("orgId", "=", session.orgId)
-          .one();
+          .one()
+          .run();
 
         if (team) {
           posthog.capture({

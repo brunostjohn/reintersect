@@ -1,4 +1,4 @@
-import { syncedQueryWithContext } from "@rocicorp/zero";
+import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { builder, SessionContext } from "../";
 import { z } from "zod";
 
@@ -15,3 +15,5 @@ export const myCircles = syncedQueryWithContext(
       .related("team");
   }
 );
+
+export type MyCirclesResult = QueryResultType<typeof myCircles>;

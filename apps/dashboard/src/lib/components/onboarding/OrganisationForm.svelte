@@ -6,9 +6,9 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { organisationFormSchema } from "./organisationFormSchema";
-  import { eden } from "$lib/backendClient";
+  import { edenRaw, type InferInput } from "$lib/backendClient";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -23,19 +23,31 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-  const createOrgMutation = eden.workspace.post.createMutation(undefined, {
+  const createOrgMutation = createMutation(() => ({
+    mutationFn: async (data: InferInput["workspace"]["post"]["body"]) => {
+      const { data: result, error } = await edenRaw.workspace.post(data, {
+        headers: {
+          transformed: true,
+        },
+      });
+      if (error)
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to create workspace", { cause: error });
+      return result;
+    },
     onError: (e) => {
       captureException(e);
       toast.error("Failed to create workspace");
     },
-  });
+  }));
   const form = superForm(defaults(zod(organisationFormSchema)), {
     SPA: true,
     validators: zodClient(organisationFormSchema),
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
-      const org = await $createOrgMutation.mutateAsync({
+      const org = await createOrgMutation.mutateAsync({
         name: data.name,
         logo: data.logo,
       });
@@ -84,7 +96,7 @@
         </div>
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
-        {#key $createOrgMutation.isError}
+        {#key createOrgMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
             <ImageCropper.UploadTrigger>
               <ImageCropper.Preview />

@@ -12,6 +12,7 @@ import {
 } from "./utils";
 import SvelteNodeViewRenderer from "../SvelteNodeViewRenderer.svelte";
 import ImageViewBlock from "./ImageViewBlock.svelte";
+import type { Contexts } from "../context";
 
 type ImageAction = "download" | "copyImage" | "copyLink";
 
@@ -36,6 +37,7 @@ export interface CustomImageOptions
   copyLink?: (props: ImageActionProps, options: CustomImageOptions) => Promise<void>;
   onValidationError?: (errors: FileError[]) => void;
   onToggle?: (editor: Editor, files: File[], pos: number) => void;
+  contexts: Contexts;
 }
 
 declare module "@tiptap/core" {
@@ -308,7 +310,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
   },
 
   addNodeView() {
-    return SvelteNodeViewRenderer(ImageViewBlock, {
+    return SvelteNodeViewRenderer(ImageViewBlock, contexts, {
       attrs: {
         class: "block-node",
       },

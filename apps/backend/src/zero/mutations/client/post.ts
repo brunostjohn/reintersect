@@ -31,7 +31,8 @@ export const createPostClientMutators = (session: SessionContext) =>
               )
           )
           .where("slug", "=", teamSlug)
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found");
@@ -62,7 +63,8 @@ export const createPostClientMutators = (session: SessionContext) =>
               )
           )
           .where("slug", "=", teamSlug)
-          .one();
+          .one()
+          .run();
 
         if (!team) {
           throw new Error("Team not found");
@@ -72,7 +74,8 @@ export const createPostClientMutators = (session: SessionContext) =>
           .where("id", "=", postId)
           .where("teamId", "=", team.id)
           .where("authorId", "=", session.memberId)
-          .one();
+          .one()
+          .run();
 
         if (!post) {
           throw new Error("Post not found or you don't have permission to delete it");

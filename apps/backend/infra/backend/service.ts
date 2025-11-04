@@ -28,6 +28,7 @@ const {
   meilisearchUrl,
   meilisearchSearchApiKey,
   meilisearchSearchApiKeyUid,
+  axiomToken,
 } = await import("../secrets");
 const { aphroditeRouter, apolloRouter } = await import("../buckets");
 const { commitHash } = await import("../commitHash");
@@ -72,6 +73,7 @@ const backendService = new sst.aws.Service("BackendService", {
     meilisearchUrl,
     meilisearchSearchApiKey,
     meilisearchSearchApiKeyUid,
+    axiomToken,
   ],
   cluster,
   image: {
@@ -151,6 +153,7 @@ const backendService = new sst.aws.Service("BackendService", {
       $app.stage === "dev" || $app.stage === "production"
         ? $interpolate`http://${privateAlb.loadBalancer.dnsName}`
         : "http://localhost:7700",
+    AXIOM_DATASET: `${$app.stage}-reintersect-backend`,
   },
   wait: true,
 });
