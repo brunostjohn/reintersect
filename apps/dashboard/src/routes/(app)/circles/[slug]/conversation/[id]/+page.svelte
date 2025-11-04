@@ -19,7 +19,7 @@
       try {
         const html = generateHTML(
           thisPostQuery.current?.title as JSONContent,
-          getExtensions("title", {
+          getExtensions("title", new Map(), {
             editable: false,
             autofocus: false,
             smallerHeadings: true,

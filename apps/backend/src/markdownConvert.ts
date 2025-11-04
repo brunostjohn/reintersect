@@ -12,7 +12,7 @@ export const convertToMarkdown = (
 ) => {
   const html = generateHTML(
     content,
-    getExtensions(type, {
+    getExtensions(type, new Map(), {
       editable: false,
       autofocus: false,
       smallerHeadings: true,
@@ -32,7 +32,7 @@ export const convertToMarkdownConsistentWithBrowser = (
 ) => {
   const html = generateHTML(
     content,
-    getExtensions(type, {
+    getExtensions(type, new Map(), {
       editable: false,
       autofocus: false,
       smallerHeadings: true,

@@ -8,7 +8,7 @@ export const convertToMarkdown = (
 ) => {
   const html = generateHTML(
     content,
-    getExtensions(type, {
+    getExtensions(type, new Map(), {
       editable: false,
       autofocus: false,
       smallerHeadings: true,

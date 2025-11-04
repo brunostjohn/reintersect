@@ -7,6 +7,7 @@
   import MessageReactionList from "./MessageReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
   import { useStaticDocument } from "@reintersect/ui";
+  import { getAllContexts } from "svelte";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -47,9 +48,12 @@
   const triggerOpenActions = $derived(mouseInTooltip || mouseInTrigger || emojiPickerOpen);
   let tooltipTrigger = $state<HTMLDivElement | null>(null);
 
+  const contexts = getAllContexts();
+
   const staticDocument = useStaticDocument(() => ({
     content: message?.content as JSONContent,
     type: "messages",
+    contexts,
     config: {
       editable: false,
       autofocus: false,
@@ -95,9 +99,9 @@
           </p>
           <Timestamp time={new Date(message?.createdAt)} />
         </div>
-          <div class="max-w-none break-words overflow-wrap-anywhere">
-            {@html staticDocument.html()}
-          </div>
+        <div class="overflow-wrap-anywhere max-w-none break-words">
+          {@html staticDocument.html()}
+        </div>
 
         {#if message?.reactions?.length > 0}
           <MessageReactionList
@@ -110,9 +114,9 @@
       </div>
     {:else}
       <div class="max-w-full overflow-hidden pl-12">
-          <div class="max-w-none break-words overflow-wrap-anywhere">
-            {@html staticDocument.html()}
-          </div>
+        <div class="overflow-wrap-anywhere max-w-none break-words">
+          {@html staticDocument.html()}
+        </div>
         {#if message?.reactions?.length > 0}
           <MessageReactionList
             reactions={message?.reactions}

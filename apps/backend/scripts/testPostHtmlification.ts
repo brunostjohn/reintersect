@@ -8,7 +8,7 @@ import { NodeHtmlMarkdown } from "node-html-markdown";
 const generate = (content: JSONContent) =>
   generateHTML(
     content,
-    getExtensions("posts", {
+    getExtensions("posts", new Map(), {
       editable: false,
       autofocus: false,
       smallerHeadings: true,

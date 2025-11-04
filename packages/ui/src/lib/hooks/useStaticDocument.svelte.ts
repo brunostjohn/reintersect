@@ -5,19 +5,21 @@ import {
   type ExtensionType,
   type ExtensionConfig,
 } from "$lib/components/tiptap/extensions/extensions";
+import type { Contexts } from "$lib/components/tiptap/context";
 
 export interface StaticDocumentConfig {
   content: JSONContent;
   type: ExtensionType;
   config: ExtensionConfig;
+  contexts: Contexts;
 }
 
 export const useStaticDocument = (getConfig: () => StaticDocumentConfig) => {
   const html = $derived(() => {
-    const { content, type, config } = getConfig();
+    const { content, type, config, contexts } = getConfig();
     return renderToHTMLString({
       content,
-      extensions: getExtensions(type, config),
+      extensions: getExtensions(type, contexts, config),
     });
   });
 
