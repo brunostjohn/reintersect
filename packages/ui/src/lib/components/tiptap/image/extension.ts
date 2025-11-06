@@ -310,7 +310,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
   },
 
   addNodeView() {
-    return SvelteNodeViewRenderer(ImageViewBlock, contexts, {
+    return SvelteNodeViewRenderer(ImageViewBlock, this.options.contexts, {
       attrs: {
         class: "block-node",
       },
