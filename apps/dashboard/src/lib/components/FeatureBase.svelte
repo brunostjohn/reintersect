@@ -4,8 +4,10 @@
   import { meMember, myOrgs } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
-  const orgsQuery = useZeroQuery((auth) => myOrgs(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const orgsQuery = useZeroQuery((auth) =>
+    myOrgs(auth, { userId: auth.userId, memberId: auth.memberId })
+  );
 
   const auth = useAuthContext();
 

@@ -1,11 +1,17 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { z } from "zod";
 import { builder, SessionContext } from "..";
+import { zeroType as type } from "./typeHelper";
 
 export const thisCircle = syncedQueryWithContext(
   "thisCircle",
-  z.tuple([z.string()]),
-  ({ memberId, orgId }: SessionContext, circleSlug) => {
+  type([
+    {
+      memberId: "string",
+      orgId: "string",
+      circleSlug: "string",
+    },
+  ]),
+  (_: SessionContext, { memberId, orgId, circleSlug }) => {
     return builder.team
       .where("slug", "=", circleSlug)
       .where("orgId", "=", orgId)

@@ -11,7 +11,7 @@
 
   const { members }: Props = $props();
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 
   const memberCount = $derived(members?.length ?? 0);
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));

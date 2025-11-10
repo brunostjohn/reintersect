@@ -1,11 +1,16 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { builder, SessionContext } from "..";
-import { z } from "zod";
+import { zeroType as type } from "./typeHelper";
 
 export const messagesWithPerson = syncedQueryWithContext(
   "messagesWithPerson",
-  z.tuple([z.string()]),
-  ({ memberId }: SessionContext, personId) => {
+  type([
+    {
+      memberId: "string",
+      personId: "string",
+    },
+  ]),
+  (_: SessionContext, { memberId, personId }) => {
     return builder.memberChatMessage
       .where(({ or, and, cmp }) =>
         or(

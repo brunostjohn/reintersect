@@ -15,9 +15,11 @@
   import { wrapApollo } from "$lib/utils";
   import { page } from "$app/state";
 
-  const thisOrg = useZeroQuery((auth) => currentOrg(auth));
+  const thisOrg = useZeroQuery((auth) => currentOrg(auth, { memberId: auth.memberId }));
 
-  const myOrgsQuery = useZeroQuery((auth) => myOrgs(auth));
+  const myOrgsQuery = useZeroQuery((auth) =>
+    myOrgs(auth, { userId: auth.userId, memberId: auth.memberId })
+  );
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {

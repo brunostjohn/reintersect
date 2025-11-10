@@ -5,7 +5,7 @@
   import RecentSearchResolver from "./RecentSearchResolver.svelte";
 
   let limit = $state<number | undefined>(20);
-  const searchQuery = useZeroQuery((auth) => mySearches(auth, { limit }));
+  const searchQuery = useZeroQuery((auth) => mySearches(auth, { memberId: auth.memberId, limit }));
 </script>
 
 {#if searchQuery.current.length > 0}

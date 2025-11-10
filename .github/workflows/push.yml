@@ -132,7 +132,7 @@ jobs:
         with:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
-          sourcemaps: apps/backend/dist/server/*.js.map
+          sourcemaps: apps/backend/dist/server/*.js.map packages/ui/dist-extensions/*.js.map
       - name: Create Sentry release for worker 📦
         uses: getsentry/action-release@v3
         env:
@@ -142,7 +142,7 @@ jobs:
         with:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
-          sourcemaps: apps/backend/dist/worker/*.js.map
+          sourcemaps: apps/backend/dist/worker/*.js.map packages/ui/dist-extensions/*.js.map
       - name: Create Sentry release for dashboard 📦
         uses: getsentry/action-release@v3
         env:

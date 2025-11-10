@@ -1,16 +1,17 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { z } from "zod";
 import { SessionContext, builder } from "..";
+import { zeroType as type } from "./typeHelper";
 
 export const notifications = syncedQueryWithContext(
   "notifications",
-  z.tuple([
-    z.object({
-      isRead: z.boolean().optional(),
-      isArchived: z.boolean().optional(),
-    }),
+  type([
+    {
+      memberId: "string",
+      isRead: "boolean?",
+      isArchived: "boolean?",
+    },
   ]),
-  ({ memberId }: SessionContext, { isRead, isArchived }) => {
+  (_: SessionContext, { memberId, isRead, isArchived }) => {
     if (isRead) {
       return builder.notification
         .where("memberId", "=", memberId)

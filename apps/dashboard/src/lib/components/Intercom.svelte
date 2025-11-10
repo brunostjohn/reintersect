@@ -6,8 +6,8 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { currentOrg, meMember } from "@reintersect/backend/zeroSchema";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
-  const activeOrg = useZeroQuery((auth) => currentOrg(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const activeOrg = useZeroQuery((auth) => currentOrg(auth, { memberId: auth.memberId }));
   const auth = useAuthContext();
 
   onMount(() => {

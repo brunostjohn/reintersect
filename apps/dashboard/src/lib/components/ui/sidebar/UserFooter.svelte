@@ -16,7 +16,7 @@
 
   const qc = useQueryClient();
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 
   const initials = $derived(
     (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +

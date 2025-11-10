@@ -18,7 +18,10 @@
   const isNotify = $derived(notificationCount > 0);
 
   const hoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: [thisCircle(auth, slug), postsInCircle(auth, slug)],
+    queries: [
+      thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug }),
+      postsInCircle(auth, { memberId: auth.memberId, circleSlug: slug }),
+    ],
     ttl: "10m",
   }));
 

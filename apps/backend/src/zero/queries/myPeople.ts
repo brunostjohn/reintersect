@@ -1,11 +1,16 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
 import { builder, SessionContext } from "../";
-import { z } from "zod";
+import { zeroType as type } from "./typeHelper";
 
 export const myPeople = syncedQueryWithContext(
   "myPeople",
-  z.tuple([]),
-  ({ memberId, orgId }: SessionContext) => {
+  type([
+    {
+      memberId: "string",
+      orgId: "string",
+    },
+  ]),
+  (_: SessionContext, { memberId, orgId }) => {
     // CARRY OVER TODO: THIS NEEDS TO BE MORE ROBUST AND WORK BETTER. MASSIVE MASSIVE MASSIVE ASS TODO HERE
     // Limit count, rank by usefulness to the user. etc
 

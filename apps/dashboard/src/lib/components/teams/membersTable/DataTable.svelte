@@ -18,7 +18,11 @@
   const { slug }: DataTableProps = $props();
 
   const zeroQuery = useZeroQuery((auth) =>
-    circleMembers(auth, { circleSlug: slug, searchValue: debouncedSearchValue.current.trim() })
+    circleMembers(auth, {
+      memberId: auth.memberId,
+      circleSlug: slug,
+      searchValue: debouncedSearchValue.current.trim() || undefined,
+    })
   );
 
   type DataTableProps = {

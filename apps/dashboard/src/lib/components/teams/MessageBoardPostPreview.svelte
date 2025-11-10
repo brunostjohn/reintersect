@@ -43,7 +43,7 @@
   const auth = useAuthContext();
 
   const hoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: [thisPost(auth, post.id)],
+    queries: [thisPost(auth, { memberId: auth.memberId, postId: post.id })],
   }));
 </script>
 

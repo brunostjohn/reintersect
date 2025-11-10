@@ -10,6 +10,7 @@ export default defineConfig({
       fileName: "extensions",
     },
     outDir: "dist-extensions",
+    sourcemap: true,
   },
   plugins: [svelte()],
   resolve: {

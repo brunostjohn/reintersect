@@ -61,7 +61,9 @@
     $formData.slug = slug.replace(/-+/g, "-");
   };
 
-  const findTeamBySlugQuery = useZeroQuery((auth) => findTeamBySlug(auth, $formData.slug));
+  const findTeamBySlugQuery = useZeroQuery((auth) =>
+    findTeamBySlug(auth, { memberId: auth.memberId, orgId: auth.orgId, teamSlug: $formData.slug })
+  );
 
   const handleEnterName = (e: KeyboardEvent) => {
     if (e.key === "Enter") {

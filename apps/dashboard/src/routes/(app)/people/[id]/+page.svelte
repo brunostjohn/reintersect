@@ -7,11 +7,11 @@
   import type { PageProps } from "./$types";
   import { edenRaw } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-  // eslint-disable-next-line import-x/no-duplicates
+
   import { onMount, tick } from "svelte";
   import { Sticker } from "@reintersect/ui/icons";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
-  // eslint-disable-next-line import-x/no-duplicates
+
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { person } from "@reintersect/backend/zeroSchema";
@@ -26,7 +26,9 @@
 
   const auth = useAuthContext();
 
-  const personQuery = useZeroQuery((auth) => person(auth, toMemberId));
+  const personQuery = useZeroQuery((auth) =>
+    person(auth, { orgId: auth.orgId, memberId: toMemberId })
+  );
 
   const typers = useTyping();
   const activeTypers = $derived(typers.getTypers().filter((typer) => typer != auth.memberId));

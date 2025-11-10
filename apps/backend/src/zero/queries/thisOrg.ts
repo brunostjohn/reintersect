@@ -1,11 +1,16 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { z } from "zod";
 import { builder, SessionContext } from "..";
+import { zeroType as type } from "./typeHelper";
 
 export const thisOrg = syncedQueryWithContext(
   "thisOrg",
-  z.tuple([]),
-  ({ memberId, orgId }: SessionContext) => {
+  type([
+    {
+      memberId: "string",
+      orgId: "string",
+    },
+  ]),
+  (_: SessionContext, { memberId, orgId }) => {
     return builder.organization
       .where("id", "=", orgId)
       .whereExists("members", (q) =>

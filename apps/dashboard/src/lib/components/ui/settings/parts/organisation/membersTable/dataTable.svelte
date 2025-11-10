@@ -17,7 +17,11 @@
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
   const membersQuery = useZeroQuery((auth) =>
-    orgMembers(auth, { search: debouncedSearchValue.current.trim() })
+    orgMembers(auth, {
+      memberId: auth.memberId,
+      orgId: auth.orgId,
+      search: debouncedSearchValue.current.trim() || undefined,
+    })
   );
 
   const columns = membersTableColumns();

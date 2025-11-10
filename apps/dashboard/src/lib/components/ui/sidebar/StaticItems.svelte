@@ -7,7 +7,9 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 
-  const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
+  const notificationsQuery = useZeroQuery((auth) =>
+    notifications(auth, { memberId: auth.memberId, isRead: false })
+  );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 
   const items = $derived([

@@ -22,7 +22,9 @@
 
   const auth = useAuthContext();
 
-  const thisCircleQuery = useZeroQuery((auth) => thisCircle(auth, slug));
+  const thisCircleQuery = useZeroQuery((auth) =>
+    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug })
+  );
 
   const bannerUrl = $derived(
     thisCircleQuery.current?.image

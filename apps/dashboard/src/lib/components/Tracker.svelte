@@ -4,8 +4,8 @@
   import { setUser, getClient, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { posthog } from "$lib/posthog";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
-  const activeOrg = useZeroQuery((auth) => currentOrg(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const activeOrg = useZeroQuery((auth) => currentOrg(auth, { memberId: auth.memberId }));
 
   $effect(() => {
     if (meMemberQuery.current?.user) {

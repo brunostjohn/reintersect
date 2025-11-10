@@ -14,7 +14,9 @@
 
   const auth = useAuthContext();
 
-  const teamMemberQuery = useZeroQuery((auth) => meTeamMember(auth, teamSlug));
+  const teamMemberQuery = useZeroQuery((auth) =>
+    meTeamMember(auth, { memberId: auth.memberId, teamSlug })
+  );
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
 

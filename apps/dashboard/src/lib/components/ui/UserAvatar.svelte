@@ -14,7 +14,7 @@
   const { placeholderClass, imageClass, class: className }: Props = $props();
 
   const avatarColor = getContext("avatarColor");
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
   const initials = $derived(
     meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName
       ? `${meMemberQuery.current?.user?.firstName[0]}${meMemberQuery.current?.user?.lastName[0]}`

@@ -16,7 +16,9 @@
 
   const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
 
-  const teamQuery = useZeroQuery((auth) => thisCircle(auth, slug));
+  const teamQuery = useZeroQuery((auth) =>
+    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug })
+  );
 
   $effect(() => {
     if (!teamQuery.isFetching && !teamQuery.current) {
