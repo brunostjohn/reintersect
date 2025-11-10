@@ -11,9 +11,13 @@
 
   const { data }: PageProps = $props();
 
-  const postsInCircleQuery = useZeroQuery((auth) => postsInCircle(auth, data.slug));
+  const postsInCircleQuery = useZeroQuery((auth) =>
+    postsInCircle(auth, { memberId: auth.memberId, circleSlug: data.slug })
+  );
 
-  const teamQuery = useZeroQuery((auth) => thisCircle(auth, data.slug));
+  const teamQuery = useZeroQuery((auth) =>
+    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: data.slug })
+  );
 
   useTitle((titleStore) => {
     if (teamQuery.current?.emoji && teamQuery.current?.name) {

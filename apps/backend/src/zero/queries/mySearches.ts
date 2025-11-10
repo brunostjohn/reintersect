@@ -1,15 +1,16 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { z } from "zod";
 import { builder, SessionContext } from "..";
+import { zeroType as type } from "./typeHelper";
 
 export const mySearches = syncedQueryWithContext(
   "mySearches",
-  z.tuple([
-    z.object({
-      limit: z.number().optional(),
-    }),
+  type([
+    {
+      memberId: "string",
+      limit: "number?",
+    },
   ]),
-  ({ memberId }: SessionContext, { limit }) => {
+  (_: SessionContext, { memberId, limit }) => {
     if (!limit)
       return builder.searchQuery
         .where("memberId", "=", memberId)

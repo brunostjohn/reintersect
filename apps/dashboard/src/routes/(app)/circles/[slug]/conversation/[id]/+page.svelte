@@ -12,7 +12,9 @@
 
   const { data }: PageProps = $props();
 
-  const thisPostQuery = useZeroQuery((auth) => thisPost(auth, data.postId));
+  const thisPostQuery = useZeroQuery((auth) =>
+    thisPost(auth, { memberId: auth.memberId, postId: data.postId })
+  );
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {

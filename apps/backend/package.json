@@ -67,6 +67,7 @@
     "@types/react": "catalog:",
     "@types/turndown": "^5.0.5",
     "ai": "^4.3.16",
+    "arktype": "catalog:",
     "better-auth": "catalog:",
     "better-auth-harmony": "catalog:",
     "bullmq": "^5.58.5",

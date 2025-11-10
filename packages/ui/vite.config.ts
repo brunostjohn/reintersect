@@ -44,4 +44,7 @@ export default defineConfig({
       }
     : undefined,
   plugins: [sveltekit()],
+  build: {
+    sourcemap: true,
+  },
 });

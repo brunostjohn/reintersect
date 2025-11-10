@@ -25,7 +25,9 @@
     options,
   }: Props = $props();
 
-  const notificationsQuery = useZeroQuery((auth) => notifications(auth, options));
+  const notificationsQuery = useZeroQuery((auth) =>
+    notifications(auth, { ...options, memberId: auth.memberId })
+  );
   const count = $derived(
     notificationsQuery.current ? queryFn?.(notificationsQuery.current) : undefined
   );

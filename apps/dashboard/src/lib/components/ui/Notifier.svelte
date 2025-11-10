@@ -16,7 +16,9 @@
   import { dev } from "$app/environment";
   import { captureException } from "@sentry/sveltekit";
 
-  const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
+  const notificationsQuery = useZeroQuery((auth) =>
+    notifications(auth, { memberId: auth.memberId, isRead: false })
+  );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 
   const isDesktop = useIsDesktop();

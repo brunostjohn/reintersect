@@ -10,6 +10,7 @@
     "bradlc.vscode-tailwindcss",
     "Vercel.turbo-vsc",
     "github.vscode-github-actions",
-    "vitest.explorer"
+    "vitest.explorer",
+    "arktypeio.arkdark"
   ]
 }

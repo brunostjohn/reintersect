@@ -1,11 +1,17 @@
 import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { z } from "zod";
 import { builder, SessionContext } from "..";
+import { zeroType as type } from "./typeHelper";
 
 export const searchMembersNotInCircle = syncedQueryWithContext(
   "searchMembersNotInCircle",
-  z.tuple([z.object({ circleSlug: z.string(), searchValue: z.string().optional() })]),
-  ({ memberId }: SessionContext, { circleSlug, searchValue }) => {
+  type([
+    {
+      memberId: "string",
+      circleSlug: "string",
+      searchValue: "string?",
+    },
+  ]),
+  (_: SessionContext, { memberId, circleSlug, searchValue }) => {
     return builder.member
       .where("id", "!=", memberId)
       .where("deactivated", "=", false)

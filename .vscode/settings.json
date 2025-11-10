@@ -1,5 +1,10 @@
 {
   "eslint.validate": ["svelte", "typescript", "typescriptreact", "javascript", "javascriptreact"],
+  "editor.quickSuggestions": {
+    "strings": "on"
+  },
+
+  "typescript.preferences.autoImportSpecifierExcludeRegexes": ["^(node:)?os$"],
   "editor.formatOnSave": true,
   "typescript.inlayHints.enumMemberValues.enabled": true,
   "typescript.inlayHints.functionLikeReturnTypes.enabled": true,

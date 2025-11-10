@@ -8,7 +8,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 
   const groups = [
     {

@@ -18,12 +18,12 @@
   const initials = $derived(`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase());
 
   const personHoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: person(auth, id),
+    queries: person(auth, { memberId: id, orgId: auth.orgId }),
     ttl: "10m",
   }));
 
   const messagesWithPersonHoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: messagesWithPerson(auth, id),
+    queries: messagesWithPerson(auth, { memberId: auth.memberId, personId: id }),
     ttl: "10m",
   }));
 </script>

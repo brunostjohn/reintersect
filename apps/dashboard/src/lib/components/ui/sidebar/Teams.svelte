@@ -7,8 +7,10 @@
   import { myCircles, meMember, notifications } from "@reintersect/backend/zeroSchema";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
 
-  const teamsQuery = useZeroQuery((auth) => myCircles(auth));
-  const notificationsQuery = useZeroQuery((auth) => notifications(auth, { isRead: false }));
+  const teamsQuery = useZeroQuery((auth) => myCircles(auth, { memberId: auth.memberId }));
+  const notificationsQuery = useZeroQuery((auth) =>
+    notifications(auth, { memberId: auth.memberId, isRead: false })
+  );
 
   const counts = $derived(
     notificationsQuery.current
@@ -25,7 +27,7 @@
       )
   );
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 
   let createNewOpen = $state(false);
 </script>

@@ -10,7 +10,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type Component } from "svelte";
 
 import { SvelteRenderer } from "./SvelteRenderer.svelte";
-import { TIPTAP_NODE_VIEW } from "./context";
+import { TIPTAP_NODE_VIEW, type Contexts } from "./context";
 import { invariant } from "./utils";
 
 interface RendererUpdateProps {
@@ -78,7 +78,7 @@ class SvelteNodeView extends NodeView<
     context.set(TIPTAP_NODE_VIEW, {
       onDragStart: this.onDragStart.bind(this),
     });
-    Object.entries(this.options?.context ?? {}).forEach(([key, value]) => {
+    [...(this.options?.context?.entries() ?? [])].forEach(([key, value]) => {
       context.set(key, value);
     });
 
@@ -252,7 +252,7 @@ class SvelteNodeView extends NodeView<
 const SvelteNodeViewRenderer =
   (
     component: Component<NodeViewProps>,
-    contexts: Map<any, any>,
+    contexts: Contexts,
     options?: Partial<SvelteNodeViewRendererOptions>
   ): NodeViewRenderer =>
   (props): SvelteNodeView =>

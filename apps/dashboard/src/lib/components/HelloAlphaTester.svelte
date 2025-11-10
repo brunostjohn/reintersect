@@ -5,7 +5,7 @@
   import { meMember } from "@reintersect/backend/zeroSchema";
   import { BrunoSignature, FabiaSignature } from ".";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 </script>
 
 <Card.Root class="relative mb-2 overflow-hidden rounded-lg">

@@ -14,7 +14,9 @@
 
   const { id, name, createReaction, removeReaction }: Props = $props();
 
-  const messagesWithPersonQuery = useZeroQuery((auth) => messagesWithPerson(auth, id));
+  const messagesWithPersonQuery = useZeroQuery((auth) =>
+    messagesWithPerson(auth, { memberId: auth.memberId, personId: id })
+  );
 
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();
   let shouldStickToBottom = $state(true);

@@ -19,6 +19,7 @@
 
   const notificationsQuery = useZeroQuery((auth) =>
     notifications(auth, {
+      memberId: auth.memberId,
       isRead: !unreadStore.current,
       isArchived: archivedStore.current,
     })

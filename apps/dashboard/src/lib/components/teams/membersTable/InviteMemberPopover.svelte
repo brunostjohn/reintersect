@@ -20,9 +20,13 @@
   let search = $state("");
 
   const searchValue = new Debounced(() => search, 500);
-  const orgMembersQuery = useZeroQuery((auth) => orgMembers(auth, { search: searchValue.current }));
+  const orgMembersQuery = useZeroQuery((auth) =>
+    orgMembers(auth, { memberId: auth.memberId, orgId: auth.orgId, search: searchValue.current })
+  );
 
-  const membersInCircleQuery = useZeroQuery((auth) => circleMembers(auth, { circleSlug: slug }));
+  const membersInCircleQuery = useZeroQuery((auth) =>
+    circleMembers(auth, { memberId: auth.memberId, circleSlug: slug, searchValue: undefined })
+  );
   const isFetchingMembersNotInCircle = $derived(
     !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
   );

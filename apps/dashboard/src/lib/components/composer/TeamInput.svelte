@@ -36,7 +36,7 @@
     }
   });
 
-  const circlesQuery = useZeroQuery((auth) => myCircles(auth));
+  const circlesQuery = useZeroQuery((auth) => myCircles(auth, { memberId: auth.memberId }));
 
   let commandRef: CommandRef = $state(null)!;
 

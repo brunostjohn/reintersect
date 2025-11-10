@@ -11,7 +11,9 @@
 
   const { typers = [], class: className }: Props = $props();
 
-  const membersQuery = useZeroQuery((auth) => typersMembers(auth, typers));
+  const membersQuery = useZeroQuery((auth) =>
+    typersMembers(auth, { memberId: auth.memberId, orgId: auth.orgId, typers })
+  );
 </script>
 
 {#if !membersQuery.isFetching && membersQuery.current}

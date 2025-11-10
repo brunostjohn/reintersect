@@ -9,8 +9,10 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
 
-  const personQuery = useZeroQuery((auth) => myPeople(auth));
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth));
+  const personQuery = useZeroQuery((auth) =>
+    myPeople(auth, { memberId: auth.memberId, orgId: auth.orgId })
+  );
+  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
 
   const isAdmin = $derived(
     meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
