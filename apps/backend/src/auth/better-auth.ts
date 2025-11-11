@@ -42,6 +42,8 @@ const STATIC_CODE_USERS = [
   "e.carter.demo@gmail.com",
   "d.brooks.demo@gmail.com",
   "l.bennett.demo@gmail.com",
+  "demo@ycombinator.com",
+  "demo2@ycombinator.com"
 ];
 
 export const auth = betterAuth({
