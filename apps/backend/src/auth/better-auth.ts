@@ -32,6 +32,20 @@ import { randomInt } from "node:crypto";
 
 export type Auth = typeof auth;
 
+const STATIC_CODE_USERS = [
+  "a.mitchell.demo@outlook.com",
+  "c.nolan.demo@outlook.com",
+  "r.dean.demo@outlook.com",
+  "o.turner.demo@outlook.com",
+  "j.meyer.demo@outlook.com",
+  "d.thomas.demo@gmail.com",
+  "e.carter.demo@gmail.com",
+  "d.brooks.demo@gmail.com",
+  "l.bennett.demo@gmail.com",
+  "demo@ycombinator.com",
+  "demo2@ycombinator.com"
+];
+
 export const auth = betterAuth({
   database: prismaAdapter(dbUnextended, {
     provider: "postgresql",
@@ -229,7 +243,7 @@ export const auth = betterAuth({
       disableSignUp: false,
       generateOTP: ({ email }) => {
         // REMOVE THIS SHIT ONCE YCOMBINATOR APPLICATIONS ARE DONE
-        if (email === "demo@ycombinator.com" || email === "demo2@ycombinator.com") {
+        if (STATIC_CODE_USERS.includes(email)) {
           return "235678";
         }
 
