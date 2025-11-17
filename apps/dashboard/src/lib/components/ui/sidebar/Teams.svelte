@@ -53,21 +53,23 @@
             onClickCreateCircle={() => (createNewOpen = true)}
           />
         {/each}
-        {#if (teamsQuery.current?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
+        {#if meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"}
           <Dialog.Root bind:open={createNewOpen}>
-            <Dialog.Trigger>
-              {#snippet child({ props: dialogProps })}
-                <Sidebar.MenuItem>
-                  <Sidebar.MenuButton
-                    {...dialogProps}
-                    class="text-muted-foreground hover:text-primary"
-                  >
-                    <Plus />
-                    <span>Create new circle</span>
-                  </Sidebar.MenuButton>
-                </Sidebar.MenuItem>
-              {/snippet}
-            </Dialog.Trigger>
+            {#if (teamsQuery.current?.length ?? 0) > 0}
+              <Dialog.Trigger>
+                {#snippet child({ props: dialogProps })}
+                  <Sidebar.MenuItem>
+                    <Sidebar.MenuButton
+                      {...dialogProps}
+                      class="text-muted-foreground hover:text-primary"
+                    >
+                      <Plus />
+                      <span>Create new circle</span>
+                    </Sidebar.MenuButton>
+                  </Sidebar.MenuItem>
+                {/snippet}
+              </Dialog.Trigger>
+            {/if}
             <Dialog.Content onCloseAutoFocus={(e) => e.preventDefault()}>
               <Dialog.Header>
                 <Dialog.Title>Create new circle</Dialog.Title>
