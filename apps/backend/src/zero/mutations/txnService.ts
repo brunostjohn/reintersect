@@ -362,28 +362,29 @@ const wrapObjectMutator = <
   TTable extends keyof TSchema["tables"] & string,
   TableSchema extends TSchema["tables"][TTable],
 >(
-  mutator: ZeroTableCRUD<TableSchema>
+  mutator: ZeroTableCRUD<TableSchema>,
+  tableName: string
 ): TableCRUD<TableSchema> => {
   return {
     insert: (args: InsertValue<TableSchema>) => {
       return Effect.promise(async () => {
         return mutator.insert(args);
-      });
+      }).pipe(Effect.withSpan(`${tableName}.insert`));
     },
     upsert: (args: UpsertValue<TableSchema>) => {
       return Effect.promise(async () => {
         return mutator.upsert(args);
-      });
+      }).pipe(Effect.withSpan(`${tableName}.upsert`));
     },
     update: (args: UpdateValue<TableSchema>) => {
       return Effect.promise(async () => {
         return mutator.update(args);
-      });
+      }).pipe(Effect.withSpan(`${tableName}.update`));
     },
     delete: (args: DeleteID<TableSchema>) => {
       return Effect.promise(async () => {
         return mutator.delete(args);
-      });
+      }).pipe(Effect.withSpan(`${tableName}.delete`));
     },
   };
 };
@@ -393,7 +394,8 @@ const wrapObjectQuery = <
   TTable extends keyof TSchema["tables"] & string,
   TReturn = PullRow<TTable, TSchema>,
 >(
-  query: ZeroQuery<TSchema, TTable, TReturn>
+  query: ZeroQuery<TSchema, TTable, TReturn>,
+  tableName: string
 ): Query<TSchema, TTable, TReturn> => {
   return {
     format: query.format,
@@ -401,7 +403,7 @@ const wrapObjectQuery = <
     ast: query.ast,
     customQueryID: query.customQueryID,
     nameAndArgs: (name: string, args: ReadonlyArray<ReadonlyJSONValue>) => {
-      return wrapObjectQuery(query.nameAndArgs(name, args));
+      return wrapObjectQuery(query.nameAndArgs(name, args), tableName);
     },
     where: <
       TSelector extends NoCompoundTypeSelector<PullTableSchema<TTable, TSchema>>,
@@ -413,7 +415,7 @@ const wrapObjectQuery = <
         | GetFilterType<PullTableSchema<TTable, TSchema>, TSelector, TOperator>
         | ParameterReference
     ): Query<TSchema, TTable, TReturn> => {
-      return wrapObjectQuery(query.where(fieldOrExpressionFactory, opOrValue, value));
+      return wrapObjectQuery(query.where(fieldOrExpressionFactory, opOrValue, value), tableName);
     },
     whereExists: <TRelationship extends AvailableRelationships<TTable, TSchema>>(
       relationship: AvailableRelationships<TTable, TSchema>,
@@ -422,25 +424,25 @@ const wrapObjectQuery = <
       ) => Query<TSchema, string> | ExistsOptions | undefined,
       options?: ExistsOptions | undefined
     ) => {
-      return wrapObjectQuery(query.whereExists(relationship, cbOrOptions, options));
+      return wrapObjectQuery(query.whereExists(relationship, cbOrOptions, options), tableName);
     },
     start: (row: Partial<PullRow<TTable, TSchema>>, opts?: { inclusive: boolean } | undefined) => {
-      return wrapObjectQuery(query.start(row, opts));
+      return wrapObjectQuery(query.start(row, opts), tableName);
     },
     limit: (limit: number) => {
-      return wrapObjectQuery(query.limit(limit));
+      return wrapObjectQuery(query.limit(limit), tableName);
     },
     orderBy: <TSelector extends Selector<PullTableSchema<TTable, TSchema>>>(
       field: TSelector,
       direction: "asc" | "desc"
     ) => {
-      return wrapObjectQuery(query.orderBy(field, direction));
+      return wrapObjectQuery(query.orderBy(field, direction), tableName);
     },
-    one: () => wrapObjectQuery(query.one()),
+    one: () => wrapObjectQuery(query.one(), tableName),
     run: (options?: RunOptions) => {
       return Effect.promise(async () => {
         return query.run(options);
-      });
+      }).pipe(Effect.withSpan(`${tableName}.run`));
     },
   };
 };
@@ -450,7 +452,7 @@ export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
     return new Proxy(target, {
       get(target, key) {
         if (isObjectMutator(target[key])) {
-          return wrapObjectMutator(target[key]);
+          return wrapObjectMutator(target[key], key as string);
         }
         return recursiveCreateProxyMutator(target[key]);
       },
@@ -461,7 +463,7 @@ export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
     return new Proxy(target, {
       get(target, key) {
         if (isObjectQuery(target[key])) {
-          return wrapObjectQuery(target[key]);
+          return wrapObjectQuery(target[key], key as string);
         }
         return recursiveCreateProxyQuery(target[key]);
       },

@@ -25,16 +25,18 @@ export const createPostServerMutators = (session: SessionContext) => {
     ...rest,
     post: {
       ...post,
-      subscribeComments: ({ id, ...rest }: SubscribeCommentsArgs) =>
-        Effect.gen(function* () {
-          const isIdValid = Effect.sync(() => isCuid(id));
+      subscribeComments: Effect.fn("post.subscribeComments")(function* ({
+        id,
+        ...rest
+      }: SubscribeCommentsArgs) {
+        const isIdValid = Effect.sync(() => isCuid(id));
 
-          if (!isIdValid) {
-            return Effect.fail(new Error("Invalid post id"));
-          }
+        if (!isIdValid) {
+          return Effect.fail(new Error("Invalid post id"));
+        }
 
-          yield* post.subscribeComments({ ...rest, id });
-        }),
+        yield* post.subscribeComments({ ...rest, id });
+      }),
       create: async (tx: Transaction<Schema>, { teamSlug, id, title, ...rest }: CreatePostArgs) => {
         const postTitle = slugify(
           removeMarkdown(convertToMarkdownConsistentWithBrowser(title as JSONContent, "title")),

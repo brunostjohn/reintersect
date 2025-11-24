@@ -25,51 +25,54 @@ export interface SubscribeCommentsArgs {
 export const createPostClientMutators = (session: SessionContext) =>
   ({
     post: {
-      subscribeComments: ({ postId, id, receiveNotifications }: SubscribeCommentsArgs) =>
-        Effect.gen(function* () {
-          const tx = yield* TransactionService;
+      subscribeComments: Effect.fn("post.subscribeComments")(function* ({
+        postId,
+        id,
+        receiveNotifications,
+      }: SubscribeCommentsArgs) {
+        const tx = yield* TransactionService;
 
-          const subscriberMaybe = yield* tx.query.teamMessageBoardPostSubscriber
-            .where("postId", "=", postId)
-            .whereExists("teamMember", (q) =>
-              q.whereExists("member", (q) =>
-                q.where("userId", "=", session.userId).where("deactivated", "=", false)
-              )
+        const subscriberMaybe = yield* tx.query.teamMessageBoardPostSubscriber
+          .where("postId", "=", postId)
+          .whereExists("teamMember", (q) =>
+            q.whereExists("member", (q) =>
+              q.where("userId", "=", session.userId).where("deactivated", "=", false)
             )
-            .one()
-            .run()
-            .pipe(Effect.map(Option.fromNullable));
+          )
+          .one()
+          .run()
+          .pipe(Effect.map(Option.fromNullable));
 
-          yield* Option.match(subscriberMaybe, {
-            onSome: (subscriber) =>
-              Effect.gen(function* () {
-                if (subscriber.receiveNotifications == receiveNotifications)
-                  return Effect.succeed(true);
+        yield* Option.match(subscriberMaybe, {
+          onSome: (subscriber) =>
+            Effect.gen(function* () {
+              if (subscriber.receiveNotifications == receiveNotifications)
+                return Effect.succeed(true);
 
-                yield* tx.mutate.teamMessageBoardPostSubscriber.update({
-                  id: subscriber.id,
-                  receiveNotifications,
-                });
-              }),
-            onNone: () =>
-              Effect.gen(function* () {
-                const teamMember = yield* tx.query.teamMember
-                  .whereExists("member", (q) =>
-                    q.where("userId", "=", session.userId).where("deactivated", "=", false)
-                  )
-                  .one()
-                  .run()
-                  .pipe(Effect.andThen(Option.fromNullable));
+              yield* tx.mutate.teamMessageBoardPostSubscriber.update({
+                id: subscriber.id,
+                receiveNotifications,
+              });
+            }),
+          onNone: () =>
+            Effect.gen(function* () {
+              const teamMember = yield* tx.query.teamMember
+                .whereExists("member", (q) =>
+                  q.where("userId", "=", session.userId).where("deactivated", "=", false)
+                )
+                .one()
+                .run()
+                .pipe(Effect.andThen(Option.fromNullable));
 
-                yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-                  id,
-                  postId,
-                  teamMemberId: teamMember.id,
-                  receiveNotifications,
-                });
-              }),
-          });
-        }),
+              yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+                id,
+                postId,
+                teamMemberId: teamMember.id,
+                receiveNotifications,
+              });
+            }).pipe(Effect.withSpan("post.subscribeComments.onNone")),
+        });
+      }),
       create: async (tx: Transaction<Schema>, { title, content, teamSlug, id }: CreatePostArgs) => {
         const team = await tx.query.team
           .whereExists("teamMembers", (q) =>
