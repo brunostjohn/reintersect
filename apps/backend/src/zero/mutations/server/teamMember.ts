@@ -1,5 +1,6 @@
 import { SessionContext, Schema } from "@/zero";
-import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import {
   AddTeamMemberArgs,
   RemoveTeamMemberArgs,

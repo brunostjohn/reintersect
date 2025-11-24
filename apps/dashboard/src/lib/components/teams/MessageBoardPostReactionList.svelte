@@ -5,7 +5,7 @@
   import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
-    post: ThisPostResult;
+    post: NonNullable<ThisPostResult>;
   }
 
   const { post }: Props = $props();
@@ -29,7 +29,7 @@
         acc[reaction.emoji].push(reaction);
         return acc;
       },
-      {} as Record<string, ThisPostResult["reactions"][number][]>
+      {} as Record<string, NonNullable<ThisPostResult>["reactions"][number][]>
     )
   );
 </script>

@@ -1,8 +1,14 @@
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { SessionContext, Schema } from "../..";
-import { createId } from "@paralleldrive/cuid2";
+import { createId, isCuid } from "@paralleldrive/cuid2";
 import { posthog } from "@/posthog";
-import { CreatePostArgs, DeletePostArgs, createPostClientMutators } from "../client";
+import {
+  CreatePostArgs,
+  DeletePostArgs,
+  SubscribeCommentsArgs,
+  createPostClientMutators,
+} from "../client";
 import slugify from "slugify";
 import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
@@ -10,6 +16,7 @@ import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs/lib";
 import { log } from "@/log";
 import { getMeiliIndex } from "@/meilisearch";
+import { Effect } from "effect";
 
 export const createPostServerMutators = (session: SessionContext) => {
   const { post, ...rest } = createPostClientMutators(session);
@@ -18,6 +25,16 @@ export const createPostServerMutators = (session: SessionContext) => {
     ...rest,
     post: {
       ...post,
+      subscribeComments: ({ id, ...rest }: SubscribeCommentsArgs) =>
+        Effect.gen(function* () {
+          const isIdValid = Effect.sync(() => isCuid(id));
+
+          if (!isIdValid) {
+            return Effect.fail(new Error("Invalid post id"));
+          }
+
+          yield* post.subscribeComments({ ...rest, id });
+        }),
       create: async (tx: Transaction<Schema>, { teamSlug, id, title, ...rest }: CreatePostArgs) => {
         const postTitle = slugify(
           removeMarkdown(convertToMarkdownConsistentWithBrowser(title as JSONContent, "title")),

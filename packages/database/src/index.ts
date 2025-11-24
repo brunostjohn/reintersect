@@ -56,3 +56,5 @@ export type {
 } from "../generatedClient";
 export { TeamRole } from "../generatedClient";
 export type { JsonValue } from "@prisma/client/runtime/library";
+export { PrismaService, PrismaClientService } from "../generatedEffect";
+export { PrismaClient } from "../generatedClient";

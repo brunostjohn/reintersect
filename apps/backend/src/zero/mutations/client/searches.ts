@@ -1,6 +1,6 @@
 import { SessionContext, Schema } from "@/zero";
 import { Transaction } from "@rocicorp/zero";
-import { CustomMutatorDefs } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectHelpers";
 
 export interface CreateSearchArgs {
   id: string;

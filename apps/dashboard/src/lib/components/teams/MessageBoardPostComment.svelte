@@ -11,7 +11,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    comment: ThisPostResult["comments"][number];
+    comment: NonNullable<ThisPostResult>["comments"][number];
   }
 
   const { comment }: Props = $props();

@@ -11,8 +11,25 @@ import {
   createNotificationsClientMutators,
   createSearchClientMutators,
 } from "./client";
+import { convertToClientFunctionMutators } from "./effectHelpers";
+import type { Effect } from "effect";
 
-export const createClientMutators = (session: SessionContext) => ({
+type TransformEffectTypes<T> =
+  T extends Effect.Effect<infer A, any, any>
+    ? A
+    : T extends (...args: infer Args) => infer Return
+      ? (...args: Args) => TransformEffectTypes<Return>
+      : T extends readonly (infer U)[]
+        ? readonly TransformEffectTypes<U>[]
+        : T extends (infer U)[]
+          ? TransformEffectTypes<U>[]
+          : T extends object
+            ? {
+                [K in keyof T]: TransformEffectTypes<T[K]>;
+              }
+            : T;
+
+const __createClientMutators = (session: SessionContext) => ({
   ...createPostClientMutators(session),
   ...createReactionClientMutators(session),
   ...createMessageClientMutators(session),
@@ -24,3 +41,8 @@ export const createClientMutators = (session: SessionContext) => ({
   ...createNotificationsClientMutators(session),
   ...createSearchClientMutators(session),
 });
+
+export type ClientMutators = TransformEffectTypes<ReturnType<typeof __createClientMutators>>;
+
+export const createClientMutators = (session: SessionContext) =>
+  convertToClientFunctionMutators(__createClientMutators(session));

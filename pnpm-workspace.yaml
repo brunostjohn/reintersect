@@ -10,7 +10,10 @@ catalog:
   ## SST PACKAGES ##
   sst: 3.17.12
   ## EFFECT PACKAGES ##
-  effect: 3.16.12
+  effect: 3.19.6
+  "@effect/platform": 0.93.3
+  "@effect/cluster": 0.53.5
+  "@effect/platform-bun": 0.84.0
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
   "@rocicorp/zero": 0.24.2025101500
@@ -48,17 +51,20 @@ catalog:
   nuqs-svelte: ^1.1.4
   ## FRONTEND PACKAGES ##
   vite-plugin-banner: 0.8.1
-  "@tiptap/core": 3.4.4
-  "@tiptap/extension-bubble-menu": 3.4.3
-  "@tiptap/extension-collaboration": 3.4.3
-  "@tiptap/extension-placeholder": 3.4.3
-  "@tiptap/extension-typography": 3.4.3
-  "@tiptap/extension-underline": 3.4.3
-  "@tiptap/pm": 3.4.4
-  "@tiptap/starter-kit": 3.4.3
-  "@tiptap/static-renderer": 3.4.3
-  "@tiptap/suggestion": 3.4.3
-  "@tiptap/extension-emoji": 3.4.3
+  "@tiptap/core": 3.11.0
+  "@tiptap/extension-bubble-menu": 3.11.0
+  "@tiptap/extension-code-block-lowlight": 3.11.0
+  "@tiptap/extension-collaboration": 3.11.0
+  "@tiptap/extension-image": 3.11.0
+  "@tiptap/extension-link": 3.11.0
+  "@tiptap/extension-placeholder": 3.11.0
+  "@tiptap/extension-typography": 3.11.0
+  "@tiptap/extension-underline": 3.11.0
+  "@tiptap/pm": 3.11.0
+  "@tiptap/starter-kit": 3.11.0
+  "@tiptap/static-renderer": 3.11.0
+  "@tiptap/suggestion": 3.11.0
+  "@tiptap/extension-emoji": 3.11.0
   tailwind-merge: ^2.6.0
   tailwind-variants: ^0.3.1
   tailwindcss: ^3.4.17

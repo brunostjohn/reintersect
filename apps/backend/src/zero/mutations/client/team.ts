@@ -1,4 +1,5 @@
-import type { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import type { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectHelpers";
 import type { Schema, SessionContext } from "../..";
 
 export interface CreateTeamArgs {

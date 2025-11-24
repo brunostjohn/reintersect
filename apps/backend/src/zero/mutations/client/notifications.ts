@@ -1,5 +1,6 @@
 import { SessionContext, Schema } from "@/zero";
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectHelpers";
 
 export interface ChangeReadStatusArgs {
   id: string;

@@ -1,14 +1,13 @@
 <script lang="ts">
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
-  import { ChevronLeft } from "@reintersect/ui/icons";
   import type { PageProps } from "./$types";
-  import { MessageBoardPost } from "$lib/components/teams";
   import { useTitle } from "$lib/hooks";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { getExtensions } from "@reintersect/ui/extensions";
   import { dev } from "$app/environment";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisPost } from "@reintersect/backend/zeroSchema";
+  import { PostView } from "$lib/components/teams/postView";
 
   const { data }: PageProps = $props();
 
@@ -38,15 +37,17 @@
   });
 </script>
 
-<button
+<!-- <button
   onclick={() => history.back()}
   class="text-muted-foreground hover:text-primary mb-4 flex items-center text-sm transition-all"
 >
   <ChevronLeft class="size-4" />Go back
-</button>
+</button> -->
 
 {#if thisPostQuery.current}
-  <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments />
+  <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
+
+  <PostView post={thisPostQuery.current} teamSlug={data.teamSlug} />
 {:else if thisPostQuery.isFetching && !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />

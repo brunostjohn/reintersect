@@ -3,8 +3,17 @@ import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
 import { Resource } from "sst";
-import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
+import {
+  AutoCacheConfig,
+  CacheCase,
+  getPrismaClient,
+  PrismaClientService,
+  PrismaClient,
+} from "@reintersect/database";
+import { Effect, Layer } from "effect";
+import { ResourceService } from "./resource";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Redis = require("ioredis") as typeof RedisType;
@@ -64,6 +73,25 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   redis,
   false,
   dev
+);
+
+export const LivePrismaLayer = Layer.effect(
+  PrismaClientService,
+  Effect.gen(function* () {
+    const resource = yield* ResourceService;
+    const backendDatabase = yield* resource.get("BackendDatabase");
+
+    return yield* Effect.sync(() => {
+      const prisma = new PrismaClient({
+        datasourceUrl: `postgres://${backendDatabase.username}:${backendDatabase.password}@${backendDatabase.host}:${backendDatabase.port}/${backendDatabase.database}`,
+      });
+
+      return {
+        tx: prisma,
+        client: prisma,
+      };
+    });
+  })
 );
 
 export { dbUnextended };

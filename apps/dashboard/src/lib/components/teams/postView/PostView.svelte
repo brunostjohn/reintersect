@@ -1,0 +1,39 @@
+<script lang="ts">
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import { Separator } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
+  import type { JSONContent } from "@tiptap/core";
+
+  import Replies from "./Replies.svelte";
+  import ReactionList from "./ReactionList.svelte";
+  import Actions from "./Actions.svelte";
+
+  interface Props {
+    post: NonNullable<ThisPostResult>;
+    teamSlug: string;
+  }
+
+  const { post, teamSlug }: Props = $props();
+</script>
+
+<div class="flex flex-col gap-6 p-8">
+  <Tiptap
+    json={post.title as unknown as JSONContent}
+    type="title"
+    editable={false}
+    autofocus={false}
+    disableDefaultExtensions
+    class="text-3xl font-semibold"
+  />
+
+  <Tiptap json={post.content as JSONContent} editable={false} autofocus={false} type="posts" />
+
+  <div class="flex flex-wrap items-center gap-2">
+    <ReactionList {post} />
+    <Actions {post} {teamSlug} />
+  </div>
+
+  <Separator />
+
+  <Replies {post} />
+</div>

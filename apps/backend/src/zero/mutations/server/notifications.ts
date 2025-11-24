@@ -1,4 +1,4 @@
-import { CustomMutatorDefs } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { createNotificationsClientMutators } from "../client";
 import { SessionContext } from "@/zero";
 

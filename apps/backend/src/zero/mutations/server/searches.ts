@@ -1,5 +1,6 @@
 import { CreateSearchArgs, createSearchClientMutators, DeleteSearchArgs } from "../client";
-import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { Schema } from "@/zero";
 import { SessionContext } from "@/zero";
 import { isCuid } from "@paralleldrive/cuid2";

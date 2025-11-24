@@ -1,6 +1,7 @@
 import { SessionContext, Schema } from "@/zero";
 import { CreateCommentArgs, DeleteCommentArgs, createCommentClientMutators } from "../client";
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { isCuid } from "@paralleldrive/cuid2";
 import { posthog } from "@/posthog";
 import { createNotification } from "@/worker/notifications/lib";

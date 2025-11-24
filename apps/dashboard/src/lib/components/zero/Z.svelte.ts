@@ -1,3 +1,4 @@
+import type { ClientMutators } from "@reintersect/backend/zeroSchema";
 import {
   Zero,
   type Schema,
@@ -37,8 +38,8 @@ export class Z<TSchema extends Schema, MD extends CustomMutatorDefs | undefined 
     return this.#zero.query;
   }
 
-  get mutate(): Zero<TSchema, MD>["mutate"] {
-    return this.#zero.mutate;
+  get mutate(): ClientMutators {
+    return this.#zero.mutate as ClientMutators;
   }
 
   get clientID(): string {

@@ -12,6 +12,12 @@ generator zero {
   output                 = "../generatedZero"
 }
 
+generator effect {
+  provider         = "effect-prisma-generator"
+  output           = "../generatedEffect"
+  clientImportPath = "../generatedClient"
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")

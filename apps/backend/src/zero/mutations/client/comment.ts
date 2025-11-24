@@ -1,5 +1,6 @@
 import { SessionContext, Schema } from "@/zero";
-import { CustomMutatorDefs, ReadonlyJSONValue, Transaction } from "@rocicorp/zero";
+import { ReadonlyJSONValue, Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectHelpers";
 
 export interface CreateCommentArgs {
   content: ReadonlyJSONValue;

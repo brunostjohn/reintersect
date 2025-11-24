@@ -22,7 +22,7 @@ import {
   mySearches,
   circleById,
 } from "./queries";
-import { createClientMutators } from "./mutations";
+import type { ClientMutators } from "./mutations";
 
 export const schema = {
   ...genSchema,
@@ -63,7 +63,7 @@ export const builder = createBuilder(schema);
 
 export type Schema = typeof schema;
 
-export type Mutators = ReturnType<typeof createClientMutators>;
+export type Mutators = ClientMutators;
 
 export type { SessionContext } from "../routes/zero";
 

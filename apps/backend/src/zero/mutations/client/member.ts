@@ -1,4 +1,5 @@
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectHelpers";
 import { SessionContext, Schema } from "../..";
 
 export interface UpdateMemberProfileArgs {

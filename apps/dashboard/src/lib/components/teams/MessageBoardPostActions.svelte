@@ -3,7 +3,7 @@
   import { createNonPropagatingHandler } from "$lib/utils";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { type Emoji } from "@reintersect/ui/emojiPicker";
-  import { MessageCircle, Smile } from "@reintersect/ui/icons";
+  import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
@@ -11,13 +11,14 @@
   import { resolve } from "$app/paths";
 
   interface Props {
-    post: ThisPostResult;
+    post: NonNullable<ThisPostResult>;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
+    hideReply?: boolean;
   }
 
-  const { post, teamSlug, onSubmitReaction, viewingInfinite }: Props = $props();
+  const { post, teamSlug, onSubmitReaction, viewingInfinite, hideReply = false }: Props = $props();
 
   let replyTooltipTrigger = $state<HTMLElement | null>(null);
   let reactionTooltipTrigger = $state<HTMLElement | null>(null);
@@ -58,26 +59,27 @@
 
 <div class="mr-1 flex items-center">
   <Tooltip.Root delayDuration={700}>
-    <Tooltip.Trigger>
-      {#snippet child({ props })}
-        <Button
-          {...mergeProps(props, {
-            onclick: createNonPropagatingHandler(handlePressAddReply),
-          })}
-          variant="ghost"
-          bind:ref={replyTooltipTrigger}
-          class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
-        >
-          <MessageCircle class="!size-5" />
-        </Button>
-      {/snippet}
-    </Tooltip.Trigger>
-
+    {#if !hideReply}
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...mergeProps(props, {
+              onclick: createNonPropagatingHandler(handlePressAddReply),
+            })}
+            variant="ghost"
+            bind:ref={replyTooltipTrigger}
+            class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+          >
+            <MessageCircle class="!size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+    {/if}
     {#if viewingInfinite}
       <Tooltip.Portal to={document.body}>
         {@render replyContent()}
       </Tooltip.Portal>
-    {:else}
+    {:else if !hideReply}
       {@render replyContent()}
     {/if}
   </Tooltip.Root>
@@ -101,7 +103,7 @@
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
-                <Smile class="!size-5" />
+                <SmilePlus class="!size-4" />
               </Button>
             {/snippet}
           </Popover.Trigger>

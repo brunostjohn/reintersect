@@ -1,4 +1,5 @@
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { createOrgClientMutators, RemoveMemberArgs, SetMemberRoleArgs } from "../client";
 import { SessionContext, Schema } from "@/zero";
 import { posthog } from "@/posthog";

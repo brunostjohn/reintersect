@@ -1,4 +1,5 @@
-import type { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
+import type { Transaction } from "@rocicorp/zero";
+import type { CustomMutatorDefs } from "../effectServerHelpers";
 import type { Schema, SessionContext } from "../..";
 import { createTeamClientMutators, type CreateTeamArgs } from "../client/team";
 import { posthog } from "@/posthog";
