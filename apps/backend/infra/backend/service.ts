@@ -154,6 +154,11 @@ const backendService = new sst.aws.Service("BackendService", {
         ? $interpolate`http://${privateAlb.loadBalancer.dnsName}`
         : "http://localhost:7700",
     AXIOM_DATASET: `${$app.stage}-reintersect-backend`,
+    WORKFLOW_TARGET_WORLD: "@workflow/world-postgres",
+    WORKFLOW_POSTGRES_URL: $interpolate`postgresql://${database.username}:${database.password}@${database.host}:${database.port}/${database.database}`,
+    WORKFLOW_POSTGRES_JOB_PREFIX: "workflow_",
+    WORKFLOW_POSTGRES_WORKER_CONCURRENCY: "10",
+    WORKFLOW_EMBEDDED_BASE_URL: "http://localhost:3000",
   },
   wait: true,
 });

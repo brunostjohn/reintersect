@@ -8,7 +8,7 @@
     "build:worker": "bun run build.worker.ts",
     "deploy:dev": "infisical run --env=staging --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst deploy --stage dev",
     "deploy:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst deploy --stage production",
-    "dev": "RUNNING_IN_SST_DEV=1 sst dev --stage local-dev",
+    "dev": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres WORKFLOW_EMBEDDED_BASE_URL=http://localhost:3000 RUNNING_IN_SST_DEV=1 sst dev --stage local-dev",
     "email": "DEV_NOVALIDATE_ENV=1 email dev --dir src/emails --port 4000",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
@@ -16,12 +16,15 @@
     "refresh:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage production",
     "sso": "aws sso login --sso-session=reintersect",
     "test": "infisical run --env=dev -- bun test",
+    "workflow:inspect": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow inspect runs --web",
     "zero:dev": "ZERO_GET_QUERIES_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
     "@axiomhq/pino": "^1.3.1",
+    "@effect/opentelemetry": "catalog:",
     "@effect/platform": "catalog:",
+    "@workflow/core": "4.0.1-beta.18",
     "ioredis": "catalog:",
     "pino": "catalog:",
     "postgres": "^3.4.7"
@@ -62,6 +65,8 @@
     "@sentry/opentelemetry": "catalog:",
     "@sentry/opentelemetry-node": "catalog:",
     "@sentry/profiling-node": "catalog:",
+    "@swc-node/core": "^1.14.1",
+    "@swc/core": "1.15.3",
     "@tiptap/core": "catalog:",
     "@tiptap/html": "catalog:",
     "@tiptap/pm": "catalog:",
@@ -69,6 +74,10 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/react": "catalog:",
     "@types/turndown": "^5.0.5",
+    "@workflow/builders": "4.0.1-beta.17",
+    "@workflow/cli": "4.0.1-beta.21",
+    "@workflow/swc-plugin": "4.0.1-beta.7",
+    "@workflow/world-postgres": "4.1.0-beta.14",
     "ai": "^4.3.16",
     "arktype": "catalog:",
     "better-auth": "catalog:",
@@ -81,6 +90,7 @@
     "elysia": "catalog:",
     "emoji-regex": "^10.5.0",
     "eslint": "catalog:",
+    "exsolve": "^1.0.8",
     "import-in-the-middle": "^1.14.2",
     "intercom-client": "^6.2.0",
     "jsonwebtoken": "^9.0.2",
@@ -104,6 +114,7 @@
     "superjson": "catalog:",
     "svelte": "catalog:",
     "turndown": "^7.2.0",
+    "workflow": "4.0.1-beta.21",
     "yaml": "^2.8.1",
     "zod": "catalog:"
   },
@@ -118,9 +129,9 @@
       "require": "./src/auth/acl/index.ts"
     },
     "./zeroSchema": {
+      "types": "./src/zeroSchema.ts",
       "import": "./src/zeroSchema.ts",
-      "require": "./src/zeroSchema.ts",
-      "types": "./src/zeroSchema.ts"
+      "require": "./src/zeroSchema.ts"
     },
     "./meilisearch": {
       "types": "./src/meilisearch.ts",

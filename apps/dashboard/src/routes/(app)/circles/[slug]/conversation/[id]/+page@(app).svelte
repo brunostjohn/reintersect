@@ -7,7 +7,7 @@
   import { dev } from "$app/environment";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisPost } from "@reintersect/backend/zeroSchema";
-  import { PostView } from "$lib/components/teams/postView";
+  import { MessageBoardPost } from "$lib/components/teams";
 
   const { data }: PageProps = $props();
 
@@ -45,9 +45,9 @@
 </button> -->
 
 {#if thisPostQuery.current}
-  <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
+  <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments />
 
-  <PostView post={thisPostQuery.current} teamSlug={data.teamSlug} />
+  <!-- <PostView post={thisPostQuery.current} teamSlug={data.teamSlug} /> -->
 {:else if thisPostQuery.isFetching && !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />

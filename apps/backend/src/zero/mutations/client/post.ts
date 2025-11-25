@@ -44,33 +44,31 @@ export const createPostClientMutators = (session: SessionContext) =>
           .pipe(Effect.map(Option.fromNullable));
 
         yield* Option.match(subscriberMaybe, {
-          onSome: (subscriber) =>
-            Effect.gen(function* () {
-              if (subscriber.receiveNotifications == receiveNotifications)
-                return Effect.succeed(true);
+          onSome: Effect.fn("post.subscribeComments.onSome")(function* (subscriber) {
+            if (subscriber.receiveNotifications == receiveNotifications)
+              return Effect.succeed(true);
 
-              yield* tx.mutate.teamMessageBoardPostSubscriber.update({
-                id: subscriber.id,
-                receiveNotifications,
-              });
-            }),
-          onNone: () =>
-            Effect.gen(function* () {
-              const teamMember = yield* tx.query.teamMember
-                .whereExists("member", (q) =>
-                  q.where("userId", "=", session.userId).where("deactivated", "=", false)
-                )
-                .one()
-                .run()
-                .pipe(Effect.andThen(Option.fromNullable));
+            yield* tx.mutate.teamMessageBoardPostSubscriber.update({
+              id: subscriber.id,
+              receiveNotifications,
+            });
+          }),
+          onNone: Effect.fn("post.subscribeComments.onNone")(function* () {
+            const teamMember = yield* tx.query.teamMember
+              .whereExists("member", (q) =>
+                q.where("userId", "=", session.userId).where("deactivated", "=", false)
+              )
+              .one()
+              .run()
+              .pipe(Effect.andThen(Option.fromNullable));
 
-              yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-                id,
-                postId,
-                teamMemberId: teamMember.id,
-                receiveNotifications,
-              });
-            }).pipe(Effect.withSpan("post.subscribeComments.onNone")),
+            yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+              id,
+              postId,
+              teamMemberId: teamMember.id,
+              receiveNotifications,
+            });
+          }),
         });
       }),
       create: async (tx: Transaction<Schema>, { title, content, teamSlug, id }: CreatePostArgs) => {

@@ -9,7 +9,7 @@
     "declaration": true,
     "declarationMap": true,
     "esModuleInterop": true,
-    "incremental": false,
+    "incremental": true,
     "isolatedModules": false,
     "lib": ["es2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",

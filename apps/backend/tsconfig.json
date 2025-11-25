@@ -8,8 +8,11 @@
     "jsx": "react",
     "declaration": false,
     "declarationMap": false,
+    "incremental": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@workflows/*": ["./workflows/*"],
+      "@workflows": ["./workflows"]
     }
   }
 }

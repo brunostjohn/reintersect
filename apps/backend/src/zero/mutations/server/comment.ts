@@ -5,9 +5,10 @@ import type { CustomMutatorDefs } from "../effectServerHelpers";
 import { isCuid } from "@paralleldrive/cuid2";
 import { posthog } from "@/posthog";
 import { createNotification } from "@/worker/notifications/lib";
-import { runJob } from "@/worker/jobs/lib";
 import { getMeiliIndex } from "@/meilisearch";
 import assert from "assert";
+import { start } from "workflow/api";
+import { addCommentToMeilisearch } from "@workflows";
 
 export const createCommentServerMutators = (session: SessionContext) => {
   const { comment, ...rest } = createCommentClientMutators(session);
@@ -68,17 +69,7 @@ export const createCommentServerMutators = (session: SessionContext) => {
           actorId: session.memberId,
         });
 
-        await runJob("add-comment-to-meilisearch", {
-          idempotencyKey: id,
-          payload: {
-            commentId: id,
-          },
-          attempts: 3,
-          backoff: {
-            type: "fixed",
-            delay: 1000,
-          },
-        });
+        await start(addCommentToMeilisearch, [id]);
       },
     },
   } satisfies CustomMutatorDefs;

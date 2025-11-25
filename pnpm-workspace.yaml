@@ -14,6 +14,7 @@ catalog:
   "@effect/platform": 0.93.3
   "@effect/cluster": 0.53.5
   "@effect/platform-bun": 0.84.0
+  "@effect/opentelemetry": 0.59.1
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
   "@rocicorp/zero": 0.24.2025101500
