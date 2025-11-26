@@ -14,6 +14,7 @@
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
+    "@effect/language-service": "^0.56.0",
     "@eslint/eslintrc": "catalog:",
     "@eslint/js": "catalog:",
     "@infisical/cli": "catalog:",
@@ -34,7 +35,8 @@
     "lint-staged": "catalog:",
     "prettier": "catalog:",
     "turbo": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "typescript-svelte-plugin": "^0.3.50"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"

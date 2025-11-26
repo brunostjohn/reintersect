@@ -18,7 +18,11 @@ type TransformEffectTypes<T> =
   T extends Effect.Effect<infer A, any, any>
     ? A
     : T extends (...args: infer Args) => infer Return
-      ? (...args: Args) => TransformEffectTypes<Return>
+      ? Return extends Effect.Effect<any, any, any>
+        ? T
+        : Args extends [any, ...infer Rest]
+          ? (...args: Rest) => TransformEffectTypes<Return>
+          : (...args: Args) => TransformEffectTypes<Return>
       : T extends readonly (infer U)[]
         ? readonly TransformEffectTypes<U>[]
         : T extends (infer U)[]

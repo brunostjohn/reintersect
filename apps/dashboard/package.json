@@ -65,6 +65,7 @@
     "emoji-picker-element": "catalog:",
     "eslint": "catalog:",
     "fuse.js": "catalog:",
+    "gsap": "^3.13.0",
     "immer": "catalog:",
     "jsdom": "catalog:",
     "jwt-decode": "^4.0.0",

@@ -81,7 +81,6 @@
     "ai": "^4.3.16",
     "arktype": "catalog:",
     "better-auth": "catalog:",
-    "better-auth-harmony": "catalog:",
     "bullmq": "^5.58.5",
     "bullmq-otel": "^1.0.1",
     "bun-plugin-pino": "^1.4.0",

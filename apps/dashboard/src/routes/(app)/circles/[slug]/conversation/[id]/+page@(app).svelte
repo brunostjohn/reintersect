@@ -7,12 +7,13 @@
   import { dev } from "$app/environment";
   import { useZeroQuery } from "$lib/components/zero";
   import { thisPost } from "@reintersect/backend/zeroSchema";
-  import { MessageBoardPost } from "$lib/components/teams";
+  import { PostView } from "$lib/components/teams/postView";
 
   const { data }: PageProps = $props();
+  const { postId, teamSlug } = $derived(data);
 
   const thisPostQuery = useZeroQuery((auth) =>
-    thisPost(auth, { memberId: auth.memberId, postId: data.postId })
+    thisPost(auth, { memberId: auth.memberId, postId: postId })
   );
 
   useTitle((titleStore) => {
@@ -45,9 +46,9 @@
 </button> -->
 
 {#if thisPostQuery.current}
-  <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments />
+  <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
 
-  <!-- <PostView post={thisPostQuery.current} teamSlug={data.teamSlug} /> -->
+  <PostView post={thisPostQuery.current} {teamSlug} />
 {:else if thisPostQuery.isFetching && !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />

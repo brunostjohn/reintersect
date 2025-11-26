@@ -14,3 +14,4 @@ export * from "./useTitleOverride.svelte";
 export * from "./zeroOffline.svelte";
 export * from "./useHoverPrefetch.svelte";
 export * from "./useQueryMultiToggleState.svelte";
+export * from "./hover.svelte";

@@ -24,6 +24,9 @@
     onOpenAutoFocus={(e) => {
       e.preventDefault();
     }}
+    onCloseAutoFocus={(e) => {
+      e.preventDefault();
+    }}
   >
     <EmojiPicker onSelect={handleEmojiClick} />
   </Popover.Content>

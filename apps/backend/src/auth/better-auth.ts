@@ -43,7 +43,7 @@ const STATIC_CODE_USERS = [
   "d.brooks.demo@gmail.com",
   "l.bennett.demo@gmail.com",
   "demo@ycombinator.com",
-  "demo2@ycombinator.com"
+  "demo2@ycombinator.com",
 ];
 
 export const auth = betterAuth({
@@ -388,10 +388,8 @@ export const auth = betterAuth({
     },
   },
   session: {
-    cookieCache: {
-      enabled: true,
-      maxAge: 5 * 60,
-    },
+    expiresIn: 60 * 60 * 24 * 365,
+    updateAge: 60 * 60 * 24 * 30,
   },
   databaseHooks: {
     session: {

@@ -3,6 +3,7 @@ import { LoggerLayer } from "./log";
 import { ResourceLayer } from "./resource";
 import { BunContext, BunFileSystem } from "@effect/platform-bun";
 import { LivePrismaLayer } from "./db";
+import { RedisLayer } from "./redisService";
 
 const merged = Layer.merge(LoggerLayer, Layer.provide(ResourceLayer, BunContext.layer)).pipe(
   Layer.merge(
@@ -11,6 +12,7 @@ const merged = Layer.merge(LoggerLayer, Layer.provide(ResourceLayer, BunContext.
       Layer.provide(ResourceLayer, BunContext.layer)
     )
   ),
+  Layer.merge(Layer.provide(RedisLayer, Layer.provide(ResourceLayer, BunContext.layer))),
   Layer.merge(BunContext.layer),
   Layer.merge(BunFileSystem.layer)
 );
