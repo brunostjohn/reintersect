@@ -10,7 +10,6 @@ import { appUrl, createFeaturebaseHash, createIntercomHash, uploadUserImage } fr
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { Resource } from "sst";
-import { error } from "console";
 import { log } from "@/log";
 import { getMeiliIndex, meili } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
@@ -271,7 +270,7 @@ export const memberHandle = createElysia({
           });
         }
 
-        if (validateBetterAuthError(error, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
+        if (validateBetterAuthError(e, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
           const { result: memberMaybe } = await db.member.findFirst({
             where: {
               user: { email },
@@ -313,8 +312,8 @@ export const memberHandle = createElysia({
             },
           });
         }
-        captureException(error);
-        throw error;
+        captureException(e);
+        throw e;
       }
     },
     {
