@@ -1,22 +1,47 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { ArrowUp } from "@reintersect/ui/icons";
-  import { Button, Tooltip } from "@reintersect/ui";
+  import { Button, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
+  import { isMac } from "$lib/hooks";
+  import { cn } from "@reintersect/ui";
 
   interface Props {
-    reply: NonNullable<ThisPostResult>["comments"][number];
+    onSend?: () => void;
+    isFocused: boolean;
+    class?: string;
   }
 
-  const { reply }: Props = $props();
+  const { onSend, isFocused, class: className }: Props = $props();
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused) {
+      e.preventDefault();
+      onSend?.();
+    }
+  };
+
+  const handleSend = () => {
+    onSend?.();
+  };
 </script>
 
-<div class="mt-auto flex items-center gap-2">
+<svelte:window on:keydown={handleKeyDown} />
+
+<div class={cn("mt-auto flex items-center gap-2", className)}>
+  <!-- <Button
+    variant="ghost"
+    class="text-muted-foreground hover:text-primary h-6 w-6 rounded-full"
+    size="icon"
+  >
+    <Paperclip />
+  </Button> -->
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipProps })}
         <Button
-          {...tooltipProps}
+          {...mergeProps(tooltipProps, {
+            onclick: handleSend,
+          })}
           class="bg-brand-600 hover:bg-brand-700 border-brand-500 hover:border-brand-600 aspect-square h-6 w-6 rounded-full border text-white"
           size="icon"
         >

@@ -4,16 +4,38 @@
 
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import CreateNewThreadReplyActions from "./CreateNewThreadReplyActions.svelte";
+  import type { JSONContent } from "@tiptap/core";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
 
   interface Props {
     reply: NonNullable<ThisPostResult>["comments"][number];
   }
 
   const { reply }: Props = $props();
+
+  let editorRef: Tiptap | null = $state.raw(null);
+  let isFocused = $state(false);
+  const z = useZero();
+
+  export const focusEditor = () => {
+    editorRef?.focusEditor();
+  };
+
+  const handleSend = () => {
+    z.mutate.comment.create({
+      content: editorRef?.getTrimmedContent() as JSONContent,
+      postId: reply.postId,
+      id: createId(),
+      repliesToId: reply.id,
+    });
+
+    editorRef?.clearContent();
+  };
 </script>
 
-<div class="flex items-center gap-2 overflow-x-hidden px-4 [flex:initial]">
-  <UserAvatar class="mb-auto size-6" placeholderClass="text-[0.6rem]" />
+<div class="mb-4 mt-2 flex items-center gap-1 overflow-x-hidden px-4 [flex:initial]">
+  <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
   <div
     class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"
   >
@@ -22,7 +44,11 @@
       class="w-full min-w-0 flex-1 [flex-basis:max-content]"
       fuckYourPadding
       placeholder="Leave a reply..."
+      onFocusChange={(focus) => {
+        isFocused = focus;
+      }}
+      bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions {reply} />
+    <CreateNewThreadReplyActions onSend={handleSend} {isFocused} class="pl-1" />
   </div>
 </div>

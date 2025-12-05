@@ -9,6 +9,7 @@
   import Actions from "./Actions.svelte";
   import Header from "./Header.svelte";
   import Author from "./Author.svelte";
+  import CreateNewPostReply from "./CreateNewPostReply.svelte";
 
   interface Props {
     post: NonNullable<ThisPostResult>;
@@ -42,4 +43,6 @@
   <Separator />
 
   <Replies {post} />
+
+  <CreateNewPostReply {post} />
 </div>

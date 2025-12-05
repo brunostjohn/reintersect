@@ -8,14 +8,14 @@
   import { SmilePlus } from "@reintersect/ui/icons";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import { mergeProps } from "@reintersect/ui/utils";
-  import { animate } from "motion";
-  import { watch } from "runed";
+  import { cn } from "@reintersect/ui";
 
   interface Props {
-    reply: NonNullable<ThisPostResult>["comments"][number];
+    reply: Omit<NonNullable<ThisPostResult>["comments"][number], "replies">;
+    class?: string;
   }
 
-  const { reply }: Props = $props();
+  const { reply, class: className }: Props = $props();
 
   const z = useZero();
 
@@ -58,73 +58,71 @@
   let animationComplete = $state(false);
   let runningTheFirstTime = $state(true);
 
-  watch([() => reactionListRef, () => reactionsList.length, () => reactionsList], () => {
-    // if (runningTheFirstTime) {
-    //   runningTheFirstTime = false;
-    //   return;
-    // }
-    if (!reactionListRef) return;
-    // if (lastReactionsListLength === reactionsList.length) return;
-    // lastReactionsListLength = reactionsList.length;
+  // watch([() => reactionListRef, () => reactionsList.length, () => reactionsList], () => {
+  //   // if (runningTheFirstTime) {
+  //   //   runningTheFirstTime = false;
+  //   //   return;
+  //   // }
+  //   if (!reactionListRef) return;
+  //   // if (lastReactionsListLength === reactionsList.length) return;
+  //   // lastReactionsListLength = reactionsList.length;
 
-    animationComplete = false;
+  //   animationComplete = false;
 
-    animate(
-      reactionListRef!,
-      reactionsList.length === 0
-        ? { height: 0, maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)" }
-        : { height: "auto", maskImage: "linear-gradient(to bottom, black 100%, transparent 100%)" },
-      { duration: 0.1 }
-    ).then(() => {
-      animationComplete = true;
-    });
-  });
+  //   animate(
+  //     reactionListRef!,
+  //     reactionsList.length === 0
+  //       ? { height: 0, maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)" }
+  //       : { height: "auto", maskImage: "linear-gradient(to bottom, black 100%, transparent 100%)" },
+  //     { duration: 0.1 }
+  //   ).then(() => {
+  //     animationComplete = true;
+  //   });
+  // });
 </script>
 
-<!-- {#if showReactions} -->
-<div
-  class="flex items-start gap-2 px-4"
-  class:hidden={reactionsList.length === 0 && animationComplete}
-  bind:this={reactionListRef}
->
-  {#each reactionsList as [emoji, reactions] (emoji)}
-    <ReplyReaction {reactions} {emoji} onReact={reactMutate} onUnreact={unreactMutate} />
-  {/each}
+{#if reactionsList.length > 0}
+  <!-- {#if showReactions} -->
+  <div class={cn("flex items-start gap-2 px-4", className)} bind:this={reactionListRef}>
+    {#each reactionsList as [emoji, reactions] (emoji)}
+      <ReplyReaction {reactions} {emoji} onReact={reactMutate} onUnreact={unreactMutate} />
+    {/each}
 
-  <!-- {#if reactionsList.length > 0} -->
-  <Tooltip.Root delayDuration={700}>
-    <ReactionPicker onEmojiClick={handleEmojiClick}>
-      <Popover.Trigger>
-        {#snippet child({ props: popoverProps })}
-          <Tooltip.Trigger>
-            {#snippet child({ props: tooltipProps })}
-              <Button
-                {...mergeProps(tooltipProps, popoverProps)}
-                variant="ghost"
-                size="sm"
-                bind:ref={reactionPickerTrigger}
-                class="text-muted-foreground hover:text-primary h-6 w-6 rounded-full p-1 {reactionsList.length ===
-                0
-                  ? 'hidden'
-                  : ''}"
-              >
-                <SmilePlus class="!h-4 !w-4" />
-              </Button>
-            {/snippet}
-          </Tooltip.Trigger>
-          <Tooltip.Content>
-            <p>Add a reaction</p>
-          </Tooltip.Content>
-        {/snippet}
-      </Popover.Trigger>
-    </ReactionPicker>
-  </Tooltip.Root>
-  {#if !runningTheFirstTime}
-    <div
-      class="bg-trasnsparent pointer-events-none h-6 min-h-6 w-6 min-w-6"
-      aria-hidden="true"
-    ></div>
-  {/if}
+    <!-- {#if reactionsList.length > 0} -->
+    <Tooltip.Root delayDuration={700}>
+      <ReactionPicker onEmojiClick={handleEmojiClick}>
+        <Popover.Trigger>
+          {#snippet child({ props: popoverProps })}
+            <Tooltip.Trigger>
+              {#snippet child({ props: tooltipProps })}
+                <Button
+                  {...mergeProps(tooltipProps, popoverProps)}
+                  variant="ghost"
+                  size="sm"
+                  bind:ref={reactionPickerTrigger}
+                  class="text-muted-foreground hover:text-primary h-6 w-6 rounded-full p-1 {reactionsList.length ===
+                  0
+                    ? 'hidden'
+                    : ''}"
+                >
+                  <SmilePlus class="!h-4 !w-4" />
+                </Button>
+              {/snippet}
+            </Tooltip.Trigger>
+            <Tooltip.Content>
+              <p>Add a reaction</p>
+            </Tooltip.Content>
+          {/snippet}
+        </Popover.Trigger>
+      </ReactionPicker>
+    </Tooltip.Root>
+    {#if !runningTheFirstTime}
+      <div
+        class="bg-trasnsparent pointer-events-none h-6 min-h-6 w-6 min-w-6"
+        aria-hidden="true"
+      ></div>
+    {/if}
+    <!-- {/if} -->
+  </div>
   <!-- {/if} -->
-</div>
-<!-- {/if} -->
+{/if}

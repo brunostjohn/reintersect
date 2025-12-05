@@ -6,6 +6,7 @@ export interface CreateCommentArgs {
   content: ReadonlyJSONValue;
   postId: string;
   id: string;
+  repliesToId?: string;
 }
 
 export interface DeleteCommentArgs {
@@ -15,7 +16,10 @@ export interface DeleteCommentArgs {
 export const createCommentClientMutators = (session: SessionContext) =>
   ({
     comment: {
-      create: async (tx: Transaction<Schema>, { content, postId, id }: CreateCommentArgs) => {
+      create: async (
+        tx: Transaction<Schema>,
+        { content, postId, id, repliesToId }: CreateCommentArgs
+      ) => {
         const team = await tx.query.team
           .whereExists("teamMembers", (q) =>
             q
@@ -43,6 +47,7 @@ export const createCommentClientMutators = (session: SessionContext) =>
           createdAt: Date.now(),
           updatedAt: Date.now(),
           authorId: session.memberId,
+          repliesToId,
         });
       },
       delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {

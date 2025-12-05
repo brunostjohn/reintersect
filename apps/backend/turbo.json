@@ -19,7 +19,8 @@
     },
     "build:worker": {
       "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "env": ["SENTRY_AUTH_TOKEN"]
     },
     "dev": {
       "persistent": true,
@@ -31,7 +32,8 @@
         "@reintersect/backend#build:worker",
         "@reintersect/database#db:generate:prod"
       ],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**"],
+      "env": ["SENTRY_AUTH_TOKEN"]
     },
     "deploy:dev": {
       "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/backend#refresh:dev"],

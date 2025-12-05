@@ -63,6 +63,7 @@
     "@rocicorp/logger": "catalog:",
     "@rocicorp/zero": "catalog:",
     "@sentry/bun": "catalog:",
+    "@sentry/bundler-plugin-core": "^4.6.1",
     "@sentry/node": "catalog:",
     "@sentry/opentelemetry": "catalog:",
     "@sentry/opentelemetry-node": "catalog:",
@@ -116,6 +117,7 @@
     "superjson": "catalog:",
     "svelte": "catalog:",
     "turndown": "^7.2.0",
+    "unplugin": "^2.3.11",
     "workflow": "4.0.1-beta.21",
     "yaml": "^2.8.1",
     "zod": "catalog:"

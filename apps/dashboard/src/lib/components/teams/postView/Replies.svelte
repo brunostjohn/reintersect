@@ -59,7 +59,7 @@
   </div>
 
   {#if post?.comments}
-    {#each post.comments as reply (reply.id)}
+    {#each post.comments.filter((comment) => !comment.repliesToId) as reply (reply.id)}
       <Reply {reply} />
     {/each}
   {/if}

@@ -86,12 +86,27 @@ model TeamMessageBoardPostComment {
   resolutionId String?
   resolution   TeamMessageBoardPostCommentResolution? @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
 
-  replies   TeamMessageBoardPostComment[]         @relation("RepliesTo")
-  author    Member                                @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  reactions TeamMessageBoardPostCommentReaction[]
+  replies     TeamMessageBoardPostComment[]                 @relation("RepliesTo")
+  author      Member                                        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions   TeamMessageBoardPostCommentReaction[]
+  subscribers TeamMessageBoardPostCommentThreadSubscriber[]
 
   @@index([id])
   @@index([postId])
+}
+
+model TeamMessageBoardPostCommentThreadSubscriber {
+  id                   String                      @id @default(cuid())
+  commentId            String
+  comment              TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  teamMemberId         String
+  teamMember           TeamMember                  @relation(fields: [teamMemberId], references: [id], onDelete: Cascade)
+  receiveNotifications Boolean                     @default(true)
+
+  @@index([id])
+  @@index([commentId])
+  @@index([teamMemberId])
+  @@index([commentId, teamMemberId])
 }
 
 model TeamMessageBoardPostCommentResolution {
@@ -125,19 +140,20 @@ model TeamPin {
 }
 
 model TeamMember {
-  id                String                                @id @default(cuid())
-  createdAt         DateTime                              @default(now())
-  updatedAt         DateTime                              @default(now()) @updatedAt
-  disabled          Boolean                               @default(false)
-  teamId            String
-  team              Team                                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  memberId          String
-  member            Member                                @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  role              TeamRole
-  subscribed        Boolean                               @default(true)
-  commentReactions  TeamMessageBoardPostCommentReaction[]
-  postSubscriptions TeamMessageBoardPostSubscriber[]
-  postReactions     TeamMessageBoardPostReaction[]
+  id                                           String                                        @id @default(cuid())
+  createdAt                                    DateTime                                      @default(now())
+  updatedAt                                    DateTime                                      @default(now()) @updatedAt
+  disabled                                     Boolean                                       @default(false)
+  teamId                                       String
+  team                                         Team                                          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  memberId                                     String
+  member                                       Member                                        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role                                         TeamRole
+  subscribed                                   Boolean                                       @default(true)
+  commentReactions                             TeamMessageBoardPostCommentReaction[]
+  postSubscriptions                            TeamMessageBoardPostSubscriber[]
+  postReactions                                TeamMessageBoardPostReaction[]
+  teamMessageBoardPostCommentThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[]
 
   @@index([id])
   @@index([teamId])

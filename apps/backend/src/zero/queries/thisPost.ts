@@ -24,6 +24,16 @@ export const thisPost = syncedQueryWithContext(
           .related("reactions", (q) =>
             q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user")))
           )
+          .related("replies", (q) =>
+            q
+              .related("author", (q) => q.related("user"))
+              .orderBy("createdAt", "asc")
+              .related("reactions", (q) =>
+                q.related("createdByTeamMember", (q) =>
+                  q.related("member", (q) => q.related("user"))
+                )
+              )
+          )
           .orderBy("createdAt", "asc")
       )
       .related("reactions", (q) =>
