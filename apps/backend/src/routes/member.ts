@@ -313,8 +313,8 @@ export const memberHandle = createElysia({
             },
           });
         }
-        captureException(error);
-        throw error;
+        captureException(e);
+        throw e;
       }
     },
     {

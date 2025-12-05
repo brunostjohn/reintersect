@@ -39,7 +39,7 @@
           type="comments"
           class="mb-2 mt-1"
         />
-        <ReplyReactionList {reply} class="mb-2 p-0" />
+        <ReplyReactionList {reply} class="mb-1 p-0" />
       </div>
 
       <ReplyActions {reply} hovering={hover.current} />
