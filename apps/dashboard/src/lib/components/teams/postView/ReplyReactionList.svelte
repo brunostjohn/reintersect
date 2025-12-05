@@ -83,7 +83,7 @@
 
 <!-- {#if showReactions} -->
 <div
-  class="flex items-start gap-2"
+  class="flex items-start gap-2 px-4"
   class:hidden={reactionsList.length === 0 && animationComplete}
   bind:this={reactionListRef}
 >

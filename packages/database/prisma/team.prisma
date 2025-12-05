@@ -19,23 +19,44 @@ model Team {
 }
 
 model TeamMessageBoardPost {
-  id                 String                           @id @default(cuid())
+  id                 String                          @id @default(cuid())
   title              Json
   aiGeneratedTitle   String?
   aiGeneratedSummary String?
   content            Json
   teamId             String
-  team               Team                             @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdAt          DateTime                         @default(now())
-  updatedAt          DateTime                         @updatedAt
+  team               Team                            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt          DateTime                        @default(now())
+  updatedAt          DateTime                        @updatedAt
   authorId           String
-  author             Member                           @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  comments           TeamMessageBoardPostComment[]
-  subscribers        TeamMessageBoardPostSubscriber[]
-  reactions          TeamMessageBoardPostReaction[]
-  searchedFor        SearchQuery[]
+  author             Member                          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  resolutionId       String?
+  resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+
+  comments    TeamMessageBoardPostComment[]
+  subscribers TeamMessageBoardPostSubscriber[]
+  reactions   TeamMessageBoardPostReaction[]
+  searchedFor SearchQuery[]
 
   @@index([id])
+}
+
+model TeamMessageBoardPostResolution {
+  id                 String               @id @default(cuid())
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  postId             String
+  post               TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  resolutionText     String
+  resolutionDate     DateTime             @default(now())
+  resolutionAuthorId String
+  resolutionAuthor   Member               @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
+
+  @@index([id])
+  @@index([postId])
+  @@index([postId, resolutionAuthorId])
+  @@index([resolutionAuthorId])
+  @@index([resolutionAuthorId, postId])
 }
 
 model TeamMessageBoardPostSubscriber {
@@ -53,21 +74,42 @@ model TeamMessageBoardPostSubscriber {
 }
 
 model TeamMessageBoardPostComment {
-  id          String                                @id @default(cuid())
-  content     Json
-  postId      String
-  post        TeamMessageBoardPost                  @relation(fields: [postId], references: [id], onDelete: Cascade)
-  createdAt   DateTime                              @default(now())
-  updatedAt   DateTime                              @updatedAt
-  authorId    String
-  repliesToId String?
-  repliesTo   TeamMessageBoardPostComment?          @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
-  replies     TeamMessageBoardPostComment[]         @relation("RepliesTo")
-  author      Member                                @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  reactions   TeamMessageBoardPostCommentReaction[]
+  id           String                                 @id @default(cuid())
+  content      Json
+  postId       String
+  post         TeamMessageBoardPost                   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt    DateTime                               @default(now())
+  updatedAt    DateTime                               @updatedAt
+  authorId     String
+  repliesToId  String?
+  repliesTo    TeamMessageBoardPostComment?           @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
+  resolutionId String?
+  resolution   TeamMessageBoardPostCommentResolution? @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+
+  replies   TeamMessageBoardPostComment[]         @relation("RepliesTo")
+  author    Member                                @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions TeamMessageBoardPostCommentReaction[]
 
   @@index([id])
   @@index([postId])
+}
+
+model TeamMessageBoardPostCommentResolution {
+  id                 String                      @id @default(cuid())
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+  commentId          String
+  comment            TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  resolutionText     String
+  resolutionDate     DateTime                    @default(now())
+  resolutionAuthorId String
+  resolutionAuthor   Member                      @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
+
+  @@index([id])
+  @@index([commentId])
+  @@index([commentId, resolutionAuthorId])
+  @@index([resolutionAuthorId])
+  @@index([resolutionAuthorId, commentId])
 }
 
 model TeamPin {

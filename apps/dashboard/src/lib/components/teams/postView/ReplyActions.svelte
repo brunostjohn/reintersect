@@ -7,17 +7,19 @@
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { fade } from "svelte/transition";
 
   interface Props {
     reply: NonNullable<ThisPostResult>["comments"][number];
     hovering: boolean;
+    onReplyClick?: () => void;
   }
 
-  const { reply, hovering }: Props = $props();
+  const { reply, hovering, onReplyClick }: Props = $props();
 
   let openList = $state([false]);
   const forceOpen = $derived(openList.some((open) => open));
-
+  const open = $derived(hovering || forceOpen);
   const z = useZero();
 
   const handleEmojiClick = (e: Emoji) => {
@@ -29,9 +31,12 @@
   };
 </script>
 
-{#if hovering || forceOpen}
-  <div class="absolute right-0 top-0 flex items-center gap-1">
-    <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" />
+{#if open}
+  <div
+    class="absolute right-0 top-0 flex items-center gap-1 px-3"
+    transition:fade={{ duration: 80 }}
+  >
+    <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" onClick={onReplyClick} />
     <ReplyActionButtonWithTooltip icon={Check} tooltip="Resolve" />
     <ReactionPicker bind:open={openList[0]} onEmojiClick={handleEmojiClick}>
       <Popover.Trigger>

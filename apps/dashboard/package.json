@@ -84,6 +84,7 @@
     "svelte": "catalog:",
     "svelte-adapter-bun": "catalog:",
     "svelte-check": "catalog:",
+    "svelte-keyboard-shortcuts": "^0.0.2",
     "svelte-render-scan": "^1.1.0",
     "svelte-sonner": "catalog:",
     "sveltekit-superforms": "catalog:",

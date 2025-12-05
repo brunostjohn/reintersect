@@ -7,6 +7,8 @@
   import Replies from "./Replies.svelte";
   import ReactionList from "./ReactionList.svelte";
   import Actions from "./Actions.svelte";
+  import Header from "./Header.svelte";
+  import Author from "./Author.svelte";
 
   interface Props {
     post: NonNullable<ThisPostResult>;
@@ -16,7 +18,11 @@
   const { post, teamSlug }: Props = $props();
 </script>
 
+<Header {post} {teamSlug} />
+
 <div class="flex flex-col gap-6 p-8">
+  <Author {post} />
+
   <Tiptap
     json={post.title as unknown as JSONContent}
     type="title"

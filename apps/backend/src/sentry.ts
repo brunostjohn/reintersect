@@ -20,6 +20,7 @@ import { sentryIntegration } from "posthog-node";
 import { posthog } from "./posthog";
 import { register } from "node:module";
 import { Resource } from "sst";
+import { NodeSdk } from "@effect/opentelemetry";
 register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation = new PrismaInstrumentation({
@@ -97,6 +98,27 @@ const otel = opentelemetry({
   textMapPropagator: new SentryPropagator(),
   contextManager: new SentryContextManager(),
 });
+
+export const effectOpenTelemetry = NodeSdk.layer(() => ({
+  resource: {
+    serviceName: "reintersect-backend",
+  },
+  spanProcessor: [
+    new BatchSpanProcessor(new OTLPTraceExporter({})),
+    new SentrySpanProcessor(),
+    new BatchSpanProcessor(traceExporter),
+  ],
+  sampler: new SentrySampler(client!),
+  instrumentations: [
+    new IORedisInstrumentation(),
+    getNodeAutoInstrumentations(),
+    prismaInstrumentation,
+    new PinoInstrumentation(),
+  ],
+  traceExporter: new OTLPTraceExporter({}),
+  textMapPropagator: new SentryPropagator(),
+  contextManager: new SentryContextManager(),
+}));
 
 Sentry.validateOpenTelemetrySetup();
 

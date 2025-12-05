@@ -64,7 +64,19 @@ const wrapServerMutator =
     const isEffect = Effect.isEffect(mutatorResult);
     if (isEffect) {
       const runnable = Effect.scoped(
-        MainLive.pipe(Effect.andThen((memoized) => Effect.provide(mutator(args), memoized)))
+        MainLive.pipe(
+          Effect.andThen((memoized) =>
+            Effect.provide(
+              (
+                mutator as Exclude<
+                  typeof mutator,
+                  (tx: Transaction<S, TWrappedTransaction>, args: TArgs) => Promise<void>
+                >
+              )(args),
+              memoized
+            )
+          )
+        )
       ).pipe(Effect.provide(createTransactionLayer(tx as Transaction<LiveSchema>)));
 
       return Effect.runPromise(runnable);
