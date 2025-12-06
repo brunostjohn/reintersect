@@ -27,9 +27,6 @@ await Bun.build({
         name: commitHash,
         inject: true,
       },
-      sourcemaps: {
-        filesToDeleteAfterUpload: ["dist/server/*.js.map"],
-      },
     }),
   ],
 });
