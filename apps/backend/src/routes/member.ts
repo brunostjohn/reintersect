@@ -311,6 +311,8 @@ export const memberHandle = createElysia({
               company: orgId,
             },
           });
+
+          return { SUCCESS: "OK", invitation: { organizationId: orgId } };
         }
         captureException(e);
         throw e;
