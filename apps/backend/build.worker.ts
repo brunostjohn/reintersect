@@ -1,4 +1,8 @@
 import { bunPluginPino } from "bun-plugin-pino";
+import { sentryBunPlugin } from "./sentryPlugin";
+import { execSync } from "node:child_process";
+
+const commitHash = execSync("git rev-parse --short HEAD").toString().replace("\n", "");
 
 await Bun.build({
   outdir: "dist/worker",
@@ -9,5 +13,16 @@ await Bun.build({
   minifySyntax: true,
   target: "bun",
   external: ["@axiomhq/pino", "ioredis", "pino", "postgres"],
-  plugins: [bunPluginPino({ transports: ["@axiomhq/pino"] })],
+  plugins: [
+    bunPluginPino({ transports: ["@axiomhq/pino"] }),
+    sentryBunPlugin({
+      project: "background-tasks",
+      org: "reintersect",
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      release: {
+        name: commitHash,
+        inject: true,
+      },
+    }),
+  ],
 });

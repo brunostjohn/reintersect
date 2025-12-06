@@ -42,7 +42,8 @@
   "pnpm": {
     "overrides": {
       "elysia": "catalog:",
-      "@elysiajs/eden": "catalog:"
+      "@elysiajs/eden": "catalog:",
+      "unplugin": "3.0.0-beta.3"
     }
   },
   "scripts": {
