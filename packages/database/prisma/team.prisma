@@ -30,8 +30,8 @@ model TeamMessageBoardPost {
   updatedAt          DateTime                        @updatedAt
   authorId           String
   author             Member                          @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  resolutionId       String?
-  resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+  resolutionId       String?                         @unique
+  resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id])
 
   comments    TeamMessageBoardPostComment[]
   subscribers TeamMessageBoardPostSubscriber[]
@@ -42,21 +42,17 @@ model TeamMessageBoardPost {
 }
 
 model TeamMessageBoardPostResolution {
-  id                 String               @id @default(cuid())
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  postId             String
-  post               TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  resolutionText     String
-  resolutionDate     DateTime             @default(now())
-  resolutionAuthorId String
-  resolutionAuthor   Member               @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
+  id                   String                @id @default(cuid())
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  resolutionText       String
+  resolutionDate       DateTime              @default(now())
+  resolutionAuthorId   String
+  resolutionAuthor     Member                @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
+  teamMessageBoardPost TeamMessageBoardPost?
 
   @@index([id])
-  @@index([postId])
-  @@index([postId, resolutionAuthorId])
   @@index([resolutionAuthorId])
-  @@index([resolutionAuthorId, postId])
 }
 
 model TeamMessageBoardPostSubscriber {
@@ -83,7 +79,7 @@ model TeamMessageBoardPostComment {
   authorId     String
   repliesToId  String?
   repliesTo    TeamMessageBoardPostComment?           @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
-  resolutionId String?
+  resolutionId String?                                @unique
   resolution   TeamMessageBoardPostCommentResolution? @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
 
   replies     TeamMessageBoardPostComment[]                 @relation("RepliesTo")
@@ -110,21 +106,17 @@ model TeamMessageBoardPostCommentThreadSubscriber {
 }
 
 model TeamMessageBoardPostCommentResolution {
-  id                 String                      @id @default(cuid())
-  createdAt          DateTime                    @default(now())
-  updatedAt          DateTime                    @updatedAt
-  commentId          String
-  comment            TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  id                 String                       @id @default(cuid())
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  comment            TeamMessageBoardPostComment?
   resolutionText     String
-  resolutionDate     DateTime                    @default(now())
+  resolutionDate     DateTime                     @default(now())
   resolutionAuthorId String
-  resolutionAuthor   Member                      @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
+  resolutionAuthor   Member                       @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
 
   @@index([id])
-  @@index([commentId])
-  @@index([commentId, resolutionAuthorId])
   @@index([resolutionAuthorId])
-  @@index([resolutionAuthorId, commentId])
 }
 
 model TeamPin {

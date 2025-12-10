@@ -1,55 +1,55 @@
 model OAuthApplication {
-    id           String             @id @unique @default(cuid())
-    clientId     String             @unique
-    clientSecret String?
-    name         String
-    icon         String?
-    redirectURLs String
-    metadata     String?
-    type         String
-    disabled     Boolean            @default(false)
-    userId       String?
-    user         User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
-    createdAt    DateTime           @default(now())
-    updatedAt    DateTime           @updatedAt
-    accessTokens OAuthAccessToken[]
-    consents     OAuthConsent[]
+  id           String             @id @unique @default(cuid())
+  clientId     String             @unique
+  clientSecret String?
+  name         String
+  icon         String?
+  redirectURLs String
+  metadata     String?
+  type         String
+  disabled     Boolean            @default(false)
+  userId       String?
+  user         User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  accessTokens OAuthAccessToken[]
+  consents     OAuthConsent[]
 
-    @@index([id])
-    @@index([clientId])
+  @@index([id])
+  @@index([clientId])
 }
 
 model OAuthAccessToken {
-    id                    String           @id @default(cuid())
-    accessToken           String           @unique
-    refreshToken          String           @unique
-    accessTokenExpiresAt  DateTime
-    refreshTokenExpiresAt DateTime
-    clientId              String
-    client                OAuthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-    userId                String?
-    user                  User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
-    scopes                String
-    createdAt             DateTime         @default(now())
-    updatedAt             DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  accessToken           String           @unique
+  refreshToken          String           @unique
+  accessTokenExpiresAt  DateTime
+  refreshTokenExpiresAt DateTime
+  clientId              String
+  client                OAuthApplication @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId                String?
+  user                  User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scopes                String
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
-    @@index([id])
-    @@index([clientId])
-    @@index([userId])
+  @@index([id])
+  @@index([clientId])
+  @@index([userId])
 }
 
 model OAuthConsent {
-    id           String           @id @default(cuid())
-    userId       String
-    user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-    clientId     String
-    client       OAuthApplication @relation(fields: [clientId], references: [id], onDelete: Cascade)
-    scopes       String
-    consentGiven Boolean
-    createdAt    DateTime         @default(now())
-    updatedAt    DateTime         @updatedAt
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId     String
+  client       OAuthApplication @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  scopes       String
+  consentGiven Boolean
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
-    @@index([userId])
-    @@index([clientId])
-    @@index([id])
+  @@index([userId])
+  @@index([clientId])
+  @@index([id])
 }
