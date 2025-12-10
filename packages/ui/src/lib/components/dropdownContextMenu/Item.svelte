@@ -1,0 +1,73 @@
+<script lang="ts">
+  import { ContextMenu, Dropdown } from "$lib/components/ui";
+  import type { Snippet } from "svelte";
+  import { whichOne } from "./utils/validateContext";
+
+  const contextOrDropdown = whichOne();
+
+  interface Props {
+    children?: Snippet;
+    disabled?: boolean;
+    contextMenuDisabled?: boolean;
+    dropdownDisabled?: boolean;
+    textValue?: string;
+    contextMenuTextValue?: string;
+    dropdownTextValue?: string;
+    class?: string;
+    contextMenuClass?: string;
+    dropdownClass?: string;
+    onSelect?: () => void;
+    contextMenuOnSelect?: () => void;
+    dropdownOnSelect?: () => void;
+    closeOnSelect?: boolean;
+    contextMenuCloseOnSelect?: boolean;
+    dropdownCloseOnSelect?: boolean;
+    contextMenuRef?: HTMLDivElement | null;
+    dropdownRef?: HTMLDivElement | null;
+  }
+
+  let {
+    children,
+    disabled = false,
+    contextMenuDisabled = false,
+    dropdownDisabled = false,
+    textValue = undefined,
+    contextMenuTextValue = undefined,
+    dropdownTextValue = undefined,
+    class: className = undefined,
+    contextMenuClass = undefined,
+    dropdownClass = undefined,
+    onSelect = undefined,
+    contextMenuOnSelect = undefined,
+    dropdownOnSelect = undefined,
+    closeOnSelect = false,
+    contextMenuCloseOnSelect = false,
+    dropdownCloseOnSelect = false,
+    contextMenuRef = $bindable(null),
+    dropdownRef = $bindable(null),
+  }: Props = $props();
+</script>
+
+{#if contextOrDropdown === "contextMenu"}
+  <ContextMenu.Item
+    disabled={contextMenuDisabled ?? disabled}
+    textValue={contextMenuTextValue ?? textValue}
+    onSelect={contextMenuOnSelect ?? onSelect}
+    closeOnSelect={contextMenuCloseOnSelect ?? closeOnSelect}
+    bind:ref={contextMenuRef}
+    class={contextMenuClass ?? className}
+  >
+    {@render children?.()}
+  </ContextMenu.Item>
+{:else}
+  <Dropdown.Item
+    disabled={dropdownDisabled ?? disabled}
+    textValue={dropdownTextValue ?? textValue}
+    onSelect={dropdownOnSelect ?? onSelect}
+    closeOnSelect={dropdownCloseOnSelect ?? closeOnSelect}
+    bind:ref={dropdownRef}
+    class={dropdownClass ?? className}
+  >
+    {@render children?.()}
+  </Dropdown.Item>
+{/if}
