@@ -1,6 +1,7 @@
 import { SessionContext, Schema } from "@/zero";
 import { ReadonlyJSONValue, Transaction } from "@rocicorp/zero";
 import type { CustomMutatorDefs } from "../effectHelpers";
+import { createId } from "@paralleldrive/cuid2";
 
 export interface CreateCommentArgs {
   content: ReadonlyJSONValue;
@@ -48,6 +49,47 @@ export const createCommentClientMutators = (session: SessionContext) =>
           updatedAt: Date.now(),
           authorId: session.memberId,
           repliesToId,
+        });
+
+        const teamMember = await tx.query.teamMember
+          .where("memberId", "=", session.memberId)
+          .where("teamId", "=", team.id)
+          .one()
+          .run();
+        if (!teamMember) {
+          throw new Error("Team member not found");
+        }
+
+        if (repliesToId) {
+          const subscriber = await tx.query.teamMessageBoardPostCommentThreadSubscriber
+            .where("commentId", "=", repliesToId)
+            .whereExists("teamMember", (q) => q.where("memberId", "=", session.memberId))
+            .one()
+            .run();
+
+          if (!subscriber) {
+            await tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
+              id: createId(),
+              commentId: repliesToId,
+              teamMemberId: teamMember.id,
+              receiveNotifications: true,
+            });
+          }
+        }
+
+        const subscriber = await tx.query.teamMessageBoardPostSubscriber
+          .where("postId", "=", postId)
+          .whereExists("teamMember", (q) => q.where("memberId", "=", session.memberId))
+          .one()
+          .run();
+
+        if (subscriber) return;
+
+        await tx.mutate.teamMessageBoardPostSubscriber.insert({
+          id: createId(),
+          postId,
+          teamMemberId: teamMember.id,
+          receiveNotifications: true,
         });
       },
       delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {

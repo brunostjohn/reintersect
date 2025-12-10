@@ -38,7 +38,7 @@
 
 <div
   class="bg-muted/50 flex flex-col gap-2 rounded-lg border pt-4"
-  class:pb-3={reply.replies?.length === 0}
+  class:pb-3={reply.replies?.length === 0 && !openWriteThread}
   id={`reply-${reply.id}`}
 >
   <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
