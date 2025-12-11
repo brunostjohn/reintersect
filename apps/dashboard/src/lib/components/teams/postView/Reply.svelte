@@ -1,16 +1,20 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar } from "@reintersect/ui";
-  import { wrapApollo } from "$lib/utils";
-  import ReplyReactionList from "./ReplyReactionList.svelte";
-  import { useHover } from "$lib/hooks";
-  import ReplyActions from "./ReplyActions.svelte";
+
   import { Separator } from "@reintersect/ui";
+  import { Avatar, DropdownContextMenu } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
+  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+
+  import { wrapApollo } from "$lib/utils";
+  import { useHover } from "$lib/hooks";
+
+  import ReplyReactionList from "./ReplyReactionList.svelte";
+  import ReplyActions from "./ReplyActions.svelte";
   import CreateNewThreadReply from "./CreateNewThreadReply.svelte";
   import Subreplies from "./Subreplies.svelte";
-  import { tick } from "svelte";
+  import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
 
   interface Props {
     reply: NonNullable<ThisPostResult>["comments"][number];
@@ -34,6 +38,9 @@
 
     replyEditorRef?.focusEditor();
   };
+
+  let dropdownOpen = $state(false);
+  let contextMenuOpen = $state(false);
 </script>
 
 <div
@@ -41,33 +48,48 @@
   class:pb-3={reply.replies?.length === 0 && !openWriteThread}
   id={`reply-${reply.id}`}
 >
-  <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-    <div class="relative flex items-center gap-1.5 px-4">
-      <Avatar.Root class="size-6">
-        <Avatar.Image src={wrapApollo(reply.author?.user?.image)} />
-        <Avatar.Fallback class="text-[0.6rem]">
-          {reply.author?.user?.firstName?.[0]}{reply.author?.user?.lastName?.[0]}
-        </Avatar.Fallback>
-      </Avatar.Root>
-      <p class="text-sm font-medium">
-        {reply.author?.user?.firstName}
-        {reply.author?.user?.lastName}
-      </p>
+  <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
+    <DropdownContextMenu.Area>
+      <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
+        <div class="relative flex items-center gap-1.5 px-4">
+          <Avatar.Root class="size-6">
+            <Avatar.Image src={wrapApollo(reply.author?.user?.image)} />
+            <Avatar.Fallback class="text-[0.6rem]">
+              {reply.author?.user?.firstName?.[0]}{reply.author?.user?.lastName?.[0]}
+            </Avatar.Fallback>
+          </Avatar.Root>
+          <p class="text-sm font-medium">
+            {reply.author?.user?.firstName}
+            {reply.author?.user?.lastName}
+          </p>
 
-      <ReplyActions {reply} hovering={hover.current} onReplyClick={handleReplyClick} />
-    </div>
-    <Tiptap
-      json={reply.content as JSONContent}
-      editable={false}
-      autofocus={false}
-      type="comments"
-      class="mb-2 mt-1 px-4"
-    />
-    <ReplyReactionList {reply} class="mb-2" />
-  </div>
+          <ReplyActions
+            {reply}
+            hovering={hover.current}
+            onReplyClick={handleReplyClick}
+            {dropdownOpen}
+            onEmojiPickerOpenChange={(open) => {
+              if (open) {
+                contextMenuOpen = false;
+              }
+            }}
+          />
+        </div>
+        <Tiptap
+          json={reply.content as JSONContent}
+          editable={false}
+          autofocus={false}
+          type="comments"
+          class="mb-2 mt-1 px-4"
+        />
+        <ReplyReactionList {reply} class="mb-2" />
+      </div>
+    </DropdownContextMenu.Area>
+    <ReplyDropdownContents {reply} onReplySelect={handleReplyClick} />
+  </DropdownContextMenu.Root>
 
   {#if reply.replies?.length > 0}
-    <Subreplies replies={reply.replies} />
+    <Subreplies replies={reply.replies} handleReplySelect={handleReplyClick} />
   {/if}
 
   {#if openWriteThread}

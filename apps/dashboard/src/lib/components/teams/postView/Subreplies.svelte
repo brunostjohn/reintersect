@@ -6,12 +6,13 @@
 
   interface Props {
     replies: NonNullable<NonNullable<ThisPostResult>["comments"][number]["replies"]>;
+    handleReplySelect?: () => void;
   }
 
-  const { replies }: Props = $props();
+  const { replies, handleReplySelect = () => {} }: Props = $props();
 </script>
 
 {#each replies as reply (reply.id)}
   <Separator />
-  <Subreply {reply} />
+  <Subreply {reply} onReplySelect={handleReplySelect} />
 {/each}

@@ -4,7 +4,7 @@
   import { Ellipsis } from "lucide-svelte";
   import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
   import { getContext } from "svelte";
-  import { watch } from "runed";
+  import { createAttachmentKey } from "svelte/attachments";
 
   interface Props {
     child?: Snippet<[{ props: Record<string, unknown> }]>;
@@ -19,18 +19,17 @@
     dropdownOrContextMenuContextKey
   );
 
-  watch(
-    () => ref,
-    (newVal) => {
-      if (newVal) {
-        ctx.triggerElement = newVal;
-      }
-    }
-  );
-
   const triggerDropdown = getContext<() => void | undefined>(triggerDropdownContextKey);
 
-  const propsThing = { onclick: triggerDropdown };
+  const propsThing = {
+    onclick: () => {
+      triggerDropdown?.();
+    },
+    [createAttachmentKey()]: (node: HTMLButtonElement) => {
+      ctx.triggerElement = node;
+    },
+    ["data-dropdown-button"]: true,
+  };
 </script>
 
 {#if childMaybe}

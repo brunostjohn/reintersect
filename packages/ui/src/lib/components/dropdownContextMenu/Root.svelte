@@ -5,7 +5,10 @@
 
   import DropdownMenuContext from "./utils/DropdownMenuContext.svelte";
   import ContextMenuContext from "./utils/ContextMenuContext.svelte";
-  import { dropdownOrContextMenuContextKey } from "./utils/contextKeys";
+  import {
+    dropdownOrContextMenuContextKey,
+    onInteractOutsideContextKey,
+  } from "./utils/contextKeys";
 
   interface Props {
     children?: Snippet;
@@ -14,6 +17,7 @@
     onDropdownOpenChange?: (open: boolean) => void;
     onContextMenuOpenChange?: (open: boolean) => void;
     dir?: "ltr" | "rtl";
+    exclusive?: boolean;
   }
 
   let {
@@ -23,6 +27,7 @@
     onDropdownOpenChange,
     onContextMenuOpenChange,
     dir = "ltr",
+    exclusive = true,
   }: Props = $props();
 
   let dropdownOrContextMenu = $state({
@@ -30,15 +35,48 @@
   });
 
   setContext(dropdownOrContextMenuContextKey, dropdownOrContextMenu);
+
+  const onInteractOutside = (e: MouseEvent) => {
+    e.preventDefault();
+
+    if (e.target instanceof HTMLButtonElement && e.target.dataset.dropdownButton) {
+      return;
+    }
+
+    dropdownOpen = false;
+    onDropdownOpenChange?.(false);
+  };
+
+  setContext(onInteractOutsideContextKey, onInteractOutside);
 </script>
 
-<Dropdown.Root open={dropdownOpen} onOpenChange={onDropdownOpenChange} {dir}>
+<Dropdown.Root
+  bind:open={dropdownOpen}
+  onOpenChange={(open) => {
+    if (contextMenuOpen && exclusive) {
+      contextMenuOpen = false;
+    }
+
+    onDropdownOpenChange?.(open);
+  }}
+  {dir}
+>
   <DropdownMenuContext>
     {@render children?.()}
   </DropdownMenuContext>
 </Dropdown.Root>
 
-<ContextMenu.Root open={contextMenuOpen} onOpenChange={onContextMenuOpenChange} {dir}>
+<ContextMenu.Root
+  bind:open={contextMenuOpen}
+  onOpenChange={(open) => {
+    if (dropdownOpen && exclusive) {
+      dropdownOpen = false;
+    }
+
+    onContextMenuOpenChange?.(open);
+  }}
+  {dir}
+>
   <ContextMenuContext
     triggerDropdown={() => {
       dropdownOpen = !dropdownOpen;

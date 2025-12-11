@@ -3,7 +3,10 @@
   import type { Snippet } from "svelte";
 
   import { whichOne } from "./utils/validateContext";
-  import { dropdownOrContextMenuContextKey } from "./utils/contextKeys";
+  import {
+    dropdownOrContextMenuContextKey,
+    onInteractOutsideContextKey,
+  } from "./utils/contextKeys";
   import { getContext } from "svelte";
 
   type Side = "top" | "bottom" | "left" | "right";
@@ -214,6 +217,10 @@
   const contextOrDropdown = whichOne();
 
   const ctx = getContext(dropdownOrContextMenuContextKey);
+
+  const onInteractOutsideCtx = getContext<
+    (...args: Parameters<NonNullable<Props["onInteractOutside"]>>) => void | undefined
+  >(onInteractOutsideContextKey);
 </script>
 
 {#if contextOrDropdown === "dropdownMenu"}
@@ -236,7 +243,11 @@
     preventScroll={dropdownPreventScroll ?? preventScroll}
     onEscapeKeydown={dropdownOnEscapeKeydown ?? onEscapeKeydown}
     escapeKeydownBehavior={dropdownEscapeKeydownBehavior ?? escapeKeydownBehavior}
-    onInteractOutside={dropdownOnInteractOutside ?? onInteractOutside}
+    onInteractOutside={(...args) => {
+      onInteractOutsideCtx?.(...args);
+      dropdownOnInteractOutside?.(...args);
+      onInteractOutside?.(...args);
+    }}
     onFocusOutside={dropdownOnFocusOutside ?? onFocusOutside}
     interactOutsideBehavior={dropdownInteractOutsideBehavior ?? interactOutsideBehavior}
     onOpenAutoFocus={dropdownOnOpenAutoFocus ?? onOpenAutoFocus}

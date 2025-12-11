@@ -7,9 +7,10 @@
     children: Snippet;
     open?: boolean;
     onEmojiClick?: (e: Emoji) => void;
+    onOpenChange?: (open: boolean) => void;
   }
 
-  let { children, open = $bindable(false), onEmojiClick = () => {} }: Props = $props();
+  let { children, open = $bindable(false), onEmojiClick = () => {}, onOpenChange = () => {} }: Props = $props();
 
   const handleEmojiClick = (e: Emoji) => {
     open = false;
@@ -17,7 +18,7 @@
   };
 </script>
 
-<Popover.Root bind:open>
+<Popover.Root bind:open onOpenChange={onOpenChange}>
   {@render children()}
   <Popover.Content
     class="w-fit p-0"

@@ -3,7 +3,7 @@
   import ReplyActionButtonWithTooltip from "./ReplyActionButtonWithTooltip.svelte";
   import { Ellipsis, ReplyIcon, SmilePlus } from "@reintersect/ui/icons";
   import ReactionPicker from "./ReactionPicker.svelte";
-  import { Popover } from "@reintersect/ui";
+  import { Popover, DropdownContextMenu } from "@reintersect/ui";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
@@ -15,15 +15,23 @@
       | NonNullable<ThisPostResult>["comments"][number];
     hovering: boolean;
     onReplyClick?: () => void;
+    dropdownOpen: boolean;
+    emojiPickerOpen?: boolean;
+    onEmojiPickerOpenChange: (open: boolean) => void;
   }
 
-  const { reply, hovering, onReplyClick }: Props = $props();
+  let {
+    reply,
+    hovering,
+    onReplyClick,
+    dropdownOpen,
+    emojiPickerOpen = $bindable(false),
+    onEmojiPickerOpenChange = () => {},
+  }: Props = $props();
 
   const isSubReply = $derived(!("replies" in reply));
 
-  let openList = $state([false]);
-  const forceOpen = $derived(openList.some((open) => open));
-  const open = $derived(hovering || forceOpen);
+  const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
   const z = useZero();
 
   const handleEmojiClick = (e: Emoji) => {
@@ -44,13 +52,26 @@
       <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" onClick={onReplyClick} />
     {/if}
     <!-- <ReplyActionButtonWithTooltip icon={Check} tooltip="Resolve" /> -->
-    <ReactionPicker bind:open={openList[0]} onEmojiClick={handleEmojiClick}>
+    <ReactionPicker
+      bind:open={emojiPickerOpen}
+      onEmojiClick={handleEmojiClick}
+      onOpenChange={onEmojiPickerOpenChange}
+    >
       <Popover.Trigger>
         {#snippet child({ props: popoverProps })}
           <ReplyActionButtonWithTooltip icon={SmilePlus} tooltip="Add reaction" {...popoverProps} />
         {/snippet}
       </Popover.Trigger>
     </ReactionPicker>
-    <ReplyActionButtonWithTooltip icon={Ellipsis} tooltip="More options" />
+    <DropdownContextMenu.Button>
+      {#snippet child({ props: dropdownProps })}
+        <ReplyActionButtonWithTooltip
+          reversePropsOrder
+          icon={Ellipsis}
+          tooltip="More options"
+          {...dropdownProps}
+        />
+      {/snippet}
+    </DropdownContextMenu.Button>
   </div>
 {/if}

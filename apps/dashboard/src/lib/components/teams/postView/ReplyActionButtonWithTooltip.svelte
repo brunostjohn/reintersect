@@ -6,18 +6,23 @@
     icon: any;
     tooltip: string;
     onClick?: () => void;
+    reversePropsOrder?: boolean;
   }
 
-  const { icon: Icon, tooltip, onClick, ...props }: Props = $props();
+  const { icon: Icon, tooltip, onClick, reversePropsOrder, ...props }: Props = $props();
 </script>
 
 <Tooltip.Root delayDuration={700}>
   <Tooltip.Trigger>
     {#snippet child({ props: tooltipProps })}
       <Button
-        {...mergeProps(tooltipProps, props, {
-          onclick: onClick,
-        })}
+        {...mergeProps(
+          reversePropsOrder ? props : tooltipProps,
+          reversePropsOrder ? tooltipProps : props,
+          {
+            onclick: onClick,
+          }
+        )}
         variant="ghost"
         size="sm"
         class="text-muted-foreground hover:text-primary h-6 w-6 p-1"

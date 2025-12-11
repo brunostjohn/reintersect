@@ -40,9 +40,9 @@
     onSelect = undefined,
     contextMenuOnSelect = undefined,
     dropdownOnSelect = undefined,
-    closeOnSelect = false,
-    contextMenuCloseOnSelect = false,
-    dropdownCloseOnSelect = false,
+    closeOnSelect = true,
+    contextMenuCloseOnSelect = true,
+    dropdownCloseOnSelect = true,
     contextMenuRef = $bindable(null),
     dropdownRef = $bindable(null),
   }: Props = $props();
