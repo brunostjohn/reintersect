@@ -60,9 +60,10 @@
 
       if (tiptapElement.scrollHeight > entry.contentRect.height) {
         tiptapOverflowing = true;
-      } else {
-        tiptapOverflowing = false;
+        return;
       }
+
+      tiptapOverflowing = false;
     }
   );
 </script>
@@ -75,11 +76,9 @@
   <div
     class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:mb-0={isLastPost}
-    class:pointer-events-none={false}
-    class:animate-pulse={false}
-    class:border-muted-foreground={!false && !expandComments}
-    class:border-opacity-30={!false && !expandComments}
-    class:hover:border-muted-foreground={!false && !expandComments}
+    class:border-muted-foreground={!expandComments}
+    class:border-opacity-30={!expandComments}
+    class:hover:border-muted-foreground={!expandComments}
     bind:this={timestamp.element}
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
@@ -90,24 +89,18 @@
         >
       </Avatar.Root>
       <div class="flex flex-col gap-1">
-        {#if false}
-          <p class="text-muted-foreground text-sm">Posting...</p>
-        {:else}
-          <p class="tracking-tigher leading-none">
-            {post.author?.user?.firstName}
-            {post.author?.user?.lastName} posted...
+        <p class="tracking-tigher leading-none">
+          {post.author?.user?.firstName}
+          {post.author?.user?.lastName} posted...
+        </p>
+        {#if post.author?.subtitle}
+          <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+            {post.author?.subtitle}
           </p>
-          {#if post.author?.subtitle}
-            <p class="text-muted-foreground text-xs leading-none tracking-tighter">
-              {post.author?.subtitle}
-            </p>
-          {/if}
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        {#if !false}
-          <p class="text-muted-foreground text-sm">{timestamp.time}</p>
-        {/if}
+        <p class="text-muted-foreground text-sm">{timestamp.time}</p>
         {#if post.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}

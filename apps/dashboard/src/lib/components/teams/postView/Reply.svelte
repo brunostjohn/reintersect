@@ -34,6 +34,8 @@
       // doing this because the editor needs a moment for its state updates
       await tick();
       await tick();
+      await tick();
+      await tick();
     }
 
     replyEditorRef?.focusEditor();

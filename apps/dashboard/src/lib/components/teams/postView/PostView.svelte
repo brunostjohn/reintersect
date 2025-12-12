@@ -21,7 +21,7 @@
 
 <Header {post} {teamSlug} />
 
-<div class="flex flex-col gap-6 p-8">
+<div class="flex flex-col gap-6 p-8 pt-4">
   <Author {post} />
 
   <Tiptap
