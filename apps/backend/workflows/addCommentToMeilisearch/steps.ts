@@ -6,6 +6,7 @@ import removeMarkdown from "remove-markdown";
 import { getFile } from "../../src/fs";
 import { getMeiliIndex } from "../../src/meilisearch";
 import { JSONContent } from "@tiptap/core";
+import { RetryableError } from "workflow";
 
 export async function findComment(commentId: string) {
   "use step";
@@ -26,7 +27,14 @@ export async function findComment(commentId: string) {
 
   assert(comment.author.user.firstName, "Author first name is required");
   assert(comment.author.user.lastName, "Author last name is required");
-  assert(comment.post.aiGeneratedSummary, "Post ai generated summary is required");
+
+  try {
+    assert(comment.post.aiGeneratedSummary, "Post ai generated summary is required");
+  } catch {
+    throw new RetryableError("Post ai generated summary is required", {
+      retryAfter: "1 minute",
+    });
+  }
 
   return comment;
 }

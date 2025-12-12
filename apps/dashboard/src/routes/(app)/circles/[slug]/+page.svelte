@@ -25,10 +25,10 @@
     }
   });
 
-  let teamWrapper = $state<HTMLElement | null>(
+  let teamWrapper = $state<HTMLElement | undefined>(
     document.getElementById("team-wrapper") as HTMLElement
   );
-  let mainContent = $state<HTMLElement | null>(
+  let mainContent = $state<HTMLElement | undefined>(
     document.getElementById("main-content") as HTMLElement
   );
   let list = $state<VirtualizerHandle | null>(null);
