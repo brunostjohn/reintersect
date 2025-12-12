@@ -51,10 +51,10 @@
         class:bg-opacity-20={colourStore.isLoading && !isReacted}
         class:bg-opacity-50={colourStore.isLoading && isReacted}
         style={isReacted ? colourStore.borderStyleReacted : colourStore.borderStyleUnreacted}
-        class="relative flex items-center justify-center rounded-full p-0.5"
+        class="relative flex items-center justify-center rounded-full p-[0.11rem]"
       >
         <div
-          class="group relative flex h-full w-full items-center gap-2 rounded-full px-2 py-1 text-sm"
+          class="group relative flex h-full max-h-6 min-h-6 w-full items-center gap-2 rounded-full px-2 py-1 text-sm"
           style={colourStore.backgroundStyle}
         >
           <div

@@ -5,7 +5,7 @@
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    post: ThisPostResult;
+    post: NonNullable<ThisPostResult>;
   }
 
   const { post }: Props = $props();
@@ -20,14 +20,14 @@
           acc[comment.authorId].push(comment);
           return acc;
         },
-        {} as Record<string, ThisPostResult["comments"][number][]>
+        {} as Record<string, NonNullable<ThisPostResult>["comments"][number][]>
       )
     ).sort((a, b) => b.length - a.length)
   );
 </script>
 
 <div
-  class="border-muted-foreground/20 flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border px-3 py-2"
+  class="border-muted-foreground/20 flex max-h-8 min-h-8 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border-2 px-2.5 py-1.5"
 >
   <div class="flex items-center -space-x-2">
     {#each highCommenters as commenters (commenters[0].authorId)}
@@ -44,12 +44,12 @@
     {/each}
   </div>
   <div class="relative">
-    <p class="text-sm text-transparent">
+    <p class="text-xs text-transparent">
       {post.comments.length} <span class="text-muted-foreground">replies</span>
     </p>
     {#key post.comments.length}
       <p
-        class="text-muted-foreground absolute inset-0 text-nowrap text-sm"
+        class="text-muted-foreground absolute inset-0 text-nowrap text-xs"
         transition:fly={{ y: 10, duration: 100 }}
       >
         {post.comments.length}

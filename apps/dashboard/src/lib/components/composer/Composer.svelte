@@ -221,7 +221,9 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-  <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
+  <Dialog.Content
+    class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
+  >
     {#key selectedTeam}
       {#if selectedTeam}
         <SelectedTeam
@@ -237,7 +239,10 @@
 
     <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
+    <div
+      class="mb-4 mr-4 flex w-full max-w-full flex-col overflow-x-hidden"
+      onkeydown={handleSubmitKeyDown}
+    >
       <Tiptap
         class="mb-4 text-3xl font-semibold"
         placeholder="What is this conversation about?"
@@ -255,6 +260,7 @@
         ignoreCmdEnter
         type="posts"
         disableBubbleMenu
+        class="w-full min-w-0 flex-1 [flex-basis:max-content]"
       />
     </div>
     <div class="flex justify-end">

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar } from "@reintersect/ui";
+  import { Avatar, cn } from "@reintersect/ui";
   import { useHoverPrefetch, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
@@ -12,6 +12,7 @@
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { resolve } from "$app/paths";
+  import { useResizeObserver } from "runed";
 
   interface Props {
     post: PostsInCircleResult[number];
@@ -45,6 +46,25 @@
   const hoverPrefetch = useHoverPrefetch((auth) => ({
     queries: [thisPost(auth, { memberId: auth.memberId, postId: post.id })],
   }));
+
+  let contentContainer = $state<HTMLDivElement | null>(null);
+  let tiptapOverflowing = $state(false);
+
+  useResizeObserver(
+    () => contentContainer,
+    ([entry]) => {
+      if (!entry) return;
+
+      const tiptapElement = contentContainer?.children[0] as HTMLDivElement | null;
+      if (!tiptapElement) return;
+
+      if (tiptapElement.scrollHeight > entry.contentRect.height) {
+        tiptapOverflowing = true;
+      } else {
+        tiptapOverflowing = false;
+      }
+    }
+  );
 </script>
 
 <a
@@ -102,15 +122,24 @@
       autofocus={false}
       disableDefaultExtensions
     />
-    <Tiptap
-      json={post.content as unknown as JSONContent}
-      editable={false}
-      autofocus={false}
-      class="mb-6 px-6"
-      type="posts"
-    />
+    <div
+      class="max-h-[150px] overflow-hidden"
+      class:-mb-10={tiptapOverflowing}
+      bind:this={contentContainer}
+    >
+      <Tiptap
+        json={post.content as unknown as JSONContent}
+        editable={false}
+        autofocus={false}
+        class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
+          "after:to-card after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-[100px] after:content-['']":
+            tiptapOverflowing,
+        })}
+        type="posts"
+      />
+    </div>
 
-    <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
+    <div class="relative flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={true} />
       {#if post?.comments?.length > 0}
         <HighCommenters {post} />
