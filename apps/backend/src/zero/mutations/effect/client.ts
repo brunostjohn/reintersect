@@ -40,7 +40,9 @@ export const defineEffectMutator = <
 >(
   validator: StandardSchemaV1<TInput, TOutput>,
   mutator: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>
-): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> => {
+): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
+  rawEffect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
+} => {
   const runMutator: MutatorDefinitionFunction<
     TOutput,
     TContext,
@@ -58,7 +60,9 @@ export const defineEffectMutator = <
     await Effect.runPromise(runnable as Effect.Effect<Success, Errors, never>);
   };
 
-  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> = {
+  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
+    rawEffect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
+  } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
     validator: validator,
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
@@ -67,6 +71,7 @@ export const defineEffectMutator = <
       TContext,
       TWrappedTransaction
     >,
+    rawEffect: mutator,
   };
 
   return mutatorDefinition;

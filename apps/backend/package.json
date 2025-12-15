@@ -15,7 +15,7 @@
     "refresh:dev": "infisical run --env=staging --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage dev",
     "refresh:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage production",
     "sso": "aws sso login --sso-session=reintersect",
-    "test": "infisical run --env=dev -- bun test",
+    "test": "infisical run --env=dev -- vitest",
     "workflow:inspect": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow inspect runs --web",
     "workflow:setup": "WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow-postgres-setup",
     "zero:dev": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
@@ -38,6 +38,8 @@
     "@effect/opentelemetry": "catalog:",
     "@effect/platform": "catalog:",
     "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@electric-sql/pglite": "^0.3.14",
     "@elysiajs/cors": "catalog:",
     "@elysiajs/openapi": "^1.3.9",
     "@elysiajs/opentelemetry": "catalog:",
@@ -104,6 +106,7 @@
     "meilisearch": "catalog:",
     "node-html-markdown": "^1.3.0",
     "nodejs-base64": "^2.0.0",
+    "pglite-prisma-adapter": "^0.6.1",
     "pino-pretty": "catalog:",
     "posthog-node": "catalog:",
     "prettier": "catalog:",
@@ -120,6 +123,7 @@
     "svelte": "catalog:",
     "turndown": "^7.2.0",
     "unplugin": "^2.3.11",
+    "vitest": "catalog:",
     "workflow": "4.0.1-beta.21",
     "yaml": "^2.8.1",
     "zod": "catalog:"

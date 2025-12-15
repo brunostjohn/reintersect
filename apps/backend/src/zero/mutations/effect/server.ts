@@ -96,7 +96,16 @@ export const defineServerEffectMutator = <
     await Effect.runPromise(runnable as Effect.Effect<Input, unknown, never>);
   };
 
-  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> = {
+  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
+    rawEffect: ServerMutatorDefinitionEffect<
+      TOutput,
+      TContext,
+      Transaction<TSchema, TWrappedTransaction>,
+      Input,
+      Errors,
+      Requirements
+    >;
+  } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
     validator: validator,
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
@@ -105,6 +114,7 @@ export const defineServerEffectMutator = <
       TContext,
       TWrappedTransaction
     >,
+    rawEffect: mutator,
   };
 
   return mutatorDefinition;

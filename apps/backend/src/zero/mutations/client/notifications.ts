@@ -1,44 +1,44 @@
-import { SessionContext, Schema } from "@/zero";
-import { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectHelpers";
+import { defineEffectMutator } from "../effect/client";
+import { TransactionService } from "../effect/txnService";
+import { Effect, Option } from "effect";
+import { type } from "arktype";
+import { builder } from "@/zero";
 
-export interface ChangeReadStatusArgs {
-  id: string;
-  isRead: boolean;
-}
+export const notificationsClientMutators = {
+  changeReadStatus: defineEffectMutator(
+    type({
+      id: "string",
+      isRead: "boolean",
+    }),
+    Effect.fn("notifications.changeReadStatus")(function* ({
+      args: { id, isRead },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
 
-export interface ChangeArchivedStatusArgs {
-  id: string;
-  isArchived: boolean;
-}
+      yield* tx
+        .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
-export const createNotificationsClientMutators = (session: SessionContext) =>
-  ({
-    notifications: {
-      changeReadStatus: async (tx: Transaction<Schema>, { id, isRead }: ChangeReadStatusArgs) => {
-        const notification = await tx.query.notification
-          .where("id", "=", id)
-          .where("memberId", "=", session.memberId)
-          .one()
-          .run();
-        if (!notification) {
-          throw new Error("Notification not found");
-        }
-        await tx.mutate.notification.update({ id, isRead });
-      },
-      changeArchivedStatus: async (
-        tx: Transaction<Schema>,
-        { id, isArchived }: ChangeArchivedStatusArgs
-      ) => {
-        const notification = await tx.query.notification
-          .where("id", "=", id)
-          .where("memberId", "=", session.memberId)
-          .one()
-          .run();
-        if (!notification) {
-          throw new Error("Notification not found");
-        }
-        await tx.mutate.notification.update({ id, isArchived });
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+      yield* tx.mutate.notification.update({ id, isRead });
+    })
+  ),
+  changeArchivedStatus: defineEffectMutator(
+    type({
+      id: "string",
+      isArchived: "boolean",
+    }),
+    Effect.fn("notifications.changeArchivedStatus")(function* ({
+      args: { id, isArchived },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
+
+      yield* tx
+        .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.notification.update({ id, isArchived });
+    })
+  ),
+};
