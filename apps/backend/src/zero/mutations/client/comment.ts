@@ -1,126 +1,133 @@
-import { SessionContext, Schema } from "@/zero";
-import { ReadonlyJSONValue, Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectHelpers";
+import { builder } from "@/zero";
 import { createId } from "@paralleldrive/cuid2";
+import { defineEffectMutator } from "../effect/client";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { TransactionService } from "../effect/txnService";
 
-export interface CreateCommentArgs {
-  content: ReadonlyJSONValue;
-  postId: string;
-  id: string;
-  repliesToId?: string;
-}
+export const commentClientMutators = {
+  create: defineEffectMutator(
+    type({
+      content: "unknown.any",
+      postId: "string",
+      id: "string",
+      repliesToId: "string?",
+    }),
+    Effect.fn("comment.create")(function* ({
+      args: { postId, content, id, repliesToId },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
 
-export interface DeleteCommentArgs {
-  id: string;
-}
-
-export const createCommentClientMutators = (session: SessionContext) =>
-  ({
-    comment: {
-      create: async (
-        tx: Transaction<Schema>,
-        { content, postId, id, repliesToId }: CreateCommentArgs
-      ) => {
-        const team = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
-              )
-          )
-          .one()
-          .run();
-
-        if (!team) {
-          throw new Error("Team not found");
-        }
-
-        await tx.mutate.teamMessageBoardPostComment.insert({
-          id,
-          content,
-          postId,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          authorId: session.memberId,
-          repliesToId,
-        });
-
-        const teamMember = await tx.query.teamMember
-          .where("memberId", "=", session.memberId)
-          .where("teamId", "=", team.id)
-          .one()
-          .run();
-        if (!teamMember) {
-          throw new Error("Team member not found");
-        }
-
-        if (repliesToId) {
-          const subscriber = await tx.query.teamMessageBoardPostCommentThreadSubscriber
-            .where("commentId", "=", repliesToId)
-            .whereExists("teamMember", (q) => q.where("memberId", "=", session.memberId))
+      const team = yield* tx
+        .run(
+          builder.team
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .whereExists("member", (q) =>
+                  q
+                    .where("deactivated", "=", false)
+                    .whereExists("user", (q) =>
+                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                    )
+                )
+            )
             .one()
-            .run();
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-          if (!subscriber) {
-            await tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
-              id: createId(),
-              commentId: repliesToId,
-              teamMemberId: teamMember.id,
-              receiveNotifications: true,
-            });
-          }
+      yield* tx.mutate.teamMessageBoardPostComment.insert({
+        id,
+        content,
+        postId,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        authorId: memberId,
+        repliesToId,
+      });
+
+      const teamMember = yield* tx
+        .run(
+          builder.teamMember.where("memberId", "=", memberId).where("teamId", "=", team.id).one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (repliesToId) {
+        const subscriber = yield* tx
+          .run(
+            builder.teamMessageBoardPostCommentThreadSubscriber
+              .where("commentId", "=", repliesToId)
+              .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+              .one()
+          )
+          .pipe(Effect.map(Option.fromNullable));
+
+        if (subscriber.pipe(Option.isNone)) {
+          yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
+            id: createId(),
+            commentId: repliesToId,
+            teamMemberId: teamMember.id,
+            receiveNotifications: true,
+          });
         }
+      }
 
-        const subscriber = await tx.query.teamMessageBoardPostSubscriber
-          .where("postId", "=", postId)
-          .whereExists("teamMember", (q) => q.where("memberId", "=", session.memberId))
-          .one()
-          .run();
+      const subscriber = yield* tx
+        .run(
+          builder.teamMessageBoardPostSubscriber
+            .where("postId", "=", postId)
+            .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+            .one()
+        )
+        .pipe(Effect.map(Option.fromNullable));
 
-        if (subscriber) return;
+      if (subscriber.pipe(Option.isSome)) return;
 
-        await tx.mutate.teamMessageBoardPostSubscriber.insert({
-          id: createId(),
-          postId,
-          teamMemberId: teamMember.id,
-          receiveNotifications: true,
-        });
-      },
-      delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {
-        const comment = await tx.query.teamMessageBoardPostComment
-          .where("id", "=", id)
-          .whereExists("post", (q) =>
-            q.whereExists("team", (q) =>
-              q.whereExists("teamMembers", (q) =>
-                q
-                  .where("memberId", "=", session.memberId)
-                  .where("disabled", "=", false)
-                  .whereExists("member", (q) =>
-                    q
-                      .where("deactivated", "=", false)
-                      .whereExists("user", (q) =>
-                        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                      )
-                  )
+      yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+        id: createId(),
+        postId,
+        teamMemberId: teamMember.id,
+        receiveNotifications: true,
+      });
+    })
+  ),
+
+  delete: defineEffectMutator(
+    type({
+      id: "string",
+    }),
+    Effect.fn("comment.delete")(function* ({ args: { id }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+
+      yield* tx
+        .run(
+          builder.teamMessageBoardPostComment
+            .where("id", "=", id)
+            .whereExists("post", (q) =>
+              q.whereExists("team", (q) =>
+                q.whereExists("teamMembers", (q) =>
+                  q
+                    .where("memberId", "=", memberId)
+                    .where("disabled", "=", false)
+                    .whereExists("member", (q) =>
+                      q
+                        .where("deactivated", "=", false)
+                        .whereExists("user", (q) =>
+                          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                        )
+                    )
+                )
               )
             )
-          )
-          .one()
-          .run();
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!comment) {
-          throw new Error("Comment not found");
-        }
-
-        await tx.mutate.teamMessageBoardPostComment.delete({
-          id,
-        });
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+      yield* tx.mutate.teamMessageBoardPostComment.delete({
+        id,
+      });
+    })
+  ),
+};

@@ -1,16 +1,13 @@
-import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { builder, SessionContext } from "..";
-import { zeroType as type } from "./typeHelper";
+import { defineQuery, type QueryResultType } from "@rocicorp/zero";
+import { builder } from "..";
+import { type } from "arktype";
 
-export const mySearches = syncedQueryWithContext(
-  "mySearches",
-  type([
-    {
-      memberId: "string",
-      limit: "number?",
-    },
-  ]),
-  (_: SessionContext, { memberId, limit }) => {
+export const mySearches = defineQuery(
+  type({
+    memberId: "string",
+    limit: "number?",
+  }),
+  ({ args: { memberId, limit } }) => {
     if (!limit)
       return builder.searchQuery
         .where("memberId", "=", memberId)

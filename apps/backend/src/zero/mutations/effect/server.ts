@@ -1,0 +1,111 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type {
+  MutatorDefinition,
+  MutatorDefinitionFunction,
+  MutatorDefinitionTypes,
+} from "../../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
+import { Effect, Layer } from "effect";
+import { createTransactionLayer, TransactionService } from "./txnService";
+import type { Schema as LiveSchema } from "../../";
+import {
+  AnyTransaction,
+  DefaultContext,
+  DefaultSchema,
+  DefaultWrappedTransaction,
+  ReadonlyJSONValue,
+  Schema,
+  Transaction,
+} from "@rocicorp/zero";
+import { MainLive } from "@/effects";
+import { ResourceService } from "@/resource";
+import { PrismaClientService } from "@reintersect/database";
+import { RedisService } from "@/redisService";
+import { BunContext } from "@effect/platform-bun/BunContext";
+import { Scope } from "effect/Scope";
+
+export type ServerMutatorDefinitionEffect<
+  TOutput extends ReadonlyJSONValue | undefined,
+  TContext,
+  TTransaction,
+  Input,
+  Errors,
+  Requirements,
+> = (options: {
+  args: TOutput;
+  /** this is an ugly fix and needs to go */
+  ctx: DefaultContext;
+}) => Effect.Effect<Input, Errors, Requirements>;
+
+export const defineServerEffectMutator = <
+  TInput extends ReadonlyJSONValue | undefined = undefined,
+  TOutput extends ReadonlyJSONValue | undefined = TInput,
+  TSchema extends Schema = DefaultSchema,
+  TContext = DefaultContext,
+  TWrappedTransaction = DefaultWrappedTransaction,
+  Input = void,
+  Errors = never,
+  Requirements extends
+    | ResourceService
+    | BunContext
+    | PrismaClientService
+    | RedisService
+    | ResourceService
+    | Scope
+    | TransactionService =
+    | ResourceService
+    | BunContext
+    | PrismaClientService
+    | RedisService
+    | ResourceService
+    | Scope
+    | TransactionService,
+>(
+  validator: StandardSchemaV1<TInput, TOutput>,
+  mutator: ServerMutatorDefinitionEffect<
+    TOutput,
+    TContext,
+    Transaction<TSchema, TWrappedTransaction>,
+    Input,
+    Errors,
+    Requirements
+  >
+): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> => {
+  const runMutator: MutatorDefinitionFunction<
+    TOutput,
+    TContext,
+    Transaction<TSchema, TWrappedTransaction>
+  > = async (options: {
+    args: TOutput;
+    ctx: TContext;
+    tx: Transaction<TSchema, TWrappedTransaction>;
+  }) => {
+    const runnable = MainLive.pipe(
+      Effect.scoped,
+      Effect.andThen((memoized) =>
+        mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+          Effect.provide(
+            Layer.merge(
+              createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>),
+              memoized
+            )
+          ),
+          Effect.scoped
+        )
+      )
+    );
+    await Effect.runPromise(runnable as Effect.Effect<Input, unknown, never>);
+  };
+
+  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> = {
+    fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
+    validator: validator,
+    "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
+      TInput,
+      TOutput,
+      TContext,
+      TWrappedTransaction
+    >,
+  };
+
+  return mutatorDefinition;
+};

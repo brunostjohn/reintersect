@@ -18,7 +18,7 @@
     "test": "infisical run --env=dev -- bun test",
     "workflow:inspect": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow inspect runs --web",
     "workflow:setup": "WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow-postgres-setup",
-    "zero:dev": "ZERO_GET_QUERIES_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --auth-jwks-url http://localhost:3000/auth/jwks --get-queries-url http://localhost:3000/zero/queries --push-url http://localhost:3000/zero/push"
+    "zero:dev": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {
@@ -69,6 +69,7 @@
     "@sentry/opentelemetry": "catalog:",
     "@sentry/opentelemetry-node": "catalog:",
     "@sentry/profiling-node": "catalog:",
+    "@standard-schema/spec": "^1.0.0",
     "@swc-node/core": "^1.14.1",
     "@swc/core": "1.15.3",
     "@tiptap/core": "catalog:",

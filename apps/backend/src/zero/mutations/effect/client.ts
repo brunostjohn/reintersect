@@ -1,0 +1,73 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type {
+  MutatorDefinition,
+  MutatorDefinitionFunction,
+  MutatorDefinitionTypes,
+} from "../../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
+import { Effect } from "effect";
+import { createTransactionLayer } from "./txnService";
+import type { Schema as LiveSchema } from "../../";
+import {
+  AnyTransaction,
+  DefaultContext,
+  DefaultSchema,
+  DefaultWrappedTransaction,
+  ReadonlyJSONValue,
+  Schema,
+  Transaction,
+} from "@rocicorp/zero";
+
+export type MutatorDefinitionEffect<
+  TOutput extends ReadonlyJSONValue | undefined,
+  TContext,
+  Success,
+  Errors,
+  Requirements,
+> = (options: {
+  args: TOutput;
+  ctx: DefaultContext /** this is an ugly fix and needs to go */;
+}) => Effect.Effect<Success, Errors, Requirements>;
+
+export const defineEffectMutator = <
+  TContext = DefaultContext,
+  TInput extends ReadonlyJSONValue | undefined = undefined,
+  TOutput extends ReadonlyJSONValue | undefined = TInput,
+  TSchema extends Schema = DefaultSchema,
+  TWrappedTransaction = DefaultWrappedTransaction,
+  Success = void,
+  Errors = never,
+  Requirements = void,
+>(
+  validator: StandardSchemaV1<TInput, TOutput>,
+  mutator: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>
+): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> => {
+  const runMutator: MutatorDefinitionFunction<
+    TOutput,
+    TContext,
+    Transaction<TSchema, TWrappedTransaction>
+  > = async (options: {
+    args: TOutput;
+    ctx: TContext;
+    tx: Transaction<TSchema, TWrappedTransaction>;
+  }) => {
+    const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+      Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
+      Effect.scoped
+    );
+
+    await Effect.runPromise(runnable as Effect.Effect<Success, Errors, never>);
+  };
+
+  const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> = {
+    fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
+    validator: validator,
+    "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
+      TInput,
+      TOutput,
+      TContext,
+      TWrappedTransaction
+    >,
+  };
+
+  return mutatorDefinition;
+};

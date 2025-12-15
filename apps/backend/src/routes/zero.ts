@@ -1,5 +1,7 @@
 import { Elysia } from "elysia";
-import { ZQLDatabase, PostgresJSConnection, handleGetQueriesRequest } from "@rocicorp/zero/pg";
+import { handleQueryRequest } from "@rocicorp/zero/server";
+import { mustGetQuery } from "@rocicorp/zero";
+import { ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
 import { PushProcessor } from "@/zero/pushProcessor";
 import { queries, schema } from "@/zeroSchema";
 import postgres from "postgres";
@@ -98,11 +100,17 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
       const res = startSpan(
         { name: "zero-handle-queries", op: "zero.queries" },
         async () =>
-          await handleGetQueriesRequest(
+          await handleQueryRequest(
             (name, args) =>
-              startSpan({ name: `QUERY ${name}`, op: "zero.query" }, async () =>
-                getQuery(zeroSession, name, args)
-              ),
+              startSpan({ name: `QUERY ${name}`, op: "zero.query" }, () => {
+                const query = startSpan({ name: `QUERY ${name}`, op: "zero.query.getQuery" }, () =>
+                  mustGetQuery(queries, name)
+                );
+
+                return startSpan({ name: `QUERY ${name}`, op: "zero.query.render" }, () =>
+                  query.fn({ args, ctx: zeroSession })
+                );
+              }),
             schema,
             request
           )

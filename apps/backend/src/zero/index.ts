@@ -1,28 +1,7 @@
 import { schema as genSchema } from "@reintersect/database/zero";
-import { Schema as ZeroSchema, createBuilder, definePermissions } from "@rocicorp/zero";
-import {
-  myCircles,
-  thisCircle,
-  thisPost,
-  postsInCircle,
-  myPeople,
-  person,
-  messagesWithPerson,
-  circleMembers,
-  thisOrg,
-  orgMembers,
-  meTeamMember,
-  typersMembers,
-  meMember,
-  myOrgs,
-  currentOrg,
-  searchMembersNotInCircle,
-  findTeamBySlug,
-  notifications,
-  mySearches,
-  circleById,
-} from "./queries";
+import { Schema as ZeroSchema, createBuilder } from "@rocicorp/zero";
 import type { ClientMutators } from "./mutations";
+import type { SessionContext } from "../routes/zero";
 
 export const schema = {
   ...genSchema,
@@ -30,34 +9,12 @@ export const schema = {
   enableLegacyMutators: false,
 } as const satisfies ZeroSchema;
 
-export const queries = [
-  // requiring auth
-  myOrgs,
-  // requiring auth + org
-  currentOrg,
-  mySearches,
-  myCircles,
-  thisCircle,
-  thisPost,
-  postsInCircle,
-  myPeople,
-  person,
-  messagesWithPerson,
-  orgMembers,
-  meTeamMember,
-  typersMembers,
-  meMember,
-  searchMembersNotInCircle,
-  findTeamBySlug,
-  notifications,
-  circleById,
-  // requiring circle admin access
-  circleMembers,
-  // requiring org admin access
-  thisOrg,
-];
-
-export const permissions = definePermissions(schema, () => ({}));
+declare module "@rocicorp/zero" {
+  interface DefaultTypes {
+    schema: Schema;
+    context: SessionContext;
+  }
+}
 
 export const builder = createBuilder(schema);
 
@@ -65,7 +22,7 @@ export type Schema = typeof schema;
 
 export type Mutators = ClientMutators;
 
-export type { SessionContext } from "../routes/zero";
+export { type SessionContext };
 
-export * from "./queries";
+export { queries } from "./queries";
 export * from "./mutations";

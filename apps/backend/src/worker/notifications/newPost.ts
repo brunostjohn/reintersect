@@ -1,4 +1,6 @@
+import assert from "node:assert";
 import { z } from "zod";
+
 import { createNotificationJob } from "@/worker/notifications/lib";
 import { db } from "@/db";
 import { appUrl, objectIf } from "@/utils";
@@ -43,10 +45,12 @@ export const newPostNotification = createNotificationJob({
       },
     });
 
+    assert(post.aiGeneratedSummary, "Post has no summary!");
+
     return {
       tags: ["circles", "posts"],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
-      body: post.aiGeneratedSummary!,
+      body: post.aiGeneratedSummary,
       avatar: getFile({ key: post.author.user.image }),
       data: {
         circleId: post.team.id,

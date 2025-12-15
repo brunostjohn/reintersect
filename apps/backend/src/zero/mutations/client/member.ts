@@ -1,34 +1,36 @@
-import { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectHelpers";
-import { SessionContext, Schema } from "../..";
+import { Effect } from "effect";
+import { type } from "arktype";
 
-export interface UpdateMemberProfileArgs {
-  firstName: string;
-  lastName: string;
-  subtitle: string;
-}
+import { defineEffectMutator } from "../effect/client";
+import { TransactionService } from "../effect/txnService";
 
-export const createMemberClientMutators = (session: SessionContext) =>
-  ({
-    member: {
-      updateProfile: async (
-        tx: Transaction<Schema>,
-        { firstName, lastName, subtitle }: UpdateMemberProfileArgs
-      ) => {
-        if (firstName || lastName) {
-          await tx.mutate.user.update({
-            id: session.userId,
-            firstName,
-            lastName,
-          });
-        }
+export const memberClientMutators = {
+  updateProfile: defineEffectMutator(
+    type({
+      firstName: "string?",
+      lastName: "string?",
+      subtitle: "string?",
+    }),
+    Effect.fn("member.updateProfile")(function* ({
+      args: { firstName, lastName, subtitle },
+      ctx: { memberId, userId },
+    }) {
+      const tx = yield* TransactionService;
 
-        if (subtitle) {
-          await tx.mutate.member.update({
-            id: session.memberId,
-            subtitle,
-          });
-        }
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+      if (firstName || lastName) {
+        yield* tx.mutate.user.update({
+          id: userId,
+          firstName,
+          lastName,
+        });
+      }
+
+      if (subtitle) {
+        yield* tx.mutate.member.update({
+          id: memberId,
+          subtitle,
+        });
+      }
+    })
+  ),
+};
