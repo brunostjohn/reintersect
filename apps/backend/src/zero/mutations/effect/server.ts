@@ -69,7 +69,16 @@ export const defineServerEffectMutator = <
     Errors,
     Requirements
   >
-): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> => {
+): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
+  effect: ServerMutatorDefinitionEffect<
+    TOutput,
+    TContext,
+    Transaction<TSchema, TWrappedTransaction>,
+    Input,
+    Errors,
+    Requirements
+  >;
+} => {
   const runMutator: MutatorDefinitionFunction<
     TOutput,
     TContext,
@@ -97,7 +106,7 @@ export const defineServerEffectMutator = <
   };
 
   const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
-    rawEffect: ServerMutatorDefinitionEffect<
+    effect: ServerMutatorDefinitionEffect<
       TOutput,
       TContext,
       Transaction<TSchema, TWrappedTransaction>,
@@ -114,7 +123,7 @@ export const defineServerEffectMutator = <
       TContext,
       TWrappedTransaction
     >,
-    rawEffect: mutator,
+    effect: mutator,
   };
 
   return mutatorDefinition;
