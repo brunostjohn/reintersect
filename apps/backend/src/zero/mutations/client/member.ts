@@ -11,7 +11,7 @@ export const memberClientMutators = {
       lastName: "string?",
       subtitle: "string?",
     }),
-    Effect.fn("member.updateProfile")(function* ({
+    Effect.fn("member.updateProfile.client")(function* ({
       args: { firstName, lastName, subtitle },
       ctx: { memberId, userId },
     }) {

@@ -1,76 +1,93 @@
-import { SessionContext, Schema } from "@/zero";
-import { CreateCommentArgs, DeleteCommentArgs, createCommentClientMutators } from "../client";
-import { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectServerHelpers";
-import { isCuid } from "@paralleldrive/cuid2";
-import { posthog } from "@/posthog";
 import { createNotification } from "@/worker/notifications/lib";
-import { getMeiliIndex } from "@/meilisearch";
-import assert from "assert";
+import { MeilisearchService } from "@/meilisearch";
 import { start } from "workflow/api";
 import { addCommentToMeilisearch } from "@workflows";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { assertCuid } from "@/effects";
+import { commentClientMutators } from "../client";
+import { TransactionService } from "../effect/txnService";
+import { PosthogService } from "@/posthog";
+import { builder } from "../..";
 
-export const createCommentServerMutators = (session: SessionContext) => {
-  const { comment, ...rest } = createCommentClientMutators(session);
+export const commentServerMutators = {
+  delete: defineServerEffectMutator(
+    type({
+      id: "string",
+    }),
+    Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
+      const meilisearch = yield* MeilisearchService;
 
-  return {
-    ...rest,
-    comment: {
-      ...comment,
-      delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {
-        await comment.delete(tx, { id });
+      yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
-        getMeiliIndex("comments").deleteDocument(id);
-      },
-      create: async (tx: Transaction<Schema>, { id, postId, ...rest }: CreateCommentArgs) => {
-        if (!isCuid(id)) {
-          throw new Error("Invalid comment id");
-        }
-        await comment.create(tx, { id, postId, ...rest });
+      const task = yield* meilisearch.comments.deleteDocument(id);
 
-        const post = await tx.query.teamMessageBoardPost
-          .where("id", "=", postId)
-          .whereExists("team", (q) =>
-            q.whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", session.memberId)
-                .where("disabled", "=", false)
-                .whereExists("member", (q) =>
-                  q
-                    .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                    )
-                )
+      yield* Effect.log(task, "Deleted comment from MeiliSearch");
+    })
+  ),
+  create: defineServerEffectMutator(
+    type({
+      id: "string",
+      postId: "string",
+      content: "unknown.any",
+    }),
+    Effect.fn("comment.create.server")(function* ({ args: { id, postId, content }, ctx }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
+
+      yield* assertCuid(id);
+
+      yield* commentClientMutators.create.effect({ args: { id, postId, content }, ctx });
+
+      const post = yield* tx
+        .run(
+          builder.teamMessageBoardPost
+            .where("id", "=", postId)
+            .whereExists("team", (q) =>
+              q.whereExists("teamMembers", (q) =>
+                q
+                  .where("memberId", "=", ctx.memberId)
+                  .where("disabled", "=", false)
+                  .whereExists("member", (q) =>
+                    q
+                      .where("deactivated", "=", false)
+                      .whereExists("user", (q) =>
+                        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                      )
+                  )
+              )
             )
-          )
-          .related("team")
-          .one()
-          .run();
+            .related("team")
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        assert(post, "Post not found");
+      yield* posthog.capture({
+        distinctId: ctx.userId,
+        event: "message_board_post_comment_created",
+        groups: {
+          company: ctx.orgId,
+          team: post.team!.slug,
+          postId: postId,
+          commentId: id,
+        },
+      });
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "message_board_post_comment_created",
-          groups: {
-            company: session.orgId,
-            team: post.team!.slug,
-            postId: postId,
-            commentId: id,
-          },
-        });
+      yield* Effect.tryPromise({
+        try: async () => {
+          await createNotification("new-post-reply", {
+            payload: {
+              replyId: id,
+            },
+            idempotencyKey: id,
+            actorId: ctx.memberId,
+          });
 
-        await createNotification("new-post-reply", {
-          payload: {
-            replyId: id,
-          },
-          idempotencyKey: id,
-          actorId: session.memberId,
-        });
-
-        await start(addCommentToMeilisearch, [id]);
-      },
-    },
-  } satisfies CustomMutatorDefs;
+          await start(addCommentToMeilisearch, [id]);
+        },
+        catch: () => new Error("Failed to create notification and add comment to MeiliSearch"),
+      });
+    })
+  ),
 };

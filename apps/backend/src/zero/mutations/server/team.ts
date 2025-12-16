@@ -1,13 +1,15 @@
-import type { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectServerHelpers";
-import type { Schema, SessionContext } from "../..";
-import { createTeamClientMutators, type CreateTeamArgs } from "../client/team";
-import { posthog } from "@/posthog";
-import { isCuid } from "@paralleldrive/cuid2";
+import { teamClientMutators } from "../client/team";
 import emojiRegex from "emoji-regex";
-import { getMeiliIndex } from "@/meilisearch";
-import { log } from "@/log";
 import { getFile } from "@/fs";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { assert, assertCuid } from "@/effects";
+import { InvalidArgumentException } from "../effect/errors";
+import { TransactionService } from "../effect/txnService";
+import { MeilisearchService } from "@/meilisearch";
+import { PosthogService } from "@/posthog";
+import { builder } from "../..";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -21,103 +23,99 @@ const isEmoji = (str: string) => {
   return matches.length === 1 && matches[0] === trimmed;
 };
 
-export const createTeamServerMutators = (session: SessionContext) => {
-  const { team, ...rest } = createTeamClientMutators(session);
+export const teamServerMutators = {
+  create: defineServerEffectMutator(
+    type({
+      id: "string",
+      teamMemberId: "string",
+      slug: "string",
+      name: "string",
+      emoji: "string",
+    }),
+    Effect.fn("team.create.server")(function* ({
+      args: { id, teamMemberId, slug, name, emoji },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const meilisearch = yield* MeilisearchService;
+      const posthog = yield* PosthogService;
 
-  return {
-    ...rest,
-    team: {
-      create: async (
-        tx: Transaction<Schema>,
-        { id, teamMemberId, slug, name, emoji }: CreateTeamArgs
-      ) => {
-        if (!isCuid(id)) {
-          throw new Error("Invalid team id");
-        }
+      yield* assertCuid(id);
+      yield* assertCuid(teamMemberId);
+      yield* assert(isAlphanumeric(slug), "Invalid slug").pipe(
+        Effect.mapError(
+          () => new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" })
+        )
+      );
+      yield* assert(isEmoji(emoji), "Invalid emoji").pipe(
+        Effect.mapError(
+          () => new InvalidArgumentException({ message: "Invalid emoji", argumentName: "emoji" })
+        )
+      );
 
-        if (!isCuid(teamMemberId)) {
-          throw new Error("Invalid team member id");
-        }
+      yield* teamClientMutators.create.effect({
+        args: { id, teamMemberId, slug, name, emoji },
+        ctx,
+      });
 
-        if (!isAlphanumeric(slug)) {
-          throw new Error("Invalid slug");
-        }
+      const createdTeam = yield* tx
+        .run(builder.team.where("slug", "=", slug).where("orgId", "=", ctx.orgId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!isEmoji(emoji)) {
-          throw new Error("Invalid emoji");
-        }
+      const task = yield* meilisearch.circles.addDocument({
+        id: createdTeam.id,
+        name: createdTeam.name,
+        emoji: createdTeam.emoji,
+        slug: createdTeam.slug,
+        orgId: createdTeam.orgId,
+        image: getFile({ key: createdTeam.image }),
+      });
 
-        await team.create(tx, { id, teamMemberId, slug, name, emoji });
+      yield* Effect.log(task, "Added team to MeiliSearch");
 
-        const createdTeam = await tx.query.team
-          .where("slug", "=", slug)
-          .where("orgId", "=", session.orgId)
-          .one()
-          .run();
+      yield* posthog.capture({
+        distinctId: ctx.userId,
+        event: "team_created",
+        groups: {
+          company: ctx.orgId,
+          team: slug,
+        },
+      });
+    })
+  ),
+  delete: defineServerEffectMutator(
+    type({
+      slug: "string",
+    }),
+    Effect.fn("team.delete.server")(function* ({ args: { slug }, ctx }) {
+      const tx = yield* TransactionService;
+      const meilisearch = yield* MeilisearchService;
+      const posthog = yield* PosthogService;
 
-        if (!createdTeam) {
-          throw new Error("Team not found after creation");
-        }
+      yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
 
-        const task = await getMeiliIndex("circles").addDocuments(
-          [
-            {
-              id: createdTeam.id,
-              name: createdTeam.name,
-              emoji: createdTeam.emoji,
-              slug: createdTeam.slug,
-              orgId: createdTeam.orgId,
-              image: getFile({ key: createdTeam.image }),
-            },
-          ],
-          {
-            primaryKey: "id",
-          }
-        );
+      const team = yield* tx
+        .run(
+          builder.team
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", ctx.memberId)
+                .where("disabled", "=", false)
+                .where("role", "IN", ["Owner", "Admin"])
+            )
+            .where("slug", "=", slug)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        log.debug(task, "Added team to MeiliSearch");
+      const task = yield* meilisearch.circles.deleteDocument(team.id);
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "team_created",
-          groups: {
-            company: session.orgId,
-            team: slug,
-          },
-        });
-      },
-      delete: async (tx: Transaction<Schema>, { slug }: { slug: string }) => {
-        const teamData = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .where("role", "IN", ["Owner", "Admin"])
-          )
-          .where("slug", "=", slug)
-          .one()
-          .run();
+      yield* Effect.log(task, "Deleted team from MeiliSearch");
 
-        if (!teamData) {
-          throw new Error("Team not found or you don't have permission to delete it");
-        }
-
-        await tx.mutate.team.delete({
-          id: teamData.id,
-        });
-
-        const task = await getMeiliIndex("circles").deleteDocument(teamData.id);
-        log.debug(task, "Deleted team from MeiliSearch");
-
-        posthog.capture({
-          distinctId: session.userId,
-          event: "team_deleted",
-          groups: {
-            company: session.orgId,
-            team: slug,
-          },
-        });
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* posthog.capture({
+        distinctId: ctx.userId,
+        event: "team_deleted",
+      });
+    })
+  ),
 };

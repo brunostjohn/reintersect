@@ -10,7 +10,7 @@ export const messageClientMutators = {
       toMemberId: "string",
       id: "string",
     }),
-    Effect.fn("message.create")(function* ({
+    Effect.fn("message.create.client")(function* ({
       args: { content, toMemberId, id },
       ctx: { memberId },
     }) {

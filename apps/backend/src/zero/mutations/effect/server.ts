@@ -22,6 +22,8 @@ import { PrismaClientService } from "@reintersect/database";
 import { RedisService } from "@/redisService";
 import { BunContext } from "@effect/platform-bun/BunContext";
 import { Scope } from "effect/Scope";
+import { MeilisearchService } from "@/meilisearch";
+import { PosthogService } from "@/posthog";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -51,14 +53,18 @@ export const defineServerEffectMutator = <
     | RedisService
     | ResourceService
     | Scope
-    | TransactionService =
+    | TransactionService
+    | MeilisearchService
+    | PosthogService =
     | ResourceService
     | BunContext
     | PrismaClientService
     | RedisService
     | ResourceService
     | Scope
-    | TransactionService,
+    | TransactionService
+    | MeilisearchService
+    | PosthogService,
 >(
   validator: StandardSchemaV1<TInput, TOutput>,
   mutator: ServerMutatorDefinitionEffect<

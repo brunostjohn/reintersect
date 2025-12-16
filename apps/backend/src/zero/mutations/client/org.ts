@@ -1,126 +1,137 @@
-import { SessionContext, Schema } from "@/zero";
-import { Transaction } from "@rocicorp/zero";
+import { defineEffectMutator } from "../effect/client";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { TransactionService } from "../effect/txnService";
+import { builder } from "@/zero";
 
-export interface RemoveMemberArgs {
-  memberId: string;
-}
+export const orgClientMutators = {
+  update: defineEffectMutator(
+    type({
+      name: "string",
+    }),
+    Effect.fn("org.update.client")(function* ({ args: { name }, ctx: { memberId, orgId } }) {
+      const tx = yield* TransactionService;
 
-export interface SetMemberRoleArgs {
-  memberId: string;
-  role: "admin" | "member";
-}
-
-export interface UpdateOrgArgs {
-  name: string;
-}
-
-export const createOrgClientMutators = (session: SessionContext) => ({
-  org: {
-    update: async (tx: Transaction<Schema>, { name }: UpdateOrgArgs) => {
-      const org = await tx.query.organization
-        .where("id", "=", session.orgId)
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", session.memberId)
-            .where("deactivated", "=", false)
-            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+      yield* tx
+        .run(
+          builder.organization
+            .where("id", "=", orgId)
+            .whereExists("members", (q) =>
+              q
+                .where("id", "=", memberId)
+                .where("deactivated", "=", false)
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+                .whereExists("user", (q) =>
+                  q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                )
             )
+            .one()
         )
-        .one()
-        .run();
+        .pipe(Effect.andThen(Option.fromNullable));
 
-      if (!org) {
-        throw new Error("Organization not found");
-      }
-
-      await tx.mutate.organization.update({
-        id: session.orgId,
+      yield* tx.mutate.organization.update({
+        id: orgId,
         name,
         updatedAt: Date.now(),
       });
-    },
+    })
+  ),
+  removeMember: defineEffectMutator(
+    type({
+      memberId: "string",
+    }),
+    Effect.fn("org.removeMember.client")(function* ({
+      args: { memberId: removedMemberId },
+      ctx: { memberId, orgId },
+    }) {
+      const tx = yield* TransactionService;
 
-    removeMember: async (tx: Transaction<Schema>, { memberId }: RemoveMemberArgs) => {
-      const org = await tx.query.organization
-        .where("id", "=", session.orgId)
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", session.memberId)
-            .where("deactivated", "=", false)
-            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
-            .where("id", "!=", memberId)
-        )
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", memberId)
-            .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
-        )
-        .one()
-        .run();
-
-      if (!org) {
-        throw new Error("Organization not found");
+      if (removedMemberId === memberId) {
+        return yield* Effect.fail(new Error("Cannot remove yourself"));
       }
 
-      if (memberId === session.memberId) {
-        throw new Error("Cannot remove yourself");
-      }
+      yield* tx
+        .run(
+          builder.organization
+            .where("id", "=", orgId)
+            .whereExists("members", (q) =>
+              q
+                .where("id", "=", memberId)
+                .where("deactivated", "=", false)
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+                .whereExists("user", (q) =>
+                  q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                )
+                .where("id", "!=", removedMemberId)
+            )
+            .whereExists("members", (q) =>
+              q
+                .where("id", "=", removedMemberId)
+                .where("deactivated", "=", false)
+                .whereExists("user", (q) =>
+                  q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                )
+            )
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-      await tx.mutate.member.update({
-        id: memberId,
+      yield* tx.mutate.member.update({
+        id: removedMemberId,
         deactivated: true,
       });
-    },
-    setMemberRole: async (tx: Transaction<Schema>, { memberId, role }: SetMemberRoleArgs) => {
+    })
+  ),
+  setMemberRole: defineEffectMutator(
+    type({
+      memberId: "string",
+      role: "string",
+    }),
+    Effect.fn("org.setMemberRole.client")(function* ({
+      args: { memberId: updatedMemberId, role },
+      ctx: { memberId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+
+      if (updatedMemberId === memberId) {
+        return yield* Effect.fail(new Error("Cannot change your own role"));
+      }
+
       if (role !== "admin" && role !== "member") {
-        throw new Error("Invalid role");
+        return yield* Effect.fail(new Error("Invalid role"));
       }
 
-      if (memberId === session.memberId) {
-        throw new Error("Cannot change your own role");
-      }
+      yield* tx
+        .run(
+          builder.organization
+            .where("id", "=", orgId)
+            .whereExists("members", (q) =>
+              q
+                .where("id", "=", memberId)
+                .where("deactivated", "=", false)
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+            )
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-      const org = await tx.query.organization
-        .where("id", "=", session.orgId)
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", session.memberId)
+      yield* tx
+        .run(
+          builder.member
+            .where("id", "=", updatedMemberId)
+            .where("organizationId", "=", orgId)
             .where("deactivated", "=", false)
-            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+            .whereExists("user", (q) =>
+              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+            )
+            .one()
         )
-        .one()
-        .run();
+        .pipe(Effect.andThen(Option.fromNullable));
 
-      if (!org) {
-        throw new Error("Organization not found");
-      }
-
-      const member = await tx.query.member
-        .where("id", "=", memberId)
-        .where("organizationId", "=", session.orgId)
-        .where("deactivated", "=", false)
-        .whereExists("user", (q) =>
-          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-        )
-        .one()
-        .run();
-
-      if (!member) {
-        throw new Error("Member not found");
-      }
-
-      await tx.mutate.member.update({
+      yield* tx.mutate.member.update({
         id: memberId,
         role,
       });
-    },
-  },
-});
+    })
+  ),
+};

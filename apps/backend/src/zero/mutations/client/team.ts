@@ -13,7 +13,7 @@ export const teamClientMutators = {
       id: "string",
       teamMemberId: "string",
     }),
-    Effect.fn("team.create")(function* ({
+    Effect.fn("team.create.client")(function* ({
       args: { name, slug, emoji, id: teamId, teamMemberId },
       ctx: { memberId, orgId },
     }) {
@@ -47,7 +47,7 @@ export const teamClientMutators = {
     type({
       slug: "string",
     }),
-    Effect.fn("team.delete")(function* ({ args: { slug }, ctx: { memberId } }) {
+    Effect.fn("team.delete.client")(function* ({ args: { slug }, ctx: { memberId } }) {
       const tx = yield* TransactionService;
 
       const team = yield* tx

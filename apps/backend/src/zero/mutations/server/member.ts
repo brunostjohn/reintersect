@@ -1,59 +1,59 @@
-import { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectServerHelpers";
-import { SessionContext } from "../..";
-import { createMemberClientMutators, UpdateMemberProfileArgs } from "../client";
-import { Schema } from "@/zero";
-import { getMeiliIndex } from "@/meilisearch";
-import assert from "assert";
+import { builder } from "../..";
+import { memberClientMutators } from "../client";
+import { assert } from "@/effects";
 import { getFile } from "@/fs";
-import { log } from "@/log";
+import { defineServerEffectMutator } from "../effect/server";
+import { Effect, Option } from "effect";
+import { type } from "arktype";
+import { TransactionService } from "../effect/txnService";
+import { MeilisearchService } from "@/meilisearch";
 
-export const createMemberServerMutators = (session: SessionContext) => {
-  const { member, ...rest } = createMemberClientMutators(session);
+export const memberServerMutators = {
+  updateProfile: defineServerEffectMutator(
+    type({
+      firstName: "string?",
+      lastName: "string?",
+      subtitle: "string?",
+    }),
+    Effect.fn("member.updateProfile.server")(function* ({
+      args: { firstName, lastName, subtitle },
+      ctx: { memberId, userId, ...restCtx },
+    }) {
+      const tx = yield* TransactionService;
+      const meilisearch = yield* MeilisearchService;
 
-  return {
-    ...rest,
-    member: {
-      ...member,
-      updateProfile: async (
-        tx: Transaction<Schema>,
-        { firstName, lastName, subtitle }: UpdateMemberProfileArgs
-      ) => {
-        await member.updateProfile(tx, { firstName, lastName, subtitle });
+      const memberProfile = yield* tx
+        .run(
+          builder.member
+            .where("id", "=", memberId)
+            .related("user", (q) => q.one())
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        const memberProfile = await tx.query.member
-          .where("id", "=", session.memberId)
-          .related("user", (q) => q.one())
-          .one()
-          .run();
+      yield* assert(!!memberProfile.user, "User not found");
+      yield* assert(!!memberProfile.user!.firstName, "User first name not found");
+      yield* assert(!!memberProfile.user!.lastName, "User last name not found");
 
-        assert(!!memberProfile, "Member profile not found");
-        assert(!!memberProfile.user, "User not found");
-        assert(!!memberProfile.user.firstName, "User first name not found");
-        assert(!!memberProfile.user.lastName, "User last name not found");
+      yield* memberClientMutators.updateProfile.effect({
+        args: { firstName, lastName, subtitle },
+        ctx: { memberId, userId, ...restCtx },
+      });
 
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: memberProfile.id,
-              userId: memberProfile.user.id,
-              firstName: memberProfile.user.firstName,
-              lastName: memberProfile.user.lastName,
-              subtitle: memberProfile.subtitle ?? undefined,
-              avatar: getFile({ key: memberProfile.user.image }),
-              orgId: memberProfile.organizationId,
-              createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
-              name: `${memberProfile.user.firstName} ${memberProfile.user.lastName}`,
-              email: memberProfile.user.email,
-            },
-          ],
-          {
-            primaryKey: "id",
-          }
-        );
+      const task = yield* meilisearch.members.addDocument({
+        id: memberProfile.id,
+        userId: memberProfile.user!.id,
+        firstName: memberProfile.user!.firstName!,
+        lastName: memberProfile.user!.lastName!,
+        subtitle: memberProfile.subtitle ?? undefined,
+        avatar: getFile({ key: memberProfile.user!.image }),
+        orgId: memberProfile.organizationId,
+        createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
+        name: `${memberProfile.user!.firstName} ${memberProfile.user!.lastName}`,
+        email: memberProfile.user!.email,
+      });
 
-        log.debug(task, "Added member to MeiliSearch");
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* Effect.log(task, "Added member to MeiliSearch");
+    })
+  ),
 };

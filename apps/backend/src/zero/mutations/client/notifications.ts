@@ -10,7 +10,7 @@ export const notificationsClientMutators = {
       id: "string",
       isRead: "boolean",
     }),
-    Effect.fn("notifications.changeReadStatus")(function* ({
+    Effect.fn("notifications.changeReadStatus.client")(function* ({
       args: { id, isRead },
       ctx: { memberId },
     }) {
@@ -28,7 +28,7 @@ export const notificationsClientMutators = {
       id: "string",
       isArchived: "boolean",
     }),
-    Effect.fn("notifications.changeArchivedStatus")(function* ({
+    Effect.fn("notifications.changeArchivedStatus.client")(function* ({
       args: { id, isArchived },
       ctx: { memberId },
     }) {

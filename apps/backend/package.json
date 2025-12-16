@@ -35,6 +35,7 @@
     "@aws-sdk/cloudfront-signer": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@effect/cluster": "catalog:",
+    "@effect/experimental": "catalog:",
     "@effect/opentelemetry": "catalog:",
     "@effect/platform": "catalog:",
     "@effect/platform-bun": "catalog:",

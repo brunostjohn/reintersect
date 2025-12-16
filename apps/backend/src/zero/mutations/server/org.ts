@@ -1,42 +1,52 @@
-import { Transaction } from "@rocicorp/zero";
-import type { CustomMutatorDefs } from "../effectServerHelpers";
-import { createOrgClientMutators, RemoveMemberArgs, SetMemberRoleArgs } from "../client";
-import { SessionContext, Schema } from "@/zero";
-import { posthog } from "@/posthog";
+import { orgClientMutators } from "../client";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect } from "effect";
+import { PosthogService } from "@/posthog";
 
-export const createOrgServerMutators = (session: SessionContext) => {
-  const { org, ...rest } = createOrgClientMutators(session);
+export const orgServerMutators = {
+  removeMember: defineServerEffectMutator(
+    type({
+      memberId: "string",
+    }),
+    Effect.fn("org.removeMember.server")(function* ({ args: { memberId }, ctx }) {
+      const posthog = yield* PosthogService;
 
-  return {
-    ...rest,
-    org: {
-      ...org,
-      removeMember: async (tx: Transaction<Schema>, { memberId }: RemoveMemberArgs) => {
-        await org.removeMember(tx, { memberId });
+      yield* orgClientMutators.removeMember.effect({
+        args: { memberId },
+        ctx,
+      });
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "member_deleted",
-          properties: {
-            deletedMemberId: memberId,
-          },
-          groups: {
-            company: session.orgId,
-          },
-        });
-      },
-      setMemberRole: async (tx: Transaction<Schema>, { memberId, role }: SetMemberRoleArgs) => {
-        await org.setMemberRole(tx, { memberId, role });
+      yield* posthog.capture({
+        distinctId: ctx.userId,
+        event: "member_deleted",
+        properties: {
+          deletedMemberId: memberId,
+        },
+        groups: {
+          company: ctx.orgId,
+        },
+      });
+    })
+  ),
+  setMemberRole: defineServerEffectMutator(
+    type({
+      memberId: "string",
+      role: "string",
+    }),
+    Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
+      const posthog = yield* PosthogService;
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "member_role_updated",
-          properties: { memberId, role },
-          groups: {
-            company: session.orgId,
-          },
-        });
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* orgClientMutators.setMemberRole.effect({ args: { memberId, role }, ctx });
+
+      yield* posthog.capture({
+        distinctId: ctx.userId,
+        event: "member_role_updated",
+        properties: { memberId, role },
+        groups: {
+          company: ctx.orgId,
+        },
+      });
+    })
+  ),
 };

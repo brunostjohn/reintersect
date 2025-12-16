@@ -13,7 +13,7 @@ export const commentClientMutators = {
       id: "string",
       repliesToId: "string?",
     }),
-    Effect.fn("comment.create")(function* ({
+    Effect.fn("comment.create.client")(function* ({
       args: { postId, content, id, repliesToId },
       ctx: { memberId },
     }) {
@@ -98,7 +98,7 @@ export const commentClientMutators = {
     type({
       id: "string",
     }),
-    Effect.fn("comment.delete")(function* ({ args: { id }, ctx: { memberId } }) {
+    Effect.fn("comment.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
       const tx = yield* TransactionService;
 
       yield* tx

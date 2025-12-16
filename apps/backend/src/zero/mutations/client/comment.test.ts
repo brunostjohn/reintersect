@@ -1,9 +1,10 @@
-import { Effect, Option } from "effect";
-import { it, describe } from "@effect/vitest";
+import { Effect, Option, Layer } from "effect";
+import { it, describe, expect } from "@effect/vitest";
+import { DevTools } from "@effect/experimental";
 import { PrismaService } from "@reintersect/database";
-import assert from "assert";
 
 import { createAllDbsLayer, ZeroPgLiteTestService } from "@/__test__/db";
+import { testEffectOpenTelemetry } from "@/__test__/otel";
 import { commentClientMutators } from "./comment";
 
 describe("[zero.client] comment", () => {
@@ -52,7 +53,14 @@ describe("[zero.client] comment", () => {
         })
         .pipe(Effect.map(Option.fromNullable));
 
-      assert(foundComment.pipe(Option.isNone), "Comment should be deleted");
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true })))
+      expect(foundComment.pipe(Option.isNone)).toBe(true);
+    }).pipe(
+      Effect.provide(
+        createAllDbsLayer({ seed: true }).pipe(
+          Layer.merge(DevTools.layer()),
+          Layer.merge(testEffectOpenTelemetry)
+        )
+      )
+    )
   );
 });

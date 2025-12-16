@@ -1,6 +1,6 @@
 import { schema as genSchema } from "@reintersect/database/zero";
 import { Schema as ZeroSchema, createBuilder } from "@rocicorp/zero";
-import type { ClientMutators } from "./mutations";
+import { clientMutators } from "./mutations";
 import type { SessionContext } from "../routes/zero";
 
 export const schema = {
@@ -20,9 +20,9 @@ export const builder = createBuilder(schema);
 
 export type Schema = typeof schema;
 
-export type Mutators = ClientMutators;
+export type Mutators = typeof clientMutators;
 
 export { type SessionContext };
 
 export { queries } from "./queries";
-export * from "./mutations";
+export { clientMutators as mutators } from "./mutations";
