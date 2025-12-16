@@ -3,6 +3,10 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
+import {
+  activeTeamMemberHavingActiveMemberIdAndUserId,
+  teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
+} from "@/zero/utils";
 
 export const postReactionClientMutators = {
   create: defineEffectMutator(
@@ -13,7 +17,7 @@ export const postReactionClientMutators = {
     }),
     Effect.fn("postReaction.create.client")(function* ({
       args: { emoji, postId, id },
-      ctx: { memberId },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
 
@@ -21,19 +25,9 @@ export const postReactionClientMutators = {
         .run(
           builder.teamMessageBoardPost
             .where("id", "=", postId)
-            .whereExists("team", (q) =>
-              q.whereExists("teamMembers", (q) =>
-                q
-                  .where("memberId", "=", memberId)
-                  .where("disabled", "=", false)
-                  .whereExists("member", (q) =>
-                    q
-                      .where("deactivated", "=", false)
-                      .whereExists("user", (q) =>
-                        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                      )
-                  )
-              )
+            .whereExists(
+              "team",
+              teamHavingActiveTeamMemberWithActiveMemberIdAndUserId({ memberId, userId, orgId })
             )
             .one()
         )
@@ -44,7 +38,10 @@ export const postReactionClientMutators = {
           builder.teamMessageBoardPostReaction
             .where("postId", "=", postId)
             .where("emoji", "=", emoji)
-            .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", memberId))
+            .whereExists(
+              "createdByTeamMember",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
             .one()
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -54,8 +51,9 @@ export const postReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          builder.teamMember
-            .where("memberId", "=", memberId)
+          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.teamMember
+          )
             .where("teamId", "=", post.teamId)
             .one()
         )
@@ -78,7 +76,7 @@ export const postReactionClientMutators = {
     }),
     Effect.fn("postReaction.delete.client")(function* ({
       args: { emoji, postId },
-      ctx: { memberId },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
 
@@ -87,7 +85,10 @@ export const postReactionClientMutators = {
           builder.teamMessageBoardPostReaction
             .where("postId", "=", postId)
             .where("emoji", "=", emoji)
-            .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", memberId))
+            .whereExists(
+              "createdByTeamMember",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one()
         )

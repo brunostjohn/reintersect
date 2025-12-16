@@ -1,8 +1,8 @@
 import { messageClientMutators } from "../client";
-import { isCuid } from "@paralleldrive/cuid2";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect } from "effect";
+import { assertCuid } from "@/effects";
 
 export const messageServerMutators = {
   create: defineServerEffectMutator(
@@ -15,8 +15,7 @@ export const messageServerMutators = {
       args: { content, toMemberId, id },
       ctx: { memberId, ...restCtx },
     }) {
-      if (!(yield* Effect.sync(() => isCuid(id))))
-        return yield* Effect.fail(new Error("Invalid message id"));
+      yield* assertCuid(id);
 
       yield* messageClientMutators.create.effect({
         args: { content, toMemberId, id },

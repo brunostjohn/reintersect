@@ -43,6 +43,7 @@ export const searchesClientMutators = {
       yield* tx
         .run(builder.searchQuery.where("id", "=", id).where("memberId", "=", memberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
+
       yield* tx.mutate.searchQuery.delete({ id });
     })
   ),

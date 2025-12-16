@@ -3,6 +3,10 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
+import {
+  activeTeamMemberHavingActiveMemberIdAndUserId,
+  postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId,
+} from "@/zero/utils";
 
 export const commentReactionClientMutators = {
   create: defineEffectMutator(
@@ -13,7 +17,7 @@ export const commentReactionClientMutators = {
     }),
     Effect.fn("commentReaction.create.client")(function* ({
       args: { emoji, commentId, id },
-      ctx: { memberId },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
 
@@ -21,21 +25,13 @@ export const commentReactionClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", commentId)
-            .whereExists("post", (q) =>
-              q.whereExists("team", (q) =>
-                q.whereExists("teamMembers", (q) =>
-                  q
-                    .where("memberId", "=", memberId)
-                    .where("disabled", "=", false)
-                    .whereExists("member", (q) =>
-                      q
-                        .where("deactivated", "=", false)
-                        .whereExists("user", (q) =>
-                          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                        )
-                    )
-                )
-              )
+            .whereExists(
+              "post",
+              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+                memberId,
+                userId,
+                orgId,
+              })
             )
             .related("post")
             .one()
@@ -47,7 +43,10 @@ export const commentReactionClientMutators = {
           builder.teamMessageBoardPostCommentReaction
             .where("commentId", "=", commentId)
             .where("emoji", "=", emoji)
-            .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", memberId))
+            .whereExists(
+              "createdByTeamMember",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one()
         )
@@ -58,8 +57,9 @@ export const commentReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          builder.teamMember
-            .where("memberId", "=", memberId)
+          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.teamMember
+          )
             .where("teamId", "=", comment.post!.teamId)
             .one()
         )
@@ -82,7 +82,7 @@ export const commentReactionClientMutators = {
     }),
     Effect.fn("commentReaction.delete.client")(function* ({
       args: { emoji, commentId },
-      ctx: { memberId },
+      ctx: { memberId, orgId, userId },
     }) {
       const tx = yield* TransactionService;
 
@@ -90,21 +90,13 @@ export const commentReactionClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", commentId)
-            .whereExists("post", (q) =>
-              q.whereExists("team", (q) =>
-                q.whereExists("teamMembers", (q) =>
-                  q
-                    .where("memberId", "=", memberId)
-                    .where("disabled", "=", false)
-                    .whereExists("member", (q) =>
-                      q
-                        .where("deactivated", "=", false)
-                        .whereExists("user", (q) =>
-                          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                        )
-                    )
-                )
-              )
+            .whereExists(
+              "post",
+              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+                memberId,
+                userId,
+                orgId,
+              })
             )
             .related("post")
             .one()
@@ -113,8 +105,9 @@ export const commentReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          builder.teamMember
-            .where("memberId", "=", memberId)
+          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.teamMember
+          )
             .where("teamId", "=", comment.post!.teamId)
             .one()
         )
@@ -128,7 +121,10 @@ export const commentReactionClientMutators = {
           builder.teamMessageBoardPostCommentReaction
             .where("commentId", "=", commentId)
             .where("emoji", "=", emoji)
-            .whereExists("createdByTeamMember", (q) => q.where("memberId", "=", memberId))
+            .whereExists(
+              "createdByTeamMember",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one()
         )

@@ -19,9 +19,13 @@ export const teamClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
+      const existingTeam = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+        .pipe(Effect.map(Option.fromNullable));
+
+      if (existingTeam.pipe(Option.isSome)) {
+        return yield* Effect.fail(new Error("Team with this slug already exists"));
+      }
 
       yield* tx.mutate.team.insert({
         id: teamId,

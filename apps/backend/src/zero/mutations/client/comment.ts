@@ -4,6 +4,10 @@ import { defineEffectMutator } from "../effect/client";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
+import {
+  postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId,
+  activeTeamMemberHavingActiveMemberIdAndUserId,
+} from "@/zero/utils";
 
 export const commentClientMutators = {
   create: defineEffectMutator(
@@ -15,24 +19,16 @@ export const commentClientMutators = {
     }),
     Effect.fn("comment.create.client")(function* ({
       args: { postId, content, id, repliesToId },
-      ctx: { memberId },
+      ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
 
       const team = yield* tx
         .run(
           builder.team
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .whereExists("member", (q) =>
-                  q
-                    .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                    )
-                )
+            .whereExists(
+              "teamMembers",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
             )
             .one()
         )
@@ -50,7 +46,11 @@ export const commentClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          builder.teamMember.where("memberId", "=", memberId).where("teamId", "=", team.id).one()
+          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.teamMember
+          )
+            .where("teamId", "=", team.id)
+            .one()
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
@@ -59,7 +59,10 @@ export const commentClientMutators = {
           .run(
             builder.teamMessageBoardPostCommentThreadSubscriber
               .where("commentId", "=", repliesToId)
-              .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+              .whereExists(
+                "teamMember",
+                activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+              )
               .one()
           )
           .pipe(Effect.map(Option.fromNullable));
@@ -78,7 +81,10 @@ export const commentClientMutators = {
         .run(
           builder.teamMessageBoardPostSubscriber
             .where("postId", "=", postId)
-            .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+            .whereExists(
+              "teamMember",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
             .one()
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -98,28 +104,23 @@ export const commentClientMutators = {
     type({
       id: "string",
     }),
-    Effect.fn("comment.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
+    Effect.fn("comment.delete.client")(function* ({
+      args: { id },
+      ctx: { memberId, userId, orgId },
+    }) {
       const tx = yield* TransactionService;
 
       yield* tx
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", id)
-            .whereExists("post", (q) =>
-              q.whereExists("team", (q) =>
-                q.whereExists("teamMembers", (q) =>
-                  q
-                    .where("memberId", "=", memberId)
-                    .where("disabled", "=", false)
-                    .whereExists("member", (q) =>
-                      q
-                        .where("deactivated", "=", false)
-                        .whereExists("user", (q) =>
-                          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                        )
-                    )
-                )
-              )
+            .whereExists(
+              "post",
+              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+                memberId,
+                userId,
+                orgId,
+              })
             )
             .one()
         )

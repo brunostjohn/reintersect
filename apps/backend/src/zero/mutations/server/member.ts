@@ -7,6 +7,7 @@ import { Effect, Option } from "effect";
 import { type } from "arktype";
 import { TransactionService } from "../effect/txnService";
 import { MeilisearchService } from "@/meilisearch";
+import { activeMemberHavingActiveUserId } from "@/zero/utils";
 
 export const memberServerMutators = {
   updateProfile: defineServerEffectMutator(
@@ -17,14 +18,14 @@ export const memberServerMutators = {
     }),
     Effect.fn("member.updateProfile.server")(function* ({
       args: { firstName, lastName, subtitle },
-      ctx: { memberId, userId, ...restCtx },
+      ctx: { memberId, userId, orgId, ...restCtx },
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
 
       const memberProfile = yield* tx
         .run(
-          builder.member
+          activeMemberHavingActiveUserId({ userId, orgId })(builder.member)
             .where("id", "=", memberId)
             .related("user", (q) => q.one())
             .one()
@@ -37,7 +38,7 @@ export const memberServerMutators = {
 
       yield* memberClientMutators.updateProfile.effect({
         args: { firstName, lastName, subtitle },
-        ctx: { memberId, userId, ...restCtx },
+        ctx: { memberId, userId, orgId, ...restCtx },
       });
 
       const task = yield* meilisearch.members.addDocument({

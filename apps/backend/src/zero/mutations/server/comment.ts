@@ -10,6 +10,7 @@ import { commentClientMutators } from "../client";
 import { TransactionService } from "../effect/txnService";
 import { PosthogService } from "@/posthog";
 import { builder } from "../..";
+import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
 
 export const commentServerMutators = {
   delete: defineServerEffectMutator(
@@ -32,42 +33,38 @@ export const commentServerMutators = {
       postId: "string",
       content: "unknown.any",
     }),
-    Effect.fn("comment.create.server")(function* ({ args: { id, postId, content }, ctx }) {
+    Effect.fn("comment.create.server")(function* ({
+      args: { id, postId, content },
+      ctx: { memberId, userId, orgId },
+    }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
 
       yield* assertCuid(id);
 
-      yield* commentClientMutators.create.effect({ args: { id, postId, content }, ctx });
+      yield* commentClientMutators.create.effect({
+        args: { id, postId, content },
+        ctx: { memberId, userId, orgId },
+      });
 
       const post = yield* tx
         .run(
-          builder.teamMessageBoardPost
+          postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+            memberId,
+            userId,
+            orgId,
+          })(builder.teamMessageBoardPost)
             .where("id", "=", postId)
-            .whereExists("team", (q) =>
-              q.whereExists("teamMembers", (q) =>
-                q
-                  .where("memberId", "=", ctx.memberId)
-                  .where("disabled", "=", false)
-                  .whereExists("member", (q) =>
-                    q
-                      .where("deactivated", "=", false)
-                      .whereExists("user", (q) =>
-                        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                      )
-                  )
-              )
-            )
             .related("team")
             .one()
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* posthog.capture({
-        distinctId: ctx.userId,
+        distinctId: userId,
         event: "message_board_post_comment_created",
         groups: {
-          company: ctx.orgId,
+          company: orgId,
           team: post.team!.slug,
           postId: postId,
           commentId: id,
@@ -81,7 +78,7 @@ export const commentServerMutators = {
               replyId: id,
             },
             idempotencyKey: id,
-            actorId: ctx.memberId,
+            actorId: memberId,
           });
 
           await start(addCommentToMeilisearch, [id]);
