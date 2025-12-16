@@ -87,7 +87,22 @@ export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
     })
   );
 
-export { seed } from "@reintersect/database";
+export {
+  seed,
+  BRUNO_USER_ID,
+  FABIA_USER_ID,
+  AUSTIN_USER_ID,
+  REINTERSECT_ORG_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  AUSTIN_MEMBER_ID,
+  BRUNO_TEAM_ID,
+  FABIA_TEAM_ID,
+  AUSTIN_TEAM_ID,
+  FRENS_TEAM_ID,
+  BRUNO_AND_FABIA_TEAM_ID,
+  testPostId,
+} from "@reintersect/database";
 
 export class ZeroPgLiteTestService extends Context.Tag("ZeroPgLiteTestService")<
   ZeroPgLiteTestService,

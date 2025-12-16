@@ -29,14 +29,14 @@ export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
   TContext,
   TTransaction,
-  Input,
+  Success,
   Errors,
   Requirements,
 > = (options: {
   args: TOutput;
   /** this is an ugly fix and needs to go */
   ctx: DefaultContext;
-}) => Effect.Effect<Input, Errors, Requirements>;
+}) => Effect.Effect<Success, Errors, Requirements>;
 
 export const defineServerEffectMutator = <
   TInput extends ReadonlyJSONValue | undefined = undefined,
@@ -44,7 +44,7 @@ export const defineServerEffectMutator = <
   TSchema extends Schema = DefaultSchema,
   TContext = DefaultContext,
   TWrappedTransaction = DefaultWrappedTransaction,
-  Input = void,
+  Success = void,
   Errors = never,
   Requirements extends
     | ResourceService
@@ -71,7 +71,7 @@ export const defineServerEffectMutator = <
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>,
-    Input,
+    Success,
     Errors,
     Requirements
   >
@@ -80,7 +80,7 @@ export const defineServerEffectMutator = <
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>,
-    Input,
+    Success,
     Errors,
     Requirements
   >;
@@ -108,7 +108,11 @@ export const defineServerEffectMutator = <
         )
       )
     );
-    await Effect.runPromise(runnable as Effect.Effect<Input, unknown, never>);
+
+    const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);
+    if (result._op === "Failure") {
+      throw new Error("Effect Error", { cause: result });
+    }
   };
 
   const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
@@ -116,7 +120,7 @@ export const defineServerEffectMutator = <
       TOutput,
       TContext,
       Transaction<TSchema, TWrappedTransaction>,
-      Input,
+      Success,
       Errors,
       Requirements
     >;

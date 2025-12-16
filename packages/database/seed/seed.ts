@@ -1,5 +1,23 @@
 import { PrismaClient } from "../generatedClient";
 
+export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
+export const FABIA_USER_ID = "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e";
+export const AUSTIN_USER_ID = "cmao5w8gb0000slryuzgzh5fi";
+
+export const REINTERSECT_ORG_ID = "cmanzrqqm0000slrsjhj9jy3h";
+
+export const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
+export const FABIA_MEMBER_ID = "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e";
+export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fi";
+
+export const BRUNO_TEAM_ID = "cmdofvr1g000bslkaqrebubdg";
+export const FABIA_TEAM_ID = "cmdofvr1v000jslkanldmtyyl";
+export const AUSTIN_TEAM_ID = "cmdofvr21000nslkare6cwx6f";
+export const FRENS_TEAM_ID = "cmdofvr28000rslkayemretc8";
+export const BRUNO_AND_FABIA_TEAM_ID = "cmdofvr2e000vslkazap3sv8k";
+
+export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
+
 export const seed = async (db: PrismaClient) => {
   const bruno = await db.user.create({
     data: {

@@ -1,66 +1,102 @@
-import { Effect, Option, Layer } from "effect";
+import { Effect, Exit, Option } from "effect";
 import { it, describe, expect } from "@effect/vitest";
-import { DevTools } from "@effect/experimental";
-import { PrismaService } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+  BRUNO_USER_ID,
+  testPostId,
+  FABIA_USER_ID,
+  FABIA_MEMBER_ID,
+} from "@reintersect/database";
 
-import { createAllDbsLayer, ZeroPgLiteTestService } from "@/__test__/db";
-import { testEffectOpenTelemetry } from "@/__test__/otel";
+import { createAllDbsLayer, runMutator } from "@/__test__";
+import { NoSuchElementException } from "effect/Cause";
+
 import { commentClientMutators } from "./comment";
 
-describe("[zero.client] comment", () => {
-  it.effect("should only delete comments that the user has access to", () =>
-    Effect.gen(function* () {
-      const prisma = yield* PrismaService;
-      const { db } = yield* ZeroPgLiteTestService;
+describe("[zero.client] comment.delete", () => {
+  it.effect(
+    "should successfully delete comments that the user has access to",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
 
-      const comment = yield* prisma.teamMessageBoardPostComment.create({
-        data: {
-          postId: "cmdofvr28000rslkayemretc8-0",
-          authorId: "cmao46f7y0000slj3wzgzqbb2",
-          content: {
-            type: "doc",
-            content: [
-              {
-                type: "paragraph",
-                content: [{ type: "text", text: "Test commesnt" }],
-              },
-            ],
-          },
-        },
-      });
-
-      yield* Effect.promise(
-        async () =>
-          await db.transaction(
-            async (tx) =>
-              await commentClientMutators.delete.fn({
-                args: { id: comment.id },
-                ctx: {
-                  memberId: "cmao46f7y0000slj3wzgzqbb2",
-                  orgId: "cmdofvr28000rslkayemretc8-0",
-                  userId: "cmdofvr28000rslkayemretc8-0-bruno",
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            content: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Test commesnt" }],
                 },
-                tx,
-              })
-          )
-      );
-
-      const foundComment = yield* prisma.teamMessageBoardPostComment
-        .findFirst({
-          where: {
-            id: comment.id,
+              ],
+            },
           },
-        })
-        .pipe(Effect.map(Option.fromNullable));
+        });
 
-      expect(foundComment.pipe(Option.isNone)).toBe(true);
-    }).pipe(
-      Effect.provide(
-        createAllDbsLayer({ seed: true }).pipe(
-          Layer.merge(DevTools.layer()),
-          Layer.merge(testEffectOpenTelemetry)
-        )
-      )
+        const mutatorResult = yield* runMutator(commentClientMutators.delete, {
+          args: { id: comment.id },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const foundComment = yield* db.teamMessageBoardPostComment
+          .findFirst({
+            where: {
+              id: comment.id,
+            },
+          })
+          .pipe(Effect.map(Option.fromNullable));
+
+        expect(foundComment.pipe(Option.isNone)).toBe(true);
+      },
+      (effect) => effect.pipe(Effect.provide(createAllDbsLayer({ seed: true })))
+    )
+  );
+
+  it.effect(
+    "should fail to delete comments that the user does not have access to",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            content: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Test commesnt" }],
+                },
+              ],
+            },
+          },
+        });
+
+        const mutatorResult = yield* runMutator(commentClientMutators.delete, {
+          args: { id: comment.id },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      (effect) => effect.pipe(Effect.provide(createAllDbsLayer({ seed: true })))
     )
   );
 });

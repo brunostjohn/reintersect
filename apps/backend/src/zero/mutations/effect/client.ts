@@ -57,7 +57,10 @@ export const defineEffectMutator = <
       Effect.scoped
     );
 
-    await Effect.runPromise(runnable as Effect.Effect<Success, Errors, never>);
+    const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);
+    if (result._op === "Failure") {
+      throw new Error("Effect Error", { cause: result });
+    }
   };
 
   const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {

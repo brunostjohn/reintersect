@@ -11,6 +11,7 @@ import type {
 import type { HumanReadable } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query";
 import { executePostgresQuery } from "../../node_modules/@rocicorp/zero/out/zero-server/src/pg-query-executor";
 import { ZQLDatabase } from "../../node_modules/@rocicorp/zero/out/zero-server/src/zql-database";
+import { DefaultSchema } from "@rocicorp/zero";
 
 export type { ZQLDatabase };
 
@@ -69,6 +70,5 @@ export class PgliteTransactionInternal implements DBTransaction<Transaction> {
  * const zql = zeroPglite(schema, pool);
  *
  */
-export function zeroPglite<S extends Schema>(schema: S, pg: PGlite) {
-  return new ZQLDatabase(new PgliteConnection(pg), schema);
-}
+export const zeroPglite = <S extends Schema = DefaultSchema>(schema: S, pg: PGlite) =>
+  new ZQLDatabase(new PgliteConnection(pg), schema);
