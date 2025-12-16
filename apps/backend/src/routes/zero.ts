@@ -1,44 +1,21 @@
 import { Elysia } from "elysia";
-import { handleQueryRequest } from "@rocicorp/zero/server";
-import { mustGetQuery } from "@rocicorp/zero";
-import { ZQLDatabase, PostgresJSConnection } from "@rocicorp/zero/pg";
-import { PushProcessor } from "@/zero/pushProcessor";
+import { handleMutateRequest, handleQueryRequest } from "@rocicorp/zero/server";
+import { mustGetMutator, mustGetQuery } from "@rocicorp/zero";
+import { zeroPostgresJS } from "@rocicorp/zero/pg";
 import { queries, schema } from "@/zeroSchema";
 import postgres from "postgres";
-import { withValidation, type ReadonlyJSONValue } from "@rocicorp/zero";
 import { Resource } from "sst";
 import { auth } from "@/auth";
-import { createServerMutators } from "@/zero/mutations/server";
+import { serverMutators } from "@/zero/mutations/server";
 import { startSpan } from "@sentry/opentelemetry";
+import { log } from "@/log";
 
-const processor = new PushProcessor(
-  new ZQLDatabase(
-    new PostgresJSConnection(
-      postgres(
-        `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
-      )
-    ),
-    schema
-  )
+const sql = postgres(
+  `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
 );
+const dbProvider = zeroPostgresJS(schema, sql);
 
 export type SessionContext = { memberId: string; orgId: string; userId: string };
-
-// Build a map of queries with validation by name.
-const validated = Object.fromEntries(queries.map((q) => [q.queryName, withValidation(q)]));
-
-function getQuery(session: SessionContext, name: string, args: readonly ReadonlyJSONValue[]) {
-  const q = validated[name];
-  if (!q) {
-    throw new Error(`No such query: ${name}`);
-  }
-  return {
-    // First param is the context for contextful queries.
-    // `args` are validated using the `parser` you provided with
-    // the query definition.
-    query: q(session, ...args),
-  };
-}
 
 export const zeroHandle = new Elysia({ prefix: "/zero" })
   .post(
@@ -62,13 +39,42 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
       const result = await startSpan(
         { name: "zero-process-push", op: "zero.push" },
         async () =>
-          await processor.process(
-            await startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
-              createServerMutators(zeroSession)
-            ),
+          await handleMutateRequest(
+            dbProvider,
+            (transact) =>
+              transact(async (tx, name, args) => {
+                const mutator = startSpan(
+                  { name: `MUTATE ${name}`, op: "zero.mutate.findMutator" },
+                  () => mustGetMutator(serverMutators, name)
+                );
+
+                try {
+                  return startSpan({ name: `MUTATE ${name}`, op: "zero.mutate.runMutator" }, () =>
+                    mutator.fn({
+                      args,
+                      tx,
+                      ctx: zeroSession,
+                    })
+                  );
+                } catch (error) {
+                  log.error({ error, name, args }, "Error processing mutation");
+                  throw error;
+                }
+              }),
             request
           )
       );
+
+      // const result = await startSpan(
+      //   { name: "zero-process-push", op: "zero.push" },
+      //   async () =>
+      //     await processor.process(
+      //       await startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
+      //         createServerMutators(zeroSession)
+      //       ),
+      //       request
+      //     )
+      // );
 
       return result;
     },
