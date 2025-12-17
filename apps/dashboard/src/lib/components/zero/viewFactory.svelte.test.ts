@@ -33,7 +33,7 @@ import type { PrimaryKey } from "../../../../node_modules/@rocicorp/zero/out/zer
 import type { SchemaValue } from "../../../../node_modules/@rocicorp/zero/out/zero-schema/src/table-schema";
 import { MemorySource } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
 import type { Source } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/source";
-import { createSvelteViewFactory, SvelteView, type State } from "./viewFactory.svelte";
+import { createSvelteViewFactory, SvelteView } from "./viewFactory.svelte";
 import { flushSync } from "svelte";
 
 export type SourceFactory = (
@@ -76,18 +76,9 @@ test("basics", () => {
     const format = { singular: false, relationships: {} };
     const onDestroy = () => {};
     const queryComplete = true;
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
+    const data = () => view.current;
 
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([
         ["b", "asc"],
         ["a", "asc"],
@@ -97,7 +88,6 @@ test("basics", () => {
       onDestroy,
       queryComplete,
       () => {},
-      setState,
       () => {}
     );
 
@@ -107,7 +97,7 @@ test("basics", () => {
     ];
     expect(data()).toEqual(data0);
 
-    expect(state[1]).toEqual({ type: "complete" });
+    expect(view.details).toEqual({ type: "complete" });
 
     consume(ms.push({ row: { a: 3, b: "c" }, type: "add" }));
 
@@ -152,18 +142,9 @@ test("single-format", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
+    const data = () => view.current;
 
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([
         ["b", "asc"],
         ["a", "asc"],
@@ -173,12 +154,11 @@ test("single-format", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     const data0 = { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" };
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     // trying to add another element should be an error
     // pipeline should have been configured with a limit of one
@@ -216,18 +196,7 @@ test("hydrate-empty", () => {
     const onDestroy = () => {};
     const queryComplete = true;
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([
         ["b", "asc"],
         ["a", "asc"],
@@ -237,11 +206,10 @@ test("hydrate-empty", () => {
       onDestroy,
       queryComplete,
       () => {},
-      setState,
       () => {}
     );
 
-    expect(data()).toEqual([]);
+    expect(view.current).toEqual([]);
   });
 
   cleanup();
@@ -302,18 +270,7 @@ test("tree", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       join,
       onTransactionCommit,
       {
@@ -323,7 +280,6 @@ test("tree", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
@@ -377,11 +333,11 @@ test("tree", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     // add parent with child
     consume(ms.push({ type: "add", row: { id: 5, name: "chocolate", childID: 2 } }));
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
     const data1 = [
       {
@@ -449,11 +405,11 @@ test("tree", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     // remove parent with child
     consume(ms.push({ type: "remove", row: { id: 5, name: "chocolate", childID: 2 } }));
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
     const data2 = [
       {
@@ -505,7 +461,7 @@ test("tree", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     // remove just child
     consume(
@@ -518,7 +474,7 @@ test("tree", () => {
         },
       })
     );
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
     const data3 = [
       {
@@ -554,7 +510,7 @@ test("tree", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
 
     // add child
     consume(
@@ -567,9 +523,9 @@ test("tree", () => {
         },
       })
     );
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
     commit();
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       {
         id: 1,
         name: "foo",
@@ -673,18 +629,7 @@ test("tree-single", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       join,
       onTransactionCommit,
       {
@@ -694,7 +639,6 @@ test("tree-single", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
@@ -712,7 +656,7 @@ test("tree-single", () => {
       [refCountSymbol]: 1,
       [idSymbol]: "1",
     };
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     // remove the child
     consume(
@@ -722,7 +666,7 @@ test("tree-single", () => {
       })
     );
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = {
@@ -733,7 +677,7 @@ test("tree-single", () => {
       [refCountSymbol]: 1,
       [idSymbol]: "1",
     };
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     // remove the parent
     consume(
@@ -743,9 +687,9 @@ test("tree-single", () => {
       })
     );
 
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
-    expect(data()).toEqual(undefined);
+    expect(view.current).toEqual(undefined);
   });
 
   cleanup();
@@ -813,17 +757,6 @@ test("collapse", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
     const view = new SvelteView(
       input,
       onTransactionCommit,
@@ -834,12 +767,11 @@ test("collapse", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     const data0: unknown[] = [];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     const changeSansType = {
       node: {
@@ -879,7 +811,7 @@ test("collapse", () => {
         ...changeSansType,
       })
     );
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
@@ -898,7 +830,7 @@ test("collapse", () => {
         [idSymbol]: "1",
       },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     consume(
       view.push({
@@ -906,11 +838,11 @@ test("collapse", () => {
         ...changeSansType,
       })
     );
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
 
     const data2: unknown[] = [];
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     consume(
       view.push({
@@ -920,7 +852,7 @@ test("collapse", () => {
     );
     // no commit
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     consume(
       view.push({
@@ -1001,7 +933,7 @@ test("collapse", () => {
       })
     );
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
 
     const data3 = [
@@ -1026,7 +958,7 @@ test("collapse", () => {
         [idSymbol]: "1",
       },
     ];
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
 
     // edit the hidden row
     consume(
@@ -1126,7 +1058,7 @@ test("collapse", () => {
         },
       })
     );
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
     commit();
 
     const state4 = [
@@ -1151,7 +1083,7 @@ test("collapse", () => {
         [idSymbol]: "1",
       },
     ];
-    expect(data()).toEqual(state4);
+    expect(view.current).toEqual(state4);
 
     // edit the leaf
     consume(
@@ -1252,10 +1184,10 @@ test("collapse", () => {
         },
       })
     );
-    expect(data()).toEqual(state4);
+    expect(view.current).toEqual(state4);
     commit();
 
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       {
         id: 1,
         labels: [
@@ -1349,17 +1281,6 @@ test("collapse-single", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
     const view = new SvelteView(
       input,
       onTransactionCommit,
@@ -1370,12 +1291,11 @@ test("collapse-single", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     const data0: unknown[] = [];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     const changeSansType = {
       node: {
@@ -1414,10 +1334,10 @@ test("collapse-single", () => {
       })
     );
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       {
         id: 1,
         labels: {
@@ -1453,25 +1373,13 @@ test("basic with edit pushes", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([["id", "asc"]]),
       onTransactionCommit,
       { singular: false, relationships: {} },
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
@@ -1479,24 +1387,24 @@ test("basic with edit pushes", () => {
       { id: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { id: 2, b: "b", [refCountSymbol]: 1, [idSymbol]: "2" },
     ];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     consume(ms.push({ type: "edit", row: { id: 2, b: "b2" }, oldRow: { id: 2, b: "b" } }));
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
       { id: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { id: 2, b: "b2", [refCountSymbol]: 1, [idSymbol]: "2" },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     consume(ms.push({ type: "edit", row: { id: 3, b: "b3" }, oldRow: { id: 2, b: "b2" } }));
 
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       { id: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { id: 3, b: "b3", [refCountSymbol]: 1, [idSymbol]: "3" },
     ]);
@@ -1522,17 +1430,6 @@ test("edit trigger reactivity at the column level", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = $derived(state[0][""] as EntryList);
-
     const row0Log: unknown[] = [];
     const row1Log: unknown[] = [];
     const row0ALog: unknown[] = [];
@@ -1553,36 +1450,35 @@ test("edit trigger reactivity at the column level", () => {
 
     flushSync();
 
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([["a", "asc"]]),
       onTransactionCommit,
       { singular: false, relationships: {} },
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     flushSync();
 
     $effect(() => {
-      row0Log.push(data[0]);
+      row0Log.push((view.current as EntryList)?.[0]);
     });
     $effect(() => {
-      row1Log.push(data[1]);
+      row1Log.push((view.current as EntryList)?.[1]);
     });
     $effect(() => {
-      row0ALog.push(data[0]?.a);
+      row0ALog.push((view.current as EntryList)?.[0]?.a as number);
     });
     $effect(() => {
-      row0BLog.push(data[0]?.b);
+      row0BLog.push((view.current as EntryList)?.[0]?.b as string);
     });
     $effect(() => {
-      row1ALog.push(data[1]?.a);
+      row1ALog.push((view.current as EntryList)?.[1]?.a as number);
     });
     $effect(() => {
-      row1BLog.push(data[1]?.b);
+      row1BLog.push((view.current as EntryList)?.[1]?.b as string);
     });
 
     flushSync();
@@ -1591,7 +1487,7 @@ test("edit trigger reactivity at the column level", () => {
       { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { a: 2, b: "b", [refCountSymbol]: 1, [idSymbol]: "2" },
     ];
-    expect(data).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     expect(row0Log).toEqual([{ a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" }]);
     expect(row1Log).toEqual([{ a: 2, b: "b", [refCountSymbol]: 1, [idSymbol]: "2" }]);
@@ -1604,14 +1500,14 @@ test("edit trigger reactivity at the column level", () => {
 
     consume(ms.push({ type: "edit", row: { a: 2, b: "b2" }, oldRow: { a: 2, b: "b" } }));
 
-    expect(data).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
       { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { a: 2, b: "b2", [refCountSymbol]: 1, [idSymbol]: "2" },
     ];
-    expect(data).toEqual(data1);
+    expect(view.current).toEqual(data1);
     expect(row0Log).toEqual([]);
     expect(row1Log).toEqual([]);
     expect(row0ALog).toEqual([]);
@@ -1624,13 +1520,13 @@ test("edit trigger reactivity at the column level", () => {
 
     consume(ms.push({ type: "edit", row: { a: 3, b: "b3" }, oldRow: { a: 2, b: "b2" } }));
 
-    expect(data).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
     const data2 = [
       { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
       { a: 3, b: "b3", [refCountSymbol]: 1, [idSymbol]: "3" },
     ];
-    expect(data).toEqual(data2);
+    expect(view.current).toEqual(data2);
     expect(row0Log).toEqual([]);
     expect(row1Log).toEqual([]);
     expect(row0ALog).toEqual([]);
@@ -1643,13 +1539,13 @@ test("edit trigger reactivity at the column level", () => {
 
     consume(ms.push({ type: "edit", row: { a: 0, b: "b3" }, oldRow: { a: 3, b: "b3" } }));
 
-    expect(data).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
     const data3 = [
       { a: 0, b: "b3", [refCountSymbol]: 1, [idSymbol]: "0" },
       { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" },
     ];
-    expect(data).toEqual(data3);
+    expect(view.current).toEqual(data3);
     flushSync();
     expect(row0Log).toEqual([{ a: 0, b: "b3", [refCountSymbol]: 1, [idSymbol]: "0" }]);
     expect(row1Log).toEqual([{ a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" }]);
@@ -1706,18 +1602,7 @@ test("tree edit", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       join,
       onTransactionCommit,
       {
@@ -1727,7 +1612,6 @@ test("tree edit", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
@@ -1787,7 +1671,7 @@ test("tree edit", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     // Edit root
     consume(
@@ -1798,7 +1682,7 @@ test("tree edit", () => {
       })
     );
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
@@ -1857,7 +1741,7 @@ test("tree edit", () => {
         [idSymbol]: "4",
       },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     // Edit leaf
     consume(
@@ -1878,7 +1762,7 @@ test("tree edit", () => {
       })
     );
 
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     commit();
 
@@ -1939,7 +1823,7 @@ test("tree edit", () => {
       },
     ];
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
   });
 
   cleanup();
@@ -1967,25 +1851,13 @@ test("edit to change the order", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
-    new SvelteView(
+    const view = new SvelteView(
       ms.connect([["a", "asc"]]),
       onTransactionCommit,
       { singular: false, relationships: {} },
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
@@ -1994,7 +1866,7 @@ test("edit to change the order", () => {
       { a: 20, b: "b", [refCountSymbol]: 1, [idSymbol]: "20" },
       { a: 30, b: "c", [refCountSymbol]: 1, [idSymbol]: "30" },
     ];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     consume(
       ms.push({
@@ -2004,7 +1876,7 @@ test("edit to change the order", () => {
       })
     );
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
@@ -2012,7 +1884,7 @@ test("edit to change the order", () => {
       { a: 10, b: "a", [refCountSymbol]: 1, [idSymbol]: "10" },
       { a: 30, b: "c", [refCountSymbol]: 1, [idSymbol]: "30" },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     consume(
       ms.push({
@@ -2022,7 +1894,7 @@ test("edit to change the order", () => {
       })
     );
 
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
 
     const data2 = [
@@ -2030,7 +1902,7 @@ test("edit to change the order", () => {
       { a: 10, b: "a", [refCountSymbol]: 1, [idSymbol]: "10" },
       { a: 30, b: "c", [refCountSymbol]: 1, [idSymbol]: "30" },
     ];
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     consume(
       ms.push({
@@ -2040,10 +1912,10 @@ test("edit to change the order", () => {
       })
     );
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
 
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       { a: 10, b: "a", [refCountSymbol]: 1, [idSymbol]: "10" },
       { a: 20, b: "b4", [refCountSymbol]: 1, [idSymbol]: "20" },
       { a: 30, b: "c", [refCountSymbol]: 1, [idSymbol]: "30" },
@@ -2095,17 +1967,6 @@ test("edit to preserve relationships", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
     const view = new SvelteView(
       input,
       onTransactionCommit,
@@ -2116,12 +1977,11 @@ test("edit to preserve relationships", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     const data0: unknown[] = [];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     view.push({
       type: "add",
@@ -2138,7 +1998,7 @@ test("edit to preserve relationships", () => {
       },
     });
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     view.push({
       type: "add",
@@ -2155,7 +2015,7 @@ test("edit to preserve relationships", () => {
       },
     });
 
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
     const data1 = [
       {
@@ -2187,7 +2047,7 @@ test("edit to preserve relationships", () => {
         [idSymbol]: "2",
       },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     view.push({
       type: "edit",
@@ -2198,7 +2058,7 @@ test("edit to preserve relationships", () => {
       node: { row: { id: 1, title: "issue1 changed" }, relationships: {} },
     });
 
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
 
     const data2 = [
@@ -2231,7 +2091,7 @@ test("edit to preserve relationships", () => {
         [idSymbol]: "2",
       },
     ];
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     // And now edit to change order
     view.push({
@@ -2240,10 +2100,10 @@ test("edit to preserve relationships", () => {
       node: { row: { id: 3, title: "issue1 is now issue3" }, relationships: {} },
     });
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
 
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       {
         id: 2,
         labels: [
@@ -2326,17 +2186,6 @@ test("edit leaf", () => {
       commit = cb;
     };
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const data = () => state[0][""];
-
     const view = new SvelteView(
       input,
       onTransactionCommit,
@@ -2347,12 +2196,11 @@ test("edit leaf", () => {
       () => {},
       true,
       () => {},
-      setState,
       () => {}
     );
 
     const data0: unknown[] = [];
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
 
     const changeSansType = {
       node: {
@@ -2380,7 +2228,7 @@ test("edit leaf", () => {
       type: "add",
       ...changeSansType,
     });
-    expect(data()).toEqual(data0);
+    expect(view.current).toEqual(data0);
     commit();
 
     const data1 = [
@@ -2401,17 +2249,17 @@ test("edit leaf", () => {
         [idSymbol]: "1",
       },
     ];
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
 
     view.push({
       type: "remove",
       ...changeSansType,
     });
-    expect(data()).toEqual(data1);
+    expect(view.current).toEqual(data1);
     commit();
 
     const data2: unknown[] = [];
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     view.push({
       type: "add",
@@ -2419,7 +2267,7 @@ test("edit leaf", () => {
     });
     // no commit
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
 
     view.push({
       type: "child",
@@ -2468,7 +2316,7 @@ test("edit leaf", () => {
       },
     });
 
-    expect(data()).toEqual(data2);
+    expect(view.current).toEqual(data2);
     commit();
 
     const data3 = [
@@ -2497,7 +2345,7 @@ test("edit leaf", () => {
         [idSymbol]: "1",
       },
     ];
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
 
     // edit leaf
     view.push({
@@ -2555,10 +2403,10 @@ test("edit leaf", () => {
         },
       },
     });
-    expect(data()).toEqual(data3);
+    expect(view.current).toEqual(data3);
     commit();
 
-    expect(data()).toEqual([
+    expect(view.current).toEqual([
       {
         id: 1,
         labels: [
@@ -2598,19 +2446,7 @@ test("queryComplete promise", async () => {
 
   const onTransactionCommit = () => {};
 
-  let state = $state<State>([
-    {
-      "": undefined,
-    },
-    { type: "unknown" },
-  ]);
-  const setState = (newState: State) => {
-    state = newState;
-  };
-  const data = () => state[0][""];
-  const resultDetails = () => state[1];
-
-  new SvelteView(
+  const view = new SvelteView(
     ms.connect([
       ["b", "asc"],
       ["a", "asc"],
@@ -2620,11 +2456,10 @@ test("queryComplete promise", async () => {
     () => {},
     queryCompleteResolver.promise,
     () => {},
-    setState,
     () => {}
   );
 
-  expect(data()).toMatchInlineSnapshot(`
+  expect(view.current).toMatchInlineSnapshot(`
     [
       {
         "a": 1,
@@ -2641,13 +2476,13 @@ test("queryComplete promise", async () => {
     ]
   `);
 
-  expect(resultDetails()).toEqual({ type: "unknown" });
+  expect(view.details).toEqual({ type: "unknown" });
 
   queryCompleteResolver.resolve(true);
 
   await Promise.resolve();
 
-  expect(resultDetails()).toEqual({ type: "complete" });
+  expect(view.details).toEqual({ type: "complete" });
 });
 
 const _schema = createSchema({
@@ -2675,16 +2510,7 @@ test("factory", () => {
     const onDestroy = vi.fn();
     const onTransactionCommit = vi.fn();
 
-    let state = $state<State>([
-      {
-        "": undefined,
-      },
-      { type: "unknown" },
-    ]);
-    const setState = (newState: State) => {
-      state = newState;
-    };
-    const view: SvelteView = createSvelteViewFactory(setState)(
+    const view: SvelteView = createSvelteViewFactory()(
       undefined as unknown as Query<"test", typeof _schema, TestReturn>,
       ms.connect([
         ["b", "asc"],

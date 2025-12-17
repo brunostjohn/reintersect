@@ -1,29 +1,29 @@
 <script lang="ts">
   import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import type { ThisCircleResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
   import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { thisCircle } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { getRedirectUrl } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     teamSlug: string;
     children?: Snippet;
-    child?: Snippet<[ThisCircleResult]>;
+    child?: Snippet<[NonNullable<QueryResultType<typeof queries.circles.thisCircle>>]>;
   }
 
   const { teamSlug: slug, children, child }: Props = $props();
 
   const auth = useAuthContext();
 
-  const thisCircleQuery = useZeroQuery((auth) =>
-    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug })
+  const thisCircleQuery = useZeroQuery((ctx) =>
+    queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: slug })
   );
 
   const bannerUrl = $derived(
@@ -33,7 +33,7 @@
   );
 </script>
 
-{#if thisCircleQuery.current && !thisCircleQuery.isFetching}
+{#if thisCircleQuery.current}
   {@const { emoji, name, teamMembers } = thisCircleQuery.current}
   <div
     class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4"
@@ -65,6 +65,6 @@
       <TeamSidebar members={teamMembers} />
     </div>
   </div>
-{:else if thisCircleQuery.isFetching}
+{:else}
   <TeamSkeleton />
 {/if}

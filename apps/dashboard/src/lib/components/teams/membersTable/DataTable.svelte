@@ -10,16 +10,16 @@
   import { membersTableColumns } from "./index";
   import InvitePopover from "./InviteMemberPopover.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { circleMembers } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   const { slug }: DataTableProps = $props();
 
-  const zeroQuery = useZeroQuery((auth) =>
-    circleMembers(auth, {
-      memberId: auth.memberId,
+  const zeroQuery = useZeroQuery((ctx) =>
+    queries.circles.members({
+      memberId: ctx.memberId,
       circleSlug: slug,
       searchValue: debouncedSearchValue.current.trim() || undefined,
     })
@@ -70,7 +70,7 @@
     </div>
   </div>
   <div class="rounded-md border">
-    {#if !zeroQuery.isFetching && zeroQuery.current}
+    {#if zeroQuery.current}
       <Table.Root>
         <Table.Header>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}

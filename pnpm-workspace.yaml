@@ -19,10 +19,10 @@ catalog:
   "@effect/vitest": 0.27.0
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
-  "@rocicorp/zero": 0.25.3
+  "@rocicorp/zero": 0.25.4
   "@rocicorp/logger": 5.4.0
   "@rocicorp/resolver": 1.0.2
-  "@passionfroot/prisma-generator-zero": 0.4.0
+  prisma-zero: 0.1.1
   ## SVELTE PACKAGES ##
   "@sentry/sveltekit": 10.31.0
   "@sveltejs/adapter-auto": 6.1.1

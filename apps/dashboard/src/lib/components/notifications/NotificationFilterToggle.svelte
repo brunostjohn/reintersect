@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { notifications, type NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { useZeroQuery } from "$lib/components/zero";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
     checked?: boolean;
     onChecked?: () => void;
     onUnchecked?: () => void;
     onCheckedChange?: (checked: boolean) => void;
-    queryFn?: (res: NotificationsResult) => number;
+    queryFn?: (res: QueryResultType<typeof queries.notifications>) => number;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     label: string;
-    options: Parameters<typeof notifications>[1];
+    options: Parameters<typeof queries.notifications>[0];
   }
 
   let {
@@ -25,8 +26,8 @@
     options,
   }: Props = $props();
 
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { ...options, memberId: auth.memberId })
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ ...options, memberId: ctx.memberId })
   );
   const count = $derived(
     notificationsQuery.current ? queryFn?.(notificationsQuery.current) : undefined

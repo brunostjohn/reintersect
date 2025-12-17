@@ -1,14 +1,14 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
   import { ChevronLeft, Settings, User, Users } from "@reintersect/ui/icons";
-  import { type MeMemberResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const groups = [
     {
@@ -25,7 +25,7 @@
     {
       id: "workspace",
       name: "Workspace",
-      displayIf: (meMemberQuery: { current?: MeMemberResult }) =>
+      displayIf: (meMemberQuery: { current?: QueryResultType<typeof queries.people.meMember> }) =>
         meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
       subsections: [
         {

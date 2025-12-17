@@ -2,17 +2,17 @@
   import { Sidebar } from "@reintersect/ui";
   import PersonItem from "./PersonItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myPeople, meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import PeopleEmptyState from "./PeopleEmptyState.svelte";
   import { Plus } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
 
-  const personQuery = useZeroQuery((auth) =>
-    myPeople(auth, { memberId: auth.memberId, orgId: auth.orgId })
+  const personQuery = useZeroQuery((ctx) =>
+    queries.people.myPeople({ memberId: ctx.memberId, orgId: ctx.orgId })
   );
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const isAdmin = $derived(
     meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"

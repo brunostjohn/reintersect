@@ -18,7 +18,7 @@
     "test": "infisical run --env=dev -- vitest",
     "workflow:inspect": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow inspect runs --web",
     "workflow:setup": "WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow-postgres-setup",
-    "zero:dev": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --schema-path src/zero/index.ts --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
+    "zero:dev": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "dependencies": {

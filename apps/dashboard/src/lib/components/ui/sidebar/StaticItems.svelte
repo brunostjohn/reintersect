@@ -3,12 +3,12 @@
   import { House, Settings } from "@reintersect/ui/icons";
   import { page } from "$app/state";
   import { useZeroQuery } from "$lib/components/zero";
-  import { notifications } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { memberId: auth.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 

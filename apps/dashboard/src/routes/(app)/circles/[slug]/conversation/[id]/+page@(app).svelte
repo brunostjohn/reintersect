@@ -6,14 +6,14 @@
   import { getExtensions } from "@reintersect/ui/extensions";
   import { dev } from "$app/environment";
   import { useZeroQuery } from "$lib/components/zero";
-  import { thisPost } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { PostView } from "$lib/components/teams/postView";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
 
-  const thisPostQuery = useZeroQuery((auth) =>
-    thisPost(auth, { memberId: auth.memberId, postId: postId })
+  const thisPostQuery = useZeroQuery((ctx) =>
+    queries.posts.thisPost({ memberId: ctx.memberId, postId: postId })
   );
 
   useTitle((titleStore) => {
@@ -49,7 +49,7 @@
   <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
 
   <PostView post={thisPostQuery.current} {teamSlug} />
-{:else if thisPostQuery.isFetching && !thisPostQuery.current}
+{:else if !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />
   </SkeletonContext>

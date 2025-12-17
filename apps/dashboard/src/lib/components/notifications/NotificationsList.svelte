@@ -9,7 +9,8 @@
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
   import { useZeroQuery } from "$lib/components/zero";
-  import { notifications, type NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
   const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));
@@ -17,9 +18,9 @@
 
   let filtersRef = $state<NotificationFilters>();
 
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, {
-      memberId: auth.memberId,
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({
+      memberId: ctx.memberId,
       isRead: !unreadStore.current,
       isArchived: archivedStore.current,
     })
@@ -32,67 +33,73 @@
           (!notification.isArchived && !archivedStore.current) ||
           (notification.isArchived && archivedStore.current)
       )
-      .reduce((acc: Record<string, NotificationsResult[number][]>, notification) => {
-        const notificationDate = new Date(notification.createdAt);
-        const today = new Date();
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity
-        const yesterday = new Date(today);
-        yesterday.setDate(yesterday.getDate() - 1);
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity
-        const twoDaysAgo = new Date(today);
-        twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity
-        const threeDaysAgo = new Date(today);
-        threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+      .reduce(
+        (
+          acc: Record<string, QueryResultType<typeof queries.notifications>[number][]>,
+          notification
+        ) => {
+          const notificationDate = new Date(notification.createdAt);
+          const today = new Date();
+          // eslint-disable-next-line svelte/prefer-svelte-reactivity
+          const yesterday = new Date(today);
+          yesterday.setDate(yesterday.getDate() - 1);
+          // eslint-disable-next-line svelte/prefer-svelte-reactivity
+          const twoDaysAgo = new Date(today);
+          twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+          // eslint-disable-next-line svelte/prefer-svelte-reactivity
+          const threeDaysAgo = new Date(today);
+          threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
 
-        // Reset time to compare only dates
-        const notificationDateOnly = new Date(
-          notificationDate.getFullYear(),
-          notificationDate.getMonth(),
-          notificationDate.getDate()
-        );
-        const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const yesterdayOnly = new Date(
-          yesterday.getFullYear(),
-          yesterday.getMonth(),
-          yesterday.getDate()
-        );
-        const twoDaysAgoOnly = new Date(
-          twoDaysAgo.getFullYear(),
-          twoDaysAgo.getMonth(),
-          twoDaysAgo.getDate()
-        );
-        const threeDaysAgoOnly = new Date(
-          threeDaysAgo.getFullYear(),
-          threeDaysAgo.getMonth(),
-          threeDaysAgo.getDate()
-        );
+          // Reset time to compare only dates
+          const notificationDateOnly = new Date(
+            notificationDate.getFullYear(),
+            notificationDate.getMonth(),
+            notificationDate.getDate()
+          );
+          const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+          const yesterdayOnly = new Date(
+            yesterday.getFullYear(),
+            yesterday.getMonth(),
+            yesterday.getDate()
+          );
+          const twoDaysAgoOnly = new Date(
+            twoDaysAgo.getFullYear(),
+            twoDaysAgo.getMonth(),
+            twoDaysAgo.getDate()
+          );
+          const threeDaysAgoOnly = new Date(
+            threeDaysAgo.getFullYear(),
+            threeDaysAgo.getMonth(),
+            threeDaysAgo.getDate()
+          );
 
-        let groupKey: string;
+          let groupKey: string;
 
-        if (notificationDateOnly.getTime() === todayOnly.getTime()) {
-          groupKey = "Today";
-        } else if (notificationDateOnly.getTime() === yesterdayOnly.getTime()) {
-          groupKey = "Yesterday";
-        } else if (notificationDateOnly.getTime() === twoDaysAgoOnly.getTime()) {
-          groupKey = twoDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
-        } else if (notificationDateOnly.getTime() === threeDaysAgoOnly.getTime()) {
-          groupKey = threeDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
-        } else {
-          groupKey = notificationDate.toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-        }
+          if (notificationDateOnly.getTime() === todayOnly.getTime()) {
+            groupKey = "Today";
+          } else if (notificationDateOnly.getTime() === yesterdayOnly.getTime()) {
+            groupKey = "Yesterday";
+          } else if (notificationDateOnly.getTime() === twoDaysAgoOnly.getTime()) {
+            groupKey = twoDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
+          } else if (notificationDateOnly.getTime() === threeDaysAgoOnly.getTime()) {
+            groupKey = threeDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
+          } else {
+            groupKey = notificationDate.toLocaleDateString("en-US", {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            });
+          }
 
-        if (!acc[groupKey]) {
-          acc[groupKey] = [];
-        }
+          if (!acc[groupKey]) {
+            acc[groupKey] = [];
+          }
 
-        acc[groupKey].push(notification);
-        return acc;
-      }, {})
+          acc[groupKey].push(notification);
+          return acc;
+        },
+        {}
+      )
   );
 
   const supportsNotifications = $derived("Notification" in window);
@@ -139,7 +146,7 @@
   <NoPermission {dismiss} {enable} />
 {/if}
 
-{#if notificationsQuery?.hasData}
+{#if notificationsQuery.current}
   <div class="flex flex-col gap-6">
     <NotificationFilters
       bind:this={filtersRef}
@@ -162,7 +169,7 @@
           {/each}
         </NotificationGroup>
       {:else}
-        {#if !notificationsQuery?.isFetching}
+        {#if !notificationsQuery.current}
           {#if filtersRef?.getAnyFiltersApplied()}
             <NotificationsEmptyStateWithFilters />
           {:else}

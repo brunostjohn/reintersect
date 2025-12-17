@@ -4,12 +4,12 @@
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsForm from "./TeamsForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myCircles, meMember, notifications } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
 
-  const teamsQuery = useZeroQuery((auth) => myCircles(auth, { memberId: auth.memberId }));
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { memberId: auth.memberId, isRead: false })
+  const teamsQuery = useZeroQuery((ctx) => queries.circles.myCircles({ memberId: ctx.memberId }));
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
 
   const counts = $derived(
@@ -27,7 +27,7 @@
       )
   );
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   let createNewOpen = $state(false);
 </script>

@@ -11,12 +11,12 @@
   import { resolve } from "$app/paths";
   import { dropAllDatabases } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const initials = $derived(
     (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +

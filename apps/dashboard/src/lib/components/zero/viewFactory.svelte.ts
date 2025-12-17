@@ -82,7 +82,6 @@ export class SvelteView implements Output {
   readonly #retry: () => void;
 
   #state = $state<State>();
-  #setStateFromParent: (state: State) => void;
 
   // Optimization: if the store is currently empty we build up
   // the view on a plain old JS object stored at #builderRoot, and return
@@ -103,7 +102,6 @@ export class SvelteView implements Output {
     onDestroy: () => void,
     queryComplete: true | ErroredQuery | Promise<true>,
     updateTTL: (ttl: TTL) => void,
-    setState: (state: State) => void,
     retry: () => void
   ) {
     this.#input = input;
@@ -122,7 +120,6 @@ export class SvelteView implements Output {
       initialRoot
     );
 
-    this.#setStateFromParent = setState;
     this.#setStateWithFn(
       reconcile(
         [
@@ -161,14 +158,12 @@ export class SvelteView implements Output {
 
   #setState(state: State) {
     this.#state = state;
-    this.#setStateFromParent(state);
   }
 
   #setStateByKeyWithFn(key: number, fn: (state: Entry) => Entry) {
     if (!this.#state) return;
     // set the state of a key inside the state object
     this.#state[key] = fn(this.#state[key] as Entry);
-    this.#setStateFromParent(this.#state);
   }
 
   #makeError(error: ErroredQuery): QueryErrorDetails {
@@ -258,6 +253,14 @@ export class SvelteView implements Output {
       }
     }
   };
+
+  get current() {
+    return this.#state?.[0]?.[""];
+  }
+
+  get details() {
+    return this.#state?.[1];
+  }
 }
 
 function materializeRelationships(change: Change): ViewChange {
@@ -304,7 +307,7 @@ function isEmptyRoot(entry: Entry) {
   return data === undefined || (Array.isArray(data) && data.length === 0);
 }
 
-export function createSvelteViewFactory(setState: (state: State) => void, retry?: () => void) {
+export function createSvelteViewFactory(retry?: () => void) {
   function svelteViewFactory<
     TTable extends keyof TSchema["tables"] & string,
     TSchema extends Schema,
@@ -325,7 +328,6 @@ export function createSvelteViewFactory(setState: (state: State) => void, retry?
       onDestroy,
       queryComplete,
       updateTTL,
-      setState,
       retry || (() => {})
     );
   }

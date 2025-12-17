@@ -6,10 +6,12 @@ generator client {
 }
 
 generator zero {
-  provider               = "prisma-generator-zero"
-  remapTablesToCamelCase = true
-  enumAsUnion            = true
-  output                 = "../generatedZero"
+  provider    = "prisma-zero"
+  camelCase   = true
+  skipBuilder = true
+  skipDeclare = true
+  enumAsUnion = true
+  output      = "../generatedZero"
 }
 
 generator effect {

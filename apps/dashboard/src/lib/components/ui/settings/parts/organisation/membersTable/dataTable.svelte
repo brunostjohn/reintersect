@@ -10,16 +10,16 @@
   import InvitePopover from "./invitePopover.svelte";
   import { membersTableColumns } from "./index";
   import { useZeroQuery } from "$lib/components/zero";
-  import { orgMembers } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersQuery = useZeroQuery((auth) =>
-    orgMembers(auth, {
-      memberId: auth.memberId,
-      orgId: auth.orgId,
+  const membersQuery = useZeroQuery((ctx) =>
+    queries.orgs.orgMembers({
+      memberId: ctx.memberId,
+      orgId: ctx.orgId,
       search: debouncedSearchValue.current.trim() || undefined,
     })
   );
@@ -62,7 +62,7 @@
     </div>
   </div>
   <div class="rounded-md border">
-    {#if !membersQuery.isFetching && membersQuery.current}
+    {#if membersQuery.current}
       <Table.Root>
         <Table.Header>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}

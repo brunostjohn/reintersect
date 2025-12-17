@@ -4,10 +4,10 @@
   import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { currentOrg, meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
-  const activeOrg = useZeroQuery((auth) => currentOrg(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const activeOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
   const auth = useAuthContext();
 
   onMount(() => {

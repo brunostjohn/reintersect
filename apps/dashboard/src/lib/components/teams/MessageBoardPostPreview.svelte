@@ -1,21 +1,21 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { Avatar, cn } from "@reintersect/ui";
-  import { useHoverPrefetch, useTimestamp } from "$lib/hooks";
+  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
-  import { thisPost } from "@reintersect/backend/zeroSchema";
-  import type { PostsInCircleResult } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { resolve } from "$app/paths";
   import { useResizeObserver } from "runed";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    post: PostsInCircleResult[number];
+    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
     isLastPost?: boolean;
     fetchNextPage?: () => void;
@@ -43,9 +43,9 @@
 
   const auth = useAuthContext();
 
-  const hoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: [thisPost(auth, { memberId: auth.memberId, postId: post.id })],
-  }));
+  // const hoverPrefetch = useHoverPrefetch((auth) => ({
+  //   queries: [thisPost(auth, { memberId: auth.memberId, postId: post.id })],
+  // }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   let tiptapOverflowing = $state(false);
@@ -68,11 +68,7 @@
   );
 </script>
 
-<a
-  href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)}
-  class="contents"
-  {@attach hoverPrefetch.attachment}
->
+<a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
   <div
     class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
     class:mb-0={isLastPost}

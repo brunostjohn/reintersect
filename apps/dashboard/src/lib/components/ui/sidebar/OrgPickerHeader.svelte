@@ -11,14 +11,14 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";
-  import { currentOrg, myOrgs } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { page } from "$app/state";
 
-  const thisOrg = useZeroQuery((auth) => currentOrg(auth, { memberId: auth.memberId }));
+  const thisOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
 
-  const myOrgsQuery = useZeroQuery((auth) =>
-    myOrgs(auth, { userId: auth.userId, memberId: auth.memberId })
+  const myOrgsQuery = useZeroQuery((ctx) =>
+    queries.orgs.myOrgs({ userId: ctx.userId, memberId: ctx.memberId })
   );
 
   let orgDropdownOpen = $state(false);
@@ -57,7 +57,7 @@
           variant="ghost"
           disabled={!myOrgsQuery.current}
         >
-          {#if thisOrg.hasData && thisOrg.current}
+          {#if thisOrg.current}
             <Avatar.Root class="size-6 rounded-md">
               <Avatar.Image src={wrapApollo(thisOrg.current?.logo)} alt={thisOrg.current?.name} />
               <Avatar.Fallback class="size-6 rounded-md text-xs">

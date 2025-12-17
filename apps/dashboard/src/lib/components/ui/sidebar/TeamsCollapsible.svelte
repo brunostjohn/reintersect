@@ -2,8 +2,6 @@
   import { Sidebar } from "@reintersect/ui";
   // import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
-  import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
-  import { useHoverPrefetch } from "$lib/hooks";
   import { resolve } from "$app/paths";
 
   interface Props {
@@ -17,19 +15,19 @@
 
   const isNotify = $derived(notificationCount > 0);
 
-  const hoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: [
-      thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug }),
-      postsInCircle(auth, { memberId: auth.memberId, circleSlug: slug }),
-    ],
-    ttl: "10m",
-  }));
+  // const hoverPrefetch = useHoverPrefetch((auth) => ({
+  //   queries: [
+  //     thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug }),
+  //     postsInCircle(auth, { memberId: auth.memberId, circleSlug: slug }),
+  //   ],
+  //   ttl: "10m",
+  // }));
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
-<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
+<Sidebar.MenuItem>
   <!-- <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()} -->

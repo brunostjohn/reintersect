@@ -3,7 +3,7 @@
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { circleMembers, orgMembers } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { goto } from "$app/navigation";
@@ -20,15 +20,19 @@
   let search = $state("");
 
   const searchValue = new Debounced(() => search, 500);
-  const orgMembersQuery = useZeroQuery((auth) =>
-    orgMembers(auth, { memberId: auth.memberId, orgId: auth.orgId, search: searchValue.current })
+  const orgMembersQuery = useZeroQuery((ctx) =>
+    queries.orgs.orgMembers({
+      memberId: ctx.memberId,
+      orgId: ctx.orgId,
+      search: searchValue.current,
+    })
   );
 
-  const membersInCircleQuery = useZeroQuery((auth) =>
-    circleMembers(auth, { memberId: auth.memberId, circleSlug: slug, searchValue: undefined })
+  const membersInCircleQuery = useZeroQuery((ctx) =>
+    queries.circles.members({ memberId: ctx.memberId, circleSlug: slug, searchValue: undefined })
   );
   const isFetchingMembersNotInCircle = $derived(
-    !orgMembersQuery.isFetching && !membersInCircleQuery.isFetching
+    !orgMembersQuery.current && !membersInCircleQuery.current
   );
 
   const membersNotInCircle = $derived(

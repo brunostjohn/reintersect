@@ -2,7 +2,7 @@
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { meTeamMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "../AuthGuard.svelte";
 
@@ -14,8 +14,8 @@
 
   const auth = useAuthContext();
 
-  const teamMemberQuery = useZeroQuery((auth) =>
-    meTeamMember(auth, { memberId: auth.memberId, teamSlug })
+  const teamMemberQuery = useZeroQuery((ctx) =>
+    queries.circles.meMember({ memberId: ctx.memberId, teamSlug })
   );
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
@@ -53,10 +53,10 @@
       <Button
         {...props}
         variant="outline"
-        disabled={teamMemberQuery.isFetching || isPending}
+        disabled={!teamMemberQuery.current || isPending}
         onclick={handleClick}
       >
-        {#if teamMemberQuery.isFetching || isPending}
+        {#if !teamMemberQuery.current || isPending}
           <LoaderCircle class="animate-spin" />
         {:else}
           <Icon />

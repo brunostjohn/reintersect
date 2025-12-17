@@ -103,25 +103,24 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
         userId: user.id,
       };
 
-      const res = startSpan(
+      const result = await startSpan(
         { name: "zero-handle-queries", op: "zero.queries" },
         async () =>
           await handleQueryRequest(
-            (name, args) =>
-              startSpan({ name: `QUERY ${name}`, op: "zero.query" }, () => {
-                const query = startSpan({ name: `QUERY ${name}`, op: "zero.query.getQuery" }, () =>
-                  mustGetQuery(queries, name)
-                );
-
-                return startSpan({ name: `QUERY ${name}`, op: "zero.query.render" }, () =>
-                  query.fn({ args, ctx: zeroSession })
-                );
-              }),
+            (name, args) => {
+              const query = startSpan({ name: `QUERY ${name}`, op: "zero.query.getQuery" }, () =>
+                mustGetQuery(queries, name)
+              );
+              return startSpan({ name: `QUERY ${name}`, op: "zero.query.render" }, () =>
+                query.fn({ args, ctx: zeroSession })
+              );
+            },
             schema,
             request
           )
       );
-      return res;
+
+      return result;
     },
     {
       detail: {

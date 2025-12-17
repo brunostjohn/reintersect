@@ -14,7 +14,7 @@
 
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { person } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -26,8 +26,8 @@
 
   const auth = useAuthContext();
 
-  const personQuery = useZeroQuery((auth) =>
-    person(auth, { orgId: auth.orgId, memberId: toMemberId })
+  const personQuery = useZeroQuery((ctx) =>
+    queries.people.person({ orgId: ctx.orgId, memberId: toMemberId })
   );
 
   const typers = useTyping();
@@ -152,7 +152,7 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if personQuery.hasData && personQuery.current}
+    {#if personQuery.current}
       <Avatar.Root class="size-10">
         <Avatar.Image
           src={wrapApollo(personQuery.current.user?.image)}
@@ -179,7 +179,7 @@
     {/if}
   </div>
 
-  {#if personQuery.isFetching && !personQuery.hasData}
+  {#if !personQuery.current}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
@@ -194,14 +194,14 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if !personQuery.current && !personQuery.isFetching}
+  {:else if personQuery.details?.type === "error"}
     <div
       class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
     >
       <div class="flex h-[400px] flex-col items-center justify-center gap-2">
         <Sticker class="text-muted-foreground size-10" />
         <p class="text-muted-foreground max-w-sm text-center">
-          {#if !personQuery.current && !personQuery.isFetching}
+          {#if !personQuery.current}
             This person does not exist or has been deleted.
           {:else}
             <!-- unreachable? -->

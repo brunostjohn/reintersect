@@ -1,17 +1,17 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import type { ThisCircleResult } from "@/zero";
+  import type { QueryResultType } from "@rocicorp/zero";
   import { wrapApollo } from "$lib/utils";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    members: ThisCircleResult["members"];
+    members: NonNullable<QueryResultType<typeof queries.circles.thisCircle>>["teamMembers"];
   }
 
   const { members }: Props = $props();
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const memberCount = $derived(members?.length ?? 0);
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));

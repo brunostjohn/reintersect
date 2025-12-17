@@ -3,7 +3,7 @@
   import { Sticker } from "@reintersect/ui/icons";
   import MessageGroup from "./MessageGroup.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { messagesWithPerson } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     id: string;
@@ -14,8 +14,8 @@
 
   const { id, name, createReaction, removeReaction }: Props = $props();
 
-  const messagesWithPersonQuery = useZeroQuery((auth) =>
-    messagesWithPerson(auth, { memberId: auth.memberId, personId: id })
+  const messagesWithPersonQuery = useZeroQuery((ctx) =>
+    queries.people.messagesWithPerson({ memberId: ctx.memberId, personId: id })
   );
 
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();

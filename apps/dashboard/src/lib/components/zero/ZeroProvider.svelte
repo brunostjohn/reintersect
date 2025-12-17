@@ -9,8 +9,7 @@
   import { getContext, setContext } from "svelte";
   import { Z } from "./Z.svelte";
   import { watch } from "runed";
-
-  const ZERO_CONTEXT_KEY = Symbol.for("zero-provider");
+  import { ZERO_CONTEXT_KEY } from "./useZero";
 
   export function useZero<
     S extends Schema = DefaultSchema,
