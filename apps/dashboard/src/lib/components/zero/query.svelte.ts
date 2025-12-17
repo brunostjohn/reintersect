@@ -14,15 +14,12 @@ import type {
   CustomMutatorDefs,
   TTL,
 } from "@rocicorp/zero";
-// Not sure why, TS doesn't really want to allow the import using @rocicorp/zero directly
-// this should end up a, Zs './shared/immutable.js
 import { extract, watch } from "runed";
 import { addContextToQuery } from "../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-registry";
 import { createSvelteViewFactory, SvelteView } from "./viewFactory.svelte";
 import { getContext } from "svelte";
 import type { Z } from "./Z.svelte";
 import { ZERO_CONTEXT_KEY } from "./useZero";
-// import type { Entry } from "../../../../node_modules/@rocicorp/zero/out/zero-client/src/mod";
 
 export function useZeroGeneric<
   S extends Schema = DefaultSchema,
@@ -116,7 +113,7 @@ export class Query<
     this.#q = $derived(this.#query_impl ? addContextToQuery(this.#query_impl, ctx) : undefined);
     // this.#qi = $derived(this.#q ? asQueryInternals(this.#q) : undefined);
 
-    // @ts-expect-error - hash is not a method on the query object, it exists. no idea why we erroring.
+    // @ts-expect-error - hash is a method that exists. we erroring because the cast dont work
     this.#hash = $derived(this.#q ? this.#q.hash() : "");
     this.#options = $derived(options ? extract(options) : undefined);
     this.#firstTTL = this.#options?.ttl;
@@ -157,31 +154,9 @@ export class Query<
     return this.#view?.current as HumanReadable<TReturn>;
   }
 
-  // get current() {
-  //   // if (this.#view_current === this.#default_snapshot_current && this.#dataSnapshot) {
-  //     // return this.#dataSnapshot;
-  //   // }
-
-  //   // return this.#view_current ?? this.#default_snapshot_current;
-  // }
-
   get details() {
     return this.#view?.details;
   }
-
-  // get details() {
-  // //   return (this.#view_details ?? this.#dataSnapshot)
-  // //     ? { type: "complete" }
-  // //     : this.#default_snapshot_details;
-  // }
-
-  // get hasData() {
-  //   // return this.current !== this.#default_snapshot_current;
-  // }
-
-  // get isFetching() {
-  //   // return this.details.type !== "complete";
-  // }
 }
 
 export const useZeroQueryWithContext = <

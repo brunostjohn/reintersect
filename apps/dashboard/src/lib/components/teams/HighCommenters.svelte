@@ -27,7 +27,7 @@
 </script>
 
 <div
-  class="border-muted-foreground/20 flex max-h-8 min-h-8 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border-2 px-2.5 py-1.5"
+  class="border-muted-foreground/20 flex max-h-8 min-h-8 w-fit shrink-0 basis-auto items-center gap-2 rounded-full border px-2.5 py-1.5"
 >
   <div class="flex items-center -space-x-2">
     {#each highCommenters as commenters (commenters[0].authorId)}

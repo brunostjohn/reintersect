@@ -24,6 +24,7 @@ import { skipYields } from "../../../../node_modules/@rocicorp/zero/out/zql/src/
 
 export type State = [Entry, QueryResultDetails];
 
+// still solidjs
 export function isWrappable(obj: any) {
   return (
     obj != null &&
@@ -32,6 +33,7 @@ export function isWrappable(obj: any) {
   );
 }
 
+// more solidjs code
 export function setProperty(state: any, property: PropertyKey, value: any, force?: boolean) {
   if (!force && state[property] === value) return;
   if (value === undefined) {
@@ -44,7 +46,7 @@ type ReconcileOptions = {
   merge?: boolean;
 };
 
-// Diff method for setStore
+// Diff method for setStore - taken straight from solidjs
 export function reconcile<T extends U, U extends object>(
   value: T,
   options: ReconcileOptions = {}

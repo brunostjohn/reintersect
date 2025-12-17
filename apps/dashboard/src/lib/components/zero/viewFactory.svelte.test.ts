@@ -18,15 +18,7 @@ import type {
   EntryList,
   Query,
 } from "../../../../node_modules/@rocicorp/zero/out/zero-client/src/mod";
-import {
-  createSchema,
-  number,
-  string,
-  table,
-  //  createSchema, number, string, table,
-  type Change,
-  // type Query
-} from "@rocicorp/zero";
+import { createSchema, number, string, table, type Change } from "@rocicorp/zero";
 import type { LogContext } from "@rocicorp/logger";
 import type { LogConfig } from "../../../../node_modules/@rocicorp/zero/out/otel/src/log-options";
 import type { PrimaryKey } from "../../../../node_modules/@rocicorp/zero/out/zero-protocol/src/primary-key";
