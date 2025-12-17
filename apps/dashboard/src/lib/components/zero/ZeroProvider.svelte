@@ -1,5 +1,11 @@
 <script module lang="ts">
-  import type { CustomMutatorDefs, Schema, ZeroOptions } from "@rocicorp/zero";
+  import type {
+    CustomMutatorDefs,
+    DefaultContext,
+    DefaultSchema,
+    Schema,
+    ZeroOptions,
+  } from "@rocicorp/zero";
   import { getContext, setContext } from "svelte";
   import { Z } from "./Z.svelte";
   import { watch } from "runed";
@@ -7,22 +13,26 @@
   const ZERO_CONTEXT_KEY = Symbol.for("zero-provider");
 
   export function useZero<
-    S extends Schema,
+    S extends Schema = DefaultSchema,
     MD extends CustomMutatorDefs | undefined = undefined,
-  >(): Z<S, MD> {
+    C = DefaultContext,
+  >(): Z<S, MD, C> {
     const zero = getContext(ZERO_CONTEXT_KEY);
     if (zero === undefined) {
       throw new Error("useZero must be used within a ZeroProvider");
     }
-    return zero as Z<S, MD>;
+    return zero as Z<S, MD, C>;
   }
 </script>
 
-<script lang="ts" generics="S extends Schema, MD extends CustomMutatorDefs | undefined = undefined">
+<script
+  lang="ts"
+  generics="S extends Schema = DefaultSchema, MD extends CustomMutatorDefs | undefined = undefined, C = DefaultContext"
+>
   type Props = {
-    init?: (zero: Z<S, MD>) => void;
+    init?: (zero: Z<S, MD, C>) => void;
     children?: import("svelte").Snippet;
-    options: ZeroOptions<S, MD> | { zero: Z<S, MD> };
+    options: ZeroOptions<S, MD, C> | { zero: Z<S, MD, C> };
   };
 
   let { init = () => {}, children, options }: Props = $props();
@@ -33,19 +43,19 @@
   // more likely server support will be opt-in with a new prop on this
   // component.
 
-  let z: Z<S, MD>;
+  let z: Z<S, MD, C>;
 
   if ("zero" in options) {
-    z = options.zero as Z<S, MD>;
+    z = options.zero as Z<S, MD, C>;
   } else {
-    z = new Z(() => options as ZeroOptions<S, MD>);
+    z = new Z(() => options as ZeroOptions<S, MD, C>);
     init?.(z);
   }
 
   watch.pre(
     () => options,
     () => {
-      z.build(options as ZeroOptions<S, MD>);
+      z.build(options as ZeroOptions<S, MD, C>);
 
       return () => z.close();
     }

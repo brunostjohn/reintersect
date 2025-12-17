@@ -1,12 +1,14 @@
 <script lang="ts">
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember, myOrgs } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((auth) =>
+    queries.people.meMember({ memberId: auth.memberId })
+  );
   const orgsQuery = useZeroQuery((auth) =>
-    myOrgs(auth, { userId: auth.userId, memberId: auth.memberId })
+    queries.orgs.myOrgs({ userId: auth.userId, memberId: auth.memberId })
   );
 
   const auth = useAuthContext();
