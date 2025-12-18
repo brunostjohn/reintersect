@@ -1,5 +1,5 @@
 import { schema as genSchema } from "@reintersect/database/zero";
-import { Schema as ZeroSchema, createBuilder } from "@rocicorp/zero";
+import { Schema as ZeroSchema, createBuilder, definePermissions } from "@rocicorp/zero";
 import { clientMutators } from "./mutations";
 import type { SessionContext } from "../routes/zero";
 
@@ -17,6 +17,7 @@ declare module "@rocicorp/zero" {
 }
 
 export const builder = createBuilder(schema);
+export const permissions = definePermissions(schema, () => ({}));
 
 export type Schema = typeof schema;
 

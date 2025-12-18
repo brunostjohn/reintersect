@@ -48,7 +48,12 @@
       })
     );
 
-    await message.client;
+    try {
+      await message.client;
+    } catch (e) {
+      console.error("Failed to send message");
+      console.error(e);
+    }
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
     editor?.clearContent();

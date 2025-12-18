@@ -24,6 +24,7 @@
     userID: auth.userId,
     kvStore: kvStore ?? "idb",
     mutators: auth?.memberId && auth?.orgId && auth?.userId ? mutators : undefined,
+    context: { memberId: auth.memberId, orgId: auth.orgId, userId: auth.userId },
     onError: (msg, ...rest) => {
       captureException(new Error(msg), {
         extra: { restArray: rest },
