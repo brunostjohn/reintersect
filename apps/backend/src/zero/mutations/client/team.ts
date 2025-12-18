@@ -3,6 +3,7 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
+import { AlreadyExistsException } from "../effect/errors";
 
 export const teamClientMutators = {
   create: defineEffectMutator(
@@ -24,7 +25,12 @@ export const teamClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (existingTeam.pipe(Option.isSome)) {
-        return yield* Effect.fail(new Error("Team with this slug already exists"));
+        return yield* Effect.fail(
+          new AlreadyExistsException({
+            message: "Team with this slug already exists",
+            entityName: "team",
+          })
+        );
       }
 
       yield* tx.mutate.team.insert({

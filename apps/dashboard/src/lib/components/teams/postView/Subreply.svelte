@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useHover } from "$lib/hooks";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { Avatar, DropdownContextMenu } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
   import ReplyActions from "./ReplyActions.svelte";
@@ -10,11 +11,16 @@
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
 
   interface Props {
-    reply: NonNullable<NonNullable<ThisPostResult>["comments"][number]["replies"][number]>;
+    reply: NonNullable<
+      NonNullable<
+        QueryResultType<typeof queries.posts.thisPost>
+      >["comments"][number]["replies"][number]
+    >;
     onReplySelect?: () => void;
+    openWriteThread?: boolean;
   }
 
-  const { reply, onReplySelect = () => {} }: Props = $props();
+  const { reply, onReplySelect = () => {}, openWriteThread = false }: Props = $props();
 
   const hover = useHover();
 
@@ -25,7 +31,9 @@
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
   <DropdownContextMenu.Area>
     <div
-      class="flex flex-col gap-2 pb-2 pt-2"
+      class="flex flex-col gap-2 pt-2"
+      class:pb-2={reply.reactions?.length > 0 && openWriteThread}
+      class:pb-3={reply.reactions?.length > 0 && !openWriteThread}
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
@@ -37,7 +45,7 @@
             </Avatar.Fallback>
           </Avatar.Root>
           <div class="flex flex-col gap-2">
-            <p class="text-sm font-medium">
+            <p class="mt-[0.1rem] text-sm font-medium">
               {reply.author?.user?.firstName}
               {reply.author?.user?.lastName}
             </p>

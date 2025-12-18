@@ -11,6 +11,7 @@ import { TransactionService } from "../effect/txnService";
 import { PosthogService } from "@/posthog";
 import { builder } from "../..";
 import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
+import { InternalServerError } from "../effect/errors";
 
 export const commentServerMutators = {
   delete: defineServerEffectMutator(
@@ -32,9 +33,10 @@ export const commentServerMutators = {
       id: "string",
       postId: "string",
       content: "unknown.any",
+      repliesToId: "string?",
     }),
     Effect.fn("comment.create.server")(function* ({
-      args: { id, postId, content },
+      args: { id, postId, content, repliesToId },
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -43,7 +45,7 @@ export const commentServerMutators = {
       yield* assertCuid(id);
 
       yield* commentClientMutators.create.effect({
-        args: { id, postId, content },
+        args: { id, postId, content, repliesToId },
         ctx: { memberId, userId, orgId },
       });
 
@@ -83,7 +85,11 @@ export const commentServerMutators = {
 
           await start(addCommentToMeilisearch, [id]);
         },
-        catch: () => new Error("Failed to create notification and add comment to MeiliSearch"),
+        catch: (e) =>
+          new InternalServerError({
+            message: "Failed to create notification and add comment to MeiliSearch",
+            cause: e,
+          }),
       });
     })
   ),

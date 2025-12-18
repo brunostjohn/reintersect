@@ -7,6 +7,7 @@ import {
   activeTeamMemberHavingActiveMemberIdAndUserId,
   postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId,
 } from "@/zero/utils";
+import { AlreadyExistsException, NotAllowedException } from "../effect/errors";
 
 export const commentReactionClientMutators = {
   create: defineEffectMutator(
@@ -53,7 +54,12 @@ export const commentReactionClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (reaction.pipe(Option.isSome))
-        return yield* Effect.fail(new Error("Reaction already exists"));
+        return yield* Effect.fail(
+          new AlreadyExistsException({
+            message: "Reaction already exists",
+            entityName: "commentReaction",
+          })
+        );
 
       const teamMember = yield* tx
         .run(
@@ -114,7 +120,11 @@ export const commentReactionClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (teamMember.memberId !== memberId)
-        return yield* Effect.fail(new Error("You are not allowed to delete this reaction"));
+        return yield* Effect.fail(
+          new NotAllowedException({
+            message: "You are not allowed to delete this reaction",
+          })
+        );
 
       const reaction = yield* tx
         .run(

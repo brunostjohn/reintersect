@@ -3,6 +3,8 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
+import { AlreadyExistsException, NoActionsOnYourselfException } from "../effect/errors";
+import { InvalidArgumentException } from "../effect/errors";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -42,7 +44,12 @@ export const teamMemberClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (existingMember.pipe(Option.isSome))
-        return yield* Effect.fail(new Error("Member already in team"));
+        return yield* Effect.fail(
+          new AlreadyExistsException({
+            message: "Member already in team",
+            entityName: "teamMember",
+          })
+        );
 
       if (existingMember.pipe(Option.isSome) && (yield* existingMember).disabled) {
         yield* tx.mutate.teamMember.update({
@@ -145,11 +152,18 @@ export const teamMemberClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (teamMember.memberId === memberId) {
-        return yield* Effect.fail(new Error("Cannot change your own role"));
+        return yield* Effect.fail(
+          new NoActionsOnYourselfException({ message: "Cannot change your own role" })
+        );
       }
 
       if (role !== "Member" && role !== "Admin") {
-        return yield* Effect.fail(new Error("Invalid role. Only Member or Admin roles can be set"));
+        return yield* Effect.fail(
+          new InvalidArgumentException({
+            message: "Invalid role. Only Member or Admin roles can be set",
+            argumentName: "role",
+          })
+        );
       }
 
       yield* tx.mutate.teamMember.update({

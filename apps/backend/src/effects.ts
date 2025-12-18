@@ -7,6 +7,7 @@ import { RedisLayer } from "./redisService";
 import { effectOpenTelemetry } from "./sentry";
 import { MeilisearchService } from "./meilisearch";
 import { isCuid } from "@paralleldrive/cuid2";
+import { PosthogService } from "./posthog";
 
 export class AssertionError extends Data.TaggedError("AssertionError")<{
   readonly message?: string;
@@ -44,6 +45,9 @@ const merged = Layer.merge(LoggerLayer, Layer.provide(ResourceLayer, BunContext.
   Layer.merge(effectOpenTelemetry),
   Layer.merge(
     MeilisearchService.Default.pipe(Layer.provide(Layer.provide(ResourceLayer, BunContext.layer)))
+  ),
+  Layer.merge(
+    PosthogService.Default.pipe(Layer.provide(Layer.provide(ResourceLayer, BunContext.layer)))
   )
 );
 

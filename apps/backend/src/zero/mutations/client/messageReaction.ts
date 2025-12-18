@@ -3,6 +3,7 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
+import { AlreadyExistsException } from "../effect/errors";
 
 export const messageReactionClientMutators = {
   create: defineEffectMutator(
@@ -56,7 +57,12 @@ export const messageReactionClientMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (reaction.pipe(Option.isSome))
-        return yield* Effect.fail(new Error("Reaction already exists"));
+        return yield* Effect.fail(
+          new AlreadyExistsException({
+            message: "Reaction already exists",
+            entityName: "messageReaction",
+          })
+        );
 
       yield* tx.mutate.memberChatMessageReaction.insert({
         id,

@@ -91,7 +91,7 @@
   </DropdownContextMenu.Root>
 
   {#if reply.replies?.length > 0}
-    <Subreplies replies={reply.replies} handleReplySelect={handleReplyClick} />
+    <Subreplies replies={reply.replies} handleReplySelect={handleReplyClick} {openWriteThread} />
   {/if}
 
   {#if openWriteThread}

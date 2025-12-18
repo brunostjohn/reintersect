@@ -24,6 +24,8 @@
     dropdownCloseOnSelect?: boolean;
     contextMenuRef?: HTMLDivElement | null;
     dropdownRef?: HTMLDivElement | null;
+    onlyDropdown?: boolean;
+    onlyContextMenu?: boolean;
   }
 
   let {
@@ -45,10 +47,12 @@
     dropdownCloseOnSelect = true,
     contextMenuRef = $bindable(null),
     dropdownRef = $bindable(null),
+    onlyDropdown = false,
+    onlyContextMenu = false,
   }: Props = $props();
 </script>
 
-{#if contextOrDropdown === "contextMenu"}
+{#if contextOrDropdown === "contextMenu" && !onlyDropdown}
   <ContextMenu.Item
     disabled={contextMenuDisabled ?? disabled}
     textValue={contextMenuTextValue ?? textValue}
@@ -59,7 +63,7 @@
   >
     {@render children?.()}
   </ContextMenu.Item>
-{:else}
+{:else if contextOrDropdown === "dropdownMenu" && !onlyContextMenu}
   <Dropdown.Item
     disabled={dropdownDisabled ?? disabled}
     textValue={dropdownTextValue ?? textValue}
