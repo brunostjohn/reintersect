@@ -98,7 +98,7 @@ export class Query<
         : (useZeroGeneric<TSchema, undefined, TContext>() as Z<TSchema, undefined, TContext>)
     );
     const ctx = contextGetter?.();
-    console.log("ctx", ctx);
+
     this.#id = $derived(this.#zero?.clientID);
     this.#query_impl = $derived.by(() => {
       if (typeof query === "function") {

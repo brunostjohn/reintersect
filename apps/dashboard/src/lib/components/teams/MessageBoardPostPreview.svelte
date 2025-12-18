@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { Avatar, cn } from "@reintersect/ui";
-  import { useTimestamp } from "$lib/hooks";
+  import { usePrefetch, useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
@@ -43,9 +43,9 @@
 
   const auth = useAuthContext();
 
-  // const hoverPrefetch = useHoverPrefetch((auth) => ({
-  //   queries: [thisPost(auth, { memberId: auth.memberId, postId: post.id })],
-  // }));
+  const _prefetch = usePrefetch(() => ({
+    queries: queries.posts.thisPost({ memberId: auth.memberId, postId: post.id }),
+  }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   let tiptapOverflowing = $state(false);

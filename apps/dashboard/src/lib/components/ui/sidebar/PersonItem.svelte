@@ -2,9 +2,10 @@
   import { Avatar, Sidebar } from "@reintersect/ui";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  // import { useHoverPrefetch } from "$lib/hooks";
-  // import { person, messagesWithPerson } from "@reintersect/backend/zeroSchema";
   import { resolve } from "$app/paths";
+  import { usePrefetch } from "$lib/hooks";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     firstName: string;
@@ -17,15 +18,17 @@
 
   const initials = $derived(`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase());
 
-  // const personHoverPrefetch = useHoverPrefetch((auth) => ({
-  //   queries: person(auth, { memberId: id, orgId: auth.orgId }),
-  //   ttl: "10m",
-  // }));
+  const auth = useAuthContext();
 
-  // const messagesWithPersonHoverPrefetch = useHoverPrefetch((auth) => ({
-  //   queries: messagesWithPerson(auth, { memberId: auth.memberId, personId: id }),
-  //   ttl: "10m",
-  // }));
+  const _personPrefetch = usePrefetch(() => ({
+    queries: queries.people.person({ memberId: id, orgId: auth.orgId }),
+    ttl: "10m",
+  }));
+
+  const _messagesWithPersonPrefetch = usePrefetch(() => ({
+    queries: queries.people.messagesWithPerson({ memberId: auth.memberId, personId: id }),
+    ttl: "10m",
+  }));
 </script>
 
 <Sidebar.MenuItem>

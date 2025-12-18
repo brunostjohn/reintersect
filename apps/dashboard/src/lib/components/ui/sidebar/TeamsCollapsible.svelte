@@ -3,6 +3,9 @@
   // import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
+  import { usePrefetch } from "$lib/hooks";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     name: string;
@@ -15,13 +18,21 @@
 
   const isNotify = $derived(notificationCount > 0);
 
-  // const hoverPrefetch = useHoverPrefetch((auth) => ({
-  //   queries: [
-  //     thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug }),
-  //     postsInCircle(auth, { memberId: auth.memberId, circleSlug: slug }),
-  //   ],
-  //   ttl: "10m",
-  // }));
+  const auth = useAuthContext();
+
+  const _thisCirclePrefetch = usePrefetch(() => ({
+    queries: queries.circles.thisCircle({
+      memberId: auth.memberId,
+      orgId: auth.orgId,
+      circleSlug: slug,
+    }),
+    ttl: "10m",
+  }));
+
+  const _postsInCirclePrefetch = usePrefetch(() => ({
+    queries: queries.circles.postsInCircle({ memberId: auth.memberId, circleSlug: slug }),
+    ttl: "10m",
+  }));
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
