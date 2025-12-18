@@ -10,10 +10,12 @@
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { edenRaw } from "$lib/backendClient";
   import { createMutation } from "@tanstack/svelte-query";
-  import type { MeMemberResult } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    query: MeMemberResult;
+    query: QueryResultType<typeof queries.people.meMember>;
   }
 
   const { query }: Props = $props();
@@ -40,11 +42,13 @@
 
         hasError = false;
 
-        const { client, server } = z.mutate.member.updateProfile({
-          firstName: $formData.firstName ?? "",
-          lastName: $formData.lastName ?? "",
-          subtitle: $formData.subtitle ?? "",
-        });
+        const { client, server } = z.mutate(
+          mutators.member.updateProfile({
+            firstName: $formData.firstName ?? "",
+            lastName: $formData.lastName ?? "",
+            subtitle: $formData.subtitle ?? "",
+          })
+        );
 
         try {
           await client;

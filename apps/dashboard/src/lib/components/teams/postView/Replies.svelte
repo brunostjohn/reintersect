@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import Reply from "./Reply.svelte";
 
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -7,9 +8,10 @@
   import { useZero } from "$lib/components/zero";
   import ReplyCounter from "./ReplyCounter.svelte";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
   }
 
   const { post }: Props = $props();
@@ -23,18 +25,22 @@
   const z = useZero();
 
   const handleSubscribe = async () => {
-    z.mutate.post.subscribeComments({
-      postId: post.id,
-      id: createId(),
-      receiveNotifications: true,
-    });
+    z.mutate(
+      mutators.post.subscribeComments({
+        postId: post.id,
+        id: createId(),
+        receiveNotifications: true,
+      })
+    );
   };
   const handleUnsubscribe = async () => {
-    z.mutate.post.subscribeComments({
-      postId: post.id,
-      id: createId(),
-      receiveNotifications: false,
-    });
+    z.mutate(
+      mutators.post.subscribeComments({
+        postId: post.id,
+        id: createId(),
+        receiveNotifications: false,
+      })
+    );
   };
 </script>
 

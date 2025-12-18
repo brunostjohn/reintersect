@@ -5,6 +5,7 @@
   import { dev } from "$app/environment";
   import { tick } from "svelte";
   import { useZero } from "$lib/components/zero";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     commentId: string;
@@ -23,9 +24,11 @@
 
   const mutate = async () => {
     isPending = true;
-    const { client, server } = z.mutate.comment.delete({
-      id: commentId,
-    });
+    const { client, server } = z.mutate(
+      mutators.comment.delete({
+        id: commentId,
+      })
+    );
 
     await client;
 

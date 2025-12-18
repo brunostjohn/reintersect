@@ -5,13 +5,14 @@
   import { type Emoji } from "@reintersect/ui/emojiPicker";
   import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { resolve } from "$app/paths";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
@@ -39,11 +40,13 @@
   const z = useZero();
   const handleSubmitReaction = async (e: Emoji) => {
     reactionPickerOpen = false;
-    z.mutate.postReaction.create({
-      emoji: e.skins[0].native,
-      postId: post.id,
-      id: createId(),
-    });
+    z.mutate(
+      mutators.postReaction.create({
+        emoji: e.skins[0].native,
+        postId: post.id,
+        id: createId(),
+      })
+    );
     onSubmitReaction?.(e);
   };
 </script>

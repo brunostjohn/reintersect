@@ -3,14 +3,9 @@ import {
   type Schema,
   type ZeroOptions,
   type CustomMutatorDefs,
-  type TypedView,
-  type HumanReadable,
   type DefaultSchema,
   type DefaultContext,
   type ConnectionState,
-  type QueryOrQueryRequest,
-  type ReadonlyJSONValue,
-  type PullRow,
 } from "@rocicorp/zero";
 
 // This is the state of the Zero instance
@@ -60,20 +55,6 @@ export class Z<
 
   get online(): ConnectionState | undefined {
     return this.#online;
-  }
-
-  materialize<
-    TTable extends keyof TSchema["tables"] & string,
-    TInput extends ReadonlyJSONValue | undefined,
-    TOutput extends ReadonlyJSONValue | undefined,
-    TSchema extends Schema = DefaultSchema,
-    TReturn = PullRow<TTable, TSchema>,
-    C = DefaultContext,
-  >(
-    query: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, C>,
-    ...args: any
-  ): TypedView<HumanReadable<TSchema>> {
-    return this.#zero.materialize<TTable, TInput, TOutput, TSchema>(query, ...args);
   }
 
   /**

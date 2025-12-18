@@ -17,6 +17,7 @@
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
+  import { mutators } from "@/zero";
 
   let open = $state(false);
 
@@ -178,7 +179,8 @@
 
     isPending = true;
 
-    const title = titleEditorRef?.getTrimmedContent()!;
+    const title = titleEditorRef?.getTrimmedContent();
+    if (!title) return;
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
       lower: true,
@@ -187,12 +189,14 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const write = z.mutate.post.create({
-      title,
-      content: editorRef?.getTrimmedContent()!,
-      teamSlug: selectedTeam!,
-      id,
-    });
+    const write = z.mutate(
+      mutators.post.create({
+        title,
+        content: editorRef!.getTrimmedContent(),
+        teamSlug: selectedTeam!,
+        id,
+      })
+    );
 
     // aint gonna work until the client resolves
     await write.client;

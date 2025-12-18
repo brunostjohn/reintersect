@@ -1,11 +1,12 @@
 <script lang="ts">
   import MessageBoardPostCommentReaction from "./MessageBoardPostCommentReaction.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    comment: ThisPostResult["comments"][number];
+    comment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
   }
 
   const { comment }: Props = $props();
@@ -13,11 +14,11 @@
   const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    z.mutate.commentReaction.create({ emoji, commentId: comment.id, id: createId() });
+    z.mutate(mutators.commentReaction.create({ emoji, commentId: comment.id, id: createId() }));
   };
 
   const unreactMutate = async (emoji: string) => {
-    z.mutate.commentReaction.delete({ emoji, commentId: comment.id });
+    z.mutate(mutators.commentReaction.delete({ emoji, commentId: comment.id }));
   };
 
   const groupedReactions = $derived(
@@ -29,7 +30,12 @@
         acc[reaction.emoji].push(reaction);
         return acc;
       },
-      {} as Record<string, ThisPostResult["comments"][number]["reactions"][number][]>
+      {} as Record<
+        string,
+        NonNullable<
+          QueryResultType<typeof queries.posts.thisPost>
+        >["comments"][number]["reactions"][number][]
+      >
     )
   );
 </script>

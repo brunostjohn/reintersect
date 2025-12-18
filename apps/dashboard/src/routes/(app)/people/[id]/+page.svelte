@@ -14,7 +14,7 @@
 
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -40,11 +40,13 @@
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
-    const message = z.mutate.message.create({
-      content: trimmedContent,
-      toMemberId,
-      id: createId(),
-    });
+    const message = z.mutate(
+      mutators.message.create({
+        content: trimmedContent,
+        toMemberId,
+        id: createId(),
+      })
+    );
 
     await message.client;
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
@@ -134,11 +136,11 @@
   const z = useZero();
 
   const createReaction = (messageId: string, reaction: string) => {
-    z.mutate.messageReaction.create({ emoji: reaction, messageId, id: createId() });
+    z.mutate(mutators.messageReaction.create({ emoji: reaction, messageId, id: createId() }));
   };
 
   const removeReaction = (messageId: string, reaction: string) => {
-    z.mutate.messageReaction.delete({ emoji: reaction, messageId });
+    z.mutate(mutators.messageReaction.delete({ emoji: reaction, messageId }));
   };
 
   useTitle((titleStore) => {

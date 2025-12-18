@@ -1,14 +1,16 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Tiptap } from "@reintersect/ui/tiptap";
 
   import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
   }
 
   const { post }: Props = $props();
@@ -18,11 +20,13 @@
   const z = useZero();
 
   const handleSend = () => {
-    z.mutate.comment.create({
-      content: editorRef?.getTrimmedContent() as JSONContent,
-      postId: post.id,
-      id: createId(),
-    });
+    z.mutate(
+      mutators.comment.create({
+        content: editorRef?.getTrimmedContent() as JSONContent,
+        postId: post.id,
+        id: createId(),
+      })
+    );
 
     editorRef?.clearContent();
   };

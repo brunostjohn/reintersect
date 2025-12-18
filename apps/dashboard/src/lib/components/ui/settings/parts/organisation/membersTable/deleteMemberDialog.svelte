@@ -3,6 +3,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     id: string;
@@ -17,9 +18,11 @@
   const z = useZero();
   let isMutating = $state(false);
   const mutate = async () => {
-    const { client, server } = z.mutate.org.removeMember({
-      memberId: id,
-    });
+    const { client, server } = z.mutate(
+      mutators.org.removeMember({
+        memberId: id,
+      })
+    );
 
     isMutating = true;
 

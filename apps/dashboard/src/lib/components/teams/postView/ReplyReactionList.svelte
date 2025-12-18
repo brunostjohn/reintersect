@@ -1,6 +1,5 @@
 <script lang="ts">
   import ReplyReaction from "./ReplyReaction.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import ReactionPicker from "./ReactionPicker.svelte";
@@ -9,9 +8,11 @@
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import { mergeProps } from "@reintersect/ui/utils";
   import { cn } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    reply: Omit<NonNullable<ThisPostResult>["comments"][number], "replies">;
+    reply: Omit<NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number], "replies">;
     class?: string;
   }
 
@@ -20,11 +21,11 @@
   const z = useZero();
 
   const reactMutate = async (emoji: string) => {
-    z.mutate.commentReaction.create({ emoji, commentId: reply.id, id: createId() });
+    z.mutate(mutators.commentReaction.create({ emoji, commentId: reply.id, id: createId() }));
   };
 
   const unreactMutate = async (emoji: string) => {
-    z.mutate.commentReaction.delete({ emoji, commentId: reply.id });
+    z.mutate(mutators.commentReaction.delete({ emoji, commentId: reply.id }));
   };
 
   const groupedReactions = $derived(
@@ -36,18 +37,18 @@
         acc[reaction.emoji].push(reaction);
         return acc;
       },
-      {} as Record<string, NonNullable<ThisPostResult>["comments"][number]["reactions"][number][]>
+      {} as Record<string, NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]["reactions"][number][]>
     )
   );
 
   const reactionsList = $derived(Object.entries(groupedReactions));
 
   const handleEmojiClick = (emoji: Emoji) => {
-    z.mutate.commentReaction.create({
+    z.mutate(mutators.commentReaction.create({
       emoji: emoji.skins[0].native,
       commentId: reply.id,
       id: createId(),
-    });
+    }));
   };
 
   let reactionListRef = $state<HTMLDivElement | null>(null);

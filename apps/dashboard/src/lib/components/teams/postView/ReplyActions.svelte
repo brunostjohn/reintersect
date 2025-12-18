@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries, mutators } from "@reintersect/backend/zeroSchema";
   import ReplyActionButtonWithTooltip from "./ReplyActionButtonWithTooltip.svelte";
   import { Ellipsis, ReplyIcon, SmilePlus } from "@reintersect/ui/icons";
   import ReactionPicker from "./ReactionPicker.svelte";
@@ -11,8 +12,11 @@
 
   interface Props {
     reply:
-      | Omit<NonNullable<ThisPostResult>["comments"][number], "replies">
-      | NonNullable<ThisPostResult>["comments"][number];
+      | Omit<
+          NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number],
+          "replies"
+        >
+      | NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
     hovering: boolean;
     onReplyClick?: () => void;
     dropdownOpen: boolean;
@@ -35,11 +39,13 @@
   const z = useZero();
 
   const handleEmojiClick = (e: Emoji) => {
-    z.mutate.commentReaction.create({
-      emoji: e.skins[0].native,
-      commentId: reply.id,
-      id: createId(),
-    });
+    z.mutate(
+      mutators.commentReaction.create({
+        emoji: e.skins[0].native,
+        commentId: reply.id,
+        id: createId(),
+      })
+    );
   };
 </script>
 

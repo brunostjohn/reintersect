@@ -8,6 +8,7 @@
   import { createId } from "@paralleldrive/cuid2";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     disabled?: boolean;
@@ -46,11 +47,13 @@
   const z = useZero();
 
   const handleItemSelect = async (memberId: string) => {
-    const { client, server } = z.mutate.teamMember.add({
-      teamSlug: slug,
-      memberId,
-      id: createId(),
-    });
+    const { client, server } = z.mutate(
+      mutators.teamMember.add({
+        teamSlug: slug,
+        memberId,
+        id: createId(),
+      })
+    );
 
     try {
       await client;

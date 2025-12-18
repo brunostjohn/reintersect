@@ -4,6 +4,7 @@
   import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     postId: string;
@@ -21,10 +22,12 @@
     isPending = true;
 
     try {
-      const { client, server } = z.mutate.post.delete({
-        postId,
-        teamSlug,
-      });
+      const { client, server } = z.mutate(
+        mutators.post.delete({
+          postId,
+          teamSlug,
+        })
+      );
 
       await client;
 

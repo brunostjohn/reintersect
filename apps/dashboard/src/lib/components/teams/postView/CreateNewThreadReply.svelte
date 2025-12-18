@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
 
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
@@ -7,9 +8,10 @@
   import type { JSONContent } from "@tiptap/core";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    reply: NonNullable<ThisPostResult>["comments"][number];
+    reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
   }
 
   const { reply }: Props = $props();
@@ -23,12 +25,14 @@
   };
 
   const handleSend = () => {
-    z.mutate.comment.create({
-      content: editorRef?.getTrimmedContent() as JSONContent,
-      postId: reply.postId,
-      id: createId(),
-      repliesToId: reply.id,
-    });
+    z.mutate(
+      mutators.comment.create({
+        content: editorRef?.getTrimmedContent() as JSONContent,
+        postId: reply.postId,
+        id: createId(),
+        repliesToId: reply.id,
+      })
+    );
 
     editorRef?.clearContent();
   };

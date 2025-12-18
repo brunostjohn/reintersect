@@ -1,13 +1,15 @@
 <script lang="ts">
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
-  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
+  import { mutators } from "@/zero";
 
   interface Props {
     variant: "dropdown" | "context-menu";
-    notification: NotificationsResult[number];
+    notification: NonNullable<QueryResultType<typeof queries.notifications>>[number];
   }
 
   const z = useZero();
@@ -19,7 +21,7 @@
   {@render item(
     variant,
     () => {
-      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: false });
+      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: false }));
     },
     BellDot,
     "Mark as unread"
@@ -28,7 +30,7 @@
   {@render item(
     variant,
     () => {
-      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
     },
     BellMinus,
     "Mark as read"
@@ -45,10 +47,12 @@
   {@render item(
     variant,
     () => {
-      z.mutate.notifications.changeArchivedStatus({
-        id: notification.id,
-        isArchived: false,
-      });
+      z.mutate(
+        mutators.notifications.changeArchivedStatus({
+          id: notification.id,
+          isArchived: false,
+        })
+      );
     },
     ArchiveRestore,
     "Unarchive"
@@ -57,10 +61,12 @@
   {@render item(
     variant,
     () => {
-      z.mutate.notifications.changeArchivedStatus({
-        id: notification.id,
-        isArchived: true,
-      });
+      z.mutate(
+        mutators.notifications.changeArchivedStatus({
+          id: notification.id,
+          isArchived: true,
+        })
+      );
     },
     Archive,
     "Archive"

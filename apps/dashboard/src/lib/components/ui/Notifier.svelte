@@ -7,7 +7,7 @@
   import { IsIdle } from "runed";
   import { useWindowFocus } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { DASHBOARD_URL } from "$lib/constants";
   import { goto } from "$app/navigation";
   import { useEdenWebSocket } from "$lib/hooks";
@@ -62,7 +62,7 @@
     });
 
     notif.onclick = () => {
-      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
       // eslint-disable-next-line svelte/no-navigation-without-resolve
       goto(notification.redirectUrl?.replace(DASHBOARD_URL, "") ?? "/");
     };

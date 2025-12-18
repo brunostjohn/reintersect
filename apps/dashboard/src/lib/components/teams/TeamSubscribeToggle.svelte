@@ -5,6 +5,7 @@
   import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "../AuthGuard.svelte";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     teamSlug: string;
@@ -25,14 +26,18 @@
   let isPending = $state(false);
   const handleClick = async () => {
     const { client, server } = subscribed
-      ? z.mutate.teamMember.unsubscribe({
-          teamSlug,
-          memberId: auth.memberId,
-        })
-      : z.mutate.teamMember.subscribe({
-          teamSlug,
-          memberId: auth.memberId,
-        });
+      ? z.mutate(
+          mutators.teamMember.unsubscribe({
+            teamSlug,
+            memberId: auth.memberId,
+          })
+        )
+      : z.mutate(
+          mutators.teamMember.subscribe({
+            teamSlug,
+            memberId: auth.memberId,
+          })
+        );
 
     try {
       isPending = true;

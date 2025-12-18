@@ -8,7 +8,7 @@
   import { resolve } from "$app/paths";
   import { EmojiPicker } from "$lib/components/ui";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { createId } from "@paralleldrive/cuid2";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import slugify from "slugify";
@@ -30,13 +30,15 @@
 
       isPending = true;
 
-      const { client, server } = z.mutate.team.create({
-        name: form.data.name,
-        slug: form.data.slug,
-        emoji: form.data.emoji,
-        id: createId(),
-        teamMemberId: createId(),
-      });
+      const { client, server } = z.mutate(
+        mutators.team.create({
+          name: form.data.name,
+          slug: form.data.slug,
+          emoji: form.data.emoji,
+          id: createId(),
+          teamMemberId: createId(),
+        })
+      );
 
       try {
         await client;
