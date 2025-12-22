@@ -54,7 +54,32 @@ export const defineEffectMutator = <
   }) => {
     const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
-      Effect.scoped
+      Effect.scoped,
+      Effect.annotateLogs({
+        mutationID: options.tx.mutationID,
+        clientID: options.tx.clientID,
+        location: options.tx.location,
+        reason: options.tx.reason,
+        mutator: mutator.name,
+        ...options.ctx,
+      }),
+      Effect.withLogSpan(`zero.mutate.${mutator.name}.client`),
+      Effect.tap(() =>
+        Effect.annotateCurrentSpan({
+          mutationID: options.tx.mutationID,
+          clientID: options.tx.clientID,
+          location: options.tx.location,
+          reason: options.tx.reason,
+          mutator: mutator.name,
+          ...options.ctx,
+        })
+      ),
+      Effect.tap(() =>
+        Effect.logTrace({
+          event: "completed_running_client_mutator",
+          message: `Completed running client mutator ${mutator.name}`,
+        })
+      )
     );
 
     const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);

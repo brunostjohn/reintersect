@@ -104,7 +104,32 @@ export const defineServerEffectMutator = <
               memoized
             )
           ),
-          Effect.scoped
+          Effect.scoped,
+          Effect.annotateLogs({
+            mutationID: options.tx.mutationID,
+            clientID: options.tx.clientID,
+            location: options.tx.location,
+            reason: options.tx.reason,
+            mutator: mutator.name,
+            ...options.ctx,
+          }),
+          Effect.withLogSpan(`zero.mutate.${mutator.name}.server`),
+          Effect.tap(() =>
+            Effect.annotateCurrentSpan({
+              mutationID: options.tx.mutationID,
+              clientID: options.tx.clientID,
+              location: options.tx.location,
+              reason: options.tx.reason,
+              mutator: mutator.name,
+              ...options.ctx,
+            })
+          ),
+          Effect.tap(() =>
+            Effect.logTrace({
+              event: "completed_running_server_mutator",
+              message: `Completed running server mutator ${mutator.name}`,
+            })
+          )
         )
       )
     );
