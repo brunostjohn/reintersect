@@ -2,7 +2,6 @@ import SuperJSON from "superjson";
 import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
-import { Resource } from "sst";
 import {
   AutoCacheConfig,
   CacheCase,
@@ -11,8 +10,10 @@ import {
   PrismaClient,
 } from "@reintersect/database";
 import { Effect, Layer } from "effect";
-import { ResourceService } from "./resource";
+import { Resource as SSTResource } from "sst";
+import { Resource } from "./resource";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+import { Redacted } from "effect";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -29,22 +30,22 @@ export const getRedisClient = (
 const redisOptions: ClusterOptions = {
   dnsLookup: (address, callback) => callback(null, address),
   redisOptions: {
-    password: Resource.BackendRedis.password,
-    username: Resource.BackendRedis.username,
+    password: SSTResource.BackendRedis.password,
+    username: SSTResource.BackendRedis.username,
     tls: {},
     showFriendlyErrorStack: true,
   },
 };
 const clusterNodes: ClusterNode[] = [
   {
-    host: Resource.BackendRedis.host,
-    port: Resource.BackendRedis.port,
+    host: SSTResource.BackendRedis.host,
+    port: SSTResource.BackendRedis.port,
   },
 ];
 export const createRedis = () =>
   getRedisClient(
     dev
-      ? `redis://${Resource.BackendRedis.host}:${Resource.BackendRedis.port}`
+      ? `redis://${SSTResource.BackendRedis.host}:${SSTResource.BackendRedis.port}`
       : { ...redisOptions },
     dev ? undefined : clusterNodes,
     dev ? "dev" : "prod"
@@ -53,7 +54,7 @@ export const redis = createRedis();
 
 const auto: AutoCacheConfig = false;
 const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`,
+  `postgres://${SSTResource.BackendDatabase.username}:${SSTResource.BackendDatabase.password}@${SSTResource.BackendDatabase.host}:${SSTResource.BackendDatabase.port}/${SSTResource.BackendDatabase.database}`,
   {
     ttl: 60,
     stale: 30,
@@ -78,12 +79,12 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
 export const LivePrismaLayer = Layer.effect(
   PrismaClientService,
   Effect.gen(function* () {
-    const resource = yield* ResourceService;
+    const resource = yield* Resource;
     const backendDatabase = yield* resource.get("BackendDatabase");
 
     return yield* Effect.sync(() => {
       const prisma = new PrismaClient({
-        datasourceUrl: `postgres://${backendDatabase.username}:${backendDatabase.password}@${backendDatabase.host}:${backendDatabase.port}/${backendDatabase.database}`,
+        datasourceUrl: `postgres://${Redacted.value(backendDatabase).username}:${Redacted.value(backendDatabase).password}@${Redacted.value(backendDatabase).host}:${Redacted.value(backendDatabase).port}/${Redacted.value(backendDatabase).database}`,
       });
 
       return {

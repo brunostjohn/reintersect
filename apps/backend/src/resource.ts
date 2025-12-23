@@ -1,37 +1,22 @@
 import "../sst-env.d";
-import type { Resource } from "sst";
-import { Context, Effect, Layer, Config, Option, Data, ConfigError } from "effect";
+import type { Resource as SSTResource } from "sst";
+import { Effect, Config, Option, Data, Redacted } from "effect";
 import { FileSystem } from "@effect/platform";
 import crypto from "crypto";
 import { env } from "process";
-import { PlatformError } from "@effect/platform/Error";
+import { BunFileSystem } from "@effect/platform-bun";
 
-export class ResourceService extends Context.Tag("ResourceService")<
-  ResourceService,
-  {
-    get: <R extends keyof Resource>(
-      key: R
-    ) => Effect.Effect<
-      Resource[R],
-      | AppResourcesDoNotExistError
-      | ResourceNotLinkedError
-      | PlatformError
-      | ConfigError.ConfigError
-      | unknown
-    >;
-  }
->() {}
-
-export class AppResourcesDoNotExistError extends Data.TaggedError(
-  "AppResourcesDoNotExistError"
-)<{}> {}
+export class AppResourcesDoNotExistError extends Data.TaggedError("AppResourcesDoNotExistError")<{
+  readonly key: keyof SSTResource;
+  readonly message?: string;
+}> {}
 export class ResourceNotLinkedError extends Data.TaggedError("ResourceNotLinkedError")<{
-  key: keyof Resource;
+  readonly key: keyof SSTResource;
+  readonly message?: string;
 }> {}
 
-export const ResourceLayer = Layer.effect(
-  ResourceService,
-  Effect.gen(function* () {
+export class Resource extends Effect.Service<Resource>()("@reintersect/backend/resource/Resource", {
+  effect: Effect.gen(function* () {
     const raw = {
       // @ts-expect-error - following their code
       ...globalThis.$SST_LINKS,
@@ -47,28 +32,26 @@ export const ResourceLayer = Layer.effect(
     const sstKeyFile = yield* Config.option(Config.string("SST_KEY_FILE"));
     const sstKey = yield* Config.option(Config.string("SST_KEY"));
 
-    yield* Option.all([sstKey, sstKeyFile]).pipe(
-      Option.match({
-        onSome: ([sstKey, sstKeyFile]) =>
-          Effect.gen(function* () {
-            const key = yield* Effect.sync(() => Buffer.from(sstKey, "base64"));
-            const fs = yield* FileSystem.FileSystem;
-            const encryptedData = yield* fs.readFile(sstKeyFile);
-            yield* Effect.sync(() => {
-              const nonce = Buffer.alloc(12, 0);
-              const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
-              const authTag = encryptedData.subarray(-16);
-              const actualCiphertext = encryptedData.subarray(0, -16);
-              decipher.setAuthTag(authTag);
-              let decrypted = decipher.update(actualCiphertext);
-              decrypted = Buffer.concat([decrypted, decipher.final()]);
-              const decryptedData = JSON.parse(decrypted.toString());
-              Object.assign(raw, decryptedData);
-            });
-          }),
-        onNone: () => Effect.succeed(undefined),
-      })
-    );
+    const zipped = Option.all([sstKey, sstKeyFile]);
+
+    if (Option.isSome(zipped)) {
+      const [sstKey, sstKeyFile] = yield* zipped;
+
+      const key = yield* Effect.sync(() => Buffer.from(sstKey, "base64"));
+      const fs = yield* FileSystem.FileSystem;
+      const encryptedData = yield* fs.readFile(sstKeyFile);
+      yield* Effect.sync(() => {
+        const nonce = Buffer.alloc(12, 0);
+        const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
+        const authTag = encryptedData.subarray(-16);
+        const actualCiphertext = encryptedData.subarray(0, -16);
+        decipher.setAuthTag(authTag);
+        let decrypted = decipher.update(actualCiphertext);
+        decrypted = Buffer.concat([decrypted, decipher.final()]);
+        const decryptedData = JSON.parse(decrypted.toString());
+        Object.assign(raw, decryptedData);
+      });
+    }
 
     for (const [key, value] of Object.entries({ ...env, ...globalThis.process?.env })) {
       if (key.startsWith("SST_RESOURCE_") && value) {
@@ -77,20 +60,28 @@ export const ResourceLayer = Layer.effect(
     }
 
     return {
-      get: <R extends keyof Resource, FoundResource extends Resource[R]>(key: R) =>
-        Effect.gen(function* () {
-          if (!(key in raw)) {
-            const appResourcesExist = (yield* Config.option(
-              Config.string("SST_RESOURCE_App")
-            )).pipe(Option.isSome);
+      get: Effect.fn("resource.get")(function* <
+        R extends keyof SSTResource,
+        FoundResource extends SSTResource[R],
+      >(key: R) {
+        if (!(key in raw)) {
+          const appResourcesExist = (yield* Config.option(Config.string("SST_RESOURCE_App"))).pipe(
+            Option.isSome
+          );
 
-            if (!appResourcesExist) yield* Effect.fail(new AppResourcesDoNotExistError());
+          if (!appResourcesExist)
+            return yield* Effect.fail(
+              new AppResourcesDoNotExistError({ key, message: "App resources do not exist" })
+            );
 
-            yield* Effect.fail(new ResourceNotLinkedError({ key }));
-          }
+          return yield* Effect.fail(
+            new ResourceNotLinkedError({ key, message: "Resource not linked" })
+          );
+        }
 
-          return yield* Effect.succeed(raw[key] as FoundResource);
-        }),
+        return yield* Effect.succeed(Redacted.make(raw[key] as FoundResource));
+      }),
     };
-  })
-);
+  }),
+  dependencies: [BunFileSystem.layer],
+}) {}

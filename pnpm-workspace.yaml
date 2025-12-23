@@ -14,11 +14,14 @@ catalog:
   "@effect/platform": 0.93.3
   "@effect/cluster": 0.53.5
   "@effect/platform-bun": 0.84.0
+  "@effect/platform-node": 0.104.0
   "@effect/opentelemetry": 0.59.1
   "@effect/experimental": 0.57.11
   "@effect/vitest": 0.27.0
   "@effect/workflow": 0.16.0
   "@effect/sql-pg": 0.50.0
+  "@effect/rpc": 0.73.0
+  "@effect/sql": 0.49.0
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
   "@rocicorp/zero": 0.25.4

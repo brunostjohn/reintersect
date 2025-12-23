@@ -1,7 +1,5 @@
 import { createNotification } from "@/worker/notifications/lib";
 import { MeilisearchService } from "@/meilisearch";
-import { start } from "workflow/api";
-import { addCommentToMeilisearch } from "@workflows";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
@@ -12,6 +10,7 @@ import { PosthogService } from "@/posthog";
 import { builder } from "../..";
 import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
 import { InternalServerError } from "../effect/errors";
+import { AddCommentToMeilisearchWorkflow } from "@/workflows/addCommentToMeilisearch";
 
 export const commentServerMutators = {
   delete: defineServerEffectMutator(
@@ -82,8 +81,6 @@ export const commentServerMutators = {
             idempotencyKey: id,
             actorId: memberId,
           });
-
-          await start(addCommentToMeilisearch, [id]);
         },
         catch: (e) =>
           new InternalServerError({
@@ -91,6 +88,13 @@ export const commentServerMutators = {
             cause: e,
           }),
       });
+
+      const _executionId = yield* AddCommentToMeilisearchWorkflow.execute(
+        { commentId: id },
+        {
+          discard: true,
+        }
+      );
     })
   ),
 };

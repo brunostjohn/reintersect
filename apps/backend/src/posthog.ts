@@ -1,10 +1,10 @@
 import { EventMessage, PostHog } from "posthog-node";
 import { startSpan } from "@sentry/node";
-import { Resource } from "sst";
-import { Data, Effect } from "effect";
-import { ResourceService } from "./resource";
+import { Resource as SSTResource } from "sst";
+import { Data, Effect, Redacted } from "effect";
+import { Resource } from "./resource";
 
-export const posthog = new PostHog(Resource.POSTHOG_API_TOKEN.value, {
+export const posthog = new PostHog(SSTResource.POSTHOG_API_TOKEN.value, {
   host: "https://eu.i.posthog.com",
   fetch: async (url, fetchOptions) =>
     startSpan({ op: "http.client", name: `${fetchOptions.method} ${url}` }, async (span) => {
@@ -34,10 +34,10 @@ export class PosthogService extends Effect.Service<PosthogService>()(
   "@reintersect/backend/posthog/PosthogService",
   {
     effect: Effect.gen(function* () {
-      const resource = yield* ResourceService;
+      const resource = yield* Resource;
       const posthogToken = yield* resource.get("POSTHOG_API_TOKEN");
 
-      const posthog = new PostHog(posthogToken.value, {
+      const posthog = new PostHog(Redacted.value(posthogToken).value, {
         host: "https://eu.i.posthog.com",
         fetch: async (url, fetchOptions) =>
           startSpan({ op: "http.client", name: `${fetchOptions.method} ${url}` }, async (span) => {
@@ -67,5 +67,6 @@ export class PosthogService extends Effect.Service<PosthogService>()(
         }),
       };
     }),
+    dependencies: [Resource.Default],
   }
 ) {}

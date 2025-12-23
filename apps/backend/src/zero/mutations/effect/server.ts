@@ -17,13 +17,15 @@ import {
   Transaction,
 } from "@rocicorp/zero";
 import { MainLive } from "@/effects";
-import { ResourceService } from "@/resource";
+import { Resource } from "@/resource";
 import { PrismaClientService } from "@reintersect/database";
-import { RedisService } from "@/redisService";
+// import { RedisService } from "@/redisService";
 import { BunContext } from "@effect/platform-bun/BunContext";
 import { Scope } from "effect/Scope";
 import { MeilisearchService } from "@/meilisearch";
 import { PosthogService } from "@/posthog";
+import { WorkflowEngine } from "@effect/workflow";
+import { RunnerLayer } from "@/workflows/engine";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -47,20 +49,20 @@ export const defineServerEffectMutator = <
   Success = void,
   Errors = never,
   Requirements extends
-    | ResourceService
     | BunContext
     | PrismaClientService
-    | RedisService
-    | ResourceService
+    // | RedisService
+    | Resource
     | Scope
     | TransactionService
     | MeilisearchService
+    | WorkflowEngine.WorkflowEngine
     | PosthogService =
-    | ResourceService
     | BunContext
     | PrismaClientService
-    | RedisService
-    | ResourceService
+    | WorkflowEngine.WorkflowEngine
+    // | RedisService
+    | Resource
     | Scope
     | TransactionService
     | MeilisearchService
@@ -99,9 +101,10 @@ export const defineServerEffectMutator = <
       Effect.andThen((memoized) =>
         mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
           Effect.provide(
-            Layer.merge(
+            Layer.mergeAll(
               createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>),
-              memoized
+              memoized,
+              RunnerLayer
             )
           ),
           Effect.scoped,
@@ -113,7 +116,7 @@ export const defineServerEffectMutator = <
             mutator: mutator.name,
             ...options.ctx,
           }),
-          Effect.withLogSpan(`zero.mutate.${mutator.name}.server`),
+          Effect.withLogSpan(`zero.mutate.${mutator.name}`),
           Effect.tap(() =>
             Effect.annotateCurrentSpan({
               mutationID: options.tx.mutationID,

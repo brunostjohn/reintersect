@@ -1,8 +1,8 @@
 import { JsonValue } from "@reintersect/database";
-import { Config, Data, Effect } from "effect";
+import { Config, Effect, Option, Redacted, Schema } from "effect";
 import { EnqueuedTask, Index, Meilisearch } from "meilisearch";
-import { Resource } from "sst";
-import { ResourceService } from "./resource";
+import { Resource as SSTResource } from "sst";
+import { Resource } from "./resource";
 
 export type MeiliIndexName = keyof MeiliIndexByName;
 
@@ -97,12 +97,15 @@ if (!process.env.MEILISEARCH_URL) {
 export const meili = new Meilisearch({
   host: process.env.MEILISEARCH_URL,
   apiKey:
-    process.env.APP_STAGE === "local-dev" ? "masterKey" : Resource.MEILISEARCH_MASTER_KEY.value,
+    process.env.APP_STAGE === "local-dev" ? "masterKey" : SSTResource.MEILISEARCH_MASTER_KEY.value,
 });
 
-export class MeilisearchError extends Data.TaggedError("MeilisearchError")<{
-  readonly originalError: Error;
-}> {}
+export class MeilisearchError extends Schema.TaggedError<MeilisearchError>("MeilisearchError")(
+  "MeilisearchError",
+  {
+    originalError: Schema.Option(Schema.Any),
+  }
+) {}
 
 export interface MeilisearchIndexEffects<TIndexDocument extends MeiliIndexDocument> {
   addDocument: (document: TIndexDocument) => Effect.Effect<EnqueuedTask, MeilisearchError>;
@@ -117,34 +120,84 @@ export interface MeilisearchIndexEffects<TIndexDocument extends MeiliIndexDocume
 }
 
 export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexDocument>(
-  index: Index<TIndexDocument>
+  index: Index<TIndexDocument>,
+  indexName: MeiliIndexName
 ): MeilisearchIndexEffects<TIndexDocument> => {
   return {
     addDocument: (document: TIndexDocument) =>
       Effect.tryPromise({
         try: async () => await index.addDocuments([document], { primaryKey: "id" }),
-        catch: (error) => new MeilisearchError({ originalError: error as Error }),
-      }),
+        catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+      }).pipe(
+        Effect.withSpan("meilisearch.addDocument"),
+        Effect.tap(() =>
+          Effect.annotateCurrentSpan({
+            documentId: document.id,
+            indexUid: index.uid,
+            document: document,
+            indexName: indexName,
+          })
+        )
+      ),
     addDocuments: (documents: TIndexDocument[]) =>
       Effect.tryPromise({
         try: async () => await index.addDocuments(documents, { primaryKey: "id" }),
-        catch: (error) => new MeilisearchError({ originalError: error as Error }),
-      }),
+        catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+      }).pipe(
+        Effect.withSpan("meilisearch.addDocuments"),
+        Effect.tap(() =>
+          Effect.annotateCurrentSpan({
+            documentIds: documents.map((document) => document.id),
+            indexUid: index.uid,
+            indexName: indexName,
+            documents: documents,
+          })
+        )
+      ),
     deleteDocument: (documentId: string) =>
       Effect.tryPromise({
         try: async () => await index.deleteDocument(documentId),
-        catch: (error) => new MeilisearchError({ originalError: error as Error }),
-      }),
+        catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+      }).pipe(
+        Effect.withSpan("meilisearch.deleteDocument"),
+        Effect.tap(() =>
+          Effect.annotateCurrentSpan({
+            documentId: documentId,
+            indexUid: index.uid,
+            indexName: indexName,
+          })
+        )
+      ),
     updateDocument: (document: Partial<TIndexDocument>) =>
       Effect.tryPromise({
         try: async () => await index.updateDocuments([document], { primaryKey: "id" }),
-        catch: (error) => new MeilisearchError({ originalError: error as Error }),
-      }),
+        catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+      }).pipe(
+        Effect.withSpan("meilisearch.updateDocument"),
+        Effect.tap(() =>
+          Effect.annotateCurrentSpan({
+            documentId: document.id,
+            indexUid: index.uid,
+            indexName: indexName,
+            document: document,
+          })
+        )
+      ),
     updateDocuments: (documents: Partial<TIndexDocument>[]) =>
       Effect.tryPromise({
         try: async () => await index.updateDocuments(documents, { primaryKey: "id" }),
-        catch: (error) => new MeilisearchError({ originalError: error as Error }),
-      }),
+        catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+      }).pipe(
+        Effect.withSpan("meilisearch.updateDocuments"),
+        Effect.tap(() =>
+          Effect.annotateCurrentSpan({
+            documentIds: documents.map((document) => document.id),
+            indexUid: index.uid,
+            indexName: indexName,
+            documents: documents,
+          })
+        )
+      ),
   };
 };
 
@@ -152,13 +205,13 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
   "@reintersect/backend/meilisearch/MeilisearchService",
   {
     effect: Effect.gen(function* () {
-      const resource = yield* ResourceService;
+      const resource = yield* Resource;
       const meilisearchUrl = yield* Config.string("MEILISEARCH_URL");
       const appStage = yield* Config.string("APP_STAGE");
       const meilisearchMasterKey =
         appStage === "local-dev"
           ? "masterKey"
-          : (yield* resource.get("MEILISEARCH_MASTER_KEY")).value;
+          : Redacted.value(yield* resource.get("MEILISEARCH_MASTER_KEY")).value;
 
       const meilisearch = new Meilisearch({
         host: meilisearchUrl,
@@ -170,11 +223,22 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const postsIndex = meilisearch.index<PostsIndexDocument>("posts");
       const commentsIndex = meilisearch.index<CommentsIndexDocument>("comments");
 
-      const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(membersIndex);
-      const circlesIndexEffects = createMeilisearchIndexEffects<CirclesIndexDocument>(circlesIndex);
-      const postsIndexEffects = createMeilisearchIndexEffects<PostsIndexDocument>(postsIndex);
-      const commentsIndexEffects =
-        createMeilisearchIndexEffects<CommentsIndexDocument>(commentsIndex);
+      const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
+        membersIndex,
+        "members"
+      );
+      const circlesIndexEffects = createMeilisearchIndexEffects<CirclesIndexDocument>(
+        circlesIndex,
+        "circles"
+      );
+      const postsIndexEffects = createMeilisearchIndexEffects<PostsIndexDocument>(
+        postsIndex,
+        "posts"
+      );
+      const commentsIndexEffects = createMeilisearchIndexEffects<CommentsIndexDocument>(
+        commentsIndex,
+        "comments"
+      );
 
       return {
         members: membersIndexEffects,
@@ -183,5 +247,6 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         comments: commentsIndexEffects,
       };
     }),
+    dependencies: [Resource.Default],
   }
 ) {}

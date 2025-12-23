@@ -9,6 +9,9 @@ import { log } from "@/log";
 import { BullMQOtel } from "bullmq-otel";
 import { prometheusPlugin } from "./metrics";
 import { notifications } from "./notificationsList";
+import { EnvLayer } from "@/workflows/engine";
+import { BunRuntime } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
 
 new Elysia()
   .use(
@@ -87,3 +90,5 @@ const worker = new Worker(
 );
 
 attachTasks(worker);
+
+EnvLayer.pipe(Layer.launch, Effect.scoped, BunRuntime.runMain);
