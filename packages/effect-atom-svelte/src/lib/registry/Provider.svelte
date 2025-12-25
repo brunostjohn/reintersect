@@ -12,18 +12,27 @@
     scheduleTask?: ((f: () => void) => void) | undefined;
     timeoutResolution?: number | undefined;
     defaultIdleTTL?: number | undefined;
+    registry?: Registry.Registry | undefined;
   }
 
-  const { children, initialValues, scheduleTask, timeoutResolution, defaultIdleTTL }: Props =
-    $props();
+  const {
+    children,
+    initialValues,
+    scheduleTask,
+    timeoutResolution,
+    defaultIdleTTL,
+    registry,
+  }: Props = $props();
 
   const context = {
-    registry: Registry.make({
-      scheduleTask: scheduleTask ?? scheduleTaskDefault,
-      initialValues: initialValues,
-      timeoutResolution: timeoutResolution,
-      defaultIdleTTL: defaultIdleTTL ?? 400,
-    }),
+    registry:
+      registry ??
+      Registry.make({
+        scheduleTask: scheduleTask ?? scheduleTaskDefault,
+        initialValues: initialValues,
+        timeoutResolution: timeoutResolution,
+        defaultIdleTTL: defaultIdleTTL ?? 400,
+      }),
     timeout: undefined as ReturnType<typeof setTimeout> | undefined,
   };
 
