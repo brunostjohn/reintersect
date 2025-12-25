@@ -58,3 +58,4 @@ export {
   //   useAtomSuspense,
   useAtomValue,
 } from "./hooks";
+export { RenderResult } from "./result";
