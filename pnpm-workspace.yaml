@@ -22,6 +22,7 @@ catalog:
   "@effect/sql-pg": 0.50.0
   "@effect/rpc": 0.73.0
   "@effect/sql": 0.49.0
+  "@effect-atom/atom": 0.4.11
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
   "@rocicorp/zero": 0.25.4

@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { onMount, type Snippet } from "svelte";
+  import type * as Atom from "@effect-atom/atom/Atom";
+  import { registryContext } from "./context";
+  import { Registry } from "@effect-atom/atom";
+  import { scheduleTask as scheduleTaskDefault } from "./scheduleTask";
+
+  interface Props {
+    children?: Snippet;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    initialValues?: Iterable<readonly [Atom.Atom<any>, any]> | undefined;
+    scheduleTask?: ((f: () => void) => void) | undefined;
+    timeoutResolution?: number | undefined;
+    defaultIdleTTL?: number | undefined;
+  }
+
+  const { children, initialValues, scheduleTask, timeoutResolution, defaultIdleTTL }: Props =
+    $props();
+
+  const context = {
+    registry: Registry.make({
+      scheduleTask: scheduleTask ?? scheduleTaskDefault,
+      initialValues: initialValues,
+      timeoutResolution: timeoutResolution,
+      defaultIdleTTL: defaultIdleTTL ?? 400,
+    }),
+    timeout: undefined as ReturnType<typeof setTimeout> | undefined,
+  };
+
+  registryContext.set(context);
+
+  onMount(() => {
+    if (context.timeout) {
+      clearTimeout(context.timeout);
+    }
+
+    return () => {
+      context.timeout = setTimeout(() => {
+        context.registry.dispose();
+        context.timeout = undefined;
+      }, 500);
+    };
+  });
+</script>
+
+{@render children?.()}
+
+<!--
+@component
+A provider for the Effect Atom registry.
+
+This component isn't reactive. It's a one-time setup. This means that you can't change its options after it's mounted.
+-->
