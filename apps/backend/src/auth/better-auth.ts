@@ -350,7 +350,7 @@ export const auth = betterAuth({
         "https://panopticon.reintersect.com",
       ]
     : [
-        "http://localhost:5173",
+        `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
         "https://app.reintersect.com",
         "reintersect://",
         "http://10.3.150.142:5173",

@@ -33,7 +33,7 @@ new Elysia()
       return new Response("NOT OK", { status: 500 });
     }
   })
-  .listen(3001);
+  .listen(process.env.IN_PLAYWRIGHT ? 3008 : 3001);
 
 const worker = new Worker(
   "{reintersect-background-jobs}",

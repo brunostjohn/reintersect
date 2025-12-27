@@ -23,6 +23,8 @@ const sqlLayer = Layer.scoped(
       database: "effect_cluster",
       username: Redacted.value(db).username,
       password: Redacted.make(Redacted.value(db).password),
+      host: Redacted.value(db).host,
+      port: Redacted.value(db).port,
     });
   })
 ).pipe(Layer.provide(Reactivity.layer), Layer.provide(Resource.Default));

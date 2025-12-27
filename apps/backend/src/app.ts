@@ -61,7 +61,9 @@ export const app = new Elysia()
   )
   .use(
     cors({
-      origin: dev ? ["localhost:5173"] : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
+      origin: dev
+        ? [`localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`]
+        : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,

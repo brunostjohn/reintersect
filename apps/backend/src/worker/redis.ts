@@ -34,7 +34,7 @@ export const createRedis = () =>
     dev
       ? {
           host: "localhost",
-          port: 6379,
+          port: process.env.IN_PLAYWRIGHT ? 6377 : 6379,
           showFriendlyErrorStack: true,
           maxRetriesPerRequest: null,
         }

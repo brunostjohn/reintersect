@@ -19,7 +19,9 @@ export const objectIf = <T>(expr: boolean, obj: T | undefined): T | undefined =>
   return obj;
 };
 
-export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+export const appUrl = dev
+  ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`
+  : resolveRootSubdomain("dashboard");
 
 export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
