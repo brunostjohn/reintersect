@@ -91,7 +91,7 @@ export const seed = async (db: PrismaClient) => {
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
-      role: "admin",
+      role: "member",
     },
   });
 

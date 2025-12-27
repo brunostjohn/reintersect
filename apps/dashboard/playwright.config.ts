@@ -66,6 +66,28 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "auth setup",
+      testMatch: /auth\.setup\.ts$/,
+    },
+    {
+      name: "authenticated chromium",
+      testDir: "./e2e/authenticated",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["auth setup"],
+    },
+    {
+      name: "authenticated firefox",
+      testDir: "./e2e/authenticated",
+      use: { ...devices["Desktop Firefox"] },
+      dependencies: ["auth setup"],
+    },
+    {
+      name: "authenticated webkit",
+      testDir: "./e2e/authenticated",
+      use: { ...devices["Desktop Safari"] },
+      dependencies: ["auth setup"],
+    },
+    {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
