@@ -25,5 +25,7 @@ export type Mutators = typeof clientMutators;
 
 export { type SessionContext };
 
+export type { ClientMutatorsUntouched, ServerMutatorsUntouched } from "./mutations";
+
 export { queries } from "./queries";
 export { clientMutators as mutators } from "./mutations";

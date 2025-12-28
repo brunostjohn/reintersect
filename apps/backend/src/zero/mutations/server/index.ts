@@ -13,7 +13,7 @@ import { searchesServerMutators } from "./searches";
 import { teamServerMutators } from "./team";
 import { teamMemberServerMutators } from "./teamMember";
 
-export const serverMutators = defineMutators(clientMutators, {
+const __serverOverrides = {
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
   member: memberServerMutators,
@@ -25,4 +25,7 @@ export const serverMutators = defineMutators(clientMutators, {
   searches: searchesServerMutators,
   team: teamServerMutators,
   teamMember: teamMemberServerMutators,
-});
+};
+
+export const serverMutators = defineMutators(clientMutators, __serverOverrides);
+export type ServerMutatorsUntouched = typeof __serverOverrides;

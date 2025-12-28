@@ -15,7 +15,7 @@ import {
   teamMemberClientMutators,
 } from "./client";
 
-export const clientMutators = defineMutators({
+const __clientMutators = {
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   member: memberClientMutators,
@@ -28,4 +28,9 @@ export const clientMutators = defineMutators({
   searches: searchesClientMutators,
   team: teamClientMutators,
   teamMember: teamMemberClientMutators,
-});
+};
+
+export type ClientMutatorsUntouched = typeof __clientMutators;
+export type { ServerMutatorsUntouched } from "./server";
+
+export const clientMutators = defineMutators(__clientMutators);
