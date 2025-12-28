@@ -15,8 +15,7 @@ export default defineConfig({
       },
     },
 
-    setupFiles: ["./src/__test__/dbSetup.ts"],
-    //    globalSetup: "./src/test/global-setup.ts",
+    globalSetup: "./src/__test__/dbSetup.ts",
 
     // Add the types file to be loaded automatically
     typecheck: {

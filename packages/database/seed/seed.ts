@@ -219,7 +219,7 @@ export const seed = async (db: PrismaClient) => {
             },
             {
               memberId: fabiaMember.id,
-              role: "Admin",
+              role: "Member",
             },
             {
               memberId: austinMember.id,
@@ -253,7 +253,7 @@ export const seed = async (db: PrismaClient) => {
             },
           ],
         },
-        teamId: "cmdofvr28000rslkayemretc8",
+        teamId: FRENS_TEAM_ID,
         authorId: brunoMember.id,
       },
     });

@@ -136,7 +136,7 @@ export const orgClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.member.update({
-        id: memberId,
+        id: updatedMemberId,
         role,
       });
     })

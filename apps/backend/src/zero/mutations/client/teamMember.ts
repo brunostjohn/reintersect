@@ -3,8 +3,12 @@ import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "@/zero";
-import { AlreadyExistsException, NoActionsOnYourselfException } from "../effect/errors";
-import { InvalidArgumentException } from "../effect/errors";
+import {
+  AlreadyExistsException,
+  NoActionsOnYourselfException,
+  NotAllowedException,
+  InvalidArgumentException,
+} from "../effect/errors";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -43,22 +47,24 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
-      if (existingMember.pipe(Option.isSome))
+      if (existingMember.pipe(Option.isSome)) {
+        const member = yield* existingMember;
+        if (member.disabled) {
+          // Re-enable a previously disabled member
+          yield* tx.mutate.teamMember.update({
+            id: member.id,
+            disabled: false,
+            updatedAt: Date.now(),
+          });
+          return;
+        }
+        // Member exists and is not disabled
         return yield* Effect.fail(
           new AlreadyExistsException({
             message: "Member already in team",
             entityName: "teamMember",
           })
         );
-
-      if (existingMember.pipe(Option.isSome) && (yield* existingMember).disabled) {
-        yield* tx.mutate.teamMember.update({
-          id: (yield* existingMember).id,
-          disabled: false,
-          updatedAt: Date.now(),
-        });
-
-        return;
       }
 
       yield* tx.mutate.teamMember.insert({
@@ -84,6 +90,12 @@ export const teamMemberClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
+      if (removedMemberId === memberId) {
+        return yield* Effect.fail(
+          new NoActionsOnYourselfException({ message: "Cannot remove yourself from team" })
+        );
+      }
+
       const team = yield* tx
         .run(
           builder.team
@@ -107,6 +119,12 @@ export const teamMemberClientMutators = {
             .one()
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      if (teamMember.role === "Owner") {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "Cannot remove the team owner" })
+        );
+      }
 
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,

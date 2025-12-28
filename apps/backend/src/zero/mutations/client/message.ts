@@ -1,7 +1,9 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { TransactionService } from "../effect/txnService";
 import { defineEffectMutator } from "../effect/client";
 import { type } from "arktype";
+import { builder } from "../../";
+import { NotAllowedException } from "../effect/errors";
 
 export const messageClientMutators = {
   create: defineEffectMutator(
@@ -15,6 +17,15 @@ export const messageClientMutators = {
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
+
+      const { deactivated } = yield* tx
+        .run(builder.member.where("id", "=", toMemberId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+      if (deactivated) {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "You are not allowed to message this member" })
+        );
+      }
 
       yield* tx.mutate.memberChatMessage.insert({
         id,
