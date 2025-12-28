@@ -2,18 +2,9 @@ import SuperJSON from "superjson";
 import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
-import {
-  AutoCacheConfig,
-  CacheCase,
-  getPrismaClient,
-  PrismaClientService,
-  PrismaClient,
-} from "@reintersect/database";
-import { Effect, Layer } from "effect";
+import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
 import { Resource as SSTResource } from "sst";
-import { Resource } from "./resource";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
-import { Redacted } from "effect";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -76,24 +67,7 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   dev
 );
 
-export const LivePrismaLayer = Layer.effect(
-  PrismaClientService,
-  Effect.gen(function* () {
-    const resource = yield* Resource;
-    const backendDatabase = yield* resource.get("BackendDatabase");
-
-    return yield* Effect.sync(() => {
-      const prisma = new PrismaClient({
-        datasourceUrl: `postgres://${Redacted.value(backendDatabase).username}:${Redacted.value(backendDatabase).password}@${Redacted.value(backendDatabase).host}:${Redacted.value(backendDatabase).port}/${Redacted.value(backendDatabase).database}`,
-      });
-
-      return {
-        tx: prisma,
-        client: prisma,
-      };
-    });
-  })
-);
+export { LivePrismaLayer } from "./services";
 
 export { dbUnextended };
 export const db = dbExtended!.$extends({

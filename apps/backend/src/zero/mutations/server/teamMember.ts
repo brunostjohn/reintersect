@@ -1,9 +1,9 @@
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
-import { assertCuid } from "@/effects";
+import { assertCuid } from "@/effectUtils";
 import { TransactionService } from "../effect/txnService";
-import { PosthogService } from "@/posthog";
+import { PosthogService } from "@/services";
 import { builder } from "../..";
 import { teamMemberClientMutators } from "../client/teamMember";
 

@@ -18,14 +18,14 @@ export interface UploadFileOptions {
   bucket?: FileBucket;
 }
 
-export type FileBucket = keyof typeof bucketTranslate;
-
-const bucketTranslate = {
-  apollo: Resource.ApolloBucket.name,
-  aphrodite: Resource.AphroditeBucket.name,
-};
+export type FileBucket = "apollo" | "aphrodite";
 
 export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOptions) => {
+  const bucketTranslate = {
+    apollo: Resource.ApolloBucket.name,
+    aphrodite: Resource.AphroditeBucket.name,
+  };
+
   const fileBuffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;
   const command = new PutObjectCommand({
     Bucket: bucketTranslate[bucket],

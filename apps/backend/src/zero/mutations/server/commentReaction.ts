@@ -1,7 +1,7 @@
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect } from "effect";
-import { assertCuid } from "@/effects";
+import { assertCuid } from "@/effectUtils";
 import { commentReactionClientMutators } from "../client";
 
 export const commentReactionServerMutators = {

@@ -1,15 +1,13 @@
 import { teamClientMutators } from "../client/team";
 import emojiRegex from "emoji-regex";
-import { getFile } from "@/fs";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
-import { assert, assertCuid } from "@/effects";
+import { assert, assertCuid } from "@/effectUtils";
 import { InvalidArgumentException } from "../effect/errors";
 import { TransactionService } from "../effect/txnService";
-import { MeilisearchService } from "@/meilisearch";
-import { PosthogService } from "@/posthog";
 import { builder } from "../..";
+import { S3Service, MeilisearchService, PosthogService } from "@/services";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -39,6 +37,7 @@ export const teamServerMutators = {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
       const posthog = yield* PosthogService;
+      const { getFile } = yield* S3Service;
 
       yield* assertCuid(id);
       yield* assertCuid(teamMemberId);
@@ -68,7 +67,7 @@ export const teamServerMutators = {
         emoji: createdTeam.emoji,
         slug: createdTeam.slug,
         orgId: createdTeam.orgId,
-        image: getFile({ key: createdTeam.image }),
+        image: yield* getFile({ key: createdTeam.image }),
       });
 
       yield* Effect.log(task, "Added team to MeiliSearch");

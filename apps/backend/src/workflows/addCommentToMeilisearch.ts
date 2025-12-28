@@ -1,12 +1,11 @@
 import { Activity, Workflow } from "@effect/workflow";
 import { Effect, Option, Schema } from "effect";
 import { JsonValue, PrismaService } from "@reintersect/database";
-import { assert, AssertionError } from "@/effects";
+import { assert, AssertionError } from "@/effectUtils";
 import { convertToMarkdown } from "@/markdownConvert";
 import { JSONContent } from "@tiptap/core";
-import { getFile } from "@/fs";
 import removeMarkdown from "remove-markdown";
-import { MeilisearchError, MeilisearchService } from "@/meilisearch";
+import { MeilisearchError, MeilisearchService, S3Service } from "@/services";
 
 class DbError extends Schema.TaggedError<DbError>("DbError")("DbError", {
   message: Schema.String,
@@ -56,6 +55,7 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
       }),
       execute: Effect.gen(function* () {
         const db = yield* PrismaService;
+        const { getFile } = yield* S3Service;
 
         const comment = yield* db.teamMessageBoardPostComment
           .findFirstOrThrow({
@@ -92,7 +92,7 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
           authorFirstName: comment.author.user.firstName,
           authorLastName: comment.author.user.lastName,
           authorEmail: comment.author.user.email,
-          authorAvatar: getFile({ key: comment.author.user.image }),
+          authorAvatar: yield* getFile({ key: comment.author.user.image }),
           authorSubtitle: comment.author.subtitle ?? undefined,
           repliesToPostId: comment.postId,
           repliesToPostTitleMarkdown: convertToMarkdown(comment.post.title as JSONContent, "title"),

@@ -2,7 +2,7 @@ import { orgClientMutators } from "../client";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect } from "effect";
-import { PosthogService } from "@/posthog";
+import { PosthogService } from "@/services";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(

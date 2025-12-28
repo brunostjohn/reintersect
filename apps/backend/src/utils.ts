@@ -7,6 +7,8 @@ import { dev } from "./dev";
 import { Resource } from "sst";
 export { dev };
 
+export * from "./effectUtils";
+
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
   const subdomain = process.env.APP_STAGE as string;
   if (subdomain === "production")

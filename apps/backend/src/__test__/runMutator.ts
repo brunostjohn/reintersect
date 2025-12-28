@@ -25,9 +25,13 @@ export const runMutator = Effect.fn("runMutator")(function* <
   { args, ctx }: { args: TOutput; ctx: TContext }
 ) {
   const { db } = yield* ZeroPgLiteTestService;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const context = yield* Effect.context<any>();
 
   yield* Effect.tryPromise({
-    try: async () => await db.transaction(async (tx) => await mutator.fn({ args, ctx, tx })),
+    try: async () =>
+      // @ts-expect-error - this is valid even if it doesn't look like it
+      await db.transaction(async (tx) => await mutator.fn({ args, ctx, tx }, context)),
 
     catch: (error) => {
       assert(error instanceof Error, "Error is not an instance of Error");
@@ -43,6 +47,12 @@ export const runMutator = Effect.fn("runMutator")(function* <
       );
 
       const cause = causeMaybe as Failure<undefined, Errors>;
+      const causeFailure =
+        typeof cause.cause === "object" &&
+        cause.cause !== null &&
+        "_tag" in cause.cause &&
+        cause.cause._tag === "Fail";
+      if (!causeFailure) console.log(JSON.stringify(cause, null, 2));
 
       assert(
         typeof cause.cause === "object" &&

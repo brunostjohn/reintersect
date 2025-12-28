@@ -4,11 +4,8 @@ import { PgClient } from "@effect/sql-pg";
 import { Layer, Redacted, Effect } from "effect";
 import { Resource } from "@/resource";
 import { AddCommentToMeilisearchLayer } from "./addCommentToMeilisearch";
-import { MeilisearchService } from "@/meilisearch";
+import { MeilisearchService, PosthogService, S3Service, LivePrismaLayer } from "@/services";
 import { LoggerLayer } from "@/log";
-import { PosthogService } from "@/posthog";
-import { effectOpenTelemetry } from "@/sentry";
-import { LivePrismaLayer } from "@/db";
 import { SqlClient } from "@effect/sql";
 import { Reactivity } from "@effect/experimental";
 import { PrismaService } from "@reintersect/database";
@@ -51,8 +48,9 @@ export const WorkflowEngineLayer = ClusterWorkflowEngine.layer.pipe(
       LivePrismaLayer.pipe(Layer.provide(Resource.Default)),
       MeilisearchService.Default,
       PosthogService.Default,
-      BunFileSystem.layer,
-      effectOpenTelemetry
+      S3Service.Default,
+      BunFileSystem.layer
+      // effectOpenTelemetry
     )
   )
 );
@@ -73,8 +71,8 @@ export const RunnerLayer = WorkflowsLayer.pipe(
       LivePrismaLayer.pipe(Layer.provide(Resource.Default)),
       MeilisearchService.Default,
       PosthogService.Default,
-      BunFileSystem.layer,
-      effectOpenTelemetry
+      BunFileSystem.layer
+      // effectOpenTelemetry
     )
   )
 );

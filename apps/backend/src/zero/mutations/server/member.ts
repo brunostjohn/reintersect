@@ -1,13 +1,12 @@
 import { builder } from "../..";
 import { memberClientMutators } from "../client";
-import { assert } from "@/effects";
-import { getFile } from "@/fs";
+import { assert } from "@/effectUtils";
 import { defineServerEffectMutator } from "../effect/server";
 import { Effect, Option } from "effect";
 import { type } from "arktype";
 import { TransactionService } from "../effect/txnService";
-import { MeilisearchService } from "@/meilisearch";
 import { activeMemberHavingActiveUserId } from "@/zero/utils";
+import { S3Service, MeilisearchService } from "@/services";
 
 export const memberServerMutators = {
   updateProfile: defineServerEffectMutator(
@@ -22,6 +21,7 @@ export const memberServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
+      const { getFile } = yield* S3Service;
 
       const memberProfile = yield* tx
         .run(
@@ -47,7 +47,7 @@ export const memberServerMutators = {
         firstName: memberProfile.user!.firstName!,
         lastName: memberProfile.user!.lastName!,
         subtitle: memberProfile.subtitle ?? undefined,
-        avatar: getFile({ key: memberProfile.user!.image }),
+        avatar: yield* getFile({ key: memberProfile.user!.image }),
         orgId: memberProfile.organizationId,
         createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
         name: `${memberProfile.user!.firstName} ${memberProfile.user!.lastName}`,

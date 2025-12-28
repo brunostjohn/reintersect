@@ -22,10 +22,10 @@ import { PrismaClientService } from "@reintersect/database";
 // import { RedisService } from "@/redisService";
 import { BunContext } from "@effect/platform-bun/BunContext";
 import { Scope } from "effect/Scope";
-import { MeilisearchService } from "@/meilisearch";
-import { PosthogService } from "@/posthog";
+import { S3Service, MeilisearchService, PosthogService } from "@/services";
 import { WorkflowEngine } from "@effect/workflow";
 import { RunnerLayer } from "@/workflows/engine";
+import { Context } from "effect";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -57,7 +57,8 @@ export const defineServerEffectMutator = <
     | TransactionService
     | MeilisearchService
     | WorkflowEngine.WorkflowEngine
-    | PosthogService =
+    | PosthogService
+    | S3Service =
     | BunContext
     | PrismaClientService
     | WorkflowEngine.WorkflowEngine
@@ -66,7 +67,8 @@ export const defineServerEffectMutator = <
     | Scope
     | TransactionService
     | MeilisearchService
-    | PosthogService,
+    | PosthogService
+    | S3Service,
 >(
   validator: StandardSchemaV1<TInput, TOutput>,
   mutator: ServerMutatorDefinitionEffect<
@@ -91,11 +93,46 @@ export const defineServerEffectMutator = <
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>
-  > = async (options: {
-    args: TOutput;
-    ctx: TContext;
-    tx: Transaction<TSchema, TWrappedTransaction>;
-  }) => {
+  > = async (
+    options: {
+      args: TOutput;
+      ctx: TContext;
+      tx: Transaction<TSchema, TWrappedTransaction>;
+    },
+    context?: Context.Context<unknown>
+  ) => {
+    const altRunnable = context
+      ? mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+          Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
+          Effect.provide(context),
+          Effect.scoped,
+          Effect.annotateLogs({
+            mutationID: options.tx.mutationID,
+            clientID: options.tx.clientID,
+            location: options.tx.location,
+            reason: options.tx.reason,
+            mutator: mutator.name,
+            ...options.ctx,
+          }),
+          Effect.withLogSpan(`zero.mutate.${mutator.name}`),
+          Effect.tap(() =>
+            Effect.annotateCurrentSpan({
+              mutationID: options.tx.mutationID,
+              clientID: options.tx.clientID,
+              location: options.tx.location,
+              reason: options.tx.reason,
+              mutator: mutator.name,
+              ...options.ctx,
+            })
+          ),
+          Effect.tap(() =>
+            Effect.logTrace({
+              event: "completed_running_server_mutator",
+              message: `Completed running server mutator ${mutator.name}`,
+            })
+          )
+        )
+      : undefined;
     const runnable = MainLive.pipe(
       Effect.scoped,
       Effect.andThen((memoized) =>
@@ -137,7 +174,9 @@ export const defineServerEffectMutator = <
       )
     );
 
-    const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);
+    const result = await Effect.runPromiseExit(
+      altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>)
+    );
     if (result._op === "Failure") {
       throw new Error("Effect Error", { cause: result });
     }

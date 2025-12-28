@@ -4,12 +4,11 @@ import { postClientMutators } from "../client";
 import { JSONContent } from "@tiptap/core";
 import { runJob } from "@/worker/jobs/lib";
 import { Effect, Option } from "effect";
-import { assertCuid } from "@/effects";
+import { assertCuid } from "@/effectUtils";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
-import { PosthogService } from "@/posthog";
+import { PosthogService, MeilisearchService } from "@/services";
 import { TransactionService } from "../effect/txnService";
-import { MeilisearchService } from "@/meilisearch";
 import { assertPostIdValid, slugifyPostTitle } from "@/postUtils";
 import {
   activeTeamMemberHavingActiveMemberIdAndUserId,

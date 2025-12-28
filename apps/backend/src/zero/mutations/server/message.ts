@@ -2,7 +2,7 @@ import { messageClientMutators } from "../client";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect } from "effect";
-import { assertCuid } from "@/effects";
+import { assertCuid } from "@/effectUtils";
 
 export const messageServerMutators = {
   create: defineServerEffectMutator(
