@@ -4,7 +4,7 @@ import type { Member } from "@reintersect/database";
 import type { AuthContext } from "./AuthGuard.svelte";
 import { edenRaw } from "$lib/backendClient";
 import { captureException } from "@sentry/sveltekit";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 
 type TAuthClient = typeof auth;
 type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {

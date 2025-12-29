@@ -5,7 +5,7 @@
   import { ZERO_URL } from "$lib/constants";
   import { type Snippet } from "svelte";
   import { captureException } from "@sentry/sveltekit";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { useAuthContext } from "../AuthGuard.svelte";
 
   interface Props extends Omit<ZeroOptions, "schema" | "server" | "mutators" | "userID" | "auth"> {

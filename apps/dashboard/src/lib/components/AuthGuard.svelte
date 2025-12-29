@@ -22,7 +22,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { watch } from "runed";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { createAuthQuery } from "./authQuery";
 
   interface Props {

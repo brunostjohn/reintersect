@@ -6,6 +6,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
+  import { testIdProps } from "$lib/utils";
 
   const teamsQuery = useZeroQuery((ctx) => queries.circles.myCircles({ memberId: ctx.memberId }));
   const notificationsQuery = useZeroQuery((ctx) =>
@@ -32,7 +33,7 @@
   let createNewOpen = $state(false);
 </script>
 
-<Sidebar.Group class="desktop:no-drag">
+<Sidebar.Group class="desktop:no-drag" {...testIdProps("circlesSidebar")}>
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>

@@ -2,7 +2,7 @@
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { LoaderCircle, Trash } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { tick } from "svelte";
   import { useZero } from "$lib/components/zero";
   import { mutators } from "@reintersect/backend/zeroSchema";

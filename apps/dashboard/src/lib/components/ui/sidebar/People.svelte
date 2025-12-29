@@ -8,6 +8,7 @@
   import { Plus } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { testIdProps } from "$lib/utils";
 
   const personQuery = useZeroQuery((ctx) =>
     queries.people.myPeople({ memberId: ctx.memberId, orgId: ctx.orgId })
@@ -19,7 +20,7 @@
   );
 </script>
 
-<Sidebar.Group class="desktop:no-drag">
+<Sidebar.Group class="desktop:no-drag" {...testIdProps("peopleSidebar")}>
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>

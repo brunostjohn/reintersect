@@ -16,7 +16,7 @@
   import removeMarkdown from "remove-markdown";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { mutators } from "@/zero";
 
   let open = $state(false);

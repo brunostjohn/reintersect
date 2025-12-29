@@ -42,6 +42,12 @@ const COMMON_BACKEND_ENV = {
   SST_RESOURCE_ApolloBucket: JSON.stringify({ name: "apollo" }),
   SST_RESOURCE_AphroditeBucket: JSON.stringify({ name: "aphrodite" }),
   SST_RESOURCE_RESEND_API_KEY: JSON.stringify({ value: process.env.RESEND_API_KEY! }),
+  SST_RESOURCE_FEATUREBASE_JWT_SECRET: JSON.stringify({
+    value: process.env.FEATUREBASE_JWT_SECRET!,
+  }),
+  SST_RESOURCE_FEATUREBASE_USER_HASH_KEY: JSON.stringify({
+    value: process.env.FEATUREBASE_USER_HASH_KEY!,
+  }),
   AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID!,
   AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY!,
   WORKFLOW_TARGET_WORLD: "@workflow/world-postgres",
@@ -63,6 +69,8 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:5177",
     trace: "on-first-retry",
+    screenshot: "on-first-failure",
+    video: "on-first-retry",
   },
   projects: [
     {
@@ -89,16 +97,19 @@ export default defineConfig({
     },
     {
       name: "chromium",
+      testIgnore: "**/authenticated/**",
       use: { ...devices["Desktop Chrome"] },
     },
 
     {
       name: "firefox",
+      testIgnore: "**/authenticated/**",
       use: { ...devices["Desktop Firefox"] },
     },
 
     {
       name: "webkit",
+      testIgnore: "**/authenticated/**",
       use: { ...devices["Desktop Safari"] },
     },
 
@@ -140,7 +151,7 @@ export default defineConfig({
     },
     {
       // frontend
-      command: "pnpm vite dev --port 5177",
+      command: "pnpm vite build && pnpm vite preview --port 5177",
       name: "frontend",
       reuseExistingServer: false,
       timeout: 120 * 1000,

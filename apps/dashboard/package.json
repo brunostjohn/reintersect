@@ -11,6 +11,7 @@
     "deploy:prod": "wrangler pages deploy",
     "dev": "vite dev --host",
     "e2e": "infisical run --env=dev -- playwright test",
+    "e2e:report": "playwright show-report",
     "e2e:ui": "infisical run --env=dev -- playwright test --ui",
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",

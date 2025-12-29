@@ -3,7 +3,7 @@
   import { LoaderCircle, Trash } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {

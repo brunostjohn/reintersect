@@ -1,4 +1,4 @@
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
   const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;

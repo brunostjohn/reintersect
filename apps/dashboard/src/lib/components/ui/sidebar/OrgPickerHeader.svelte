@@ -7,7 +7,7 @@
   import { composerState } from "$lib/components/composer";
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";

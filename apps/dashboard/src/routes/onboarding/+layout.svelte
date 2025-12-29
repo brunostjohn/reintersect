@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { useTitleOverride } from "$lib/hooks";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
 
   interface Props {
     children: Snippet;

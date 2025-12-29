@@ -13,7 +13,7 @@
   import { useEdenWebSocket } from "$lib/hooks";
   import { edenRaw } from "$lib/backendClient";
   import { parse } from "superjson";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { captureException } from "@sentry/sveltekit";
 
   const notificationsQuery = useZeroQuery((ctx) =>

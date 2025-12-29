@@ -9,7 +9,7 @@
   import { edenRaw } from "$lib/backendClient";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "..";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { superForm } from "sveltekit-superforms";
   import { defaults } from "sveltekit-superforms/client";
   import { zod } from "sveltekit-superforms/adapters";

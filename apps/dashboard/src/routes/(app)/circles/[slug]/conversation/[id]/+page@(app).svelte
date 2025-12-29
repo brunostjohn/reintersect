@@ -4,7 +4,7 @@
   import { useTitle } from "$lib/hooks";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { getExtensions } from "@reintersect/ui/extensions";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
   import { PostView } from "$lib/components/teams/postView";

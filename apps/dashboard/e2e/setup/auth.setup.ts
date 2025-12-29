@@ -5,7 +5,7 @@ const userFile = "e2e/.auth/user.json";
 
 setup("authenticate as admin", async ({ page }) => {
   await page.goto("/auth");
-  await page.getByLabel("Email").fill("bruno@reintersect.com");
+  await page.getByLabel("Email").fill("brunost.john@icloud.com");
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.waitForURL("/auth/otp");

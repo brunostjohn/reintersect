@@ -1,6 +1,7 @@
 import { posthog } from "posthog-js";
 import { PUBLIC_POSTHOG_API_TOKEN, PUBLIC_POSTHOG_DEV_API_TOKEN } from "$env/static/public";
-import { browser, building, dev } from "$app/environment";
+import { browser, building } from "$app/environment";
+import { dev } from "$lib/utils";
 import { API_URL } from "./constants";
 
 // export const printAndDropEverything: BeforeSendFn = (result: unknown) =>

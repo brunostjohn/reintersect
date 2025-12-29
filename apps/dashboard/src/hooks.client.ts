@@ -11,7 +11,7 @@ import {
 } from "@sentry/sveltekit";
 import hog from "posthog-js";
 import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 import { API_URL } from "$lib/constants";
 import { cowsay } from "$lib/logger";
 

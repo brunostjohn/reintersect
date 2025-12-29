@@ -6,6 +6,7 @@
   import { usePrefetch } from "$lib/hooks";
   import { queries } from "@reintersect/backend/zeroSchema";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     name: string;
@@ -42,7 +43,10 @@
   <!-- <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()} -->
-  <Sidebar.MenuButton isActive={page.url.pathname.startsWith(`/circles/${slug}`)}>
+  <Sidebar.MenuButton
+    isActive={page.url.pathname.startsWith(`/circles/${slug}`)}
+    {...testIdProps("circleButton")}
+  >
     {#snippet child({ props })}
       <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
         <p>{emoji}</p>
