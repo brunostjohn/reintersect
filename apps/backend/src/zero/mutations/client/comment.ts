@@ -55,6 +55,8 @@ export const commentClientMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       if (repliesToId) {
+        yield* Effect.annotateCurrentSpan({ isReply: true });
+
         const subscriber = yield* tx
           .run(
             builder.teamMessageBoardPostCommentThreadSubscriber
@@ -110,7 +112,9 @@ export const commentClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
-      yield* tx
+      yield* Effect.annotateCurrentSpan({ commentId: id, memberId, userId, orgId });
+
+      const comment = yield* tx
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", id)
@@ -124,7 +128,12 @@ export const commentClientMutators = {
             )
             .one()
         )
-        .pipe(Effect.andThen(Option.fromNullable));
+        .pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.onError(() => Effect.annotateCurrentSpan({ commentFound: false }))
+        );
+
+      yield* Effect.annotateCurrentSpan({ commentFound: true, commentId: id, ...comment });
 
       yield* tx.mutate.teamMessageBoardPostComment.delete({
         id,

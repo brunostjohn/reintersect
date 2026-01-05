@@ -9,6 +9,7 @@ import { auth } from "@/auth";
 import { serverMutators } from "@/zero/mutations/server";
 import { startSpan } from "@sentry/opentelemetry";
 import { log } from "@/log";
+import { captureException } from "@sentry/node";
 
 const sql = postgres(
   `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
@@ -58,23 +59,23 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
                   );
                 } catch (error) {
                   log.error({ error, name, args }, "Error processing mutation");
+                  captureException(error, {
+                    extra: {
+                      name,
+                      args,
+                      zeroSession,
+                    },
+                    tags: {
+                      "zero.mutate.name": name,
+                      "zero.mutate.args": JSON.stringify(args),
+                    },
+                  });
                   throw error;
                 }
               }),
             request
           )
       );
-
-      // const result = await startSpan(
-      //   { name: "zero-process-push", op: "zero.push" },
-      //   async () =>
-      //     await processor.process(
-      //       await startSpan({ name: "zero-create-mutators", op: "zero.mutate" }, () =>
-      //         createServerMutators(zeroSession)
-      //       ),
-      //       request
-      //     )
-      // );
 
       return result;
     },

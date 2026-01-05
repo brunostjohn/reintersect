@@ -65,7 +65,6 @@ describe("[zero.client] teamMember.add", () => {
     "should fail if member already exists in team",
     Effect.fn(
       function* () {
-        // Bruno and Fabia are both in bruno-and-fabia team
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
             id: createId(),
