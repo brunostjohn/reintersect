@@ -57,6 +57,9 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
         const db = yield* PrismaService;
         const { getFile } = yield* S3Service;
 
+        yield* Effect.annotateCurrentSpan({ commentId });
+        yield* Effect.log("Finding comment");
+
         const comment = yield* db.teamMessageBoardPostComment
           .findFirstOrThrow({
             where: { id: commentId },
@@ -74,6 +77,8 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
         yield* assert(comment.author.user.firstName, "Author first name is required");
         yield* assert(comment.author.user.lastName, "Author last name is required");
         yield* assert(comment.post.aiGeneratedSummary, "Post ai generated summary is required");
+
+        yield* Effect.log("Comment found");
 
         return {
           id: commentId,
@@ -98,7 +103,7 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
           repliesToPostTitleMarkdown: convertToMarkdown(comment.post.title as JSONContent, "title"),
           repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary,
         };
-      }),
+      }).pipe(Effect.withSpan("FindComment")),
     }).pipe(Activity.retry({ times: 5 }));
 
     const task = yield* Activity.make({
@@ -117,6 +122,9 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
         const { taskUid, indexUid, status, type, enqueuedAt } =
           yield* meilisearch.comments.addDocument(comment);
 
+        yield* Effect.log("Document added to Meilisearch");
+        yield* Effect.annotateCurrentSpan({ taskUid, indexUid, status, type, enqueuedAt });
+
         return {
           taskUid,
           indexUid: indexUid ? Option.some(indexUid) : Option.none(),
@@ -124,7 +132,7 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
           type,
           enqueuedAt,
         };
-      }),
+      }).pipe(Effect.withSpan("AddToMeilisearch")),
     });
 
     return task;

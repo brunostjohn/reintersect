@@ -18,9 +18,10 @@
     >;
     onReplySelect?: () => void;
     openWriteThread?: boolean;
+    teamSlug: string;
   }
 
-  const { reply, onReplySelect = () => {}, openWriteThread = false }: Props = $props();
+  const { reply, onReplySelect = () => {}, openWriteThread = false, teamSlug }: Props = $props();
 
   const hover = useHover();
 
@@ -32,7 +33,7 @@
   <DropdownContextMenu.Area>
     <div
       class="flex flex-col gap-2 pt-2"
-      class:pb-2={reply.reactions?.length > 0 && openWriteThread}
+      class:pb-2={(reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0}
       class:pb-3={reply.reactions?.length > 0 && !openWriteThread}
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >
@@ -74,5 +75,5 @@
       </div>
     </div>
   </DropdownContextMenu.Area>
-  <ReplyDropdownContents {reply} isSubReply {onReplySelect} />
+  <ReplyDropdownContents {reply} isSubReply {onReplySelect} {teamSlug} />
 </DropdownContextMenu.Root>

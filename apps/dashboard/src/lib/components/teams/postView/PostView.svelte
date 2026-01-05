@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { Separator } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import type { JSONContent } from "@tiptap/core";
@@ -12,7 +13,7 @@
   import CreateNewPostReply from "./CreateNewPostReply.svelte";
 
   interface Props {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     teamSlug: string;
   }
 
@@ -42,7 +43,7 @@
 
   <Separator />
 
-  <Replies {post} />
+  <Replies {post} {teamSlug} />
 
   <CreateNewPostReply {post} />
 </div>

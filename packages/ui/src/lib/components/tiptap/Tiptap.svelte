@@ -77,7 +77,7 @@
   export const focusEditor = () => {
     editor?.commands.focus();
   };
-
+  export const blurEditor = () => editor?.commands.blur();
   export const getContent = () => editor?.getJSON();
   export const getTrimmedContent = () => trimJsonContent(editor?.getJSON()!);
   export const isContentEmpty = () => isEmptyContent(editor?.getJSON()!);

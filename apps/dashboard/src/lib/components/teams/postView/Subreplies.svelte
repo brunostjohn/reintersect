@@ -11,12 +11,18 @@
     >;
     handleReplySelect?: () => void;
     openWriteThread?: boolean;
+    teamSlug: string;
   }
 
-  const { replies, handleReplySelect = () => {}, openWriteThread = false }: Props = $props();
+  const {
+    replies,
+    handleReplySelect = () => {},
+    openWriteThread = false,
+    teamSlug,
+  }: Props = $props();
 </script>
 
 {#each replies as reply (reply.id)}
   <Separator />
-  <Subreply {reply} onReplySelect={handleReplySelect} {openWriteThread} />
+  <Subreply {reply} onReplySelect={handleReplySelect} {openWriteThread} {teamSlug} />
 {/each}

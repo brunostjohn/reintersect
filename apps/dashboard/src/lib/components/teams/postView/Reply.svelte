@@ -5,7 +5,8 @@
   import { Separator } from "@reintersect/ui";
   import { Avatar, DropdownContextMenu } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   import { wrapApollo } from "$lib/utils";
   import { useHover } from "$lib/hooks";
@@ -17,10 +18,11 @@
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
 
   interface Props {
-    reply: NonNullable<ThisPostResult>["comments"][number];
+    reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    teamSlug: string;
   }
 
-  const { reply }: Props = $props();
+  const { reply, teamSlug }: Props = $props();
 
   const hover = useHover();
 
@@ -87,11 +89,16 @@
         <ReplyReactionList {reply} class="mb-2" />
       </div>
     </DropdownContextMenu.Area>
-    <ReplyDropdownContents {reply} onReplySelect={handleReplyClick} />
+    <ReplyDropdownContents {reply} onReplySelect={handleReplyClick} {teamSlug} />
   </DropdownContextMenu.Root>
 
   {#if reply.replies?.length > 0}
-    <Subreplies replies={reply.replies} handleReplySelect={handleReplyClick} {openWriteThread} />
+    <Subreplies
+      replies={reply.replies}
+      handleReplySelect={handleReplyClick}
+      {openWriteThread}
+      {teamSlug}
+    />
   {/if}
 
   {#if openWriteThread}

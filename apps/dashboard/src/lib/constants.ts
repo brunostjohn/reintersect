@@ -1,4 +1,6 @@
-import { dev } from "$lib/utils";
+import { dev as svelteDev } from "$app/environment";
+
+export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
 
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
   const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;

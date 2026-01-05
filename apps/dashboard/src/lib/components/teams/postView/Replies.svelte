@@ -12,9 +12,10 @@
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+    teamSlug: string;
   }
 
-  const { post }: Props = $props();
+  const { post, teamSlug }: Props = $props();
 
   const auth = useAuthContext();
   const isSubscribed = $derived(
@@ -66,7 +67,7 @@
 
   {#if post?.comments}
     {#each post.comments.filter((comment) => !comment.repliesToId) as reply (reply.id)}
-      <Reply {reply} />
+      <Reply {reply} {teamSlug} />
     {/each}
   {/if}
 </div>

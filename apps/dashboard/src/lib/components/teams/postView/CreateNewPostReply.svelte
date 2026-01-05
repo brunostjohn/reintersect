@@ -16,6 +16,10 @@
   const { post }: Props = $props();
 
   let isFocused = $state(false);
+  let isEmpty = $state(true);
+  let previousIsEmpty = $state(true);
+  const shouldStick = $derived(!isEmpty || (isEmpty && isFocused && !previousIsEmpty));
+
   let editorRef: Tiptap | null = $state.raw(null);
   const z = useZero();
 
@@ -29,16 +33,31 @@
     );
 
     editorRef?.clearContent();
+    editorRef?.blurEditor();
+    isEmpty = true;
   };
 </script>
 
-<div class="bg-muted/50 flex flex-col gap-2 rounded-lg border p-4">
+<div
+  class="bg-muted/50 flex flex-col gap-2 rounded-lg border p-4"
+  class:sticky={shouldStick}
+  class:backdrop-blur-lg={shouldStick}
+  class:backdrop-brightness-50={shouldStick}
+  class:backdrop-saturate-200={shouldStick}
+  class:bottom-8={shouldStick}
+>
   <Tiptap
     type="comments"
     fuckYourPadding
     placeholder="Leave a reply..."
     onFocusChange={(focus) => {
       isFocused = focus;
+      previousIsEmpty = isEmpty;
+    }}
+    onContentChange={() => {
+      const newIsEmpty = editorRef?.isContentEmpty() ?? true;
+      previousIsEmpty = isEmpty;
+      isEmpty = newIsEmpty;
     }}
     bind:this={editorRef}
   />
