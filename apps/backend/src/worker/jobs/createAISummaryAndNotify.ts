@@ -5,7 +5,6 @@ import { log } from "@/log";
 import { convertToMarkdown } from "@/markdownConvert";
 import type { JSONContent } from "@tiptap/core";
 import { getModel } from "@/ai";
-import { Resource } from "sst";
 import { generateText } from "ai";
 import {
   createAISummaryPrompt,
@@ -16,6 +15,7 @@ import { getMeiliIndex } from "@/meilisearch";
 import removeMarkdown from "remove-markdown";
 import { getFile } from "@/fs";
 import assert from "assert";
+import { getResourceValue } from "@/utils";
 
 export const createAISummaryAndNotifyJob = createJob({
   id: "create-ai-summary-and-notify",
@@ -52,7 +52,7 @@ export const createAISummaryAndNotifyJob = createJob({
 
     log.debug({ contentMarkdown, titleMarkdown }, "Generated markdown");
 
-    const model = getModel(Resource.AI_SUMMARY_MODEL.value, {
+    const model = getModel(getResourceValue("AI_SUMMARY_MODEL"), {
       orgId,
       userId,
       teamId,

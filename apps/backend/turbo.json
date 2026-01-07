@@ -24,7 +24,15 @@
     },
     "dev": {
       "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:worker": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:zero": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
     },
     "build": {
       "dependsOn": [

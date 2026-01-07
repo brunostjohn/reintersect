@@ -9,6 +9,7 @@ import { LoggerLayer } from "@/log";
 import { SqlClient } from "@effect/sql";
 import { Reactivity } from "@effect/experimental";
 import { PrismaService } from "@reintersect/database";
+import { effectOpenTelemetry } from "@/sentry";
 
 const sqlLayer = Layer.scoped(
   SqlClient.SqlClient,
@@ -49,8 +50,8 @@ export const WorkflowEngineLayer = ClusterWorkflowEngine.layer.pipe(
       MeilisearchService.Default,
       PosthogService.Default,
       S3Service.Default,
-      BunFileSystem.layer
-      // effectOpenTelemetry
+      BunFileSystem.layer,
+      effectOpenTelemetry
     )
   )
 );
@@ -71,8 +72,8 @@ export const RunnerLayer = WorkflowsLayer.pipe(
       LivePrismaLayer.pipe(Layer.provide(Resource.Default)),
       MeilisearchService.Default,
       PosthogService.Default,
-      BunFileSystem.layer
-      // effectOpenTelemetry
+      BunFileSystem.layer,
+      effectOpenTelemetry
     )
   )
 );

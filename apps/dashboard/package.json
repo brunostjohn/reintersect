@@ -33,6 +33,7 @@
     "@playwright/test": "catalog:",
     "@reintersect/backend": "workspace:*",
     "@reintersect/database": "workspace:*",
+    "@reintersect/effect-atom-svelte": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",

@@ -1,4 +1,4 @@
-import { redirect, t } from "elysia";
+import { error, redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import { sign } from "jsonwebtoken";
@@ -6,16 +6,21 @@ import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
-import { appUrl, createFeaturebaseHash, createIntercomHash, uploadUserImage } from "@/utils";
+import {
+  appUrl,
+  createFeaturebaseHash,
+  createIntercomHash,
+  getResourceValue,
+  uploadUserImage,
+} from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
-import { Resource } from "sst";
-import { error } from "console";
 import { log } from "@/log";
 import { getMeiliIndex, meili } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
 import { TokenSearchRules } from "meilisearch";
 import assert from "assert";
+import { Resource } from "sst";
 
 export interface MemberInvite {
   memberId: string;
@@ -43,9 +48,15 @@ export const memberHandle = createElysia({
       user_email: user.email,
     };
 
-    const token = sign(intercomJwt, Resource.INTERCOM_API_SECRET.value, {
-      expiresIn: "1h",
-    });
+    const token = sign(
+      intercomJwt,
+      process.env.AVOID_SST_USE_INFISICAL
+        ? process.env.INTERCOM_API_SECRET!
+        : Resource.INTERCOM_API_SECRET.value,
+      {
+        expiresIn: "1h",
+      }
+    );
 
     return { token, hash: createIntercomHash(user.id) };
   })
@@ -64,9 +75,15 @@ export const memberHandle = createElysia({
       })),
     };
 
-    const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
-      algorithm: "HS256",
-    });
+    const token = sign(
+      userData,
+      process.env.AVOID_SST_USE_INFISICAL
+        ? process.env.FEATUREBASE_JWT_SECRET!
+        : Resource.FEATUREBASE_JWT_SECRET.value,
+      {
+        algorithm: "HS256",
+      }
+    );
 
     const hash = createFeaturebaseHash(user.id);
 
@@ -162,7 +179,7 @@ export const memberHandle = createElysia({
         },
       });
 
-      const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
+      const token = sign(userData, getResourceValue("FEATUREBASE_JWT_SECRET"), {
         algorithm: "HS256",
       });
 

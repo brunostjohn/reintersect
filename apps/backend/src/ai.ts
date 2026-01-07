@@ -2,10 +2,10 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createAzure } from "@ai-sdk/azure";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { withTracing } from "@posthog/ai";
-import { Resource } from "sst";
 import { posthog } from "./posthog";
 import type { Organization, Team, User } from "@reintersect/database";
 import { startSpan } from "@sentry/node";
+import { getResourceValue } from "@/utils";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
 
@@ -30,11 +30,11 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
 
             return response;
           }),
-        apiKey: Resource.AI_KEY.value,
+        apiKey: getResourceValue("AI_KEY"),
       });
     case "azure":
       return createAzure({
-        apiKey: Resource.AI_KEY.value,
+        apiKey: getResourceValue("AI_KEY"),
         fetch: async (url, fetchOptions) =>
           startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
             span.setAttribute("http.request.method", fetchOptions?.method);
@@ -55,7 +55,7 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
       });
     case "openrouter":
       return createOpenRouter({
-        apiKey: Resource.AI_KEY.value,
+        apiKey: getResourceValue("AI_KEY"),
         fetch: async (url, fetchOptions) =>
           startSpan({ op: "http.client", name: `${fetchOptions?.method} ${url}` }, async (span) => {
             span.setAttribute("http.request.method", fetchOptions?.method);
@@ -100,7 +100,7 @@ export const getModel = (
   { org, user, orgId, userId, team, teamId, properties, traceId }: GetModelOptions = {}
 ) =>
   withTracing(
-    resolveAIProvider(Resource.AI_PROVIDER.value as SupportedAIProvider)(model),
+    resolveAIProvider(getResourceValue("AI_PROVIDER") as SupportedAIProvider)(model),
     posthog,
     {
       ...appendObjectIf(!!traceId, {

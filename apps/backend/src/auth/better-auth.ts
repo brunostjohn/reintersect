@@ -21,7 +21,6 @@ import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
 import { log } from "../log";
-import { Resource } from "sst";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl, backendUrl, dev } from "../utils";
@@ -29,6 +28,7 @@ import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
+import { getResourceValue } from "@/utils";
 
 export type Auth = typeof auth;
 
@@ -173,7 +173,7 @@ export const auth = betterAuth({
     }),
     stripePlugin({
       stripeClient: stripe,
-      stripeWebhookSecret: Resource.STRIPE_WEBHOOK_SECRET.value,
+      stripeWebhookSecret: getResourceValue("STRIPE_WEBHOOK_SECRET"),
       createCustomerOnSignUp: false,
       // @ts-expect-error - for some reason types aren't inferred here
       authorizeReference: async ({ user, referenceId, action }) =>

@@ -59,7 +59,7 @@
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
-    "dev": "docker compose up -d && turbo run db:seed && turbo run dev email",
+    "dev": "pnpm clean && docker compose up -d && turbo run db:seed && turbo watch dev email dev:worker dev:zero",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",
