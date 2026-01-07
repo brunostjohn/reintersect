@@ -17,7 +17,7 @@
     "refresh:dev": "infisical run --env=staging --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage dev",
     "refresh:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst refresh --stage production",
     "sso": "aws sso login --sso-session=reintersect",
-    "test": "MEILISEARCH_URL=http://localhost:7700 infisical run --env=dev -- vitest",
+    "test": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest",
     "workflow:inspect": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow inspect runs --web",
     "workflow:setup": "WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres workflow-postgres-setup"
   },
