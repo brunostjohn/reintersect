@@ -86,6 +86,7 @@ export const createUndigestedNotificationJob = <
                 }
               );
               parent.setStatus({ code: 0, message: "failed" });
+              throw error;
             }
           }
         );

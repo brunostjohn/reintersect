@@ -8,6 +8,8 @@ import { InvalidArgumentException } from "../effect/errors";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "../..";
 import { S3Service, MeilisearchService, PosthogService } from "@/services";
+import { deleteNotificationsByDeleteKey } from "@/worker/notifications/lib/utils";
+import { InternalServerError } from "../effect/errors";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -106,6 +108,12 @@ export const teamServerMutators = {
             .one()
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* Effect.tryPromise({
+        try: async () => await deleteNotificationsByDeleteKey(`team::${team.id}`),
+        catch: (error) =>
+          new InternalServerError({ message: "Failed to delete notifications", cause: error }),
+      }).pipe(Effect.tapError((error) => Effect.logError(error, "Failed to delete notifications")));
 
       const task = yield* meilisearch.circles.deleteDocument(team.id);
 

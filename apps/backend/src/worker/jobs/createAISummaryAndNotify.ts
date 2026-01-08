@@ -27,6 +27,9 @@ export const createAISummaryAndNotifyJob = createJob({
   }),
   run: async ({ teamId, postId, userId, orgId }) => {
     log.info({ teamId, postId, userId, orgId }, "Creating AI summary");
+    // Stupid Bandaid fix for data races
+    // TODO: Remove this shit next
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
     const { result: post } = await db.teamMessageBoardPost.findUnique({
       where: {

@@ -69,6 +69,7 @@ export const createJob = <
                   }
                 );
                 parent.setStatus({ code: 0, message: "failed" });
+                throw error;
               }
             }
           );

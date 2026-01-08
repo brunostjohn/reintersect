@@ -16,6 +16,7 @@ export interface Notification {
       }
     | undefined;
   tags: string[];
+  deleteKeys: string[];
   subject: string;
   body: string;
   redirectUrl?: string;

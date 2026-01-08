@@ -1,6 +1,5 @@
 import assert from "node:assert";
 import { z } from "zod";
-
 import { createNotificationJob } from "@/worker/notifications/lib";
 import { db } from "@/db";
 import { appUrl, objectIf } from "@/utils";
@@ -27,8 +26,7 @@ export const newPostNotification = createNotificationJob({
         },
       },
     });
-
-    return members.map(({ memberId }) => memberId).filter((memberId) => memberId !== actorId);
+    return members.map(({ memberId }) => memberId);
   },
   create: async ({ postId }) => {
     const { result: post } = await db.teamMessageBoardPost.findUniqueOrThrow({
@@ -49,6 +47,7 @@ export const newPostNotification = createNotificationJob({
 
     return {
       tags: ["circles", "posts"],
+      deleteKeys: [`team::${post.team.id}`, `post::${postId}`],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary,
       avatar: getFile({ key: post.author.user.image }),

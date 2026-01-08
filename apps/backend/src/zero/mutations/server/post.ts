@@ -14,6 +14,8 @@ import {
   activeTeamMemberHavingActiveMemberIdAndUserId,
   teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
 } from "@/zero/utils";
+import { deleteNotificationsByDeleteKey } from "@/worker/notifications/lib/utils";
+import { InternalServerError } from "../effect/errors";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
@@ -130,11 +132,16 @@ export const postServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* assertCuid(postId);
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
       });
+
+      yield* Effect.tryPromise({
+        try: async () => await deleteNotificationsByDeleteKey(`post::${postId}`),
+        catch: (error) =>
+          new InternalServerError({ message: "Failed to delete notifications", cause: error }),
+      }).pipe(Effect.tapError((error) => Effect.logError(error, "Failed to delete notifications")));
 
       const task = yield* meilisearch.posts.deleteDocument(postId);
 

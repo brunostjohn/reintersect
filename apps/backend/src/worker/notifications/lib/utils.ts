@@ -5,6 +5,7 @@ import { DigestOptions, Notification } from "./createNotificationJobTypes";
 import { ChainableCommander } from "ioredis";
 import { stringify } from "superjson";
 import { z } from "zod";
+import { log } from "@/worker/log";
 
 export const extract = <Shape>(
   potential:
@@ -56,6 +57,7 @@ export const createNotifications = async (
     primaryAction,
     secondaryAction,
     tags,
+    deleteKeys,
   }: Notification & { notificationType: string },
   txn?: ChainableCommander
 ) => {
@@ -66,6 +68,7 @@ export const createNotifications = async (
       subject,
       avatar,
       redirectUrl,
+      deleteKeys,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       data: data as any,
       notificationType,
@@ -90,6 +93,37 @@ export const createNotifications = async (
   );
 
   if (!txn) await pipeline.exec();
+};
+
+export const deleteNotificationsByDeleteKey = async (
+  deleteKey: string,
+  txn?: ChainableCommander
+) => {
+  log.info({ deleteKey }, "deleting notifications by key");
+  const { result: notifications } = await db.notification.findMany({
+    where: {
+      deleteKeys: {
+        has: deleteKey,
+      },
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (notifications.length === 0) {
+    return;
+  }
+
+  const notificationIds = notifications.map((n) => n.id);
+
+  await db.notification.deleteMany({
+    where: {
+      id: {
+        in: notificationIds,
+      },
+    },
+  });
 };
 
 export const createDigestKeys = (
