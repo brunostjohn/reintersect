@@ -1,6 +1,13 @@
 {
   "extends": "@reintersect/typescript-config/base.json",
-  "exclude": [".sst/**/*", "dist/**/*", ".swc/**/*", ".workflows/**/*", ".workflows/**"],
+  "exclude": [
+    ".sst/**/*",
+    "dist/**/*",
+    ".swc/**/*",
+    ".workflows/**/*",
+    ".workflows/**",
+    ".workflows/*"
+  ],
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
