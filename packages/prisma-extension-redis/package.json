@@ -52,7 +52,7 @@
     "format": "biome format",
     "lint": "biome lint",
     "posttest": "bun run lint",
-    "prepare": "bun run compile",
+    "prepare": "bun compile",
     "pretest": "bunx prisma migrate dev --schema ./test/prisma/schema.prisma",
     "release": "semantic-release",
     "test": "bun test"

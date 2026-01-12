@@ -18,7 +18,7 @@ const addEnv = (command: string, env: Record<string, string>) => {
 
 const resetAndSeedDatabase = async () => {
   await execAsync(
-    addEnv("prisma db push --skip-generate --accept-data-loss --force-reset", {
+    addEnv("prisma db push --accept-data-loss --force-reset", {
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
       IN_PLAYWRIGHT: "true",
     }),

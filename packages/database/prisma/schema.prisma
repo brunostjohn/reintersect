@@ -1,7 +1,6 @@
 generator client {
-  provider        = "prisma-client-js"
-  previewFeatures = ["driverAdapters", "prismaSchemaFolder", "fullTextSearchPostgres", "typedSql", "tracing", "metrics"]
-  binaryTargets   = ["native", "debian-openssl-1.1.x", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
+  provider        = "prisma-client"
+  previewFeatures = ["fullTextSearchPostgres", "typedSql"]
   output          = "../generatedClient"
 }
 
@@ -16,11 +15,10 @@ generator zero {
 
 generator effect {
   provider         = "effect-prisma-generator"
-  output           = "../generatedEffect"
-  clientImportPath = "../generatedClient"
+  output           = "../generatedEffect/index.ts"
+  clientImportPath = "../generatedClient/client"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }

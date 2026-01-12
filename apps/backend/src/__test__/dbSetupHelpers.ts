@@ -19,7 +19,7 @@ const migrationOutputPath = resolve(tmpdir(), "reintersect-backend-test-migratio
 export async function generateDbInitSql() {
   const prismaSchemaPath = resolve(cwd(), "../../packages/database/prisma");
   await execAsync(
-    `prisma migrate diff --from-empty --to-schema-datamodel ${prismaSchemaPath} --script > ${migrationOutputPath}`,
+    `prisma migrate diff --from-empty --to-schema ${prismaSchemaPath} --script > ${migrationOutputPath}`,
     {
       cwd: resolve(cwd(), "../../packages/database"),
     }

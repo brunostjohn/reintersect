@@ -84,7 +84,7 @@
         {/if}
       {:else}
         {#each Array(2) as _, i (i)}
-          <div class="flex flex-row gap-1 px-1 py-1.5">
+          <div class="flex flex-row gap-1 px-1 py-1.5" {...testIdProps("circleSkeleton")}>
             <Skeleton class="ml-1 h-4 w-4" />
             <Skeleton class="h-4 w-full" />
           </div>

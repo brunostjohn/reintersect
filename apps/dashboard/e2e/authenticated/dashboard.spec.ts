@@ -13,6 +13,7 @@ test.describe("dashboard", () => {
     await page.goto("/");
     await expect(page.getByTestId("circlesSidebar")).toBeVisible();
 
+    await page.getByTestId("circleSkeleton").waitFor({ state: "detached" });
     await page.getByTestId("teamsEmptyState").waitFor({ state: "detached" });
 
     const circleButtons = await page.getByTestId("circleButton").all();

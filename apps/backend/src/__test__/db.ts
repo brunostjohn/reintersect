@@ -22,18 +22,7 @@ export const setupPglite = () => {
 type TestPrismaClient = ReturnType<typeof setupPglite>["prisma"];
 
 export const createTestPrismaLayer = (prisma: TestPrismaClient) =>
-  Layer.effect(
-    PrismaClientService,
-    Effect.succeed({
-      tx: prisma,
-      client: prisma,
-    })
-  );
-
-//   export const PrismaLayer = Layer.provide(
-//     PrismaService.Default,
-//     Layer.succeed(PrismaClientService, prisma),
-//   )
+  Layer.effect(PrismaClientService, Effect.succeed(prisma));
 
 export class PgliteTestService extends Context.Tag("PgliteTestService")<
   PgliteTestService,
@@ -83,7 +72,7 @@ export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
         });
       }
 
-      return { tx: prisma, client: prisma };
+      return prisma;
     })
   );
 
