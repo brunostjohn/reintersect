@@ -9,7 +9,7 @@ export class AssertionError extends Schema.TaggedError<AssertionError>("Assertio
 ) {}
 
 export const assert = Effect.fn("assert")(function* (
-  condition: boolean,
+  condition: unknown,
   message: string = "Assertion failed"
 ) {
   if (!condition) {

@@ -69,7 +69,11 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
                   team: true,
                 },
               },
-              author: true,
+              author: {
+                include: {
+                  user: true,
+                },
+              },
             },
           })
           .pipe(Effect.mapError((e) => new DbError({ message: e.message })));
@@ -94,14 +98,14 @@ export const AddCommentToMeilisearchLayer = AddCommentToMeilisearchWorkflow.toLa
           contentWithoutMarkdown: removeMarkdown(
             convertToMarkdown(comment.content as JSONContent, "comments")
           ),
-          authorFirstName: comment.author.user.firstName,
-          authorLastName: comment.author.user.lastName,
+          authorFirstName: comment.author.user.firstName!,
+          authorLastName: comment.author.user.lastName!,
           authorEmail: comment.author.user.email,
           authorAvatar: yield* getFile({ key: comment.author.user.image }),
-          authorSubtitle: comment.author.subtitle ?? undefined,
+          authorSubtitle: comment.author.subtitle ?? "",
           repliesToPostId: comment.postId,
           repliesToPostTitleMarkdown: convertToMarkdown(comment.post.title as JSONContent, "title"),
-          repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary,
+          repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary!,
         };
       }).pipe(Effect.withSpan("FindComment")),
     }).pipe(Activity.retry({ times: 5 }));
