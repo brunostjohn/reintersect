@@ -151,7 +151,7 @@ const makeClient = Effect.fn("worker.${id}.client")(function* <
   const redisClient = yield* RedisClientService;
   const queue = yield* Effect.try({
     try: () =>
-      new Queue<WorkerData<Fields>>(`background-jobs::job-{${id}}`, {
+      new Queue<WorkerData<Fields>>(`background-jobs#job-{${id}}`, {
         // @ts-expect-error - errors because our type union is different than theirs
         connection: redisClient.getConnection,
         ...options,
