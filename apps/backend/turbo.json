@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "refresh:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/ui#build"],
       "env": [
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
