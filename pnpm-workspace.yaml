@@ -199,7 +199,7 @@ catalog:
   posthog-node: ^5.1.1
   superjson: ^2.2.2
   tsx: ^4.19.2
-  turbo: 2.7.3
+  turbo: 2.7.4
   typescript: ^5.0.0
   undici-types: ^7.3.0
   y-protocols: ^1.0.6

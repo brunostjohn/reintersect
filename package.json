@@ -36,7 +36,8 @@
     "prettier": "catalog:",
     "turbo": "catalog:",
     "typescript-eslint": "catalog:",
-    "typescript-svelte-plugin": "^0.3.50"
+    "typescript-svelte-plugin": "^0.3.50",
+    "wait-on": "^9.0.1"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
@@ -59,7 +60,8 @@
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
-    "dev": "pnpm clean && docker compose up -d && turbo run db:seed && turbo watch dev email dev:worker dev:zero",
+    "dev": "turbo watch dev email dev:worker dev:zero",
+    "containers:up": "pnpm clean && docker compose up -d && wait-on tcp:5432",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",

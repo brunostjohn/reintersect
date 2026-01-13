@@ -13,7 +13,7 @@ import {
   activeTeamMemberHavingActiveMemberIdAndUserId,
   teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
 } from "@/zero/utils";
-import { deleteNotificationsByDeleteKey } from "@/worker/notifications/lib/utils";
+import { deleteNotificationsByDeleteKey } from "@/worker/lib/notifications/util";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(

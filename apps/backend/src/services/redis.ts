@@ -30,8 +30,9 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
         },
       ];
 
-      const connectionString = `redis://${Redacted.value(backendRedis).username}:${Redacted.value(backendRedis).password}@${Redacted.value(backendRedis).host}:${Redacted.value(backendRedis).port}`;
+      const connectionString = `redis://${Redacted.value(backendRedis).host}:${Redacted.value(backendRedis).port}`;
 
+      yield* Effect.log(`MAKING A REDIS IN ${dev ? "DEV" : "PROD"}`);
       const redis = yield* Effect.sync(() =>
         dev ? new Redis(connectionString) : new Redis.Cluster(clusterNodes, redisOptions)
       );
