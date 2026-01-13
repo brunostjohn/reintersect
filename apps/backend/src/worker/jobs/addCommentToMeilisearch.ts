@@ -1,21 +1,32 @@
-import { createJob } from "./lib";
-import { z } from "zod";
-import { db } from "@/db";
-import { getMeiliIndex } from "@/meilisearch";
-import { JsonValue } from "@reintersect/database";
-import { convertToMarkdown } from "@/markdownConvert";
-import { JSONContent } from "@tiptap/core";
-import removeMarkdown from "remove-markdown";
-import { getFile } from "@/fs";
-import assert from "assert";
+import { Effect, Schema } from "effect";
 
-export const addCommentToMeilisearchJob = createJob({
+import { PrismaService } from "@reintersect/database";
+import { S3Service, MeilisearchService } from "@/services";
+
+import { createJob } from "@/worker/lib/jobs";
+
+import { JsonValue } from "@reintersect/database";
+import { JSONContent } from "@tiptap/core";
+import { awaitMutation } from "./utils";
+import { assert } from "@/effectUtils";
+import { convertToMarkdown, convertToText } from "@/postUtils";
+
+export const AddCommentToMeilisearch = createJob({
   id: "add-comment-to-meilisearch",
-  payload: z.object({
-    commentId: z.string(),
+  payload: Schema.Struct({
+    commentId: Schema.String,
+    mutationId: Schema.Option(Schema.String),
   }),
-  run: async ({ commentId }) => {
-    const { result: comment } = await db.teamMessageBoardPostComment.findUniqueOrThrow({
+  run: Effect.fn("AddCommentToMeilisearchJob.run")(function* ({ commentId, mutationId }) {
+    const db = yield* PrismaService;
+    const { getFile } = yield* S3Service;
+    const meilisearch = yield* MeilisearchService;
+
+    yield* awaitMutation(mutationId);
+
+    yield* Effect.annotateCurrentSpan({ commentId });
+
+    const comment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
       where: { id: commentId },
       include: {
         post: {
@@ -29,39 +40,35 @@ export const addCommentToMeilisearchJob = createJob({
       },
     });
 
-    assert(comment.author.user.firstName, "Author first name is required");
-    assert(comment.author.user.lastName, "Author last name is required");
-    assert(comment.post.aiGeneratedSummary, "Post ai generated summary is required");
+    yield* Effect.annotateCurrentSpan({ comment });
 
-    await getMeiliIndex("comments").addDocuments(
-      [
-        {
-          id: commentId,
-          orgId: comment.post.team.orgId,
-          teamId: comment.post.team.id,
-          teamSlug: comment.post.team.slug,
-          teamEmoji: comment.post.team.emoji,
-          teamName: comment.post.team.name,
-          postId: comment.postId,
-          createdAt: Math.floor(new Date(Date.now()).getTime() / 1000),
-          content: comment.content as JsonValue,
-          contentMarkdown: convertToMarkdown(comment.content as JSONContent, "comments"),
-          contentWithoutMarkdown: removeMarkdown(
-            convertToMarkdown(comment.content as JSONContent, "comments")
-          ),
-          authorFirstName: comment.author.user.firstName,
-          authorLastName: comment.author.user.lastName,
-          authorEmail: comment.author.user.email,
-          authorAvatar: getFile({ key: comment.author.user.image }),
-          authorSubtitle: comment.author.subtitle ?? undefined,
-          repliesToPostId: comment.postId,
-          repliesToPostTitleMarkdown: convertToMarkdown(comment.post.title as JSONContent, "title"),
-          repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary,
-        },
-      ],
-      {
-        primaryKey: "id",
-      }
-    );
-  },
+    yield* assert(comment.author.user.firstName, "Author first name is required");
+    yield* assert(comment.author.user.lastName, "Author last name is required");
+    yield* assert(comment.post.aiGeneratedSummary, "Post ai generated summary is required");
+
+    yield* meilisearch.comments.addDocument({
+      id: commentId,
+      orgId: comment.post.team.orgId,
+      teamId: comment.post.team.id,
+      teamSlug: comment.post.team.slug,
+      teamEmoji: comment.post.team.emoji,
+      teamName: comment.post.team.name,
+      postId: comment.postId,
+      createdAt: Math.floor(new Date(Date.now()).getTime() / 1000),
+      content: comment.content as JsonValue,
+      contentMarkdown: yield* convertToMarkdown("comments", comment.content as JSONContent),
+      contentWithoutMarkdown: yield* convertToText("comments", comment.content as JSONContent),
+      authorFirstName: comment.author.user.firstName!,
+      authorLastName: comment.author.user.lastName!,
+      authorEmail: comment.author.user.email,
+      authorAvatar: yield* getFile({ key: comment.author.user.image }),
+      authorSubtitle: comment.author.subtitle ?? undefined,
+      repliesToPostId: comment.postId,
+      repliesToPostTitleMarkdown: yield* convertToMarkdown(
+        "title",
+        comment.post.title as JSONContent
+      ),
+      repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary!,
+    });
+  }),
 });

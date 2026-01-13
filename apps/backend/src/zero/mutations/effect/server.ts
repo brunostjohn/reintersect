@@ -5,7 +5,7 @@ import type {
   MutatorDefinitionTypes,
 } from "../../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
 import { Effect, Layer } from "effect";
-import { createTransactionLayer, TransactionService } from "./txnService";
+import { createTransactionLayer } from "./txnService";
 import type { Schema as LiveSchema } from "../../";
 import {
   AnyTransaction,
@@ -16,16 +16,9 @@ import {
   Schema,
   Transaction,
 } from "@rocicorp/zero";
-import { MainLive } from "@/effects";
-import { Resource } from "@/resource";
-import { PrismaClientService } from "@reintersect/database";
-// import { RedisService } from "@/redisService";
-import { BunContext } from "@effect/platform-bun/BunContext";
-import { Scope } from "effect/Scope";
-import { S3Service, MeilisearchService, PosthogService } from "@/services";
-import { WorkflowEngine } from "@effect/workflow";
-import { RunnerLayer } from "@/workflows/engine";
+import { LayersProvidedByMainLive, MainLive } from "@/effects";
 import { Context } from "effect";
+import { TransactionService } from "./txnService";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -48,27 +41,9 @@ export const defineServerEffectMutator = <
   TWrappedTransaction = DefaultWrappedTransaction,
   Success = void,
   Errors = never,
-  Requirements extends
-    | BunContext
-    | PrismaClientService
-    // | RedisService
-    | Resource
-    | Scope
-    | TransactionService
-    | MeilisearchService
-    | WorkflowEngine.WorkflowEngine
-    | PosthogService
-    | S3Service =
-    | BunContext
-    | PrismaClientService
-    | WorkflowEngine.WorkflowEngine
-    // | RedisService
-    | Resource
-    | Scope
-    | TransactionService
-    | MeilisearchService
-    | PosthogService
-    | S3Service,
+  Requirements extends LayersProvidedByMainLive | TransactionService =
+    | LayersProvidedByMainLive
+    | TransactionService,
 >(
   validator: StandardSchemaV1<TInput, TOutput>,
   mutator: ServerMutatorDefinitionEffect<
@@ -140,8 +115,7 @@ export const defineServerEffectMutator = <
           Effect.provide(
             Layer.mergeAll(
               createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>),
-              memoized,
-              RunnerLayer
+              memoized
             )
           ),
           Effect.scoped,

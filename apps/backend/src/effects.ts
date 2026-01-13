@@ -1,21 +1,43 @@
-import { Layer } from "effect";
+import { Layer, Effect } from "effect";
 import { LoggerLayer } from "./log";
 import { Resource } from "./resource";
 import { BunFileSystem } from "@effect/platform-bun";
 import { effectOpenTelemetry } from "./sentry";
-import { S3Service, LivePrismaLayer, PosthogService, MeilisearchService } from "./services";
+import {
+  S3Service,
+  LivePrismaLayer,
+  PosthogService,
+  MeilisearchService,
+  RedisClientService,
+  RedisKeyValueStoreLayer,
+  BackgroundJobs,
+  WaitTokens,
+  Notifications,
+} from "./services";
+import { PrismaService } from "@reintersect/database";
 
 export * from "./effectUtils";
 
-const merged = Layer.mergeAll(
+export const MainLiveUnmemoized = Layer.mergeAll(
   Resource.Default,
   LoggerLayer,
-  LivePrismaLayer.pipe(Layer.provide(Resource.Default)),
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer.pipe(Layer.provide(Resource.Default)))),
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
   BunFileSystem.layer,
+  RedisClientService.Default,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   effectOpenTelemetry
 );
 
-export const MainLive = Layer.memoize(merged);
+type ExtractLayers<T> = T extends Layer.Layer<infer U, infer V, infer W> ? U : never;
+export type LayersProvidedByMainLiveUnmemoized = ExtractLayers<typeof MainLiveUnmemoized>;
+
+export const MainLive = Layer.memoize(
+  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default))
+);
+
+type ExtractLayersFromEffect<T> = T extends Effect.Effect<infer U, infer V, infer W> ? U : never;
+export type LayersProvidedByMainLive = ExtractLayers<ExtractLayersFromEffect<typeof MainLive>>;

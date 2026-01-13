@@ -28,10 +28,6 @@ import { fromTypes } from "@elysiajs/openapi/gen";
 import { Resource } from "sst";
 import { mcp } from "./mcp";
 
-import { POST as flow } from "../.workflows/workflows.js";
-import { POST as step } from "../.workflows/steps.js";
-import { POST as webhook } from "../.workflows/webhook.js";
-
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
     tags: {
@@ -77,18 +73,6 @@ export const app = new Elysia()
   .get("/.well-known/oauth-protected-resource", oAuthProtectedResourceMetadata(auth), {
     parse: () => 1,
     detail: { tags: ["Auth"] },
-  })
-  .post("/.well-known/workflow/v1/flow", ({ request }) => flow(request), {
-    parse: () => 1,
-    detail: { tags: ["Workflow"] },
-  })
-  .post("/.well-known/workflow/v1/step", ({ request }) => step(request), {
-    parse: () => 1,
-    detail: { tags: ["Workflow"] },
-  })
-  .all("/.well-known/workflow/v1/webhook/:token", ({ request }) => webhook(request), {
-    parse: () => 1,
-    detail: { tags: ["Workflow"] },
   })
   .all("/auth/*", betterAuthView, { parse: () => null, detail: { tags: ["Auth"] } })
   .all("/mcp/*", ({ request }) => mcp(request), { parse: () => null, detail: { tags: ["MCP"] } })

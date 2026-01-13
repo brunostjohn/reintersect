@@ -5,7 +5,8 @@ import { DigestOptions, Notification } from "./createNotificationJobTypes";
 import { ChainableCommander } from "ioredis";
 import { stringify } from "superjson";
 import { z } from "zod";
-import { log } from "@/worker/log";
+import { Effect } from "effect";
+import { PrismaService } from "@reintersect/database";
 
 export const extract = <Shape>(
   potential:
@@ -95,36 +96,38 @@ export const createNotifications = async (
   if (!txn) await pipeline.exec();
 };
 
-export const deleteNotificationsByDeleteKey = async (
-  deleteKey: string,
-  txn?: ChainableCommander
-) => {
-  log.info({ deleteKey }, "deleting notifications by key");
-  const { result: notifications } = await db.notification.findMany({
-    where: {
-      deleteKeys: {
-        has: deleteKey,
-      },
-    },
-    select: {
-      id: true,
-    },
-  });
+export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
+  function* (deleteKey: string) {
+    const db = yield* PrismaService;
 
-  if (notifications.length === 0) {
-    return;
+    const notifications = yield* db.notification.findMany({
+      where: {
+        deleteKeys: {
+          has: deleteKey,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (notifications.length === 0) {
+      return;
+    }
+
+    const notificationIds = notifications.map(({ id }) => id);
+
+    yield* db.notification.deleteMany({
+      where: {
+        id: {
+          in: notificationIds,
+        },
+      },
+    });
+
+    return notificationIds;
   }
-
-  const notificationIds = notifications.map((n) => n.id);
-
-  await db.notification.deleteMany({
-    where: {
-      id: {
-        in: notificationIds,
-      },
-    },
-  });
-};
+);
 
 export const createDigestKeys = (
   memberIds: string[],

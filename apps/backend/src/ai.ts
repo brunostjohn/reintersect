@@ -5,7 +5,9 @@ import { withTracing } from "@posthog/ai";
 import { posthog } from "./posthog";
 import type { Organization, Team, User } from "@reintersect/database";
 import { startSpan } from "@sentry/node";
+import { Data, Effect } from "effect";
 import { getResourceValue } from "@/utils";
+import { generateText as generateTextAi } from "ai";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
 
@@ -131,3 +133,16 @@ export const getModel = (
       },
     }
   );
+
+export class GenerateTextError extends Data.TaggedError("GenerateTextError")<{
+  readonly originalError: unknown;
+}> {}
+
+export const generateText = Effect.fn("generateText")(function* (
+  opts: Parameters<typeof generateTextAi>[0]
+) {
+  return yield* Effect.tryPromise({
+    try: () => generateTextAi(opts),
+    catch: (error) => new GenerateTextError({ originalError: error }),
+  });
+});

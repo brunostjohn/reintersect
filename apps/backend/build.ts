@@ -1,5 +1,4 @@
 import { bunPluginPino } from "bun-plugin-pino";
-import { workflowTransformPlugin } from "./workflowTransform";
 import { sentryBunPlugin } from "./sentryPlugin";
 import { execSync } from "child_process";
 
@@ -20,7 +19,6 @@ await Bun.build({
   //   },
   plugins: [
     bunPluginPino({ transports: ["@axiomhq/pino"] }),
-    workflowTransformPlugin(),
     sentryBunPlugin({
       project: "backend",
       org: "reintersect",

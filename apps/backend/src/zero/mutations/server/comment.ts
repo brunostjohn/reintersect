@@ -1,5 +1,4 @@
-import { createNotification } from "@/worker/notifications/lib";
-import { MeilisearchService, PosthogService } from "@/services";
+import { BackgroundJobs, MeilisearchService, Notifications, PosthogService } from "@/services";
 import { defineServerEffectMutator } from "../effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
@@ -8,8 +7,6 @@ import { commentClientMutators } from "../client";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "../..";
 import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
-import { InternalServerError } from "../effect/errors";
-import { AddCommentToMeilisearchWorkflow } from "@/workflows/addCommentToMeilisearch";
 
 export const commentServerMutators = {
   delete: defineServerEffectMutator(
@@ -39,6 +36,8 @@ export const commentServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
+      const schedule = yield* BackgroundJobs;
+      const notify = yield* Notifications;
 
       yield* assertCuid(id);
 
@@ -71,29 +70,18 @@ export const commentServerMutators = {
         },
       });
 
-      yield* Effect.tryPromise({
-        try: async () => {
-          await createNotification("new-post-reply", {
-            payload: {
-              replyId: id,
-            },
-            idempotencyKey: id,
-            actorId: memberId,
-          });
+      yield* notify("new-post-reply", {
+        payload: {
+          replyId: id,
         },
-        catch: (e) =>
-          new InternalServerError({
-            message: "Failed to create notification and add comment to MeiliSearch",
-            cause: e,
-          }),
+        actorId: memberId,
+        idempotencyKey: id,
       });
 
-      const _executionId = yield* AddCommentToMeilisearchWorkflow.execute(
-        { commentId: id },
-        {
-          discard: true,
-        }
-      );
+      yield* schedule("add-comment-to-meilisearch", {
+        payload: { commentId: id },
+        idempotencyKey: id,
+      });
     })
   ),
 };
