@@ -16,7 +16,7 @@
   import removeMarkdown from "remove-markdown";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
-  import { dev } from "$lib/utils";
+  import { dev, testIdProps } from "$lib/utils";
   import { mutators } from "@/zero";
 
   let open = $state(false);
@@ -248,6 +248,7 @@
       onkeydown={handleSubmitKeyDown}
     >
       <Tiptap
+        {...testIdProps("titleEditor")}
         class="mb-4 text-3xl font-semibold"
         placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
@@ -258,6 +259,7 @@
       />
 
       <Tiptap
+        {...testIdProps("contentEditor")}
         onContentChange={recalculateIsSubmittable}
         json={content}
         bind:this={editorRef}
@@ -269,7 +271,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Start Conversation <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

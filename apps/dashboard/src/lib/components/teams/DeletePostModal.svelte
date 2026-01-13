@@ -5,6 +5,8 @@
   import { toast } from "svelte-sonner";
   import { dev } from "$lib/utils";
   import { mutators } from "@reintersect/backend/zeroSchema";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
 
   interface Props {
     postId: string;
@@ -40,6 +42,7 @@
       dialogOpen = false;
 
       toast.success("Conversation deleted!");
+      goto(resolve(`/circles/${teamSlug}`));
     } catch (error) {
       toast.error("Failed to delete conversation", {
         description: dev ? JSON.stringify(error) : "Please try again later.",
