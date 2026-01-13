@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Schema, Effect } from "effect";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { CreateUndigestedNotificationJobOptions } from "./types";
 
@@ -21,4 +21,22 @@ export const createUndigestedNotification = <
   MembersDependencies,
   Errors,
   Dependencies
->) => ({ id, payload }) as const;
+>) =>
+  ({
+    id,
+    payload,
+    isDigested: false,
+    run: Effect.fn(`notifications.${id}.run`)(function* (
+      payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+      actorId: string | undefined
+    ) {
+      const members = yield* membersToNotify(payload, actorId);
+      const notification = yield* create(payload);
+      // yield* createNotifications(members, { ...notification, notificationType: id });
+    }),
+    isJob: (jobId: string) => jobId.startsWith(id),
+    parsePayload: (payloadUnknown: unknown) =>
+      Schema.decodeUnknown(payload)(payloadUnknown).pipe(
+        Effect.withSpan(`notifications.${id}.parsePayload`)
+      ),
+  }) as const;

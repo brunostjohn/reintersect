@@ -10,6 +10,7 @@ import { Effect, Layer } from "effect";
 import { MainLiveUnmemoized } from "@/effects";
 import { jobs } from "./jobsList";
 import { Notifications } from "@/services";
+import { NotificationsOnWorker } from "@/worker/services";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -37,7 +38,12 @@ new Elysia()
 
 const allJobs = jobs.map((job) => job.layer) as JobLayers[];
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
-  Layer.provide(MainLiveUnmemoized.pipe(Layer.merge(Notifications.Default)))
+  Layer.provide(
+    MainLiveUnmemoized.pipe(
+      Layer.merge(Notifications.Default),
+      Layer.merge(NotificationsOnWorker.Default)
+    )
+  )
 );
 
 JobsLive.pipe(Layer.launch, Effect.scoped, BunRuntime.runMain);
