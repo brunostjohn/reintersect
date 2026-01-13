@@ -8,6 +8,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
   import { PostView } from "$lib/components/teams/postView";
+  import { Sticker } from "@reintersect/ui/icons";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
@@ -47,8 +48,16 @@
 
 {#if thisPostQuery.current}
   <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
-
   <PostView post={thisPostQuery.current} {teamSlug} />
+{:else if thisPostQuery?.details?.type === "complete" && !thisPostQuery.current}
+  <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden">
+    <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+      <Sticker class="size-10 text-muted-foreground" />
+      <p class="max-w-sm text-center text-muted-foreground">
+        This post does not exist or has been deleted.
+      </p>
+    </div>
+  </div>
 {:else if !thisPostQuery.current}
   <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
     <Skeleton class="h-[32rem] w-full" />

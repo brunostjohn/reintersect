@@ -177,7 +177,7 @@
           {personQuery.current.user?.lastName}
         </p>
         {#if personQuery.current.subtitle}
-          <p class="text-muted-foreground text-sm leading-none">{personQuery.current.subtitle}</p>
+          <p class="text-sm leading-none text-muted-foreground">{personQuery.current.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -186,7 +186,14 @@
     {/if}
   </div>
 
-  {#if !personQuery.current}
+  {#if personQuery?.details?.type === "complete" && !personQuery.current}
+    <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+      <Sticker class="size-10 text-muted-foreground" />
+      <p class="max-w-sm text-center text-muted-foreground">
+        This person does not exist or has been deleted.
+      </p>
+    </div>
+  {:else if !personQuery.current}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
@@ -201,23 +208,6 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if personQuery.details?.type === "error"}
-    <div
-      class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
-    >
-      <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
-          {#if !personQuery.current}
-            This person does not exist or has been deleted.
-          {:else}
-            <!-- unreachable? -->
-            There was an error loading the conversation with this person. Please try again later, or
-            make sure you are connected to the internet.
-          {/if}
-        </p>
-      </div>
-    </div>
   {:else}
     <MessageDisplay
       id={toMemberId}
@@ -228,49 +218,51 @@
     />
   {/if}
 
-  <!-- eslint-disable-next-line svelte/valid-compile -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
-    onkeydown={handleKeyDown}
-    onkeypress={onKeyPress}
-    onkeyup={onKeyUp}
-  >
-    {#if activeTypers.length > 0}
-      <div
-        class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
-        transition:fly={{ y: 100 }}
-      >
-        <TypersWrapper typers={activeTypers} />
-      </div>
-    {/if}
+  {#if personQuery.current}
+    <!-- eslint-disable-next-line svelte/valid-compile -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class={cn(
-        "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
-        "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
-        {
-          "border-muted-foreground/30": editorFocused,
-        }
-      )}
+      class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
+      onkeydown={handleKeyDown}
+      onkeypress={onKeyPress}
+      onkeyup={onKeyUp}
     >
-      <TopAccessories editorRef={editor} />
-      <div class="w-full px-2">
-        <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
-          <Tiptap
-            placeholder="Type a message"
-            disableDefaultExtensions
-            fuckYourPadding
-            placeholderOnlyFirstLine
-            ignoreEnter
-            onFocusChange={(focus) => (editorFocused = focus)}
-            onContentChange={updateReadyToSend}
-            class="p-3"
-            type="messages"
-            bind:this={editor}
-          />
-          <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+      {#if activeTypers.length > 0}
+        <div
+          class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
+          transition:fly={{ y: 100 }}
+        >
+          <TypersWrapper typers={activeTypers} />
+        </div>
+      {/if}
+      <div
+        class={cn(
+          "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
+          "w-full bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+          {
+            "border-muted-foreground/30": editorFocused,
+          }
+        )}
+      >
+        <TopAccessories editorRef={editor} />
+        <div class="w-full px-2">
+          <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
+            <Tiptap
+              placeholder="Type a message"
+              disableDefaultExtensions
+              fuckYourPadding
+              placeholderOnlyFirstLine
+              ignoreEnter
+              onFocusChange={(focus) => (editorFocused = focus)}
+              onContentChange={updateReadyToSend}
+              class="p-3"
+              type="messages"
+              bind:this={editor}
+            />
+            <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+          </div>
         </div>
       </div>
     </div>
-  </div>
+  {/if}
 </div>
