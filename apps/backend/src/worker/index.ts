@@ -10,7 +10,8 @@ import { Effect, Layer } from "effect";
 import { MainLiveUnmemoized } from "@/effects";
 import { jobs } from "./jobsList";
 import { Notifications } from "@/services";
-import { NotificationsOnWorker } from "@/worker/services";
+import { NotificationsOnWorker, NotificationStream } from "@/worker/services";
+import { NotificationsLive as NotificationsLiveHandler } from "./notificationHandler";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -46,4 +47,8 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   )
 );
 
-JobsLive.pipe(Layer.launch, Effect.scoped, BunRuntime.runMain);
+const NotificationsLive = NotificationsLiveHandler.pipe(Layer.provide(NotificationStream.Default));
+
+const AllLive = Layer.merge(JobsLive, NotificationsLive);
+
+AllLive.pipe(Layer.launch, Effect.scoped, BunRuntime.runMain);
