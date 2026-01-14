@@ -43,7 +43,6 @@
         !membersInCircleQuery.current?.some((member) => member.member?.userId === user.userId)
     )
   );
-
   const z = useZero();
 
   const handleItemSelect = async (memberId: string) => {
@@ -98,8 +97,8 @@
               Invite new person
             </Button>
           </Command.Empty>
-          {#if isFetchingMembersNotInCircle && membersNotInCircle}
-            {#each membersNotInCircle ?? [] as member (member.id)}
+          {#if !isFetchingMembersNotInCircle && membersNotInCircle}
+            {#each membersNotInCircle as member (member.id)}
               <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
                 <Avatar.Root>
                   <Avatar.Image src={wrapApollo(member?.user?.image)} />

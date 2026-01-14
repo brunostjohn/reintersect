@@ -36,7 +36,7 @@
   const table = $derived(
     createSvelteTable({
       get data() {
-        return zeroQuery.current.filter((member) => member?.member?.user) ?? [];
+        return zeroQuery.current?.filter((member) => member?.member?.user) ?? [];
       },
       columns,
       getCoreRowModel: getCoreRowModel(),

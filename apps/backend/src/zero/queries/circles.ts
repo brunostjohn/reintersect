@@ -23,7 +23,7 @@ export const circleQueries = {
     type({
       memberId: "string",
       circleSlug: "string",
-      searchValue: "string?",
+      searchValue: "string | undefined",
     }),
     ({ args: { memberId, circleSlug, searchValue } }) =>
       builder.teamMember
