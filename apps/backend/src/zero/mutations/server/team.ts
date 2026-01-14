@@ -68,7 +68,7 @@ export const teamServerMutators = {
         emoji: createdTeam.emoji,
         slug: createdTeam.slug,
         orgId: createdTeam.orgId,
-        image: yield* getFile({ key: createdTeam.image }),
+        image: createdTeam.image ? yield* getFile({ key: createdTeam.image }) : undefined,
       });
 
       yield* Effect.log(task, "Added team to MeiliSearch");
