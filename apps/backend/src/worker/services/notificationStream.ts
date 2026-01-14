@@ -13,18 +13,27 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
     effect: Effect.gen(function* () {
       const redis = yield* RedisClientService;
 
+      yield* Effect.logDebug("creating stream for notifications");
+
       const stream = Stream.asyncScoped(
         Effect.fn(`notifications.stream`)(function* (
           emit: StreamEmit.Emit<
             Scope.Scope,
             CreateWorkerError,
-            Job<WorkerData<AllNotificationPayloadTypes>>,
+            Job<
+              WorkerData<AllNotificationPayloadTypes> & { actorId: string; notificationId: string }
+            >,
             void
           >
         ) {
           const worker = yield* Effect.try({
             try: () =>
-              new Worker<WorkerData<AllNotificationPayloadTypes>>(
+              new Worker<
+                WorkerData<AllNotificationPayloadTypes> & {
+                  actorId: string;
+                  notificationId: string;
+                }
+              >(
                 `background-jobs#notifications`,
                 async (job) => {
                   await continueTrace(

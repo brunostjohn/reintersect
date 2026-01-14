@@ -1,8 +1,103 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Sink, Stream, Array } from "effect";
 import { NotificationStream } from "./services";
+import type { Job } from "bullmq";
+import { WorkerData } from "./lib/jobs";
+import { AllNotificationPayloadTypes, notifications } from "./notificationsList";
 
+// @effect-diagnostics-next-line scopeInLayerEffect:off
 export const NotificationsLive = Layer.effectDiscard(
   Effect.gen(function* () {
-    const stream = yield* NotificationStream;
-  })
+    const ns = yield* NotificationStream;
+    const stream = yield* ns.getStream;
+
+    const sink = Sink.forEach(
+      Effect.fn("notifications.sink.forEach")(function* (
+        queuedJob: Job<
+          WorkerData<AllNotificationPayloadTypes> & { actorId: string; notificationId: string }
+        >
+      ) {
+        const {
+          name,
+          data: { actorId, payload },
+        } = queuedJob;
+
+        yield* Effect.log(`running job for ${name}`);
+
+        const notification = yield* Array.findFirst(notifications, matchesName(name)).pipe(
+          Effect.onError((cause) =>
+            Effect.gen(function* () {
+              yield* Effect.annotateCurrentSpan({ foundJob: false });
+              yield* Effect.logError(`failed to find job with id ${name}`, { cause });
+            })
+          )
+        );
+
+        yield* Effect.annotateCurrentSpan({
+          jobId: notification.id,
+          foundJob: true,
+        });
+        yield* Effect.log(`found job ${notification.id} for name ${name}`);
+
+        yield* runResolvedJob({
+          job: notification,
+          actorId,
+          name,
+          payload,
+        }).pipe(
+          Effect.onError((cause) =>
+            Effect.gen(function* () {
+              yield* Effect.logError(`failed to run job ${notification.id}`, { cause });
+              yield* Effect.annotateCurrentSpan({ failed: true });
+            })
+          )
+        );
+
+        yield* Effect.annotateCurrentSpan({
+          success: true,
+        });
+      })
+    );
+
+    yield* Stream.run(stream, sink).pipe(Effect.forkScoped);
+  }).pipe(Effect.withSpan("notifications.layer"))
 );
+
+const matchesName = (name: string) => (notification: (typeof notifications)[number]) =>
+  notification.isDigested
+    ? notification.first.isJob(name) || notification.digested.isJob(name)
+    : notification.isJob(name);
+
+const runResolvedJob = Effect.fn("runResolvedJob")(function* ({
+  job,
+  actorId,
+  name,
+  payload: payloadUnknown,
+}: {
+  job: (typeof notifications)[number];
+  actorId: string | undefined;
+  payload: unknown;
+  name: string;
+}) {
+  if (!job.isDigested) {
+    const payload = yield* job.parsePayload(payloadUnknown);
+    // todo: fix type error
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return yield* job.run(payload as any, actorId);
+  }
+
+  const { digested, first } = job;
+
+  if (first.isJob(name)) {
+    const payload = yield* first.parsePayload(payloadUnknown);
+    // todo: fix type error
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return yield* first.run(payload as any, actorId);
+  }
+
+  if (digested.isJob(name)) {
+    const payload = yield* digested.parsePayload(payloadUnknown);
+    // todo: fix type error
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return yield* digested.run(payload as any);
+  }
+});
