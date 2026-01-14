@@ -33,7 +33,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabia = await db.user.create({
     data: {
-      id: "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e",
+      id: "cip2h67zdjue6z1hpm229ilo",
       name: "Fabia Becaus",
       email: "fabia@reintersect.com",
       image: "fabiaprofile.jpg",
@@ -87,7 +87,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabiaMember = await db.member.create({
     data: {
-      id: "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e",
+      id: "g3fqi8eda9sbsg1jd437idum",
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
