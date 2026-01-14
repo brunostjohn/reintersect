@@ -21,7 +21,6 @@
     "strictNullChecks": true,
     "strict": true,
     "target": "ES2022",
-    "types": ["bun-types"],
     "plugins": [
       {
         "name": "typescript-svelte-plugin"

@@ -13,10 +13,10 @@ import {
   jwt,
   customSession,
   mcp,
-  oidcProvider,
+  // oidcProvider,
 } from "better-auth/plugins";
-import { passkey } from "better-auth/plugins/passkey";
-import { sso } from "better-auth/plugins/sso";
+import { passkey } from "@better-auth/passkey";
+import { sso } from "@better-auth/sso";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
@@ -62,11 +62,11 @@ export const auth = betterAuth({
   //   },
   // },
   plugins: [
-    oidcProvider({
-      loginPage: `${appUrl}/auth/openid`,
-      useJWTPlugin: true,
-      consentPage: `${appUrl}/auth/openid/consent`,
-    }),
+    // oidcProvider({
+    //   loginPage: `${appUrl}/auth/openid`,
+    //   useJWTPlugin: true,
+    //   consentPage: `${appUrl}/auth/openid/consent`,
+    // }),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
       resource: `${backendUrl}/mcp`,

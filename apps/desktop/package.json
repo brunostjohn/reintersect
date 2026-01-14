@@ -37,6 +37,7 @@
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/backend": "workspace:*",
+    "@reintersect/better-auth-electron": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
