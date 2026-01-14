@@ -16,7 +16,7 @@
   );
 </script>
 
-{#if searchQuery.current.length > 0}
+{#if searchQuery.current && searchQuery.current.length > 0}
   <Command.Group heading="Recent searches">
     {#each dedupedQueries as search (search.id)}
       <RecentSearchResolver item={search} />
