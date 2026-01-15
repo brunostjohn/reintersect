@@ -25,6 +25,8 @@
     })
   );
 
+  const members = $derived(zeroQuery.current?.filter((member) => member?.member?.user) ?? []);
+
   type DataTableProps = {
     slug: string;
   };
@@ -33,28 +35,28 @@
 
   const columns = $derived(membersTableColumns(slug));
 
-  const table = $derived(
-    createSvelteTable({
-      get data() {
-        return zeroQuery.current?.filter((member) => member?.member?.user) ?? [];
+  const table = createSvelteTable({
+    get data() {
+      return members;
+    },
+    get columns() {
+      return columns;
+    },
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    onPaginationChange: (updater) => {
+      if (typeof updater === "function") {
+        pagination = updater(pagination);
+      } else {
+        pagination = updater;
+      }
+    },
+    state: {
+      get pagination() {
+        return pagination;
       },
-      columns,
-      getCoreRowModel: getCoreRowModel(),
-      getPaginationRowModel: getPaginationRowModel(),
-      onPaginationChange: (updater) => {
-        if (typeof updater === "function") {
-          pagination = updater(pagination);
-        } else {
-          pagination = updater;
-        }
-      },
-      state: {
-        get pagination() {
-          return pagination;
-        },
-      },
-    })
-  );
+    },
+  });
 </script>
 
 <div>
@@ -105,7 +107,7 @@
         </Table.Body>
       </Table.Root>
     {:else}
-      <div class="text-muted-foreground flex flex-col items-center gap-1 p-4">
+      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
         <LoaderCircle class="animate-spin" />
         <p>Fetching members...</p>
       </div>
