@@ -1,4 +1,5 @@
 import { PrismaClient } from "../generatedClient";
+import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
 export const FABIA_USER_ID = "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e";
@@ -19,6 +20,37 @@ export const BRUNO_AND_FABIA_TEAM_ID = "cmdofvr2e000vslkazap3sv8k";
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
 
 export const seed = async (db: PrismaClient) => {
+  const reintersect = await db.organization.create({
+    data: {
+      id: "cmanzrqqm0000slrsjhj9jy3h",
+      name: "Reintersect",
+      slug: "reintersect",
+      logo: "reintersect-logo.png",
+      stripeCustomerId: "cus_SJJVBgMEnE3QS6",
+    },
+  });
+
+  for (let i = 12; i > 0; i--) {
+    const testUser = await db.user.create({
+      data: {
+        id: createId(),
+        email: `user${i}@reintersect.com`,
+        emailVerified: true,
+        image: `testprofile.jpg`,
+        name: `Test User ${i}`,
+        firstName: `Test`,
+        lastName: `User ${i}`,
+      },
+    });
+    await db.member.create({
+      data: {
+        organizationId: reintersect.id,
+        userId: testUser.id,
+        role: "member",
+      },
+    });
+  }
+
   const bruno = await db.user.create({
     data: {
       id: "cmao5r0yt0000sldml15grfup",
@@ -64,16 +96,6 @@ export const seed = async (db: PrismaClient) => {
       image: "evanprofile.jpg",
       firstName: "Austin",
       lastName: "Powers",
-    },
-  });
-
-  const reintersect = await db.organization.create({
-    data: {
-      id: "cmanzrqqm0000slrsjhj9jy3h",
-      name: "Reintersect",
-      slug: "reintersect",
-      logo: "reintersect-logo.png",
-      stripeCustomerId: "cus_SJJVBgMEnE3QS6",
     },
   });
 
