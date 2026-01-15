@@ -49,9 +49,7 @@ const client =
         dsn: Resource.SENTRY_DSN.value,
         skipOpenTelemetrySetup: true,
         tracesSampleRate:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
-            ? 1.0
-            : 1.0,
+          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production" ? 1.0 : 1.0,
         integrations: [
           bunServerIntegration(),
           // nodeProfilingIntegration(),
@@ -81,7 +79,7 @@ const client =
           postgresIntegration(),
         ],
         environment:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
+          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production"
             ? "production"
             : "development",
         release: process.env.GIT_VERSION_HASH ?? "unspecified",
