@@ -258,7 +258,7 @@
         disableDefaultExtensions
       />
 
-      <ScrollArea.Root class="max-h-[60vh] w-full">
+      <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
         <Tiptap
           {...testIdProps("contentEditor")}
           onContentChange={recalculateIsSubmittable}
