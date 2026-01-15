@@ -21,6 +21,7 @@ export const AddCommentToMeilisearch = createJob({
     const { getFile } = yield* S3Service;
     const meilisearch = yield* MeilisearchService;
 
+    // TODO: the mutation awaiter thingey doesn't have its impl on the mutation request side yet
     // yield* awaitMutation(mutationId);
 
     yield* Effect.annotateCurrentSpan({ commentId });
