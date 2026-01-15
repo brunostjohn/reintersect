@@ -59,17 +59,19 @@
       <Virtualizer
         data={postsInCircleQuery.current}
         overscan={2}
-        getKey={(post) => post.id}
+        getKey={(post) => post?.id}
         startMargin={marginHeight}
         scrollRef={mainContent}
         bind:this={list}
       >
         {#snippet children(post, index)}
-          <MessageBoardPostPreview
-            {post}
-            teamSlug={data.slug}
-            isLastPost={index === postsInCircleQuery.current.length - 1}
-          />
+          {#if post}
+            <MessageBoardPostPreview
+              {post}
+              teamSlug={data.slug}
+              isLastPost={index === postsInCircleQuery.current.length - 1}
+            />
+          {/if}
         {/snippet}
       </Virtualizer>
     {:else}
