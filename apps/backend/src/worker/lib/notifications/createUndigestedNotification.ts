@@ -1,6 +1,7 @@
 import { Schema, Effect } from "effect";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { CreateUndigestedNotificationJobOptions } from "./types";
+import { createNotifications } from "./util";
 
 export const createUndigestedNotification = <
   Id extends string,
@@ -32,7 +33,7 @@ export const createUndigestedNotification = <
     ) {
       const members = yield* membersToNotify(payload, actorId);
       const notification = yield* create(payload);
-      // yield* createNotifications(members, { ...notification, notificationType: id });
+      yield* createNotifications(members, { ...notification, notificationType: id });
     }),
     isJob: (jobId: string) => jobId.startsWith(id),
     parsePayload: (payloadUnknown: unknown) =>
