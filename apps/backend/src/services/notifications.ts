@@ -31,7 +31,7 @@ export class Notifications extends Effect.Service<Notifications>()(
       const redisClient = yield* RedisClientService;
       const queue = yield* Effect.try({
         try: () =>
-          new Queue("{reintersect-notifications}", {
+          new Queue("background-jobs#{notifications}", {
             // @ts-expect-error - errors because our type union is different than theirs
             connection: redisClient.getConnection,
           }),

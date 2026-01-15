@@ -30,7 +30,7 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
                     notificationId: string;
                   }
                 >(
-                  `background-jobs#notifications`,
+                  `background-jobs#{notifications}`,
                   async (job) => {
                     await continueTrace(
                       { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },

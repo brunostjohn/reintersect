@@ -111,7 +111,7 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
           Effect.tap(() => Effect.annotateCurrentSpan("payload", job.data.payload)),
           Effect.catchAll((error) =>
             Effect.gen(function* () {
-              yield* Effect.log(`Job ${job.id} failed: ${error}`);
+              yield* Effect.log(`Job ${job.name} failed: ${error}`, { error });
               yield* Effect.annotateCurrentSpan("error", error);
               return Effect.succeed(void 0);
             })

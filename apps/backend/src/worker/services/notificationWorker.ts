@@ -20,7 +20,7 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
             const worker = yield* Effect.try({
               try: () =>
                 new Worker(
-                  "background-jobs::notification-job",
+                  "background-jobs#{notifications}",
                   async (job) => {
                     await continueTrace(
                       { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
