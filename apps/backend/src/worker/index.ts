@@ -47,7 +47,11 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   )
 );
 
-const NotificationsLive = NotificationsLiveHandler.pipe(Layer.provide(NotificationStream.Default));
+const NotificationsLive = NotificationsLiveHandler.pipe(
+  Layer.provide(NotificationStream.Default),
+  Layer.provide(MainLiveUnmemoized),
+  Layer.provide(NotificationsOnWorker.Default)
+);
 
 const AllLive = Layer.merge(JobsLive, NotificationsLive);
 

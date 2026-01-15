@@ -7,7 +7,6 @@ import { createJob } from "@/worker/lib/jobs";
 
 import { JsonValue } from "@reintersect/database";
 import { JSONContent } from "@tiptap/core";
-import { awaitMutation } from "./utils";
 import { assert } from "@/effectUtils";
 import { convertToMarkdown, convertToText } from "@/postUtils";
 
@@ -22,7 +21,7 @@ export const AddCommentToMeilisearch = createJob({
     const { getFile } = yield* S3Service;
     const meilisearch = yield* MeilisearchService;
 
-    yield* awaitMutation(mutationId);
+    // yield* awaitMutation(mutationId);
 
     yield* Effect.annotateCurrentSpan({ commentId });
 

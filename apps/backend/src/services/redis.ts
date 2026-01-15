@@ -34,7 +34,12 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       yield* Effect.log(`MAKING A REDIS IN ${dev ? "DEV" : "PROD"}`);
       const redis = yield* Effect.sync(() =>
-        dev ? new Redis(connectionString) : new Redis.Cluster(clusterNodes, redisOptions)
+        dev
+          ? new Redis(connectionString, {
+              showFriendlyErrorStack: true,
+              maxRetriesPerRequest: null,
+            })
+          : new Redis.Cluster(clusterNodes, redisOptions)
       );
 
       return {

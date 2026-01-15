@@ -1,4 +1,4 @@
-import { Effect, Schema, Stream, StreamEmit, Chunk, Option, Scope, Layer, Sink } from "effect";
+import { Effect, Schema, Stream, Option, Scope, Layer, Sink } from "effect";
 import { Worker, type Job, type WorkerOptions, Queue } from "bullmq";
 import { Notifications, RedisClientService } from "@/services";
 import { BullMQOtel } from "bullmq-otel";
@@ -23,59 +23,55 @@ const makeStream = Effect.fn("worker.makeStream")(function* <
 
   yield* Effect.log(`Creating worker for ${id}`);
 
-  const stream = Stream.asyncScoped(
-    Effect.fn(`worker.${id}.stream`)(function* (
-      emit: StreamEmit.Emit<Scope.Scope, CreateWorkerError, Job<WorkerData<Fields>>, void>
-    ) {
-      const worker = yield* Effect.try({
-        try: () =>
-          new Worker<WorkerData<Fields>>(
-            `background-jobs::job-{${id}}`,
-            async (job) => {
-              await continueTrace(
-                { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
-                async () => {
-                  await startSpan(
-                    {
-                      name: "background-jobs-consumer-run",
-                      op: "queue.process",
-                      attributes: {
-                        "messaging.message.id": job.id,
-                        "messaging.destination.name": `background-jobs::job-{${id}}`,
-                        "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-                        "messaging.message.receive.latency": Date.now() - job.data.timestamp,
-                        "messaging.message.retry.count": job.attemptsMade,
+  const stream = Stream.asyncPush<Job<WorkerData<Fields>>, CreateWorkerError, Scope.Scope>((emit) =>
+    Effect.acquireRelease(
+      Effect.gen(function* () {
+        return yield* Effect.try({
+          try: () =>
+            new Worker<WorkerData<Fields>>(
+              `background-jobs#job-{${id}}`,
+              async (job) => {
+                await continueTrace(
+                  { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
+                  async () => {
+                    await startSpan(
+                      {
+                        name: "background-jobs-consumer-run",
+                        op: "queue.process",
+                        attributes: {
+                          "messaging.message.id": job.id,
+                          "messaging.destination.name": `background-jobs::job-{${id}}`,
+                          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
+                          "messaging.message.receive.latency": Date.now() - job.data.timestamp,
+                          "messaging.message.retry.count": job.attemptsMade,
+                        },
                       },
-                    },
-                    async () => await emit(Effect.succeed(Chunk.of(job)))
-                  );
-                }
-              );
-            },
-            {
-              // @ts-expect-error - errors because our type union is different than theirs
-              connection: redisClient.getConnection,
-              removeOnComplete: {
-                count: 1000,
+                      async () => {
+                        await emit.single(job);
+                      }
+                    );
+                  }
+                );
               },
-              removeOnFail: {
-                count: 5000,
-              },
-              concurrency: 50,
-              telemetry: new BullMQOtel(`background-jobs-${id}`),
-              ...options,
-            }
-          ),
-        catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),
-      });
-
-      yield* Effect.addFinalizer(
-        Effect.fn(`worker.${id}.closeStream`)(function* () {
-          yield* Effect.log(`Closing worker for ${id}`);
-          yield* Effect.promise(() => worker.close());
-        })
-      );
-    })
+              {
+                // @ts-expect-error - errors because our type union is different than theirs
+                connection: redisClient.getConnection,
+                removeOnComplete: {
+                  count: 1000,
+                },
+                removeOnFail: {
+                  count: 5000,
+                },
+                concurrency: 50,
+                telemetry: new BullMQOtel(`background-jobs-${id}`),
+                ...options,
+              }
+            ),
+          catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),
+        });
+      }),
+      (handle) => Effect.promise(() => handle.close())
+    )
   );
 
   return stream;
@@ -95,21 +91,40 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
   yield* Effect.log(`Creating sink for ${id}`);
 
   const sink = Sink.forEach(
-    Effect.fn("worker.${id}.sink.forEach")(function* (job: Job<WorkerData<Fields>>) {
-      yield* Effect.log(`Received job ${job.id}, running...`);
-      const payload = yield* Schema.decodeUnknown(payloadSchema)(job.data.payload);
-      yield* run(payload).pipe(
-        Effect.withSpan(`worker.${id}.run`),
-        Effect.tap(() => Effect.annotateCurrentSpan("payload", job.data.payload)),
-        Effect.onError(
-          Effect.fn("worker.${id}.run.onError")(function* (error) {
-            yield* Effect.log(`Job ${job.id} failed: ${error}`);
-            yield* Effect.annotateCurrentSpan("error", error);
-          })
-        )
-      );
-      yield* Effect.log(`Job ${job.id} completed`);
-    })
+    Effect.fn("worker.${id}.sink.forEach")(
+      function* (job: Job<WorkerData<Fields>>) {
+        yield* Effect.log(`Received job ${job.name}, running...`);
+        const payload = yield* Schema.decodeUnknown(payloadSchema)(job.data.payload).pipe(
+          Effect.onError((e) =>
+            Effect.logError(`Failed to decode payload for job ${job.id}`, { cause: e })
+          )
+        );
+
+        yield* run(payload).pipe(
+          Effect.flatMap(() =>
+            Effect.gen(function* () {
+              yield* Effect.log(`Job ${job.id} completed`);
+              return yield* Effect.succeed(void 0);
+            })
+          ),
+          Effect.withSpan(`worker.${id}.run`),
+          Effect.tap(() => Effect.annotateCurrentSpan("payload", job.data.payload)),
+          Effect.catchAll((error) =>
+            Effect.gen(function* () {
+              yield* Effect.log(`Job ${job.id} failed: ${error}`);
+              yield* Effect.annotateCurrentSpan("error", error);
+              return Effect.succeed(void 0);
+            })
+          )
+        );
+      },
+      Effect.catchAll((error) =>
+        Effect.gen(function* () {
+          yield* Effect.logError(`Unknown error in worker.${id}.sink`, { cause: error });
+          return Effect.succeed(void 0);
+        })
+      )
+    )
   );
 
   return sink;
@@ -132,7 +147,7 @@ const makeLayer = <
       const stream = yield* makeStream({ id, payload, run, ...options });
       const sink = yield* makeSink({ id, payload, run, ...options });
 
-      yield* Stream.run(stream, sink).pipe(Effect.forkScoped);
+      yield* Stream.run(stream, sink);
     }).pipe(Effect.withSpan(`worker.${id}.makeLayer`))
   );
 

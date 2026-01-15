@@ -49,6 +49,12 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           )
         );
 
+        yield* Effect.logDebug(`Adding job ${jobId} to queue ${queue.name}`, {
+          payload,
+          idempotencyKey,
+          options,
+        });
+
         const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
         return yield* Effect.tryPromise({
           try: () =>

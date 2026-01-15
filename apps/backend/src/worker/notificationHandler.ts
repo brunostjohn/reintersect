@@ -4,7 +4,6 @@ import type { Job } from "bullmq";
 import { WorkerData } from "./lib/jobs";
 import { AllNotificationPayloadTypes, notifications } from "./notificationsList";
 
-// @effect-diagnostics-next-line scopeInLayerEffect:off
 export const NotificationsLive = Layer.effectDiscard(
   Effect.gen(function* () {
     const ns = yield* NotificationStream;
@@ -44,21 +43,25 @@ export const NotificationsLive = Layer.effectDiscard(
           name,
           payload,
         }).pipe(
-          Effect.onError((cause) =>
+          Effect.catchAll((cause) =>
             Effect.gen(function* () {
               yield* Effect.logError(`failed to run job ${notification.id}`, { cause });
               yield* Effect.annotateCurrentSpan({ failed: true });
+              return yield* Effect.succeed(void 0);
+            })
+          ),
+          Effect.andThen(() =>
+            Effect.gen(function* () {
+              yield* Effect.log(`successfully ran job ${notification.id}`);
+              yield* Effect.annotateCurrentSpan({ success: true });
+              return yield* Effect.succeed(void 0);
             })
           )
         );
-
-        yield* Effect.annotateCurrentSpan({
-          success: true,
-        });
       })
     );
 
-    yield* Stream.run(stream, sink).pipe(Effect.forkScoped);
+    yield* Stream.run(stream, sink);
   }).pipe(Effect.withSpan("notifications.layer"))
 );
 
