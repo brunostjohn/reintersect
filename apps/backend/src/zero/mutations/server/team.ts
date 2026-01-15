@@ -7,8 +7,7 @@ import { assert, assertCuid } from "@/effectUtils";
 import { InvalidArgumentException } from "../effect/errors";
 import { TransactionService } from "../effect/txnService";
 import { builder } from "../..";
-import { S3Service, MeilisearchService, PosthogService } from "@/services";
-import { deleteNotificationsByDeleteKey } from "@/worker/lib/notifications/util";
+import { S3Service, MeilisearchService, PosthogService, BackgroundJobs } from "@/services";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -91,8 +90,9 @@ export const teamServerMutators = {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
       const posthog = yield* PosthogService;
+      const schedule = yield* BackgroundJobs;
 
-      yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
+      yield* Effect.annotateCurrentSpan({ slug });
 
       const team = yield* tx
         .run(
@@ -108,7 +108,12 @@ export const teamServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* deleteNotificationsByDeleteKey(`team::${team.id}`);
+      yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
+
+      yield* schedule("remove-notifications", {
+        payload: { deleteKey: `team::${team.id}` },
+        idempotencyKey: team.id,
+      });
 
       const task = yield* meilisearch.circles.deleteDocument(team.id);
 

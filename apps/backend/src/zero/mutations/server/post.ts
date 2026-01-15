@@ -13,7 +13,6 @@ import {
   activeTeamMemberHavingActiveMemberIdAndUserId,
   teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
 } from "@/zero/utils";
-import { deleteNotificationsByDeleteKey } from "@/worker/lib/notifications/util";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
@@ -111,6 +110,7 @@ export const postServerMutators = {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
       const meilisearch = yield* MeilisearchService;
+      const schedule = yield* BackgroundJobs;
 
       yield* tx
         .run(
@@ -127,7 +127,10 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      yield* deleteNotificationsByDeleteKey(`post::${postId}`);
+      yield* schedule("remove-notifications", {
+        payload: { deleteKey: `post::${postId}` },
+        idempotencyKey: postId,
+      });
 
       const task = yield* meilisearch.posts.deleteDocument(postId);
 

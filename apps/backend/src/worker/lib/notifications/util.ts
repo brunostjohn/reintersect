@@ -131,7 +131,6 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
   function* (deleteKey: string) {
     const db = yield* PrismaService;
-
     const notifications = yield* db.notification.findMany({
       where: {
         deleteKeys: {
@@ -142,6 +141,8 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
         id: true,
       },
     });
+
+    yield* Effect.annotateCurrentSpan({ count: notifications.length });
 
     if (notifications.length === 0) {
       return;
@@ -156,6 +157,8 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
         },
       },
     });
+
+    yield* Effect.log({ notificationIds }, "Deleted notifications");
 
     return notificationIds;
   }
