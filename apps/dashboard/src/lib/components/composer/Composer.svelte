@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
@@ -258,16 +258,18 @@
         disableDefaultExtensions
       />
 
-      <Tiptap
-        {...testIdProps("contentEditor")}
-        onContentChange={recalculateIsSubmittable}
-        json={content}
-        bind:this={editorRef}
-        ignoreCmdEnter
-        type="posts"
-        disableBubbleMenu
-        class="w-full min-w-0 flex-1 [flex-basis:max-content]"
-      />
+      <ScrollArea.Root class="max-h-[60vh] w-full">
+        <Tiptap
+          {...testIdProps("contentEditor")}
+          onContentChange={recalculateIsSubmittable}
+          json={content}
+          bind:this={editorRef}
+          ignoreCmdEnter
+          type="posts"
+          disableBubbleMenu
+          class="w-full min-w-0 flex-1 [flex-basis:max-content]"
+        />
+      </ScrollArea.Root>
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
