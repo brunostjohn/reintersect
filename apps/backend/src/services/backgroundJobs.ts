@@ -4,6 +4,7 @@ import { JobsOptions, Queue } from "bullmq";
 import { JobIds, jobs } from "@/worker/jobsList";
 import { createId } from "@paralleldrive/cuid2";
 import { getTraceData } from "@sentry/node";
+import { TransactionService } from "@/zero/mutations/effect/txnService";
 
 export class GetQueueError extends Schema.TaggedError<GetQueueError>("GetQueueError")(
   "GetQueueError",
@@ -55,12 +56,22 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           options,
         });
 
+        const tx = yield* Effect.serviceOption(TransactionService);
+
         const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
         return yield* Effect.tryPromise({
           try: () =>
             queue.add(
               `${jobId}-${idempotencyKey}`,
-              { payload, sentryTrace, sentryBaggage, timestamp: Date.now(), id: createId(), jobId },
+              {
+                payload,
+                sentryTrace,
+                sentryBaggage,
+                timestamp: Date.now(),
+                id: createId(),
+                jobId,
+                mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
+              },
               { ...options, jobId: idempotencyKey }
             ),
           catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),

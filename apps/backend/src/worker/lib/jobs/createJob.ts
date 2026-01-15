@@ -100,7 +100,7 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
           )
         );
 
-        yield* run(payload).pipe(
+        yield* run(payload, Option.fromNullable(job.data.mutationId)).pipe(
           Effect.flatMap(() =>
             Effect.gen(function* () {
               yield* Effect.log(`Job ${job.id} completed`);

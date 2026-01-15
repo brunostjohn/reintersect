@@ -14,9 +14,8 @@ export const AddCommentToMeilisearch = createJob({
   id: "add-comment-to-meilisearch",
   payload: Schema.Struct({
     commentId: Schema.String,
-    mutationId: Schema.Option(Schema.String),
   }),
-  run: Effect.fn("AddCommentToMeilisearchJob.run")(function* ({ commentId, mutationId }) {
+  run: Effect.fn("AddCommentToMeilisearchJob.run")(function* ({ commentId }, mutationId) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
     const meilisearch = yield* MeilisearchService;

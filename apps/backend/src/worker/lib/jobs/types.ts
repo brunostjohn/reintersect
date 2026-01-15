@@ -1,6 +1,6 @@
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { Notifications } from "@/services";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Option } from "effect";
 
 export interface MakeOptions<
   Id extends string,
@@ -11,7 +11,8 @@ export interface MakeOptions<
   id: Id;
   payload: Schema.Struct<Fields>;
   run: (
-    payload: Schema.Schema.Type<Schema.Struct<Fields>>
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    mutationId: Option.Option<string>
   ) => Effect.Effect<void, Errors, Dependencies>;
 }
 
@@ -22,4 +23,5 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   sentryTrace: string;
   sentryBaggage: string;
   jobId: string;
+  mutationId?: string;
 }
