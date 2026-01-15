@@ -30,11 +30,11 @@
 
 <Header {post} {teamSlug} />
 
-<div class="flex flex-col gap-6 p-8 pt-4" bind:this={timestamp.element}>
+<div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pt-4" bind:this={timestamp.element}>
   <div class="flex items-center justify-between">
     <Author {post} />
     <div class="ml-auto flex items-center gap-2">
-      <p class="text-sm text-muted-foreground">{timestamp.time}</p>
+      <p class="text-muted-foreground text-sm">{timestamp.time}</p>
       {#if post?.author?.user?.id === auth.userId}
         <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
       {/if}
