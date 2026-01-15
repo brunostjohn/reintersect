@@ -15,7 +15,7 @@
 
   const counts = $derived(
     notificationsQuery.current
-      .filter(({ isRead }) => !isRead)
+      ?.filter(({ isRead }) => !isRead)
       .filter(({ data: { tags } = { tags: [] } }) => (tags as string[])?.includes("circles"))
       .reduce(
         (acc, { data: { circleId } = { circleId: undefined } }) => {
@@ -25,7 +25,7 @@
           return acc;
         },
         {} as Record<string, number>
-      )
+      ) ?? {}
   );
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
