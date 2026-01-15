@@ -44,7 +44,7 @@ export const orgQueries = {
     type({
       memberId: "string",
       orgId: "string",
-      search: "string?",
+      search: "string | undefined",
     }),
     ({ args: { memberId, orgId, search } }) =>
       builder.member
