@@ -3,6 +3,7 @@ import { LoggerLayer } from "./log";
 import { Resource } from "./resource";
 import { BunFileSystem } from "@effect/platform-bun";
 import { effectOpenTelemetry } from "./sentry";
+import { DevTools } from "@effect/experimental";
 import {
   S3Service,
   LivePrismaLayer,
@@ -15,10 +16,13 @@ import {
   Notifications,
 } from "./services";
 import { PrismaService } from "@reintersect/database";
+import { dev } from "./dev";
 
 export * from "./effectUtils";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
+  dev ? DevTools.layer() : Layer.empty,
+  effectOpenTelemetry,
   Resource.Default,
   LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer.pipe(Layer.provide(Resource.Default)))),
@@ -28,8 +32,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   BunFileSystem.layer,
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
-  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
-  effectOpenTelemetry
+  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default))
 );
 
 type ExtractLayers<T> = T extends Layer.Layer<infer U, infer V, infer W> ? U : never;
