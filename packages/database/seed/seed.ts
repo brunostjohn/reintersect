@@ -2,13 +2,13 @@ import { PrismaClient } from "../generatedClient";
 import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
-export const FABIA_USER_ID = "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e";
+export const FABIA_USER_ID = "cip2h67zdjue6z1hpm229ilo";
 export const AUSTIN_USER_ID = "cmao5w8gb0000slryuzgzh5fi";
 
 export const REINTERSECT_ORG_ID = "cmanzrqqm0000slrsjhj9jy3h";
 
 export const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
-export const FABIA_MEMBER_ID = "Vo8ZkPZyhxM0NT8aTO6qrgxkqPPZZi1e";
+export const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
 export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fi";
 
 export const BRUNO_TEAM_ID = "cmdofvr1g000bslkaqrebubdg";
