@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { getContext } from "svelte";
+  import type { Subscription } from "./authQuery";
 
   export interface AuthContext {
     memberId: string;
@@ -10,6 +11,8 @@
     intercomHash: string | undefined;
     intercomToken: string | undefined;
     meilisearchToken: string | undefined;
+    activeSubscription: Subscription | undefined;
+    subscriptions: Subscription[] | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -42,6 +45,8 @@
     intercomHash: undefined,
     intercomToken: undefined,
     meilisearchToken: undefined,
+    activeSubscription: undefined,
+    subscriptions: [],
   });
 
   setContext(AUTH_CTX_KEY, authContext);
@@ -92,6 +97,14 @@
     if (authContext.meilisearchToken !== queryResult.data?.meilisearchToken) {
       authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
+
+    if (authContext.activeSubscription !== queryResult.data?.activeSubscription) {
+      authContext.activeSubscription = queryResult.data?.activeSubscription;
+    }
+
+    if (authContext.subscriptions !== queryResult.data?.subscriptions) {
+      authContext.subscriptions = queryResult.data?.subscriptions;
+    }
   };
 
   const handleInit = () => {
@@ -135,6 +148,8 @@
       // @ts-expect-error - this exists
       () => queryResult.data?.user?.lastName,
       () => queryResult.data?.meilisearchToken,
+      () => queryResult.data?.activeSubscription,
+      () => queryResult.data?.subscriptions,
     ],
     assignAuthContext
   );

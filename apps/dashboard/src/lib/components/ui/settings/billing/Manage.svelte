@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { auth } from "$lib/authClient";
+  import { Button } from "@reintersect/ui";
+  import { LoaderCircle, SquareArrowOutUpRight } from "@reintersect/ui/icons";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+
+  const ctx = useAuthContext();
+
+  const goToStripeMutation = createMutation(() => ({
+    mutationFn: async () => {
+      const { url } = await auth.subscription.billingPortal({
+        locale: "en",
+        referenceId: ctx.orgId,
+        customerType: "organization",
+        returnUrl: `${window.location.origin}/settings/billing`,
+        disableRedirect: true,
+        fetchOptions: {
+          throw: true,
+        },
+      });
+
+      return url;
+    },
+  }));
+
+  const handleGoToStripe = async () => {
+    const url = await goToStripeMutation.mutateAsync();
+    window.open(url, "_blank");
+  };
+</script>
+
+<div class="flex flex-col gap-3">
+  <p
+    class="data-[fs-error]:text-destructive text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+  >
+    Manage your payment methods, invoices, and more.
+  </p>
+
+  <Button
+    variant="secondary"
+    class="w-fit"
+    onclick={() => handleGoToStripe()}
+    disabled={goToStripeMutation.isPending}
+  >
+    {#if goToStripeMutation.isPending}
+      Go to Stripe <LoaderCircle class="animate-spin" />
+    {:else}
+      Go to Stripe <SquareArrowOutUpRight />
+    {/if}
+  </Button>
+</div>

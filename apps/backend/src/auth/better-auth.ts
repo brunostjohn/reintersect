@@ -175,15 +175,28 @@ export const auth = betterAuth({
       stripeClient: stripe,
       stripeWebhookSecret: getResourceValue("STRIPE_WEBHOOK_SECRET"),
       createCustomerOnSignUp: false,
-      // @ts-expect-error - for some reason types aren't inferred here
-      authorizeReference: async ({ user, referenceId, action }) =>
-        startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
-          span.setAttribute("user.id", user.id);
-          span.setAttribute("referenceId", referenceId);
-          span.setAttribute("action", action);
+      organization: {
+        enabled: true,
+      },
+      subscription: {
+        enabled: true,
+        plans: [
+          {
+            name: "cartographer_partner",
+            priceId: "price_1Sr1k9PLC7mIb9M0Xy1a8iwU",
+          },
+          {
+            name: "cartographer",
+            priceId: "price_1Sr1mHPLC7mIb9M0uwYXhvyu",
+            annualDiscountPriceId: "price_1Sr1mHPLC7mIb9M0jirTun9w",
+          },
+        ],
+        authorizeReference: async ({ user, referenceId, action }) =>
+          startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
+            span.setAttribute("user.id", user.id);
+            span.setAttribute("referenceId", referenceId);
+            span.setAttribute("action", action);
 
-          // check perms!
-          if (action === "upgrade-subscription" || action === "cancel-subscription") {
             const { result: org } = await db.member.findFirst({
               where: {
                 organizationId: referenceId,
@@ -191,25 +204,33 @@ export const auth = betterAuth({
               },
             });
 
+            if (!org) {
+              return false;
+            }
+
             span.setAttribute("org.id", org?.id);
             span.setAttribute("org.role", org?.role);
 
-            return org?.role === "admin";
-          }
-          return true;
-        }),
-      subscription: {
-        enabled: true,
-        plans: [
-          {
-            name: "Pro",
-            priceId: "price_1RU9HMAmTcK8pAONLEMhc7qB",
-            annualDiscountPriceId: "price_1RU9HMAmTcK8pAONdRCrIWiy",
-            freeTrial: {
-              days: 14,
+            if (org?.role === "admin" || org?.role === "owner") {
+              return true;
+            }
+
+            // check perms!
+            if (action === "list-subscription") {
+              return true;
+            }
+
+            return false;
+          }),
+        getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
+          return {
+            params: {
+              tax_id_collection: {
+                enabled: true,
+              },
             },
-          },
-        ],
+          };
+        },
       },
     }),
     admin(),

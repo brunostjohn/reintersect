@@ -3,6 +3,8 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  three: 0.182.0
+  "@types/three": 0.182.0
   better-call: 1.1.7
   "@better-fetch/fetch": 1.1.21
   "@better-auth/utils": 0.3.0
@@ -183,7 +185,7 @@ catalog:
   "@sentry/opentelemetry": 10.19.0
   "@sentry/profiling-node": 10.19.0
   resend: ^4.1.2
-  stripe: ^18.2.0
+  stripe: ^20.0.0
   ## DATABASE & STORE PACKAGES ##
   "@aws-sdk/client-s3": ^3.749.0
   "@aws-sdk/cloudfront-signer": ^3.734.0

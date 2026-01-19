@@ -1,4 +1,4 @@
-import { PrismaClient } from "../generatedClient";
+import { PrismaClient } from "../generatedClient/client";
 import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
@@ -26,7 +26,21 @@ export const seed = async (db: PrismaClient) => {
       name: "Reintersect",
       slug: "reintersect",
       logo: "reintersect-logo.png",
-      stripeCustomerId: "cus_SJJVBgMEnE3QS6",
+      stripeCustomerId: "cus_TofBZpCzeyF5mo",
+    },
+  });
+
+  const sub = await db.subscription.create({
+    data: {
+      plan: "cartographer",
+      referenceId: reintersect.id,
+      stripeCustomerId: "cus_TofBZpCzeyF5mo",
+      stripeSubscriptionId: "sub_1Sr1zCPLC7mIb9M0rp5L7pMQ",
+      status: "active",
+      periodStart: new Date("2026-01-18T00:00:00.000Z"),
+      periodEnd: new Date("2026-02-18T00:00:00.000Z"),
+      cancelAtPeriodEnd: false,
+      seats: 4,
     },
   });
 
