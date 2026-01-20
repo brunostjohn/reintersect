@@ -14,6 +14,7 @@
   const postsInCircleQuery = useZeroQuery((ctx) =>
     queries.circles.postsInCircle({ memberId: ctx.memberId, circleSlug: data.slug })
   );
+  $inspect(postsInCircleQuery.current);
 
   const teamQuery = useZeroQuery((ctx) =>
     queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: data.slug })

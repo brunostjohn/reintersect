@@ -11,6 +11,7 @@
   import { queries } from "@reintersect/backend/zeroSchema";
   import { getRedirectUrl } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { Sticker } from "@reintersect/ui/icons";
 
   interface Props {
     teamSlug: string;
@@ -36,11 +37,11 @@
 {#if thisCircleQuery.current}
   {@const { emoji, name, teamMembers } = thisCircleQuery.current}
   <div
-    class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4"
+    class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4"
     id="team-wrapper"
   >
     <div
-      class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
+      class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
     >
       <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="eager" />
     </div>
@@ -64,6 +65,13 @@
       <Separator orientation="vertical" class="" />
       <TeamSidebar members={teamMembers} />
     </div>
+  </div>
+{:else if thisCircleQuery.details?.type === "complete" && !thisCircleQuery.current}
+  <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+    <Sticker class="size-10 text-muted-foreground" />
+    <p class="max-w-sm text-center text-muted-foreground">
+      This circle does not exist or has been deleted.
+    </p>
   </div>
 {:else}
   <TeamSkeleton />
