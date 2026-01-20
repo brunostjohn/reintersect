@@ -9,6 +9,7 @@
   import type { JSONContent } from "@tiptap/core";
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import { useTimestamp } from "$lib/hooks";
 
   interface Props {
     reply: NonNullable<
@@ -27,6 +28,10 @@
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+
+  const timestamp = useTimestamp(() => ({
+    time: new Date(reply.createdAt),
+  }));
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
@@ -38,7 +43,7 @@
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex items-center gap-1.5 px-4">
+        <div class="relative flex items-center gap-1.5 px-4" bind:this={timestamp.element}>
           <Avatar.Root class="mb-auto size-6">
             <Avatar.Image src={wrapApollo(reply.author?.user?.image)} />
             <Avatar.Fallback class="text-[0.6rem]">
@@ -46,10 +51,13 @@
             </Avatar.Fallback>
           </Avatar.Root>
           <div class="flex flex-col gap-2">
-            <p class="mt-[0.1rem] text-sm font-medium">
-              {reply.author?.user?.firstName}
-              {reply.author?.user?.lastName}
-            </p>
+            <div class="flex flex-row items-center gap-2">
+              <p class="mt-[0.1rem] text-sm font-medium">
+                {reply.author?.user?.firstName}
+                {reply.author?.user?.lastName}
+              </p>
+              <p class="pl-2 text-sm text-muted-foreground">{timestamp.time}</p>
+            </div>
 
             <Tiptap
               json={reply.content as JSONContent}
@@ -59,18 +67,18 @@
               class="mb-2 mt-1"
             />
             <ReplyReactionList {reply} class="mb-1 p-0" />
-          </div>
 
-          <ReplyActions
-            {reply}
-            hovering={hover.current}
-            {dropdownOpen}
-            onEmojiPickerOpenChange={(open) => {
-              if (open) {
-                contextMenuOpen = false;
-              }
-            }}
-          />
+            <ReplyActions
+              {reply}
+              hovering={hover.current}
+              {dropdownOpen}
+              onEmojiPickerOpenChange={(open) => {
+                if (open) {
+                  contextMenuOpen = false;
+                }
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

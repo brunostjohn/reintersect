@@ -9,7 +9,7 @@
   import { queries } from "@reintersect/backend/zeroSchema";
 
   import { wrapApollo } from "$lib/utils";
-  import { useHover } from "$lib/hooks";
+  import { useHover, useTimestamp } from "$lib/hooks";
 
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyActions from "./ReplyActions.svelte";
@@ -28,6 +28,9 @@
 
   let openWriteThread = $state(false);
   let replyEditorRef: CreateNewThreadReply | null = $state.raw(null);
+  const timestamp = useTimestamp(() => ({
+    time: new Date(reply.createdAt),
+  }));
 
   const handleReplyClick = async () => {
     if (!openWriteThread) {
@@ -48,14 +51,14 @@
 </script>
 
 <div
-  class="bg-muted/50 flex flex-col gap-2 rounded-lg border pt-4"
+  class="flex flex-col gap-2 rounded-lg border bg-muted/50 pt-4"
   class:pb-3={reply.replies?.length === 0 && !openWriteThread}
   id={`reply-${reply.id}`}
 >
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area>
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex items-center gap-1.5 px-4">
+        <div class="relative flex items-center gap-1.5 px-4" bind:this={timestamp.element}>
           <Avatar.Root class="size-6">
             <Avatar.Image src={wrapApollo(reply.author?.user?.image)} />
             <Avatar.Fallback class="text-[0.6rem]">
@@ -66,6 +69,8 @@
             {reply.author?.user?.firstName}
             {reply.author?.user?.lastName}
           </p>
+
+          <p class="pl-2 text-sm text-muted-foreground">{timestamp.time}</p>
 
           <ReplyActions
             {reply}
