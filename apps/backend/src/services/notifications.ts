@@ -58,7 +58,7 @@ export class Notifications extends Effect.Service<Notifications>()(
                 notificationId: id,
                 actorId: options.actorId,
               },
-              { ...options, jobId: options.idempotencyKey }
+              { ...options, jobId: `${id}-${options.idempotencyKey}` }
             ),
           catch: (error) => new AddNotificationError({ originalError: Option.fromNullable(error) }),
         });

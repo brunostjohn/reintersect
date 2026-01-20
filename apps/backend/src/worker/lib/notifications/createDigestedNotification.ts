@@ -111,6 +111,7 @@ export const createDigestedNotification = <
             { ...firstNotification, notificationType: id },
             txn
           );
+ 
           yield* scheduleFollowingJobs(
             membersToNotifyWithoutDigestKey,
             `${id}-digested`,
@@ -149,15 +150,15 @@ export const createDigestedNotification = <
       run: Effect.fn(`notifications.${id}.digested.run`)(function* ({
         memberId,
         digestKey,
-        originalPayload,
+        payload,
       }: Schema.Schema.Type<typeof digestPayloadSchema>) {
         const redis = yield* RedisClientService;
 
-        const groupId = yield* extractGroupId(originalPayload);
+        const groupId = yield* extractGroupId(payload);
         const groupedKey = `${digestKey}-${groupId}`;
 
         yield* Effect.log(
-          { memberId, digestKey, originalPayload, groupedKey },
+          { memberId, digestKey, payload, groupedKey },
           "Digested notification"
         );
 
@@ -197,8 +198,16 @@ export const createDigestedNotification = <
         }
 
         const eventIdx = collectedEventIdx as string[];
+        
+        if(eventIdx.length === 0){
+          yield* Effect.annotateCurrentSpan({
+            skipped: true,
+            skippedReason: "Empty Digest Events List"
+          });
+          return;
+        }
 
-        const notification = yield* createDigested(originalPayload, eventIdx);
+        const notification = yield* createDigested(payload, eventIdx);
 
         yield* createNotifications([memberId], { ...notification, notificationType: id });
       }),

@@ -9,7 +9,7 @@ import { NotificationsOnWorker } from "@/worker/services";
 export const digestPayloadSchema = Schema.Struct({
   memberId: Schema.String,
   digestKey: Schema.String,
-  originalPayload: Schema.Any,
+  payload: Schema.Any,
 });
 
 export const tryRedis = Effect.fn(function* <T>(fn: (redis: Redis | Cluster) => Promise<T>) {
@@ -226,7 +226,7 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
   memberIds: string[],
   jobId: string,
   digest: DigestOptions,
-  originalPayload: unknown
+  payload: unknown
 ) {
   const queue = yield* NotificationsOnWorker;
 
@@ -235,9 +235,13 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
     Array.map((memberId) => ({
       name: `${jobId}-${memberId}`,
       data: {
+        payload: {
+          digestKey: digest.key,
+          memberId,
+          payload
+        },
         digestKey: digest.key,
         memberId,
-        originalPayload: originalPayload,
       },
       opts: {
         delay: getMultiplier(digest.unit) * digest.amount,
@@ -247,6 +251,5 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
       },
     }))
   );
-
   yield* queue.addBulk(jobs);
 });

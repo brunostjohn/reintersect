@@ -72,7 +72,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
                 jobId,
                 mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
               },
-              { ...options, jobId: idempotencyKey }
+              { ...options, jobId: `${jobId}-${idempotencyKey}` }
             ),
           catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
         }).pipe(

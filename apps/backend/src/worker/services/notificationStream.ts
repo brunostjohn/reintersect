@@ -48,7 +48,10 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
                               "messaging.message.retry.count": job.attemptsMade,
                             },
                           },
-                          async () => await emit.single(job)
+                          async () => {
+                            // console.log({name:job.name, payload:job.data});
+                            await emit.single(job);
+                          }
                         );
                       }
                     );

@@ -54,6 +54,7 @@ export const commentClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      // User is replying to a comment
       if (repliesToId) {
         yield* Effect.annotateCurrentSpan({ isReply: true });
 
@@ -77,6 +78,16 @@ export const commentClientMutators = {
             receiveNotifications: true,
           });
         }
+      }
+
+      // User isn't replying to something
+      if(!repliesToId){
+        yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
+          id: createId(),
+          commentId: id,
+          teamMemberId: teamMember.id,
+          receiveNotifications: true,
+        });
       }
 
       const subscriber = yield* tx

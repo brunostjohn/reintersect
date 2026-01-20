@@ -15,9 +15,14 @@ export const commentServerMutators = {
     }),
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const meilisearch = yield* MeilisearchService;
-
+      const schedule = yield* BackgroundJobs;
+      
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
+      yield* schedule("remove-notifications", {
+        payload: { deleteKey: `reply::${id}` },
+        idempotencyKey: id,
+      });
       const task = yield* meilisearch.comments.deleteDocument(id);
 
       yield* Effect.log(task, "Deleted comment from MeiliSearch");
@@ -70,13 +75,25 @@ export const commentServerMutators = {
         },
       });
 
-      yield* notify("new-post-reply", {
-        payload: {
-          replyId: id,
-        },
-        actorId: memberId,
-        idempotencyKey: id,
-      });
+ 
+      if (repliesToId) {
+        yield* notify("new-post-subreply", {
+          payload: {
+            replyId: id,
+            repliesToId: repliesToId,
+          },
+          actorId: memberId,
+          idempotencyKey: id,
+        });
+      }else{
+          yield* notify("new-post-reply", {
+            payload: {
+              replyId: id,
+            },
+            actorId: memberId,
+            idempotencyKey: id,
+          });
+        }
 
       yield* schedule("add-comment-to-meilisearch", {
         payload: { commentId: id },
