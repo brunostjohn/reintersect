@@ -9,6 +9,7 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zeroSchema";
+  import { useDebounce } from "runed";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -20,11 +21,19 @@
   let isFocused = $state(false);
   const z = useZero();
 
+  let readyToSend = $state(false);
+
+  const updateReadyToSend = useDebounce(() => {
+    readyToSend = !editorRef?.isContentEmpty();
+  }, 100);
+
   export const focusEditor = () => {
     editorRef?.focusEditor();
   };
 
   const handleSend = () => {
+    if (editorRef?.isContentEmpty()) return;
+
     z.mutate(
       mutators.comment.create({
         content: editorRef?.getTrimmedContent() as JSONContent,
@@ -51,8 +60,9 @@
       onFocusChange={(focus) => {
         isFocused = focus;
       }}
+      onContentChange={updateReadyToSend}
       bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions onSend={handleSend} {isFocused} class="pl-1" />
+    <CreateNewThreadReplyActions onSend={handleSend} {isFocused} {readyToSend} class="pl-1" />
   </div>
 </div>

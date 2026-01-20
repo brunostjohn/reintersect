@@ -8,6 +8,7 @@
   import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zeroSchema";
+  import { useDebounce } from "runed";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -23,7 +24,15 @@
   let editorRef: Tiptap | null = $state.raw(null);
   const z = useZero();
 
+  const updateReadyToSend = useDebounce(() => {
+    const newIsEmpty = editorRef?.isContentEmpty() ?? true;
+    previousIsEmpty = isEmpty;
+    isEmpty = newIsEmpty;
+  }, 100);
+
   const handleSend = () => {
+    if (editorRef?.isContentEmpty()) return;
+
     z.mutate(
       mutators.comment.create({
         content: editorRef?.getTrimmedContent() as JSONContent,
@@ -39,7 +48,7 @@
 </script>
 
 <div
-  class="bg-muted/50 flex flex-col gap-2 rounded-lg border p-4"
+  class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4"
   class:sticky={shouldStick}
   class:backdrop-blur-lg={shouldStick}
   class:backdrop-brightness-50={shouldStick}
@@ -54,12 +63,13 @@
       isFocused = focus;
       previousIsEmpty = isEmpty;
     }}
-    onContentChange={() => {
-      const newIsEmpty = editorRef?.isContentEmpty() ?? true;
-      previousIsEmpty = isEmpty;
-      isEmpty = newIsEmpty;
-    }}
+    onContentChange={updateReadyToSend}
     bind:this={editorRef}
   />
-  <CreateNewPostReplyActions onSend={handleSend} {isFocused} class="ml-auto" />
+  <CreateNewPostReplyActions
+    onSend={handleSend}
+    {isFocused}
+    readyToSend={!isEmpty}
+    class="ml-auto"
+  />
 </div>

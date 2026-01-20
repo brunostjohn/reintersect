@@ -8,10 +8,11 @@
   interface Props {
     onSend?: () => void;
     isFocused: boolean;
+    readyToSend: boolean;
     class?: string;
   }
 
-  const { onSend, isFocused, class: className }: Props = $props();
+  const { onSend, isFocused, readyToSend, class: className }: Props = $props();
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused) {
@@ -42,8 +43,9 @@
           {...mergeProps(tooltipProps, {
             onclick: handleSend,
           })}
-          class="bg-brand-600 hover:bg-brand-700 border-brand-500 hover:border-brand-600 aspect-square h-6 w-6 rounded-full border text-white"
+          class="aspect-square h-6 w-6 rounded-full border border-brand-500 bg-brand-600 text-white hover:border-brand-600 hover:bg-brand-700"
           size="icon"
+          disabled={!readyToSend}
         >
           <ArrowUp />
         </Button>
