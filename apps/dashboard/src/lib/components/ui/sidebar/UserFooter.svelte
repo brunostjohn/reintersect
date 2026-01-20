@@ -175,7 +175,7 @@
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
-  {#if z.online}
+  {#if !z.online}
     <Tooltip.Root delayDuration={700}>
       <Tooltip.Trigger>
         {#snippet child({ props })}
