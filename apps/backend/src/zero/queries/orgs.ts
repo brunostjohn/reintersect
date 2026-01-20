@@ -89,6 +89,29 @@ export const orgQueries = {
         )
         .one()
   ),
+  subscriptions: defineQuery(
+    type({
+      orgId: "string",
+      memberId: "string",
+    }),
+    ({ args: { orgId, memberId }, ctx: { userId } }) =>
+      builder.subscription
+        .where("referenceId", "=", orgId)
+        .whereExists("organization", (q) =>
+          q.where("id", "=", orgId).whereExists("members", (q) =>
+            q
+              .where("id", "=", memberId)
+              .where("userId", "=", userId)
+              .where("deactivated", "=", false)
+              .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+              .whereExists("user", (q) =>
+                q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+              )
+          )
+        )
+        .where("status", "IN", ["active", "past_due"])
+        .one()
+  ),
 };
 
 export type CurrentOrgResult = QueryResultType<typeof orgQueries.current>;

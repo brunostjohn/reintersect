@@ -159,7 +159,12 @@ model Subscription {
   periodStart          DateTime?
   periodEnd            DateTime?
   cancelAtPeriodEnd    Boolean?
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
   seats                Int?
+  trialStart           DateTime?
+  trialEnd             DateTime?
 
   @@index([id])
   @@map("subscription")

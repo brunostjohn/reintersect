@@ -583,6 +583,11 @@ overrides:
   effect: 3.19.6
   unplugin: 3.0.0-beta.3
 
+patchedDependencies:
+  '@better-auth/stripe':
+    hash: dtshwmsym5a536lkldwm7jiupe
+    path: patches/@better-auth__stripe.patch
+
 importers:
 
   .:
@@ -714,7 +719,7 @@ importers:
         version: 1.4.12(@better-auth/utils@0.3.0)(better-auth@1.4.12(nha34ddcrwguk6s7mfqpek4uq4))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.4.12(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.7(zod@4.1.13))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(nha34ddcrwguk6s7mfqpek4uq4))(stripe@20.2.0(@types/node@22.19.1))
+        version: 1.4.12(patch_hash=dtshwmsym5a536lkldwm7jiupe)(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.7(zod@4.1.13))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(nha34ddcrwguk6s7mfqpek4uq4))(stripe@20.2.0(@types/node@22.19.1))
       '@effect/cluster':
         specifier: 'catalog:'
         version: 0.53.5(@effect/platform@0.93.3(effect@3.19.6))(@effect/rpc@0.73.0(@effect/platform@0.93.3(effect@3.19.6))(effect@3.19.6))(@effect/sql@0.49.0(@effect/experimental@0.57.11(@effect/platform@0.93.3(effect@3.19.6))(effect@3.19.6)(ioredis@5.2.2))(@effect/platform@0.93.3(effect@3.19.6))(effect@3.19.6))(@effect/workflow@0.16.0(@effect/experimental@0.57.11(@effect/platform@0.93.3(effect@3.19.6))(effect@3.19.6)(ioredis@5.2.2))(@effect/platform@0.93.3(effect@3.19.6))(@effect/rpc@0.73.0(@effect/platform@0.93.3(effect@3.19.6))(effect@3.19.6))(effect@3.19.6))(effect@3.19.6)
@@ -1035,7 +1040,7 @@ importers:
         version: 1.4.12(@better-auth/utils@0.3.0)(better-auth@1.4.12(d7vxywibgmoqff75f66x6ygzga))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.4.12(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.8(zod@3.25.76))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(d7vxywibgmoqff75f66x6ygzga))(stripe@20.2.0(@types/node@20.19.25))
+        version: 1.4.12(patch_hash=dtshwmsym5a536lkldwm7jiupe)(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.8(zod@3.25.76))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(d7vxywibgmoqff75f66x6ygzga))(stripe@20.2.0(@types/node@20.19.25))
       '@egoist/tipc':
         specifier: 'catalog:'
         version: 0.3.2(electron@39.2.7)(react@19.2.3)
@@ -18050,7 +18055,7 @@ snapshots:
       samlify: 2.10.2
       zod: 4.1.13
 
-  '@better-auth/stripe@1.4.12(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.7(zod@4.1.13))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(nha34ddcrwguk6s7mfqpek4uq4))(stripe@20.2.0(@types/node@22.19.1))':
+  '@better-auth/stripe@1.4.12(patch_hash=dtshwmsym5a536lkldwm7jiupe)(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.7(zod@4.1.13))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(nha34ddcrwguk6s7mfqpek4uq4))(stripe@20.2.0(@types/node@22.19.1))':
     dependencies:
       '@better-auth/core': 1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.7(zod@4.1.13))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0)
       better-auth: 1.4.12(nha34ddcrwguk6s7mfqpek4uq4)
@@ -18058,7 +18063,7 @@ snapshots:
       stripe: 20.2.0(@types/node@22.19.1)
       zod: 4.1.13
 
-  '@better-auth/stripe@1.4.12(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.8(zod@3.25.76))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(d7vxywibgmoqff75f66x6ygzga))(stripe@20.2.0(@types/node@20.19.25))':
+  '@better-auth/stripe@1.4.12(patch_hash=dtshwmsym5a536lkldwm7jiupe)(@better-auth/core@1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.8(zod@3.25.76))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0))(better-auth@1.4.12(d7vxywibgmoqff75f66x6ygzga))(stripe@20.2.0(@types/node@20.19.25))':
     dependencies:
       '@better-auth/core': 1.4.12(@better-auth/utils@0.3.0)(@better-fetch/fetch@1.1.21)(better-call@1.1.8(zod@3.25.76))(jose@6.1.2)(kysely@0.28.8)(nanostores@1.1.0)
       better-auth: 1.4.12(d7vxywibgmoqff75f66x6ygzga)

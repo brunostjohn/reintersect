@@ -14,6 +14,7 @@
   import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { useZero } from "$lib/components/zero";
+  import PastDue from "./PastDue.svelte";
 
   const qc = useQueryClient();
 
@@ -75,9 +76,16 @@
       });
     });
   });
+
+  const subscriptionsQuery = useZeroQuery((ctx) =>
+    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId })
+  );
 </script>
 
-<Sidebar.Footer class="flex flex-row items-center justify-between desktop:no-drag">
+<Sidebar.Footer class="desktop:no-drag flex flex-col items-center justify-between">
+  {#if subscriptionsQuery.current?.status === "past_due"}
+    <PastDue />
+  {/if}
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -96,7 +104,7 @@
     </Dropdown.Trigger>
     <Dropdown.Content
       class={cn(
-        "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg desktop:no-drag",
+        "desktop:no-drag w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg",
         globalThis.RE_IN_DESKTOP_ENV ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
       align="end"

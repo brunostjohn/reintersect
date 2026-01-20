@@ -173,7 +173,9 @@ export const auth = betterAuth({
     }),
     stripePlugin({
       stripeClient: stripe,
-      stripeWebhookSecret: getResourceValue("STRIPE_WEBHOOK_SECRET"),
+      stripeWebhookSecret: dev
+        ? "whsec_501e955262bf921265b64a1e573c6849fd618f4b63fbacda52e3b3b54f1873d8"
+        : getResourceValue("STRIPE_WEBHOOK_SECRET"),
       createCustomerOnSignUp: false,
       organization: {
         enabled: true,
@@ -192,7 +194,9 @@ export const auth = betterAuth({
           },
         ],
         authorizeReference: async ({ user, referenceId, action }) =>
-          startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
+          await startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
+            log.debug({ user, referenceId, action }, "Authorizing reference");
+
             span.setAttribute("user.id", user.id);
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);
@@ -205,6 +209,7 @@ export const auth = betterAuth({
             });
 
             if (!org) {
+              log.warn({ user, referenceId, action }, "User not found in organization");
               return false;
             }
 
@@ -212,14 +217,11 @@ export const auth = betterAuth({
             span.setAttribute("org.role", org?.role);
 
             if (org?.role === "admin" || org?.role === "owner") {
+              log.debug("Admin or owner, allowed");
               return true;
             }
 
-            // check perms!
-            if (action === "list-subscription") {
-              return true;
-            }
-
+            log.debug("Not allowed");
             return false;
           }),
         getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {

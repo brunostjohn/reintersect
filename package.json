@@ -51,7 +51,10 @@
     },
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "patchedDependencies": {
+      "@better-auth/stripe": "patches/@better-auth__stripe.patch"
+    }
   },
   "scripts": {
     "build": "turbo run build",
@@ -62,6 +65,7 @@
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
     "dev": "turbo watch dev email dev:worker dev:zero",
+    "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",

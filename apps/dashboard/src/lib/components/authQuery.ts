@@ -72,12 +72,16 @@ export const createAuthQuery = () =>
           edenRaw.member.featurebase.get(),
           edenRaw.member.intercom.get(),
           edenRaw.member.meilisearch.get(),
-          getSubs(member.organizationId),
+          member.role === "admin" || member.role === "owner"
+            ? getSubs(session.session.activeOrganizationId)
+            : Promise.resolve([]),
         ]);
 
         const subscriptions = subscriptionsUntyped as Awaited<ReturnType<typeof getSubs>>;
+
         const activeSubscription = subscriptions.find(({ status }) => status === "active");
         const pastDueSubscription = subscriptions.find(({ status }) => status === "past_due");
+        const sub = activeSubscription ?? pastDueSubscription;
 
         if (featurebaseData) {
           hashes.featurebaseHash = featurebaseData.userHash;
@@ -109,8 +113,8 @@ export const createAuthQuery = () =>
           ...hashes,
           genericJWT,
           meilisearchToken: meilisearchData?.token,
-          activeSubscription: activeSubscription ?? pastDueSubscription,
-          subscriptions,
+          activeSubscription: member.role === "admin" || member.role === "owner" ? sub : undefined,
+          subscriptions: member.role === "admin" || member.role === "owner" ? subscriptions : [],
         } as SessionData;
       } catch {
         return { ...session, meilisearchToken: undefined } as SessionData;
