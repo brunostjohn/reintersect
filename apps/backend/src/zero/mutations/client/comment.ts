@@ -81,7 +81,7 @@ export const commentClientMutators = {
       }
 
       // User isn't replying to something
-      if(!repliesToId){
+      if (!repliesToId) {
         yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
           id: createId(),
           commentId: id,
@@ -148,6 +148,87 @@ export const commentClientMutators = {
 
       yield* tx.mutate.teamMessageBoardPostComment.delete({
         id,
+      });
+    })
+  ),
+
+  subscribeThread: defineEffectMutator(
+    type({
+      commentId: "string",
+      id: "string",
+      receiveNotifications: "boolean",
+    }),
+    Effect.fn("comment.subscribeThread.client")(function* ({
+      args: { commentId, id, receiveNotifications },
+      ctx: { memberId, userId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+
+      // Verify the comment exists and user has access, and get the post's teamId
+      const commentWithPostMaybe = yield* tx
+        .run(
+          builder.teamMessageBoardPostComment
+            .where("id", "=", commentId)
+            .whereExists(
+              "post",
+              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+                memberId,
+                userId,
+                orgId,
+              })
+            )
+            .related("post")
+            .one()
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      const commentWithPost = yield* Option.match(commentWithPostMaybe, {
+        onSome: (comment) => Effect.succeed(comment),
+        onNone: () => Effect.fail(new Error("Comment not found or access denied")),
+      });
+
+      const postTeamId = commentWithPost.post!.teamId;
+
+      const subscriberMaybe = yield* tx
+        .run(
+          builder.teamMessageBoardPostCommentThreadSubscriber
+            .where("commentId", "=", commentId)
+            .whereExists("teamMember", (q) =>
+              q.whereExists("member", (q) =>
+                q.where("userId", "=", userId).where("deactivated", "=", false)
+              )
+            )
+            .one()
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* Option.match(subscriberMaybe, {
+        onSome: Effect.fn("comment.subscribeThread.onSome.client")(function* (subscriber) {
+          if (subscriber.receiveNotifications == receiveNotifications) return Effect.succeed(true);
+
+          yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
+            id: subscriber.id,
+            receiveNotifications,
+          });
+        }),
+        onNone: Effect.fn("comment.subscribeThread.onNone.client")(function* () {
+          const teamMember = yield* tx
+            .run(
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+                builder.teamMember
+              )
+                .where("teamId", "=", postTeamId)
+                .one()
+            )
+            .pipe(Effect.andThen(Option.fromNullable));
+
+          yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
+            id,
+            commentId,
+            teamMemberId: teamMember.id,
+            receiveNotifications,
+          });
+        }),
       });
     })
   ),

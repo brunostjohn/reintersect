@@ -9,6 +9,17 @@ import { builder } from "../..";
 import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
 
 export const commentServerMutators = {
+  subscribeThread: defineServerEffectMutator(
+    type({
+      commentId: "string",
+      id: "string",
+      receiveNotifications: "boolean",
+    }),
+    Effect.fn("comment.subscribeThread.server")(function* ({ args: { id, ...restArgs }, ctx }) {
+      yield* assertCuid(id);
+      yield* commentClientMutators.subscribeThread.effect({ args: { id, ...restArgs }, ctx });
+    })
+  ),
   delete: defineServerEffectMutator(
     type({
       id: "string",
@@ -16,7 +27,7 @@ export const commentServerMutators = {
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
-      
+
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
       yield* schedule("remove-notifications", {
@@ -75,7 +86,6 @@ export const commentServerMutators = {
         },
       });
 
- 
       if (repliesToId) {
         yield* notify("new-post-subreply", {
           payload: {
@@ -85,15 +95,15 @@ export const commentServerMutators = {
           actorId: memberId,
           idempotencyKey: id,
         });
-      }else{
-          yield* notify("new-post-reply", {
-            payload: {
-              replyId: id,
-            },
-            actorId: memberId,
-            idempotencyKey: id,
-          });
-        }
+      } else {
+        yield* notify("new-post-reply", {
+          payload: {
+            replyId: id,
+          },
+          actorId: memberId,
+          idempotencyKey: id,
+        });
+      }
 
       yield* schedule("add-comment-to-meilisearch", {
         payload: { commentId: id },

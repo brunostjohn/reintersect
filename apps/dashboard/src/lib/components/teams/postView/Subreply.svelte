@@ -20,9 +20,16 @@
     onReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
+    parentComment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
   }
 
-  const { reply, onReplySelect = () => {}, openWriteThread = false, teamSlug }: Props = $props();
+  const {
+    reply,
+    onReplySelect = () => {},
+    openWriteThread = false,
+    teamSlug,
+    parentComment,
+  }: Props = $props();
 
   const hover = useHover();
 
@@ -83,5 +90,5 @@
       </div>
     </div>
   </DropdownContextMenu.Area>
-  <ReplyDropdownContents {reply} isSubReply {onReplySelect} {teamSlug} />
+  <ReplyDropdownContents {reply} isSubReply {onReplySelect} {teamSlug} {parentComment} />
 </DropdownContextMenu.Root>

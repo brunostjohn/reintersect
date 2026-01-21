@@ -12,6 +12,7 @@
     handleReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
+    parentComment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
   }
 
   const {
@@ -19,10 +20,17 @@
     handleReplySelect = () => {},
     openWriteThread = false,
     teamSlug,
+    parentComment,
   }: Props = $props();
 </script>
 
 {#each replies as reply (reply.id)}
   <Separator />
-  <Subreply {reply} onReplySelect={handleReplySelect} {openWriteThread} {teamSlug} />
+  <Subreply
+    {reply}
+    onReplySelect={handleReplySelect}
+    {openWriteThread}
+    {teamSlug}
+    {parentComment}
+  />
 {/each}

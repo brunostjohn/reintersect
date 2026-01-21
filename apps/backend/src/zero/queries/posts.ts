@@ -22,12 +22,15 @@ export const postQueries = {
             .related("reactions", (q) =>
               q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user")))
             )
+            .related("subscribers", (q) =>
+              q
+                .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+                .one()
+                .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
+            )
             .related("replies", (q) =>
               q
                 .related("author", (q) => q.related("user"))
-                .related("subscribers", (q) =>
-                  q.whereExists("teamMember", (q) => q.where("memberId", "=", memberId)).one()
-                )
                 .orderBy("createdAt", "asc")
                 .related("reactions", (q) =>
                   q.related("createdByTeamMember", (q) =>

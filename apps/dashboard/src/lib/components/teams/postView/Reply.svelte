@@ -103,6 +103,7 @@
       handleReplySelect={handleReplyClick}
       {openWriteThread}
       {teamSlug}
+      parentComment={reply}
     />
   {/if}
 
