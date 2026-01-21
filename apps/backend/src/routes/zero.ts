@@ -10,6 +10,7 @@ import { serverMutators } from "@/zero/mutations/server";
 import { startSpan } from "@sentry/opentelemetry";
 import { log } from "@/log";
 import { captureException } from "@sentry/node";
+import { validatePaid } from "@/utils";
 
 const sql = postgres(
   `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
@@ -31,8 +32,14 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
         return new Response("Unauthorized", { status: 401 });
       }
 
+      // @ts-expect-error - session.activeOrganizationId does in fact exist
+      const unpaid = await validatePaid(session.activeOrganizationId);
+      if (unpaid) return unpaid;
+
       const zeroSession = {
+        // @ts-expect-error - session.activeOrganizationId does exist
         memberId: session.activeMemberId,
+        // @ts-expect-error - session.activeOrganizationId does exist
         orgId: session.activeOrganizationId,
         userId: user.id,
       };
@@ -99,7 +106,9 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
       }
 
       const zeroSession = {
+        // @ts-expect-error - session.activeOrganizationId does exist
         memberId: session.activeMemberId,
+        // @ts-expect-error - session.activeOrganizationId does exist
         orgId: session.activeOrganizationId,
         userId: user.id,
       };

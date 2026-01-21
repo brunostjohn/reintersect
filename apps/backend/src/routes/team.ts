@@ -6,6 +6,7 @@ import { getFile, uploadFile } from "@/fs";
 import { posthog } from "@/posthog";
 import { getMeiliIndex } from "@/meilisearch";
 import { log } from "@/log";
+import { validatePaid } from "@/utils";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,
@@ -31,6 +32,9 @@ export const teamHandle = createElysia({
 }).patch(
   "/team/:slug",
   async ({ params: { slug }, body: { banner }, org, user }) => {
+    const unpaid = await validatePaid(org.id);
+    if (unpaid) return unpaid;
+
     const { result: team } = await db.team.findFirst({
       where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
     });

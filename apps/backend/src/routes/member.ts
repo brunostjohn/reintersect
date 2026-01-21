@@ -12,6 +12,7 @@ import {
   createIntercomHash,
   getResourceValue,
   uploadUserImage,
+  validatePaid,
 } from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
@@ -213,6 +214,9 @@ export const memberHandle = createElysia({
       user: { id: userId, firstName: userFirstName },
       member: { id: memberId },
     }) => {
+      const unpaid = await validatePaid(orgId);
+      if (unpaid) return unpaid;
+
       const { success } = await auth.api.hasPermission({
         headers,
         body: { permission: { member: ["create"] } },
@@ -347,6 +351,9 @@ export const memberHandle = createElysia({
   .patch(
     "/member/me",
     async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
+      const unpaid = await validatePaid(org.id);
+      if (unpaid) return unpaid;
+
       if (image) {
         posthog.capture({
           distinctId: user.id,
@@ -459,6 +466,9 @@ export const memberHandle = createElysia({
   .patch(
     "/member/me/image",
     async ({ body: { image }, member }) => {
+      const unpaid = await validatePaid(member.organizationId);
+      if (unpaid) return unpaid;
+
       const resolvedImage = await uploadUserImage(image, member.userId);
 
       const { result: userUpdated } = await db.user.update({
