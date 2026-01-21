@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import type { PageProps } from "./$types";
   import { useTitle } from "$lib/hooks";
   import { generateHTML, type JSONContent } from "@tiptap/core";
@@ -7,9 +6,9 @@
   import { dev } from "$lib/utils";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
+  import { PostSkeleton } from "$lib/components/teams/postView";
   import { PostView } from "$lib/components/teams/postView";
   import { Sticker } from "@reintersect/ui/icons";
-
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
 
@@ -47,7 +46,6 @@
 </button> -->
 
 {#if thisPostQuery.current}
-  <!-- <MessageBoardPost post={thisPostQuery.current} teamSlug={data.teamSlug} expandComments /> -->
   <PostView post={thisPostQuery.current} {teamSlug} />
 {:else if thisPostQuery?.details?.type === "complete" && !thisPostQuery.current}
   <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden">
@@ -59,7 +57,5 @@
     </div>
   </div>
 {:else if !thisPostQuery.current}
-  <SkeletonContext group="messageBoardPost" timeToShowMs={1000}>
-    <Skeleton class="h-[32rem] w-full" />
-  </SkeletonContext>
+  <PostSkeleton />
 {/if}
