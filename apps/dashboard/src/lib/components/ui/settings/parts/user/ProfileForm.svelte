@@ -106,7 +106,7 @@
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
           {#if query?.user?.image}
-            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+            <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
               <UploadIcon class="size-4" />
             </div>
           {/if}
@@ -152,6 +152,21 @@
       {/snippet}
     </Form.Control>
     <Form.Description>This is your public display name.</Form.Description>
+    <Form.FieldErrors />
+  </Form.Field>
+  <Form.Field {form} name="subtitle">
+    <Form.Control>
+      {#snippet children({ props })}
+        <Form.Label>Subtitle</Form.Label>
+        <Input
+          {...props}
+          bind:value={$formData.subtitle}
+          oninput={debouncedInput}
+          disabled={$delayed && !hasError}
+        />
+      {/snippet}
+    </Form.Control>
+    <Form.Description>Your subtitle or tagline.</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 </form>
