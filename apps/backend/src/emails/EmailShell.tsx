@@ -115,8 +115,8 @@ export const EmailShell = ({ children, title, preview }: EmailShellProps) => (
               <tr>
                 <td align="center">
                   <Text className="my-[4px] max-w-[400px] text-[12px] leading-[16px] text-zinc-400">
-                    Reintersect Limited, Dogpatch Labs, The CHQ Building, Custom House Quay, Dublin
-                    1, D01 Y6H7, Ireland
+                    Reintersect, Inc. 28 Geary St, STE 650, Suite #534, San Francisco, CA 94108,
+                    United States
                   </Text>
                   {/* <Text className="mb-0 mt-[4px] text-[16px] leading-[24px] text-gray-400">
                   mail@example.com +123456789
