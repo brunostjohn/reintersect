@@ -72,9 +72,8 @@ export const createAuthQuery = () =>
           edenRaw.member.featurebase.get(),
           edenRaw.member.intercom.get(),
           edenRaw.member.meilisearch.get(),
-          member.role === "admin" || member.role === "owner"
-            ? getSubs(session.session.activeOrganizationId)
-            : Promise.resolve([]),
+          // @ts-expect-error - this exists
+          getSubs(session.session.activeOrganizationId),
         ]);
 
         const subscriptions = subscriptionsUntyped as Awaited<ReturnType<typeof getSubs>>;

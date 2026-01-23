@@ -57,13 +57,17 @@ export const zeroHandle = new Elysia({ prefix: "/zero" })
                 );
 
                 try {
-                  return startSpan({ name: `MUTATE ${name}`, op: "zero.mutate.runMutator" }, () =>
-                    mutator.fn({
-                      args,
-                      tx,
-                      ctx: zeroSession,
-                    })
+                  const res = await startSpan(
+                    { name: `MUTATE ${name}`, op: "zero.mutate.runMutator" },
+                    () =>
+                      mutator.fn({
+                        args,
+                        tx,
+                        ctx: zeroSession,
+                      })
                   );
+
+                  return res;
                 } catch (error) {
                   log.error({ error, name, args }, "Error processing mutation");
                   captureException(error, {

@@ -1,4 +1,4 @@
-import { Layer, Effect } from "effect";
+import { Layer, ManagedRuntime, Effect } from "effect";
 import { LoggerLayer } from "./log";
 import { Resource } from "./resource";
 import { BunFileSystem } from "@effect/platform-bun";
@@ -36,6 +36,14 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default))
 );
+
+export const ReintersectRuntime = ManagedRuntime.make(
+  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default))
+);
+
+process.on("beforeExit", async () => {
+  await ReintersectRuntime.dispose();
+});
 
 type ExtractLayers<T> = T extends Layer.Layer<infer U, infer V, infer W> ? U : never;
 export type LayersProvidedByMainLiveUnmemoized = ExtractLayers<typeof MainLiveUnmemoized>;

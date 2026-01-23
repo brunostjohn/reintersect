@@ -16,7 +16,7 @@ import {
   Schema,
   Transaction,
 } from "@rocicorp/zero";
-import { LayersProvidedByMainLive, MainLive } from "@/effects";
+import { LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
 import { Context } from "effect";
 import { TransactionService } from "./txnService";
 
@@ -108,47 +108,39 @@ export const defineServerEffectMutator = <
           )
         )
       : undefined;
-    const runnable = MainLive.pipe(
+    const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+      Effect.provide(
+        Layer.mergeAll(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>))
+      ),
       Effect.scoped,
-      Effect.andThen((memoized) =>
-        mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>),
-              memoized
-            )
-          ),
-          Effect.scoped,
-          Effect.annotateLogs({
-            mutationID: options.tx.mutationID,
-            clientID: options.tx.clientID,
-            location: options.tx.location,
-            reason: options.tx.reason,
-            mutator: mutator.name,
-            ...options.ctx,
-          }),
-          Effect.withLogSpan(`zero.mutate.${mutator.name}`),
-          Effect.tap(() =>
-            Effect.annotateCurrentSpan({
-              mutationID: options.tx.mutationID,
-              clientID: options.tx.clientID,
-              location: options.tx.location,
-              reason: options.tx.reason,
-              mutator: mutator.name,
-              ...options.ctx,
-            })
-          ),
-          Effect.tap(() =>
-            Effect.logTrace({
-              event: "completed_running_server_mutator",
-              message: `Completed running server mutator ${mutator.name}`,
-            })
-          )
-        )
+      Effect.annotateLogs({
+        mutationID: options.tx.mutationID,
+        clientID: options.tx.clientID,
+        location: options.tx.location,
+        reason: options.tx.reason,
+        mutator: mutator.name,
+        ...options.ctx,
+      }),
+      Effect.withLogSpan(`zero.mutate.${mutator.name}`),
+      Effect.tap(() =>
+        Effect.annotateCurrentSpan({
+          mutationID: options.tx.mutationID,
+          clientID: options.tx.clientID,
+          location: options.tx.location,
+          reason: options.tx.reason,
+          mutator: mutator.name,
+          ...options.ctx,
+        })
+      ),
+      Effect.tap(() =>
+        Effect.logTrace({
+          event: "completed_running_server_mutator",
+          message: `Completed running server mutator ${mutator.name}`,
+        })
       )
     );
 
-    const result = await Effect.runPromiseExit(
+    const result = await ReintersectRuntime.runPromiseExit(
       altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>)
     );
     if (result._op === "Failure") {
