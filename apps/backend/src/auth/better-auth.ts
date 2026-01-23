@@ -232,9 +232,9 @@ export const auth = betterAuth({
         getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
           return {
             params: {
-              tax_id_collection: {
-                enabled: true,
-              },
+              // tax_id_collection: {
+              //   enabled: true,
+              // },
             },
           };
         },
