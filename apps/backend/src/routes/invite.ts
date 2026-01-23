@@ -6,6 +6,8 @@ import { MemberInvite } from "./member";
 import { posthog } from "@/posthog";
 import { getMeiliIndex } from "@/meilisearch";
 import { log } from "@/log";
+import { validatePaid } from "@/utils";
+import { stripe } from "@/stripe";
 
 export const inviteHandle = createElysia({
   guardUser: true,
@@ -35,6 +37,36 @@ export const inviteHandle = createElysia({
       if (!member) throw new Response("member not found!", { status: 404 });
 
       if (member.user.firstName && member.user.lastName) {
+        const unpaid = await validatePaid(member.organizationId);
+        if (unpaid) return unpaid;
+
+        const { result: subscription } = await db.subscription.findFirst({
+          where: {
+            referenceId: member.organizationId,
+            status: {
+              in: ["active", "past_due"],
+            },
+          },
+          orderBy: {
+            createdAt: "desc",
+          },
+          take: 1,
+        });
+
+        if (!subscription || !subscription.stripeSubscriptionId)
+          throw new Response("Unauthorized", { status: 401 });
+
+        const {
+          items: {
+            data: [subItem],
+          },
+        } = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+        if (!subItem.quantity) throw new Response("Unauthorized", { status: 401 });
+
+        await stripe.subscriptionItems.update(subItem.id, {
+          quantity: subItem.quantity + 1,
+        });
+
         const task = await getMeiliIndex("members").addDocuments(
           [
             {
@@ -68,6 +100,10 @@ export const inviteHandle = createElysia({
       include: { user: true },
     });
     if (!member) throw new Response("invite is invalid!", { status: 401 });
+
+    const unpaid = await validatePaid(member.organizationId);
+    if (unpaid) return unpaid;
+
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
 

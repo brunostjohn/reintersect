@@ -14,6 +14,7 @@ import {
   BackgroundJobs,
   WaitTokens,
   Notifications,
+  Stripe,
 } from "./services";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "./dev";
@@ -29,6 +30,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
+  Stripe.Default,
   BunFileSystem.layer,
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
