@@ -13,7 +13,7 @@
 
   const price = $derived(isAnnual ? 100 : 10);
 
-  const cancelled = $derived(sub.cancelAtPeriodEnd);
+  const cancelled = $derived(!!sub.cancelAt);
   const nextBillingDate = $derived(new Date(sub.periodEnd!).toLocaleDateString());
   const cancelWhen = $derived(sub.cancelAt ? new Date(sub.cancelAt!).toLocaleDateString() : null);
 

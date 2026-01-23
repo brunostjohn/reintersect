@@ -7,6 +7,7 @@
   import PastDue from "./PastDue.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
+  import Cancelling from "./Cancelling.svelte";
 
   const auth = useAuthContext();
 
@@ -23,6 +24,9 @@
   title="Billing"
   description="Manage your payment methods, invoices, and more."
 >
+  {#if sub?.cancelAt}
+    <Cancelling cancelWhen={new Date(sub.cancelAt!).toLocaleDateString()} />
+  {/if}
   {#if subscriptionsQuery.current?.status === "past_due"}
     <PastDue />
   {/if}

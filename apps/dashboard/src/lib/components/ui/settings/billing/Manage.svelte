@@ -13,7 +13,7 @@
         locale: "en",
         referenceId: ctx.orgId,
         customerType: "organization",
-        returnUrl: `${window.location.origin}/settings/billing`,
+        returnUrl: `${window.location.origin}/settings/workspace/billing`,
         disableRedirect: true,
         fetchOptions: {
           throw: true,
