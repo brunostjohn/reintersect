@@ -49,6 +49,15 @@
         return;
       }
 
+      if (
+        !assertActiveSubscription() &&
+        (page.url.pathname === "/auth/no-subscription" ||
+          page.url.pathname === "/auth/pick-org" ||
+          page.url.pathname === "/onboarding/subscription")
+      ) {
+        return;
+      }
+
       goto(resolve("/"));
     });
   });
