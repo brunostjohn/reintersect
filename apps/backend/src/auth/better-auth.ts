@@ -221,6 +221,11 @@ export const auth = betterAuth({
               return true;
             }
 
+            if (action === "list-subscription") {
+              // allow members to list their subscription
+              return true;
+            }
+
             log.debug("Not allowed");
             return false;
           }),

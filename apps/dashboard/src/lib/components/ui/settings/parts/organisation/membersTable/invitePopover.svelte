@@ -23,7 +23,8 @@
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Invite member</h4>
         <p class="text-muted-foreground text-sm">
-          Invite a member to your workspace. They will receive an email to join.
+          They will receive an email to join. Once they accept, they will be added to your
+          Reintersect subscription.
         </p>
       </div>
       <InviteMemberForm onInvited={() => (open.current = false)} />

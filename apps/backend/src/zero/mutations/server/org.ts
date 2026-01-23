@@ -6,6 +6,7 @@ import { PosthogService, Stripe } from "@/services";
 import { builder } from "../..";
 import { TransactionService } from "../effect/txnService";
 import { NoActionsOnYourselfException } from "../effect/errors";
+import { PrismaService } from "@reintersect/database";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(
@@ -19,6 +20,7 @@ export const orgServerMutators = {
       const posthog = yield* PosthogService;
       const tx = yield* TransactionService;
       const stripe = yield* Stripe;
+      const db = yield* PrismaService;
 
       if (removedMemberId === memberId) {
         return yield* Effect.fail(
@@ -66,7 +68,7 @@ export const orgServerMutators = {
       const subId = yield* Option.fromNullable(subscription.stripeSubscriptionId);
 
       yield* orgClientMutators.removeMember.effect({
-        args: { memberId },
+        args: { memberId: removedMemberId },
         ctx: { memberId, orgId, ...restCtx },
       });
 
@@ -75,10 +77,16 @@ export const orgServerMutators = {
           data: [subItem],
         },
       } = yield* stripe.subscriptions.retrieve(subId);
-      const quantity = yield* Option.fromNullable(subItem.quantity);
+
+      const membersCount = yield* db.member.count({
+        where: {
+          organizationId: orgId,
+          deactivated: false,
+        },
+      });
 
       yield* stripe.subscriptionItems.update(subItem.id, {
-        quantity: quantity - 1,
+        quantity: membersCount,
       });
 
       yield* posthog.capture({

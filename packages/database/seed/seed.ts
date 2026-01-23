@@ -35,7 +35,7 @@ export const seed = async (db: PrismaClient) => {
       plan: "cartographer",
       referenceId: reintersect.id,
       stripeCustomerId: "cus_TofBZpCzeyF5mo",
-      stripeSubscriptionId: "sub_1Sr1zCPLC7mIb9M0rp5L7pMQ",
+      stripeSubscriptionId: "sub_1SrlVuPLC7mIb9M0nZklwWUD",
       status: "active",
       periodStart: new Date("2026-01-18T00:00:00.000Z"),
       periodEnd: new Date("2026-02-18T00:00:00.000Z"),

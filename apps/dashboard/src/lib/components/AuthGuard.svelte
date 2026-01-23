@@ -60,6 +60,7 @@
   const assertUserCompletedOnboarding = () =>
     // @ts-expect-error - this exists
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
+  const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
 
   const assignAuthContext = () => {
     if (authContext.memberId !== queryResult.data?.member?.id) {
@@ -129,6 +130,12 @@
     if (!assertUserCompletedOnboarding()) {
       if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
       goto(resolve("/onboarding"));
+      return;
+    }
+
+    if (!assertActiveSubscription()) {
+      if (dev) console.warn("No active subscription found, redirecting to billing");
+      goto(resolve("/auth/no-subscription"));
       return;
     }
   };

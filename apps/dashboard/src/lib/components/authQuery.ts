@@ -113,8 +113,8 @@ export const createAuthQuery = () =>
           ...hashes,
           genericJWT,
           meilisearchToken: meilisearchData?.token,
-          activeSubscription: member.role === "admin" || member.role === "owner" ? sub : undefined,
-          subscriptions: member.role === "admin" || member.role === "owner" ? subscriptions : [],
+          activeSubscription: sub,
+          subscriptions: subscriptions,
         } as SessionData;
       } catch {
         return { ...session, meilisearchToken: undefined } as SessionData;

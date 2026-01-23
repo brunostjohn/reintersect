@@ -53,7 +53,8 @@
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
         This action cannot be undone. This will permanently remove this user from your workspace.
-        They can only be added back if you re-invite them.
+        The subscription will be updated to reflect the smaller number of workspace members. They
+        can only be added back if you re-invite them.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
