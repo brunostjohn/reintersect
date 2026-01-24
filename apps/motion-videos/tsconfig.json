@@ -1,0 +1,7 @@
+{
+  "extends": ["@reintersect/typescript-config/base.json"],
+  "exclude": ["remotion.config.ts", "postcss.config.js"],
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  }
+}

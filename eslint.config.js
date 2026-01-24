@@ -6,6 +6,9 @@ import globals from "globals";
 import { importX } from "eslint-plugin-import-x";
 import pluginQuery from "@tanstack/eslint-plugin-query";
 import eslintConfigPrettier from "eslint-config-prettier/flat";
+import reactPlugin from "eslint-plugin-react";
+import hooksPlugin from "eslint-plugin-react-hooks";
+import remotionPlugin from "@remotion/eslint-plugin";
 
 const ignores = [
   "**/.turbo/",
@@ -74,6 +77,45 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    plugins: {
+      react: reactPlugin,
+      "react-hooks": hooksPlugin,
+    },
+    languageOptions: {
+      ...reactPlugin.configs.flat.recommended.languageOptions,
+      parser: tsParser,
+      parserOptions: {
+        projectService: false,
+      },
+    },
+    rules: {
+      // wrong types 🙈
+      ...reactPlugin.configs.flat.rules,
+      ...hooksPlugin.configs.recommended.rules,
+      // Turning off rules that are too strict or don't apply to Remotion
+      "no-console": "off",
+      "react/jsx-key": "off",
+      "react/jsx-no-target-blank": "off",
+      // In Root.tsx we encourage using fragment for just a single composition
+      // since we intend to add more compositions later and you should then use a fragment.
+      "react/jsx-no-useless-fragment": "off",
+      // This is generally okay because on every frame, there will be a full rerender anyway!
+      "react/no-array-index-key": "off",
+    },
+    settings: {
+      react: {
+        version: "detect",
+      },
+    },
+  },
+  {
+    files: ["apps/motion-videos/src/**/*.tsx"],
+    plugins: {
+      "@remotion": remotionPlugin,
+    },
+    rules: remotionPlugin.configs.recommended.rules,
   },
   // {
   //   rules: {
