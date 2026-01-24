@@ -1,5 +1,6 @@
 import { makeRpc } from "@/worker/retoolRpc";
 import { Schema, Effect } from "effect";
+import { PrismaService } from "@reintersect/database";
 
 export const AddToWaitlist = makeRpc({
   name: "AddToWaitlist",
@@ -10,6 +11,16 @@ export const AddToWaitlist = makeRpc({
     }),
   }).pipe(Schema.asSchema),
   run: Effect.fn("addToWaitlist")(function* ({ email }) {
-    yield* Effect.log(`Adding ${email} to waitlist`);
+    const db = yield* PrismaService;
+
+    const waitlist = yield* db.waitlist.create({
+      data: {
+        email,
+      },
+    });
+
+    yield* Effect.log(`Added ${email} to waitlist`, { waitlist });
+
+    return waitlist;
   }),
 });
