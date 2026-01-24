@@ -1,11 +1,9 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useEdenWebSocket, useTitle, useTyping } from "$lib/hooks";
-  import { useDebounce, watch } from "runed";
-  import SuperJSON from "superjson";
+  import { useTitle, useTyping } from "$lib/hooks";
+  import { useDebounce } from "runed";
   import type { PageProps } from "./$types";
-  import { edenRaw } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
 
   import { onMount, tick } from "svelte";
@@ -75,43 +73,43 @@
     }
   };
 
-  let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
+  //let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
 
-  watch(
-    () => toMemberId,
-    () => {
-      typers.clear();
-      getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
-    }
-  );
+  // watch(
+  //   () => toMemberId,
+  //   () => {
+  //     typers.clear();
+  //     getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
+  //   }
+  // );
 
-  const socket = useEdenWebSocket(
-    () => getSocket,
-    () => ({
-      onMessage: async (_, { data: { type, ...rest } }) => {
-        if (type !== "message" || !("message" in rest)) return;
-        const message = rest.message as string;
+  // const socket = useEdenWebSocket(
+  //   () => getSocket,
+  //   () => ({
+  //     onMessage: async (_, { data: { type, ...rest } }) => {
+  //       if (type !== "message" || !("message" in rest)) return;
+  //       const message = rest.message as string;
 
-        if (message.length === 0) return;
+  //       if (message.length === 0) return;
 
-        // the types here are comically bad so i'll fix it in the silliest way possible
-        const parsedMessage = SuperJSON.parse(message) as Parameters<
-          Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
-        >[0]["data"];
-        if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
-          return;
+  //       // the types here are comically bad so i'll fix it in the silliest way possible
+  //       const parsedMessage = SuperJSON.parse(message) as Parameters<
+  //         Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
+  //       >[0]["data"];
+  //       if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
+  //         return;
 
-        if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
-          typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
-          return;
-        }
-      },
-    })
-  );
+  //       if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
+  //         typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+  //         return;
+  //       }
+  //     },
+  //   })
+  // );
 
   const untype = useDebounce(() => {
     if (hasSentTyping) {
-      socket?.send({ type: "endTyping" });
+      //socket?.send({ type: "endTyping" });
       hasSentTyping = false;
     }
   }, 3000);
@@ -120,7 +118,7 @@
 
   const onKeyPress = () => {
     if (editorFocused && !hasSentTyping) {
-      socket?.send({ type: "typing" });
+      //socket?.send({ type: "typing" });
       hasSentTyping = true;
     }
   };
@@ -177,7 +175,7 @@
           {personQuery.current.user?.lastName}
         </p>
         {#if personQuery.current.subtitle}
-          <p class="text-sm leading-none text-muted-foreground">{personQuery.current.subtitle}</p>
+          <p class="text-muted-foreground text-sm leading-none">{personQuery.current.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -188,8 +186,8 @@
 
   {#if personQuery?.details?.type === "complete" && !personQuery.current}
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-      <Sticker class="size-10 text-muted-foreground" />
-      <p class="max-w-sm text-center text-muted-foreground">
+      <Sticker class="text-muted-foreground size-10" />
+      <p class="text-muted-foreground max-w-sm text-center">
         This person does not exist or has been deleted.
       </p>
     </div>
@@ -209,13 +207,15 @@
       </SkeletonContext>
     </div>
   {:else}
-    <MessageDisplay
-      id={toMemberId}
-      bind:this={display}
-      name={personQuery.current?.user?.firstName ?? ""}
-      {createReaction}
-      {removeReaction}
-    />
+    {#key toMemberId}
+      <MessageDisplay
+        id={toMemberId}
+        bind:this={display}
+        name={personQuery.current?.user?.firstName ?? ""}
+        {createReaction}
+        {removeReaction}
+      />
+    {/key}
   {/if}
 
   {#if personQuery.current}
@@ -229,7 +229,7 @@
     >
       {#if activeTypers.length > 0}
         <div
-          class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
+          class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
           transition:fly={{ y: 100 }}
         >
           <TypersWrapper typers={activeTypers} />
@@ -237,8 +237,8 @@
       {/if}
       <div
         class={cn(
-          "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
-          "w-full bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+          "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+          "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
           {
             "border-muted-foreground/30": editorFocused,
           }
@@ -246,7 +246,7 @@
       >
         <TopAccessories editorRef={editor} />
         <div class="w-full px-2">
-          <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
+          <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
             <Tiptap
               placeholder="Type a message"
               disableDefaultExtensions

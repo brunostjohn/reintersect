@@ -13,6 +13,33 @@
   const personQuery = useZeroQuery((ctx) =>
     queries.people.myPeople({ memberId: ctx.memberId, orgId: ctx.orgId })
   );
+
+  function sortPeople(people: typeof personQuery.current) {
+    // Create a snapshot of the people array
+    const peopleSnapshot = $state.snapshot(people);
+
+    return peopleSnapshot.sort((a, b) => {
+      const aMessageTime = a.fromChatMessages?.createdAt ?? 0;
+      const bMessageTime = b.fromChatMessages?.createdAt ?? 0;
+      const aHasMessage = aMessageTime > 0;
+      const bHasMessage = bMessageTime > 0;
+
+      // If one has a message and the other doesn't, prioritize the one with a message
+      if (aHasMessage && !bHasMessage) return -1;
+      if (!aHasMessage && bHasMessage) return 1;
+
+      // If both have messages, sort by message time (most recent first)
+      if (aHasMessage && bHasMessage) {
+        return bMessageTime - aMessageTime;
+      }
+
+      // If neither has a message, sort alphabetically by name
+      return a.user?.firstName?.localeCompare(b.user?.firstName ?? "") ?? 0;
+    });
+  }
+
+  const sortedPeople = $derived(sortPeople(personQuery.current ?? []));
+
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const isAdmin = $derived(
@@ -24,8 +51,8 @@
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if personQuery.current}
-        {#each personQuery.current as person (person.id)}
+      {#if sortedPeople}
+        {#each sortedPeople as person (person.id)}
           {#if person}
             <PersonItem
               firstName={person.user!.firstName!}
@@ -37,7 +64,7 @@
         {:else}
           <PeopleEmptyState {isAdmin} />
         {/each}
-        {#if (personQuery.current?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
+        {#if (sortedPeople?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton
               class="text-muted-foreground hover:text-primary"

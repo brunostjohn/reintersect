@@ -79,7 +79,13 @@ export const defineEffectMutator = <
           event: "completed_running_client_mutator",
           message: `Completed running client mutator ${mutator.name}`,
         })
-      )
+      ),
+      Effect.tapError((error: unknown) => {
+        if (error instanceof Error) {
+          return Effect.logError(error.message);
+        }
+        return Effect.logError(error);
+      })
     );
 
     const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);

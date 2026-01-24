@@ -86,6 +86,10 @@ export const personQueries = {
           q.where("firstName", "!=", "null").where("lastName", "!=", "null")
         )
         .related("user")
+        .related("fromConversations", (q) => q.where("toMemberId", "=", memberId))
+        .related("fromChatMessages", (msgQ) =>
+          msgQ.where("toMemberId", "=", memberId).orderBy("createdAt", "desc").limit(1).one()
+        )
         .orderBy("createdAt", "desc")
   ),
   meMember: defineQuery(
@@ -102,6 +106,19 @@ export const personQueries = {
         .related("user")
         .one()
   ),
+  conversation: defineQuery(
+    type({
+      memberId: "string",
+      fromMemberId: "string",
+    }),
+    ({ args: { memberId, fromMemberId } }) => {
+      let query = builder.memberChatConversation
+        .where("toMemberId", "=", memberId)
+        .where("fromMemberId", "=", fromMemberId).one();
+
+      return query;
+    }
+  ),
 };
 
 export type PersonResult = QueryResultType<typeof personQueries.person>;
@@ -109,3 +126,4 @@ export type MessagesWithPersonResult = QueryResultType<typeof personQueries.mess
 export type TypersMembersResult = QueryResultType<typeof personQueries.typersMembers>;
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;
 export type MeMemberResult = QueryResultType<typeof personQueries.meMember>;
+export type ConversationResult = QueryResultType<typeof personQueries.conversation>;

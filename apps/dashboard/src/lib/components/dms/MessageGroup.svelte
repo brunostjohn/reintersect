@@ -17,6 +17,7 @@
     message: MessagesWithPersonResult[number];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
+    isFirstNewMessage: boolean;
   }
 
   const {
@@ -27,6 +28,7 @@
     message,
     createReaction,
     removeReaction,
+    isFirstNewMessage,
   }: Props = $props();
 
   const isFullMessage = $derived(
@@ -69,6 +71,12 @@
   class:pt-20={isLastMessage}
   class:pb-40={isFirstMessage}
 >
+  {#if isFirstNewMessage}
+    <div class="mb-1 mt-2 flex items-center justify-start pl-6">
+      <p class="text-xs text-red-500">New</p>
+    </div>
+    <div class="mb-4 h-0.5 w-full bg-red-500"></div>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     onmouseenter={() => {
