@@ -75,7 +75,7 @@ export class Resource extends Effect.Service<Resource>()("@reintersect/backend/r
             );
 
           return yield* Effect.fail(
-            new ResourceNotLinkedError({ key, message: "Resource not linked" })
+            new ResourceNotLinkedError({ key, message: `Resource not linked: ${key}` })
           );
         }
 

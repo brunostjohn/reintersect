@@ -38,6 +38,7 @@ catalog:
   "@better-auth/core": 1.4.12
   "@better-auth/passkey": 1.4.12
   "@better-auth/sso": 1.4.12
+  retoolrpc: 0.1.7
   ## MEILISEARCH PACKAGES ##
   meilisearch: 0.53.0
   "@paralleldrive/cuid2": 2.2.2

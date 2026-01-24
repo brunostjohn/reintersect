@@ -59,6 +59,12 @@ const zeroAdminPassword = new sst.Secret("ZERO_ADMIN_PASSWORD", process.env.ZERO
 
 const axiomToken = new sst.Secret("AXIOM_TOKEN", process.env.AXIOM_TOKEN);
 
+const retoolRpcResourceId = new sst.Secret(
+  "RETOOL_RPC_RESOURCE_ID",
+  process.env.RETOOL_RPC_RESOURCE_ID
+);
+const retoolRpcToken = new sst.Secret("RETOOL_RPC_TOKEN", process.env.RETOOL_RPC_TOKEN);
+
 export {
   cloudfrontPublicKeyBase64Encoded,
   cloudfrontPrivateKeyBase64Encoded,
@@ -86,4 +92,6 @@ export {
   zeroPostgresConnectionString,
   axiomToken,
   zeroAdminPassword,
+  retoolRpcResourceId,
+  retoolRpcToken,
 };
