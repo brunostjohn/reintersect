@@ -3,6 +3,33 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  ## REMOTION PACKAGES ##
+  remotion: 4.0.409
+  "@remotion/cli": 4.0.409
+  "@remotion/zod-types": 4.0.409
+  "@remotion/eslint-plugin": 4.0.409
+  "@remotion/animation-utils": 4.0.409
+  "@remotion/animated-emoji": 4.0.409
+  "@remotion/fonts": 4.0.409
+  "@remotion/gif": 4.0.409
+  "@remotion/google-fonts": 4.0.409
+  "@remotion/layout-utils": 4.0.409
+  "@remotion/rounded-text-box": 4.0.409
+  "@remotion/lottie": 4.0.409
+  "@remotion/motion-blur": 4.0.409
+  "@remotion/media-utils": 4.0.409
+  "@remotion/noise": 4.0.409
+  "@remotion/paths": 4.0.409
+  "@remotion/renderer": 4.0.409
+  "@remotion/rive": 4.0.409
+  "@remotion/shapes": 4.0.409
+  "@remotion/tailwind": 4.0.409
+  "@remotion/three": 4.0.409
+  "@remotion/transitions": 4.0.409
+  "@types/web": 0.0.321
+  ## RANDOM SHIT ##
+  eslint-plugin-react: 7.37.5
+  eslint-plugin-react-hooks: 7.0.1
   three: 0.182.0
   "@types/three": 0.182.0
   better-call: 1.1.7
