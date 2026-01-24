@@ -29,6 +29,8 @@ const {
   meilisearchSearchApiKey,
   meilisearchSearchApiKeyUid,
   axiomToken,
+  retoolRpcResourceId,
+  retoolRpcToken,
 } = await import("../secrets");
 const { aphroditeRouter, apolloRouter } = await import("../buckets");
 const { commitHash } = await import("../commitHash");
@@ -74,6 +76,8 @@ const backendService = new sst.aws.Service("BackendService", {
     meilisearchSearchApiKey,
     meilisearchSearchApiKeyUid,
     axiomToken,
+    retoolRpcResourceId,
+    retoolRpcToken,
   ],
   cluster,
   image: {

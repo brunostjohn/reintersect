@@ -29,6 +29,8 @@ const {
   meilisearchSearchApiKey,
   meilisearchSearchApiKeyUid,
   axiomToken,
+  retoolRpcResourceId,
+  retoolRpcToken,
 } = await import("./secrets");
 const { aphroditeRouter, apolloRouter } = await import("./buckets");
 const { commitHash } = await import("./commitHash");
@@ -77,6 +79,8 @@ const workerService = new sst.aws.Service("WorkerService", {
     meilisearchSearchApiKey,
     meilisearchSearchApiKeyUid,
     axiomToken,
+    retoolRpcResourceId,
+    retoolRpcToken,
   ],
   environment: {
     APP_ENV: "production",

@@ -549,6 +549,9 @@ catalogs:
     resend:
       specifier: ^4.1.2
       version: 4.8.0
+    retoolrpc:
+      specifier: 0.1.7
+      version: 0.1.7
     runed:
       specifier: 0.37.0
       version: 0.37.0
@@ -1074,6 +1077,9 @@ importers:
       resend:
         specifier: 'catalog:'
         version: 4.8.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      retoolrpc:
+        specifier: 'catalog:'
+        version: 0.1.7(encoding@0.1.13)
       slugify:
         specifier: 'catalog:'
         version: 1.6.6
@@ -16030,6 +16036,9 @@ packages:
   ret@0.5.0:
     resolution: {integrity: sha512-I1XxrZSQ+oErkRR4jYbAyEEu2I0avBvvMM5JN+6EBprOGRCs63ENqZ3vjavq8fBw2+62G5LF5XelKwuJpcvcxw==}
     engines: {node: '>=10'}
+
+  retoolrpc@0.1.7:
+    resolution: {integrity: sha512-F2eYHBAkUHj4bP3dYk7Nl08a5A5YKOIjZTeBDr4/SxGr+RXIrNO0jRGlMJHxkP19rcg2foa46CdQDI2AhpPBaA==}
 
   retry@0.12.0:
     resolution: {integrity: sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==}
@@ -35099,6 +35108,15 @@ snapshots:
       signal-exit: 4.1.0
 
   ret@0.5.0: {}
+
+  retoolrpc@0.1.7(encoding@0.1.13):
+    dependencies:
+      abort-controller: 3.0.0
+      node-fetch: 2.7.0(encoding@0.1.13)
+      ts-dedent: 2.2.0
+      uuid: 9.0.1
+    transitivePeerDependencies:
+      - encoding
 
   retry@0.12.0: {}
 

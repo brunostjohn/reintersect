@@ -12,6 +12,8 @@ import { jobs } from "./jobsList";
 import { Notifications } from "@/services";
 import { NotificationsOnWorker, NotificationStream } from "@/worker/services";
 import { NotificationsLive as NotificationsLiveHandler } from "./notificationHandler";
+import { RetoolRPCService } from "./retoolRpc";
+import { AddToWaitlist } from "./rpcs";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -53,6 +55,12 @@ const NotificationsLive = NotificationsLiveHandler.pipe(
   Layer.provide(NotificationsOnWorker.Default)
 );
 
-const AllLive = Layer.merge(JobsLive, NotificationsLive);
+const RetoolRpcLive = Layer.mergeAll(RetoolRPCService.layer, AddToWaitlist.layer);
+
+const AllLive = Layer.mergeAll(
+  JobsLive,
+  NotificationsLive,
+  RetoolRpcLive.pipe(Layer.provide(RetoolRPCService.Default))
+);
 
 AllLive.pipe(Layer.launch, Effect.scoped, BunRuntime.runMain);
