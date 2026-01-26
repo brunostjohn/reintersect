@@ -255,6 +255,7 @@
               onContentChange={updateReadyToSend}
               class="p-3"
               type="messages"
+              saveKey={`${auth.orgId}::${auth.memberId}::dms::${toMemberId}`}
               bind:this={editor}
             />
             <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />

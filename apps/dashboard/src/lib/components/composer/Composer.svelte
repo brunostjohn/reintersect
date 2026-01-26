@@ -18,8 +18,11 @@
   import { toast } from "svelte-sonner";
   import { dev, testIdProps } from "$lib/utils";
   import { mutators } from "@/zero";
+  import { PersistedState } from "runed";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   let open = $state(false);
+  const auth = useAuthContext();
 
   const handleInitTasks = async () => {
     await tick();
@@ -30,30 +33,30 @@
       composerState.resetOnNextOpen = false;
       titleEditorRef?.clearContent();
       editorRef?.clearContent();
-      selectedTeam = null;
+      selectedTeam.current = null;
       selectedTeamIsLegit = false;
     }
 
     await tick();
 
     if (composerTeam.team) {
-      selectedTeam = composerTeam.team;
+      selectedTeam.current = composerTeam.team;
       composerTeam.team = null;
     }
 
     await tick();
 
-    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
+    if (selectedTeam.current !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+    if (selectedTeam.current !== null && titleEditorRef?.isContentEmpty()) {
       titleEditorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam === null) {
+    if (selectedTeam.current === null) {
       teamInputRef?.focus();
       return;
     }
@@ -135,16 +138,19 @@
     }
   };
 
-  let selectedTeam = $state<string | null>(null);
+  let selectedTeam = new PersistedState<string | null>(
+    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeam`,
+    null
+  );
   let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
   const handleTeamSelect = (slug: string) => {
-    selectedTeam = slug;
+    selectedTeam.current = slug;
     titleEditorRef?.focusEditor();
   };
 
   const handleTeamRemove = () => {
-    selectedTeam = null;
+    selectedTeam.current = null;
     selectedTeamIsLegit = false;
     tick().then(() => {
       teamInputRef?.focus();
@@ -157,7 +163,7 @@
     return (
       !titleEditorRef?.isContentEmpty() &&
       !editorRef?.isContentEmpty() &&
-      selectedTeam !== null &&
+      selectedTeam.current !== null &&
       selectedTeamIsLegit
     );
   };
@@ -193,7 +199,7 @@
       mutators.post.create({
         title,
         content: editorRef!.getTrimmedContent(),
-        teamSlug: selectedTeam!,
+        teamSlug: selectedTeam.current!,
         id,
       })
     );
@@ -201,7 +207,7 @@
     // aint gonna work until the client resolves
     await write.client;
 
-    const teamSlug = selectedTeam;
+    const teamSlug = selectedTeam.current;
 
     write.server.catch((e) => {
       if (dev) console.error(e);
@@ -212,13 +218,19 @@
       goto(resolve(`/circles/${teamSlug}`));
     });
 
-    composerState.open = false;
-    composerState.hasUserFuckedWithComposer = false;
-    composerState.resetOnNextOpen = true;
-
     goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
 
-    isPending = false;
+    write.server.then(() => {
+      isPending = false;
+      composerState.open = false;
+      composerState.hasUserFuckedWithComposer = false;
+      composerState.resetOnNextOpen = true;
+
+      titleEditorRef?.clearContent();
+      editorRef?.clearContent();
+      selectedTeam.current = null;
+      selectedTeamIsLegit = false;
+    });
   };
 </script>
 
@@ -228,10 +240,10 @@
   <Dialog.Content
     class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
   >
-    {#key selectedTeam}
-      {#if selectedTeam}
+    {#key selectedTeam.current}
+      {#if selectedTeam.current}
         <SelectedTeam
-          slug={selectedTeam}
+          slug={selectedTeam.current!}
           onRemove={handleTeamRemove}
           onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
           bind:this={selectedTeamRef}
@@ -255,6 +267,7 @@
         json={titleContent}
         bind:this={titleEditorRef}
         type="title"
+        saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
       />
 
@@ -266,6 +279,7 @@
           bind:this={editorRef}
           ignoreCmdEnter
           type="posts"
+          saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
           disableBubbleMenu
           class="w-full min-w-0 flex-1 [flex-basis:max-content]"
         />
@@ -273,7 +287,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
+        Start Conversation <span class="text-muted-foreground text-xs">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

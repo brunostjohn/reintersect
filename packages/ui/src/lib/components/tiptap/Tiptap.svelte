@@ -19,6 +19,7 @@
     disableBubbleMenu?: boolean;
     disableLinkBubbleMenu?: boolean;
     type: ExtensionType;
+    saveKey: string;
   }
 </script>
 
@@ -33,6 +34,7 @@
   import { appendIf, isEmptyContent, trimJsonContent } from "./utils";
   import { splitter } from "./stateOriginSplitter.svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { PersistedState, watch } from "runed";
 
   let {
     class: className,
@@ -53,6 +55,7 @@
     disableBubbleMenu = false,
     type,
     disableLinkBubbleMenu = false,
+    saveKey,
     ...rest
   }: TiptapProps & HTMLAttributes<HTMLDivElement> = $props();
 
@@ -70,6 +73,19 @@
   });
 
   const editorId = $props.id();
+  let persistentedContent = $state<PersistedState<JSONContent | null> | null>(null);
+
+  watch(
+    () => [saveKey, editor],
+    () => {
+      if (!saveKey) {
+        persistentedContent = null;
+        return;
+      }
+      persistentedContent = new PersistedState(`drafts::${saveKey}`, null);
+      editor?.commands.setContent(persistentedContent.current);
+    }
+  );
 
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
@@ -109,6 +125,7 @@
               ignoreEnter,
               shiftEnterIsNewLine,
               editorId,
+              saveKey,
             }),
             ...appendIf(
               !disableBubbleMenu &&
@@ -131,6 +148,9 @@
             editor = editor;
             editorSetContent(editor.getJSON());
             onContentChange(getContent()!);
+            if (persistentedContent) {
+              persistentedContent.current = editor.getJSON();
+            }
           },
           onFocus: () => {
             onFocusChange(true);
@@ -142,6 +162,8 @@
 
         if (json) {
           editor?.commands.setContent(json);
+        } else if (persistentedContent) {
+          editor?.commands.setContent(persistentedContent.current);
         }
       });
     });
