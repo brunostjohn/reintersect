@@ -1,30 +1,32 @@
-import { z } from "zod";
-import { createNotificationJob } from "./lib";
-import { JSONContent } from "@tiptap/core";
-import { convertToMarkdown } from "@/markdownConvert";
-import removeMarkdown from "remove-markdown";
-import { getFile } from "@/fs";
 import { appUrl, objectIf } from "@/utils";
-import { db } from "@/db";
-import { getModel } from "@/ai";
-import { Resource } from "sst";
-import { generateText } from "ai";
+import { createNotification } from "../lib/notifications";
+import { Schema, Effect, Redacted, Array, pipe } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { convertToMarkdown, convertToText } from "@/postUtils";
+import { JSONContent } from "@tiptap/core";
+import { S3Service } from "@/services";
+import { Resource } from "@/resource";
+import { getModel, generateText } from "@/ai";
 import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateHeading } from "./postReply.utils";
-import { log } from "@/log";
 
-export const postReplyNotification = createNotificationJob({
+export const PostReplyNotification = createNotification({
   id: "new-post-reply",
-  payload: z.object({
-    replyId: z.string(),
+  payload: Schema.Struct({
+    replyId: Schema.String,
   }),
   digest: {
     key: "post-reply",
     amount: 5,
     unit: "minutes",
   },
-  membersToNotify: async ({ replyId }, actorId) => {
-    const { result: subscribers } = await db.teamMessageBoardPostSubscriber.findMany({
+  membersToNotify: Effect.fn("PostReplyNotification.membersToNotify")(function* (
+    { replyId },
+    actorId
+  ) {
+    const db = yield* PrismaService;
+
+    const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
       where: {
         post: {
           comments: {
@@ -46,10 +48,14 @@ export const postReplyNotification = createNotificationJob({
     });
 
     return subscribers.map(({ teamMember: { memberId } }) => memberId);
-  },
-  extractId: ({ replyId }) => replyId,
-  extractGroupId: async ({ replyId }) => {
-    const { result: reply } = await db.teamMessageBoardPostComment.findUniqueOrThrow({
+  }),
+  extractId: Effect.fn("PostReplyNotification.extractId")(function* ({ replyId }) {
+    return yield* Effect.succeed(replyId);
+  }),
+  extractGroupId: Effect.fn("PostReplyNotification.extractGroupId")(function* ({ replyId }) {
+    const db = yield* PrismaService;
+
+    const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
       where: {
         id: replyId,
       },
@@ -59,9 +65,12 @@ export const postReplyNotification = createNotificationJob({
     });
 
     return reply.post.id;
-  },
-  createFirst: async ({ replyId }) => {
-    const { result: reply } = await db.teamMessageBoardPostComment.findUniqueOrThrow({
+  }),
+  createFirst: Effect.fn("PostReplyNotification.createFirst")(function* ({ replyId }) {
+    const db = yield* PrismaService;
+    const { getFile } = yield* S3Service;
+
+    const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
       where: {
         id: replyId,
       },
@@ -84,19 +93,17 @@ export const postReplyNotification = createNotificationJob({
       },
     });
 
-    const postTitleUnmarked = removeMarkdown(
-      convertToMarkdown(reply.post.title as JSONContent, "title")
-    );
-    const replyContentUnmarked = removeMarkdown(
-      convertToMarkdown(reply.content as JSONContent, "comments")
-    );
+    const postTitleUnmarked = yield* convertToText("title", reply.post.title as JSONContent);
+    const replyContentUnmarked = yield* convertToText("comments", reply.content as JSONContent);
 
     return {
       subject: `${reply.author.user.firstName} replied to "${postTitleUnmarked}".`,
       body: `${reply.author.user.firstName}: ${replyContentUnmarked}`,
-      avatar: getFile({ key: reply.author.user.image }),
+      avatar: yield* getFile({ key: reply.author.user.image }),
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
+      // TODO DELETE KEYS
+      deleteKeys: [],
       data: {
         circleId: reply.post.team.id,
         workflow: "new-post-reply",
@@ -106,16 +113,23 @@ export const postReplyNotification = createNotificationJob({
         replyAuthor: {
           firstName: reply.author.user.firstName,
           lastName: reply.author.user.lastName,
-          avatar: getFile({ key: reply.author.user.image }),
+          avatar: yield* getFile({ key: reply.author.user.image }),
           id: reply.author.id,
         },
       },
     };
-  },
-  createDigested: async ({ replyId }, eventIdx) => {
-    log.debug({ replyId, eventIdx }, "Creating digested post reply notification");
+  }),
+  createDigested: Effect.fn("PostReplyNotification.createDigested")(function* (
+    { replyId },
+    eventIdx
+  ) {
+    const db = yield* PrismaService;
+    const { getFile } = yield* S3Service;
+    const resource = yield* Resource;
 
-    const { result: post } = await db.teamMessageBoardPost.findFirstOrThrow({
+    yield* Effect.logDebug({ replyId, eventIdx }, "Creating digested post reply notification");
+
+    const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
       where: {
         comments: {
           some: {
@@ -133,11 +147,11 @@ export const postReplyNotification = createNotificationJob({
       },
     });
 
-    const postTitleMarkdown = convertToMarkdown(post.title as JSONContent, "title");
-    const postTitleUnmarked = removeMarkdown(postTitleMarkdown);
-    const postContentMarkdown = convertToMarkdown(post.content as JSONContent, "posts");
+    const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
+    const postTitleUnmarked = yield* convertToText("title", post.title as JSONContent);
+    const postContentMarkdown = yield* convertToMarkdown("posts", post.content as JSONContent);
 
-    const { result: allReplies } = await db.teamMessageBoardPostComment.findMany({
+    const allReplies = yield* db.teamMessageBoardPostComment.findMany({
       where: {
         postId: post.id,
         id: { in: eventIdx },
@@ -151,24 +165,29 @@ export const postReplyNotification = createNotificationJob({
       },
     });
 
-    log.debug({ allReplies }, "Found all replies");
+    yield* Effect.logDebug({ allReplies }, "Found all replies");
 
-    const repliesCleanedUp = allReplies.map(
-      ({
-        author: {
-          id,
-          user: { firstName, image },
-        },
-        content,
-      }) => ({
-        author: { firstName: firstName!, image, id },
-        content: removeMarkdown(convertToMarkdown(content as JSONContent, "comments")),
-      })
+    const repliesCleanedUp = yield* pipe(
+      allReplies,
+      Array.map((reply) =>
+        Effect.gen(function* () {
+          return {
+            author: {
+              firstName: reply.author.user.firstName!,
+              image: reply.author.user.image,
+              id: reply.author.id,
+            },
+            content: yield* convertToText("comments", reply.content as JSONContent),
+          };
+        })
+      ),
+      Effect.all
     );
 
-    log.debug({ repliesCleanedUp }, "Replies cleaned up");
+    yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
 
-    const model = getModel(Resource.AI_SUMMARY_MODEL.value, {
+    const summaryModel = yield* resource.get("AI_SUMMARY_MODEL");
+    const model = getModel(Redacted.value(summaryModel).value, {
       orgId: post.team.orgId,
       teamId: post.team.id,
       userId: post.author.id,
@@ -177,7 +196,7 @@ export const postReplyNotification = createNotificationJob({
       },
     });
 
-    const { text: summary } = await generateText({
+    const { text: summary } = yield* generateText({
       model,
       prompt: createPostReplySummaryPrompt({
         postAuthorFirstName: post.author.user.firstName!,
@@ -198,6 +217,8 @@ export const postReplyNotification = createNotificationJob({
       body: summary,
       tags: ["circles", "posts"],
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
+      // TODO DELETE KEYS
+      deleteKeys: [],
       data: {
         circleId: post.team.id,
         workflow: "new-post-reply",
@@ -213,5 +234,5 @@ export const postReplyNotification = createNotificationJob({
           .filter((author, index, self) => self.findIndex((t) => t.id === author.id) === index),
       },
     };
-  },
+  }),
 });

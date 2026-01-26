@@ -1,6 +1,6 @@
 import { JsonValue } from "@reintersect/database";
 import { Meilisearch } from "meilisearch";
-import { Resource } from "sst";
+import { Resource as SSTResource } from "sst";
 
 export type MeiliIndexName = keyof MeiliIndexByName;
 
@@ -95,5 +95,7 @@ if (!process.env.MEILISEARCH_URL) {
 export const meili = new Meilisearch({
   host: process.env.MEILISEARCH_URL,
   apiKey:
-    process.env.APP_STAGE === "local-dev" ? "masterKey" : Resource.MEILISEARCH_MASTER_KEY.value,
+    process.env.APP_STAGE === "local-dev" ? "masterKey" : SSTResource.MEILISEARCH_MASTER_KEY.value,
 });
+
+export * from "./services/meilisearch";

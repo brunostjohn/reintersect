@@ -1,11 +1,9 @@
 <script lang="ts">
   import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useEdenWebSocket, useTitle, useTyping } from "$lib/hooks";
-  import { useDebounce, watch } from "runed";
-  import SuperJSON from "superjson";
+  import { useTitle, useTyping } from "$lib/hooks";
+  import { useDebounce } from "runed";
   import type { PageProps } from "./$types";
-  import { edenRaw } from "$lib/backendClient";
   import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
 
   import { onMount, tick } from "svelte";
@@ -14,7 +12,7 @@
 
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { person } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -26,8 +24,8 @@
 
   const auth = useAuthContext();
 
-  const personQuery = useZeroQuery((auth) =>
-    person(auth, { orgId: auth.orgId, memberId: toMemberId })
+  const personQuery = useZeroQuery((ctx) =>
+    queries.people.person({ orgId: ctx.orgId, memberId: toMemberId })
   );
 
   const typers = useTyping();
@@ -40,13 +38,20 @@
 
     if (!trimmedContent || trimmedContent.content?.length === 0) return;
 
-    const message = z.mutate.message.create({
-      content: trimmedContent,
-      toMemberId,
-      id: createId(),
-    });
+    const message = z.mutate(
+      mutators.message.create({
+        content: trimmedContent,
+        toMemberId,
+        id: createId(),
+      })
+    );
 
-    await message.client;
+    try {
+      await message.client;
+    } catch (e) {
+      console.error("Failed to send message");
+      console.error(e);
+    }
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
     editor?.clearContent();
@@ -68,43 +73,43 @@
     }
   };
 
-  let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
+  //let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
 
-  watch(
-    () => toMemberId,
-    () => {
-      typers.clear();
-      getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
-    }
-  );
+  // watch(
+  //   () => toMemberId,
+  //   () => {
+  //     typers.clear();
+  //     getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
+  //   }
+  // );
 
-  const socket = useEdenWebSocket(
-    () => getSocket,
-    () => ({
-      onMessage: async (_, { data: { type, ...rest } }) => {
-        if (type !== "message" || !("message" in rest)) return;
-        const message = rest.message as string;
+  // const socket = useEdenWebSocket(
+  //   () => getSocket,
+  //   () => ({
+  //     onMessage: async (_, { data: { type, ...rest } }) => {
+  //       if (type !== "message" || !("message" in rest)) return;
+  //       const message = rest.message as string;
 
-        if (message.length === 0) return;
+  //       if (message.length === 0) return;
 
-        // the types here are comically bad so i'll fix it in the silliest way possible
-        const parsedMessage = SuperJSON.parse(message) as Parameters<
-          Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
-        >[0]["data"];
-        if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
-          return;
+  //       // the types here are comically bad so i'll fix it in the silliest way possible
+  //       const parsedMessage = SuperJSON.parse(message) as Parameters<
+  //         Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
+  //       >[0]["data"];
+  //       if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
+  //         return;
 
-        if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
-          typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
-          return;
-        }
-      },
-    })
-  );
+  //       if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
+  //         typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
+  //         return;
+  //       }
+  //     },
+  //   })
+  // );
 
   const untype = useDebounce(() => {
     if (hasSentTyping) {
-      socket?.send({ type: "endTyping" });
+      //socket?.send({ type: "endTyping" });
       hasSentTyping = false;
     }
   }, 3000);
@@ -113,7 +118,7 @@
 
   const onKeyPress = () => {
     if (editorFocused && !hasSentTyping) {
-      socket?.send({ type: "typing" });
+      //socket?.send({ type: "typing" });
       hasSentTyping = true;
     }
   };
@@ -134,11 +139,11 @@
   const z = useZero();
 
   const createReaction = (messageId: string, reaction: string) => {
-    z.mutate.messageReaction.create({ emoji: reaction, messageId, id: createId() });
+    z.mutate(mutators.messageReaction.create({ emoji: reaction, messageId, id: createId() }));
   };
 
   const removeReaction = (messageId: string, reaction: string) => {
-    z.mutate.messageReaction.delete({ emoji: reaction, messageId });
+    z.mutate(mutators.messageReaction.delete({ emoji: reaction, messageId }));
   };
 
   useTitle((titleStore) => {
@@ -152,7 +157,7 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if personQuery.hasData && personQuery.current}
+    {#if personQuery.current}
       <Avatar.Root class="size-10">
         <Avatar.Image
           src={wrapApollo(personQuery.current.user?.image)}
@@ -179,7 +184,14 @@
     {/if}
   </div>
 
-  {#if personQuery.isFetching && !personQuery.hasData}
+  {#if personQuery?.details?.type === "complete" && !personQuery.current}
+    <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+      <Sticker class="text-muted-foreground size-10" />
+      <p class="text-muted-foreground max-w-sm text-center">
+        This person does not exist or has been deleted.
+      </p>
+    </div>
+  {:else if !personQuery.current}
     <div class="relative flex w-full flex-col">
       <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
         {#each Array(5) as _, i (i)}
@@ -194,23 +206,6 @@
         {/each}
       </SkeletonContext>
     </div>
-  {:else if !personQuery.current && !personQuery.isFetching}
-    <div
-      class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
-    >
-      <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-        <Sticker class="text-muted-foreground size-10" />
-        <p class="text-muted-foreground max-w-sm text-center">
-          {#if !personQuery.current && !personQuery.isFetching}
-            This person does not exist or has been deleted.
-          {:else}
-            <!-- unreachable? -->
-            There was an error loading the conversation with this person. Please try again later, or
-            make sure you are connected to the internet.
-          {/if}
-        </p>
-      </div>
-    </div>
   {:else}
     <MessageDisplay
       id={toMemberId}
@@ -221,49 +216,51 @@
     />
   {/if}
 
-  <!-- eslint-disable-next-line svelte/valid-compile -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
-    onkeydown={handleKeyDown}
-    onkeypress={onKeyPress}
-    onkeyup={onKeyUp}
-  >
-    {#if activeTypers.length > 0}
-      <div
-        class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
-        transition:fly={{ y: 100 }}
-      >
-        <TypersWrapper typers={activeTypers} />
-      </div>
-    {/if}
+  {#if personQuery.current}
+    <!-- eslint-disable-next-line svelte/valid-compile -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class={cn(
-        "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
-        "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
-        {
-          "border-muted-foreground/30": editorFocused,
-        }
-      )}
+      class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
+      onkeydown={handleKeyDown}
+      onkeypress={onKeyPress}
+      onkeyup={onKeyUp}
     >
-      <TopAccessories editorRef={editor} />
-      <div class="w-full px-2">
-        <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
-          <Tiptap
-            placeholder="Type a message"
-            disableDefaultExtensions
-            fuckYourPadding
-            placeholderOnlyFirstLine
-            ignoreEnter
-            onFocusChange={(focus) => (editorFocused = focus)}
-            onContentChange={updateReadyToSend}
-            class="p-3"
-            type="messages"
-            bind:this={editor}
-          />
-          <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+      {#if activeTypers.length > 0}
+        <div
+          class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
+          transition:fly={{ y: 100 }}
+        >
+          <TypersWrapper typers={activeTypers} />
+        </div>
+      {/if}
+      <div
+        class={cn(
+          "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
+          "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+          {
+            "border-muted-foreground/30": editorFocused,
+          }
+        )}
+      >
+        <TopAccessories editorRef={editor} />
+        <div class="w-full px-2">
+          <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+            <Tiptap
+              placeholder="Type a message"
+              disableDefaultExtensions
+              fuckYourPadding
+              placeholderOnlyFirstLine
+              ignoreEnter
+              onFocusChange={(focus) => (editorFocused = focus)}
+              onContentChange={updateReadyToSend}
+              class="p-3"
+              type="messages"
+              bind:this={editor}
+            />
+            <BottomAccessories editorRef={editor} {readyToSend} onSendMessage={handleSendMessage} />
+          </div>
         </div>
       </div>
     </div>
-  </div>
+  {/if}
 </div>

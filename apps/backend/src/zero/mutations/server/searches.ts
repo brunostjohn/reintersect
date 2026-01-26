@@ -1,28 +1,23 @@
-import { CreateSearchArgs, createSearchClientMutators, DeleteSearchArgs } from "../client";
-import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
-import { Schema } from "@/zero";
-import { SessionContext } from "@/zero";
-import { isCuid } from "@paralleldrive/cuid2";
-import assert from "assert";
+import { searchesClientMutators } from "../client";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect } from "effect";
+import { assertCuid } from "@/effectUtils";
 
-export const createSearchServerMutators = (session: SessionContext) => {
-  const { searches } = createSearchClientMutators(session);
+export const searchesServerMutators = {
+  create: defineServerEffectMutator(
+    type({
+      query: "string",
+      id: "string",
+      postId: "string?",
+      circleId: "string?",
+      memberId: "string?",
+      type: "string",
+    }),
+    Effect.fn("searches.create.server")(function* ({ args: { id, ...restSearchArgs }, ctx }) {
+      yield* assertCuid(id);
 
-  return {
-    searches: {
-      ...searches,
-      delete: async (tx: Transaction<Schema>, { id }: DeleteSearchArgs) => {
-        await searches.delete(tx, { id });
-      },
-      create: async (tx: Transaction<Schema>, { query, id, ...rest }: CreateSearchArgs) => {
-        assert(isCuid(id), "Invalid search id");
-
-        await searches.create(tx, {
-          query,
-          id,
-          ...rest,
-        });
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* searchesClientMutators.create.effect({ args: { id, ...restSearchArgs }, ctx });
+    })
+  ),
 };

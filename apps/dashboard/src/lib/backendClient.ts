@@ -3,7 +3,7 @@ import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
 import { treaty } from "@elysiajs/eden";
 import SuperJSON, { stringify, parse } from "superjson";
 import { API_URL } from "./constants";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 import { dehydrate, hydrate, QueryClient, QueryCache, MutationCache } from "@tanstack/svelte-query";
 import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
 import { defaultLogger, printConsoleWelcomeMessage } from "./logger";

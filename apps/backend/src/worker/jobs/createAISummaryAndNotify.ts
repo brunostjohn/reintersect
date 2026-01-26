@@ -1,34 +1,36 @@
-import { createJob } from "./lib";
-import { db } from "@/db";
-import { z } from "zod";
-import { log } from "@/log";
-import { convertToMarkdown } from "@/markdownConvert";
-import type { JSONContent } from "@tiptap/core";
-import { getModel } from "@/ai";
-import { Resource } from "sst";
-import { generateText } from "ai";
+import { createJob } from "@/worker/lib/jobs";
+import { Effect, Redacted, Schema } from "effect";
+import { PrismaService } from "@reintersect/database";
+import { convertToMarkdown, convertToText } from "@/postUtils";
+import { JSONContent } from "@tiptap/core";
+import { generateText, getModel } from "@/ai";
+import { Resource } from "@/resource";
 import {
   createAISummaryPrompt,
   createAISummaryTitlePrompt,
 } from "./createAISummaryAndNotify.prompt";
-import { createNotification } from "@/worker/notifications/lib";
-import { getMeiliIndex } from "@/meilisearch";
+import { assert } from "@/effectUtils";
+import { MeilisearchService, Notifications, S3Service } from "@/services";
 import removeMarkdown from "remove-markdown";
-import { getFile } from "@/fs";
-import assert from "assert";
 
-export const createAISummaryAndNotifyJob = createJob({
+export const CreateAISummaryAndNotify = createJob({
   id: "create-ai-summary-and-notify",
-  payload: z.object({
-    teamId: z.string(),
-    postId: z.string(),
-    userId: z.string(),
-    orgId: z.string(),
+  payload: Schema.Struct({
+    teamId: Schema.String,
+    postId: Schema.String,
+    userId: Schema.String,
+    orgId: Schema.String,
   }),
-  run: async ({ teamId, postId, userId, orgId }) => {
-    log.info({ teamId, postId, userId, orgId }, "Creating AI summary");
+  run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({ teamId, postId, userId, orgId }) {
+    const db = yield* PrismaService;
+    const resource = yield* Resource;
+    const meilisearch = yield* MeilisearchService;
+    const { getFile } = yield* S3Service;
+    const notify = yield* Notifications;
 
-    const { result: post } = await db.teamMessageBoardPost.findUnique({
+    yield* Effect.annotateCurrentSpan({ teamId, postId, userId, orgId });
+
+    const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: {
         id: postId,
         teamId,
@@ -44,15 +46,17 @@ export const createAISummaryAndNotifyJob = createJob({
       },
     });
 
-    if (!post) throw new Error("Post not found");
+    yield* Effect.annotateCurrentSpan({ post });
 
     const { content, title } = post;
-    const contentMarkdown = convertToMarkdown(content as JSONContent, "posts");
-    const titleMarkdown = convertToMarkdown(title as JSONContent, "title");
+    const contentMarkdown = yield* convertToMarkdown("posts", content as JSONContent);
+    const titleMarkdown = yield* convertToMarkdown("title", title as JSONContent);
 
-    log.debug({ contentMarkdown, titleMarkdown }, "Generated markdown");
+    yield* Effect.annotateCurrentSpan({ contentMarkdown, titleMarkdown });
+    yield* Effect.logTrace({ contentMarkdown, titleMarkdown }, "Generated markdown");
 
-    const model = getModel(Resource.AI_SUMMARY_MODEL.value, {
+    const summaryModel = yield* resource.get("AI_SUMMARY_MODEL");
+    const model = getModel(Redacted.value(summaryModel).value, {
       orgId,
       userId,
       teamId,
@@ -61,7 +65,9 @@ export const createAISummaryAndNotifyJob = createJob({
       },
     });
 
-    const { text: contentSummary } = await generateText({
+    yield* Effect.annotateCurrentSpan({ model });
+
+    const { text: contentSummary } = yield* generateText({
       model,
       prompt: createAISummaryPrompt(contentMarkdown, titleMarkdown, {
         userName: `${post.author.user.firstName} ${post.author.user.lastName}`,
@@ -69,27 +75,26 @@ export const createAISummaryAndNotifyJob = createJob({
       }),
     });
 
-    const { text: betterTitle } = await generateText({
+    yield* Effect.annotateCurrentSpan({ contentSummary });
+    yield* Effect.logTrace({ contentSummary }, "Generated content summary");
+
+    const { text: betterTitle } = yield* generateText({
       model,
       prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
     });
 
-    log.debug({ contentSummary, betterTitle }, "Generated summary");
+    yield* Effect.annotateCurrentSpan({ betterTitle });
+    yield* Effect.logTrace({ betterTitle }, "Generated better title");
 
-    const summary = await db.teamMessageBoardPost.update({
-      where: {
-        id: postId,
-        teamId,
-      },
-      data: {
-        aiGeneratedSummary: contentSummary,
-        aiGeneratedTitle: betterTitle,
-      },
+    const summary = yield* db.teamMessageBoardPost.update({
+      where: { id: postId, teamId },
+      data: { aiGeneratedSummary: contentSummary, aiGeneratedTitle: betterTitle },
     });
 
-    log.info({ summary }, "Updated post with AI summary");
+    yield* Effect.annotateCurrentSpan({ summary });
+    yield* Effect.logTrace({ summary }, "Updated post with AI summary");
 
-    await createNotification("new-circle-post", {
+    yield* notify("new-circle-post", {
       payload: {
         postId,
       },
@@ -97,41 +102,35 @@ export const createAISummaryAndNotifyJob = createJob({
       idempotencyKey: postId,
     });
 
-    assert(post.author.user.firstName, "Author first name is required");
-    assert(post.author.user.lastName, "Author last name is required");
-    assert(post.author.user.email, "Author email is required");
+    yield* assert(post.author.user.firstName, "Author first name is required");
+    yield* assert(post.author.user.lastName, "Author last name is required");
+    yield* assert(post.author.user.email, "Author email is required");
 
-    const task = await getMeiliIndex("posts").addDocuments(
-      [
-        {
-          id: postId,
-          orgId,
-          teamId,
-          title: post.title,
-          titleMarkdown: titleMarkdown,
-          titleWithoutMarkdown: removeMarkdown(titleMarkdown),
-          content: post.content,
-          contentMarkdown: contentMarkdown,
-          contentWithoutMarkdown: removeMarkdown(contentMarkdown),
-          summary: contentSummary,
-          summaryWithoutMarkdown: removeMarkdown(contentSummary),
-          betterTitle: betterTitle,
-          authorFirstName: post.author.user.firstName,
-          authorLastName: post.author.user.lastName,
-          authorEmail: post.author.user.email,
-          authorAvatar: getFile({ key: post.author.user.image }),
-          authorSubtitle: post.author.subtitle ?? undefined,
-          createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
-          teamSlug: post.team.slug,
-          teamEmoji: post.team.emoji,
-          teamName: post.team.name,
-        },
-      ],
-      {
-        primaryKey: "id",
-      }
-    );
+    const task = yield* meilisearch.posts.addDocument({
+      id: postId,
+      orgId,
+      teamId,
+      title: post.title,
+      titleMarkdown: titleMarkdown,
+      titleWithoutMarkdown: yield* convertToText("title", title as JSONContent),
+      content: post.content,
+      contentMarkdown: contentMarkdown,
+      contentWithoutMarkdown: yield* convertToText("posts", content as JSONContent),
+      summary: contentSummary,
+      summaryWithoutMarkdown: removeMarkdown(contentSummary),
+      betterTitle: betterTitle,
+      authorFirstName: post.author.user.firstName!,
+      authorLastName: post.author.user.lastName!,
+      authorEmail: post.author.user.email,
+      authorAvatar: yield* getFile({ key: post.author.user.image }),
+      authorSubtitle: post.author.subtitle ?? undefined,
+      createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
+      teamSlug: post.team.slug,
+      teamEmoji: post.team.emoji,
+      teamName: post.team.name,
+    });
 
-    log.debug(task, "Added documents to MeiliSearch");
-  },
+    yield* Effect.logTrace(task, "Added documents to MeiliSearch");
+    yield* Effect.annotateCurrentSpan({ task });
+  }),
 });

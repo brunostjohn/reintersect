@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onDestroy, setContext, tick } from "svelte";
+  import { onDestroy, setContext } from "svelte";
   import { UserAvatar } from "$lib/components/ui";
   import { composerState, composerTeam } from "../composer/composerState.svelte";
+  import { testIdProps } from "$lib/utils";
 
   setContext("avatarColor", "bg-muted-foreground/20");
 
@@ -33,10 +34,11 @@
   <div class="flex gap-2">
     <UserAvatar />
     <button
-      class="bg-muted/70 hover:bg-muted flex w-full items-center justify-start rounded-full px-4 !outline-none !ring-0 transition-all"
+      {...testIdProps("circleComposerButton")}
+      class="flex w-full items-center justify-start rounded-full bg-muted/70 px-4 !outline-none !ring-0 transition-all hover:bg-muted"
       onclick={handleOpenComposer}
     >
-      <p class="text-muted-foreground text-left text-sm">
+      <p class="text-left text-sm text-muted-foreground">
         Start a conversation on {teamName}&apos;s message board...
       </p>
     </button>

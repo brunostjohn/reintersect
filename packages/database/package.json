@@ -30,19 +30,19 @@
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
     "db:format": "prisma format",
-    "db:generate": "infisical run --env=dev -- prisma generate",
-    "db:generate:prod": "prisma generate",
-    "db:migrate": "infisical run --env=dev -- prisma migrate dev",
+    "db:generate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma generate",
+    "db:generate:prod": "infisical run --env=prod -- prisma generate",
+    "db:migrate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma migrate dev",
     "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --shadow-database-url $DATABASE_URL",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:deploy:prod": "prisma migrate deploy",
     "db:migrate:prod": "infisical run --env=prod -- prisma migrate dev",
-    "db:push": "infisical run --env=dev -- prisma db push --skip-generate --accept-data-loss --force-reset",
-    "db:push:prod": "infisical run --env=prod -- prisma db push --skip-generate --accept-data-loss --force-reset",
+    "db:push": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma db push --accept-data-loss --force-reset",
+    "db:push:prod": "infisical run --env=prod -- prisma db push --accept-data-loss --force-reset",
     "db:pushseed": "bun db:push && bun db:seed",
-    "db:seed": "infisical run --env=dev -- prisma db seed",
+    "db:seed": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma db seed",
     "db:seed:prod": "infisical run --env=prod -- prisma db seed",
-    "db:studio": "infisical run --env=dev -- prisma studio",
+    "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
     "format": "prettier --write .",
     "lint": "eslint . --ext .ts"
@@ -50,29 +50,29 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@better-auth/cli": "catalog:",
-    "@passionfroot/prisma-generator-zero": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
     "basti": "^1.7.1",
     "cross-env": "^10.0.0",
+    "effect": "catalog:",
+    "effect-prisma-generator": "0.7.1",
     "eslint": "catalog:",
     "ioredis": "^5.6.1",
     "prettier": "catalog:",
     "prisma": "catalog:",
+    "prisma-zero": "catalog:",
     "wait-on": "^9.0.1"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "catalog:",
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
     "@reintersect/prisma-extension-redis": "workspace:*",
     "@rocicorp/zero": "catalog:"
-  },
-  "prisma": {
-    "seed": "bun ./seed/index.ts",
-    "schema": "./prisma"
   }
 }

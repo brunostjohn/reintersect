@@ -5,6 +5,7 @@
   import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     postHit: PostsIndexDocument;
@@ -101,12 +102,14 @@
 
   const z = useZero();
   const handleSelect = async () => {
-    await z.mutate.searches.create({
-      id: createId(),
-      query,
-      postId: postHit.id,
-      type: "post",
-    }).client;
+    await z.mutate(
+      mutators.searches.create({
+        id: createId(),
+        query,
+        postId: postHit.id,
+        type: "post",
+      })
+    ).client;
 
     await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
   };

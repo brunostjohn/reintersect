@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { auth } from "@/auth";
-import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { genOrgSlug, uploadOrgImage, validatePaid } from "@/utils";
 import { posthog } from "@/posthog";
 
 export const orgHandle = createElysia({
@@ -44,6 +44,9 @@ export const orgHandle = createElysia({
     createElysia({ guardOrg: true, guardUser: true, detail: { tags: ["Organisations"] } }).patch(
       "/organisation",
       async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {
+        const unpaid = await validatePaid(orgId);
+        if (unpaid) return unpaid;
+
         const { success } = await auth.api.hasPermission({
           headers,
           body: {

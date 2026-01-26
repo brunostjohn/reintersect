@@ -1,29 +1,30 @@
 <script lang="ts">
   import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import type { ThisCircleResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";
   import TeamSkeleton from "./TeamSkeleton.svelte";
   import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { thisCircle } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { getRedirectUrl } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { Sticker } from "@reintersect/ui/icons";
 
   interface Props {
     teamSlug: string;
     children?: Snippet;
-    child?: Snippet<[ThisCircleResult]>;
+    child?: Snippet<[NonNullable<QueryResultType<typeof queries.circles.thisCircle>>]>;
   }
 
   const { teamSlug: slug, children, child }: Props = $props();
 
   const auth = useAuthContext();
 
-  const thisCircleQuery = useZeroQuery((auth) =>
-    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug })
+  const thisCircleQuery = useZeroQuery((ctx) =>
+    queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: slug })
   );
 
   const bannerUrl = $derived(
@@ -33,14 +34,14 @@
   );
 </script>
 
-{#if thisCircleQuery.current && !thisCircleQuery.isFetching}
+{#if thisCircleQuery.current}
   {@const { emoji, name, teamMembers } = thisCircleQuery.current}
   <div
-    class="bg-background desktop:pt-4 relative m-4 mx-auto w-full max-w-screen-xl px-8 pb-4"
+    class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4"
     id="team-wrapper"
   >
     <div
-      class="after:to-background relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:content-['']"
+      class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
     >
       <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="eager" />
     </div>
@@ -65,6 +66,13 @@
       <TeamSidebar members={teamMembers} />
     </div>
   </div>
-{:else if thisCircleQuery.isFetching}
+{:else if thisCircleQuery.details?.type === "complete" && !thisCircleQuery.current}
+  <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+    <Sticker class="size-10 text-muted-foreground" />
+    <p class="max-w-sm text-center text-muted-foreground">
+      This circle does not exist or has been deleted.
+    </p>
+  </div>
+{:else}
   <TeamSkeleton />
 {/if}

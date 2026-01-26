@@ -2,9 +2,10 @@
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { meTeamMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "../AuthGuard.svelte";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     teamSlug: string;
@@ -14,8 +15,8 @@
 
   const auth = useAuthContext();
 
-  const teamMemberQuery = useZeroQuery((auth) =>
-    meTeamMember(auth, { memberId: auth.memberId, teamSlug })
+  const teamMemberQuery = useZeroQuery((ctx) =>
+    queries.circles.meMember({ memberId: ctx.memberId, teamSlug })
   );
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
@@ -25,14 +26,18 @@
   let isPending = $state(false);
   const handleClick = async () => {
     const { client, server } = subscribed
-      ? z.mutate.teamMember.unsubscribe({
-          teamSlug,
-          memberId: auth.memberId,
-        })
-      : z.mutate.teamMember.subscribe({
-          teamSlug,
-          memberId: auth.memberId,
-        });
+      ? z.mutate(
+          mutators.teamMember.unsubscribe({
+            teamSlug,
+            memberId: auth.memberId,
+          })
+        )
+      : z.mutate(
+          mutators.teamMember.subscribe({
+            teamSlug,
+            memberId: auth.memberId,
+          })
+        );
 
     try {
       isPending = true;
@@ -53,10 +58,10 @@
       <Button
         {...props}
         variant="outline"
-        disabled={teamMemberQuery.isFetching || isPending}
+        disabled={!teamMemberQuery.current || isPending}
         onclick={handleClick}
       >
-        {#if teamMemberQuery.isFetching || isPending}
+        {#if !teamMemberQuery.current || isPending}
           <LoaderCircle class="animate-spin" />
         {:else}
           <Icon />

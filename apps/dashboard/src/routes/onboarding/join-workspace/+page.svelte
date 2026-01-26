@@ -8,7 +8,7 @@
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { useTitle } from "$lib/hooks";
   import { Avatar, Button } from "@reintersect/ui";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { auth } from "$lib/authClient";

@@ -1,138 +1,137 @@
-import { SessionContext, Schema } from "@/zero";
-import { Transaction, CustomMutatorDefs } from "@rocicorp/zero";
-import {
-  AddTeamMemberArgs,
-  RemoveTeamMemberArgs,
-  UpdateTeamMemberRoleArgs,
-  createTeamMemberClientMutators,
-} from "../client";
-import { posthog } from "@/posthog";
-import { log } from "@/log";
-import { isCuid } from "@paralleldrive/cuid2";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { assertCuid } from "@/effectUtils";
+import { TransactionService } from "../effect/txnService";
+import { PosthogService } from "@/services";
+import { builder } from "../..";
+import { teamMemberClientMutators } from "../client/teamMember";
 
-export const createTeamMemberServerMutators = (session: SessionContext) => {
-  const { teamMember, ...rest } = createTeamMemberClientMutators(session);
+export const teamMemberServerMutators = {
+  add: defineServerEffectMutator(
+    type({
+      teamSlug: "string",
+      memberId: "string",
+      id: "string",
+    }),
+    Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
 
-  return {
-    ...rest,
-    teamMember: {
-      ...teamMember,
-      add: async (tx: Transaction<Schema>, { teamSlug, memberId, id }: AddTeamMemberArgs) => {
-        log.info(
-          {
+      yield* Effect.log(
+        { teamSlug, memberId, id, addedBy: ctx.memberId, orgId: ctx.orgId },
+        "Adding team member"
+      );
+
+      yield* assertCuid(id);
+
+      yield* teamMemberClientMutators.add.effect({ args: { teamSlug, memberId, id }, ctx });
+
+      const team = yield* tx
+        .run(builder.team.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId).one())
+        .pipe(Effect.map(Option.fromNullable));
+
+      if (team.pipe(Option.isSome)) {
+        yield* posthog.capture({
+          distinctId: ctx.userId,
+          event: "team_member_added",
+          properties: {
             teamSlug,
             memberId,
-            addedBy: session.memberId,
-            orgId: session.orgId,
+            teamId: (yield* team)?.id,
           },
-          "Adding member to team"
-        );
+          groups: {
+            company: ctx.orgId,
+            team: teamSlug,
+          },
+        });
+      }
+    })
+  ),
+  remove: defineServerEffectMutator(
+    type({
+      teamSlug: "string",
+      memberId: "string",
+    }),
+    Effect.fn("teamMember.remove.server")(function* ({ args: { teamSlug, memberId }, ctx }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
 
-        if (!isCuid(id)) {
-          throw new Error("Invalid team member id");
-        }
+      yield* Effect.log(
+        { teamSlug, memberId, removedBy: ctx.memberId, orgId: ctx.orgId },
+        "Removing team member"
+      );
 
-        await teamMember.add(tx, { teamSlug, memberId, id });
+      yield* assertCuid(memberId);
 
-        const team = await tx.query.team
-          .where("slug", "=", teamSlug)
-          .where("orgId", "=", session.orgId)
-          .one()
-          .run();
+      yield* teamMemberClientMutators.remove.effect({ args: { teamSlug, memberId }, ctx });
 
-        if (team) {
-          posthog.capture({
-            distinctId: session.userId,
-            event: "team_member_added",
-            properties: {
-              teamSlug,
-              memberId,
-              teamId: team?.id,
-            },
-            groups: {
-              company: session.orgId,
-              team: teamSlug,
-            },
-          });
-        }
-      },
+      const team = yield* tx
+        .run(builder.team.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId).one())
+        .pipe(Effect.map(Option.fromNullable));
 
-      remove: async (tx: Transaction<Schema>, { teamSlug, memberId }: RemoveTeamMemberArgs) => {
-        log.info(
-          {
+      if (team.pipe(Option.isSome)) {
+        yield* posthog.capture({
+          distinctId: ctx.userId,
+          event: "team_member_removed",
+          properties: {
             teamSlug,
             memberId,
-            removedBy: session.memberId,
-            orgId: session.orgId,
+            teamId: (yield* team)?.id,
           },
-          "Removing member from team"
-        );
+          groups: {
+            company: ctx.orgId,
+            team: teamSlug,
+          },
+        });
+      }
+    })
+  ),
+  updateRole: defineServerEffectMutator(
+    type({
+      teamSlug: "string",
+      memberId: "string",
+      role: "string",
+    }),
+    Effect.fn("teamMember.updateRole.server")(function* ({
+      args: { teamSlug, memberId, role },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
 
-        await teamMember.remove(tx, { teamSlug, memberId });
+      yield* Effect.log(
+        { teamSlug, memberId, role, updatedBy: ctx.memberId, orgId: ctx.orgId },
+        "Updating team member role"
+      );
 
-        const team = await tx.query.team
-          .where("slug", "=", teamSlug)
-          .where("orgId", "=", session.orgId)
-          .one()
-          .run();
+      yield* assertCuid(memberId);
 
-        if (team) {
-          posthog.capture({
-            distinctId: session.userId,
-            event: "team_member_removed",
-            properties: {
-              teamSlug,
-              memberId,
-              teamId: team.id,
-            },
-            groups: {
-              company: session.orgId,
-              team: teamSlug,
-            },
-          });
-        }
-      },
+      yield* teamMemberClientMutators.updateRole.effect({
+        args: { teamSlug, memberId, role },
+        ctx,
+      });
 
-      updateRole: async (
-        tx: Transaction<Schema>,
-        { teamSlug, memberId, role }: UpdateTeamMemberRoleArgs
-      ) => {
-        log.info(
-          {
+      const team = yield* tx
+        .run(builder.team.where("slug", "=", teamSlug).where("orgId", "=", ctx.orgId).one())
+        .pipe(Effect.map(Option.fromNullable));
+
+      if (team.pipe(Option.isSome)) {
+        yield* posthog.capture({
+          distinctId: ctx.userId,
+          event: "team_member_role_updated",
+          properties: {
             teamSlug,
             memberId,
             role,
-            updatedBy: session.memberId,
-            orgId: session.orgId,
+            teamId: (yield* team)?.id,
           },
-          "Updating team member role"
-        );
-
-        await teamMember.updateRole(tx, { teamSlug, memberId, role });
-
-        const team = await tx.query.team
-          .where("slug", "=", teamSlug)
-          .where("orgId", "=", session.orgId)
-          .one()
-          .run();
-
-        if (team) {
-          posthog.capture({
-            distinctId: session.userId,
-            event: "team_member_role_updated",
-            properties: {
-              teamSlug,
-              memberId,
-              role,
-              teamId: team.id,
-            },
-            groups: {
-              company: session.orgId,
-              team: teamSlug,
-            },
-          });
-        }
-      },
-    },
-  } satisfies CustomMutatorDefs;
+          groups: {
+            company: ctx.orgId,
+            team: teamSlug,
+          },
+        });
+      }
+    })
+  ),
 };

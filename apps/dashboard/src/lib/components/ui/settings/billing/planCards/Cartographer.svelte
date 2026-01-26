@@ -1,0 +1,51 @@
+<script lang="ts">
+  import { Card } from "@reintersect/ui";
+  import { Telescope } from "@reintersect/ui/icons";
+  import { LightPillar } from "./lightPillar";
+  import type { Subscription } from "$lib/components/authQuery";
+
+  interface Props {
+    isAnnual: boolean;
+    sub: Subscription;
+  }
+
+  const { isAnnual, sub }: Props = $props();
+
+  const price = $derived(isAnnual ? 100 : 10);
+
+  const cancelled = $derived(!!sub.cancelAt);
+  const nextBillingDate = $derived(new Date(sub.periodEnd!).toLocaleDateString());
+  const cancelWhen = $derived(sub.cancelAt ? new Date(sub.cancelAt!).toLocaleDateString() : null);
+
+  const billingText = $derived.by(() => {
+    if (!cancelled) {
+      return `Billed ${isAnnual ? "annually" : "monthly"}. Next billing date: ${nextBillingDate}.`;
+    }
+
+    return `Billed ${isAnnual ? "annually" : "monthly"}. Canceling at: ${cancelWhen}.`;
+  });
+</script>
+
+<Card.Root class="relative overflow-hidden">
+  <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
+  <Card.Header>
+    <Card.Title class="flex items-center gap-2">
+      <Telescope />Cartographer
+    </Card.Title>
+    <Card.Description class="max-w-[70%]">
+      Everything. Unlimited. At the rate reserved for those who arrived first. The Cartographer
+      programme is how we build the next decade of human potential - together.
+    </Card.Description>
+  </Card.Header>
+  <Card.Content>
+    <p>
+      <sup class="text-2xl font-semibold">$</sup><span class="text-5xl font-bold">{price}</span
+      ><span class="text-sm">/seat</span>
+    </p>
+  </Card.Content>
+  <Card.Footer>
+    <p class="text-primary/50 text-sm">
+      {billingText}
+    </p>
+  </Card.Footer>
+</Card.Root>

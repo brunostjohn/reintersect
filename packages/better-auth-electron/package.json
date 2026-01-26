@@ -1,0 +1,52 @@
+{
+  "name": "@reintersect/better-auth-electron",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "format": "prettier --write .",
+    "lint": "eslint --ext .js,.ts,.svelte .",
+    "test": "vitest run"
+  },
+  "exports": {
+    "./": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "require": "./src/index.ts"
+    },
+    "./client": {
+      "types": "./src/client.ts",
+      "import": "./src/client.ts",
+      "require": "./src/client.ts"
+    },
+    "./proxy": {
+      "types": "./src/proxy.ts",
+      "import": "./src/proxy.ts",
+      "require": "./src/proxy.ts"
+    }
+  },
+  "prettier": "@reintersect/prettier-config",
+  "devDependencies": {
+    "@better-auth/core": "catalog:",
+    "@better-auth/utils": "catalog:",
+    "@better-fetch/fetch": "catalog:",
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "@types/better-sqlite3": "^7.6.13",
+    "better-auth": "catalog:",
+    "better-call": "catalog:",
+    "better-sqlite3": "^12.2.0",
+    "electron": "~39.2.6",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "electron": {
+      "optional": true
+    }
+  },
+  "peerDependencies": {
+    "electron": ">=37.0.0"
+  }
+}

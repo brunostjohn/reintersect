@@ -4,17 +4,18 @@
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsForm from "./TeamsForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myCircles, meMember, notifications } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
+  import { testIdProps } from "$lib/utils";
 
-  const teamsQuery = useZeroQuery((auth) => myCircles(auth, { memberId: auth.memberId }));
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { memberId: auth.memberId, isRead: false })
+  const teamsQuery = useZeroQuery((ctx) => queries.circles.myCircles({ memberId: ctx.memberId }));
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
 
   const counts = $derived(
     notificationsQuery.current
-      .filter(({ isRead }) => !isRead)
+      ?.filter(({ isRead }) => !isRead)
       .filter(({ data: { tags } = { tags: [] } }) => (tags as string[])?.includes("circles"))
       .reduce(
         (acc, { data: { circleId } = { circleId: undefined } }) => {
@@ -24,15 +25,15 @@
           return acc;
         },
         {} as Record<string, number>
-      )
+      ) ?? {}
   );
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   let createNewOpen = $state(false);
 </script>
 
-<Sidebar.Group class="desktop:no-drag">
+<Sidebar.Group class="desktop:no-drag" {...testIdProps("circlesSidebar")}>
   <Sidebar.GroupLabel class="font-semibold uppercase">Circles</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
@@ -83,7 +84,7 @@
         {/if}
       {:else}
         {#each Array(2) as _, i (i)}
-          <div class="flex flex-row gap-1 px-1 py-1.5">
+          <div class="flex flex-row gap-1 px-1 py-1.5" {...testIdProps("circleSkeleton")}>
             <Skeleton class="ml-1 h-4 w-4" />
             <Skeleton class="h-4 w-full" />
           </div>

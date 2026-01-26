@@ -1,16 +1,24 @@
-import { z } from "zod";
-import { createNotificationJob } from "@/worker/notifications/lib";
-import { db } from "@/db";
-import { appUrl, objectIf } from "@/utils";
-import { getFile } from "@/fs";
+import { Schema, Effect } from "effect";
 
-export const newPostNotification = createNotificationJob({
+import { PrismaService } from "@reintersect/database";
+
+import { createNotification } from "@/worker/lib/notifications";
+import { appUrl, objectIf } from "@/utils";
+import { assert } from "@/effectUtils";
+import { S3Service } from "@/services";
+
+export const NewPostNotification = createNotification({
   id: "new-circle-post",
-  payload: z.object({
-    postId: z.string(),
+  payload: Schema.Struct({
+    postId: Schema.String,
   }),
-  membersToNotify: async ({ postId }, actorId) => {
-    const { result: members } = await db.teamMember.findMany({
+  membersToNotify: Effect.fn("NewPostNotification.membersToNotify")(function* (
+    { postId },
+    actorId
+  ) {
+    const db = yield* PrismaService;
+
+    const members = yield* db.teamMember.findMany({
       where: {
         memberId: objectIf(!!actorId, {
           not: actorId,
@@ -26,10 +34,14 @@ export const newPostNotification = createNotificationJob({
       },
     });
 
-    return members.map(({ memberId }) => memberId).filter((memberId) => memberId !== actorId);
-  },
-  create: async ({ postId }) => {
-    const { result: post } = await db.teamMessageBoardPost.findUniqueOrThrow({
+    return members.map(({ memberId }) => memberId);
+  }),
+
+  create: Effect.fn("NewPostNotification.create")(function* ({ postId }) {
+    const db = yield* PrismaService;
+    const { getFile } = yield* S3Service;
+
+    const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: {
         id: postId,
       },
@@ -43,11 +55,14 @@ export const newPostNotification = createNotificationJob({
       },
     });
 
+    yield* assert(post.aiGeneratedSummary, "Post has no summary!");
+
     return {
       tags: ["circles", "posts"],
+      deleteKeys: [`team::${post.team.id}`, `post::${postId}`],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
-      avatar: getFile({ key: post.author.user.image }),
+      avatar: yield* getFile({ key: post.author.user.image }),
       data: {
         circleId: post.team.id,
         circleName: post.team.name,
@@ -58,5 +73,5 @@ export const newPostNotification = createNotificationJob({
       },
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${postId}`,
     };
-  },
+  }),
 });

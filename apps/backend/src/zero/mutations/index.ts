@@ -1,26 +1,36 @@
-import { SessionContext } from "..";
+import { defineMutators } from "@rocicorp/zero";
+
 import {
-  createMessageClientMutators,
-  createPostClientMutators,
-  createReactionClientMutators,
-  createCommentClientMutators,
-  createMemberClientMutators,
-  createTeamClientMutators,
-  createTeamMemberClientMutators,
-  createOrgClientMutators,
-  createNotificationsClientMutators,
-  createSearchClientMutators,
+  commentClientMutators,
+  commentReactionClientMutators,
+  memberClientMutators,
+  messageClientMutators,
+  messageReactionClientMutators,
+  notificationsClientMutators,
+  orgClientMutators,
+  postClientMutators,
+  postReactionClientMutators,
+  searchesClientMutators,
+  teamClientMutators,
+  teamMemberClientMutators,
 } from "./client";
 
-export const createClientMutators = (session: SessionContext) => ({
-  ...createPostClientMutators(session),
-  ...createReactionClientMutators(session),
-  ...createMessageClientMutators(session),
-  ...createCommentClientMutators(session),
-  ...createMemberClientMutators(session),
-  ...createTeamClientMutators(session),
-  ...createTeamMemberClientMutators(session),
-  ...createOrgClientMutators(session),
-  ...createNotificationsClientMutators(session),
-  ...createSearchClientMutators(session),
-});
+const __clientMutators = {
+  comment: commentClientMutators,
+  commentReaction: commentReactionClientMutators,
+  member: memberClientMutators,
+  message: messageClientMutators,
+  messageReaction: messageReactionClientMutators,
+  notifications: notificationsClientMutators,
+  org: orgClientMutators,
+  post: postClientMutators,
+  postReaction: postReactionClientMutators,
+  searches: searchesClientMutators,
+  team: teamClientMutators,
+  teamMember: teamMemberClientMutators,
+};
+
+export type ClientMutatorsUntouched = typeof __clientMutators;
+export type { ServerMutatorsUntouched } from "./server";
+
+export const clientMutators = defineMutators(__clientMutators);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from "@reintersect/ui";
   import { Shapes } from "@reintersect/ui/icons";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     isAdmin: boolean;
@@ -13,6 +14,7 @@
 {#if isAdmin}
   <div
     class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    {...testIdProps("teamsEmptyState")}
   >
     <Shapes />
     <p class="text-center text-xs">No circles yet. Get started by creating one.</p>
@@ -23,6 +25,7 @@
 {:else}
   <div
     class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    {...testIdProps("teamsEmptyState")}
   >
     <Shapes />
     <p class="text-center text-xs">No circles yet. Ask an admin to create one for you.</p>

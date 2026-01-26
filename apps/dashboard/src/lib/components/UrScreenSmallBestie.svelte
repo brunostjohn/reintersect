@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { MediaQuery } from "svelte/reactivity";
 
   const tooSmall = new MediaQuery("max-width: 1023px");

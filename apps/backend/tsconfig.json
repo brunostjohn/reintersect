@@ -1,6 +1,13 @@
 {
   "extends": "@reintersect/typescript-config/base.json",
-  "exclude": [".sst/**/*"],
+  "exclude": [
+    ".sst/**/*",
+    "dist/**/*",
+    ".swc/**/*",
+    ".workflows/**/*",
+    ".workflows/**",
+    ".workflows/*"
+  ],
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
@@ -8,8 +15,11 @@
     "jsx": "react",
     "declaration": false,
     "declarationMap": false,
+    "incremental": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@workflows/*": ["./workflows/*"],
+      "@workflows": ["./workflows"]
     }
   }
 }

@@ -13,15 +13,14 @@ import {
   jwt,
   customSession,
   mcp,
-  oidcProvider,
+  // oidcProvider,
 } from "better-auth/plugins";
-import { passkey } from "better-auth/plugins/passkey";
-import { sso } from "better-auth/plugins/sso";
+import { passkey } from "@better-auth/passkey";
+import { sso } from "@better-auth/sso";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { db, dbUnextended } from "../db";
 import { log } from "../log";
-import { Resource } from "sst";
 import { secondaryStorage } from "./redisStorage";
 import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
 import { appUrl, backendUrl, dev } from "../utils";
@@ -29,6 +28,7 @@ import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
+import { getResourceValue } from "@/utils";
 
 export type Auth = typeof auth;
 
@@ -43,7 +43,7 @@ const STATIC_CODE_USERS = [
   "d.brooks.demo@gmail.com",
   "l.bennett.demo@gmail.com",
   "demo@ycombinator.com",
-  "demo2@ycombinator.com"
+  "demo2@ycombinator.com",
 ];
 
 export const auth = betterAuth({
@@ -62,11 +62,11 @@ export const auth = betterAuth({
   //   },
   // },
   plugins: [
-    oidcProvider({
-      loginPage: `${appUrl}/auth/openid`,
-      useJWTPlugin: true,
-      consentPage: `${appUrl}/auth/openid/consent`,
-    }),
+    // oidcProvider({
+    //   loginPage: `${appUrl}/auth/openid`,
+    //   useJWTPlugin: true,
+    //   consentPage: `${appUrl}/auth/openid/consent`,
+    // }),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
       resource: `${backendUrl}/mcp`,
@@ -173,17 +173,34 @@ export const auth = betterAuth({
     }),
     stripePlugin({
       stripeClient: stripe,
-      stripeWebhookSecret: Resource.STRIPE_WEBHOOK_SECRET.value,
+      stripeWebhookSecret: dev
+        ? "whsec_501e955262bf921265b64a1e573c6849fd618f4b63fbacda52e3b3b54f1873d8"
+        : getResourceValue("STRIPE_WEBHOOK_SECRET"),
       createCustomerOnSignUp: false,
-      // @ts-expect-error - for some reason types aren't inferred here
-      authorizeReference: async ({ user, referenceId, action }) =>
-        startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
-          span.setAttribute("user.id", user.id);
-          span.setAttribute("referenceId", referenceId);
-          span.setAttribute("action", action);
+      organization: {
+        enabled: true,
+      },
+      subscription: {
+        enabled: true,
+        plans: [
+          {
+            name: "cartographer_partner",
+            priceId: "price_1Sr1k9PLC7mIb9M0Xy1a8iwU",
+          },
+          {
+            name: "cartographer",
+            priceId: "price_1Sr1mHPLC7mIb9M0uwYXhvyu",
+            annualDiscountPriceId: "price_1Sr1mHPLC7mIb9M0jirTun9w",
+          },
+        ],
+        authorizeReference: async ({ user, referenceId, action }) =>
+          await startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
+            log.debug({ user, referenceId, action }, "Authorizing reference");
 
-          // check perms!
-          if (action === "upgrade-subscription" || action === "cancel-subscription") {
+            span.setAttribute("user.id", user.id);
+            span.setAttribute("referenceId", referenceId);
+            span.setAttribute("action", action);
+
             const { result: org } = await db.member.findFirst({
               where: {
                 organizationId: referenceId,
@@ -191,25 +208,36 @@ export const auth = betterAuth({
               },
             });
 
+            if (!org) {
+              log.warn({ user, referenceId, action }, "User not found in organization");
+              return false;
+            }
+
             span.setAttribute("org.id", org?.id);
             span.setAttribute("org.role", org?.role);
 
-            return org?.role === "admin";
-          }
-          return true;
-        }),
-      subscription: {
-        enabled: true,
-        plans: [
-          {
-            name: "Pro",
-            priceId: "price_1RU9HMAmTcK8pAONLEMhc7qB",
-            annualDiscountPriceId: "price_1RU9HMAmTcK8pAONdRCrIWiy",
-            freeTrial: {
-              days: 14,
+            if (org?.role === "admin" || org?.role === "owner") {
+              log.debug("Admin or owner, allowed");
+              return true;
+            }
+
+            if (action === "list-subscription") {
+              // allow members to list their subscription
+              return true;
+            }
+
+            log.debug("Not allowed");
+            return false;
+          }),
+        getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
+          return {
+            params: {
+              // tax_id_collection: {
+              //   enabled: true,
+              // },
             },
-          },
-        ],
+          };
+        },
       },
     }),
     admin(),
@@ -350,7 +378,7 @@ export const auth = betterAuth({
         "https://panopticon.reintersect.com",
       ]
     : [
-        "http://localhost:5173",
+        `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
         "https://app.reintersect.com",
         "reintersect://",
         "http://10.3.150.142:5173",
@@ -388,10 +416,8 @@ export const auth = betterAuth({
     },
   },
   session: {
-    cookieCache: {
-      enabled: true,
-      maxAge: 5 * 60,
-    },
+    expiresIn: 60 * 60 * 24 * 365,
+    updateAge: 60 * 60 * 24 * 30,
   },
   databaseHooks: {
     session: {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
@@ -16,7 +16,8 @@
   import removeMarkdown from "remove-markdown";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev, testIdProps } from "$lib/utils";
+  import { mutators } from "@/zero";
 
   let open = $state(false);
 
@@ -178,7 +179,8 @@
 
     isPending = true;
 
-    const title = titleEditorRef?.getTrimmedContent()!;
+    const title = titleEditorRef?.getTrimmedContent();
+    if (!title) return;
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
       lower: true,
@@ -187,12 +189,14 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const write = z.mutate.post.create({
-      title,
-      content: editorRef?.getTrimmedContent()!,
-      teamSlug: selectedTeam!,
-      id,
-    });
+    const write = z.mutate(
+      mutators.post.create({
+        title,
+        content: editorRef!.getTrimmedContent(),
+        teamSlug: selectedTeam!,
+        id,
+      })
+    );
 
     // aint gonna work until the client resolves
     await write.client;
@@ -221,7 +225,9 @@
 <svelte:window onkeydown={handleKeyDown} />
 
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-  <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
+  <Dialog.Content
+    class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
+  >
     {#key selectedTeam}
       {#if selectedTeam}
         <SelectedTeam
@@ -237,8 +243,12 @@
 
     <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
+    <div
+      class="mb-4 mr-4 flex w-full max-w-full flex-col overflow-x-hidden"
+      onkeydown={handleSubmitKeyDown}
+    >
       <Tiptap
+        {...testIdProps("titleEditor")}
         class="mb-4 text-3xl font-semibold"
         placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
@@ -248,18 +258,22 @@
         disableDefaultExtensions
       />
 
-      <Tiptap
-        onContentChange={recalculateIsSubmittable}
-        json={content}
-        bind:this={editorRef}
-        ignoreCmdEnter
-        type="posts"
-        disableBubbleMenu
-      />
+      <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
+        <Tiptap
+          {...testIdProps("contentEditor")}
+          onContentChange={recalculateIsSubmittable}
+          json={content}
+          bind:this={editorRef}
+          ignoreCmdEnter
+          type="posts"
+          disableBubbleMenu
+          class="w-full min-w-0 flex-1 [flex-basis:max-content]"
+        />
+      </ScrollArea.Root>
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Start Conversation <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

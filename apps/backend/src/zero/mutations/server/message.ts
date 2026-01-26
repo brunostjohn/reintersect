@@ -1,22 +1,26 @@
-import { SessionContext, Schema } from "@/zero";
-import { CreateMessageArgs, createMessageClientMutators } from "../client";
-import { Transaction } from "@rocicorp/zero";
-import { isCuid } from "@paralleldrive/cuid2";
+import { messageClientMutators } from "../client";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect } from "effect";
+import { assertCuid } from "@/effectUtils";
 
-export const createMessageServerMutators = (session: SessionContext) => {
-  const { message, ...rest } = createMessageClientMutators(session);
+export const messageServerMutators = {
+  create: defineServerEffectMutator(
+    type({
+      content: "unknown.any",
+      toMemberId: "string",
+      id: "string",
+    }),
+    Effect.fn("message.create.server")(function* ({
+      args: { content, toMemberId, id },
+      ctx: { memberId, ...restCtx },
+    }) {
+      yield* assertCuid(id);
 
-  return {
-    ...rest,
-    message: {
-      ...message,
-      create: async (tx: Transaction<Schema>, { content, toMemberId, id }: CreateMessageArgs) => {
-        if (!isCuid(id)) {
-          throw new Error("Invalid message id");
-        }
-
-        await message.create(tx, { content, toMemberId, id });
-      },
-    },
-  };
+      yield* messageClientMutators.create.effect({
+        args: { content, toMemberId, id },
+        ctx: { memberId, ...restCtx },
+      });
+    })
+  ),
 };

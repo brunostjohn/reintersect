@@ -21,22 +21,29 @@ import { Resource } from "sst";
 import { posthog } from "@/posthog";
 import { log } from "@/worker/log";
 import { register } from "node:module";
-register("@opentelemetry/instrumentation/hook.mjs");
+if (!process.env.VITEST && !process.env.IN_PLAYWRIGHT)
+  register("@opentelemetry/instrumentation/hook.mjs");
 
-const prismaInstrumentation = new PrismaInstrumentation({
-  middleware: true,
-  enabled: true,
-});
+const prismaInstrumentation =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : new PrismaInstrumentation({
+        middleware: true,
+        enabled: true,
+      });
 
-const traceExporter = new OTLPTraceExporter({
-  url: "https://api.axiom.co/v1/traces",
-  headers: {
-    Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
-    "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
-  },
-});
+const traceExporter =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : new OTLPTraceExporter({
+        url: "https://api.axiom.co/v1/traces",
+        headers: {
+          Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
+          "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+        },
+      });
 
-if (!dev && process.env.REINTERSECT_WORKER) {
+if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.env.IN_PLAYWRIGHT) {
   const client = initSentry({
     dsn: "https://f3f41eea0f78fac24d7d65da62b11162@o4508829613686784.ingest.de.sentry.io/4509559456792656",
     skipOpenTelemetrySetup: false,

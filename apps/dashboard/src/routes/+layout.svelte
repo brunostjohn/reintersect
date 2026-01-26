@@ -9,7 +9,7 @@
   import { posthog, createQueryClients } from "$lib";
   import { afterNavigate, goto } from "$app/navigation";
   import { useIsDesktop } from "$lib/hooks";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import type { LayoutProps } from "./$types";
   import { UpdatePlease } from "$lib/components";
   import UrScreenSmallBestie from "$lib/components/UrScreenSmallBestie.svelte";

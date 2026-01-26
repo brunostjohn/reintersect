@@ -1,0 +1,31 @@
+<script lang="ts">
+  import { ContextMenu, Dropdown } from "$lib/components/ui";
+  import type { Snippet } from "svelte";
+  import { whichOne } from "./utils/validateContext";
+
+  const contextOrDropdown = whichOne();
+
+  interface Props {
+    children?: Snippet;
+    class?: string;
+    contextMenuClass?: string;
+    dropdownClass?: string;
+  }
+
+  let {
+    children,
+    class: className = undefined,
+    contextMenuClass = undefined,
+    dropdownClass = undefined,
+  }: Props = $props();
+</script>
+
+{#if contextOrDropdown === "contextMenu"}
+  <ContextMenu.SubTrigger class={contextMenuClass ?? className}>
+    {@render children?.()}
+  </ContextMenu.SubTrigger>
+{:else}
+  <Dropdown.SubTrigger class={dropdownClass ?? className}>
+    {@render children?.()}
+  </Dropdown.SubTrigger>
+{/if}

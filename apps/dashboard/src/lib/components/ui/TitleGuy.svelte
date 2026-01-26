@@ -1,11 +1,11 @@
 <script lang="ts">
   import { useZeroQuery } from "$lib/components/zero";
-  import { notifications } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { useTitleOverride } from "$lib/hooks";
   import { useIsDesktop } from "$lib/hooks";
 
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { memberId: auth.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 

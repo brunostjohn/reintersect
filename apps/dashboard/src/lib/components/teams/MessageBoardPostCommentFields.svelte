@@ -6,6 +6,7 @@
   import { useDebounce } from "runed";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     postId: string;
@@ -28,11 +29,13 @@
   const submit = () => {
     if (editorRef?.isContentEmpty()) return;
 
-    z.mutate.comment.create({
-      id: createId(),
-      content: editorRef?.getTrimmedContent(),
-      postId,
-    });
+    z.mutate(
+      mutators.comment.create({
+        id: createId(),
+        content: editorRef?.getTrimmedContent(),
+        postId,
+      })
+    );
 
     editorRef?.clearContent();
   };

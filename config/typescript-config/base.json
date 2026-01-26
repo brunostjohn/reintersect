@@ -9,7 +9,7 @@
     "declaration": true,
     "declarationMap": true,
     "esModuleInterop": true,
-    "incremental": false,
+    "incremental": true,
     "isolatedModules": false,
     "lib": ["es2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
@@ -21,6 +21,13 @@
     "strictNullChecks": true,
     "strict": true,
     "target": "ES2022",
-    "types": ["bun-types"]
+    "plugins": [
+      {
+        "name": "typescript-svelte-plugin"
+      },
+      {
+        "name": "@effect/language-service"
+      }
+    ]
   }
 }

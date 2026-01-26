@@ -1,25 +1,16 @@
-export * from "./myCircles";
-export * from "./thisCircle";
-export * from "./thisPost";
-export * from "./postsInCircle";
-export * from "./myPeople";
-export * from "./person";
-export * from "./messagesWithPerson";
-export * from "./circleMembers";
-export * from "./thisOrg";
-export * from "./orgMembers";
-export * from "./meTeamMember";
-export * from "./typersMembers";
-export * from "./meMember";
-export * from "./myOrgs";
-export * from "./currentOrg";
-export * from "./searchMembersNotInCircle";
-export * from "./findTeamBySlug";
-export * from "./notifications";
-export * from "./mySearches";
-export * from "./circleById";
+import { defineQueries } from "@rocicorp/zero";
+import { circleQueries } from "./circles";
+import { orgQueries } from "./orgs";
+import { personQueries } from "./people";
+import { postQueries } from "./posts";
+import { mySearches } from "./mySearches";
+import { notifications } from "./notifications";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type SyncedQueryOutput<Q extends (...args: any) => any> = NonNullable<
-  Awaited<ReturnType<ReturnType<Q>["run"]>>
->;
+export const queries = defineQueries({
+  circles: circleQueries,
+  orgs: orgQueries,
+  people: personQueries,
+  posts: postQueries,
+  searches: mySearches,
+  notifications: notifications,
+});

@@ -1,0 +1,134 @@
+<script lang="ts">
+  import { goto } from "$app/navigation";
+  import { createNonPropagatingHandler } from "$lib/utils";
+  import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import { type Emoji } from "@reintersect/ui/emojiPicker";
+  import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
+  import MessageBoardPostReactionPicker from "./ReactionPicker.svelte";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries, mutators } from "@reintersect/backend/zeroSchema";
+  import { useZero } from "$lib/components/zero";
+  import { createId } from "@paralleldrive/cuid2";
+  import { resolve } from "$app/paths";
+
+  interface Props {
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+    teamSlug: string;
+    onSubmitReaction?: (e: Emoji) => void;
+  }
+
+  const { post, teamSlug, onSubmitReaction }: Props = $props();
+
+  const viewingInfinite = false;
+  const hideReply = true;
+
+  let replyTooltipTrigger = $state<HTMLElement | null>(null);
+  let reactionTooltipTrigger = $state<HTMLElement | null>(null);
+
+  const handlePressAddReply = async () => {
+    await goto(resolve(`/circles/${teamSlug}/conversation/${post.id}`), {
+      state: {
+        focusReply: true,
+      },
+    });
+  };
+
+  let reactionPickerOpen = $state(false);
+  const handlePressAddReaction = () => {
+    //
+  };
+
+  const z = useZero();
+  const handleSubmitReaction = async (e: Emoji) => {
+    reactionPickerOpen = false;
+    z.mutate(
+      mutators.postReaction.create({
+        emoji: e.skins[0].native,
+        postId: post.id,
+        id: createId(),
+      })
+    );
+    onSubmitReaction?.(e);
+  };
+</script>
+
+{#snippet replyContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? replyTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reply</p>
+  </Tooltip.Content>
+{/snippet}
+
+<div class="mr-1 flex items-center">
+  <Tooltip.Root delayDuration={700}>
+    {#if !hideReply}
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <Button
+            {...mergeProps(props, {
+              onclick: createNonPropagatingHandler(handlePressAddReply),
+            })}
+            variant="ghost"
+            bind:ref={replyTooltipTrigger}
+            class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+          >
+            <MessageCircle class="!size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+    {/if}
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render replyContent()}
+      </Tooltip.Portal>
+    {:else if !hideReply}
+      {@render replyContent()}
+    {/if}
+  </Tooltip.Root>
+  <Tooltip.Root delayDuration={700}>
+    <Tooltip.Trigger>
+      {#snippet child({ props: tooltipProps })}
+        <MessageBoardPostReactionPicker
+          bind:open={reactionPickerOpen}
+          onEmojiClick={handleSubmitReaction}
+        >
+          <Popover.Trigger>
+            {#snippet child({ props: popoverProps })}
+              <Button
+                {...mergeProps(tooltipProps, popoverProps, {
+                  onclick: createNonPropagatingHandler(handlePressAddReaction),
+                })}
+                variant="ghost"
+                bind:ref={reactionTooltipTrigger}
+                class={cn(
+                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
+                  reactionPickerOpen ? "text-primary" : "text-muted-foreground"
+                )}
+              >
+                <SmilePlus class="!size-4" />
+              </Button>
+            {/snippet}
+          </Popover.Trigger>
+        </MessageBoardPostReactionPicker>
+      {/snippet}
+    </Tooltip.Trigger>
+    {#if viewingInfinite}
+      <Tooltip.Portal to={document.body}>
+        {@render reactionContent()}
+      </Tooltip.Portal>
+    {:else}
+      {@render reactionContent()}
+    {/if}
+  </Tooltip.Root>
+</div>
+
+{#snippet reactionContent()}
+  <Tooltip.Content
+    customAnchor={viewingInfinite ? reactionTooltipTrigger : undefined}
+    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
+  >
+    <p>Add a reaction</p>
+  </Tooltip.Content>
+{/snippet}

@@ -14,10 +14,12 @@
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
+    "@effect/language-service": "^0.56.0",
     "@eslint/eslintrc": "catalog:",
     "@eslint/js": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
+    "@remotion/eslint-plugin": "catalog:",
     "@tanstack/eslint-plugin-query": "catalog:",
     "@types/bun": "catalog:",
     "commitizen": "catalog:",
@@ -26,6 +28,8 @@
     "eslint-config-turbo": "catalog:",
     "eslint-import-resolver-typescript": "catalog:",
     "eslint-plugin-import-x": "catalog:",
+    "eslint-plugin-react": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
     "eslint-plugin-svelte": "catalog:",
     "globals": "^16.2.0",
     "husky": "catalog:",
@@ -34,7 +38,9 @@
     "lint-staged": "catalog:",
     "prettier": "catalog:",
     "turbo": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "typescript-svelte-plugin": "^0.3.50",
+    "wait-on": "^9.0.1"
   },
   "peerDependencies": {
     "typescript": "^5.0.0"
@@ -43,23 +49,33 @@
     "overrides": {
       "elysia": "catalog:",
       "@elysiajs/eden": "catalog:",
+      "effect": "catalog:",
       "unplugin": "3.0.0-beta.3"
+    },
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "patchedDependencies": {
+      "@better-auth/stripe": "patches/@better-auth__stripe.patch"
     }
   },
   "scripts": {
     "build": "turbo run build",
     "clean": "rm -rf /tmp/sync-replica.db* && docker compose down && docker volume rm reintersect_postgres-data",
     "commit": "git-cz",
+    "containers:up": "pnpm clean && docker compose up -d && wait-on tcp:5432",
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
-    "dev": "docker compose up -d && turbo run db:seed && turbo run dev email",
+    "dev": "turbo watch dev email dev:worker dev:zero",
+    "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
     "format": "prettier --write . || true",
     "format:check": "prettier --check .",
     "lint": "eslint --fix .",
     "lint:check": "eslint .",
     "prepare": "husky || true",
-    "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev"
+    "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev",
+    "test:e2e": "cd ./apps/dashboard && pnpm e2e"
   },
   "config": {
     "commitizen": {

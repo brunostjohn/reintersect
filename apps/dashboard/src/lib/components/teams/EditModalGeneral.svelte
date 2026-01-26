@@ -5,7 +5,7 @@
   import type { EditModalChildProps } from "./editModalTypes";
   import DeleteCircleModal from "./DeleteCircleModal.svelte";
   import { edenRaw } from "$lib/backendClient";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import SettingPartContainer from "../ui/settings/SettingPartContainer.svelte";
   import { createMutation } from "@tanstack/svelte-query";
 

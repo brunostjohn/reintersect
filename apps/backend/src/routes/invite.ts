@@ -6,6 +6,8 @@ import { MemberInvite } from "./member";
 import { posthog } from "@/posthog";
 import { getMeiliIndex } from "@/meilisearch";
 import { log } from "@/log";
+import { validatePaid } from "@/utils";
+import { stripe } from "@/stripe";
 
 export const inviteHandle = createElysia({
   guardUser: true,
@@ -15,10 +17,43 @@ export const inviteHandle = createElysia({
   "/invite/accept",
   async ({ body: { inviteId }, request: { headers } }) => {
     if (!inviteId.endsWith("rein")) {
+      const invite = await auth.api.getInvitation({
+        query: {
+          id: inviteId,
+        },
+        headers,
+      });
+
+      const unpaid = await validatePaid(invite.organizationId);
+      if (unpaid) return unpaid;
+
+      const { result: subscription } = await db.subscription.findFirst({
+        where: {
+          referenceId: invite.organizationId,
+          status: {
+            in: ["active", "past_due"],
+          },
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+        take: 1,
+      });
+
+      if (!subscription || !subscription.stripeSubscriptionId)
+        throw new Response("Unauthorized", { status: 401 });
+
+      const {
+        items: {
+          data: [subItem],
+        },
+      } = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
+
       const inviteAcceptResult = await auth.api.acceptInvitation({
         body: { invitationId: inviteId },
         headers,
       });
+      if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
       posthog.capture({
         distinctId: inviteAcceptResult!.member.userId,
         event: "invite_accepted",
@@ -26,7 +61,17 @@ export const inviteHandle = createElysia({
           inviteId,
         },
       });
-      if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
+
+      const { result: membersCount } = await db.member.count({
+        where: {
+          organizationId: invite.organizationId,
+          deactivated: false,
+        },
+      });
+
+      await stripe.subscriptionItems.update(subItem.id, {
+        quantity: membersCount,
+      });
 
       const { result: member } = await db.member.findUnique({
         where: { id: inviteAcceptResult!.member.id },
@@ -68,6 +113,10 @@ export const inviteHandle = createElysia({
       include: { user: true },
     });
     if (!member) throw new Response("invite is invalid!", { status: 401 });
+
+    const unpaid = await validatePaid(member.organizationId);
+    if (unpaid) return unpaid;
+
     await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
     await redis.del(`reintersect::invite::${inviteId}`);
 

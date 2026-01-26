@@ -1,7 +1,9 @@
-import { dev } from "$app/environment";
+import { dev as svelteDev } from "$app/environment";
 import { toast } from "svelte-sonner";
 import { captureException } from "@sentry/sveltekit";
 import { API_URL } from "./constants";
+
+export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
 
 export type ExclusiveEventHintOrCaptureContext = Parameters<typeof captureException>[1];
 
@@ -50,3 +52,6 @@ export const getRedirectUrl = (type: string, id: string) => {
   if (!id) return undefined;
   return `${API_URL}/asset/${type}/${id}`;
 };
+
+export const testIdProps = (testId: string) =>
+  import.meta.env.VITE_PLAYWRIGHT ? { "data-testid": testId } : {};

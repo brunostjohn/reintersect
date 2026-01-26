@@ -3,7 +3,9 @@
   "editor.quickSuggestions": {
     "strings": "on"
   },
-
+  // "typescript.experimental.useTsgo": true,
+  "typescript.tsdk": "./node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
   "typescript.preferences.autoImportSpecifierExcludeRegexes": ["^(node:)?os$"],
   "editor.formatOnSave": true,
   "typescript.inlayHints.enumMemberValues.enabled": true,
@@ -14,6 +16,9 @@
   "typescript.inlayHints.parameterNames.suppressWhenArgumentMatchesName": true,
   "typescript.inlayHints.propertyDeclarationTypes.enabled": true,
   "typescript.inlayHints.variableTypes.suppressWhenTypeMatchesName": true,
+  "workbench.editor.customLabels.patterns": {
+    "**/routes/**/+*": "${dirname}/${filename}.${extname}"
+  },
   "[svelte]": {
     "editor.defaultFormatter": "svelte.svelte-vscode"
   },

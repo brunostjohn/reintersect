@@ -15,11 +15,13 @@
   import { Ellipsis } from "@reintersect/ui/icons";
   import NotificationMenuContents from "./NotificationMenuContents.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
-  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
+  import { mutators } from "@/zero";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    notification: NotificationsResult[number];
+    notification: NonNullable<QueryResultType<typeof queries.notifications>>[number];
   }
 
   const { notification }: Props = $props();
@@ -171,7 +173,8 @@
   <a
     class="contents"
     href={notification.redirectUrl.replace(DASHBOARD_URL, "")}
-    onclick={() => z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true })}
+    onclick={() =>
+      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }))}
   >
     {@render contents()}
   </a>

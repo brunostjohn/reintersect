@@ -97,29 +97,33 @@ model Organization {
 }
 
 model Member {
-  id                          String                        @id @default(cuid())
-  organizationId              String
-  organization                Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  userId                      String
-  user                        User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role                        String
-  subtitle                    String?
-  teamId                      String?
-  slug                        String?
-  deactivated                 Boolean                       @default(false)
-  createdAt                   DateTime                      @default(now())
-  updatedAt                   DateTime                      @updatedAt
-  teamMessageBoardPost        TeamMessageBoardPost[]
-  teamMessageBoardPostComment TeamMessageBoardPostComment[]
-  teamMember                  TeamMember[]
-  fromChatMessages            MemberChatMessage[]           @relation("fromMember")
-  toChatMessages              MemberChatMessage[]           @relation("toMember")
-  isFavourite                 MemberFavourite[]             @relation(name: "person")
-  favourites                  MemberFavourite[]             @relation(name: "owner")
-  messageReactions            MemberChatMessageReaction[]
-  notifications               Notification[]
-  searches                    SearchQuery[]
-  searchedFor                 SearchQuery[]                 @relation("searches")
+  id                                     String                                  @id @default(cuid())
+  organizationId                         String
+  organization                           Organization                            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId                                 String
+  user                                   User                                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role                                   String
+  subtitle                               String?
+  teamId                                 String?
+  slug                                   String?
+  deactivated                            Boolean                                 @default(false)
+  createdAt                              DateTime                                @default(now())
+  updatedAt                              DateTime                                @updatedAt
+  teamMessageBoardPost                   TeamMessageBoardPost[]
+  teamMessageBoardPostComment            TeamMessageBoardPostComment[]
+  teamMember                             TeamMember[]
+  fromChatMessages                       MemberChatMessage[]                     @relation("fromMember")
+  toChatMessages                         MemberChatMessage[]                     @relation("toMember")
+  fromConversations                      MemberChatConversation[]                @relation("fromMember")
+  toConversations                        MemberChatConversation[]                @relation("toMember")
+  isFavourite                            MemberFavourite[]                       @relation(name: "person")
+  favourites                             MemberFavourite[]                       @relation(name: "owner")
+  messageReactions                       MemberChatMessageReaction[]
+  notifications                          Notification[]
+  searches                               SearchQuery[]
+  searchedFor                            SearchQuery[]                           @relation("searches")
+  teamMessageBoardPostResolutions        TeamMessageBoardPostResolution[]
+  teamMessageBoardPostCommentResolutions TeamMessageBoardPostCommentResolution[]
 
   @@index([id])
   @@index([organizationId])
@@ -139,6 +143,8 @@ model Invitation {
   teamId         String?
   status         String
   expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
   inviterId      String
   user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
 
@@ -157,7 +163,14 @@ model Subscription {
   periodStart          DateTime?
   periodEnd            DateTime?
   cancelAtPeriodEnd    Boolean?
+  cancelAt             DateTime?
+  canceledAt           DateTime?
+  endedAt              DateTime?
   seats                Int?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 
   @@index([id])
   @@map("subscription")

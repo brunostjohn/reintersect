@@ -20,112 +20,153 @@ import { sentryIntegration } from "posthog-node";
 import { posthog } from "./posthog";
 import { register } from "node:module";
 import { Resource } from "sst";
-register("@opentelemetry/instrumentation/hook.mjs");
+import { NodeSdk } from "@effect/opentelemetry";
+if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
-const prismaInstrumentation = new PrismaInstrumentation({
-  middleware: true,
-  enabled: true,
-});
+const prismaInstrumentation =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : new PrismaInstrumentation({
+        middleware: true,
+        enabled: true,
+      });
 
-const traceExporter = new OTLPTraceExporter({
-  url: "https://api.axiom.co/v1/traces",
-  headers: {
-    Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
-    "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+const traceExporter =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : new OTLPTraceExporter({
+        url: "https://api.axiom.co/v1/traces",
+        headers: {
+          Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
+          "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+        },
+      });
+
+const client =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : Sentry.init({
+        dsn: Resource.SENTRY_DSN.value,
+        skipOpenTelemetrySetup: true,
+        tracesSampleRate: 1.0,
+        integrations: [
+          bunServerIntegration(),
+          // nodeProfilingIntegration(),
+          Sentry.prismaIntegration({
+            prismaInstrumentation,
+          }),
+          Sentry.redisIntegration({
+            cachePrefixes: [
+              "reintersect::team",
+              "reintersect::bauth",
+              "reintersect::chat",
+              "reintersect::invite",
+              "reintersect::member",
+              "reintersect",
+            ],
+          }),
+          Sentry.extraErrorDataIntegration(),
+          sentryIntegration(posthog, {
+            organization: Resource.SENTRY_ORG.value,
+            projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
+          }),
+          vercelAIIntegration({
+            recordInputs: true,
+            recordOutputs: true,
+          }),
+          zodErrorsIntegration(),
+          postgresIntegration(),
+        ],
+        environment:
+          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production"
+            ? "production"
+            : "development",
+        release: process.env.GIT_VERSION_HASH ?? "unspecified",
+        onFatalError: (error) => {
+          console.error(error, "A Sentry error occurred");
+        },
+        ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
+      });
+
+const otel =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? undefined
+    : opentelemetry({
+        serviceName: "reintersect-backend",
+        spanProcessors: [
+          new BatchSpanProcessor(new OTLPTraceExporter({})),
+          new SentrySpanProcessor(),
+          new BatchSpanProcessor(traceExporter),
+        ],
+        sampler: new SentrySampler(client!),
+        instrumentations: [
+          new IORedisInstrumentation(),
+          getNodeAutoInstrumentations(),
+          prismaInstrumentation,
+          new PinoInstrumentation(),
+        ],
+        traceExporter: new OTLPTraceExporter({}),
+        textMapPropagator: new SentryPropagator(),
+        contextManager: new SentryContextManager(),
+      });
+
+export const effectOpenTelemetry = NodeSdk.layer(() => ({
+  resource: {
+    serviceName: "reintersect-backend",
   },
-});
-
-const client = Sentry.init({
-  dsn: Resource.SENTRY_DSN.value,
-  skipOpenTelemetrySetup: true,
-  tracesSampleRate:
-    process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production" ? 1.0 : 1.0,
-  integrations: [
-    bunServerIntegration(),
-    // nodeProfilingIntegration(),
-    Sentry.prismaIntegration({
-      prismaInstrumentation,
-    }),
-    Sentry.redisIntegration({
-      cachePrefixes: [
-        "reintersect::team",
-        "reintersect::bauth",
-        "reintersect::chat",
-        "reintersect::invite",
-        "reintersect::member",
-        "reintersect",
-      ],
-    }),
-    Sentry.extraErrorDataIntegration(),
-    sentryIntegration(posthog, {
-      organization: Resource.SENTRY_ORG.value,
-      projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
-    }),
-    vercelAIIntegration({
-      recordInputs: true,
-      recordOutputs: true,
-    }),
-    zodErrorsIntegration(),
-    postgresIntegration(),
-  ],
-  environment:
-    process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
-      ? "production"
-      : "development",
-  release: process.env.GIT_VERSION_HASH ?? "unspecified",
-  onFatalError: (error) => {
-    console.error(error, "A Sentry error occurred");
-  },
-  ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
-});
-
-const otel = opentelemetry({
-  serviceName: "reintersect-backend",
-  spanProcessors: [
-    new BatchSpanProcessor(new OTLPTraceExporter({})),
-    new SentrySpanProcessor(),
-    new BatchSpanProcessor(traceExporter),
-  ],
-  sampler: new SentrySampler(client!),
-  instrumentations: [
-    new IORedisInstrumentation(),
-    getNodeAutoInstrumentations(),
-    prismaInstrumentation,
-    new PinoInstrumentation(),
-  ],
+  spanProcessor:
+    process.env.VITEST || process.env.IN_PLAYWRIGHT
+      ? [new BatchSpanProcessor(new OTLPTraceExporter({}))]
+      : [
+          new BatchSpanProcessor(new OTLPTraceExporter({})),
+          new SentrySpanProcessor(),
+          new BatchSpanProcessor(traceExporter),
+        ],
+  sampler: process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentrySampler(client!) : undefined,
+  instrumentations:
+    process.env.VITEST || process.env.IN_PLAYWRIGHT
+      ? []
+      : [
+          new IORedisInstrumentation(),
+          getNodeAutoInstrumentations(),
+          prismaInstrumentation,
+          new PinoInstrumentation(),
+        ],
   traceExporter: new OTLPTraceExporter({}),
-  textMapPropagator: new SentryPropagator(),
-  contextManager: new SentryContextManager(),
-});
+  textMapPropagator:
+    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryPropagator() : undefined,
+  contextManager:
+    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryContextManager() : undefined,
+}));
 
-Sentry.validateOpenTelemetrySetup();
+if (!process.env.VITEST && !process.env.IN_PLAYWRIGHT) Sentry.validateOpenTelemetrySetup();
 
 export function sentry() {
-  return (
-    new Elysia()
-      .decorate("Sentry", Sentry)
-      .use(otel)
-      // Capture exceptions
-      .onError({ as: "global" }, function captureException({ error, Sentry }) {
-        Sentry.captureException(error);
-      })
-      // Need this to inject attributes into the span
-      // https://github.com/elysiajs/opentelemetry/issues/40
-      .onAfterResponse(
-        { as: "global" },
-        function injectAttributes({
-          body,
-          cookie,
-          params,
-          request,
-          response,
-          route,
-          server,
-          store,
-          headers,
-          path,
-          query,
-        }) {}
-      )
-  );
+  return process.env.VITEST || process.env.IN_PLAYWRIGHT
+    ? new Elysia()
+    : new Elysia()
+        .decorate("Sentry", Sentry)
+        .use(otel)
+        // Capture exceptions
+        .onError({ as: "global" }, function captureException({ error, Sentry }) {
+          Sentry.captureException(error);
+        })
+        // Need this to inject attributes into the span
+        // https://github.com/elysiajs/opentelemetry/issues/40
+        .onAfterResponse(
+          { as: "global" },
+          function injectAttributes({
+            body,
+            cookie,
+            params,
+            request,
+            response,
+            route,
+            server,
+            store,
+            headers,
+            path,
+            query,
+          }) {}
+        );
 }

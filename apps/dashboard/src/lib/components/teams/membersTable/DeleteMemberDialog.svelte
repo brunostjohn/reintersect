@@ -3,6 +3,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     id: string;
@@ -23,10 +24,12 @@
 
     isDeleting = true;
 
-    const { client, server } = z.mutate.teamMember.remove({
-      teamSlug: slug,
-      memberId: id,
-    });
+    const { client, server } = z.mutate(
+      mutators.teamMember.remove({
+        teamSlug: slug,
+        memberId: id,
+      })
+    );
 
     try {
       await client;

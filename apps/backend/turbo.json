@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "refresh:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/ui#build"],
       "env": [
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
@@ -24,7 +24,17 @@
     },
     "dev": {
       "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "env": ["APP_ENV"],
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:worker": {
+      "persistent": true,
+      "env": ["APP_ENV"],
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:zero": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
     },
     "build": {
       "dependsOn": [

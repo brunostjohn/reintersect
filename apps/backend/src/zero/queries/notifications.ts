@@ -1,17 +1,14 @@
-import { syncedQueryWithContext, type QueryResultType } from "@rocicorp/zero";
-import { SessionContext, builder } from "..";
-import { zeroType as type } from "./typeHelper";
+import { defineQuery, type QueryResultType } from "@rocicorp/zero";
+import { builder } from "..";
+import { type } from "arktype";
 
-export const notifications = syncedQueryWithContext(
-  "notifications",
-  type([
-    {
-      memberId: "string",
-      isRead: "boolean?",
-      isArchived: "boolean?",
-    },
-  ]),
-  (_: SessionContext, { memberId, isRead, isArchived }) => {
+export const notifications = defineQuery(
+  type({
+    memberId: "string",
+    isRead: "boolean?",
+    isArchived: "boolean?",
+  }),
+  ({ args: { memberId, isRead, isArchived } }) => {
     if (isRead) {
       return builder.notification
         .where("memberId", "=", memberId)

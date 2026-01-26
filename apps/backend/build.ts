@@ -2,7 +2,9 @@ import { bunPluginPino } from "bun-plugin-pino";
 import { sentryBunPlugin } from "./sentryPlugin";
 import { execSync } from "node:child_process";
 
-const commitHash = execSync("git rev-parse --short HEAD").toString().replace("\n", "");
+const commitHash = execSync("git rev-parse --short HEAD")
+  .toString()
+  .replace("\n", "");
 
 await Bun.build({
   outdir: "dist/server",

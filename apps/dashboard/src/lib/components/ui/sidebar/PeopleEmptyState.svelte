@@ -4,6 +4,7 @@
   import { Sticker } from "@reintersect/ui/icons";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     isAdmin: boolean;
@@ -15,6 +16,7 @@
 {#if isAdmin}
   <div
     class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    {...testIdProps("peopleEmptyState")}
   >
     <Sticker />
     <p class="text-center text-xs">
@@ -34,6 +36,7 @@
 {:else}
   <div
     class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    {...testIdProps("peopleEmptyState")}
   >
     <Sticker />
     <p class="text-center text-xs">

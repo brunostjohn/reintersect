@@ -1,50 +1,50 @@
-import { SessionContext, Schema } from "@/zero";
-import { Transaction } from "@rocicorp/zero";
-import { CustomMutatorDefs } from "@rocicorp/zero";
+import { type } from "arktype";
+import { defineEffectMutator } from "../effect/client";
+import { Effect, Option } from "effect";
+import { TransactionService } from "../effect/txnService";
+import { builder } from "@/zero";
 
-export interface CreateSearchArgs {
-  id: string;
-  query: string;
-  postId?: string;
-  circleId?: string;
-  memberId?: string;
-  type: string;
-}
+export const searchesClientMutators = {
+  create: defineEffectMutator(
+    type({
+      query: "string",
+      id: "string",
+      postId: "string?",
+      circleId: "string?",
+      memberId: "string?",
+      type: "string",
+    }),
+    Effect.fn("searches.create.client")(function* ({
+      args: { query, id, postId, circleId, memberId: searchMemberId, type: searchType },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
 
-export interface DeleteSearchArgs {
-  id: string;
-}
+      yield* tx.mutate.searchQuery.insert({
+        id,
+        query,
+        memberId: memberId,
+        selectedPostId: postId,
+        selectedCircleId: circleId,
+        selectedMemberId: searchMemberId,
+        type: searchType,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    })
+  ),
+  delete: defineEffectMutator(
+    type({
+      id: "string",
+    }),
+    Effect.fn("searches.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
 
-export const createSearchClientMutators = (session: SessionContext) =>
-  ({
-    searches: {
-      create: async (
-        tx: Transaction<Schema>,
-        { query, id, postId, circleId, memberId, type }: CreateSearchArgs
-      ) => {
-        await tx.mutate.searchQuery.insert({
-          id,
-          query,
-          memberId: session.memberId,
-          selectedPostId: postId,
-          selectedCircleId: circleId,
-          selectedMemberId: memberId,
-          type,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        });
-      },
-      delete: async (tx: Transaction<Schema>, { id }: DeleteSearchArgs) => {
-        const search = await tx.query.searchQuery
-          .where("id", "=", id)
-          .where("memberId", "=", session.memberId)
-          .one()
-          .run();
-        if (!search) {
-          throw new Error("Search not found");
-        }
+      yield* tx
+        .run(builder.searchQuery.where("id", "=", id).where("memberId", "=", memberId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        await tx.mutate.searchQuery.delete({ id });
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+      yield* tx.mutate.searchQuery.delete({ id });
+    })
+  ),
+};

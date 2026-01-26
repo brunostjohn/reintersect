@@ -10,43 +10,44 @@
   import InvitePopover from "./invitePopover.svelte";
   import { membersTableColumns } from "./index";
   import { useZeroQuery } from "$lib/components/zero";
-  import { orgMembers } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
-  const membersQuery = useZeroQuery((auth) =>
-    orgMembers(auth, {
-      memberId: auth.memberId,
-      orgId: auth.orgId,
+
+  const membersQuery = useZeroQuery((ctx) =>
+    queries.orgs.orgMembers({
+      memberId: ctx.memberId,
+      orgId: ctx.orgId,
       search: debouncedSearchValue.current.trim() || undefined,
     })
   );
 
+  const members = $derived(membersQuery.current?.filter((member) => member?.user) ?? []);
+
   const columns = membersTableColumns();
-  const table = $derived(
-    createSvelteTable({
-      get data() {
-        return membersQuery.current?.filter((member) => member?.user) ?? [];
+  const table = createSvelteTable({
+    get data() {
+      return members;
+    },
+    state: {
+      get pagination() {
+        return pagination;
       },
-      state: {
-        get pagination() {
-          return pagination;
-        },
-      },
-      columns,
-      getCoreRowModel: getCoreRowModel(),
-      getPaginationRowModel: getPaginationRowModel(),
-      onPaginationChange: (updater) => {
-        if (typeof updater === "function") {
-          pagination = updater(pagination);
-        } else {
-          pagination = updater;
-        }
-      },
-    })
-  );
+    },
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    onPaginationChange: (updater) => {
+      if (typeof updater === "function") {
+        pagination = updater(pagination);
+      } else {
+        pagination = updater;
+      }
+    },
+  });
 </script>
 
 <div>
@@ -62,7 +63,7 @@
     </div>
   </div>
   <div class="rounded-md border">
-    {#if !membersQuery.isFetching && membersQuery.current}
+    {#if membersQuery.current}
       <Table.Root>
         <Table.Header>
           {#each table.getHeaderGroups() as headerGroup (headerGroup.id)}
@@ -97,7 +98,7 @@
         </Table.Body>
       </Table.Root>
     {:else}
-      <div class="text-muted-foreground flex flex-col items-center gap-1 p-4">
+      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
         <LoaderCircle class="animate-spin" />
         <p>Fetching members...</p>
       </div>

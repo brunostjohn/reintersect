@@ -53,22 +53,22 @@ export class TimestampStore<E extends HTMLElement> {
     if (diffInHours < 48) {
       if (postDate.isSame(now, "day")) {
         return {
-          time: postDate.format("HH:MM"),
+          time: postDate.format("h:mmA"),
           nextUpdate: now.add(1, "day").startOf("day"),
         };
       }
 
       return {
-        time: `yesterday at ${postDate.format("HH:MM")}`,
+        time: `yesterday at ${postDate.format("h:mmA")}`,
         nextUpdate: now.add(1, "day").startOf("day"),
       };
     }
 
     if (postDate.isSame(now, "week")) {
-      return { time: postDate.format("dddd \\at HH:MM"), nextUpdate: undefined };
+      return { time: postDate.format("dddd \\at h:mmA"), nextUpdate: undefined };
     }
 
-    return { time: postDate.format("MMM D, YYYY \\at HH:MM"), nextUpdate: undefined };
+    return { time: postDate.format("MMM D, YYYY \\at h:mmA"), nextUpdate: undefined };
   };
 
   #currentTime: Date = $state(new Date());

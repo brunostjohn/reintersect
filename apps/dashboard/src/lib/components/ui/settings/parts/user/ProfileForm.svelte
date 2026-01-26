@@ -10,10 +10,12 @@
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { edenRaw } from "$lib/backendClient";
   import { createMutation } from "@tanstack/svelte-query";
-  import type { MeMemberResult } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    query: MeMemberResult;
+    query: QueryResultType<typeof queries.people.meMember>;
   }
 
   const { query }: Props = $props();
@@ -40,11 +42,13 @@
 
         hasError = false;
 
-        const { client, server } = z.mutate.member.updateProfile({
-          firstName: $formData.firstName ?? "",
-          lastName: $formData.lastName ?? "",
-          subtitle: $formData.subtitle ?? "",
-        });
+        const { client, server } = z.mutate(
+          mutators.member.updateProfile({
+            firstName: $formData.firstName ?? "",
+            lastName: $formData.lastName ?? "",
+            subtitle: $formData.subtitle ?? "",
+          })
+        );
 
         try {
           await client;
@@ -102,7 +106,7 @@
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
           {#if query?.user?.image}
-            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+            <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
               <UploadIcon class="size-4" />
             </div>
           {/if}
@@ -148,6 +152,21 @@
       {/snippet}
     </Form.Control>
     <Form.Description>This is your public display name.</Form.Description>
+    <Form.FieldErrors />
+  </Form.Field>
+  <Form.Field {form} name="subtitle">
+    <Form.Control>
+      {#snippet children({ props })}
+        <Form.Label>Subtitle</Form.Label>
+        <Input
+          {...props}
+          bind:value={$formData.subtitle}
+          oninput={debouncedInput}
+          disabled={$delayed && !hasError}
+        />
+      {/snippet}
+    </Form.Control>
+    <Form.Description>Your subtitle or tagline.</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 </form>

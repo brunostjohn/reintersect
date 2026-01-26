@@ -1,7 +1,7 @@
 import micromatch from "micromatch";
 import { coalesceAsync } from "promise-coalesce";
 
-import type { Operation } from "@prisma/client/runtime/library";
+import type { Operation } from "@prisma/client/runtime/client";
 
 import {
   AUTO_OPERATIONS,

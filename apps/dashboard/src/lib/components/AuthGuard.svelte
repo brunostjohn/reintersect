@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { getContext } from "svelte";
+  import type { Subscription } from "./authQuery";
 
   export interface AuthContext {
     memberId: string;
@@ -10,6 +11,8 @@
     intercomHash: string | undefined;
     intercomToken: string | undefined;
     meilisearchToken: string | undefined;
+    activeSubscription: Subscription | undefined;
+    subscriptions: Subscription[] | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -22,7 +25,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { watch } from "runed";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { createAuthQuery } from "./authQuery";
 
   interface Props {
@@ -42,6 +45,8 @@
     intercomHash: undefined,
     intercomToken: undefined,
     meilisearchToken: undefined,
+    activeSubscription: undefined,
+    subscriptions: [],
   });
 
   setContext(AUTH_CTX_KEY, authContext);
@@ -55,6 +60,7 @@
   const assertUserCompletedOnboarding = () =>
     // @ts-expect-error - this exists
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
+  const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
 
   const assignAuthContext = () => {
     if (authContext.memberId !== queryResult.data?.member?.id) {
@@ -92,6 +98,14 @@
     if (authContext.meilisearchToken !== queryResult.data?.meilisearchToken) {
       authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
+
+    if (authContext.activeSubscription !== queryResult.data?.activeSubscription) {
+      authContext.activeSubscription = queryResult.data?.activeSubscription;
+    }
+
+    if (authContext.subscriptions !== queryResult.data?.subscriptions) {
+      authContext.subscriptions = queryResult.data?.subscriptions;
+    }
   };
 
   const handleInit = () => {
@@ -118,6 +132,12 @@
       goto(resolve("/onboarding"));
       return;
     }
+
+    if (!assertActiveSubscription()) {
+      if (dev) console.warn("No active subscription found, redirecting to billing");
+      goto(resolve("/auth/no-subscription"));
+      return;
+    }
   };
 
   watch.pre(
@@ -135,6 +155,8 @@
       // @ts-expect-error - this exists
       () => queryResult.data?.user?.lastName,
       () => queryResult.data?.meilisearchToken,
+      () => queryResult.data?.activeSubscription,
+      () => queryResult.data?.subscriptions,
     ],
     assignAuthContext
   );

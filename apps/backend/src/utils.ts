@@ -7,6 +7,8 @@ import { dev } from "./dev";
 import { Resource } from "sst";
 export { dev };
 
+export * from "./effectUtils";
+
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
   const subdomain = process.env.APP_STAGE as string;
   if (subdomain === "production")
@@ -19,7 +21,9 @@ export const objectIf = <T>(expr: boolean, obj: T | undefined): T | undefined =>
   return obj;
 };
 
-export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+export const appUrl = dev
+  ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`
+  : resolveRootSubdomain("dashboard");
 
 export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
@@ -85,11 +89,37 @@ export const uploadOrgImage = async (image: File, orgId: string) => {
   return key;
 };
 
+export const getResourceValue = <T extends keyof Resource>(key: T) =>
+  process.env.AVOID_SST_USE_INFISICAL
+    ? (process.env[key] as string)
+    : (Resource[key] as { value: string }).value;
+
 export const createNovuHash = (subscriberId: string) =>
-  createHmac("sha256", Resource.NOVU_SECRET_KEY.value).update(subscriberId).digest("hex");
+  createHmac("sha256", getResourceValue("NOVU_SECRET_KEY")).update(subscriberId).digest("hex");
 
 export const createIntercomHash = (userId: string) =>
-  createHmac("sha256", Resource.INTERCOM_HMAC_KEY.value).update(userId).digest("hex");
+  createHmac("sha256", getResourceValue("INTERCOM_HMAC_KEY")).update(userId).digest("hex");
 
 export const createFeaturebaseHash = (userId: string) =>
-  createHmac("sha256", Resource.FEATUREBASE_USER_HASH_KEY.value).update(userId).digest("hex");
+  createHmac("sha256", getResourceValue("FEATUREBASE_USER_HASH_KEY")).update(userId).digest("hex");
+
+export const validatePaid = async (orgId: string) => {
+  const { result: subscription } = await db.subscription.findFirst({
+    where: {
+      referenceId: orgId,
+      status: {
+        in: ["active", "past_due"],
+      },
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+    take: 1,
+  });
+
+  if (!subscription) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  return null;
+};

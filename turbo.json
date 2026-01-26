@@ -5,6 +5,7 @@
     "teamId": "team_reintersect",
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
+  "ui": "tui",
   "tasks": {
     "refresh:prod": {
       "dependsOn": ["^build", "@reintersect/backend#build"],
@@ -309,6 +310,17 @@
       ]
     },
     "dev": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false
+    },
+    "dev:worker": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false
+    },
+    "dev:zero": {
+      "dependsOn": ["^build"],
       "persistent": true,
       "cache": false
     }

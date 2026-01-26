@@ -8,12 +8,14 @@
   import { fade } from "svelte/transition";
   import { workspaceFormSchema } from "./workspaceFormSchema";
   import { edenRaw } from "$lib/backendClient";
-  import { type ThisOrgResult } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createMutation } from "@tanstack/svelte-query";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    thisOrg: NonNullable<ThisOrgResult>;
+    thisOrg: NonNullable<QueryResultType<typeof queries.orgs.thisOrg>>;
   }
   const { thisOrg }: Props = $props();
 
@@ -29,9 +31,11 @@
       onUpdate: async ({ result: { type } }) => {
         if (type !== "success") return;
 
-        const { client, server } = z.mutate.org.update({
-          name: $formData.name,
-        });
+        const { client, server } = z.mutate(
+          mutators.org.update({
+            name: $formData.name,
+          })
+        );
 
         try {
           await client;

@@ -2,15 +2,15 @@
   import SettingPartContainer from "../../SettingPartContainer.svelte";
   import WorkspaceForm from "./WorkspaceForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { thisOrg } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
 
-  const thisOrgQuery = useZeroQuery((auth) =>
-    thisOrg(auth, { memberId: auth.memberId, orgId: auth.orgId })
+  const thisOrgQuery = useZeroQuery((ctx) =>
+    queries.orgs.thisOrg({ memberId: ctx.memberId, orgId: ctx.orgId })
   );
 </script>
 
 <SettingPartContainer title="Workspace" description="Manage your workspace details.">
-  {#if !thisOrgQuery.isFetching && thisOrgQuery.current}
+  {#if thisOrgQuery.current}
     <WorkspaceForm thisOrg={thisOrgQuery.current} />
   {/if}
 </SettingPartContainer>
