@@ -17,7 +17,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
       const runtime = yield* RuntimeService;
 
       const retoolRpcResourceId = yield* resource.get("RETOOL_RPC_RESOURCE_ID");
-      const retoolRpcToken = yield* resource.get("RETOOL_RPC_KEY");
+      const retoolRpcToken = yield* resource.get("RETOOL_RPC_TOKEN");
 
       const rpc = new RetoolRPC({
         apiToken: Redacted.value(retoolRpcToken).value,

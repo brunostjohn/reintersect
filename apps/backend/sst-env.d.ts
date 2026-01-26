@@ -13,7 +13,7 @@ declare module "sst" {
       type: "sst.sst.Secret";
       value: string;
     };
-    RETOOL_RPC_KEY: {
+    RETOOL_RPC_TOKEN: {
       type: "sst.sst.Secret";
       value: string;
     };
