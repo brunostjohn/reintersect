@@ -14,8 +14,7 @@
     queries.people.myPeople({ memberId: ctx.memberId, orgId: ctx.orgId })
   );
 
-  function sortPeople(people: typeof personQuery.current) {
-    // Create a snapshot of the people array
+  function sortPeople(people: QueryResultType<typeof queries.people.myPeople>) {
     const peopleSnapshot = $state.snapshot(people);
 
     return peopleSnapshot.sort((a, b) => {
@@ -51,33 +50,31 @@
   <Sidebar.GroupLabel class="font-semibold uppercase">People</Sidebar.GroupLabel>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
-      {#if sortedPeople}
-        {#each sortedPeople as person (person.id)}
-          {#if person}
-            <PersonItem
-              firstName={person.user!.firstName!}
-              lastName={person.user!.lastName!}
-              id={person.id}
-              image={wrapApollo(person.user?.image)}
-            />
-          {/if}
-        {:else}
-          <PeopleEmptyState {isAdmin} />
-        {/each}
-        {#if (sortedPeople?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
-          <Sidebar.MenuItem>
-            <Sidebar.MenuButton
-              class="text-muted-foreground hover:text-primary"
-              onclick={() =>
-                goto("/settings/workspace/members?invite=true", {
-                  state: { settingsReturnMeToUrl: page.url.pathname },
-                })}
-            >
-              <Plus />
-              <span>Invite new person</span>
-            </Sidebar.MenuButton>
-          </Sidebar.MenuItem>
+      {#each sortedPeople ?? [] as person (person.id)}
+        {#if person}
+          <PersonItem
+            firstName={person.user!.firstName!}
+            lastName={person.user!.lastName!}
+            id={person.id}
+            image={wrapApollo(person.user?.image)}
+          />
         {/if}
+      {:else}
+        <PeopleEmptyState {isAdmin} />
+      {/each}
+      {#if (sortedPeople?.length ?? 0) > 0 && (meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner")}
+        <Sidebar.MenuItem>
+          <Sidebar.MenuButton
+            class="text-muted-foreground hover:text-primary"
+            onclick={() =>
+              goto("/settings/workspace/members?invite=true", {
+                state: { settingsReturnMeToUrl: page.url.pathname },
+              })}
+          >
+            <Plus />
+            <span>Invite new person</span>
+          </Sidebar.MenuButton>
+        </Sidebar.MenuItem>
       {/if}
     </Sidebar.Menu>
   </Sidebar.GroupContent>

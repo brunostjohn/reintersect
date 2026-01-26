@@ -112,7 +112,7 @@ export const personQueries = {
       fromMemberId: "string",
     }),
     ({ args: { memberId, fromMemberId } }) => {
-      let query = builder.memberChatConversation
+      const query = builder.memberChatConversation
         .where("toMemberId", "=", memberId)
         .where("fromMemberId", "=", fromMemberId).one();
 

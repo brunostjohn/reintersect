@@ -3,30 +3,36 @@
   import { createId } from "@paralleldrive/cuid2";
   import { onDestroy } from "svelte";
   import { mutators } from "@reintersect/backend/zeroSchema";
-  import type { useZero } from "$lib/components/zero";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
     toMemberId: string;
-    z: ReturnType<typeof useZero>;
   }
 
-  const { toMemberId, z }: Props = $props();
+  const { toMemberId }: Props = $props();
+  const z = useZero();
+  const messageSendCount = 5;
+  const messageSendInterval = 1000;
+  const messageSendDelay = 3000;
 
-  let isSendingMessages = $state(false);
-  let intervalId: ReturnType<typeof setInterval> | null = null;
+  let intervalId = $state<ReturnType<typeof setInterval> | null>(null);
+  let timeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
+  let isSendingMessages = $derived(timeoutId !== null || intervalId !== null);
 
   const handleSendMultipleMessages = () => {
     if (isSendingMessages) return;
 
-    isSendingMessages = true;
     let count = 0;
 
     const sendMessage = () => {
-      if (count >= 7) {
-        isSendingMessages = false;
+      if (count >= messageSendCount) {
         if (intervalId) {
           clearInterval(intervalId);
           intervalId = null;
+        }
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
         }
         return;
       }
@@ -62,14 +68,17 @@
       count++;
     };
 
-    // Wait 3 seconds before sending the first message
-    setTimeout(() => {
-      sendMessage(); // Send first message after 3 seconds
-      intervalId = setInterval(sendMessage, 1000);
-    }, 3000);
+    timeoutId = setTimeout(() => {
+      sendMessage();
+      timeoutId = null;
+      intervalId = setInterval(sendMessage, messageSendInterval);
+    }, messageSendDelay);
   };
 
   onDestroy(() => {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
     if (intervalId) {
       clearInterval(intervalId);
     }
@@ -81,5 +90,5 @@
   onclick={handleSendMultipleMessages}
   disabled={isSendingMessages}
 >
-  {isSendingMessages ? "Sending..." : "Send Auto Messages"}
+  {isSendingMessages ? (timeoutId ? "Waiting..." : "Sending...") : "Send Auto Messages"}
 </Button>

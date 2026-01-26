@@ -39,10 +39,13 @@
   }, 300);
 
   export const scrollToBottom = () => {
-    if (!list || !messagesWithPersonQuery.current) return;
+    if (!list || !messagesWithPersonQuery.current || messagesWithPersonQuery.current.length === 0)
+      return;
+
     list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
       align: "end",
     });
+
     markMessagesAsRead();
   };
 
@@ -57,17 +60,10 @@
   let messagesWithPersonQueryLengthOld = $state(0);
 
   $effect(() => {
-    console.log({
-      messagesWithPersonQuery: messagesWithPersonQuery.current,
-      list,
-      shouldStickToBottom,
-      messagesWithPersonQueryLengthOld,
-    });
     if (!messagesWithPersonQuery.current || !list || !shouldStickToBottom) return;
     if (messagesWithPersonQuery.current.length === messagesWithPersonQueryLengthOld) return;
 
     messagesWithPersonQueryLengthOld = messagesWithPersonQuery.current.length;
-
     list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
       align: "end",
     });
@@ -105,7 +101,6 @@
   $effect(() => {
     if (checkedForNewMessages) return;
     if (!messagesWithPersonQuery.current || !conversationQuery.current) return;
-
     if ((conversationQuery.current?.unreadCount ?? 0) === 0) {
       firstNewMessageIndex = null;
     }
@@ -117,10 +112,11 @@
 
   let scrolledToFirstNewMessage = $state(false);
   watch(
-    () => [id],
+    () => id,
     () => {
       scrolledToFirstNewMessage = false;
       checkedForNewMessages = false;
+      messagesWithPersonQueryLengthOld = 0;
     }
   );
   watch(
@@ -134,15 +130,15 @@
       if (!messagesWithPersonQuery.current || !conversationQuery.current || !list) return;
 
       if (!conversationQuery.current?.unreadCount) return;
+      if (scrolledToFirstNewMessage) return;
 
       firstNewMessageIndex =
         messagesWithPersonQuery.current?.length - (conversationQuery.current?.unreadCount ?? 0);
 
-      if (firstNewMessageIndex !== null) {
-        list.scrollToIndex(firstNewMessageIndex, {
-          align: "center",
-        });
-      }
+      scrolledToFirstNewMessage = true;
+      list.scrollToIndex(firstNewMessageIndex, {
+        align: "center",
+      });
     }
   );
 </script>
@@ -191,6 +187,6 @@
     {/if}
   {/if}
   {#if dev}
-    <DevMessageSender toMemberId={id} {z} />
+    <DevMessageSender toMemberId={id} />
   {/if}
 </div>

@@ -6,8 +6,13 @@ import { builder } from "../../";
 import { NotAllowedException } from "../effect/errors";
 import { createId } from "@paralleldrive/cuid2";
 
+type IncrementUnreadCountArgs = {
+  fromMemberId: string;
+  toMemberId: string;
+}
+
 const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.client")(function* (
-  { fromMemberId, toMemberId }: { fromMemberId: string, toMemberId: string },
+  { fromMemberId, toMemberId }: IncrementUnreadCountArgs,
 ) {
   const tx = yield* TransactionService;
   
@@ -19,27 +24,28 @@ const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.client")(fu
   );
 
   yield* Option.match(conversationMaybe, {
-    onSome: (conversation) => {
-      return tx.mutate.memberChatConversation.update({
+    onSome: (conversation) => tx.mutate.memberChatConversation.update({
         id: conversation.id,
         unreadCount: conversation.unreadCount + 1
-      });
-    },
-    onNone: () => {
-      return tx.mutate.memberChatConversation.insert({
+    }),
+    onNone: () => tx.mutate.memberChatConversation.insert({
         id: createId(),
         fromMemberId: fromMemberId,
         toMemberId: toMemberId,
         unreadCount: 1,
         createdAt: Date.now(),
         updatedAt: Date.now(),
-      });
-    }
+    }),
   });
 });
 
+type ClearUnreadCountArgs = {
+  fromMemberId: string;
+  toMemberId: string;
+}
+
 const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* (
-  { fromMemberId, toMemberId }: { fromMemberId: string, toMemberId: string },
+  { fromMemberId, toMemberId }: ClearUnreadCountArgs,
 ) {
   const tx = yield* TransactionService;
   const conversation = yield* tx.run(builder.memberChatConversation
@@ -48,15 +54,11 @@ const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* 
     .one()).pipe(Effect.map(Option.fromNullable));
 
   yield* Option.match(conversation, {
-    onSome: (conversation) => {
-      return tx.mutate.memberChatConversation.update({
+    onSome: (conversation) => tx.mutate.memberChatConversation.update({
         id: conversation.id,
         unreadCount: 0,
-      });
-    },
-    onNone: () => {
-      return Effect.succeed(void 0);
-    }
+      }),
+    onNone: () => Effect.succeed(void 0)
   });
 });
 

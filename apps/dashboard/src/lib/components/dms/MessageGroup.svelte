@@ -8,6 +8,7 @@
   import { wrapApollo } from "$lib/utils";
   import { useStaticDocument } from "@reintersect/ui";
   import { getAllContexts } from "svelte";
+  import NewMessageIndicator from "./NewMessageIndicator.svelte";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -72,10 +73,7 @@
   class:pb-40={isFirstMessage}
 >
   {#if isFirstNewMessage}
-    <div class="mb-1 mt-2 flex items-center justify-start pl-6">
-      <p class="text-xs text-red-500">New</p>
-    </div>
-    <div class="mb-4 h-0.5 w-full bg-red-500"></div>
+    <NewMessageIndicator />
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div

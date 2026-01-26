@@ -207,15 +207,13 @@
       </SkeletonContext>
     </div>
   {:else}
-    {#key toMemberId}
-      <MessageDisplay
-        id={toMemberId}
-        bind:this={display}
-        name={personQuery.current?.user?.firstName ?? ""}
-        {createReaction}
-        {removeReaction}
-      />
-    {/key}
+    <MessageDisplay
+      id={toMemberId}
+      bind:this={display}
+      name={personQuery.current?.user?.firstName ?? ""}
+      {createReaction}
+      {removeReaction}
+    />
   {/if}
 
   {#if personQuery.current}
