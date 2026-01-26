@@ -930,9 +930,6 @@ importers:
       '@sentry/bundler-plugin-core':
         specifier: ^4.6.1
         version: 4.6.1(encoding@0.1.13)
-      '@sentry/bundler-plugin-core':
-        specifier: ^4.6.1
-        version: 4.6.1(encoding@0.1.13)
       '@sentry/node':
         specifier: 'catalog:'
         version: 10.19.0
@@ -17419,9 +17416,6 @@ packages:
   unplugin@3.0.0-beta.3:
     resolution: {integrity: sha512-dBGkEVclj/FwxIYFhhrfRx2nI4VUhm44/g0Qo6+dXVdtjdRWNp+nJ2oGvmmwtM60ZKOnxIsHQKHU68UFG+vwmg==}
     engines: {node: ^20.19.0 || >=22.12.0}
-  unplugin@3.0.0-beta.3:
-    resolution: {integrity: sha512-dBGkEVclj/FwxIYFhhrfRx2nI4VUhm44/g0Qo6+dXVdtjdRWNp+nJ2oGvmmwtM60ZKOnxIsHQKHU68UFG+vwmg==}
-    engines: {node: ^20.19.0 || >=22.12.0}
 
   unrs-resolver@1.11.1:
     resolution: {integrity: sha512-bSjt9pjaEBnNiGgc9rUiHGKv5l4/TGzDmYw3RhnkJGtLhbnnA/5qJj7x3dNDCRx/PJxu774LlH8lCOlB4hEfKg==}
@@ -25841,7 +25835,6 @@ snapshots:
       glob: 9.3.5
       magic-string: 0.30.8
       unplugin: 3.0.0-beta.3
-      unplugin: 3.0.0-beta.3
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -26176,7 +26169,6 @@ snapshots:
   '@sentry/vite-plugin@3.6.1(encoding@0.1.13)':
     dependencies:
       '@sentry/bundler-plugin-core': 3.6.1(encoding@0.1.13)
-      unplugin: 3.0.0-beta.3
       unplugin: 3.0.0-beta.3
     transitivePeerDependencies:
       - encoding
@@ -33459,7 +33451,6 @@ snapshots:
     transitivePeerDependencies:
       - '@babel/core'
       - babel-plugin-macros
-    optional: true
 
   nice-try@1.0.5: {}
 
@@ -36795,10 +36786,7 @@ snapshots:
   unpipe@1.0.0: {}
 
   unplugin@3.0.0-beta.3:
-  unplugin@3.0.0-beta.3:
     dependencies:
-      '@jridgewell/remapping': 2.3.5
-      picomatch: 4.0.3
       '@jridgewell/remapping': 2.3.5
       picomatch: 4.0.3
       webpack-virtual-modules: 0.6.2
