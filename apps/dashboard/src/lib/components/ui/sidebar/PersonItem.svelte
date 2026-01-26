@@ -7,6 +7,9 @@
   import { queries } from "@reintersect/backend/zeroSchema";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { testIdProps } from "$lib/utils";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { watch } from "runed";
+  import { IsIdle } from "runed";
 
   interface Props {
     firstName: string;
@@ -30,6 +33,27 @@
     queries: queries.people.messagesWithPerson({ memberId: auth.memberId, personId: id }),
     ttl: "10m",
   }));
+
+  const conversationQuery = useZeroQuery((ctx) =>
+    queries.people.conversation({ memberId: ctx.memberId, fromMemberId: id })
+  );
+
+  let unreadCount = $state(conversationQuery.current?.unreadCount ?? 0);
+  const isIdle = new IsIdle({ timeout: 1000 });
+  const isViewingConversation = $derived(
+    page.url.pathname.startsWith(`/people/${id}`) && !isIdle.current
+  );
+
+  watch(
+    () => [conversationQuery.current?.unreadCount, isIdle.current],
+    () => {
+      let newUnreadCount = conversationQuery.current?.unreadCount ?? 0;
+
+      if (newUnreadCount < unreadCount || !isViewingConversation) {
+        unreadCount = newUnreadCount;
+      }
+    }
+  );
 </script>
 
 <Sidebar.MenuItem>
@@ -43,5 +67,8 @@
       <Avatar.Fallback class="text-[0.4rem]">{initials}</Avatar.Fallback>
     </Avatar.Root>
     <p>{firstName} {lastName}</p>
+    {#if unreadCount > 0}
+      <Sidebar.MenuBadge>{unreadCount}</Sidebar.MenuBadge>
+    {/if}
   </Sidebar.MenuButton>
 </Sidebar.MenuItem>

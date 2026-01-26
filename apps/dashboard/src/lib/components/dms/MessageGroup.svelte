@@ -8,6 +8,7 @@
   import { wrapApollo } from "$lib/utils";
   import { useStaticDocument } from "@reintersect/ui";
   import { getAllContexts } from "svelte";
+  import NewMessageIndicator from "./NewMessageIndicator.svelte";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -17,6 +18,7 @@
     message: MessagesWithPersonResult[number];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
+    isFirstNewMessage: boolean;
   }
 
   const {
@@ -27,6 +29,7 @@
     message,
     createReaction,
     removeReaction,
+    isFirstNewMessage,
   }: Props = $props();
 
   const isFullMessage = $derived(
@@ -69,6 +72,9 @@
   class:pt-20={isLastMessage}
   class:pb-40={isFirstMessage}
 >
+  {#if isFirstNewMessage}
+    <NewMessageIndicator />
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     onmouseenter={() => {

@@ -48,8 +48,7 @@ const client =
     : Sentry.init({
         dsn: Resource.SENTRY_DSN.value,
         skipOpenTelemetrySetup: true,
-        tracesSampleRate:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production" ? 1.0 : 1.0,
+        tracesSampleRate: 1.0,
         integrations: [
           bunServerIntegration(),
           // nodeProfilingIntegration(),

@@ -114,6 +114,8 @@ model Member {
   teamMember                             TeamMember[]
   fromChatMessages                       MemberChatMessage[]                     @relation("fromMember")
   toChatMessages                         MemberChatMessage[]                     @relation("toMember")
+  fromConversations                      MemberChatConversation[]                @relation("fromMember")
+  toConversations                        MemberChatConversation[]                @relation("toMember")
   isFavourite                            MemberFavourite[]                       @relation(name: "person")
   favourites                             MemberFavourite[]                       @relation(name: "owner")
   messageReactions                       MemberChatMessageReaction[]
