@@ -33,7 +33,7 @@
         {comment.author?.user?.lastName}
       </p>
       <div class="flex items-center gap-2">
-        <Timestamp time={new Date(comment.createdAt)} />
+        <Timestamp time={comment.createdAt} />
         {#if isOwnComment}
           <OwnCommentDropdown {comment} />
         {/if}

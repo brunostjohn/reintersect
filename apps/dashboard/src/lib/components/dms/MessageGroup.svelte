@@ -102,7 +102,7 @@
             {message?.fromMember?.user?.firstName}
             {message?.fromMember?.user?.lastName}
           </p>
-          <Timestamp size="xs" time={new Date(message?.createdAt)} />
+          <Timestamp size="xs" time={message?.createdAt} />
         </div>
         <div class="overflow-wrap-anywhere max-w-none break-words">
           {@html staticDocument.html()}

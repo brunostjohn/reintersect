@@ -29,7 +29,7 @@
   <div class="flex items-center justify-between">
     <Author {post} />
     <div class="ml-auto flex items-center gap-2">
-      <Timestamp time={new Date(post.createdAt)} />
+      <Timestamp time={post.createdAt} />
       {#if post?.author?.user?.id === auth.userId}
         <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
       {/if}

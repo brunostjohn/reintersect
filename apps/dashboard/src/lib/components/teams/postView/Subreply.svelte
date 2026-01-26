@@ -58,7 +58,7 @@
                 {reply.author?.user?.firstName}
                 {reply.author?.user?.lastName}
               </p>
-              <Timestamp time={new Date(reply.createdAt)} />
+              <Timestamp time={reply.createdAt} />
             </div>
 
             <Tiptap
