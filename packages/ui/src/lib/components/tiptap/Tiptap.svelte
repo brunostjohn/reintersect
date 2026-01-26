@@ -19,7 +19,7 @@
     disableBubbleMenu?: boolean;
     disableLinkBubbleMenu?: boolean;
     type: ExtensionType;
-    saveKey: string;
+    saveKey?: string;
   }
 </script>
 
