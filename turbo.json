@@ -93,7 +93,9 @@
         "IN_GHA",
         "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID"
       ]
     },
     "deploy:dev": {
@@ -118,7 +120,9 @@
         "IN_GHA",
         "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID"
       ]
     },
     "db:generate": {
