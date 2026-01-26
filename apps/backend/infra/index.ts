@@ -6,4 +6,3 @@ await import("./backend");
 await import("./zero");
 await import("./basti");
 await import("./meilisearch");
-await import("./bastion");
