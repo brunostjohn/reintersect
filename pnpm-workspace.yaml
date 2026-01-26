@@ -44,7 +44,7 @@ catalog:
   "@paralleldrive/cuid2": 2.2.2
   slugify: 1.6.6
   ## SST PACKAGES ##
-  sst: 3.17.12
+  sst: 3.17.38
   ## EFFECT PACKAGES ##
   effect: 3.19.6
   "@effect/platform": 0.93.3
