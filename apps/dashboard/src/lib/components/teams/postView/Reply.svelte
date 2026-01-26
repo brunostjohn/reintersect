@@ -51,7 +51,7 @@
 </script>
 
 <div
-  class="bg-muted/50 flex flex-col rounded-lg border border-red-500"
+  class="bg-muted/50 flex flex-col rounded-lg border"
   class:pb-3={reply.replies?.length === 0 && !openWriteThread}
   id={`reply-${reply.id}`}
 >
