@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { Avatar, cn } from "@reintersect/ui";
+  import { Avatar, cn, Timestamp } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useTimestamp } from "$lib/hooks";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
   import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";
   import MessageBoardPostCommentReactionList from "./MessageBoardPostCommentReactionList.svelte";
@@ -16,18 +15,11 @@
 
   const { comment }: Props = $props();
 
-  let containerDiv = $state<HTMLDivElement | null>(null);
-
   const auth = useAuthContext();
   const isOwnComment = $derived(auth.userId === comment.author?.user?.id);
-
-  const timestamp = useTimestamp(() => ({
-    time: new Date(comment.createdAt),
-    element: containerDiv!,
-  }));
 </script>
 
-<div class={cn("flex items-start gap-2 px-4 py-2")} bind:this={containerDiv}>
+<div class={cn("flex items-start gap-2 px-4 py-2")}>
   <Avatar.Root class="my-1">
     <Avatar.Image class="" src={wrapApollo(comment.author?.user?.image)} />
     <Avatar.Fallback class="">
@@ -41,9 +33,7 @@
         {comment.author?.user?.lastName}
       </p>
       <div class="flex items-center gap-2">
-        <p class="text-muted-foreground text-xs">
-          {timestamp.time}
-        </p>
+        <Timestamp time={new Date(comment.createdAt)} />
         {#if isOwnComment}
           <OwnCommentDropdown {comment} />
         {/if}

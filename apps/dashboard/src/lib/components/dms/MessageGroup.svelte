@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { Avatar, Tooltip } from "@reintersect/ui";
+  import { Avatar, Tooltip, Timestamp } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
   import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReactionList from "./MessageReactionList.svelte";
@@ -103,7 +102,7 @@
             {message?.fromMember?.user?.firstName}
             {message?.fromMember?.user?.lastName}
           </p>
-          <Timestamp time={new Date(message?.createdAt)} />
+          <Timestamp size="xs" time={new Date(message?.createdAt)} />
         </div>
         <div class="overflow-wrap-anywhere max-w-none break-words">
           {@html staticDocument.html()}

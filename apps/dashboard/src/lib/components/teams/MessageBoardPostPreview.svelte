@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, cn } from "@reintersect/ui";
-  import { usePrefetch, useTimestamp } from "$lib/hooks";
+  import { Avatar, cn, Timestamp } from "@reintersect/ui";
+  import { usePrefetch } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
@@ -29,17 +29,6 @@
     fetchNextPage = () => {},
     expandComments = false,
   }: Props = $props();
-
-  const timestamp = useTimestamp(
-    () => ({
-      time: new Date(post.createdAt),
-    }),
-    () => {
-      if (isLastPost) {
-        fetchNextPage();
-      }
-    }
-  );
 
   const auth = useAuthContext();
 
@@ -75,7 +64,6 @@
     class:border-muted-foreground={!expandComments}
     class:border-opacity-30={!expandComments}
     class:hover:border-muted-foreground={!expandComments}
-    bind:this={timestamp.element}
   >
     <div class="mb-4 flex items-center gap-2 p-6 pb-0">
       <Avatar.Root class="size-10">
@@ -96,7 +84,7 @@
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        <p class="text-muted-foreground text-sm">{timestamp.time}</p>
+        <Timestamp time={new Date(post.createdAt)} />
         {#if post.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}

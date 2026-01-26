@@ -1,9 +1,8 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, cn } from "@reintersect/ui";
+  import { Avatar, cn, Timestamp } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
   import { onMount, tick, untrack } from "svelte";
-  import { useTimestamp } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import MessageBoardPostCommentFields from "./MessageBoardPostCommentFields.svelte";
   import MessageBoardPostComments from "./MessageBoardPostComments.svelte";
@@ -54,11 +53,6 @@
     );
   });
 
-  const timestamp = useTimestamp(() => ({
-    time: new Date(post.createdAt),
-    element: containerDiv!,
-  }));
-
   let replyEditor = $state<Tiptap | null>(null);
 
   onMount(async () => {
@@ -107,30 +101,30 @@
         {/if}
       </div>
       <div class="ml-auto flex items-center gap-2">
-        <p class="text-muted-foreground text-sm">{timestamp.time}</p>
+        <Timestamp time={post.createdAt} />
         {#if post?.author?.user?.id === auth.userId}
           <PostActionsDropdown postId={post.id} {teamSlug} />
         {/if}
       </div>
     </div>
 
-      <Tiptap
-        class="mb-2 px-6 text-3xl font-semibold"
-        json={post.title as unknown as JSONContent}
-        type="title"
-        editable={false}
-        autofocus={false}
-        disableDefaultExtensions
-      />
+    <Tiptap
+      class="mb-2 px-6 text-3xl font-semibold"
+      json={post.title as unknown as JSONContent}
+      type="title"
+      editable={false}
+      autofocus={false}
+      disableDefaultExtensions
+    />
 
-      <Tiptap
-        json={post.content as JSONContent}
-        editable={false}
-        autofocus={false}
-        bind:this={replyEditor}
-        class="mb-6 px-6"
-        type="posts"
-      />
+    <Tiptap
+      json={post.content as JSONContent}
+      editable={false}
+      autofocus={false}
+      bind:this={replyEditor}
+      class="mb-6 px-6"
+      type="posts"
+    />
 
     <div class="flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
       <MessageBoardPostActions {post} {teamSlug} viewingInfinite={false} />
