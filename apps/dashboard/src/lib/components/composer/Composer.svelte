@@ -231,6 +231,13 @@
       selectedTeam.current = null;
       selectedTeamIsLegit = false;
     });
+    write.server.catch((e) => {
+      if (dev) console.error(e);
+      toast.error("Something went wrong while creating the conversation.", {
+        description: "Please try again.",
+      });
+      isPending = false;
+    });
   };
 </script>
 
