@@ -45,12 +45,12 @@
 </script>
 
 <div
-  class="bg-muted/50 flex flex-col gap-2 rounded-lg border pt-4"
+  class="bg-muted/50 flex flex-col rounded-lg border"
   class:pb-3={reply.replies?.length === 0 && !openWriteThread}
   id={`reply-${reply.id}`}
 >
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-    <DropdownContextMenu.Area>
+    <DropdownContextMenu.Area class="pb-2 pt-4">
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
         <div class="relative flex items-center gap-1.5 px-4">
           <Avatar.Root class="size-6">
@@ -104,6 +104,6 @@
   {#if openWriteThread}
     <Separator />
 
-    <CreateNewThreadReply {reply} bind:this={replyEditorRef} />
+    <CreateNewThreadReply class="pt-2" {reply} bind:this={replyEditorRef} />
   {/if}
 </div>

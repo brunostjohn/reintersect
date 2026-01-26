@@ -10,12 +10,15 @@
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zeroSchema";
   import { useDebounce } from "runed";
+  import type { HTMLAttributes } from "svelte/elements";
+  import { cn } from "@reintersect/ui/utils";
 
-  interface Props {
+  interface Props extends HTMLAttributes<HTMLDivElement> {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    class?: string;
   }
 
-  const { reply }: Props = $props();
+  const { reply, class: className, ...rest }: Props = $props();
 
   let editorRef: Tiptap | null = $state.raw(null);
   let isFocused = $state(false);
@@ -47,7 +50,10 @@
   };
 </script>
 
-<div class="mb-4 mt-2 flex items-center gap-1 overflow-x-hidden px-4 [flex:initial]">
+<div
+  {...rest}
+  class={cn("mb-4 mt-2 flex items-center gap-1 overflow-x-hidden px-4 [flex:initial]", className)}
+>
   <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
   <div
     class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"

@@ -58,6 +58,8 @@
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID",
         "IN_GHA"
       ]
     },
@@ -86,6 +88,8 @@
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID",
         "IN_GHA"
       ]
     }

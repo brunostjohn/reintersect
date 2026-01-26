@@ -44,21 +44,21 @@ catalog:
   "@paralleldrive/cuid2": 2.2.2
   slugify: 1.6.6
   ## SST PACKAGES ##
-  sst: 3.17.12
+  sst: 3.17.38
   ## EFFECT PACKAGES ##
-  effect: 3.19.6
-  "@effect/platform": 0.93.3
-  "@effect/cluster": 0.53.5
-  "@effect/platform-bun": 0.84.0
-  "@effect/platform-node": 0.104.0
-  "@effect/opentelemetry": 0.59.1
-  "@effect/experimental": 0.57.11
+  effect: 3.19.15
+  "@effect/platform": 0.94.2
+  "@effect/cluster": 0.56.1
+  "@effect/platform-bun": 0.87.1
+  "@effect/platform-node": 0.104.1
+  "@effect/opentelemetry": 0.61.0
+  "@effect/experimental": 0.58.0
   "@effect/vitest": 0.27.0
   "@effect/workflow": 0.16.0
-  "@effect/sql-pg": 0.50.0
+  "@effect/sql-pg": 0.50.1
   "@effect/rpc": 0.73.0
   "@effect/sql": 0.49.0
-  "@effect-atom/atom": 0.4.11
+  "@effect-atom/atom": 0.4.13
   ## BACKEND+FE PACKAGES ##
   "@ap0nia/eden": 1.0.0-next.21
   "@rocicorp/zero": 0.25.8

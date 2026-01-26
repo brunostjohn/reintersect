@@ -16,7 +16,7 @@ export default $config({
               : "reintersect-dev",
           region: "eu-west-1",
         },
-        cloudflare: "6.8.0",
+        cloudflare: "6.10.0",
         awsx: "3.0.0",
       },
     };
