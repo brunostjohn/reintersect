@@ -3,7 +3,6 @@
 
   - A unique constraint covering the columns `[resolutionId]` on the table `TeamMessageBoardPost` will be added. If there are existing duplicate values, this will fail.
   - A unique constraint covering the columns `[resolutionId]` on the table `TeamMessageBoardPostComment` will be added. If there are existing duplicate values, this will fail.
-  - Added the required column `updatedAt` to the `invitation` table without a default value. This is not possible if the table is not empty.
   - Added the required column `updatedAt` to the `subscription` table without a default value. This is not possible if the table is not empty.
 
 */
@@ -18,7 +17,7 @@ ALTER TABLE "TeamMessageBoardPostComment" ADD COLUMN     "resolutionId" TEXT;
 
 -- AlterTable
 ALTER TABLE "invitation" ADD COLUMN     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL;
+ADD COLUMN     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;
 
 -- AlterTable
 ALTER TABLE "subscription" ADD COLUMN     "cancelAt" TIMESTAMP(3),
