@@ -1,4 +1,4 @@
-import { error, redirect, t } from "elysia";
+import { redirect, t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
 import { captureException } from "@sentry/bun";
 import { sign } from "jsonwebtoken";
@@ -16,12 +16,12 @@ import {
 } from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
+import { Resource } from "sst";
 import { log } from "@/log";
 import { getMeiliIndex, meili } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
 import { TokenSearchRules } from "meilisearch";
 import assert from "assert";
-import { Resource } from "sst";
 
 export interface MemberInvite {
   memberId: string;
@@ -292,7 +292,7 @@ export const memberHandle = createElysia({
           });
         }
 
-        if (validateBetterAuthError(error, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
+        if (validateBetterAuthError(e, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
           const { result: memberMaybe } = await db.member.findFirst({
             where: {
               user: { email },
@@ -333,6 +333,8 @@ export const memberHandle = createElysia({
               company: orgId,
             },
           });
+
+          return { SUCCESS: "OK", invitation: { organizationId: orgId } };
         }
         captureException(e);
         throw e;
