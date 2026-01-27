@@ -160,12 +160,23 @@
   let isSubmittable = $state(false);
 
   const canSubmit = () => {
-    return (
-      !titleEditorRef?.isContentEmpty() &&
-      !editorRef?.isContentEmpty() &&
-      selectedTeam.current !== null &&
-      selectedTeamIsLegit
-    );
+    if (titleEditorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (editorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (selectedTeam.current === null) {
+      return false;
+    }
+
+    if (!selectedTeamIsLegit) {
+      return false;
+    }
+
+    return true;
   };
   const recalculateIsSubmittable = useDebounce(() => {
     isSubmittable = canSubmit();
@@ -182,10 +193,11 @@
 
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
+    if (!editorRef || !titleEditorRef) return;
 
     isPending = true;
 
-    const title = titleEditorRef?.getTrimmedContent();
+    const title = titleEditorRef.getTrimmedContent();
     if (!title) return;
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
@@ -198,7 +210,7 @@
     const write = z.mutate(
       mutators.post.create({
         title,
-        content: editorRef!.getTrimmedContent(),
+        content: editorRef.getTrimmedContent(),
         teamSlug: selectedTeam.current!,
         id,
       })
@@ -214,7 +226,7 @@
       toast.error("Something went wrong while creating the conversation.", {
         description: "Please try again.",
       });
-
+      isPending = false;
       goto(resolve(`/circles/${teamSlug}`));
     });
 

@@ -16,16 +16,19 @@ const {
 } = await import("./bastiConstants");
 const { BastiSecurityGroup } = await import("./bastiGrant");
 
-const ami = aws.ec2.getAmi({
-  mostRecent: true,
-  owners: ["amazon"],
-  filters: [
-    {
-      name: "name",
-      values: ["amzn2-ami-kernel-5.10-hvm-*-x86_64-gp2"],
-    },
-  ],
-});
+// THIS STUPID FUCKING THING GOT DELETED BY AMAZON
+// FUCK YOU AMAZON
+//
+// const ami = await aws.ec2.getAmi({
+//   mostRecent: true,
+//   owners: ["amazon"],
+//   filters: [
+//     {
+//       name: "name",
+//       values: ["amzn2-ami-kernel-5.10-hvm-*-x86_64-gp2"],
+//     },
+//   ],
+// });
 
 const bastiId = `basti-${$app.stage}`;
 
@@ -105,7 +108,7 @@ const bastionSecurityGroup = new aws.ec2.SecurityGroup("BastiSecurityGroup", {
 const bastionInstance = new aws.ec2.Instance(
   `${BASTION_INSTANCE_NAME_PREFIX}-${bastiId}`,
   {
-    ami: ami.then((ami) => ami.id),
+    // ami: ami.id,
     instanceType: "t2.micro",
     vpcSecurityGroupIds: [bastionSecurityGroup.id],
     iamInstanceProfile: bastionInstanceProfile.name,
@@ -132,7 +135,7 @@ const bastionInstance = new aws.ec2.Instance(
     },
   },
   {
-    ignoreChanges: ["tags", "volumeTags", "tagsAll", "associatePublicIpAddress"],
+    ignoreChanges: ["tags", "volumeTags", "tagsAll", "associatePublicIpAddress", "ami"],
   }
 );
 

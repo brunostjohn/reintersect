@@ -5,7 +5,7 @@ import { log } from "@/log";
 import { RuntimeService } from "@/services/runtime";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { processSchema } from "./jsonToRpcSchema";
-import { RetoolExecuteFunctionError, RetoolListenError } from "./errors";
+import { RetoolError, RetoolExecuteFunctionError, RetoolListenError } from "./errors";
 import { RetoolRPCFunctionSpec } from "./types";
 
 export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
@@ -19,19 +19,18 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
       const retoolRpcResourceId = yield* resource.get("RETOOL_RPC_RESOURCE_ID");
       const retoolRpcToken = yield* resource.get("RETOOL_RPC_TOKEN");
 
-      const rpc = new RetoolRPC({
-        apiToken: Redacted.value(retoolRpcToken).value,
-        resourceId: Redacted.value(retoolRpcResourceId).value,
-        host: "https://reintersect.retool.com",
-        environmentName: "production",
-        pollingIntervalMs: 1000,
-        pollingTimeoutMs: 5000,
-        logger: {
-          debug: (...messages) => log.debug(messages, "Retool RPC"),
-          info: (...messages) => log.info(messages, "Retool RPC"),
-          warn: (...messages) => log.warn(messages, "Retool RPC"),
-          error: (...messages) => log.error(messages, "Retool RPC"),
-        },
+      const rpc = yield* Effect.try({
+        try: () =>
+          new RetoolRPC({
+            apiToken: Redacted.value(retoolRpcToken).value,
+            resourceId: Redacted.value(retoolRpcResourceId).value,
+            host: "https://reintersect.retool.com",
+            environmentName: "production",
+            pollingIntervalMs: 1000,
+            pollingTimeoutMs: 5000,
+            logger: log,
+          }),
+        catch: (error) => new RetoolError({ originalError: error }),
       });
 
       return {

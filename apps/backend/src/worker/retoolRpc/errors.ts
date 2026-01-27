@@ -11,3 +11,7 @@ export class RetoolExecuteFunctionError extends Data.TaggedError("RetoolExecuteF
 export class RetoolRegisterError extends Data.TaggedError("RetoolRegisterError")<{
   readonly originalError: unknown;
 }> {}
+
+export class RetoolError extends Data.TaggedError("RetoolError")<{
+  readonly originalError: unknown;
+}> {}
