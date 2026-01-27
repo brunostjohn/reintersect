@@ -12,7 +12,8 @@
   import CreateNewPostReply from "./CreateNewPostReply.svelte";
   import PostActionsDropdown from "../PostActionsDropdown.svelte";
   import { testIdProps } from "$lib/utils";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { DropdownContextMenu } from "@reintersect/ui";
+  import PostPreviewDropdownActions from "../PostPreviewDropdownActions.svelte";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -20,7 +21,6 @@
   }
 
   const { post, teamSlug }: Props = $props();
-  const auth = useAuthContext();
 </script>
 
 <Header {post} {teamSlug} />
@@ -30,9 +30,12 @@
     <Author {post} />
     <div class="ml-auto flex items-center gap-2">
       <Timestamp time={post.createdAt} />
-      {#if post?.author?.user?.id === auth.userId}
-        <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
-      {/if}
+      <DropdownContextMenu.Root exclusive>
+        <DropdownContextMenu.Area>
+          <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
+        </DropdownContextMenu.Area>
+        <PostPreviewDropdownActions {post} {teamSlug} />
+      </DropdownContextMenu.Root>
     </div>
   </div>
 

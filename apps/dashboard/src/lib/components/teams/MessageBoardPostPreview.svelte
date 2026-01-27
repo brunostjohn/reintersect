@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, cn, Timestamp } from "@reintersect/ui";
+  import { Avatar, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { usePrefetch } from "$lib/hooks";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import HighCommenters from "./HighCommenters.svelte";
@@ -10,10 +10,10 @@
   import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { resolve } from "$app/paths";
   import { useResizeObserver } from "runed";
   import type { QueryResultType } from "@rocicorp/zero";
-
+  import PostPreviewDropdownActions from "./PostPreviewDropdownActions.svelte";
+  import { resolve } from "$app/paths";
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
@@ -58,72 +58,76 @@
 </script>
 
 <a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
-  <div
-    class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
-    class:mb-0={isLastPost}
-    class:border-muted-foreground={!expandComments}
-    class:border-opacity-30={!expandComments}
-    class:hover:border-muted-foreground={!expandComments}
-  >
-    <div class="mb-4 flex items-center gap-2 p-6 pb-0">
-      <Avatar.Root class="size-10">
-        <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
-        <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
-          >{post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}</Avatar.Fallback
+  <DropdownContextMenu.Root exclusive>
+    <DropdownContextMenu.Area>
+      <div
+        class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
+        class:mb-0={isLastPost}
+        class:border-muted-foreground={!expandComments}
+        class:border-opacity-30={!expandComments}
+        class:hover:border-muted-foreground={!expandComments}
+      >
+        <div class="mb-4 flex items-center gap-2 p-6 pb-0">
+          <Avatar.Root class="size-10">
+            <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
+            <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
+              >{post.author?.user?.firstName?.[0]}{post.author?.user
+                ?.lastName?.[0]}</Avatar.Fallback
+            >
+          </Avatar.Root>
+          <div class="flex flex-col gap-1">
+            <p class="tracking-tigher leading-none">
+              {post.author?.user?.firstName}
+              {post.author?.user?.lastName} posted...
+            </p>
+            {#if post.author?.subtitle}
+              <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+                {post.author?.subtitle}
+              </p>
+            {/if}
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <Timestamp time={post.createdAt} />
+            <PostActionsDropdown postId={post.id} {teamSlug} />
+          </div>
+        </div>
+
+        <Tiptap
+          class="mb-2 px-6 text-3xl font-semibold"
+          json={post.title as unknown as JSONContent}
+          type="title"
+          editable={false}
+          autofocus={false}
+          disableDefaultExtensions
+        />
+        <div
+          class="max-h-[150px] overflow-hidden"
+          class:-mb-10={tiptapOverflowing}
+          bind:this={contentContainer}
         >
-      </Avatar.Root>
-      <div class="flex flex-col gap-1">
-        <p class="tracking-tigher leading-none">
-          {post.author?.user?.firstName}
-          {post.author?.user?.lastName} posted...
-        </p>
-        {#if post.author?.subtitle}
-          <p class="text-muted-foreground text-xs leading-none tracking-tighter">
-            {post.author?.subtitle}
-          </p>
-        {/if}
-      </div>
-      <div class="ml-auto flex items-center gap-2">
-        <Timestamp time={post.createdAt} />
-        {#if post.author?.user?.id === auth.userId}
-          <PostActionsDropdown postId={post.id} {teamSlug} />
-        {/if}
-      </div>
-    </div>
+          <Tiptap
+            json={post.content as unknown as JSONContent}
+            editable={false}
+            autofocus={false}
+            class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
+              "after:to-card after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-[100px] after:content-['']":
+                tiptapOverflowing,
+            })}
+            type="posts"
+          />
+        </div>
 
-    <Tiptap
-      class="mb-2 px-6 text-3xl font-semibold"
-      json={post.title as unknown as JSONContent}
-      type="title"
-      editable={false}
-      autofocus={false}
-      disableDefaultExtensions
-    />
-    <div
-      class="max-h-[150px] overflow-hidden"
-      class:-mb-10={tiptapOverflowing}
-      bind:this={contentContainer}
-    >
-      <Tiptap
-        json={post.content as unknown as JSONContent}
-        editable={false}
-        autofocus={false}
-        class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
-          "after:to-card after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-[100px] after:content-['']":
-            tiptapOverflowing,
-        })}
-        type="posts"
-      />
-    </div>
-
-    <div class="relative flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
-      <MessageBoardPostActions {post} {teamSlug} viewingInfinite={true} />
-      {#if post?.comments?.length > 0}
-        <HighCommenters {post} />
-      {/if}
-      {#if post?.reactions?.length > 0}
-        <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={true} />
-      {/if}
-    </div>
-  </div>
+        <div class="relative flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
+          <MessageBoardPostActions {post} {teamSlug} viewingInfinite={true} />
+          {#if post?.comments?.length > 0}
+            <HighCommenters {post} />
+          {/if}
+          {#if post?.reactions?.length > 0}
+            <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={true} />
+          {/if}
+        </div>
+      </div>
+    </DropdownContextMenu.Area>
+    <PostPreviewDropdownActions {post} {teamSlug} />
+  </DropdownContextMenu.Root>
 </a>

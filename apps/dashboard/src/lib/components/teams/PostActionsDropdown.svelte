@@ -1,23 +1,18 @@
 <script lang="ts">
-  import { Dropdown } from "@reintersect/ui";
-  import DeletePostModal from "./DeletePostModal.svelte";
-  import PostActionsTrigger from "./PostActionsTrigger.svelte";
+  import { DropdownContextMenu } from "@reintersect/ui";
+  import { Ellipsis } from "@reintersect/ui/icons";
+  interface Props {}
 
-  interface Props {
-    postId: string;
-    teamSlug: string;
-  }
-
-  const { postId, teamSlug }: Props = $props();
+  const {}: Props = $props();
 </script>
 
-<Dropdown.Root>
-  <PostActionsTrigger />
-  <Dropdown.Content>
-    <DeletePostModal {postId} {teamSlug} />
-    <!-- <Dropdown.Item>
-    <Pencil class="mr-2 size-4" />
-    <span>Edit</span>
-  </Dropdown.Item> -->
-  </Dropdown.Content>
-</Dropdown.Root>
+<DropdownContextMenu.Button>
+  {#snippet child({ props: dropdownProps })}
+    <button
+      {...dropdownProps}
+      class="hover:text-foreground hover:bg-muted group flex aspect-square size-7 items-center justify-center rounded-full transition-colors"
+    >
+      <Ellipsis class="text-muted-foreground hover:text-foreground !size-4" />
+    </button>
+  {/snippet}
+</DropdownContextMenu.Button>
