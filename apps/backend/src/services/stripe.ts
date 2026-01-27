@@ -13,7 +13,7 @@ export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/strip
   effect: Effect.gen(function* () {
     const resource = yield* Resource;
 
-    const stripeKey = yield* resource.get("STRIPE_SECRET_KEY");
+    const stripeKey = yield* resource.get("STRIPE_SECRET_KEY_V2");
     const client = yield* Effect.try({
       try: () => new StripeClient(Redacted.value(stripeKey).value),
       catch: (e) =>

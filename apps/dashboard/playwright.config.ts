@@ -28,8 +28,10 @@ const COMMON_BACKEND_ENV = {
   APP_STAGE: "local-dev",
   SST_RESOURCE_MEILISEARCH_MASTER_KEY: JSON.stringify({ value: "masterKey" }),
   SST_RESOURCE_POSTHOG_API_TOKEN: JSON.stringify({ value: process.env.POSTHOG_API_TOKEN! }),
-  SST_RESOURCE_STRIPE_SECRET_KEY: JSON.stringify({ value: process.env.STRIPE_SECRET_KEY! }),
-  SST_RESOURCE_STRIPE_WEBHOOK_SECRET: JSON.stringify({ value: process.env.STRIPE_WEBHOOK_SECRET! }),
+  SST_RESOURCE_STRIPE_SECRET_KEY_V2: JSON.stringify({ value: process.env.STRIPE_SECRET_KEY_V2! }),
+  SST_RESOURCE_STRIPE_WEBHOOK_SECRET_V2: JSON.stringify({
+    value: process.env.STRIPE_WEBHOOK_SECRET_V2!,
+  }),
   SST_RESOURCE_AXIOM_TOKEN: JSON.stringify({ value: process.env.AXIOM_TOKEN! }),
   AXIOM_DATASET: process.env.AXIOM_DATASET!,
   SST_RESOURCE_SENTRY_DSN: JSON.stringify({ value: process.env.SENTRY_DSN! }),

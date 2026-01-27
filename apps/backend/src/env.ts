@@ -18,8 +18,8 @@ const envSchema = z.object({
   AWS_SECRET_ACCESS_KEY: z.string(),
   AWS_SIGN_KEY: z.string(),
   CLOUDFRONT_KEYPAIR_ID: z.string(),
-  STRIPE_SECRET_KEY: z.string(),
-  STRIPE_WEBHOOK_SECRET: z.string(),
+  STRIPE_SECRET_KEY_V2: z.string(),
+  STRIPE_WEBHOOK_SECRET_V2: z.string(),
   NOVU_SECRET_KEY: z.string(),
   INTERCOM_API_SECRET: z.string(),
   INTERCOM_HMAC_KEY: z.string(),
@@ -41,8 +41,8 @@ export const env = process.env.DEV_NOVALIDATE_ENV
   ? ({
       ...process.env,
       RESEND_API_KEY: "re_22222222222222222222222222222222",
-      STRIPE_SECRET_KEY: "sk_test_51QyDlFAmTcK8pAON2TTKQbXe",
-      STRIPE_WEBHOOK_SECRET: "whsec_22222222222222222222222222222222",
+      STRIPE_SECRET_KEY_V2: "sk_test_51QyDlFAmTcK8pAON2TTKQbXe",
+      STRIPE_WEBHOOK_SECRET_V2: "whsec_22222222222222222222222222222222",
       REDIS_URL: "redis://localhost:6379",
       DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/postgres",
     } as unknown as z.infer<typeof envSchema>)
