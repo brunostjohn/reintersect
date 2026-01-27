@@ -20,7 +20,7 @@
     "build:worker": {
       "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
       "outputs": ["dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN"]
+      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "dev": {
       "persistent": true,
@@ -43,7 +43,7 @@
         "@reintersect/database#db:generate:prod"
       ],
       "outputs": ["dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN"]
+      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "deploy:dev": {
       "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/backend#refresh:dev"],
