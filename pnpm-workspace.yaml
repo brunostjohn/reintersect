@@ -244,3 +244,5 @@ catalog:
   remove-markdown: ^0.6.2
   arktype: 2.1.25
   "@playwright/test": 1.57.0
+  "moment": ^2.30.1
+
