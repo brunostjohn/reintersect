@@ -22,11 +22,22 @@
 
   const triggerDropdown = getContext<() => void | undefined>(triggerDropdownContextKey);
 
+  if (!ctx) {
+    console.error(
+      "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>."
+    );
+  }
+
   const propsThing = {
     onclick: createNonPropagatingHandler(() => {
       triggerDropdown?.();
     }),
     [createAttachmentKey()]: (node: HTMLButtonElement) => {
+      if (!ctx) {
+        throw new Error(
+          "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>."
+        );
+      }
       ctx.triggerElement = node;
     },
     ["data-dropdown-button"]: true,
