@@ -193,10 +193,11 @@
 
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
+    if (!editorRef || !titleEditorRef) return;
 
     isPending = true;
 
-    const title = titleEditorRef?.getTrimmedContent();
+    const title = titleEditorRef.getTrimmedContent();
     if (!title) return;
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
@@ -209,7 +210,7 @@
     const write = z.mutate(
       mutators.post.create({
         title,
-        content: editorRef!.getTrimmedContent(),
+        content: editorRef.getTrimmedContent(),
         teamSlug: selectedTeam.current!,
         id,
       })
