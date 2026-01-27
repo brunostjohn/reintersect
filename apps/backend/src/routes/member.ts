@@ -6,6 +6,7 @@ import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
+import { dev } from "@/dev";
 import {
   appUrl,
   createFeaturebaseHash,
@@ -318,7 +319,11 @@ export const memberHandle = createElysia({
             7 * 24 * 60 * 60
           );
           const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}`;
-          await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
+          if(dev) {
+            log.debug({ email, inviteLink, userFirstName, orgName }, "Sending org invite email");
+          }else {
+            await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
+          }
 
           posthog.capture({
             distinctId: userId,

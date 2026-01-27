@@ -29,6 +29,7 @@ import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
 import { getResourceValue } from "@/utils";
+import { waitlistPlugin } from "./waitlist";
 
 export type Auth = typeof auth;
 
@@ -67,6 +68,7 @@ export const auth = betterAuth({
     //   useJWTPlugin: true,
     //   consentPage: `${appUrl}/auth/openid/consent`,
     // }),
+    waitlistPlugin(),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
       resource: `${backendUrl}/mcp`,
@@ -292,7 +294,11 @@ export const auth = betterAuth({
           return;
         }
 
-        if (email === "demo@ycombinator.com" || email === "demo2@ycombinator.com") {
+        const { result: existingUser } = await db.user.findUnique({
+          where: { email },
+        });
+        if (!existingUser) {
+          console.log("Rejecting user who doesn't already exist");
           return;
         }
 
