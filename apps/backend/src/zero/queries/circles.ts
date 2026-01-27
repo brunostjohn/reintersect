@@ -124,7 +124,10 @@ export const circleQueries = {
         .related("author", (q) => q.related("user").one())
         .related("subscribers", (q) =>
           q.whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+            .one()
+            .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
         )
+        
   ),
   searchMembersNotInCircle: defineQuery(
     type({

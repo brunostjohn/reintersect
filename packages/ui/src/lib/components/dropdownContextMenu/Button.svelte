@@ -5,6 +5,7 @@
   import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
   import { getContext } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
+  import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
     child?: Snippet<[{ props: Record<string, unknown> }]>;
@@ -22,9 +23,9 @@
   const triggerDropdown = getContext<() => void | undefined>(triggerDropdownContextKey);
 
   const propsThing = {
-    onclick: () => {
+    onclick: createNonPropagatingHandler(() => {
       triggerDropdown?.();
-    },
+    }),
     [createAttachmentKey()]: (node: HTMLButtonElement) => {
       ctx.triggerElement = node;
     },
