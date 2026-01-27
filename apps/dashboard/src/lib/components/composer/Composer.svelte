@@ -160,12 +160,23 @@
   let isSubmittable = $state(false);
 
   const canSubmit = () => {
-    return (
-      !titleEditorRef?.isContentEmpty() &&
-      !editorRef?.isContentEmpty() &&
-      selectedTeam.current !== null &&
-      selectedTeamIsLegit
-    );
+    if (titleEditorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (editorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (selectedTeam.current === null) {
+      return false;
+    }
+
+    if (!selectedTeamIsLegit) {
+      return false;
+    }
+
+    return true;
   };
   const recalculateIsSubmittable = useDebounce(() => {
     isSubmittable = canSubmit();

@@ -73,17 +73,17 @@
   });
 
   const editorId = $props.id();
-  let persistentedContent = $state<PersistedState<JSONContent | null> | null>(null);
+  let persistedContent = $state<PersistedState<JSONContent | null> | null>(null);
 
   watch(
     () => [saveKey, editor],
     () => {
       if (!saveKey) {
-        persistentedContent = null;
+        persistedContent = null;
         return;
       }
-      persistentedContent = new PersistedState(`drafts::${saveKey}`, null);
-      editor?.commands.setContent(persistentedContent.current);
+      persistedContent = new PersistedState(`drafts::${saveKey}`, null);
+      editor?.commands.setContent(persistedContent.current);
     }
   );
 
@@ -148,8 +148,8 @@
             editor = editor;
             editorSetContent(editor.getJSON());
             onContentChange(getContent()!);
-            if (persistentedContent) {
-              persistentedContent.current = editor.getJSON();
+            if (persistedContent) {
+              persistedContent.current = editor.getJSON();
             }
           },
           onFocus: () => {
@@ -162,8 +162,8 @@
 
         if (json) {
           editor?.commands.setContent(json);
-        } else if (persistentedContent) {
-          editor?.commands.setContent(persistentedContent.current);
+        } else if (persistedContent) {
+          editor?.commands.setContent(persistedContent.current);
         }
       });
     });
