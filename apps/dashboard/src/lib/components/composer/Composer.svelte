@@ -207,7 +207,7 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const write = z.mutate(
+    const { server } = z.mutate(
       mutators.post.create({
         title,
         content: editorRef.getTrimmedContent(),
@@ -216,33 +216,30 @@
       })
     );
 
-    // aint gonna work until the client resolves
-    await write.client;
+    const result = await server;
+    isPending = false;
 
     const teamSlug = selectedTeam.current;
 
-    write.server.catch((e) => {
-      if (dev) console.error(e);
+    if (result.type === "error") {
+      if (dev) console.error(result.error);
       toast.error("Something went wrong while creating the conversation.", {
         description: "Please try again.",
       });
-      isPending = false;
-      goto(resolve(`/circles/${teamSlug}`));
-    });
+      await goto(resolve(`/circles/${teamSlug}`));
+      return;
+    }
 
-    goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
+    composerState.open = false;
+    composerState.hasUserFuckedWithComposer = false;
+    composerState.resetOnNextOpen = true;
 
-    write.server.then(() => {
-      isPending = false;
-      composerState.open = false;
-      composerState.hasUserFuckedWithComposer = false;
-      composerState.resetOnNextOpen = true;
+    titleEditorRef.clearContent();
+    editorRef.clearContent();
+    selectedTeam.current = null;
+    selectedTeamIsLegit = false;
 
-      titleEditorRef?.clearContent();
-      editorRef?.clearContent();
-      selectedTeam.current = null;
-      selectedTeamIsLegit = false;
-    });
+    await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
 </script>
 

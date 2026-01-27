@@ -75,17 +75,14 @@
   const editorId = $props.id();
   let persistedContent = $state<PersistedState<JSONContent | null> | null>(null);
 
-  watch(
-    () => [saveKey, editor],
-    () => {
-      if (!saveKey) {
-        persistedContent = null;
-        return;
-      }
-      persistedContent = new PersistedState(`drafts::${saveKey}`, null);
-      editor?.commands.setContent(persistedContent.current);
+  watch([() => saveKey, () => editor], ([saveKey, editor]) => {
+    if (!saveKey) {
+      persistedContent = null;
+      return;
     }
-  );
+    persistedContent = new PersistedState(`drafts::${saveKey}`, null);
+    editor?.commands.setContent(persistedContent.current);
+  });
 
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
