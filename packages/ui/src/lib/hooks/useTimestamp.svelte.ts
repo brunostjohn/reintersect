@@ -1,21 +1,19 @@
  
 import momentInstance from "moment";
-import { IsInViewport, watch } from "runed";
+import { watch } from "runed";
  
 import { onDestroy } from "svelte";
 
-interface UseTimestampOptions<E extends HTMLElement> {
+interface UseTimestampOptions {
   time: Date;
-  element?: E;
 }
 
-export class TimestampStore<E extends HTMLElement> {
+export class TimestampStore {
   #getOptions = $state(
     () =>
       ({
         time: new Date(),
-        element: undefined,
-      }) as UseTimestampOptions<E>
+      }) as UseTimestampOptions
   );
 
   #getDisplayTime = (date: string | Date, currentTime: Date) => {
@@ -72,17 +70,9 @@ export class TimestampStore<E extends HTMLElement> {
   };
 
   #currentTime: Date = $state(new Date());
-  #inViewport = new IsInViewport(() => this.element);
 
-  timestampInfo = $derived(
-    this.#inViewport.current
-      ? this.#getDisplayTime(this.#getOptions().time, this.#currentTime)
-      : null
-  );
-
+  timestampInfo = $derived(this.#getDisplayTime(this.#getOptions().time, this.#currentTime));
   time = $derived(this.timestampInfo?.time);
-
-  element = $state<E>();
 
   #timeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -97,37 +87,16 @@ export class TimestampStore<E extends HTMLElement> {
     this.#currentTime = new Date();
   }
 
-  constructor(options: () => UseTimestampOptions<E>, onInViewport?: () => void) {
+  constructor(options: () => UseTimestampOptions) {
     this.#getOptions = options;
     this.#currentTime = new Date();
 
     watch(
-      () => this.element,
-      () => {
-        this.#inViewport = new IsInViewport(() => this.element);
-      }
-    );
-
-    watch(
-      () => this.#getOptions().element,
-      () => {
-        const values = this.#getOptions();
-        if (values.element) {
-          this.element = values.element;
-        }
-      }
-    );
-
-    watch(
-      () => [this.#inViewport.current, this.timestampInfo?.nextUpdate],
+      () => [this.timestampInfo?.nextUpdate],
       () => {
         this.#clearTimeout();
 
-        if (this.#inViewport.current) {
-          onInViewport?.();
-        }
-
-        if (!this.#inViewport.current || !this.timestampInfo?.nextUpdate) {
+        if (!this.timestampInfo?.nextUpdate) {
           return;
         }
 
@@ -153,7 +122,6 @@ export class TimestampStore<E extends HTMLElement> {
   }
 }
 
-export const useTimestamp = <E extends HTMLElement>(
-  options: () => UseTimestampOptions<E>,
-  onInViewport?: () => void
-) => new TimestampStore<E>(options, onInViewport);
+export const useTimestamp = (
+  options: () => UseTimestampOptions,
+) => new TimestampStore(options);

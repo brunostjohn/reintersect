@@ -2,18 +2,11 @@
 /* tslint:disable */
 
 /* deno-fmt-ignore-file */
+/* biome-ignore-all lint: auto-generated */
 
 declare module "sst" {
   export interface Resource {
     AI_KEY: {
-      type: "sst.sst.Secret";
-      value: string;
-    };
-    RETOOL_RPC_RESOURCE_ID: {
-      type: "sst.sst.Secret";
-      value: string;
-    };
-    RETOOL_RPC_TOKEN: {
       type: "sst.sst.Secret";
       value: string;
     };
@@ -143,6 +136,14 @@ declare module "sst" {
       type: "sst.sst.Secret";
       value: string;
     };
+    RETOOL_RPC_RESOURCE_ID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    RETOOL_RPC_TOKEN: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
     ReplicationBucket: {
       name: string;
       type: "sst.aws.Bucket";
@@ -164,11 +165,11 @@ declare module "sst" {
       type: "sst.sst.Secret";
       value: string;
     };
-    STRIPE_SECRET_KEY: {
+    STRIPE_SECRET_KEY_V2: {
       type: "sst.sst.Secret";
       value: string;
     };
-    STRIPE_WEBHOOK_SECRET: {
+    STRIPE_WEBHOOK_SECRET_V2: {
       type: "sst.sst.Secret";
       value: string;
     };

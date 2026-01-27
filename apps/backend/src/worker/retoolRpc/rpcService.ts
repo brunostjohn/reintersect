@@ -5,7 +5,12 @@ import { log } from "@/log";
 import { RuntimeService } from "@/services/runtime";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { processSchema } from "./jsonToRpcSchema";
-import { RetoolExecuteFunctionError, RetoolListenError } from "./errors";
+import {
+  RetoolError,
+  RetoolExecuteFunctionError,
+  RetoolListenError,
+  RetoolRegisterError,
+} from "./errors";
 import { RetoolRPCFunctionSpec } from "./types";
 
 export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
@@ -19,19 +24,18 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
       const retoolRpcResourceId = yield* resource.get("RETOOL_RPC_RESOURCE_ID");
       const retoolRpcToken = yield* resource.get("RETOOL_RPC_TOKEN");
 
-      const rpc = new RetoolRPC({
-        apiToken: Redacted.value(retoolRpcToken).value,
-        resourceId: Redacted.value(retoolRpcResourceId).value,
-        host: "https://reintersect.retool.com",
-        environmentName: "production",
-        pollingIntervalMs: 1000,
-        pollingTimeoutMs: 5000,
-        logger: {
-          debug: (...messages) => log.debug(messages, "Retool RPC"),
-          info: (...messages) => log.info(messages, "Retool RPC"),
-          warn: (...messages) => log.warn(messages, "Retool RPC"),
-          error: (...messages) => log.error(messages, "Retool RPC"),
-        },
+      const rpc = yield* Effect.try({
+        try: () =>
+          new RetoolRPC({
+            apiToken: Redacted.value(retoolRpcToken).value,
+            resourceId: Redacted.value(retoolRpcResourceId).value,
+            host: "https://reintersect.retool.com",
+            environmentName: "production",
+            pollingIntervalMs: 1000,
+            pollingTimeoutMs: 5000,
+            logger: log,
+          }),
+        catch: (error) => new RetoolError({ originalError: error }),
       });
 
       return {
@@ -67,39 +71,45 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
           const processed = yield* processSchema(jsonSchema);
           yield* Effect.logDebug(`Processed schema: ${JSON.stringify(processed, null, 2)}`);
 
-          rpc.register({
-            name,
-            arguments: processed,
-            implementation: async (args, ctx) => {
-              const runnable = Effect.gen(function* () {
-                yield* Effect.log(
-                  `Running function Retool RPC ${name} with arguments: ${JSON.stringify(args, null, 2)}`
-                );
+          yield* Effect.tryPromise({
+            try: async () =>
+              await rpc.register({
+                name,
+                arguments: processed,
+                implementation: async (args, ctx) => {
+                  const runnable = Effect.gen(function* () {
+                    yield* Effect.log(
+                      `Running function Retool RPC ${name} with arguments: ${JSON.stringify(args, null, 2)}`
+                    );
 
-                const parsed = yield* Schema.decodeUnknown<S["Type"], S["Type"], never>(
-                  payload as S["Encoded"]
-                )(args).pipe(
-                  Effect.withSpan(`retoolRpc.function.${name}.decode`),
-                  Effect.tap(() => Effect.annotateCurrentSpan("args", args)),
-                  Effect.onError((e) =>
-                    Effect.logError(`Error decoding arguments for function ${name}`, { cause: e })
-                  )
-                );
+                    const parsed = yield* Schema.decodeUnknown<S["Type"], S["Type"], never>(
+                      payload as S["Encoded"]
+                    )(args).pipe(
+                      Effect.withSpan(`retoolRpc.function.${name}.decode`),
+                      Effect.tap(() => Effect.annotateCurrentSpan("args", args)),
+                      Effect.onError((e) =>
+                        Effect.logError(`Error decoding arguments for function ${name}`, {
+                          cause: e,
+                        })
+                      )
+                    );
 
-                return yield* run(parsed, ctx).pipe(
-                  Effect.withSpan(`retoolRpc.function.${name}.run`),
-                  Effect.onError((e) =>
-                    Effect.logError(`Error running function ${name}`, { cause: e })
-                  )
-                );
-              });
+                    return yield* run(parsed, ctx).pipe(
+                      Effect.withSpan(`retoolRpc.function.${name}.run`),
+                      Effect.onError((e) =>
+                        Effect.logError(`Error running function ${name}`, { cause: e })
+                      )
+                    );
+                  });
 
-              const res = await runtime.runPromiseExit(runnable);
+                  const res = await runtime.runPromiseExit(runnable);
 
-              return res._tag === "Success"
-                ? res.value
-                : new RetoolExecuteFunctionError({ originalError: res.cause });
-            },
+                  return res._tag === "Success"
+                    ? res.value
+                    : new RetoolExecuteFunctionError({ originalError: res.cause });
+                },
+              }),
+            catch: (error) => new RetoolRegisterError({ originalError: error }),
           });
         }),
       };

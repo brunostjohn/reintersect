@@ -486,6 +486,9 @@ catalogs:
     mode-watcher:
       specifier: ^0.5.1
       version: 0.5.1
+    moment:
+      specifier: ^2.30.1
+      version: 2.30.1
     nock:
       specifier: ^14.0.10
       version: 14.0.10
@@ -1291,7 +1294,7 @@ importers:
         specifier: 'catalog:'
         version: 0.5.1(svelte@5.46.0)
       moment:
-        specifier: ^2.30.1
+        specifier: 'catalog:'
         version: 2.30.1
       motion:
         specifier: ^12.18.1
@@ -1990,6 +1993,9 @@ importers:
       lucide-svelte:
         specifier: 'catalog:'
         version: 0.474.0(svelte@5.46.0)
+      moment:
+        specifier: 'catalog:'
+        version: 2.30.1
       motion:
         specifier: ^12.18.1
         version: 12.23.24(react-dom@19.2.3(react@19.2.3))(react@19.2.3)

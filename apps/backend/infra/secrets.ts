@@ -31,10 +31,10 @@ const resendApiKey = new sst.Secret("RESEND_API_KEY", process.env.RESEND_API_KEY
 const sentryDsn = new sst.Secret("SENTRY_DSN", process.env.SENTRY_DSN);
 const sentryOrg = new sst.Secret("SENTRY_ORG", process.env.SENTRY_ORG);
 const sentryProjectId = new sst.Secret("SENTRY_PROJECT_ID", process.env.SENTRY_PROJECT_ID);
-const stripeSecretKey = new sst.Secret("STRIPE_SECRET_KEY", process.env.STRIPE_SECRET_KEY);
+const stripeSecretKey = new sst.Secret("STRIPE_SECRET_KEY_V2", process.env.STRIPE_SECRET_KEY_V2);
 const stripeWebhookSecret = new sst.Secret(
-  "STRIPE_WEBHOOK_SECRET",
-  process.env.STRIPE_WEBHOOK_SECRET
+  "STRIPE_WEBHOOK_SECRET_V2",
+  process.env.STRIPE_WEBHOOK_SECRET_V2
 );
 const meilisearchMasterKey = new sst.Secret(
   "MEILISEARCH_MASTER_KEY",
