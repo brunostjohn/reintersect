@@ -10,10 +10,8 @@ import {
   oneTap,
   apiKey,
   createAuthMiddleware,
-  jwt,
   customSession,
   mcp,
-  // oidcProvider,
 } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
@@ -302,53 +300,6 @@ export const auth = betterAuth({
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");
         }
-      },
-    }),
-    jwt({
-      jwt: {
-        definePayload: async ({ session }) => {
-          if (!session.userId) return null;
-
-          const orgId = session.activeOrganizationId as string | undefined;
-          const { result: member } = await db.member.findFirst({
-            where: {
-              organizationId: orgId,
-              userId: session.userId,
-            },
-          });
-
-          if (!member) {
-            return { userId: session.userId };
-          }
-
-          return {
-            memberId: member.id,
-            orgId,
-            userId: session.userId,
-          };
-        },
-        getSubject: async (session) => {
-          if (!session) return "undefined";
-
-          const orgId = session.session.activeOrganizationId as string | undefined;
-          const { result: member } = await db.member.findFirst({
-            where: {
-              organizationId: orgId,
-              userId: session?.user?.id,
-            },
-          });
-
-          if (!member) {
-            return session?.user?.id;
-          }
-
-          return member.id;
-        },
-      },
-      schema: {
-        jwks: {
-          modelName: "JWKS",
-        },
       },
     }),
     // emailHarmony({}),
