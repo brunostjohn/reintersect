@@ -52,22 +52,34 @@ export class GetFileError extends Schema.TaggedError<GetFileError>("GetFileError
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
   effect: Effect.gen(function* () {
-    const s3Client = new S3Client({
-      region: "eu-west-1",
-      credentials: process.env.IN_PLAYWRIGHT
-        ? {
-            accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-          }
-        : undefined,
+    const aphroditeAwsAccessKeyId = yield* Config.string("APHRODITE_AWS_ACCESS_KEY_ID");
+    const aphroditeAwsSecretAccessKey = yield* Config.redacted("APHRODITE_AWS_SECRET_ACCESS_KEY");
+    const aphroditeS3Endpoint = yield* Config.string("APHRODITE_S3_ENDPOINT");
+
+    const apolloAwsAccessKeyId = yield* Config.string("APOLLO_AWS_ACCESS_KEY_ID");
+    const apolloAwsSecretAccessKey = yield* Config.redacted("APOLLO_AWS_SECRET_ACCESS_KEY");
+    const apolloS3Endpoint = yield* Config.string("APOLLO_S3_ENDPOINT");
+
+    const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
+    const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
+
+    const s3ClientAphrodite = new S3Client({
+      region: "auto",
+      credentials: {
+        accessKeyId: aphroditeAwsAccessKeyId,
+        secretAccessKey: Redacted.value(aphroditeAwsSecretAccessKey),
+      },
+      endpoint: aphroditeS3Endpoint,
     });
 
-    const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
-    const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
-    const bucketTranslate = {
-      apollo: apolloBucket,
-      aphrodite: aphroditeBucket,
-    };
+    const s3ClientApollo = new S3Client({
+      region: "auto",
+      credentials: {
+        accessKeyId: apolloAwsAccessKeyId,
+        secretAccessKey: Redacted.value(apolloAwsSecretAccessKey),
+      },
+      endpoint: apolloS3Endpoint,
+    });
 
     const uploadFile = Effect.fn("s3.uploadFile")(function* ({
       key,
@@ -81,14 +93,17 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       const command = yield* Effect.sync(
         () =>
           new PutObjectCommand({
-            Bucket: bucketTranslate[bucket],
+            Bucket: bucket === "aphrodite" ? aphroditeBucket : apolloBucket,
             Key: key,
             Body: fileBuffer,
           })
       ).pipe(Effect.mapError((e) => new CommandCreateError({ originalError: e })));
 
       const response = yield* Effect.tryPromise({
-        try: async () => await s3Client.send(command),
+        try: async () =>
+          bucket === "aphrodite"
+            ? await s3ClientAphrodite.send(command)
+            : await s3ClientApollo.send(command),
         catch: (e) => new S3Error({ originalError: Option.fromNullable(e) }),
       });
 

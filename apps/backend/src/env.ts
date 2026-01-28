@@ -12,9 +12,9 @@ const envSchema = z.object({
   SENTRY_ORG: z.string(),
   SENTRY_PROJECT_ID: z.string(),
   GIT_VERSION_HASH: z.string().optional().default("unspecified"),
-  AWS_ACCESS_KEY_ID: z.string(),
-  AWS_SECRET_ACCESS_KEY: z.string(),
-  AWS_SIGN_KEY: z.string(),
+  APHRODITE_AWS_ACCESS_KEY_ID: z.string(),
+  APHRODITE_AWS_SECRET_ACCESS_KEY: z.string(),
+  APHRODITE_S3_ENDPOINT: z.string(),
   CLOUDFRONT_KEYPAIR_ID: z.string(),
   STRIPE_SECRET_KEY_V2: z.string(),
   STRIPE_WEBHOOK_SECRET_V2: z.string(),
@@ -31,6 +31,9 @@ const envSchema = z.object({
   CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED: z.string(),
   CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED: z.string(),
   APOLLO_BUCKET_NAME: z.string(),
+  APOLLO_AWS_ACCESS_KEY_ID: z.string(),
+  APOLLO_AWS_SECRET_ACCESS_KEY: z.string(),
+  APOLLO_S3_ENDPOINT: z.string(),
   APHRODITE_BUCKET_NAME: z.string(),
 });
 
