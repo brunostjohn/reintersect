@@ -3,8 +3,8 @@ import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
 import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { Resource as SSTResource } from "sst";
 import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+import { env } from "./env";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -18,34 +18,12 @@ export const getRedisClient = (
     ? new Redis(options as unknown as RedisOptions)
     : new Redis.Cluster(nodes!, options as unknown as ClusterOptions);
 
-const redisOptions: ClusterOptions = {
-  dnsLookup: (address, callback) => callback(null, address),
-  redisOptions: {
-    password: SSTResource.BackendRedis.password,
-    username: SSTResource.BackendRedis.username,
-    tls: {},
-    showFriendlyErrorStack: true,
-  },
-};
-const clusterNodes: ClusterNode[] = [
-  {
-    host: SSTResource.BackendRedis.host,
-    port: SSTResource.BackendRedis.port,
-  },
-];
-export const createRedis = () =>
-  getRedisClient(
-    dev
-      ? `redis://${SSTResource.BackendRedis.host}:${SSTResource.BackendRedis.port}`
-      : { ...redisOptions },
-    dev ? undefined : clusterNodes,
-    dev ? "dev" : "prod"
-  );
+export const createRedis = () => getRedisClient(env.REDIS_URL, undefined, dev ? "dev" : "prod");
 export const redis = createRedis();
 
 const auto: AutoCacheConfig = false;
 const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  `postgres://${SSTResource.BackendDatabase.username}:${SSTResource.BackendDatabase.password}@${SSTResource.BackendDatabase.host}:${SSTResource.BackendDatabase.port}/${SSTResource.BackendDatabase.database}`,
+  env.DATABASE_URL,
   {
     ttl: 60,
     stale: 30,

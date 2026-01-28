@@ -1,11 +1,10 @@
 import { appUrl, objectIf } from "@/utils";
 import { createNotification } from "../lib/notifications";
-import { Schema, Effect, Redacted, Array, pipe } from "effect";
+import { Schema, Effect, Array, pipe, Config } from "effect";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@/postUtils";
 import { JSONContent } from "@tiptap/core";
 import { S3Service } from "@/services";
-import { Resource } from "@/resource";
 import { getModel, generateText } from "@/ai";
 import { createPostSubReplySummaryPrompt } from "./postSubReply.prompt";
 import { generateHeading } from "./postReply.utils";
@@ -106,7 +105,12 @@ export const PostSubReplyNotification = createNotification({
       avatar: yield* getFile({ key: reply.author.user.image }),
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
-      deleteKeys: [`team::${reply.post.team.id}`, `post::${reply.post.id}`, `reply::${reply.repliesToId}`, `reply::${replyId}`],
+      deleteKeys: [
+        `team::${reply.post.team.id}`,
+        `post::${reply.post.id}`,
+        `reply::${reply.repliesToId}`,
+        `reply::${replyId}`,
+      ],
       data: {
         circleId: reply.post.team.id,
         workflow: "new-post-subreply",
@@ -128,7 +132,6 @@ export const PostSubReplyNotification = createNotification({
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
-    const resource = yield* Resource;
 
     yield* Effect.logDebug({ repliesToId, eventIdx }, "Creating digested post reply notification");
 
@@ -150,10 +153,10 @@ export const PostSubReplyNotification = createNotification({
       },
     });
 
-    const initialReply  = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+    const initialReply = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
       where: {
         postId: post.id,
-        id: repliesToId
+        id: repliesToId,
       },
       include: {
         author: {
@@ -165,12 +168,15 @@ export const PostSubReplyNotification = createNotification({
     });
 
     const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
-    const initialReplyMarkdown = yield* convertToMarkdown("comments", initialReply.content as JSONContent);
+    const initialReplyMarkdown = yield* convertToMarkdown(
+      "comments",
+      initialReply.content as JSONContent
+    );
 
     const allReplies = yield* db.teamMessageBoardPostComment.findMany({
       where: {
         postId: post.id,
-        id: {in: eventIdx},
+        id: { in: eventIdx },
       },
       include: {
         author: {
@@ -202,8 +208,8 @@ export const PostSubReplyNotification = createNotification({
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
 
-    const summaryModel = yield* resource.get("AI_SUMMARY_MODEL");
-    const model = getModel(Redacted.value(summaryModel).value, {
+    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
+    const model = getModel(summaryModel, {
       orgId: post.team.orgId,
       teamId: post.team.id,
       userId: post.author.id,

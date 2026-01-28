@@ -19,8 +19,8 @@ import { bunServerIntegration } from "@sentry/bun";
 import { sentryIntegration } from "posthog-node";
 import { posthog } from "./posthog";
 import { register } from "node:module";
-import { Resource } from "sst";
 import { NodeSdk } from "@effect/opentelemetry";
+import { env } from "./env";
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation =
@@ -37,8 +37,8 @@ const traceExporter =
     : new OTLPTraceExporter({
         url: "https://api.axiom.co/v1/traces",
         headers: {
-          Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
-          "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
+          "X-Axiom-Dataset": env.AXIOM_DATASET,
         },
       });
 
@@ -46,7 +46,7 @@ const client =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? undefined
     : Sentry.init({
-        dsn: Resource.SENTRY_DSN.value,
+        dsn: env.SENTRY_DSN,
         skipOpenTelemetrySetup: true,
         tracesSampleRate: 1.0,
         integrations: [
@@ -67,8 +67,8 @@ const client =
           }),
           Sentry.extraErrorDataIntegration(),
           sentryIntegration(posthog, {
-            organization: Resource.SENTRY_ORG.value,
-            projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
+            organization: env.SENTRY_ORG,
+            projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
           }),
           vercelAIIntegration({
             recordInputs: true,

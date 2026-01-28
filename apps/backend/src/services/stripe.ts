@@ -1,5 +1,4 @@
-import { Data, Effect, Redacted } from "effect";
-import { Resource } from "@/resource";
+import { Data, Effect, Redacted, Config } from "effect";
 import StripeClient from "stripe";
 
 export class StripeError extends Data.TaggedError("StripeError")<{
@@ -9,13 +8,10 @@ export class StripeError extends Data.TaggedError("StripeError")<{
 }> {}
 
 export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/stripe/Stripe", {
-  dependencies: [Resource.Default],
   effect: Effect.gen(function* () {
-    const resource = yield* Resource;
-
-    const stripeKey = yield* resource.get("STRIPE_SECRET_KEY_V2");
+    const stripeKey = yield* Config.redacted("STRIPE_SECRET_KEY_V2");
     const client = yield* Effect.try({
-      try: () => new StripeClient(Redacted.value(stripeKey).value),
+      try: () => new StripeClient(Redacted.value(stripeKey)),
       catch: (e) =>
         new StripeError({
           originalError: e,

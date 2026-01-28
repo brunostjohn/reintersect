@@ -26,7 +26,7 @@ import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
-import { getResourceValue } from "@/utils";
+import { env } from "@/env";
 
 export type Auth = typeof auth;
 
@@ -173,7 +173,7 @@ export const auth = betterAuth({
       stripeClient: stripe,
       stripeWebhookSecret: dev
         ? "whsec_501e955262bf921265b64a1e573c6849fd618f4b63fbacda52e3b3b54f1873d8"
-        : getResourceValue("STRIPE_WEBHOOK_SECRET_V2"),
+        : env.STRIPE_WEBHOOK_SECRET_V2,
       createCustomerOnSignUp: false,
       organization: {
         enabled: true,

@@ -1,6 +1,5 @@
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Effect, Schema, Option, Redacted, Config } from "effect";
-import { Resource } from "@/resource";
 import type { Readable } from "stream";
 import { base64decode } from "nodejs-base64";
 import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
@@ -52,10 +51,7 @@ export class GetFileError extends Schema.TaggedError<GetFileError>("GetFileError
 }) {}
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
-  dependencies: [Resource.Default],
   effect: Effect.gen(function* () {
-    const resource = yield* Resource;
-
     const s3Client = new S3Client({
       region: "eu-west-1",
       credentials: process.env.IN_PLAYWRIGHT
@@ -66,11 +62,11 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
         : undefined,
     });
 
-    const apolloBucket = yield* resource.get("ApolloBucket");
-    const aphroditeBucket = yield* resource.get("AphroditeBucket");
+    const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
+    const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
     const bucketTranslate = {
-      apollo: Redacted.value(apolloBucket).name,
-      aphrodite: Redacted.value(aphroditeBucket).name,
+      apollo: apolloBucket,
+      aphrodite: aphroditeBucket,
     };
 
     const uploadFile = Effect.fn("s3.uploadFile")(function* ({
@@ -99,9 +95,9 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       return response;
     });
 
-    const keypairId = yield* resource.get("CLOUDFRONT_KEYPAIR_ID");
-    const privateKey = yield* resource.get("CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED");
-    const decoded = yield* Effect.sync(() => base64decode(Redacted.value(privateKey).value)).pipe(
+    const keypairId = yield* Config.string("CLOUDFRONT_KEYPAIR_ID");
+    const privateKey = yield* Config.redacted("CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED");
+    const decoded = yield* Effect.sync(() => base64decode(Redacted.value(privateKey))).pipe(
       Effect.mapError((e) => new Base64DecodeError({ originalError: e }))
     );
 
@@ -123,7 +119,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
 
       const signedUrl = yield* Effect.sync(() =>
         getSignedUrl({
-          keyPairId: Redacted.value(keypairId).value,
+          keyPairId: keypairId,
           privateKey: decoded,
           dateLessThan: new Date(Date.now() + expireIn * 1000).toISOString(),
           url,

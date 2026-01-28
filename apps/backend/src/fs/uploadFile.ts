@@ -1,6 +1,6 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import type { Readable } from "stream";
-import { Resource } from "sst";
+import { env } from "../env";
 import { dev } from "@/dev";
 
 export const s3Client = new S3Client({
@@ -8,8 +8,8 @@ export const s3Client = new S3Client({
   credentials:
     process.env.IN_PLAYWRIGHT || dev
       ? {
-          accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-          secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
+          accessKeyId: env.AWS_ACCESS_KEY_ID,
+          secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
         }
       : undefined,
 });
@@ -24,8 +24,8 @@ export type FileBucket = "apollo" | "aphrodite";
 
 export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOptions) => {
   const bucketTranslate = {
-    apollo: Resource.ApolloBucket.name,
-    aphrodite: Resource.AphroditeBucket.name,
+    apollo: env.APOLLO_BUCKET_NAME,
+    aphrodite: env.APHRODITE_BUCKET_NAME,
   };
 
   const fileBuffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;

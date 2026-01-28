@@ -25,8 +25,8 @@ import SuperJSON from "superjson";
 import { prometheusPlugin } from "@/metrics";
 import { openapi } from "@elysiajs/openapi";
 import { fromTypes } from "@elysiajs/openapi/gen";
-import { Resource } from "sst";
 import { mcp } from "./mcp";
+import { env } from "./env";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -83,9 +83,7 @@ export const app = new Elysia()
       redis.on("error", redisErrorHandler as any);
       log.info(
         {
-          redisUrl: Resource.BackendRedis.host,
-          redisHost: Resource.BackendRedis.host,
-          redisPort: Resource.BackendRedis.port,
+          redisUrl: env.REDIS_URL,
           dev,
         },
         "Starting up with"

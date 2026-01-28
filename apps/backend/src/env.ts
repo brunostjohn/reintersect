@@ -3,8 +3,6 @@ import { z } from "zod";
 const envSchema = z.object({
   DATABASE_URL: z.string(),
   REDIS_URL: z.string(),
-  REDIS_HOST: z.string(),
-  REDIS_PORT: z.string(),
   APP_ENV: z.string().optional().default("development"),
   GOOGLE_CLIENT_ID: z.string(),
   GOOGLE_CLIENT_SECRET: z.string(),
@@ -20,7 +18,6 @@ const envSchema = z.object({
   CLOUDFRONT_KEYPAIR_ID: z.string(),
   STRIPE_SECRET_KEY_V2: z.string(),
   STRIPE_WEBHOOK_SECRET_V2: z.string(),
-  NOVU_SECRET_KEY: z.string(),
   INTERCOM_API_SECRET: z.string(),
   INTERCOM_HMAC_KEY: z.string(),
   FEATUREBASE_USER_HASH_KEY: z.string(),
@@ -28,13 +25,20 @@ const envSchema = z.object({
   AI_PROVIDER: z.enum(["openai", "azure", "openrouter"]),
   AI_KEY: z.string(),
   AI_SUMMARY_MODEL: z.string(),
+  MEILISEARCH_MASTER_KEY: z.string(),
+  AXIOM_TOKEN: z.string(),
+  AXIOM_DATASET: z.string(),
+  CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED: z.string(),
+  CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED: z.string(),
+  APOLLO_BUCKET_NAME: z.string(),
+  APHRODITE_BUCKET_NAME: z.string(),
 });
 
 const getEnv = () => {
   const env = process.env;
-  // const parsedEnv = envSchema.parse(env);
+  const parsedEnv = envSchema.parse(env);
 
-  return env;
+  return parsedEnv;
 };
 
 export const env = process.env.DEV_NOVALIDATE_ENV

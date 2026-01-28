@@ -1,7 +1,7 @@
 import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
 import { startSpan } from "@sentry/node";
 import { base64decode } from "nodejs-base64";
-import { getResourceValue } from "@/utils";
+import { env } from "../env";
 
 export interface GetFileOptions<K> {
   key?: K;
@@ -26,8 +26,8 @@ export const getFile = <K extends string | undefined | null>({
     if (cdn === "apollo") return url;
 
     const signedUrl = getSignedUrl({
-      keyPairId: getResourceValue("CLOUDFRONT_KEYPAIR_ID"),
-      privateKey: base64decode(getResourceValue("CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED")),
+      keyPairId: env.CLOUDFRONT_KEYPAIR_ID,
+      privateKey: base64decode(env.CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED),
       dateLessThan: new Date(Date.now() + expireIn * 1000).toISOString(),
       url,
     });

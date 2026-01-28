@@ -1,6 +1,5 @@
-import { Effect, JSONSchema, Layer, Redacted, Schema } from "effect";
+import { Effect, JSONSchema, Layer, Redacted, Schema, Config } from "effect";
 import { RetoolContext, RetoolRPC } from "retoolrpc";
-import { Resource } from "@/resource";
 import { log } from "@/log";
 import { RuntimeService } from "@/services/runtime";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
@@ -16,19 +15,18 @@ import { RetoolRPCFunctionSpec } from "./types";
 export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
   "@reintersect/worker/retoolRpc/RetoolRPCService",
   {
-    dependencies: [Resource.Default, RuntimeService.Default],
+    dependencies: [RuntimeService.Default],
     effect: Effect.gen(function* () {
-      const resource = yield* Resource;
       const runtime = yield* RuntimeService;
 
-      const retoolRpcResourceId = yield* resource.get("RETOOL_RPC_RESOURCE_ID");
-      const retoolRpcToken = yield* resource.get("RETOOL_RPC_TOKEN");
+      const retoolRpcResourceId = yield* Config.string("RETOOL_RPC_RESOURCE_ID");
+      const retoolRpcToken = yield* Config.redacted("RETOOL_RPC_TOKEN");
 
       const rpc = yield* Effect.try({
         try: () =>
           new RetoolRPC({
-            apiToken: Redacted.value(retoolRpcToken).value,
-            resourceId: Redacted.value(retoolRpcResourceId).value,
+            apiToken: Redacted.value(retoolRpcToken),
+            resourceId: retoolRpcResourceId,
             host: "https://reintersect.retool.com",
             environmentName: "production",
             pollingIntervalMs: 1000,
