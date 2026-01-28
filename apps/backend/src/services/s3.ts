@@ -96,7 +96,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     const getFile = Effect.fn("s3.getFile")(function* ({
       key,
       cdn = "apollo",
-      expireIn = 60 * 64 * 24 * 30,
+      expireIn = 60 * 64 * 24 * 6,
     }: GetFileOptions<string>) {
       if (!key) return yield* Effect.fail(new GetFileError({ message: "Key is required" }));
 

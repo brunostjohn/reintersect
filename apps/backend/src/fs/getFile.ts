@@ -13,7 +13,7 @@ export interface GetFileOptions<K> {
 export const getFile = async <K extends string | undefined | null>({
   key,
   cdn = "apollo",
-  expireIn = 60 * 60 * 24 * 30,
+  expireIn = 60 * 60 * 24 * 6,
 }: GetFileOptions<K>) =>
   startSpan(
     { op: "cloudfront.sign", name: "getFile" },
