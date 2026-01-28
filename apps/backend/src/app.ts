@@ -39,6 +39,20 @@ const redisErrorHandler = (error: Error) => {
 
 export const app = new Elysia()
   .use(sentry())
+  .get(
+    "/healthz",
+    async () => {
+      try {
+        await redis.ping();
+        await db.$queryRaw`SELECT 1`;
+        return new Response("OK");
+      } catch (e) {
+        log.error({ e }, "Health check failed");
+        return new Response("NOT OK", { status: 500 });
+      }
+    },
+    { detail: { tags: ["Health"] } }
+  )
   .use(
     openapi({
       enabled: dev,
@@ -135,20 +149,6 @@ export const app = new Elysia()
       .get("/batch", resolver, { detail: { tags: ["Batch"] } })
       .post("/batch", resolver, { parse: () => null, detail: { tags: ["Batch"] } });
   })
-  .get(
-    "/healthz",
-    async () => {
-      try {
-        await redis.ping();
-        await db.$queryRaw`SELECT 1`;
-        return "OK";
-      } catch (e) {
-        log.error({ e }, "Health check failed");
-        return new Response("NOT OK", { status: 500 });
-      }
-    },
-    { detail: { tags: ["Health"] } }
-  )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
 
   .use(teamHandle)
