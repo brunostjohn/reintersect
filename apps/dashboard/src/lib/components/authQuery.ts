@@ -4,7 +4,18 @@ import type { Member } from "@reintersect/database";
 import type { AuthContext } from "./AuthGuard.svelte";
 import { edenRaw } from "$lib/backendClient";
 import { captureException } from "@sentry/sveltekit";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
+
+export type Subscription = Awaited<ReturnType<typeof getSubs>>[number];
+
+const getSubs = async (id: string) =>
+  await auth.subscription.list({
+    query: {
+      customerType: "organization",
+      referenceId: id,
+    },
+    fetchOptions: { throw: true },
+  });
 
 type TAuthClient = typeof auth;
 type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
@@ -14,6 +25,8 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
   intercomToken?: string;
   genericJWT?: string;
   meilisearchToken?: string;
+  activeSubscription?: Awaited<ReturnType<typeof getSubs>>[number];
+  subscriptions?: Awaited<ReturnType<typeof getSubs>>;
 };
 
 export const createAuthQuery = () =>
@@ -54,11 +67,20 @@ export const createAuthQuery = () =>
           { data: featurebaseData, error: featurebaseError },
           { data: intercomData, error: intercomError },
           { data: meilisearchData, error: meilisearchError },
+          subscriptionsUntyped,
         ] = await Promise.all([
           edenRaw.member.featurebase.get(),
           edenRaw.member.intercom.get(),
           edenRaw.member.meilisearch.get(),
+          // @ts-expect-error - this exists
+          getSubs(session.session.activeOrganizationId),
         ]);
+
+        const subscriptions = subscriptionsUntyped as Awaited<ReturnType<typeof getSubs>>;
+
+        const activeSubscription = subscriptions.find(({ status }) => status === "active");
+        const pastDueSubscription = subscriptions.find(({ status }) => status === "past_due");
+        const sub = activeSubscription ?? pastDueSubscription;
 
         if (featurebaseData) {
           hashes.featurebaseHash = featurebaseData.userHash;
@@ -90,6 +112,8 @@ export const createAuthQuery = () =>
           ...hashes,
           genericJWT,
           meilisearchToken: meilisearchData?.token,
+          activeSubscription: sub,
+          subscriptions: subscriptions,
         } as SessionData;
       } catch {
         return { ...session, meilisearchToken: undefined } as SessionData;

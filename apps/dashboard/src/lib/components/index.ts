@@ -8,3 +8,4 @@ export { default as UpdatePlease } from "./UpdatePlease.svelte";
 export { default as AuthGuard } from "./AuthGuard.svelte";
 export { type AuthContext, useAuthContext } from "./AuthGuard.svelte";
 export { default as LogoOnly } from "./LogoOnly.svelte";
+export { default as Shortcut } from "./Shortcut.svelte";

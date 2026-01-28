@@ -11,7 +11,7 @@ import type { Treaty } from "@elysiajs/eden";
 import type { EdenWS } from "@elysiajs/eden/treaty";
 import { watch } from "runed";
 import { onDestroy } from "svelte";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 import type { InputSchema, MaybeArray } from "elysia";
 
 type ExtractSchema<WS> = WS extends EdenWS<infer Schema> ? Schema : never;

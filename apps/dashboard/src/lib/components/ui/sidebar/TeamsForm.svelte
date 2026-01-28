@@ -8,7 +8,7 @@
   import { resolve } from "$app/paths";
   import { EmojiPicker } from "$lib/components/ui";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { findTeamBySlug } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { createId } from "@paralleldrive/cuid2";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import slugify from "slugify";
@@ -30,13 +30,15 @@
 
       isPending = true;
 
-      const { client, server } = z.mutate.team.create({
-        name: form.data.name,
-        slug: form.data.slug,
-        emoji: form.data.emoji,
-        id: createId(),
-        teamMemberId: createId(),
-      });
+      const { client, server } = z.mutate(
+        mutators.team.create({
+          name: form.data.name,
+          slug: form.data.slug,
+          emoji: form.data.emoji,
+          id: createId(),
+          teamMemberId: createId(),
+        })
+      );
 
       try {
         await client;
@@ -61,8 +63,12 @@
     $formData.slug = slug.replace(/-+/g, "-");
   };
 
-  const findTeamBySlugQuery = useZeroQuery((auth) =>
-    findTeamBySlug(auth, { memberId: auth.memberId, orgId: auth.orgId, teamSlug: $formData.slug })
+  const findTeamBySlugQuery = useZeroQuery((ctx) =>
+    queries.circles.findBySlug({
+      memberId: ctx.memberId,
+      orgId: ctx.orgId,
+      teamSlug: $formData.slug as string,
+    })
   );
 
   const handleEnterName = (e: KeyboardEvent) => {
@@ -108,7 +114,7 @@
         {#snippet children({ props })}
           <div
             id="slug"
-            class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring group col-span-3 flex h-10 w-full rounded-md border px-3 py-2 text-base file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+            class="group col-span-3 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
           >
             <p>/</p>
             <input
@@ -118,7 +124,7 @@
               bind:value={$formData.slug}
             />
 
-            {#if findTeamBySlugQuery.current?.length !== 0 && $formData.slug?.trim()?.length !== 0 && !isPending}
+            {#if findTeamBySlugQuery.current && $formData.slug?.trim()?.length !== 0 && !isPending}
               <p class="col-span-3 text-sm font-semibold text-red-500">Taken</p>
             {/if}
           </div>
@@ -129,7 +135,7 @@
 </form>
 <Dialog.Footer>
   <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}>Cancel</Button>
-  <Button onclick={submit} disabled={isPending}>
+  <Button onclick={submit} disabled={isPending || Boolean(findTeamBySlugQuery.current)}>
     {#if isPending}
       <LoaderCircle class="mr-2 h-4 w-4 animate-spin" />
       Creating...

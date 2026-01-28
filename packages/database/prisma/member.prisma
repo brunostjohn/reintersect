@@ -1,13 +1,14 @@
 model MemberChatMessage {
-  id           String                      @id @default(cuid())
-  content      Json
-  createdAt    DateTime                    @default(now())
-  updatedAt    DateTime                    @updatedAt
-  fromMemberId String
-  fromMember   Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
-  toMemberId   String
-  toMember     Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
-  reactions    MemberChatMessageReaction[] @relation("message")
+  id                      String                      @id @default(cuid())
+  content                 Json
+  createdAt               DateTime                    @default(now())
+  updatedAt               DateTime                    @updatedAt
+  fromMemberId            String
+  fromMember              Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+  toMemberId              String
+  toMember                Member                      @relation(fields: [toMemberId], references: [id], name: "toMember")
+  reactions               MemberChatMessageReaction[] @relation("message")
+  memberChatConversations MemberChatConversation[]    @relation("lastReadMessage")
 
   @@index([id])
   @@index([fromMemberId])
@@ -41,4 +42,23 @@ model MemberFavourite {
   updatedAt DateTime @updatedAt
 
   @@index([id])
+}
+
+model MemberChatConversation {
+  id                String             @id @default(cuid())
+  fromMemberId      String
+  fromMember        Member             @relation(fields: [fromMemberId], references: [id], name: "fromMember")
+  toMemberId        String
+  toMember          Member             @relation(fields: [toMemberId], references: [id], name: "toMember")
+  lastReadMessageId String?
+  lastReadMessage   MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id])
+  unreadCount       Int                @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([fromMemberId, toMemberId])
+  @@index([id])
+  @@index([fromMemberId])
+  @@index([toMemberId])
+  @@index([fromMemberId, toMemberId])
 }

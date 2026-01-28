@@ -1,4 +1,6 @@
-import { dev } from "$app/environment";
+import { dev as svelteDev } from "$app/environment";
+
+export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
 
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
   const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;
@@ -7,10 +9,18 @@ const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sh
   return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
 };
 
-export const API_URL = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
+export const API_URL = dev
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
+  : resolveRootSubdomain("api");
 
-export const DASHBOARD_URL = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+export const DASHBOARD_URL = dev
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "5177" : "5173"}`
+  : resolveRootSubdomain("dashboard");
 
-export const ZERO_URL = dev ? "http://localhost:4848" : resolveRootSubdomain("panopticon");
+export const ZERO_URL = dev
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "4747" : "4848"}`
+  : resolveRootSubdomain("panopticon");
 
-export const MEILISEARCH_URL = dev ? "http://localhost:7700" : resolveRootSubdomain("sherlock");
+export const MEILISEARCH_URL = dev
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "7707" : "7700"}`
+  : resolveRootSubdomain("sherlock");

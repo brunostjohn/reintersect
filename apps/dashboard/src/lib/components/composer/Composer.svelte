@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
   import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { composerState, composerTeam } from "./composerState.svelte";
@@ -16,9 +16,13 @@
   import removeMarkdown from "remove-markdown";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev, testIdProps } from "$lib/utils";
+  import { mutators } from "@/zero";
+  import { PersistedState } from "runed";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   let open = $state(false);
+  const auth = useAuthContext();
 
   const handleInitTasks = async () => {
     await tick();
@@ -29,30 +33,30 @@
       composerState.resetOnNextOpen = false;
       titleEditorRef?.clearContent();
       editorRef?.clearContent();
-      selectedTeam = null;
+      selectedTeam.current = null;
       selectedTeamIsLegit = false;
     }
 
     await tick();
 
     if (composerTeam.team) {
-      selectedTeam = composerTeam.team;
+      selectedTeam.current = composerTeam.team;
       composerTeam.team = null;
     }
 
     await tick();
 
-    if (selectedTeam !== null && !titleEditorRef?.isContentEmpty()) {
+    if (selectedTeam.current !== null && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam !== null && titleEditorRef?.isContentEmpty()) {
+    if (selectedTeam.current !== null && titleEditorRef?.isContentEmpty()) {
       titleEditorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam === null) {
+    if (selectedTeam.current === null) {
       teamInputRef?.focus();
       return;
     }
@@ -134,16 +138,19 @@
     }
   };
 
-  let selectedTeam = $state<string | null>(null);
+  let selectedTeam = new PersistedState<string | null>(
+    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeam`,
+    null
+  );
   let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
   const handleTeamSelect = (slug: string) => {
-    selectedTeam = slug;
+    selectedTeam.current = slug;
     titleEditorRef?.focusEditor();
   };
 
   const handleTeamRemove = () => {
-    selectedTeam = null;
+    selectedTeam.current = null;
     selectedTeamIsLegit = false;
     tick().then(() => {
       teamInputRef?.focus();
@@ -153,12 +160,23 @@
   let isSubmittable = $state(false);
 
   const canSubmit = () => {
-    return (
-      !titleEditorRef?.isContentEmpty() &&
-      !editorRef?.isContentEmpty() &&
-      selectedTeam !== null &&
-      selectedTeamIsLegit
-    );
+    if (titleEditorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (editorRef?.isContentEmpty()) {
+      return false;
+    }
+
+    if (selectedTeam.current === null) {
+      return false;
+    }
+
+    if (!selectedTeamIsLegit) {
+      return false;
+    }
+
+    return true;
   };
   const recalculateIsSubmittable = useDebounce(() => {
     isSubmittable = canSubmit();
@@ -175,10 +193,12 @@
 
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
+    if (!editorRef || !titleEditorRef) return;
 
     isPending = true;
 
-    const title = titleEditorRef?.getTrimmedContent()!;
+    const title = titleEditorRef.getTrimmedContent();
+    if (!title) return;
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
       lower: true,
@@ -187,45 +207,52 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const write = z.mutate.post.create({
-      title,
-      content: editorRef?.getTrimmedContent()!,
-      teamSlug: selectedTeam!,
-      id,
-    });
+    const { server } = z.mutate(
+      mutators.post.create({
+        title,
+        content: editorRef.getTrimmedContent(),
+        teamSlug: selectedTeam.current!,
+        id,
+      })
+    );
 
-    // aint gonna work until the client resolves
-    await write.client;
+    const result = await server;
+    isPending = false;
 
-    const teamSlug = selectedTeam;
+    const teamSlug = selectedTeam.current;
 
-    write.server.catch((e) => {
-      if (dev) console.error(e);
+    if (result.type === "error") {
+      if (dev) console.error(result.error);
       toast.error("Something went wrong while creating the conversation.", {
         description: "Please try again.",
       });
-
-      goto(resolve(`/circles/${teamSlug}`));
-    });
+      await goto(resolve(`/circles/${teamSlug}`));
+      return;
+    }
 
     composerState.open = false;
     composerState.hasUserFuckedWithComposer = false;
     composerState.resetOnNextOpen = true;
 
-    goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
+    titleEditorRef.clearContent();
+    editorRef.clearContent();
+    selectedTeam.current = null;
+    selectedTeamIsLegit = false;
 
-    isPending = false;
+    await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
 
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-  <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
-    {#key selectedTeam}
-      {#if selectedTeam}
+  <Dialog.Content
+    class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
+  >
+    {#key selectedTeam.current}
+      {#if selectedTeam.current}
         <SelectedTeam
-          slug={selectedTeam}
+          slug={selectedTeam.current!}
           onRemove={handleTeamRemove}
           onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
           bind:this={selectedTeamRef}
@@ -237,25 +264,35 @@
 
     <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="mb-4 mr-4" onkeydown={handleSubmitKeyDown}>
+    <div
+      class="mb-4 mr-4 flex w-full max-w-full flex-col overflow-x-hidden"
+      onkeydown={handleSubmitKeyDown}
+    >
       <Tiptap
+        {...testIdProps("titleEditor")}
         class="mb-4 text-3xl font-semibold"
         placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
         json={titleContent}
         bind:this={titleEditorRef}
         type="title"
+        saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
       />
 
-      <Tiptap
-        onContentChange={recalculateIsSubmittable}
-        json={content}
-        bind:this={editorRef}
-        ignoreCmdEnter
-        type="posts"
-        disableBubbleMenu
-      />
+      <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
+        <Tiptap
+          {...testIdProps("contentEditor")}
+          onContentChange={recalculateIsSubmittable}
+          json={content}
+          bind:this={editorRef}
+          ignoreCmdEnter
+          type="posts"
+          saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+          disableBubbleMenu
+          class="w-full min-w-0 flex-1 [flex-basis:max-content]"
+        />
+      </ScrollArea.Root>
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>

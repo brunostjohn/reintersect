@@ -4,6 +4,7 @@
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     value: "admin" | "member";
@@ -23,10 +24,12 @@
   let isUpdating = $state(false);
 
   const mutate = async (role: "admin" | "member") => {
-    const { client, server } = z.mutate.org.setMemberRole({
-      memberId: id,
-      role,
-    });
+    const { client, server } = z.mutate(
+      mutators.org.setMemberRole({
+        memberId: id,
+        role,
+      })
+    );
 
     isUpdating = true;
 

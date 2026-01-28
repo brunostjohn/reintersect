@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useTippy } from "$lib/hooks";
   import { useZeroQuery } from "$lib/components/zero";
-  import { myCircles } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { Command, type CommandRef } from "@reintersect/ui";
 
   interface Props {
@@ -36,7 +36,7 @@
     }
   });
 
-  const circlesQuery = useZeroQuery((auth) => myCircles(auth, { memberId: auth.memberId }));
+  const circlesQuery = useZeroQuery((ctx) => queries.circles.myCircles({ memberId: ctx.memberId }));
 
   let commandRef: CommandRef = $state(null)!;
 
@@ -97,11 +97,11 @@
     </Command.Input>
     <Command.List>
       <Command.Empty class="p-4">No results found.</Command.Empty>
-      {#if !circlesQuery.isFetching && circlesQuery.current}
+      {#if circlesQuery.current}
         {#each circlesQuery.current as team (team?.team?.id)}
           <Command.Item
             value={team?.team?.slug}
-            onSelect={() => handleItemSelected(team?.team?.slug)}
+            onSelect={() => handleItemSelected(team?.team?.slug ?? "")}
           >
             <span>{team?.team?.emoji}</span>
             <p>{team?.team?.name}</p>

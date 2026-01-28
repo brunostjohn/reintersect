@@ -8,7 +8,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
-    reaction: ThisPostResult["reactions"][number][];
+    reaction: NonNullable<ThisPostResult>["reactions"][number][];
     emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
@@ -51,10 +51,10 @@
         class:bg-opacity-20={colourStore.isLoading && !isReacted}
         class:bg-opacity-50={colourStore.isLoading && isReacted}
         style={isReacted ? colourStore.borderStyleReacted : colourStore.borderStyleUnreacted}
-        class="relative flex items-center justify-center rounded-full p-0.5"
+        class="relative flex items-center justify-center rounded-full p-[0.11rem]"
       >
         <div
-          class="group relative flex h-full w-full items-center gap-2 rounded-full px-3 py-2 text-sm"
+          class="group relative flex h-full max-h-6 min-h-6 w-full items-center gap-2 rounded-full px-2 py-1 text-sm"
           style={colourStore.backgroundStyle}
         >
           <div
@@ -66,16 +66,16 @@
             )}
             aria-hidden="true"
           ></div>
-          <p class="relative leading-none">
+          <p class="relative text-xs leading-none">
             {emoji}
           </p>
           <div class="relative">
-            <p class="relative leading-none text-transparent">
+            <p class="relative text-xs leading-none text-transparent">
               {reaction.length}
             </p>
             {#key reaction.length}
               <p
-                class="text-muted-foreground absolute inset-0 leading-none"
+                class="text-muted-foreground absolute inset-0 text-xs leading-none"
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >

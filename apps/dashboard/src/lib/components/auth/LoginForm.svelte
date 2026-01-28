@@ -6,7 +6,7 @@
   // import { Google, Microsoft } from "$lib/components/icons";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { LogoOnly } from "..";
   import { resolve } from "$app/paths";
   import { superForm, defaults } from "sveltekit-superforms";

@@ -25,8 +25,8 @@ import SuperJSON from "superjson";
 import { prometheusPlugin } from "@/metrics";
 import { openapi } from "@elysiajs/openapi";
 import { fromTypes } from "@elysiajs/openapi/gen";
-import { Resource } from "sst";
 import { mcp } from "./mcp";
+import { env } from "./env";
 
 const redisErrorHandler = (error: Error) => {
   captureException(error, {
@@ -39,6 +39,20 @@ const redisErrorHandler = (error: Error) => {
 
 export const app = new Elysia()
   .use(sentry())
+  .get(
+    "/healthz",
+    async () => {
+      try {
+        await redis.ping();
+        await db.$queryRaw`SELECT 1`;
+        return new Response("OK");
+      } catch (e) {
+        log.error({ e }, "Health check failed");
+        return new Response("NOT OK", { status: 500 });
+      }
+    },
+    { detail: { tags: ["Health"] } }
+  )
   .use(
     openapi({
       enabled: dev,
@@ -57,7 +71,9 @@ export const app = new Elysia()
   )
   .use(
     cors({
-      origin: dev ? ["localhost:5173"] : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
+      origin: dev
+        ? [`localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`]
+        : /(.*\.reintersect\.com$)|(app:\/\/.*)/,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       preflight: true,
@@ -81,9 +97,7 @@ export const app = new Elysia()
       redis.on("error", redisErrorHandler as any);
       log.info(
         {
-          redisUrl: Resource.BackendRedis.host,
-          redisHost: Resource.BackendRedis.host,
-          redisPort: Resource.BackendRedis.port,
+          redisUrl: env.REDIS_URL,
           dev,
         },
         "Starting up with"
@@ -135,20 +149,6 @@ export const app = new Elysia()
       .get("/batch", resolver, { detail: { tags: ["Batch"] } })
       .post("/batch", resolver, { parse: () => null, detail: { tags: ["Batch"] } });
   })
-  .get(
-    "/healthz",
-    async () => {
-      try {
-        await redis.ping();
-        await db.$queryRaw`SELECT 1`;
-        return "OK";
-      } catch (e) {
-        log.error({ e }, "Health check failed");
-        return new Response("NOT OK", { status: 500 });
-      }
-    },
-    { detail: { tags: ["Health"] } }
-  )
   // .get("/", ({ redirect }) => redirect("https://app.reintersect.com"))
 
   .use(teamHandle)

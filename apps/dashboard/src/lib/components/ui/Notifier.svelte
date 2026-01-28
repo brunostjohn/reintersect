@@ -3,21 +3,21 @@
   import { desktop } from "$lib/desktopClient";
   import { toast } from "svelte-sonner";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
-  import { type NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
   import { IsIdle } from "runed";
   import { useWindowFocus } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { notifications } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zeroSchema";
   import { DASHBOARD_URL } from "$lib/constants";
   import { goto } from "$app/navigation";
   import { useEdenWebSocket } from "$lib/hooks";
   import { edenRaw } from "$lib/backendClient";
   import { parse } from "superjson";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { captureException } from "@sentry/sveltekit";
 
-  const notificationsQuery = useZeroQuery((auth) =>
-    notifications(auth, { memberId: auth.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery((ctx) =>
+    queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 
@@ -33,7 +33,9 @@
   const z = useZero();
   const isIdle = new IsIdle({ timeout: 1000 });
 
-  const sendLocalNotification = (notification: NotificationsResult[number]) => {
+  const sendLocalNotification = (
+    notification: QueryResultType<typeof queries.notifications>[number]
+  ) => {
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         notification,
@@ -47,7 +49,9 @@
     });
   };
 
-  const sendSystemNotification = (notification: NotificationsResult[number]) => {
+  const sendSystemNotification = (
+    notification: QueryResultType<typeof queries.notifications>[number]
+  ) => {
     if (!("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
 
@@ -58,17 +62,21 @@
     });
 
     notif.onclick = () => {
-      z.mutate.notifications.changeReadStatus({ id: notification.id, isRead: true });
+      z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
       // eslint-disable-next-line svelte/no-navigation-without-resolve
       goto(notification.redirectUrl?.replace(DASHBOARD_URL, "") ?? "/");
     };
   };
 
-  const sendDesktopNotification = async (notification: NotificationsResult[number]) => {
+  const sendDesktopNotification = async (
+    notification: QueryResultType<typeof queries.notifications>[number]
+  ) => {
     await desktop.notify(notification);
   };
 
-  const weDoneGotANotification = async (notification: NotificationsResult[number]) => {
+  const weDoneGotANotification = async (
+    notification: QueryResultType<typeof queries.notifications>[number]
+  ) => {
     if (isDesktop.current) {
       await sendDesktopNotification(notification);
       return;
@@ -88,7 +96,9 @@
       onMessage: async (_, { data }) => {
         const { message } = data as { message: string };
         if (!(typeof message === "string")) return;
-        const parsedData = parse(message) as { notification: NotificationsResult[number] };
+        const parsedData = parse(message) as {
+          notification: QueryResultType<typeof queries.notifications>[number];
+        };
         await weDoneGotANotification(parsedData.notification);
       },
       onError: (_ws, data) => {

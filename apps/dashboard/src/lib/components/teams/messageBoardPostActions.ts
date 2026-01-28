@@ -4,7 +4,7 @@ import { captureException } from "@sentry/sveltekit";
 import { edenRaw, queries, type InferOutput } from "$lib/backendClient";
 import type { InfiniteData, QueryClient } from "@tanstack/svelte-query";
 import { reactiveQueryArgs } from "$lib/hooks";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 
 export const createDeletePostMutation = (
   queryClient: QueryClient,

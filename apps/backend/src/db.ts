@@ -2,49 +2,22 @@ import SuperJSON from "superjson";
 import { getFile } from "./fs";
 import { dev } from "./dev";
 import { log } from "./log";
-import { Resource } from "sst";
 import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { ClusterNode, ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+import { ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
+import { env } from "./env";
+
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const Redis = require("ioredis") as typeof RedisType;
-export const getRedisClient = (
-  options?: RedisOptions | string | ClusterOptions,
-  nodes?: ClusterNode[],
-  mode: "dev" | "prod" = "prod"
-) =>
-  mode === "dev"
-    ? new Redis(options as unknown as RedisOptions)
-    : new Redis.Cluster(nodes!, options as unknown as ClusterOptions);
+export const getRedisClient = (options?: RedisOptions | string | ClusterOptions) =>
+  new Redis(options as unknown as RedisOptions);
 
-const redisOptions: ClusterOptions = {
-  dnsLookup: (address, callback) => callback(null, address),
-  redisOptions: {
-    password: Resource.BackendRedis.password,
-    username: Resource.BackendRedis.username,
-    tls: {},
-    showFriendlyErrorStack: true,
-  },
-};
-const clusterNodes: ClusterNode[] = [
-  {
-    host: Resource.BackendRedis.host,
-    port: Resource.BackendRedis.port,
-  },
-];
-export const createRedis = () =>
-  getRedisClient(
-    dev
-      ? `redis://${Resource.BackendRedis.host}:${Resource.BackendRedis.port}`
-      : { ...redisOptions },
-    dev ? undefined : clusterNodes,
-    dev ? "dev" : "prod"
-  );
+export const createRedis = () => getRedisClient(env.REDIS_URL);
 export const redis = createRedis();
 
 const auto: AutoCacheConfig = false;
 const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`,
+  env.DATABASE_URL,
   {
     ttl: 60,
     stale: 30,
@@ -65,6 +38,8 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   false,
   dev
 );
+
+export { LivePrismaLayer } from "./services";
 
 export { dbUnextended };
 export const db = dbExtended!.$extends({

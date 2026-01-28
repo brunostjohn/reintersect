@@ -14,6 +14,7 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Circle, ChevronRight, User } from "@reintersect/ui/icons";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     hit: Hit<MeiliIndexDocument>;
@@ -33,23 +34,27 @@
     const circleId = circleHit?.id;
     if (!circleId) return;
 
-    await z.mutate.searches.create({
-      id: createId(),
-      query,
-      circleId,
-      type: "circle",
-    }).client;
+    await z.mutate(
+      mutators.searches.create({
+        id: createId(),
+        query,
+        circleId,
+        type: "circle",
+      })
+    ).client;
 
     await goto(resolve(`/circles/${circleSlug}`));
   };
 
   const handleMemberSelect = async (memberId: string) => {
-    await z.mutate.searches.create({
-      id: createId(),
-      query,
-      memberId,
-      type: "member",
-    }).client;
+    await z.mutate(
+      mutators.searches.create({
+        id: createId(),
+        query,
+        memberId,
+        type: "member",
+      })
+    ).client;
     await goto(resolve(`/people/${memberId}`));
   };
 </script>

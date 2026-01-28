@@ -4,8 +4,10 @@ import slugify from "slugify";
 import { uploadFile } from "./fs";
 import { createRedis, db, redis } from "./db";
 import { dev } from "./dev";
-import { Resource } from "sst";
+import { env } from "./env";
 export { dev };
+
+export * from "./effectUtils";
 
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
   const subdomain = process.env.APP_STAGE as string;
@@ -19,7 +21,9 @@ export const objectIf = <T>(expr: boolean, obj: T | undefined): T | undefined =>
   return obj;
 };
 
-export const appUrl = dev ? "http://localhost:5173" : resolveRootSubdomain("dashboard");
+export const appUrl = dev
+  ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`
+  : resolveRootSubdomain("dashboard");
 
 export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
@@ -85,11 +89,31 @@ export const uploadOrgImage = async (image: File, orgId: string) => {
   return key;
 };
 
-export const createNovuHash = (subscriberId: string) =>
-  createHmac("sha256", Resource.NOVU_SECRET_KEY.value).update(subscriberId).digest("hex");
-
 export const createIntercomHash = (userId: string) =>
-  createHmac("sha256", Resource.INTERCOM_HMAC_KEY.value).update(userId).digest("hex");
+  createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");
 
 export const createFeaturebaseHash = (userId: string) =>
-  createHmac("sha256", Resource.FEATUREBASE_USER_HASH_KEY.value).update(userId).digest("hex");
+  createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");
+
+export const validatePaid = async (orgId: string) => {
+  // TEMPORARILY DISABLED UNTIL MIGRATION IS COMPLETED
+  //
+  // const { result: subscription } = await db.subscription.findFirst({
+  //   where: {
+  //     referenceId: orgId,
+  //     status: {
+  //       in: ["active", "past_due"],
+  //     },
+  //   },
+  //   orderBy: {
+  //     createdAt: "desc",
+  //   },
+  //   take: 1,
+  // });
+
+  // if (!subscription) {
+  //   return new Response("Unauthorized", { status: 401 });
+  // }
+
+  return null;
+};

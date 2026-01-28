@@ -2,9 +2,11 @@
   import { Sidebar } from "@reintersect/ui";
   // import { Home } from "@reintersect/ui/icons";
   import { page } from "$app/state";
-  import { postsInCircle, thisCircle } from "@reintersect/backend/zeroSchema";
-  import { useHoverPrefetch } from "$lib/hooks";
   import { resolve } from "$app/paths";
+  import { usePrefetch } from "$lib/hooks";
+  import { queries } from "@reintersect/backend/zeroSchema";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     name: string;
@@ -17,11 +19,19 @@
 
   const isNotify = $derived(notificationCount > 0);
 
-  const hoverPrefetch = useHoverPrefetch((auth) => ({
-    queries: [
-      thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug }),
-      postsInCircle(auth, { memberId: auth.memberId, circleSlug: slug }),
-    ],
+  const auth = useAuthContext();
+
+  const _thisCirclePrefetch = usePrefetch(() => ({
+    queries: queries.circles.thisCircle({
+      memberId: auth.memberId,
+      orgId: auth.orgId,
+      circleSlug: slug,
+    }),
+    ttl: "10m",
+  }));
+
+  const _postsInCirclePrefetch = usePrefetch(() => ({
+    queries: queries.circles.postsInCircle({ memberId: auth.memberId, circleSlug: slug }),
     ttl: "10m",
   }));
 
@@ -29,11 +39,14 @@
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 </script>
 
-<Sidebar.MenuItem {@attach hoverPrefetch.attachment}>
+<Sidebar.MenuItem>
   <!-- <Collapsible.Root open={isCollapsibleOpen}>
     <Collapsible.Trigger>
       {#snippet child()} -->
-  <Sidebar.MenuButton isActive={page.url.pathname.startsWith(`/circles/${slug}`)}>
+  <Sidebar.MenuButton
+    isActive={page.url.pathname.startsWith(`/circles/${slug}`)}
+    {...testIdProps("circleButton")}
+  >
     {#snippet child({ props })}
       <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
         <p>{emoji}</p>

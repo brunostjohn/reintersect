@@ -4,12 +4,14 @@
   import { type Emoji } from "@reintersect/ui/emojiPicker";
   import { Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { QueryResultType } from "@rocicorp/zero";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
-    comment: ThisPostResult["comments"][number];
+    comment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
     onSubmitReaction?: (e: Emoji) => void;
   }
 
@@ -24,11 +26,13 @@
   const z = useZero();
   const handleSubmitReaction = async (e: Emoji) => {
     reactionPickerOpen = false;
-    z.mutate.commentReaction.create({
-      emoji: e.skins[0].native,
-      commentId: comment.id,
-      id: createId(),
-    });
+    z.mutate(
+      mutators.commentReaction.create({
+        emoji: e.skins[0].native,
+        commentId: comment.id,
+        id: createId(),
+      })
+    );
     onSubmitReaction?.(e);
   };
 </script>

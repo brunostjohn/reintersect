@@ -5,6 +5,7 @@
     "teamId": "team_reintersect",
     "apiUrl": "https://hhbi4pjzg4r6cdrpy4vx4jdvne0uafqc.lambda-url.eu-west-1.on.aws"
   },
+  "ui": "tui",
   "tasks": {
     "refresh:prod": {
       "dependsOn": ["^build", "@reintersect/backend#build"],
@@ -67,7 +68,8 @@
         "RESEND_API_KEY",
         "CF_PAGES",
         "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV"
+        "APP_DEPLOYMENT_ENV",
+        "RAILWAY_GIT_COMMIT_SHA"
       ]
     },
     "deploy:prod": {
@@ -92,7 +94,9 @@
         "IN_GHA",
         "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID"
       ]
     },
     "deploy:dev": {
@@ -117,7 +121,9 @@
         "IN_GHA",
         "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
-        "APP_BUCKET"
+        "APP_BUCKET",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID"
       ]
     },
     "db:generate": {
@@ -309,6 +315,17 @@
       ]
     },
     "dev": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false
+    },
+    "dev:worker": {
+      "dependsOn": ["^build"],
+      "persistent": true,
+      "cache": false
+    },
+    "dev:zero": {
+      "dependsOn": ["^build"],
       "persistent": true,
       "cache": false
     }

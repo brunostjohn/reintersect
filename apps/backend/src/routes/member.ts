@@ -6,15 +6,21 @@ import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
 import { auth } from "@/auth";
 import { sendOrgInviteEmail } from "@/emails";
-import { appUrl, createFeaturebaseHash, createIntercomHash, uploadUserImage } from "@/utils";
+import {
+  appUrl,
+  createFeaturebaseHash,
+  createIntercomHash,
+  uploadUserImage,
+  validatePaid,
+} from "@/utils";
 import { getFile } from "@/fs";
 import { posthog } from "@/posthog";
-import { Resource } from "sst";
 import { log } from "@/log";
 import { getMeiliIndex, meili } from "@/meilisearch";
 import { generateTenantToken } from "meilisearch/token";
 import { TokenSearchRules } from "meilisearch";
 import assert from "assert";
+import { env } from "../env";
 
 export interface MemberInvite {
   memberId: string;
@@ -42,7 +48,7 @@ export const memberHandle = createElysia({
       user_email: user.email,
     };
 
-    const token = sign(intercomJwt, Resource.INTERCOM_API_SECRET.value, {
+    const token = sign(intercomJwt, env.INTERCOM_API_SECRET, {
       expiresIn: "1h",
     });
 
@@ -54,7 +60,7 @@ export const memberHandle = createElysia({
       email: user.email,
       userId: user.id,
 
-      profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+      profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
 
       companies: (await auth.api.listOrganizations({ headers })).map(({ id, name, createdAt }) => ({
         id,
@@ -63,7 +69,7 @@ export const memberHandle = createElysia({
       })),
     };
 
-    const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
+    const token = sign(userData, env.FEATUREBASE_JWT_SECRET, {
       algorithm: "HS256",
     });
 
@@ -140,7 +146,7 @@ export const memberHandle = createElysia({
         email: user.email,
         userId: user.id,
 
-        profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+        profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
 
         companies: (await auth.api.listOrganizations({ headers })).map(
           ({ id, name, createdAt }) => ({
@@ -161,7 +167,7 @@ export const memberHandle = createElysia({
         },
       });
 
-      const token = sign(userData, Resource.FEATUREBASE_JWT_SECRET.value, {
+      const token = sign(userData, env.FEATUREBASE_JWT_SECRET, {
         algorithm: "HS256",
       });
 
@@ -195,6 +201,9 @@ export const memberHandle = createElysia({
       user: { id: userId, firstName: userFirstName },
       member: { id: memberId },
     }) => {
+      const unpaid = await validatePaid(orgId);
+      if (unpaid) return unpaid;
+
       const { success } = await auth.api.hasPermission({
         headers,
         body: { permission: { member: ["create"] } },
@@ -331,6 +340,9 @@ export const memberHandle = createElysia({
   .patch(
     "/member/me",
     async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
+      const unpaid = await validatePaid(org.id);
+      if (unpaid) return unpaid;
+
       if (image) {
         posthog.capture({
           distinctId: user.id,
@@ -374,7 +386,7 @@ export const memberHandle = createElysia({
               firstName: userUpdated.firstName,
               lastName: userUpdated.lastName,
               subtitle: member.subtitle ?? undefined,
-              avatar: getFile({ key: userUpdated.image }),
+              avatar: await getFile({ key: userUpdated.image }),
               email: userUpdated.email,
               orgId: org.id,
               createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
@@ -415,7 +427,7 @@ export const memberHandle = createElysia({
               firstName: memberUpdated.user.firstName,
               lastName: memberUpdated.user.lastName,
               subtitle: memberUpdated.subtitle ?? undefined,
-              avatar: getFile({ key: memberUpdated.user.image }),
+              avatar: await getFile({ key: memberUpdated.user.image }),
               email: memberUpdated.user.email,
               orgId: org.id,
               createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
@@ -443,6 +455,9 @@ export const memberHandle = createElysia({
   .patch(
     "/member/me/image",
     async ({ body: { image }, member }) => {
+      const unpaid = await validatePaid(member.organizationId);
+      if (unpaid) return unpaid;
+
       const resolvedImage = await uploadUserImage(image, member.userId);
 
       const { result: userUpdated } = await db.user.update({
@@ -470,7 +485,7 @@ export const memberHandle = createElysia({
             firstName: userUpdated.firstName,
             lastName: userUpdated.lastName,
             subtitle: member.subtitle ?? undefined,
-            avatar: getFile({ key: userUpdated.image }),
+            avatar: await getFile({ key: userUpdated.image }),
             orgId: member.organizationId,
             createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
             name: `${userUpdated.firstName} ${userUpdated.lastName}`,

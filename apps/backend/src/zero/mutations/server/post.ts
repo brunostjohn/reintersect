@@ -1,153 +1,150 @@
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
-import { SessionContext, Schema } from "../..";
+import { builder } from "../..";
 import { createId } from "@paralleldrive/cuid2";
-import { posthog } from "@/posthog";
-import { CreatePostArgs, DeletePostArgs, createPostClientMutators } from "../client";
-import slugify from "slugify";
-import { convertToMarkdownConsistentWithBrowser } from "@/markdownConvert";
-import removeMarkdown from "remove-markdown";
+import { postClientMutators } from "../client";
 import { JSONContent } from "@tiptap/core";
-import { runJob } from "@/worker/jobs/lib";
-import { log } from "@/log";
-import { getMeiliIndex } from "@/meilisearch";
+import { Effect, Option } from "effect";
+import { assertCuid } from "@/effectUtils";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { PosthogService, MeilisearchService, BackgroundJobs } from "@/services";
+import { TransactionService } from "../effect/txnService";
+import { assertPostIdValid, slugifyPostTitle } from "@/postUtils";
+import {
+  activeTeamMemberHavingActiveMemberIdAndUserId,
+  teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
+} from "@/zero/utils";
 
-export const createPostServerMutators = (session: SessionContext) => {
-  const { post, ...rest } = createPostClientMutators(session);
+export const postServerMutators = {
+  subscribeComments: defineServerEffectMutator(
+    type({
+      postId: "string",
+      id: "string",
+      receiveNotifications: "boolean",
+    }),
+    Effect.fn("post.subscribeComments.server")(function* ({ args: { id, ...restArgs }, ctx }) {
+      yield* assertCuid(id);
+      yield* postClientMutators.subscribeComments.effect({ args: { id, ...restArgs }, ctx });
+    })
+  ),
+  create: defineServerEffectMutator(
+    type({
+      title: "unknown.any",
+      content: "unknown.any",
+      teamSlug: "string",
+      id: "string",
+    }),
+    Effect.fn("post.create.server")(function* ({
+      args: { title, content, teamSlug, id },
+      ctx: { memberId, userId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
+      const schedule = yield* BackgroundJobs;
 
-  return {
-    ...rest,
-    post: {
-      ...post,
-      create: async (tx: Transaction<Schema>, { teamSlug, id, title, ...rest }: CreatePostArgs) => {
-        const postTitle = slugify(
-          removeMarkdown(convertToMarkdownConsistentWithBrowser(title as JSONContent, "title")),
-          {
-            lower: true,
-            strict: true,
-            trim: true,
-          }
-        );
+      const postTitle = yield* slugifyPostTitle(title as JSONContent);
 
-        const isPostIdLengthValid = id.length - 9 === postTitle.length;
+      yield* assertPostIdValid(id, postTitle);
 
-        const postIdLastEight = id.slice(-8);
+      yield* postClientMutators.create.effect({
+        args: { title, content, teamSlug, id },
+        ctx: { memberId, userId, orgId },
+      });
 
-        const isValidLastEight = postIdLastEight.match(/^[a-zA-Z0-9]+$/);
+      const team = yield* tx
+        .run(
+          builder.team
+            .whereExists(
+              "teamMembers",
+              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+            )
+            .where("slug", "=", teamSlug)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!isPostIdLengthValid || !isValidLastEight) {
-          console.log("Invalid post id", {
-            isPostIdLengthValid,
-            isValidLastEight,
-            id,
-            postTitle,
-            postIdLastEight,
-          });
-          throw new Error("Invalid post id");
-        }
-
-        await post.create(tx, { teamSlug, id, title, ...rest });
-
-        const team = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
-              )
+      const teamMember = yield* tx
+        .run(
+          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.teamMember
           )
-          .where("slug", "=", teamSlug)
-          .one()
-          .run();
+            .where("teamId", "=", team.id)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!team) {
-          log.error({ teamSlug, id, title, ...rest }, "Team not found");
-          throw new Error("Team not found");
-        }
+      yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+        id: createId(),
+        postId: id,
+        teamMemberId: teamMember.id,
+        receiveNotifications: true,
+      });
 
-        const teamMember = await tx.query.teamMember
-          .where("teamId", "=", team.id)
-          .where("memberId", "=", session.memberId)
-          .one()
-          .run();
-
-        if (!teamMember) {
-          log.error({ teamId: team.id, memberId: session.memberId }, "Team member not found");
-          throw new Error("Team member not found");
-        }
-
-        await tx.mutate.teamMessageBoardPostSubscriber.insert({
-          id: createId(),
+      yield* posthog.capture({
+        distinctId: userId,
+        event: "message_board_post_created",
+        properties: {
+          $set_once: { message_board_post_created: true },
+        },
+        groups: {
+          company: orgId,
+          team: teamSlug,
           postId: id,
-          teamMemberId: teamMember.id,
-          receiveNotifications: true,
-        });
+        },
+      });
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "message_board_post_created",
-          properties: {
-            $set_once: { message_board_post_created: true },
-          },
-          groups: {
-            company: session.orgId,
-            team: teamSlug,
-            postId: id,
-          },
-        });
+      yield* schedule("create-ai-summary-and-notify", {
+        payload: { teamId: team.id, postId: id, userId: userId, orgId: orgId },
+        idempotencyKey: id,
+      });
+    })
+  ),
+  delete: defineServerEffectMutator(
+    type({
+      postId: "string",
+      teamSlug: "string",
+    }),
+    Effect.fn("post.delete.server")(function* ({
+      args: { postId, teamSlug },
+      ctx: { memberId, userId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
+      const meilisearch = yield* MeilisearchService;
+      const schedule = yield* BackgroundJobs;
 
-        await runJob("create-ai-summary-and-notify", {
-          idempotencyKey: id,
-          payload: {
-            teamId: team.id,
-            postId: id,
-            userId: session.userId,
-            orgId: session.orgId,
-          },
-        });
-      },
-      delete: async (tx: Transaction<Schema>, { postId, teamSlug }: DeletePostArgs) => {
-        await post.delete(tx, { postId, teamSlug });
-
-        const team = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
-              )
+      yield* tx
+        .run(
+          teamHavingActiveTeamMemberWithActiveMemberIdAndUserId({ memberId, userId, orgId })(
+            builder.team
           )
-          .where("slug", "=", teamSlug)
-          .one()
-          .run();
+            .where("slug", "=", teamSlug)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!team) {
-          throw new Error("Team not found");
-        }
+      yield* postClientMutators.delete.effect({
+        args: { postId, teamSlug },
+        ctx: { memberId, userId, orgId },
+      });
 
-        const task = await getMeiliIndex("posts").deleteDocument(postId);
+      yield* schedule("remove-notifications", {
+        payload: { deleteKey: `post::${postId}` },
+        idempotencyKey: postId,
+      });
 
-        log.debug(task, "Deleted post from MeiliSearch");
+      const task = yield* meilisearch.posts.deleteDocument(postId);
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "message_board_post_deleted",
-          groups: {
-            company: session.orgId,
-            team: teamSlug,
-            postId,
-          },
-        });
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* Effect.log(task, "Deleted post from MeiliSearch");
+
+      yield* posthog.capture({
+        distinctId: userId,
+        event: "message_board_post_deleted",
+        groups: {
+          company: orgId,
+          team: teamSlug,
+          postId,
+        },
+      });
+    })
+  ),
 };

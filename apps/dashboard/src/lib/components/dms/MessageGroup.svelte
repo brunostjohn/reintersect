@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { Avatar, Tooltip } from "@reintersect/ui";
+  import { Avatar, Tooltip, Timestamp } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import Timestamp from "./Timestamp.svelte";
   import MessageGroupActions from "./MessageGroupActions.svelte";
   import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
   import MessageReactionList from "./MessageReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
   import { useStaticDocument } from "@reintersect/ui";
   import { getAllContexts } from "svelte";
+  import NewMessageIndicator from "./NewMessageIndicator.svelte";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -17,6 +17,7 @@
     message: MessagesWithPersonResult[number];
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
+    isFirstNewMessage: boolean;
   }
 
   const {
@@ -27,6 +28,7 @@
     message,
     createReaction,
     removeReaction,
+    isFirstNewMessage,
   }: Props = $props();
 
   const isFullMessage = $derived(
@@ -69,6 +71,9 @@
   class:pt-20={isLastMessage}
   class:pb-40={isFirstMessage}
 >
+  {#if isFirstNewMessage}
+    <NewMessageIndicator />
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     onmouseenter={() => {
@@ -97,7 +102,7 @@
             {message?.fromMember?.user?.firstName}
             {message?.fromMember?.user?.lastName}
           </p>
-          <Timestamp time={new Date(message?.createdAt)} />
+          <Timestamp size="xs" time={message?.createdAt} />
         </div>
         <div class="overflow-wrap-anywhere max-w-none break-words">
           {@html staticDocument.html()}

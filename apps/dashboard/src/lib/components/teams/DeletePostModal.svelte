@@ -3,7 +3,10 @@
   import { LoaderCircle, Trash } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
+  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
 
   interface Props {
     postId: string;
@@ -21,10 +24,12 @@
     isPending = true;
 
     try {
-      const { client, server } = z.mutate.post.delete({
-        postId,
-        teamSlug,
-      });
+      const { client, server } = z.mutate(
+        mutators.post.delete({
+          postId,
+          teamSlug,
+        })
+      );
 
       await client;
 
@@ -37,6 +42,7 @@
       dialogOpen = false;
 
       toast.success("Conversation deleted!");
+      goto(resolve(`/circles/${teamSlug}`));
     } catch (error) {
       toast.error("Failed to delete conversation", {
         description: dev ? JSON.stringify(error) : "Please try again later.",

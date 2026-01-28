@@ -3,6 +3,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     id: string;
@@ -17,9 +18,11 @@
   const z = useZero();
   let isMutating = $state(false);
   const mutate = async () => {
-    const { client, server } = z.mutate.org.removeMember({
-      memberId: id,
-    });
+    const { client, server } = z.mutate(
+      mutators.org.removeMember({
+        memberId: id,
+      })
+    );
 
     isMutating = true;
 
@@ -50,7 +53,8 @@
       <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
       <AlertDialog.Description>
         This action cannot be undone. This will permanently remove this user from your workspace.
-        They can only be added back if you re-invite them.
+        The subscription will be updated to reflect the smaller number of workspace members. They
+        can only be added back if you re-invite them.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

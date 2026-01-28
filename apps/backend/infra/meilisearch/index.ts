@@ -4,16 +4,19 @@
 const { vpc } = await import("../vpc");
 const { privateAlb, publicAlb, securityGroup } = await import("./loadBalancers");
 
-const ami = aws.ec2.getAmi({
-  mostRecent: true,
-  owners: ["amazon"],
-  filters: [
-    {
-      name: "name",
-      values: ["amzn2-ami-kernel-5.10-hvm-2.0.20250929.2-arm64-gp2"],
-    },
-  ],
-});
+// THIS STUPID FUCKING THING GOT DELETED BY AMAZON
+// FUCK YOU AMAZON
+//
+// const ami = await aws.ec2.getAmi({
+//   mostRecent: true,
+//   owners: ["amazon"],
+//   filters: [
+//     {
+//       name: "name",
+//       values: ["amzn2-ami-kernel-5.10-hvm-2.0.20250929.2-arm64-gp2"],
+//     },
+//   ],
+// });
 
 const { MEILISEARCH_CLOUD_INIT } = await import("./cloudInit");
 
@@ -100,18 +103,24 @@ const meilisearchInstanceProfile = new aws.iam.InstanceProfile("MeilisearchInsta
   role: meilisearchRole.name,
 });
 
-const meiliServer = new aws.ec2.Instance("MeilisearchServer", {
-  instanceType: $app.stage === "production" ? "t4g.medium" : "t4g.micro",
-  ami: ami.then((ami) => ami.id),
-  vpcSecurityGroupIds: [ec2SecurityGroup.id],
-  associatePublicIpAddress: true,
-  subnetId: vpc.publicSubnets[0].apply((subnet) => subnet),
-  userData: MEILISEARCH_CLOUD_INIT,
-  iamInstanceProfile: meilisearchInstanceProfile.name,
-  metadataOptions: {
-    httpTokens: "required",
+const meiliServer = new aws.ec2.Instance(
+  "MeilisearchServer",
+  {
+    instanceType: $app.stage === "production" ? "t4g.medium" : "t4g.micro",
+    // ami: ami.id,
+    vpcSecurityGroupIds: [ec2SecurityGroup.id],
+    associatePublicIpAddress: true,
+    subnetId: vpc.publicSubnets[0].apply((subnet) => subnet),
+    userData: MEILISEARCH_CLOUD_INIT,
+    iamInstanceProfile: meilisearchInstanceProfile.name,
+    metadataOptions: {
+      httpTokens: "required",
+    },
   },
-});
+  {
+    ignoreChanges: ["ami"],
+  }
+);
 
 const ebsVolume = new aws.ebs.Volume(
   "MeilisearchData",

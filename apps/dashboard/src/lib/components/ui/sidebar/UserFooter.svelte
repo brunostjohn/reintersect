@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button, Sidebar, Dropdown, Avatar, cn } from "@reintersect/ui";
-  import { HeartHandshake, LogOut } from "@reintersect/ui/icons";
+  import { Button, Sidebar, Dropdown, Avatar, cn, Tooltip, Badge } from "@reintersect/ui";
+  import { Globe, HeartHandshake, LogOut } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
@@ -11,17 +11,20 @@
   import { resolve } from "$app/paths";
   import { dropAllDatabases } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
+  import { useZero } from "$lib/components/zero";
+  import PastDue from "./PastDue.svelte";
 
   const qc = useQueryClient();
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const initials = $derived(
     (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +
       (meMemberQuery.current?.user?.lastName?.charAt(0) ?? "")
   );
+  const z = useZero();
 
   const handleSignOut = async () => {
     const { error } = await auth.signOut({
@@ -73,9 +76,16 @@
       });
     });
   });
+
+  const subscriptionsQuery = useZeroQuery((ctx) =>
+    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId })
+  );
 </script>
 
-<Sidebar.Footer class="desktop:no-drag flex flex-row items-center justify-between">
+<Sidebar.Footer class="desktop:no-drag flex flex-col items-center justify-between">
+  {#if subscriptionsQuery.current?.status === "past_due"}
+    <PastDue />
+  {/if}
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -173,6 +183,26 @@
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
+  {#if !z.online}
+    <Tooltip.Root delayDuration={700}>
+      <Tooltip.Trigger>
+        {#snippet child({ props })}
+          <div class="ml-auto" {...props}>
+            <Badge
+              variant="outline"
+              class="flex items-center gap-2 border-yellow-500/30 py-2 text-xs hover:bg-yellow-500/10"
+            >
+              <Globe class="size-5 text-yellow-500" />
+              <span class="text-xs text-yellow-100"> Offline </span>
+            </Badge>
+          </div>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content class="max-w-48 text-xs"
+        >You're offline, but you can still navigate the app with reduced functionality.</Tooltip.Content
+      >
+    </Tooltip.Root>
+  {/if}
   <!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
     <Moon class="size-4" />
   </Button> -->

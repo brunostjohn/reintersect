@@ -7,12 +7,12 @@ import {
   magicLinkClient,
   oneTapClient,
   organizationClient,
-  passkeyClient,
-  ssoClient,
   twoFactorClient,
   apiKeyClient,
   customSessionClient,
 } from "better-auth/client/plugins";
+import { passkeyClient } from "@better-auth/passkey/client";
+import { ssoClient } from "@better-auth/sso/client";
 import { createAuthClient } from "better-auth/svelte";
 import { ac } from "@reintersect/backend/acl";
 import type { auth as authEx } from "@/auth/better-auth";

@@ -7,10 +7,10 @@
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
   import { useZeroQuery } from "$lib/components/zero";
-  import { meMember } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   // import { Billing } from "./parts/organisation/billing";
 
-  const meMemberQuery = useZeroQuery((auth) => meMember(auth, { memberId: auth.memberId }));
+  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
   const data = $derived({
     user: {

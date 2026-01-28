@@ -8,4 +8,8 @@ export { type Auth } from "./auth";
 export { type App } from "./app";
 export { ac } from "./auth/acl";
 
-app.use(Logestic.preset("common")).listen(3000, () => log.info("Server is running on port 3000"));
+app
+  .use(Logestic.preset("common"))
+  .listen(process.env.IN_PLAYWRIGHT ? 3007 : 3000, () =>
+    log.info("Server is running on port 3000")
+  );

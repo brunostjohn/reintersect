@@ -1,84 +1,114 @@
-import { SessionContext, Schema } from "@/zero";
-import { CreateCommentArgs, DeleteCommentArgs, createCommentClientMutators } from "../client";
-import { CustomMutatorDefs, Transaction } from "@rocicorp/zero";
-import { isCuid } from "@paralleldrive/cuid2";
-import { posthog } from "@/posthog";
-import { createNotification } from "@/worker/notifications/lib";
-import { runJob } from "@/worker/jobs/lib";
-import { getMeiliIndex } from "@/meilisearch";
-import assert from "assert";
+import { BackgroundJobs, MeilisearchService, Notifications, PosthogService } from "@/services";
+import { defineServerEffectMutator } from "../effect/server";
+import { type } from "arktype";
+import { Effect, Option } from "effect";
+import { assertCuid } from "@/effectUtils";
+import { commentClientMutators } from "../client";
+import { TransactionService } from "../effect/txnService";
+import { builder } from "../..";
+import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
 
-export const createCommentServerMutators = (session: SessionContext) => {
-  const { comment, ...rest } = createCommentClientMutators(session);
+export const commentServerMutators = {
+  subscribeThread: defineServerEffectMutator(
+    type({
+      commentId: "string",
+      id: "string",
+      receiveNotifications: "boolean",
+    }),
+    Effect.fn("comment.subscribeThread.server")(function* ({ args: { id, ...restArgs }, ctx }) {
+      yield* assertCuid(id);
+      yield* commentClientMutators.subscribeThread.effect({ args: { id, ...restArgs }, ctx });
+    })
+  ),
+  delete: defineServerEffectMutator(
+    type({
+      id: "string",
+    }),
+    Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
+      const meilisearch = yield* MeilisearchService;
+      const schedule = yield* BackgroundJobs;
 
-  return {
-    ...rest,
-    comment: {
-      ...comment,
-      delete: async (tx: Transaction<Schema>, { id }: DeleteCommentArgs) => {
-        await comment.delete(tx, { id });
+      yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
-        getMeiliIndex("comments").deleteDocument(id);
-      },
-      create: async (tx: Transaction<Schema>, { id, postId, ...rest }: CreateCommentArgs) => {
-        if (!isCuid(id)) {
-          throw new Error("Invalid comment id");
-        }
-        await comment.create(tx, { id, postId, ...rest });
+      yield* schedule("remove-notifications", {
+        payload: { deleteKey: `reply::${id}` },
+        idempotencyKey: id,
+      });
+      const task = yield* meilisearch.comments.deleteDocument(id);
 
-        const post = await tx.query.teamMessageBoardPost
-          .where("id", "=", postId)
-          .whereExists("team", (q) =>
-            q.whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", session.memberId)
-                .where("disabled", "=", false)
-                .whereExists("member", (q) =>
-                  q
-                    .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                    )
-                )
-            )
-          )
-          .related("team")
-          .one()
-          .run();
+      yield* Effect.log(task, "Deleted comment from MeiliSearch");
+    })
+  ),
+  create: defineServerEffectMutator(
+    type({
+      id: "string",
+      postId: "string",
+      content: "unknown.any",
+      repliesToId: "string?",
+    }),
+    Effect.fn("comment.create.server")(function* ({
+      args: { id, postId, content, repliesToId },
+      ctx: { memberId, userId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+      const posthog = yield* PosthogService;
+      const schedule = yield* BackgroundJobs;
+      const notify = yield* Notifications;
 
-        assert(post, "Post not found");
+      yield* assertCuid(id);
 
-        posthog.capture({
-          distinctId: session.userId,
-          event: "message_board_post_comment_created",
-          groups: {
-            company: session.orgId,
-            team: post.team!.slug,
-            postId: postId,
-            commentId: id,
+      yield* commentClientMutators.create.effect({
+        args: { id, postId, content, repliesToId },
+        ctx: { memberId, userId, orgId },
+      });
+
+      const post = yield* tx
+        .run(
+          postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+            memberId,
+            userId,
+            orgId,
+          })(builder.teamMessageBoardPost)
+            .where("id", "=", postId)
+            .related("team")
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* posthog.capture({
+        distinctId: userId,
+        event: "message_board_post_comment_created",
+        groups: {
+          company: orgId,
+          team: post.team!.slug,
+          postId: postId,
+          commentId: id,
+        },
+      });
+
+      if (repliesToId) {
+        yield* notify("new-post-subreply", {
+          payload: {
+            replyId: id,
+            repliesToId: repliesToId,
           },
+          actorId: memberId,
+          idempotencyKey: id,
         });
-
-        await createNotification("new-post-reply", {
+      } else {
+        yield* notify("new-post-reply", {
           payload: {
             replyId: id,
           },
+          actorId: memberId,
           idempotencyKey: id,
-          actorId: session.memberId,
         });
+      }
 
-        await runJob("add-comment-to-meilisearch", {
-          idempotencyKey: id,
-          payload: {
-            commentId: id,
-          },
-          attempts: 3,
-          backoff: {
-            type: "fixed",
-            delay: 1000,
-          },
-        });
-      },
-    },
-  } satisfies CustomMutatorDefs;
+      yield* schedule("add-comment-to-meilisearch", {
+        payload: { commentId: id },
+        idempotencyKey: id,
+      });
+    })
+  ),
 };

@@ -1,9 +1,14 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import type { Readable } from "stream";
-import { Resource } from "sst";
+import { env } from "../env";
 
 export const s3Client = new S3Client({
-  region: "eu-west-1",
+  region: "auto",
+  credentials: {
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+  },
+  endpoint: env.R2_ENDPOINT,
 });
 
 export interface UploadFileOptions {
@@ -12,14 +17,14 @@ export interface UploadFileOptions {
   bucket?: FileBucket;
 }
 
-export type FileBucket = keyof typeof bucketTranslate;
-
-const bucketTranslate = {
-  apollo: Resource.ApolloBucket.name,
-  aphrodite: Resource.AphroditeBucket.name,
-};
+export type FileBucket = "apollo" | "aphrodite";
 
 export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOptions) => {
+  const bucketTranslate = {
+    apollo: env.APOLLO_BUCKET_NAME,
+    aphrodite: env.APHRODITE_BUCKET_NAME,
+  };
+
   const fileBuffer = file instanceof ArrayBuffer ? Buffer.from(file) : file;
   const command = new PutObjectCommand({
     Bucket: bucketTranslate[bucket],

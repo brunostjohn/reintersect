@@ -4,6 +4,7 @@
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   interface Props {
     value: "Owner" | "Admin" | "Member";
@@ -24,11 +25,13 @@
 
     isUpdating = true;
 
-    const { client, server } = z.mutate.teamMember.updateRole({
-      teamSlug: slug,
-      memberId: id,
-      role: newRole as "Admin" | "Member",
-    });
+    const { client, server } = z.mutate(
+      mutators.teamMember.updateRole({
+        teamSlug: slug,
+        memberId: id,
+        role: newRole as "Admin" | "Member",
+      })
+    );
 
     try {
       await client;

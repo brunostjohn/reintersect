@@ -1,0 +1,11 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("unauthenticated", () => {
+  test("home should redirect to the auth page", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForURL("/auth", {
+      timeout: 3000,
+    });
+    await expect(page).toHaveURL("/auth");
+  });
+});

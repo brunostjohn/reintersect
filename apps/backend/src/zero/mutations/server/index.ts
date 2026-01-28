@@ -1,24 +1,31 @@
-import { SessionContext } from "@/zero";
-import { createPostServerMutators } from "./post";
-import { createReactionServerMutators } from "./reaction";
-import { createMessageServerMutators } from "./message";
-import { createCommentServerMutators } from "./comment";
-import { createMemberServerMutators } from "./member";
-import { createTeamServerMutators } from "./team";
-import { createTeamMemberServerMutators } from "./teamMember";
-import { createOrgServerMutators } from "./org";
-import { createNotificationsServerMutators } from "./notifications";
-import { createSearchServerMutators } from "./searches";
+import { mutators as clientMutators } from "@/zero";
+import { defineMutators } from "@rocicorp/zero";
 
-export const createServerMutators = (session: SessionContext) => ({
-  ...createPostServerMutators(session),
-  ...createReactionServerMutators(session),
-  ...createMessageServerMutators(session),
-  ...createCommentServerMutators(session),
-  ...createMemberServerMutators(session),
-  ...createTeamServerMutators(session),
-  ...createTeamMemberServerMutators(session),
-  ...createOrgServerMutators(session),
-  ...createNotificationsServerMutators(session),
-  ...createSearchServerMutators(session),
-});
+import { commentServerMutators } from "./comment";
+import { commentReactionServerMutators } from "./commentReaction";
+import { memberServerMutators } from "./member";
+import { messageServerMutators } from "./message";
+import { messageReactionServerMutators } from "./messageReaction";
+import { orgServerMutators } from "./org";
+import { postServerMutators } from "./post";
+import { postReactionServerMutators } from "./postReaction";
+import { searchesServerMutators } from "./searches";
+import { teamServerMutators } from "./team";
+import { teamMemberServerMutators } from "./teamMember";
+
+const __serverOverrides = {
+  comment: commentServerMutators,
+  commentReaction: commentReactionServerMutators,
+  member: memberServerMutators,
+  message: messageServerMutators,
+  messageReaction: messageReactionServerMutators,
+  org: orgServerMutators,
+  post: postServerMutators,
+  postReaction: postReactionServerMutators,
+  searches: searchesServerMutators,
+  team: teamServerMutators,
+  teamMember: teamMemberServerMutators,
+};
+
+export const serverMutators = defineMutators(clientMutators, __serverOverrides);
+export type ServerMutatorsUntouched = typeof __serverOverrides;

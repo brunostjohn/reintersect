@@ -22,7 +22,7 @@
           {#snippet child({ props })}
             <Sidebar.MenuButton
               {...props}
-              class="h-14 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground h-14"
             >
               {#if activeOrg?.logo}
                 <img
@@ -32,9 +32,9 @@
                 />
               {:else}
                 <div
-                  class="align-center flex h-10 w-10 items-center justify-center rounded-sm bg-muted"
+                  class="align-center bg-muted flex h-10 w-10 items-center justify-center rounded-sm"
                 >
-                  <Building class="h-6 w-6 text-muted-foreground" />
+                  <Building class="text-muted-foreground h-6 w-6" />
                 </div>
               {/if}
               <p class="font-semibold">{activeOrg?.name}</p>
@@ -43,7 +43,7 @@
           {/snippet}
         </Dropdown.Trigger>
         <Dropdown.Content side="top" class="w-[--bits-dropdown-menu-anchor-width]">
-          {#each orgs ?? [] as org}
+          {#each orgs ?? [] as org (org.id)}
             <Dropdown.Item>
               {#if org.logo}
                 <img
@@ -53,9 +53,9 @@
                 />
               {:else}
                 <div
-                  class="align-center flex h-10 w-10 items-center justify-center rounded-sm bg-muted"
+                  class="align-center bg-muted flex h-10 w-10 items-center justify-center rounded-sm"
                 >
-                  <Building class="h-6 w-6 text-muted-foreground" />
+                  <Building class="text-muted-foreground h-6 w-6" />
                 </div>
               {/if}
               <p class="font-semibold">{org.name}</p>
@@ -67,7 +67,7 @@
           <Dropdown.Separator />
           <Dropdown.Item class="h-14">
             <div
-              class="align-center flex aspect-square h-10 items-center justify-center rounded-sm bg-muted"
+              class="align-center bg-muted flex aspect-square h-10 items-center justify-center rounded-sm"
             >
               <PlusCircle class="" />
             </div>

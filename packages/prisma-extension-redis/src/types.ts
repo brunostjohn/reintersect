@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client/extension";
-import type { JsArgs, ModelQueryOptionsCbArgs, Operation } from "@prisma/client/runtime/library";
+import type { JsArgs, ModelQueryOptionsCbArgs, Operation } from "@prisma/client/runtime/client";
+
 import type { Cluster, Redis } from "ioredis";
 
 import type { CacheCase } from "./cacheKey";

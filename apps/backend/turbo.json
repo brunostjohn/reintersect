@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "refresh:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
+      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/ui#build"],
       "env": [
         "AWS_ACCESS_KEY_ID",
         "AWS_SECRET_ACCESS_KEY",
@@ -20,11 +20,21 @@
     "build:worker": {
       "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
       "outputs": ["dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN"]
+      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "dev": {
       "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate"]
+      "env": ["APP_ENV"],
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:worker": {
+      "persistent": true,
+      "env": ["APP_ENV"],
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+    },
+    "dev:zero": {
+      "persistent": true,
+      "dependsOn": ["@reintersect/database#db:generate", "^build"]
     },
     "build": {
       "dependsOn": [
@@ -33,7 +43,7 @@
         "@reintersect/database#db:generate:prod"
       ],
       "outputs": ["dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN"]
+      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "deploy:dev": {
       "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/backend#refresh:dev"],
@@ -48,6 +58,8 @@
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID",
         "IN_GHA"
       ]
     },
@@ -76,6 +88,8 @@
         "NOVU_SECRET_KEY",
         "CLOUDFLARE_API_TOKEN",
         "CLOUDFLARE_ACCOUNT_ID",
+        "RETOOL_RPC_TOKEN",
+        "RETOOL_RPC_RESOURCE_ID",
         "IN_GHA"
       ]
     }

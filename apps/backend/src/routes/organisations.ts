@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { createElysia } from "./elysia";
 import { getFile } from "@/fs";
 import { auth } from "@/auth";
-import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { genOrgSlug, uploadOrgImage, validatePaid } from "@/utils";
 import { posthog } from "@/posthog";
 
 export const orgHandle = createElysia({
@@ -29,12 +29,14 @@ export const orgHandle = createElysia({
         },
       });
 
-      return orgs.map(({ id, logo, ...rest }) => ({
-        active: id === ((org as unknown as { id?: string })?.id as string),
-        id,
-        ...rest,
-        logoUrl: getFile({ key: logo }),
-      }));
+      return await Promise.all(
+        orgs.map(async ({ id, logo, ...rest }) => ({
+          active: id === ((org as unknown as { id?: string })?.id as string),
+          id,
+          ...rest,
+          logoUrl: await getFile({ key: logo }),
+        }))
+      );
     },
     {
       detail: { summary: "Returns a list of organisations for the user" },
@@ -44,6 +46,9 @@ export const orgHandle = createElysia({
     createElysia({ guardOrg: true, guardUser: true, detail: { tags: ["Organisations"] } }).patch(
       "/organisation",
       async ({ request: { headers }, body: { name, logo }, org: { id: orgId }, user }) => {
+        const unpaid = await validatePaid(orgId);
+        if (unpaid) return unpaid;
+
         const { success } = await auth.api.hasPermission({
           headers,
           body: {
@@ -105,7 +110,7 @@ export const orgHandle = createElysia({
 
         return {
           ...org,
-          logoUrl: logoUrl ? getFile({ key: logoUrl }) : null,
+          logoUrl: logoUrl ? await getFile({ key: logoUrl }) : null,
         };
       },
       {

@@ -13,14 +13,19 @@ Before you submit a PR:
 
 ## How to get started
 
-1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine.
+1. Install Corepack, Node.JS, Bun, AWS CLI, and Docker (or OrbStack, if on macOS) on your machine.
 2. Run `corepack enable`.
-3. Cd into Packages/Ui and run `pnpm build`.
-4. Cd back into the root and run `pnpm install`.
-5. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
-6. Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).
-7. Get yourself a Cloudflare API key and put it in a `.env` in the `apps/backend` directory. Required for SST.
-8. Good luck!
+3. In the project directory, run `pnpm infisical login` to get access to the secrets you'll _need_ to work in this repo.
+4. Cd into Packages/Ui and run `pnpm build`.
+5. Cd back into the root and run `pnpm install`.
+6. Get yourself a Cloudflare API key and put it in a `.env` in the `apps/backend` directory. Required for SST.
+7. configure the AWS cli and SSO into your reintersect account.
+8. ~~Run `pnpm dev` to start _all_ the dev servers & containers (redis, postgres, etc).~~
+9. Docker Compose -d up in the project directory.
+10. Start the backend service (cd apps/backend && pnpm dev).
+11. Start the Zero Sync Service (cd app/backend && zero:dev).
+12. Start the Frontend (cd app/dashboard && pnpm dev).
+13. Good luck!
 
 ## Tools you might find useful
 

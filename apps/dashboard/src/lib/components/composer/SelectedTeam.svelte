@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Skeleton } from "@reintersect/ui";
   import { X } from "@reintersect/ui/icons";
-  // eslint-disable-next-line import-x/no-duplicates
+
   import { slide } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
-  import { thisCircle } from "@reintersect/backend/zeroSchema";
-  // eslint-disable-next-line import-x/no-duplicates
+  import { queries } from "@reintersect/backend/zeroSchema";
+
   import { untrack } from "svelte";
 
   interface Props {
@@ -16,16 +16,16 @@
 
   const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
 
-  const teamQuery = useZeroQuery((auth) =>
-    thisCircle(auth, { memberId: auth.memberId, orgId: auth.orgId, circleSlug: slug })
+  const teamQuery = useZeroQuery((ctx) =>
+    queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: slug })
   );
 
   $effect(() => {
-    if (!teamQuery.isFetching && !teamQuery.current) {
+    if (!teamQuery.current) {
       untrack(() => onRemove?.());
     }
 
-    if (!teamQuery.isFetching && teamQuery.current) {
+    if (teamQuery.current) {
       untrack(() => onSelectedTeamIsLegit?.());
     }
   });
@@ -50,7 +50,7 @@
 </script>
 
 <div class="mx-4 mt-2">
-  {#if !teamQuery.isFetching && teamQuery.current}
+  {#if teamQuery.current}
     <button
       class="outline-muted-foreground flex items-center rounded-full border px-4 py-2"
       onmouseenter={() => (hover = true)}
@@ -68,7 +68,7 @@
         </div>
       {/if}
     </button>
-  {:else if teamQuery.isFetching}
+  {:else}
     <div class="pointer-events-none flex w-fit items-center gap-2 rounded-full border px-4 py-2">
       <Skeleton class="size-6 rounded-full" />
       <Skeleton class="h-4 w-32" />

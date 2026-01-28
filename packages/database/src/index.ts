@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import type { Cluster, Redis } from "ioredis";
 import { PrismaExtensionRedis, type CacheConfig } from "@reintersect/prisma-extension-redis";
-import { PrismaClient } from "../generatedClient";
+import { PrismaClient } from "../generatedClient/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 const extendPrisma = (prisma: PrismaClient, config: CacheConfig, redis: Redis | Cluster) =>
   prisma.$extends(PrismaExtensionRedis({ config, client: redis }));
@@ -13,12 +14,11 @@ export const getPrismaClient = (
   seed?: boolean,
   dev = false
 ) => {
+  const adapter = new PrismaPg({
+    connectionString,
+  });
   const prisma = new PrismaClient({
-    datasources: {
-      db: {
-        url: connectionString,
-      },
-    },
+    adapter,
   });
 
   // doing this to have a single return type for the prisma client
@@ -53,6 +53,9 @@ export type {
   MemberFavourite,
   Notification,
   Prisma,
-} from "../generatedClient";
-export { TeamRole } from "../generatedClient";
-export type { JsonValue } from "@prisma/client/runtime/library";
+} from "../generatedClient/client";
+export { TeamRole } from "../generatedClient/enums";
+export type { JsonValue } from "@prisma/client/runtime/client";
+export { PrismaService, PrismaClientService } from "../generatedEffect";
+export { PrismaClient } from "../generatedClient/client";
+export * from "../seed/seed";

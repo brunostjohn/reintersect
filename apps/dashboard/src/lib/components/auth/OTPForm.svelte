@@ -1,6 +1,6 @@
 <script lang="ts">
   import { InputOTP, Button, cn, Label, Form } from "@reintersect/ui";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { auth } from "$lib/authClient";
@@ -9,7 +9,7 @@
   import { edenRaw } from "$lib/backendClient";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "..";
-  import { dev } from "$app/environment";
+  import { dev } from "$lib/utils";
   import { superForm } from "sveltekit-superforms";
   import { defaults } from "sveltekit-superforms/client";
   import { zod } from "sveltekit-superforms/adapters";
@@ -36,6 +36,20 @@
   });
 
   const { form: formData, enhance, delayed, submit } = form;
+
+  let otpRootRef = $state<HTMLElement | null>(null);
+
+  // Auto-focus and select the first OTP input field on mount
+  $effect(() => {
+    if (!otpRootRef) return;
+    tick().then(() => {
+      const firstInput = otpRootRef?.querySelector<HTMLInputElement>("input");
+      if (firstInput) {
+        firstInput.focus();
+        firstInput.select();
+      }
+    });
+  });
 
   const acceptInviteMutation = createMutation(() => ({
     mutationFn: async (inviteId: string) => {
@@ -198,6 +212,7 @@
                   onComplete={() => submit()}
                   id="otp-{id}"
                   bind:value={$formData.otp}
+                  bind:ref={otpRootRef}
                 >
                   {#snippet children({ cells })}
                     <InputOTP.Group class="w-full">
@@ -220,7 +235,7 @@
         </div>
         <Button
           type="submit"
-          class="hover:bg-brand-600 bg-brand-700 w-full text-white"
+          class="w-full bg-brand-700 text-white hover:bg-brand-600"
           disabled={$delayed}
         >
           {#if $delayed}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Typers } from "@reintersect/ui";
   import { useZeroQuery } from "$lib/components/zero";
-  import { typersMembers } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zeroSchema";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -11,12 +11,12 @@
 
   const { typers = [], class: className }: Props = $props();
 
-  const membersQuery = useZeroQuery((auth) =>
-    typersMembers(auth, { memberId: auth.memberId, orgId: auth.orgId, typers })
+  const membersQuery = useZeroQuery((ctx) =>
+    queries.people.typersMembers({ memberId: ctx.memberId, orgId: ctx.orgId, typers })
   );
 </script>
 
-{#if !membersQuery.isFetching && membersQuery.current}
+{#if membersQuery.current}
   <Typers
     members={membersQuery.current.map(({ user: { image, firstName, lastName }, id }) => ({
       firstName,

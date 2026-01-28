@@ -2,7 +2,7 @@ import { t } from "elysia";
 import { auth } from "@/auth";
 import { createElysia } from "./elysia";
 import { db, redis } from "@/db";
-import { genOrgSlug, uploadOrgImage } from "@/utils";
+import { genOrgSlug, uploadOrgImage, validatePaid } from "@/utils";
 import { posthog } from "@/posthog";
 import { MemberInvite } from "./member";
 
@@ -119,6 +119,9 @@ export const workspaceHandle = createElysia({
     createElysia({ guardOrg: true, guardUser: true }).patch(
       "/workspace/image",
       async ({ body: { image }, member, request: { headers } }) => {
+        const unpaid = await validatePaid(member.organizationId);
+        if (unpaid) return unpaid;
+
         const hasPermission = await auth.api.hasPermission({
           headers,
           body: {

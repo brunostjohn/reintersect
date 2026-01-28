@@ -1,0 +1,3 @@
+{
+  "extends": "@reintersect/typescript-config/base.json"
+}

@@ -1,5 +1,5 @@
 import { loadStripe } from "@stripe/stripe-js";
-import { dev } from "$app/environment";
+import { dev } from "$lib/utils";
 import {
   PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV,
   PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD,

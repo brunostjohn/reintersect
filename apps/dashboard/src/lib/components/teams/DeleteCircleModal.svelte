@@ -6,6 +6,7 @@
   import { useZero } from "$lib/components/zero";
   import { resolve } from "$app/paths";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import { mutators } from "@reintersect/backend/zeroSchema";
 
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 
@@ -17,9 +18,11 @@
   const deleteCircle = async () => {
     isPending = true;
 
-    const { client, server } = z.mutate.team.delete({
-      slug,
-    });
+    const { client, server } = z.mutate(
+      mutators.team.delete({
+        slug,
+      })
+    );
 
     try {
       await client;

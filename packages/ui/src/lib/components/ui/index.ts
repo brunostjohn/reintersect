@@ -51,6 +51,7 @@ export { type FormTextareaEvent, Textarea, type TextareaEvents } from "./textare
 export { Toggle, toggleVariants } from "./toggle";
 export type { CommandRef } from "./command";
 export { getFileFromUrl } from "./image-cropper/utils";
+export { Timestamp } from "./timestamp";
 export {
   Accordion,
   Alert,

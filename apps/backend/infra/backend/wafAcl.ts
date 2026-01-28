@@ -76,6 +76,29 @@ const wafAcl = new aws.wafv2.WebAcl("BackendServiceAlbWebAcl", {
         sampledRequestsEnabled: true,
       },
     },
+    {
+      name: "BlockWorkflowPath",
+      priority: 4,
+      action: { block: {} },
+      statement: {
+        byteMatchStatement: {
+          fieldToMatch: { uriPath: {} },
+          positionalConstraint: "STARTS_WITH",
+          searchString: "/.well-known/workflow",
+          textTransformations: [
+            {
+              priority: 0,
+              type: "NONE",
+            },
+          ],
+        },
+      },
+      visibilityConfig: {
+        cloudwatchMetricsEnabled: true,
+        metricName: "BlockWorkflowPath",
+        sampledRequestsEnabled: true,
+      },
+    },
   ],
   visibilityConfig: {
     cloudwatchMetricsEnabled: true,

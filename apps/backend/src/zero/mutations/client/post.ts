@@ -1,89 +1,150 @@
-import { CustomMutatorDefs, Transaction, ReadonlyJSONValue } from "@rocicorp/zero";
-import { SessionContext, Schema } from "../..";
+import { builder } from "../..";
+import { Effect, Option } from "effect";
+import { TransactionService } from "../effect/txnService";
+import { defineEffectMutator } from "../effect/client";
+import { type } from "arktype";
 
-export interface CreatePostArgs {
-  title: ReadonlyJSONValue;
-  content: ReadonlyJSONValue;
-  teamSlug: string;
-  id: string;
-}
+export const postClientMutators = {
+  subscribeComments: defineEffectMutator(
+    type({
+      postId: "string",
+      id: "string",
+      receiveNotifications: "boolean",
+    }),
+    Effect.fn("post.subscribeComments.client")(function* ({
+      args: { postId, id, receiveNotifications },
+      ctx: { userId },
+    }) {
+      const tx = yield* TransactionService;
 
-export interface DeletePostArgs {
-  postId: string;
-  teamSlug: string;
-}
-
-export const createPostClientMutators = (session: SessionContext) =>
-  ({
-    post: {
-      create: async (tx: Transaction<Schema>, { title, content, teamSlug, id }: CreatePostArgs) => {
-        const team = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
+      const subscriberMaybe = yield* tx
+        .run(
+          builder.teamMessageBoardPostSubscriber
+            .where("postId", "=", postId)
+            .whereExists("teamMember", (q) =>
+              q.whereExists("member", (q) =>
+                q.where("userId", "=", userId).where("deactivated", "=", false)
               )
-          )
-          .where("slug", "=", teamSlug)
-          .one()
-          .run();
+            )
+            .one()
+        )
+        .pipe(Effect.map(Option.fromNullable));
 
-        if (!team) {
-          throw new Error("Team not found");
-        }
+      yield* Option.match(subscriberMaybe, {
+        onSome: Effect.fn("post.subscribeComments.onSome.client")(function* (subscriber) {
+          if (subscriber.receiveNotifications == receiveNotifications) return Effect.succeed(true);
 
-        await tx.mutate.teamMessageBoardPost.insert({
-          id,
-          title,
-          content,
-          teamId: team.id,
-          authorId: session.memberId,
-          createdAt: new Date().getTime(),
-          updatedAt: new Date().getTime(),
-        });
-      },
-      delete: async (tx: Transaction<Schema>, { postId, teamSlug }: DeletePostArgs) => {
-        const team = await tx.query.team
-          .whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", session.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) =>
-                q
-                  .where("deactivated", "=", false)
-                  .whereExists("user", (q) =>
-                    q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                  )
-              )
-          )
-          .where("slug", "=", teamSlug)
-          .one()
-          .run();
+          yield* tx.mutate.teamMessageBoardPostSubscriber.update({
+            id: subscriber.id,
+            receiveNotifications,
+          });
+        }),
+        onNone: Effect.fn("post.subscribeComments.onNone.client")(function* () {
+          const teamMember = yield* tx
+            .run(
+              builder.teamMember
+                .whereExists("member", (q) =>
+                  q.where("userId", "=", userId).where("deactivated", "=", false)
+                )
+                .one()
+            )
+            .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!team) {
-          throw new Error("Team not found");
-        }
+          yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+            id,
+            postId,
+            teamMemberId: teamMember.id,
+            receiveNotifications,
+          });
+        }),
+      });
+    })
+  ),
+  create: defineEffectMutator(
+    type({
+      title: "unknown.any",
+      content: "unknown.any",
+      teamSlug: "string",
+      id: "string",
+    }),
+    Effect.fn("post.create.client")(function* ({
+      args: { title, content, teamSlug, id },
+      ctx: { memberId },
+    }) {
+      const tx = yield* TransactionService;
 
-        const post = await tx.query.teamMessageBoardPost
-          .where("id", "=", postId)
-          .where("teamId", "=", team.id)
-          .where("authorId", "=", session.memberId)
-          .one()
-          .run();
+      const team = yield* tx
+        .run(
+          builder.team
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .whereExists("member", (q) =>
+                  q
+                    .where("deactivated", "=", false)
+                    .whereExists("user", (q) =>
+                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                    )
+                )
+            )
+            .where("slug", "=", teamSlug)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
 
-        if (!post) {
-          throw new Error("Post not found or you don't have permission to delete it");
-        }
+      yield* tx.mutate.teamMessageBoardPost.insert({
+        id,
+        title,
+        content,
+        teamId: team.id,
+        authorId: memberId,
+        createdAt: new Date().getTime(),
+        updatedAt: new Date().getTime(),
+      });
+    })
+  ),
+  delete: defineEffectMutator(
+    type({
+      postId: "string",
+      teamSlug: "string",
+    }),
+    Effect.fn("post.delete.client")(function* ({ args: { postId, teamSlug }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
 
-        await tx.mutate.teamMessageBoardPost.delete({
-          id: postId,
-        });
-      },
-    },
-  }) satisfies CustomMutatorDefs;
+      const team = yield* tx
+        .run(
+          builder.team
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .whereExists("member", (q) =>
+                  q
+                    .where("deactivated", "=", false)
+                    .whereExists("user", (q) =>
+                      q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+                    )
+                )
+            )
+            .where("slug", "=", teamSlug)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx
+        .run(
+          builder.teamMessageBoardPost
+            .where("id", "=", postId)
+            .where("teamId", "=", team.id)
+            .where("authorId", "=", memberId)
+            .one()
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* tx.mutate.teamMessageBoardPost.delete({
+        id: postId,
+      });
+    })
+  ),
+};
