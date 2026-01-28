@@ -29,7 +29,7 @@ export const waitlistClient = () => {
               if("data" in response && response.data) {
                 return {
                   error: null,
-                  data: response.data as { success: boolean; userExists: boolean; alreadyOnWaitlist: boolean; invitationExists: boolean; message: string },
+                  data: response.data as { success: boolean; allowedAccess: boolean; alreadyOnWaitlist: boolean; invitationExists: boolean; },
                 };
               }
 

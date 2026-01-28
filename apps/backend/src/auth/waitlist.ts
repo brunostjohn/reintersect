@@ -30,20 +30,6 @@ export const waitlistPlugin = () =>
               span.setAttribute("email", email);
 
               try {
-                const { result: existingUser } = await db.user.findUnique({
-                  where: { email },
-                });
-
-                if (existingUser) {
-                  span.setAttribute("action", "user_exists");
-                  return {
-                    success: true,
-                    userExists: true,
-                    alreadyOnWaitlist: false,
-                    message: "User exists",
-                  };
-                }
-                
                 const { result: existingInvitation } = await db.invitation.findFirst({
                   where: {
                     email,
@@ -52,18 +38,32 @@ export const waitlistPlugin = () =>
 
                 const invitationExists = !!existingInvitation;
 
+                const { result: existingUser } = await db.user.findUnique({
+                  where: { email },
+                });
+
+                if (existingUser) {
+                  span.setAttribute("action", "user_exists");
+                  return {
+                    success: true,
+                    allowedAccess: true,
+                    invitationExists,
+                    alreadyOnWaitlist: false,
+                  };
+                }
+                
                 const { result: existingWaitlist } = await db.waitlist.findFirst({
                   where: { email },
                 });
 
                 if (existingWaitlist) {
                   span.setAttribute("action", "already_in_waitlist");
+
                   return {
                     success: true,
-                    userExists: false,
+                    allowedAccess: existingWaitlist.accepted,
                     invitationExists,
                     alreadyOnWaitlist: true,
-                    message: "Email already in waitlist",
                   };
                 }
 
@@ -78,10 +78,9 @@ export const waitlistPlugin = () =>
 
                 return {
                   success: true,
-                  userExists: false,
+                  allowedAccess: false,
                   invitationExists,
                   alreadyOnWaitlist: false,
-                  message: "Added to waitlist",
                 };
               } catch (error) {
                 span.setAttribute("error", true);

@@ -50,7 +50,7 @@
 
     const wasInvited = waitlistData.invitationExists && inviteId;
 
-    if (!waitlistData.userExists && !wasInvited) {
+    if (!waitlistData.allowedAccess && !wasInvited) {
       await goto("/auth/waitlist" as any, {
         state: {
           email: $formData.email as string,
