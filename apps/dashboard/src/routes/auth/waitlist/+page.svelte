@@ -33,8 +33,7 @@
         <p class="text-muted-foreground text-sm">
           {#if alreadyOnWaitlist}
             <strong>{email ?? "you"}</strong>
-            {alreadyOnWaitlist ? "is" : "are"} already on our waitlist. We'll notify you when your account
-            is ready.
+            {email ? "is" : "are"} already on our waitlist. We'll notify you when your account is ready.
           {:else}
             We've added <strong>{email ?? "you"}</strong> to our waitlist. We'll notify you when your
             account is ready.
