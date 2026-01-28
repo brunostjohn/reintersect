@@ -96,22 +96,24 @@ export const createFeaturebaseHash = (userId: string) =>
   createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");
 
 export const validatePaid = async (orgId: string) => {
-  const { result: subscription } = await db.subscription.findFirst({
-    where: {
-      referenceId: orgId,
-      status: {
-        in: ["active", "past_due"],
-      },
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 1,
-  });
+  // TEMPORARILY DISABLED UNTIL MIGRATION IS COMPLETED
+  //
+  // const { result: subscription } = await db.subscription.findFirst({
+  //   where: {
+  //     referenceId: orgId,
+  //     status: {
+  //       in: ["active", "past_due"],
+  //     },
+  //   },
+  //   orderBy: {
+  //     createdAt: "desc",
+  //   },
+  //   take: 1,
+  // });
 
-  if (!subscription) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  // if (!subscription) {
+  //   return new Response("Unauthorized", { status: 401 });
+  // }
 
   return null;
 };
