@@ -21,7 +21,7 @@
   const assertUserCompletedOnboarding = () =>
     // @ts-expect-error - this exists
     !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
-  const assertActiveSubscription = () => !!authQuery.data?.activeSubscription;
+  // const assertActiveSubscription = () => !!authQuery.data?.activeSubscription;
 
   onMount(() => {
     authQuery.refetch().then(() => {
@@ -39,21 +39,21 @@
         return;
       }
 
-      if (
-        !assertActiveSubscription() &&
-        page.url.pathname !== "/auth/no-subscription" &&
-        page.url.pathname !== "/auth/pick-org"
-      ) {
-        goto(resolve("/auth/no-subscription"));
-        return;
-      }
+      // if (
+      //   !assertActiveSubscription() &&
+      //   page.url.pathname !== "/auth/no-subscription" &&
+      //   page.url.pathname !== "/auth/pick-org"
+      // ) {
+      //   goto(resolve("/auth/no-subscription"));
+      //   return;
+      // }
 
-      if (
-        !assertActiveSubscription() &&
-        (page.url.pathname === "/auth/no-subscription" || page.url.pathname === "/auth/pick-org")
-      ) {
-        return;
-      }
+      // if (
+      //   !assertActiveSubscription() &&
+      //   (page.url.pathname === "/auth/no-subscription" || page.url.pathname === "/auth/pick-org")
+      // ) {
+      //   return;
+      // }
 
       goto(resolve("/"));
     });
