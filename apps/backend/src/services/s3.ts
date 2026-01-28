@@ -1,8 +1,7 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Effect, Schema, Option, Redacted, Config } from "effect";
 import type { Readable } from "stream";
-import { base64decode } from "nodejs-base64";
-import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export interface UploadFileOptions {
   key: string;
@@ -52,33 +51,20 @@ export class GetFileError extends Schema.TaggedError<GetFileError>("GetFileError
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
   effect: Effect.gen(function* () {
-    const aphroditeAwsAccessKeyId = yield* Config.string("APHRODITE_AWS_ACCESS_KEY_ID");
-    const aphroditeAwsSecretAccessKey = yield* Config.redacted("APHRODITE_AWS_SECRET_ACCESS_KEY");
-    const aphroditeS3Endpoint = yield* Config.string("APHRODITE_S3_ENDPOINT");
-
-    const apolloAwsAccessKeyId = yield* Config.string("APOLLO_AWS_ACCESS_KEY_ID");
-    const apolloAwsSecretAccessKey = yield* Config.redacted("APOLLO_AWS_SECRET_ACCESS_KEY");
-    const apolloS3Endpoint = yield* Config.string("APOLLO_S3_ENDPOINT");
+    const accessKeyId = yield* Config.string("R2_ACCESS_KEY_ID");
+    const secretAccessKey = yield* Config.redacted("R2_SECRET_ACCESS_KEY");
+    const endpoint = yield* Config.string("R2_ENDPOINT");
 
     const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
     const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
 
-    const s3ClientAphrodite = new S3Client({
+    const s3Client = new S3Client({
       region: "auto",
       credentials: {
-        accessKeyId: aphroditeAwsAccessKeyId,
-        secretAccessKey: Redacted.value(aphroditeAwsSecretAccessKey),
+        accessKeyId: accessKeyId,
+        secretAccessKey: Redacted.value(secretAccessKey),
       },
-      endpoint: aphroditeS3Endpoint,
-    });
-
-    const s3ClientApollo = new S3Client({
-      region: "auto",
-      credentials: {
-        accessKeyId: apolloAwsAccessKeyId,
-        secretAccessKey: Redacted.value(apolloAwsSecretAccessKey),
-      },
-      endpoint: apolloS3Endpoint,
+      endpoint: endpoint,
     });
 
     const uploadFile = Effect.fn("s3.uploadFile")(function* ({
@@ -100,21 +86,12 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       ).pipe(Effect.mapError((e) => new CommandCreateError({ originalError: e })));
 
       const response = yield* Effect.tryPromise({
-        try: async () =>
-          bucket === "aphrodite"
-            ? await s3ClientAphrodite.send(command)
-            : await s3ClientApollo.send(command),
+        try: async () => await s3Client.send(command),
         catch: (e) => new S3Error({ originalError: Option.fromNullable(e) }),
       });
 
       return response;
     });
-
-    const keypairId = yield* Config.string("CLOUDFRONT_KEYPAIR_ID");
-    const privateKey = yield* Config.redacted("CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED");
-    const decoded = yield* Effect.sync(() => base64decode(Redacted.value(privateKey))).pipe(
-      Effect.mapError((e) => new Base64DecodeError({ originalError: e }))
-    );
 
     const getFile = Effect.fn("s3.getFile")(function* ({
       key,
@@ -132,14 +109,15 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       if (key.startsWith(cdnUrl)) return yield* Effect.succeed(key);
       if (cdn === "apollo") return yield* Effect.succeed(url);
 
-      const signedUrl = yield* Effect.sync(() =>
-        getSignedUrl({
-          keyPairId: keypairId,
-          privateKey: decoded,
-          dateLessThan: new Date(Date.now() + expireIn * 1000).toISOString(),
-          url,
-        })
-      ).pipe(Effect.mapError((e) => new SignedUrlError({ originalError: e })));
+      const signedUrl = yield* Effect.tryPromise({
+        try: async () =>
+          await getSignedUrl(
+            s3Client,
+            new GetObjectCommand({ Bucket: aphroditeBucket, Key: key }),
+            { expiresIn: expireIn }
+          ),
+        catch: (e) => new SignedUrlError({ originalError: Option.fromNullable(e) }),
+      });
 
       return yield* Effect.succeed(signedUrl);
     });

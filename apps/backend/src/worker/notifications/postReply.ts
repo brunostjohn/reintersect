@@ -223,13 +223,25 @@ export const PostReplyNotification = createNotification({
         workflowVariant: "multiple",
         tags: ["circles", "posts"],
         postId: post.id,
-        replyAuthor: repliesCleanedUp
-          .map(({ author }) => ({
-            firstName: author.firstName!,
-            avatar: getFile({ key: author.image }),
-            id: author.id,
-          }))
-          .filter((author, index, self) => self.findIndex((t) => t.id === author.id) === index),
+        replyAuthor: yield* pipe(
+          repliesCleanedUp,
+          Array.map(
+            Effect.fn(function* ({ author }) {
+              return {
+                firstName: author.firstName!,
+                avatar: yield* getFile({ key: author.image }),
+                id: author.id,
+              };
+            })
+          ),
+          Effect.all,
+          Effect.andThen((self) =>
+            Array.filter(
+              self,
+              (author, index) => self.findIndex((t) => t.id === author.id) === index
+            )
+          )
+        ),
       },
     };
   }),

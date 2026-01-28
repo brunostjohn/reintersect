@@ -60,7 +60,7 @@ export const memberHandle = createElysia({
       email: user.email,
       userId: user.id,
 
-      profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+      profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
 
       companies: (await auth.api.listOrganizations({ headers })).map(({ id, name, createdAt }) => ({
         id,
@@ -146,7 +146,7 @@ export const memberHandle = createElysia({
         email: user.email,
         userId: user.id,
 
-        profilePicture: user.image ? getFile({ key: user.image, cdn: "apollo" }) : undefined,
+        profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
 
         companies: (await auth.api.listOrganizations({ headers })).map(
           ({ id, name, createdAt }) => ({
@@ -386,7 +386,7 @@ export const memberHandle = createElysia({
               firstName: userUpdated.firstName,
               lastName: userUpdated.lastName,
               subtitle: member.subtitle ?? undefined,
-              avatar: getFile({ key: userUpdated.image }),
+              avatar: await getFile({ key: userUpdated.image }),
               email: userUpdated.email,
               orgId: org.id,
               createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
@@ -427,7 +427,7 @@ export const memberHandle = createElysia({
               firstName: memberUpdated.user.firstName,
               lastName: memberUpdated.user.lastName,
               subtitle: memberUpdated.subtitle ?? undefined,
-              avatar: getFile({ key: memberUpdated.user.image }),
+              avatar: await getFile({ key: memberUpdated.user.image }),
               email: memberUpdated.user.email,
               orgId: org.id,
               createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
@@ -485,7 +485,7 @@ export const memberHandle = createElysia({
             firstName: userUpdated.firstName,
             lastName: userUpdated.lastName,
             subtitle: member.subtitle ?? undefined,
-            avatar: getFile({ key: userUpdated.image }),
+            avatar: await getFile({ key: userUpdated.image }),
             orgId: member.organizationId,
             createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
             name: `${userUpdated.firstName} ${userUpdated.lastName}`,

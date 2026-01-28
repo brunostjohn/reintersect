@@ -78,7 +78,7 @@ export const teamHandle = createElysia({
             emoji: teamUpdated.emoji,
             slug: teamUpdated.slug,
             orgId: teamUpdated.orgId,
-            image: getFile({ key: teamUpdated.image }),
+            image: await getFile({ key: teamUpdated.image }),
           },
         ],
         {

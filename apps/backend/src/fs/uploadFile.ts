@@ -1,30 +1,14 @@
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import type { Readable } from "stream";
 import { env } from "../env";
-import { dev } from "@/dev";
 
-export const s3ClientAphrodite = new S3Client({
+export const s3Client = new S3Client({
   region: "auto",
-  credentials:
-    process.env.IN_PLAYWRIGHT || dev
-      ? {
-          accessKeyId: env.APHRODITE_AWS_ACCESS_KEY_ID,
-          secretAccessKey: env.APHRODITE_AWS_SECRET_ACCESS_KEY,
-        }
-      : undefined,
-  endpoint: env.APHRODITE_S3_ENDPOINT,
-});
-
-export const s3ClientApollo = new S3Client({
-  region: "auto",
-  credentials:
-    process.env.IN_PLAYWRIGHT || dev
-      ? {
-          accessKeyId: env.APOLLO_AWS_ACCESS_KEY_ID,
-          secretAccessKey: env.APOLLO_AWS_SECRET_ACCESS_KEY,
-        }
-      : undefined,
-  endpoint: env.APOLLO_S3_ENDPOINT,
+  credentials: {
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+  },
+  endpoint: env.R2_ENDPOINT,
 });
 
 export interface UploadFileOptions {
@@ -48,10 +32,7 @@ export const uploadFile = async ({ key, file, bucket = "apollo" }: UploadFileOpt
     Body: fileBuffer,
   });
 
-  const response =
-    bucket === "aphrodite"
-      ? await s3ClientAphrodite.send(command)
-      : await s3ClientApollo.send(command);
+  const response = await s3Client.send(command);
 
   return response;
 };
