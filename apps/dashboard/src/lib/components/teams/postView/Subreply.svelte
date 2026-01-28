@@ -37,9 +37,9 @@
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-  <DropdownContextMenu.Area class="pt-2">
+  <DropdownContextMenu.Area>
     <div
-      class="flex flex-col gap-2 pt-2"
+      class="flex flex-col gap-2 pb-4 pt-4"
       class:pb-2={(reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0}
       class:pb-3={reply.reactions?.length > 0 && !openWriteThread}
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
