@@ -37,7 +37,7 @@
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-  <DropdownContextMenu.Area>
+  <DropdownContextMenu.Area class="pt-2">
     <div
       class="flex flex-col gap-2 pt-2"
       class:pb-2={(reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0}
@@ -66,9 +66,9 @@
               editable={false}
               autofocus={false}
               type="comments"
-              class="mb-2 mt-1"
+              class="mb-1 mt-1"
             />
-            <ReplyReactionList {reply} class="mb-1 p-0" />
+            <ReplyReactionList {reply} class="p-0" />
 
             <ReplyActions
               {reply}
