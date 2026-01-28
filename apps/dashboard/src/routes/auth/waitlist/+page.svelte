@@ -2,14 +2,24 @@
   import { Button, cn } from "@reintersect/ui";
   import { LogoOnly } from "$lib/components";
   import { resolve } from "$app/paths";
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { useTitle } from "$lib/hooks";
+  import { onMount } from "svelte";
+  import { goto } from "$app/navigation";
 
-  const pageState = $page.state as
+  const pageState = page.state as
     | { email: string; alreadyOnWaitlist?: boolean; invitationExists?: boolean }
     | undefined;
-  const email = pageState?.email!;
+  const email = pageState?.email;
   const alreadyOnWaitlist = pageState?.alreadyOnWaitlist ?? false;
+
+  onMount(() => {
+    if (!page.state.email) {
+      console.error("You are not allowed to access this page directly");
+      goto(resolve("/auth"));
+      return;
+    }
+  });
 
   useTitle((titleStore) => {
     titleStore.title = "You're on the waitlist | Reintersect";
