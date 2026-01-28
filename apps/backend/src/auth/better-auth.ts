@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import type { Context } from "elysia";
 import {
@@ -289,20 +289,28 @@ export const auth = betterAuth({
           data: { email, otp, type },
         });
 
-        if (dev) {
-          log.debug({ email, otp, type });
-          return;
-        }
-
         const { result: existingUser } = await db.user.findUnique({
           where: { email },
         });
+        
         if (!existingUser) {
-          console.log("Rejecting user who doesn't already exist");
-          return;
+          const { result: waitlist } = await db.waitlist.findFirst({
+            where: { email },
+          });
+          
+          if (!waitlist?.accepted) {
+            log.debug({ email, otp, type }, "Rejecting user who doesn't already exist, and is not accepted");
+            throw new APIError("FORBIDDEN", {
+              message: "You are not allowed to sign in",
+            });
+          }
         }
 
         try {
+          if (dev) {
+            log.debug({ email, otp, type });
+            return;
+          }
           await sendLoginCodeEmail(email, otp);
         } catch (error) {
           captureException(error);
