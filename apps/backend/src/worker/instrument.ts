@@ -77,7 +77,7 @@ if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.en
       process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
         ? "production"
         : "development",
-    release: process.env.GIT_VERSION_HASH ?? "unspecified",
+    release: process.env.RAILWAY_GIT_COMMIT_SHA ?? "unspecified",
     onFatalError: (error) => {
       log.error(error, "A Sentry error occurred");
     },

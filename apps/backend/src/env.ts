@@ -11,7 +11,7 @@ const envSchema = z.object({
   POSTHOG_API_TOKEN: z.string(),
   SENTRY_ORG: z.string(),
   SENTRY_PROJECT_ID: z.string(),
-  GIT_VERSION_HASH: z.string().optional().default("unspecified"),
+  RAILWAY_GIT_COMMIT_SHA: z.string().optional().default("unspecified"),
   R2_ACCESS_KEY_ID: z.string(),
   R2_SECRET_ACCESS_KEY: z.string(),
   R2_ENDPOINT: z.string(),
