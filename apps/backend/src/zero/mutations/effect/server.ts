@@ -19,6 +19,7 @@ import {
 import { LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
 import { Context } from "effect";
 import { TransactionService } from "./txnService";
+import { MockConfigProvider } from "@/__test__";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -105,7 +106,8 @@ export const defineServerEffectMutator = <
               event: "completed_running_server_mutator",
               message: `Completed running server mutator ${mutator.name}`,
             })
-          )
+          ),
+          Effect.withConfigProvider(MockConfigProvider)
         )
       : undefined;
     const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
@@ -140,8 +142,11 @@ export const defineServerEffectMutator = <
       )
     );
 
-    const result = await ReintersectRuntime.runPromiseExit(
-      altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>)
+    const altWrapped = altRunnable
+      ? Effect.withConfigProvider(MockConfigProvider)(altRunnable)
+      : undefined;
+    const result = await (altWrapped ? Effect : ReintersectRuntime).runPromiseExit(
+      altWrapped ?? (runnable as Effect.Effect<Success, Errors, never>)
     );
     if (result._op === "Failure") {
       throw new Error("Effect Error", { cause: result });

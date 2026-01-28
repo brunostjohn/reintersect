@@ -41,13 +41,14 @@ const getEnv = () => {
   return parsedEnv;
 };
 
-export const env = process.env.DEV_NOVALIDATE_ENV
-  ? ({
-      ...process.env,
-      RESEND_API_KEY: "re_22222222222222222222222222222222",
-      STRIPE_SECRET_KEY_V2: "sk_test_51QyDlFAmTcK8pAON2TTKQbXe",
-      STRIPE_WEBHOOK_SECRET_V2: "whsec_22222222222222222222222222222222",
-      REDIS_URL: "redis://localhost:6379",
-      DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/postgres",
-    } as unknown as z.infer<typeof envSchema>)
-  : getEnv();
+export const env =
+  process.env.DEV_NOVALIDATE_ENV || process.env.VITEST
+    ? ({
+        ...process.env,
+        RESEND_API_KEY: "re_22222222222222222222222222222222",
+        STRIPE_SECRET_KEY_V2: "sk_test_51QyDlFAmTcK8pAON2TTKQbXe",
+        STRIPE_WEBHOOK_SECRET_V2: "whsec_22222222222222222222222222222222",
+        REDIS_URL: "redis://localhost:6379",
+        DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/postgres",
+      } as unknown as z.infer<typeof envSchema>)
+    : getEnv();

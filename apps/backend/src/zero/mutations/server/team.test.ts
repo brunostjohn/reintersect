@@ -3,7 +3,7 @@ import { it, describe, expect } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID, BRUNO_USER_ID } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 
-import { createServerTestLayer, runMutator } from "@/__test__";
+import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { teamServerMutators } from "./team";
 import { IdError } from "@/effectUtils";
@@ -31,7 +31,8 @@ describe("[zero.server] team.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 
@@ -56,7 +57,8 @@ describe("[zero.server] team.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 
@@ -83,7 +85,8 @@ describe("[zero.server] team.create", () => {
           Exit.fail(new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }))
         );
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 
@@ -112,7 +115,8 @@ describe("[zero.server] team.create", () => {
           )
         );
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });

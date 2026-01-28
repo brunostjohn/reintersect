@@ -7,7 +7,7 @@ import {
   FABIA_MEMBER_ID,
 } from "@reintersect/database";
 
-import { createServerTestLayer, runMutator } from "@/__test__";
+import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { teamMemberServerMutators } from "./teamMember";
 import { IdError } from "@/effectUtils";
@@ -32,7 +32,8 @@ describe("[zero.server] teamMember.add", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });
@@ -56,7 +57,8 @@ describe("[zero.server] teamMember.remove", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createServerTestLayer({ seed: true }))
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });
@@ -81,6 +83,7 @@ describe("[zero.server] teamMember.updateRole", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
+      Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true }))
     )
   );
