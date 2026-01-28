@@ -83,9 +83,9 @@
           editable={false}
           autofocus={false}
           type="comments"
-          class="mb-2 mt-1 px-4"
+          class="mb-1 mt-1 px-4"
         />
-        <ReplyReactionList {reply} class="mb-2" />
+        <ReplyReactionList {reply} class="mb-1" />
       </div>
     </DropdownContextMenu.Area>
     <ReplyDropdownContents {reply} onReplySelect={handleReplyClick} {teamSlug} />
