@@ -1,6 +1,12 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { ChevronLeft, CreditCard, Settings, User, Users } from "@reintersect/ui/icons";
+  import {
+    ChevronLeft,
+    // CreditCard,
+    Settings,
+    User,
+    Users,
+  } from "@reintersect/ui/icons";
   import type { QueryResultType } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zeroSchema";
@@ -34,11 +40,11 @@
           href: "/settings/workspace",
           mustExactMatch: true,
         },
-        {
-          name: "Billing",
-          href: "/settings/workspace/billing",
-          icon: CreditCard,
-        },
+        // {
+        //   name: "Billing",
+        //   href: "/settings/workspace/billing",
+        //   icon: CreditCard,
+        // },
         {
           name: "Members",
           icon: Users,
