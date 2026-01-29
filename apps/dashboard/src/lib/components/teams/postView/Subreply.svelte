@@ -74,6 +74,7 @@
               {reply}
               hovering={hover.current}
               {dropdownOpen}
+              onReplyClick={onReplySelect}
               onEmojiPickerOpenChange={(open) => {
                 if (open) {
                   contextMenuOpen = false;

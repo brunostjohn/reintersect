@@ -34,22 +34,48 @@
   const { form: formData, delayed, enhance } = form;
 
   const handleContinue = async () => {
-    const { error } = await auth.emailOtp.sendVerificationOtp({
-      email: $formData.email,
-      type: "sign-in",
+    const { error: waitlistError, data: waitlistData } = await auth.waitlist.add({
+      email: $formData.email as string,
     });
-    if (error) {
-      captureException(error);
-      toast.error("Failed to send OTP.", {
+    if (waitlistError) {
+      captureException(waitlistError);
+      toast.error("Failed to process request.", {
         description: dev
-          ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
+          ? `${waitlistError.message ?? "Failed to process request."}`
           : "Please try again later.",
       });
       $delayed = false;
       return;
     }
+
+    const wasInvited = waitlistData.invitationExists && inviteId;
+
+    if (!waitlistData.allowedAccess && !wasInvited) {
+      await goto("/auth/waitlist" as any, {
+        state: {
+          email: $formData.email as string,
+          alreadyOnWaitlist: waitlistData?.alreadyOnWaitlist ?? false,
+          invitationExists: waitlistData?.invitationExists ?? false,
+        } as Record<string, unknown>,
+      });
+      return;
+    }
+
+    const { error } = await auth.emailOtp.sendVerificationOtp({
+      email: $formData.email as string,
+      type: "sign-in",
+    });
+
+    if (error) {
+      captureException(error);
+      toast.error("Failed to send OTP.", {
+        description: dev ? error.message : "Please try again later.",
+      });
+      $delayed = false;
+      return;
+    }
     await goto(resolve("/auth/otp"), {
-      state: { email: $formData.email, ...(inviteId ? { inviteId } : {}) },
+      state: { email: $formData.email as string, ...(inviteId ? { inviteId } : {}) },
     });
   };
 

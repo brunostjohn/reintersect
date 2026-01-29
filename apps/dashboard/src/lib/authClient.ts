@@ -18,6 +18,7 @@ import { ac } from "@reintersect/backend/acl";
 import type { auth as authEx } from "@/auth/better-auth";
 import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
 import { API_URL } from "./constants";
+import { waitlistClient } from "./authClient/waitlist";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
@@ -38,6 +39,7 @@ export const auth = createAuthClient({
     stripeClient({
       subscription: true,
     }),
+    waitlistClient(),
     inferAdditionalFields<typeof authEx>(),
     customSessionClient<typeof authEx>(),
   ],
