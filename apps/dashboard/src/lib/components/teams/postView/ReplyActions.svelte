@@ -33,8 +33,6 @@
     onEmojiPickerOpenChange = () => {},
   }: Props = $props();
 
-  const isSubReply = $derived(!("replies" in reply));
-
   const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
   const z = useZero();
 
