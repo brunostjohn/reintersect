@@ -53,11 +53,21 @@ export const EmailShell = ({ children, title, preview }: EmailShellProps) => (
           format: "woff2",
         }}
       />
+      <style>{`
+        h1, h2, h3, h4, h5, h6 { color: #ffffff !important; }
+        /* Prevent Gmail from overriding background colors */
+        .logo-container { background-color: #9068F7 !important; }
+        .content-container { background-color: #1a1a1a !important; }
+        .footer-container { background-color: #0c0c0c !important; }
+        [data-ogsc] .logo-container { background-color: #9068F7 !important; }
+        [data-ogsc] .content-container { background-color: #1a1a1a !important; }
+        [data-ogsc] .footer-container { background-color: #0c0c0c !important; }
+      `}</style>
     </Head>
     <Body style={main}>
       <Tailwind>
         <Preview>{preview}</Preview>
-        <Container style={logoContainer}>
+        <Container style={logoContainer} className="logo-container">
           <Img
             src="https://apollo.cdn.reintersect.com/logo.png"
             height={50}
@@ -68,9 +78,11 @@ export const EmailShell = ({ children, title, preview }: EmailShellProps) => (
           />
           {title && <Heading style={heading}>{title}</Heading>}
         </Container>
-        <Container style={{ backgroundColor: "#1a1a1a" }}>{children}</Container>
+        <Container style={{ backgroundColor: "#1a1a1a" }} className="content-container">
+          {children}
+        </Container>
         {/* footer */}
-        <Container style={{ backgroundColor: "#0c0c0c" }}>
+        <Container style={{ backgroundColor: "#0c0c0c" }} className="footer-container">
           <Section className="w-full p-4 text-center">
             <table className="w-full">
               <tr className="w-full">

@@ -138,7 +138,6 @@
   <DropdownContextMenu.Item
     closeOnSelect
     onSelect={isSubscribed ? handleUnsubscribe : handleSubscribe}
-    class="text-destructive-foreground"
   >
     {#if isSubscribed}
       <UserRoundMinus class="mr-2 size-4" />

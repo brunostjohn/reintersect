@@ -44,13 +44,9 @@
   let contextMenuOpen = $state(false);
 </script>
 
-<div
-  class="bg-muted/50 flex flex-col rounded-lg border"
-  class:pb-3={reply.replies?.length === 0 && !openWriteThread}
-  id={`reply-${reply.id}`}
->
+<div class="bg-muted/50 flex flex-col rounded-lg border" id={`reply-${reply.id}`}>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-    <DropdownContextMenu.Area class="pb-2 pt-4">
+    <DropdownContextMenu.Area class="pb-4 pt-4">
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
         <div class="relative flex items-center gap-1.5 px-4">
           <Avatar.Root class="size-6">
@@ -83,9 +79,9 @@
           editable={false}
           autofocus={false}
           type="comments"
-          class="mb-2 mt-1 px-4"
+          class="mb-1 mt-1 px-4"
         />
-        <ReplyReactionList {reply} class="mb-2" />
+        <ReplyReactionList {reply} />
       </div>
     </DropdownContextMenu.Area>
     <ReplyDropdownContents {reply} onReplySelect={handleReplyClick} {teamSlug} />
