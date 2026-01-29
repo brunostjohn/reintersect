@@ -79,6 +79,17 @@ export const inviteHandle = createElysia({
       });
       if (!member) throw new Response("member not found!", { status: 404 });
 
+      const { result: waitlistMaybe } = await db.waitlist.findFirst({
+        where: { email: member.user.email },
+      });
+
+      if (waitlistMaybe) {
+        await db.waitlist.update({
+          where: { id: waitlistMaybe.id },
+          data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
+        });
+      }
+
       if (member.user.firstName && member.user.lastName) {
         const task = await getMeiliIndex("members").addDocuments(
           [

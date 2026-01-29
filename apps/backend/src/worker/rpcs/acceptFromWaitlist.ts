@@ -41,6 +41,7 @@ export const AcceptFromWaitlist = makeRpc({
       data: {
         accepted: true,
         acceptedAt: new Date(),
+        updatedAt: new Date(),
       },
     });
 
