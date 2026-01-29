@@ -36,6 +36,8 @@
   const open = $derived(hovering || emojiPickerOpen || dropdownOpen);
   const z = useZero();
 
+  const isSubReply = $derived(!("replies" in reply));
+
   const handleEmojiClick = (e: Emoji) => {
     z.mutate(
       mutators.commentReaction.create({
@@ -52,7 +54,11 @@
     class="absolute right-0 top-0 flex items-center gap-1 px-3"
     transition:fade={{ duration: 80 }}
   >
-    <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" onClick={onReplyClick} />
+    <ReplyActionButtonWithTooltip
+      icon={ReplyIcon}
+      tooltip={isSubReply ? "Reply to Thread" : "Reply"}
+      onClick={onReplyClick}
+    />
     <!-- <ReplyActionButtonWithTooltip icon={Check} tooltip="Resolve" /> -->
     <ReactionPicker
       bind:open={emojiPickerOpen}
