@@ -54,9 +54,7 @@
     class="absolute right-0 top-0 flex items-center gap-1 px-3"
     transition:fade={{ duration: 80 }}
   >
-    {#if !isSubReply}
-      <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" onClick={onReplyClick} />
-    {/if}
+    <ReplyActionButtonWithTooltip icon={ReplyIcon} tooltip="Reply" onClick={onReplyClick} />
     <!-- <ReplyActionButtonWithTooltip icon={Check} tooltip="Resolve" /> -->
     <ReactionPicker
       bind:open={emojiPickerOpen}

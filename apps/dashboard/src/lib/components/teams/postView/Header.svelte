@@ -14,8 +14,8 @@
   const { post, teamSlug }: Props = $props();
 </script>
 
-<div class="sticky top-0 z-10">
-  <div class="relative h-full w-full p-4 px-8">
+<div class="sticky top-0 z-10 mx-auto flex max-w-screen-xl">
+  <div class="relative w-full py-4">
     <ProgressiveBlur position="top" height="150%" />
 
     <Breadcrumb.Root class="relative z-30 mx-auto max-w-screen-xl px-8">
