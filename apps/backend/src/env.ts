@@ -29,6 +29,7 @@ const envSchema = z.object({
   AXIOM_DATASET: z.string(),
   APOLLO_BUCKET_NAME: z.string(),
   APHRODITE_BUCKET_NAME: z.string(),
+  APP_STAGE: z.string(),
 });
 
 const getEnv = () => {

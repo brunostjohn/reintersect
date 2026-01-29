@@ -26,7 +26,6 @@ import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
-import { getResourceValue } from "@/utils";
 import { waitlistPlugin } from "./waitlist";
 import { env } from "@/env";
 
@@ -186,12 +185,21 @@ export const auth = betterAuth({
         plans: [
           {
             name: "cartographer_partner",
-            priceId: "price_1Sr1k9PLC7mIb9M0Xy1a8iwU",
+            priceId:
+              env.APP_STAGE === "production"
+                ? "price_1Sr1nGAYM9d9XeY14i9GUTPE"
+                : "price_1Sr1k9PLC7mIb9M0Xy1a8iwU",
           },
           {
             name: "cartographer",
-            priceId: "price_1Sr1mHPLC7mIb9M0uwYXhvyu",
-            annualDiscountPriceId: "price_1Sr1mHPLC7mIb9M0jirTun9w",
+            priceId:
+              env.APP_STAGE === "production"
+                ? "price_1Sr1nCAYM9d9XeY1pLN9e0Ft"
+                : "price_1Sr1mHPLC7mIb9M0uwYXhvyu",
+            annualDiscountPriceId:
+              env.APP_STAGE === "production"
+                ? "price_1Sr1nCAYM9d9XeY19IbM7jP0"
+                : "price_1Sr1mHPLC7mIb9M0jirTun9w",
           },
         ],
         authorizeReference: async ({ user, referenceId, action }) =>
@@ -291,14 +299,17 @@ export const auth = betterAuth({
         const { result: existingUser } = await db.user.findUnique({
           where: { email },
         });
-        
+
         if (!existingUser) {
           const { result: waitlist } = await db.waitlist.findFirst({
             where: { email },
           });
-          
+
           if (!waitlist?.accepted) {
-            log.debug({ email, otp, type }, "Rejecting user who doesn't already exist, and is not accepted");
+            log.debug(
+              { email, otp, type },
+              "Rejecting user who doesn't already exist, and is not accepted"
+            );
             throw new APIError("FORBIDDEN", {
               message: "You are not allowed to sign in",
             });
