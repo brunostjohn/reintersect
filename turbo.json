@@ -74,7 +74,6 @@
     },
     "deploy:prod": {
       "dependsOn": [
-        "refresh:prod",
         "@reintersect/database#db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
@@ -101,7 +100,6 @@
     },
     "deploy:dev": {
       "dependsOn": [
-        "@reintersect/backend#refresh:dev",
         "@reintersect/database#db:migrate:deploy:prod",
         "^build",
         "@reintersect/backend#build",
