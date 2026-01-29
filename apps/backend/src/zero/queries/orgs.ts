@@ -68,7 +68,7 @@ export const orgQueries = {
                 )
                 .where("firstName", "!=", "null")
                 .where("lastName", "!=", "null")
-            : q
+            : q.where("firstName", "!=", "null").where("lastName", "!=", "null")
         )
         .where("deactivated", "=", false)
         .orderBy("createdAt", "desc")
