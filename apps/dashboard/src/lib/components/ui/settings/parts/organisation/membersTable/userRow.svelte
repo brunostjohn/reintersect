@@ -18,7 +18,7 @@
 <div class="flex items-center gap-2">
   <Avatar.Root class="h-6 w-6">
     <Avatar.Fallback class="text-[0.5rem]"
-      >{firstName.charAt(0).toUpperCase()}{lastName.charAt(1).toUpperCase()}</Avatar.Fallback
+      >{firstName?.charAt(0)?.toUpperCase()}{lastName?.charAt(0)?.toUpperCase()}</Avatar.Fallback
     >
     <Avatar.Image src={image} />
   </Avatar.Root>
