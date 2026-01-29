@@ -1,9 +1,7 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Effect, Schema, Option, Redacted, Config } from "effect";
-import { Resource } from "@/resource";
 import type { Readable } from "stream";
-import { base64decode } from "nodejs-base64";
-import { getSignedUrl } from "@aws-sdk/cloudfront-signer";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export interface UploadFileOptions {
   key: string;
@@ -52,26 +50,22 @@ export class GetFileError extends Schema.TaggedError<GetFileError>("GetFileError
 }) {}
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
-  dependencies: [Resource.Default],
   effect: Effect.gen(function* () {
-    const resource = yield* Resource;
+    const accessKeyId = yield* Config.string("R2_ACCESS_KEY_ID");
+    const secretAccessKey = yield* Config.redacted("R2_SECRET_ACCESS_KEY");
+    const endpoint = yield* Config.string("R2_ENDPOINT");
+
+    const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
+    const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
 
     const s3Client = new S3Client({
-      region: "eu-west-1",
-      credentials: process.env.IN_PLAYWRIGHT
-        ? {
-            accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-          }
-        : undefined,
+      region: "auto",
+      credentials: {
+        accessKeyId: accessKeyId,
+        secretAccessKey: Redacted.value(secretAccessKey),
+      },
+      endpoint: endpoint,
     });
-
-    const apolloBucket = yield* resource.get("ApolloBucket");
-    const aphroditeBucket = yield* resource.get("AphroditeBucket");
-    const bucketTranslate = {
-      apollo: Redacted.value(apolloBucket).name,
-      aphrodite: Redacted.value(aphroditeBucket).name,
-    };
 
     const uploadFile = Effect.fn("s3.uploadFile")(function* ({
       key,
@@ -85,7 +79,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       const command = yield* Effect.sync(
         () =>
           new PutObjectCommand({
-            Bucket: bucketTranslate[bucket],
+            Bucket: bucket === "aphrodite" ? aphroditeBucket : apolloBucket,
             Key: key,
             Body: fileBuffer,
           })
@@ -99,16 +93,10 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       return response;
     });
 
-    const keypairId = yield* resource.get("CLOUDFRONT_KEYPAIR_ID");
-    const privateKey = yield* resource.get("CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED");
-    const decoded = yield* Effect.sync(() => base64decode(Redacted.value(privateKey).value)).pipe(
-      Effect.mapError((e) => new Base64DecodeError({ originalError: e }))
-    );
-
     const getFile = Effect.fn("s3.getFile")(function* ({
       key,
       cdn = "apollo",
-      expireIn = 60 * 64 * 24 * 30,
+      expireIn = 60 * 64 * 24 * 6,
     }: GetFileOptions<string>) {
       if (!key) return yield* Effect.fail(new GetFileError({ message: "Key is required" }));
 
@@ -121,14 +109,15 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       if (key.startsWith(cdnUrl)) return yield* Effect.succeed(key);
       if (cdn === "apollo") return yield* Effect.succeed(url);
 
-      const signedUrl = yield* Effect.sync(() =>
-        getSignedUrl({
-          keyPairId: Redacted.value(keypairId).value,
-          privateKey: decoded,
-          dateLessThan: new Date(Date.now() + expireIn * 1000).toISOString(),
-          url,
-        })
-      ).pipe(Effect.mapError((e) => new SignedUrlError({ originalError: e })));
+      const signedUrl = yield* Effect.tryPromise({
+        try: async () =>
+          await getSignedUrl(
+            s3Client,
+            new GetObjectCommand({ Bucket: aphroditeBucket, Key: key }),
+            { expiresIn: expireIn }
+          ),
+        catch: (e) => new SignedUrlError({ originalError: Option.fromNullable(e) }),
+      });
 
       return yield* Effect.succeed(signedUrl);
     });

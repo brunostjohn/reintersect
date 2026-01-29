@@ -29,12 +29,14 @@ export const orgHandle = createElysia({
         },
       });
 
-      return orgs.map(({ id, logo, ...rest }) => ({
-        active: id === ((org as unknown as { id?: string })?.id as string),
-        id,
-        ...rest,
-        logoUrl: getFile({ key: logo }),
-      }));
+      return await Promise.all(
+        orgs.map(async ({ id, logo, ...rest }) => ({
+          active: id === ((org as unknown as { id?: string })?.id as string),
+          id,
+          ...rest,
+          logoUrl: await getFile({ key: logo }),
+        }))
+      );
     },
     {
       detail: { summary: "Returns a list of organisations for the user" },
@@ -108,7 +110,7 @@ export const orgHandle = createElysia({
 
         return {
           ...org,
-          logoUrl: logoUrl ? getFile({ key: logoUrl }) : null,
+          logoUrl: logoUrl ? await getFile({ key: logoUrl }) : null,
         };
       },
       {

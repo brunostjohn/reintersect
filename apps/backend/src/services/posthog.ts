@@ -1,7 +1,6 @@
-import { Effect, Redacted, Data } from "effect";
+import { Effect, Redacted, Data, Config } from "effect";
 import { PostHog, type EventMessage } from "posthog-node";
 import { startSpan } from "@sentry/node";
-import { Resource } from "@/resource";
 
 export class PosthogError extends Data.TaggedError("PosthogError")<{
   readonly originalError: Error;
@@ -11,10 +10,9 @@ export class PosthogService extends Effect.Service<PosthogService>()(
   "@reintersect/backend/posthog/PosthogService",
   {
     effect: Effect.gen(function* () {
-      const resource = yield* Resource;
-      const posthogToken = yield* resource.get("POSTHOG_API_TOKEN");
+      const posthogToken = yield* Config.redacted("POSTHOG_API_TOKEN");
 
-      const posthog = new PostHog(Redacted.value(posthogToken).value, {
+      const posthog = new PostHog(Redacted.value(posthogToken), {
         host: "https://eu.i.posthog.com",
         fetch: async (url, fetchOptions) =>
           startSpan({ op: "http.client", name: `${fetchOptions.method} ${url}` }, async (span) => {
@@ -44,6 +42,5 @@ export class PosthogService extends Effect.Service<PosthogService>()(
         }),
       };
     }),
-    dependencies: [Resource.Default],
   }
 ) {}

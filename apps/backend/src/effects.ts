@@ -1,6 +1,5 @@
 import { Layer, ManagedRuntime, Effect } from "effect";
 import { LoggerLayer } from "./log";
-import { Resource } from "./resource";
 import { BunFileSystem } from "@effect/platform-bun";
 import { effectOpenTelemetry } from "./sentry";
 import { DevTools } from "@effect/experimental";
@@ -24,9 +23,8 @@ export * from "./effectUtils";
 export const MainLiveUnmemoized = Layer.mergeAll(
   dev ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
-  Resource.Default,
   LoggerLayer,
-  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer.pipe(Layer.provide(Resource.Default)))),
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,

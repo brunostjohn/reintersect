@@ -4,17 +4,15 @@ import { mustGetMutator, mustGetQuery } from "@rocicorp/zero";
 import { zeroPostgresJS } from "@rocicorp/zero/pg";
 import { queries, schema } from "@/zeroSchema";
 import postgres from "postgres";
-import { Resource } from "sst";
 import { auth } from "@/auth";
 import { serverMutators } from "@/zero/mutations/server";
 import { startSpan } from "@sentry/opentelemetry";
 import { log } from "@/log";
 import { captureException } from "@sentry/node";
 import { validatePaid } from "@/utils";
+import { env } from "../env";
 
-const sql = postgres(
-  `postgres://${Resource.BackendDatabase.username}:${Resource.BackendDatabase.password}@${Resource.BackendDatabase.host}:${Resource.BackendDatabase.port}/${Resource.BackendDatabase.database}`
-);
+const sql = postgres(env.DATABASE_URL);
 const dbProvider = zeroPostgresJS(schema, sql);
 
 export type SessionContext = { memberId: string; orgId: string; userId: string };

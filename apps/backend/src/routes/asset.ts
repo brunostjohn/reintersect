@@ -28,7 +28,7 @@ export const assetHandle = createElysia({
       return new Response("You do not have access to this banner", { status: 403 });
     }
 
-    const assetUrl = getFile({ key: assetId, cdn: "aphrodite" });
+    const assetUrl = await getFile({ key: assetId, cdn: "aphrodite" });
 
     if (!assetUrl) {
       return new Response("Asset not found", { status: 404 });

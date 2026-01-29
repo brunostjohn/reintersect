@@ -9,6 +9,10 @@ export const notificationsHandle = createElysia({
 }).group("/notifications", { parse: () => null }, (group) =>
   group
     .derive(async ({ member }) => {
+      if (!member.id) {
+        return { pub: null, sub: null };
+      }
+
       const { pub, sub } = await createPubSub(`reintersect::notifications::${member.id}`, (err) => {
         log.error({ err, memberId: member.id }, "Error creating pubsub");
       });
@@ -18,6 +22,11 @@ export const notificationsHandle = createElysia({
     .ws("/listen", {
       closeOnBackpressureLimit: true,
       open: async (ws) => {
+        if (!ws.data.sub || !ws.data.pub) {
+          await ws.close(4000);
+          return;
+        }
+
         ws.data.sub.on("message", (channel, message) => {
           if (channel === `reintersect::notifications::${ws.data.member.id}`) {
             ws.send({ message, type: "notificationSerialised" });
@@ -30,8 +39,8 @@ export const notificationsHandle = createElysia({
         }
       },
       close: async (ws) => {
-        ws.data.sub.unsubscribe(`reintersect::notifications::${ws.data.member.id}`);
-        await ws.data.sub.quit();
+        ws.data.sub?.unsubscribe(`reintersect::notifications::${ws.data.member.id}`);
+        await ws.data.sub?.quit();
       },
     })
 );

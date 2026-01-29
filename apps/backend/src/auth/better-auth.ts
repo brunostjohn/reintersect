@@ -10,10 +10,8 @@ import {
   oneTap,
   apiKey,
   createAuthMiddleware,
-  jwt,
   customSession,
   mcp,
-  // oidcProvider,
 } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
@@ -30,6 +28,7 @@ import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
 import { getResourceValue } from "@/utils";
 import { waitlistPlugin } from "./waitlist";
+import { env } from "@/env";
 
 export type Auth = typeof auth;
 
@@ -177,7 +176,7 @@ export const auth = betterAuth({
       stripeClient: stripe,
       stripeWebhookSecret: dev
         ? "whsec_501e955262bf921265b64a1e573c6849fd618f4b63fbacda52e3b3b54f1873d8"
-        : getResourceValue("STRIPE_WEBHOOK_SECRET_V2"),
+        : env.STRIPE_WEBHOOK_SECRET_V2,
       createCustomerOnSignUp: false,
       organization: {
         enabled: true,
@@ -316,53 +315,6 @@ export const auth = betterAuth({
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");
         }
-      },
-    }),
-    jwt({
-      jwt: {
-        definePayload: async ({ session }) => {
-          if (!session.userId) return null;
-
-          const orgId = session.activeOrganizationId as string | undefined;
-          const { result: member } = await db.member.findFirst({
-            where: {
-              organizationId: orgId,
-              userId: session.userId,
-            },
-          });
-
-          if (!member) {
-            return { userId: session.userId };
-          }
-
-          return {
-            memberId: member.id,
-            orgId,
-            userId: session.userId,
-          };
-        },
-        getSubject: async (session) => {
-          if (!session) return "undefined";
-
-          const orgId = session.session.activeOrganizationId as string | undefined;
-          const { result: member } = await db.member.findFirst({
-            where: {
-              organizationId: orgId,
-              userId: session?.user?.id,
-            },
-          });
-
-          if (!member) {
-            return session?.user?.id;
-          }
-
-          return member.id;
-        },
-      },
-      schema: {
-        jwks: {
-          modelName: "JWKS",
-        },
       },
     }),
     // emailHarmony({}),

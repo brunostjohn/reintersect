@@ -1,11 +1,10 @@
 import { appUrl, objectIf } from "@/utils";
 import { createNotification } from "../lib/notifications";
-import { Schema, Effect, Redacted, Array, pipe } from "effect";
+import { Schema, Effect, Array, pipe, Config } from "effect";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@/postUtils";
 import { JSONContent } from "@tiptap/core";
 import { S3Service } from "@/services";
-import { Resource } from "@/resource";
 import { getModel, generateText } from "@/ai";
 import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateHeading } from "./postReply.utils";
@@ -125,7 +124,6 @@ export const PostReplyNotification = createNotification({
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
-    const resource = yield* Resource;
 
     yield* Effect.logDebug({ replyId, eventIdx }, "Creating digested post reply notification");
 
@@ -186,8 +184,8 @@ export const PostReplyNotification = createNotification({
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
 
-    const summaryModel = yield* resource.get("AI_SUMMARY_MODEL");
-    const model = getModel(Redacted.value(summaryModel).value, {
+    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
+    const model = getModel(summaryModel, {
       orgId: post.team.orgId,
       teamId: post.team.id,
       userId: post.author.id,
@@ -225,13 +223,25 @@ export const PostReplyNotification = createNotification({
         workflowVariant: "multiple",
         tags: ["circles", "posts"],
         postId: post.id,
-        replyAuthor: repliesCleanedUp
-          .map(({ author }) => ({
-            firstName: author.firstName!,
-            avatar: getFile({ key: author.image }),
-            id: author.id,
-          }))
-          .filter((author, index, self) => self.findIndex((t) => t.id === author.id) === index),
+        replyAuthor: yield* pipe(
+          repliesCleanedUp,
+          Array.map(
+            Effect.fn(function* ({ author }) {
+              return {
+                firstName: author.firstName!,
+                avatar: yield* getFile({ key: author.image }),
+                id: author.id,
+              };
+            })
+          ),
+          Effect.all,
+          Effect.andThen((self) =>
+            Array.filter(
+              self,
+              (author, index) => self.findIndex((t) => t.id === author.id) === index
+            )
+          )
+        ),
       },
     };
   }),

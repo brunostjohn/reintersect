@@ -60,7 +60,7 @@
   const assertUserCompletedOnboarding = () =>
     // @ts-expect-error - this exists
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
-  const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
+  // const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
 
   const assignAuthContext = () => {
     if (authContext.memberId !== queryResult.data?.member?.id) {
@@ -133,11 +133,11 @@
       return;
     }
 
-    if (!assertActiveSubscription()) {
-      if (dev) console.warn("No active subscription found, redirecting to billing");
-      goto(resolve("/auth/no-subscription"));
-      return;
-    }
+    // if (!assertActiveSubscription()) {
+    //   if (dev) console.warn("No active subscription found, redirecting to billing");
+    //   goto(resolve("/auth/no-subscription"));
+    //   return;
+    // }
   };
 
   watch.pre(

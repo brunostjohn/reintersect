@@ -1,8 +1,8 @@
 import { PostHog } from "posthog-node";
 import { startSpan } from "@sentry/node";
-import { Resource as SSTResource } from "sst";
+import { env } from "./env";
 
-export const posthog = new PostHog(SSTResource.POSTHOG_API_TOKEN.value, {
+export const posthog = new PostHog(env.POSTHOG_API_TOKEN, {
   host: "https://eu.i.posthog.com",
   fetch: async (url, fetchOptions) =>
     startSpan({ op: "http.client", name: `${fetchOptions.method} ${url}` }, async (span) => {

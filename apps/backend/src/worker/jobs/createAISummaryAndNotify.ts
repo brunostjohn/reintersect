@@ -1,10 +1,9 @@
 import { createJob } from "@/worker/lib/jobs";
-import { Effect, Redacted, Schema } from "effect";
+import { Effect, Schema, Config } from "effect";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@/postUtils";
 import { JSONContent } from "@tiptap/core";
 import { generateText, getModel } from "@/ai";
-import { Resource } from "@/resource";
 import {
   createAISummaryPrompt,
   createAISummaryTitlePrompt,
@@ -23,7 +22,6 @@ export const CreateAISummaryAndNotify = createJob({
   }),
   run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({ teamId, postId, userId, orgId }) {
     const db = yield* PrismaService;
-    const resource = yield* Resource;
     const meilisearch = yield* MeilisearchService;
     const { getFile } = yield* S3Service;
     const notify = yield* Notifications;
@@ -55,8 +53,8 @@ export const CreateAISummaryAndNotify = createJob({
     yield* Effect.annotateCurrentSpan({ contentMarkdown, titleMarkdown });
     yield* Effect.logTrace({ contentMarkdown, titleMarkdown }, "Generated markdown");
 
-    const summaryModel = yield* resource.get("AI_SUMMARY_MODEL");
-    const model = getModel(Redacted.value(summaryModel).value, {
+    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
+    const model = getModel(summaryModel, {
       orgId,
       userId,
       teamId,

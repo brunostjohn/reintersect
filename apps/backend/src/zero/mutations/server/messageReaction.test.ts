@@ -8,7 +8,7 @@ import {
   FABIA_MEMBER_ID,
 } from "@reintersect/database";
 
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { messageReactionServerMutators } from "./messageReaction";
 import { IdError } from "@/effectUtils";
@@ -44,7 +44,8 @@ describe("[zero.server] messageReaction.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createAllDbsLayer({ seed: true }))
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });

@@ -6,8 +6,8 @@
   "scripts": {
     "build": "bun run build.ts",
     "build:worker": "bun run build.worker.ts",
-    "deploy:dev": "infisical run --env=staging --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst deploy --stage dev",
-    "deploy:prod": "infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- sst deploy --stage production",
+    "deploy:dev": "exit 0",
+    "deploy:prod": "exit 0",
     "dev": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres WORKFLOW_EMBEDDED_BASE_URL=http://localhost:3000 RUNNING_IN_SST_DEV=1 APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-backend WORKFLOW_POSTGRES_JOB_PREFIX=workflow_ WORKFLOW_POSTGRES_WORKER_CONCURRENCY=10 AVOID_SST_USE_INFISICAL=1 APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
     "dev:worker": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres WORKFLOW_EMBEDDED_BASE_URL=http://localhost:3000 RUNNING_IN_SST_DEV=1 APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-worker WORKFLOW_POSTGRES_JOB_PREFIX=workflow_ WORKFLOW_POSTGRES_WORKER_CONCURRENCY=10 REINTERSECT_WORKER=1 AVOID_SST_USE_INFISICAL=1 APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/worker/index.ts",
     "dev:zero": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push",
@@ -35,6 +35,7 @@
     "@ap0nia/eden": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/cloudfront-signer": "catalog:",
+    "@aws-sdk/s3-request-presigner": "3.749.0",
     "@better-auth/passkey": "catalog:",
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",

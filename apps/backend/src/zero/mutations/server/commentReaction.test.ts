@@ -9,7 +9,7 @@ import {
 } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { commentReactionServerMutators } from "./commentReaction";
 import { IdError } from "@/effectUtils";
@@ -46,6 +46,7 @@ describe("[zero.server] commentReaction.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
+      Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createAllDbsLayer({ seed: true }))
     )
   );

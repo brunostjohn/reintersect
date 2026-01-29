@@ -1,7 +1,7 @@
 import { default as pino, transport } from "pino";
 import { dev } from "./dev";
-import { Resource } from "sst";
 import { Logger } from "effect";
+import { env } from "./env";
 
 export const log = pino(
   dev
@@ -20,8 +20,8 @@ export const log = pino(
     : transport({
         target: "@axiomhq/pino",
         options: {
-          dataset: process.env.AXIOM_DATASET,
-          token: Resource.AXIOM_TOKEN.value,
+          dataset: env.AXIOM_DATASET,
+          token: env.AXIOM_TOKEN,
         },
       })
 );

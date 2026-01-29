@@ -7,7 +7,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { postReactionServerMutators } from "./postReaction";
 import { IdError } from "@/effectUtils";
@@ -32,7 +32,8 @@ describe("[zero.server] postReaction.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createAllDbsLayer({ seed: true }))
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });

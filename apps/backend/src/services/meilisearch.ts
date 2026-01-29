@@ -8,7 +8,6 @@ import type {
   MembersIndexDocument,
   PostsIndexDocument,
 } from "@/meilisearch";
-import { Resource } from "@/resource";
 
 export class MeilisearchError extends Schema.TaggedError<MeilisearchError>("MeilisearchError")(
   "MeilisearchError",
@@ -115,13 +114,12 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
   "@reintersect/backend/meilisearch/MeilisearchService",
   {
     effect: Effect.gen(function* () {
-      const resource = yield* Resource;
       const meilisearchUrl = yield* Config.string("MEILISEARCH_URL");
       const appStage = yield* Config.string("APP_STAGE");
       const meilisearchMasterKey =
         appStage === "local-dev"
           ? "masterKey"
-          : Redacted.value(yield* resource.get("MEILISEARCH_MASTER_KEY")).value;
+          : Redacted.value(yield* Config.redacted("MEILISEARCH_MASTER_KEY"));
 
       const meilisearch = new Meilisearch({
         host: meilisearchUrl,
@@ -157,6 +155,5 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         comments: commentsIndexEffects,
       };
     }),
-    dependencies: [Resource.Default],
   }
 ) {}

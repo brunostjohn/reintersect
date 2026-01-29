@@ -1,10 +1,10 @@
 import { IntercomClient } from "intercom-client";
 import { fetcherImpl, type Fetcher } from "intercom-client/core/fetcher/Fetcher";
-import { getResourceValue } from "@/utils";
+import { env } from "./env";
 import { startSpan } from "@sentry/opentelemetry";
 
 export const intercom = new IntercomClient({
-  token: getResourceValue("INTERCOM_API_SECRET"),
+  token: env.INTERCOM_API_SECRET,
   fetcher: async <R = unknown>(args: Fetcher.Args) => {
     return startSpan({ op: "http.client", name: `${args.method} ${args.url}` }, async (span) => {
       span.setAttribute("http.request.method", args.method);

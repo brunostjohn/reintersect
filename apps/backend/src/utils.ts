@@ -4,7 +4,7 @@ import slugify from "slugify";
 import { uploadFile } from "./fs";
 import { createRedis, db, redis } from "./db";
 import { dev } from "./dev";
-import { Resource } from "sst";
+import { env } from "./env";
 export { dev };
 
 export * from "./effectUtils";
@@ -89,37 +89,31 @@ export const uploadOrgImage = async (image: File, orgId: string) => {
   return key;
 };
 
-export const getResourceValue = <T extends keyof Resource>(key: T) =>
-  process.env.AVOID_SST_USE_INFISICAL
-    ? (process.env[key] as string)
-    : (Resource[key] as { value: string }).value;
-
-export const createNovuHash = (subscriberId: string) =>
-  createHmac("sha256", getResourceValue("NOVU_SECRET_KEY")).update(subscriberId).digest("hex");
-
 export const createIntercomHash = (userId: string) =>
-  createHmac("sha256", getResourceValue("INTERCOM_HMAC_KEY")).update(userId).digest("hex");
+  createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");
 
 export const createFeaturebaseHash = (userId: string) =>
-  createHmac("sha256", getResourceValue("FEATUREBASE_USER_HASH_KEY")).update(userId).digest("hex");
+  createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");
 
 export const validatePaid = async (orgId: string) => {
-  const { result: subscription } = await db.subscription.findFirst({
-    where: {
-      referenceId: orgId,
-      status: {
-        in: ["active", "past_due"],
-      },
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 1,
-  });
+  // TEMPORARILY DISABLED UNTIL MIGRATION IS COMPLETED
+  //
+  // const { result: subscription } = await db.subscription.findFirst({
+  //   where: {
+  //     referenceId: orgId,
+  //     status: {
+  //       in: ["active", "past_due"],
+  //     },
+  //   },
+  //   orderBy: {
+  //     createdAt: "desc",
+  //   },
+  //   take: 1,
+  // });
 
-  if (!subscription) {
-    return new Response("Unauthorized", { status: 401 });
-  }
+  // if (!subscription) {
+  //   return new Response("Unauthorized", { status: 401 });
+  // }
 
   return null;
 };

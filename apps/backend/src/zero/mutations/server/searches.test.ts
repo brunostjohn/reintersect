@@ -2,7 +2,7 @@ import { Effect, Exit } from "effect";
 import { it, describe, expect } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, REINTERSECT_ORG_ID, BRUNO_USER_ID } from "@reintersect/database";
 
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
 
 import { searchesServerMutators } from "./searches";
 import { IdError } from "@/effectUtils";
@@ -27,7 +27,8 @@ describe("[zero.server] searches.create", () => {
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
       },
-      Effect.provide(createAllDbsLayer({ seed: true }))
+      Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider)
     )
   );
 });

@@ -17,10 +17,10 @@ import {
   vercelAIIntegration,
   zodErrorsIntegration,
 } from "@sentry/node";
-import { Resource } from "sst";
 import { posthog } from "@/posthog";
 import { log } from "@/worker/log";
 import { register } from "node:module";
+import { env } from "../env";
 if (!process.env.VITEST && !process.env.IN_PLAYWRIGHT)
   register("@opentelemetry/instrumentation/hook.mjs");
 
@@ -38,8 +38,8 @@ const traceExporter =
     : new OTLPTraceExporter({
         url: "https://api.axiom.co/v1/traces",
         headers: {
-          Authorization: `Bearer ${Resource.AXIOM_TOKEN.value}`,
-          "X-Axiom-Dataset": process.env.AXIOM_DATASET!,
+          Authorization: `Bearer ${env.AXIOM_TOKEN}`,
+          "X-Axiom-Dataset": env.AXIOM_DATASET,
         },
       });
 
@@ -64,8 +64,8 @@ if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.en
       }),
       extraErrorDataIntegration(),
       sentryIntegration(posthog, {
-        organization: Resource.SENTRY_ORG.value,
-        projectId: parseInt(Resource.SENTRY_PROJECT_ID.value, 10),
+        organization: env.SENTRY_ORG,
+        projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
       }),
       vercelAIIntegration({
         recordInputs: true,
@@ -77,7 +77,7 @@ if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.en
       process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"
         ? "production"
         : "development",
-    release: process.env.GIT_VERSION_HASH ?? "unspecified",
+    release: process.env.RAILWAY_GIT_COMMIT_SHA ?? "unspecified",
     onFatalError: (error) => {
       log.error(error, "A Sentry error occurred");
     },
@@ -89,13 +89,13 @@ if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.en
     spanProcessors: [
       new BatchSpanProcessor(new OTLPTraceExporter({})),
       new SentrySpanProcessor(),
-      new BatchSpanProcessor(traceExporter),
+      new BatchSpanProcessor(traceExporter!),
     ],
     sampler: new SentrySampler(client!),
     instrumentations: [
       new IORedisInstrumentation(),
       getNodeAutoInstrumentations(),
-      prismaInstrumentation,
+      prismaInstrumentation!,
       new PinoInstrumentation(),
     ],
     traceExporter: new OTLPTraceExporter({}),
