@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import type { Context } from "elysia";
 import {
@@ -26,6 +26,8 @@ import { stripe } from "../stripe";
 import { getFile } from "../fs";
 import { ac, adminRole, memberRole, ownerRole } from "./acl";
 import { randomInt } from "node:crypto";
+import { getResourceValue } from "@/utils";
+import { waitlistPlugin } from "./waitlist";
 import { env } from "@/env";
 
 export type Auth = typeof auth;
@@ -65,6 +67,7 @@ export const auth = betterAuth({
     //   useJWTPlugin: true,
     //   consentPage: `${appUrl}/auth/openid/consent`,
     // }),
+    waitlistPlugin(),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
       resource: `${backendUrl}/mcp`,
@@ -285,16 +288,28 @@ export const auth = betterAuth({
           data: { email, otp, type },
         });
 
-        if (dev) {
-          log.debug({ email, otp, type });
-          return;
-        }
-
-        if (email === "demo@ycombinator.com" || email === "demo2@ycombinator.com") {
-          return;
+        const { result: existingUser } = await db.user.findUnique({
+          where: { email },
+        });
+        
+        if (!existingUser) {
+          const { result: waitlist } = await db.waitlist.findFirst({
+            where: { email },
+          });
+          
+          if (!waitlist?.accepted) {
+            log.debug({ email, otp, type }, "Rejecting user who doesn't already exist, and is not accepted");
+            throw new APIError("FORBIDDEN", {
+              message: "You are not allowed to sign in",
+            });
+          }
         }
 
         try {
+          if (dev) {
+            log.debug({ email, otp, type });
+            return;
+          }
           await sendLoginCodeEmail(email, otp);
         } catch (error) {
           captureException(error);
