@@ -190,10 +190,16 @@
     class:placeholder-all={!placeholderOnlyFirstLine}
     class:placeholder-first={placeholderOnlyFirstLine}
     class:smallerHeadings
+    class:read-only={!editable}
+    class:editable
   ></div>
 </div>
 
 <style>
+  .read-only :global(.ProseMirror-trailingBreak) {
+    display: none;
+  }
+
   .tiptapEditor :global(.ProseMirror-focused) {
     outline: none;
   }
