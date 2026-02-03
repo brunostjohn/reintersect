@@ -114,9 +114,42 @@ export const personQueries = {
     ({ args: { memberId, fromMemberId } }) => {
       const query = builder.memberChatConversation
         .where("toMemberId", "=", memberId)
-        .where("fromMemberId", "=", fromMemberId).one();
+        .where("fromMemberId", "=", fromMemberId)
+        .one();
 
       return query;
+    }
+  ),
+  conversations: defineQuery(
+    type({
+      fromOthers: "boolean?",
+    }),
+    ({ args: { fromOthers }, ctx: { memberId } }) => {
+      const baseQuery = builder.memberChatConversation
+        .whereExists("fromMember", (q) =>
+          q
+            .where("deactivated", "=", false)
+            .whereExists("user", (q) =>
+              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+            )
+        )
+        .whereExists("toMember", (q) =>
+          q
+            .where("deactivated", "=", false)
+            .whereExists("user", (q) =>
+              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+            )
+        )
+        .related("fromMember", (q) => q.related("user"))
+        .related("toMember", (q) => q.related("user"));
+
+      if (fromOthers === true) {
+        return baseQuery.where("toMemberId", "=", memberId);
+      }
+
+      return baseQuery.where(({ or, cmp }) =>
+        or(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", memberId))
+      );
     }
   ),
 };
@@ -127,3 +160,4 @@ export type TypersMembersResult = QueryResultType<typeof personQueries.typersMem
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;
 export type MeMemberResult = QueryResultType<typeof personQueries.meMember>;
 export type ConversationResult = QueryResultType<typeof personQueries.conversation>;
+export type ConversationsResult = QueryResultType<typeof personQueries.conversations>;
