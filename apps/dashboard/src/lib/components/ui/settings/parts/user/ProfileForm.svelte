@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Form, Input, ImageCropper } from "@reintersect/ui";
+  import { Form, Input, ImageCropper, Separator } from "@reintersect/ui";
   import { superForm } from "sveltekit-superforms";
   import { zodClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
@@ -154,6 +154,11 @@
     <Form.Description>This is your public display name.</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
+
+  <h3 class="text-lg font-medium pt-4">Workspace Profile</h3>
+  <p class="text-muted-foreground text-sm">This is how others will see you in this workspace.</p>
+  <Separator/>
+
   <Form.Field {form} name="subtitle">
     <Form.Control>
       {#snippet children({ props })}
