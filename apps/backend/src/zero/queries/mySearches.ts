@@ -1,6 +1,7 @@
 import { defineQuery, type QueryResultType } from "@rocicorp/zero";
 import { builder } from "..";
 import { type } from "arktype";
+import { activeMemberWithName } from "./helpers";
 
 export const mySearches = defineQuery(
   type({
@@ -11,13 +12,7 @@ export const mySearches = defineQuery(
     if (!limit)
       return builder.searchQuery
         .where("memberId", "=", memberId)
-        .whereExists("member", (q) =>
-          q
-            .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
-        )
+        .whereExists("member", activeMemberWithName)
         .related("selectedPost", (q) =>
           q.related("team").related("author", (q) => q.related("user"))
         )
