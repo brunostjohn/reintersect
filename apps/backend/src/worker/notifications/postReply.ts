@@ -21,7 +21,7 @@ export const PostReplyNotification = createNotification({
   },
   membersToNotify: Effect.fn("PostReplyNotification.membersToNotify")(function* (
     { replyId },
-    actorId
+    actorId,
   ) {
     const db = yield* PrismaService;
 
@@ -120,7 +120,7 @@ export const PostReplyNotification = createNotification({
   }),
   createDigested: Effect.fn("PostReplyNotification.createDigested")(function* (
     { replyId },
-    eventIdx
+    eventIdx,
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
@@ -177,9 +177,9 @@ export const PostReplyNotification = createNotification({
             },
             content: yield* convertToText("comments", reply.content as JSONContent),
           };
-        })
+        }),
       ),
-      Effect.all
+      Effect.all,
     );
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
@@ -232,15 +232,15 @@ export const PostReplyNotification = createNotification({
                 avatar: yield* getFile({ key: author.image }),
                 id: author.id,
               };
-            })
+            }),
           ),
           Effect.all,
           Effect.andThen((self) =>
             Array.filter(
               self,
-              (author, index) => self.findIndex((t) => t.id === author.id) === index
-            )
-          )
+              (author, index) => self.findIndex((t) => t.id === author.id) === index,
+            ),
+          ),
         ),
       },
     };

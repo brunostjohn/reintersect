@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Search } from "@reintersect/backend/zeroSchema";
+  import { type Search } from "@reintersect/backend/zero";
   import { Command } from "@reintersect/ui";
   import { Avatar } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
@@ -34,7 +34,7 @@
     onSelect={handleSelect}
     class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
   >
-    <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">
+    <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
       <Avatar.Root class="size-4">
         <Avatar.Image src={wrapApollo(item.selectedPost?.author?.user?.image)} />
         <Avatar.Fallback class="text-[0.4rem]">

@@ -1,18 +1,19 @@
 <script lang="ts">
   import { superForm } from "sveltekit-superforms";
-  import { zod } from "sveltekit-superforms/adapters";
+  import { effectClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
   import { useZero } from "$lib/components/zero";
   import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { workspaceFormSchema } from "./workspaceFormSchema";
-  import { edenRaw } from "$lib/backendClient";
-  import { mutators } from "@reintersect/backend/zeroSchema";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { WorkspaceFormSchema } from "./workspaceFormSchema";
+  import { mutators } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/backend/zero";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createMutation } from "@tanstack/svelte-query";
   import type { QueryResultType } from "@rocicorp/zero";
+  import { APIClient, eq } from "$lib/effect";
+  import { Effect } from "effect";
 
   interface Props {
     thisOrg: NonNullable<QueryResultType<typeof queries.orgs.thisOrg>>;
@@ -21,9 +22,10 @@
 
   const z = useZero();
   const form = superForm(
+    // this is fine bc we display this only after thats loaded and this form is used to mutate this
     { name: thisOrg.name },
     {
-      validators: zod(workspaceFormSchema),
+      validators: effectClient(WorkspaceFormSchema),
       SPA: true,
       resetForm: false,
       applyAction: false,
@@ -49,25 +51,22 @@
   );
   const { form: formData, enhance, delayed } = form;
 
-  const imageMutation = createMutation(() => ({
-    mutationFn: async (file: File) => {
-      const { data, error } = await edenRaw.workspace.image.patch(
-        {
-          image: file,
-        },
-        {
-          headers: {
-            transformed: true,
-          },
-        }
-      );
-      if (error)
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to update workspace image", { cause: error });
-      return data;
-    },
-  }));
+  const imageMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["updateWorkspaceImage"],
+      mutationFn: Effect.fnUntraced(function* (file: File) {
+        const client = yield* APIClient;
+
+        const payload = new FormData();
+        payload.append("image", file);
+
+        return yield* client.Workspaces.updateWorkspaceImage({
+          payload,
+          withResponse: true,
+        });
+      }),
+    })
+  );
 
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
@@ -90,7 +89,7 @@
         <ImageCropper.UploadTrigger>
           <ImageCropper.Preview />
           {#if thisOrg?.logo}
-            <div class="bg-muted absolute -bottom-2 -right-2 flex items-center rounded-full p-2">
+            <div class="absolute -bottom-2 -right-2 flex items-center rounded-full bg-muted p-2">
               <UploadIcon class="size-4" />
             </div>
           {/if}

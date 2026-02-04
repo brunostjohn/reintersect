@@ -1,25 +1,35 @@
 {
-  "extends": "@reintersect/typescript-config/base.json",
-  "exclude": [
-    ".sst/**/*",
-    "dist/**/*",
-    ".swc/**/*",
-    ".workflows/**/*",
-    ".workflows/**",
-    ".workflows/*"
-  ],
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "disableSizeLimit": true,
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["bun-types"],
-    "jsx": "react",
-    "declaration": false,
-    "declarationMap": false,
+    "types": ["bun-types", "effect"],
+    "jsx": "react-jsx",
     "incremental": true,
+    "composite": true,
+    "outDir": "dist",
+    "rootDir": "src",
     "paths": {
       "@/*": ["./src/*"],
       "@workflows/*": ["./workflows/*"],
       "@workflows": ["./workflows"]
     }
-  }
+  },
+  "include": ["src/**/*"],
+  "exclude": [".sst/**/*", "dist/**/*", ".swc/**/*", ".workflows/**/*"],
+  "references": [
+    { "path": "../../packages/database" },
+    { "path": "../../packages/rivetkit-effect" },
+    { "path": "../../packages/better-auth-electron" },
+    { "path": "../../packages/ui" }
+  ],
+  "plugins": [
+    {
+      "name": "@effect/language-service"
+    },
+    {
+      "name": "typescript-svelte-plugin"
+    }
+  ]
 }

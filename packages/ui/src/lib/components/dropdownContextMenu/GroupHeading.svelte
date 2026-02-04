@@ -12,7 +12,7 @@
     dropdownClass?: string;
   }
 
-  let {
+  const {
     children,
     class: className = undefined,
     contextMenuClass = undefined,

@@ -8,7 +8,7 @@
   import TeamSkeleton from "./TeamSkeleton.svelte";
   import TeamSubscribeToggle from "./TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { getRedirectUrl } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { Sticker } from "@reintersect/ui/icons";
@@ -26,6 +26,8 @@
   const thisCircleQuery = useZeroQuery((ctx) =>
     queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: slug })
   );
+
+  $inspect(thisCircleQuery.current);
 
   const bannerUrl = $derived(
     thisCircleQuery.current?.image

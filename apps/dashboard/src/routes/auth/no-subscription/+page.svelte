@@ -96,7 +96,7 @@
       <div class="grid gap-3"></div>
       <Button
         type="submit"
-        class="bg-brand-700 hover:bg-brand-600 mx-auto w-full max-w-sm text-white"
+        class="mx-auto w-full max-w-sm bg-brand-700 text-white hover:bg-brand-600"
         onclick={() => mutation.mutate()}
         disabled={mutation.isPending}
       >

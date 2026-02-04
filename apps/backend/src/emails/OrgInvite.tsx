@@ -1,33 +1,54 @@
 import { Container, Section } from "@react-email/components";
-import * as React from "react";
-import { resend } from "./resend";
-import { EmailShell } from "./EmailShell";
-import { Button, Text } from "./components";
 import { startSpan } from "@sentry/node";
+import { Effect } from "effect";
+import * as React from "react";
+import { Resend } from "@/services";
+import { Button, Text } from "./components";
+import { EmailShell } from "./EmailShell";
+import { resend as resendClient } from "./resend";
 
 interface OrgInviteEmailProps {
   url?: string;
   inviterName: string;
   organizationName: string;
 }
-export const sendOrgInviteEmail = async (
+
+export const sendOrgInviteEmail = Effect.fn("sendOrgInviteEmail")(function* ({
+  email,
+  url,
+  inviterName,
+  organizationName,
+}: OrgInviteEmailProps & { email: string }) {
+  const resend = yield* Resend;
+
+  return yield* resend.emails.send({
+    from: "Reintersect <hello@reintersect.com>",
+    to: email,
+    subject: `${inviterName} has invited you to join ${organizationName} on Reintersect.`,
+    react: (
+      <OrgInviteEmail url={url} inviterName={inviterName} organizationName={organizationName} />
+    ),
+  });
+});
+
+export const sendOrgInviteEmailAsync = async (
   email: string,
   url: string,
   inviterName: string,
-  organizationName: string
+  organizationName: string,
 ) =>
-  startSpan({ op: "http.client", name: "sendOrgInviteEmail" }, async (span) => {
+  startSpan({ name: "sendOrgInviteEmail", op: "http.client" }, async (span) => {
     span.setAttribute("http.request.method", "POST");
     span.setAttribute("server.address", "resend");
     span.setAttribute("external.service", "resend");
 
-    const response = await resend.emails.send({
+    const response = await resendClient.emails.send({
       from: "Reintersect <hello@reintersect.com>",
-      to: email,
-      subject: `${inviterName} has invited you to join ${organizationName} on Reintersect`,
       react: (
-        <OrgInviteEmail url={url} inviterName={inviterName} organizationName={organizationName} />
+        <OrgInviteEmail inviterName={inviterName} organizationName={organizationName} url={url} />
       ),
+      subject: `${inviterName} has invited you to join ${organizationName} on Reintersect`,
+      to: email,
     });
 
     span.setAttribute("http.response.status_code", response.data ? 200 : 500);
@@ -37,14 +58,14 @@ export const sendOrgInviteEmail = async (
 
 export const OrgInviteEmail = ({ url, inviterName, organizationName }: OrgInviteEmailProps) => (
   <EmailShell
-    title={`${inviterName} has invited you to join ${organizationName} on Reintersect.`}
     preview={`You're receiving this email because you've been invited to join ${organizationName} on Reintersect. If this wasn't you, please ignore this email.`}
+    title={`${inviterName} has invited you to join ${organizationName} on Reintersect.`}
   >
     <Container
       style={{
         margin: "0 auto",
-        padding: "20px",
         maxWidth: "560px",
+        padding: "20px",
       }}
     >
       <Text>
@@ -60,9 +81,9 @@ export const OrgInviteEmail = ({ url, inviterName, organizationName }: OrgInvite
 );
 
 OrgInviteEmail.PreviewProps = {
-  url: "https://reintersect.com",
   inviterName: "John Doe",
   organizationName: "Acme Inc",
+  url: "https://reintersect.com",
 } as OrgInviteEmailProps;
 
 export default OrgInviteEmail;

@@ -39,7 +39,7 @@ export const generateEmojiColourMaps = async () => {
   console.log("Generating emoji colour maps...");
   const bar = new SingleBar(
     { format: "generating emoji map [{bar}] {percentage}% | ETA: {eta}s | {value}/{total}" },
-    Presets.shades_grey
+    Presets.shades_grey,
   );
   bar.start(Object.keys(emojiData.emojis).length, 0);
 
@@ -104,7 +104,7 @@ const processOneEmoji = async (emojiText: string, emojiMaps: Record<string, Colo
       paletteArray.map(([r, g, b]) => hex(r, g, b)).toSorted()?.[
         Math.round((paletteArray.length / 4) * 3)
       ] ?? "#000000",
-      0.9
+      0.9,
     ),
     borderStyleReacted: paletteArray
       .slice(0, 3)

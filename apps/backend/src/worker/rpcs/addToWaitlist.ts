@@ -12,14 +12,14 @@ export const AddToWaitlist = makeRpc({
   }).pipe(Schema.asSchema),
   run: Effect.fn("addToWaitlist")(function* ({ email }) {
     const db = yield* PrismaService;
-    yield* Effect.annotateCurrentSpan({ "email": email });
+    yield* Effect.annotateCurrentSpan({ email: email });
 
     const existingUser = yield* db.user.findUnique({
       where: { email },
     });
 
     if (existingUser) {
-      yield* Effect.annotateCurrentSpan({ "action": "user_exists" });
+      yield* Effect.annotateCurrentSpan({ action: "user_exists" });
       return {
         success: false,
         message: "An account with this email already exists.",
@@ -32,7 +32,7 @@ export const AddToWaitlist = makeRpc({
     });
 
     if (existingWaitlist) {
-      yield* Effect.annotateCurrentSpan({ "action": "already_in_waitlist" });
+      yield* Effect.annotateCurrentSpan({ action: "already_in_waitlist" });
       return {
         success: false,
         message: "This email is already on the waitlist.",

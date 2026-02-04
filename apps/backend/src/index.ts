@@ -1,15 +1,150 @@
 import "./sentry";
 
-import { Logestic } from "logestic";
-import { log } from "./log";
-import { app } from "./app";
+import { DevTools } from "@effect/experimental";
+import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
+import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { PrismaService } from "@reintersect/database";
+import { captureException } from "@sentry/bun";
+import { Effect, Layer, Logger, LogLevel } from "effect";
+import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
+import { Api } from "./api";
+import { dev } from "./dev";
+import { LoggerLayer } from "./log";
+import {
+  AssetApiLive,
+  BetterAuth,
+  Health,
+  InviteRPCLive,
+  MCP,
+  MCPRoot,
+  MemberApiLive,
+  MemberRPCLive,
+  NotificationRPCLive,
+  OAuthAuthorizationServer,
+  OAuthProtectedResource,
+  OnboardingApiLive,
+  OrganisationApiLive,
+  OrganisationRPCLive,
+  PosthogProxy,
+  Rivet,
+  SentryProxy,
+  TeamApiLive,
+  WorkspaceApiLive,
+  WorkspaceRPCLive,
+  ZeroApiLive,
+} from "./routes";
+import { AllRPCs } from "./rpc";
+import { effectOpenTelemetry } from "./sentry";
+import {
+  BackgroundJobs,
+  BetterAuth as BetterAuthService,
+  LivePrismaLayer,
+  MeilisearchService,
+  Notifications,
+  PosthogService,
+  RedisClientService,
+  RedisKeyValueStoreLayer,
+  Resend,
+  S3Service,
+  Stripe,
+  WaitTokens,
+  Zero,
+} from "./services";
 
-export { type Auth } from "./auth";
-export { type App } from "./app";
+export type { Auth } from "./auth";
 export { ac } from "./auth/acl";
 
-app
-  .use(Logestic.preset("common"))
-  .listen(process.env.IN_PLAYWRIGHT ? 3007 : 3000, () =>
-    log.info("Server is running on port 3000")
-  );
+const RPCLayer = AllRPCs.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      WorkspaceRPCLive,
+      InviteRPCLive,
+      MemberRPCLive,
+      OrganisationRPCLive,
+      NotificationRPCLive,
+      AuthRpcMiddlewareLive,
+      OrgRpcMiddlewareLive,
+      PaidRpcMiddlewareLive,
+    ),
+  ),
+);
+
+const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
+  openapiPath: dev ? "/docs/openapi.json" : undefined,
+}).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      AssetApiLive,
+      MemberApiLive,
+      OnboardingApiLive,
+      OrganisationApiLive,
+      TeamApiLive,
+      WorkspaceApiLive,
+      ZeroApiLive,
+    ),
+  ),
+);
+
+const DocsRoute = dev
+  ? HttpApiScalar.layerHttpLayerRouter({
+      api: Api,
+      path: "/docs",
+    })
+  : Layer.empty;
+
+const AdditionalRoutes = HttpLayerRouter.addAll([
+  BetterAuth,
+  OAuthAuthorizationServer,
+  OAuthProtectedResource,
+  MCP,
+  MCPRoot,
+  Rivet,
+  Health,
+  PosthogProxy,
+  SentryProxy,
+]);
+
+const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer).pipe(
+  Layer.provide(
+    HttpLayerRouter.cors({
+      allowedOrigins: dev
+        ? [`http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`]
+        : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
+      allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
+      credentials: true,
+    }),
+  ),
+);
+
+const LayersLive = Layer.mergeAll(
+  BunHttpServer.layer({
+    port: process.env.IN_PLAYWRIGHT ? 3007 : 3000,
+  }),
+  dev ? DevTools.layer() : Layer.empty,
+  effectOpenTelemetry,
+  dev ? Logger.pretty : LoggerLayer,
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  MeilisearchService.Default,
+  PosthogService.Default,
+  S3Service.Default,
+  Stripe.Default,
+  BunFileSystem.layer,
+  RedisClientService.Default,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
+  BackgroundJobs.Default,
+  Notifications.Default,
+  BetterAuthService.Default,
+  Zero.Default,
+  FetchHttpClient.layer,
+  Resend.Default,
+);
+
+const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));
+
+MainRunnable.pipe(
+  Layer.launch,
+  dev ? Logger.withMinimumLogLevel(LogLevel.Trace) : Effect.map((n) => n),
+  Effect.onError((e) => Effect.sync(() => captureException(e))),
+  BunRuntime.runMain,
+);

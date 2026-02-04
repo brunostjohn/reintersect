@@ -51,9 +51,9 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
                           async () => {
                             // console.log({name:job.name, payload:job.data});
                             await emit.single(job);
-                          }
+                          },
                         );
-                      }
+                      },
                     );
                   },
                   {
@@ -67,19 +67,19 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
                     },
                     concurrency: 50,
                     telemetry: new BullMQOtel(`background-jobs-notifications`),
-                  }
+                  },
                 ),
               catch: (error) =>
                 new CreateWorkerError({ originalError: Option.fromNullable(error) }),
             });
           }),
-          (handle) => Effect.promise(() => handle.close())
-        )
+          (handle) => Effect.promise(() => handle.close()),
+        ),
       );
 
       return {
         getStream: Effect.succeed(stream),
       };
     }),
-  }
+  },
 ) {}

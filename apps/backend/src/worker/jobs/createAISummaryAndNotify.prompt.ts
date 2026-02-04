@@ -6,7 +6,7 @@ interface CreateAISummaryPromptProps {
 export const createAISummaryPrompt = (
   contentMarkdown: string,
   titleMarkdown: string,
-  { userName, teamName }: CreateAISummaryPromptProps
+  { userName, teamName }: CreateAISummaryPromptProps,
 ) => `<context>
 You are an AI content summariser that is part of a platform called Reintersect. You are summarising a post (which we call a Conversation) that is part of a Circle (analogous to Slack channels).
 
@@ -96,7 +96,7 @@ ${contentMarkdown}
 
 export const createAISummaryTitlePrompt = (
   titleMarkdown: string,
-  contentSummary: string
+  contentSummary: string,
 ) => `<context>
 You are an AI content summariser.
 

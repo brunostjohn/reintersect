@@ -104,7 +104,7 @@ class Frecency {
     frecency: FrecencyData,
     searchQuery: string | undefined,
     selectedId: string,
-    now: number
+    now: number,
   ): void {
     if (!searchQuery) return;
 
@@ -147,7 +147,7 @@ class Frecency {
     frecency: FrecencyData,
     searchQuery: string | undefined,
     selectedId: string,
-    now: number
+    now: number,
   ): void {
     const selections = frecency.selections;
     const previousSelection = selections[selectedId];
@@ -289,7 +289,7 @@ class Frecency {
           (result as any)._frecencyScore = this._calculateScore(
             selection.selectedAt,
             selection.timesSelected,
-            now
+            now,
           );
           return;
         }

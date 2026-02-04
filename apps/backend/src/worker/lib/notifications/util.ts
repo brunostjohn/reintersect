@@ -1,10 +1,13 @@
-import { Schema, Effect, Option, Array, pipe } from "effect";
+import { Schema, Effect, Option, Array, pipe, Channel, Sink, Stream } from "effect";
 import type { ChainableCommander, Redis, Cluster } from "ioredis";
-import { RedisClientService, RedisError } from "@/services";
+import { RedisClientService } from "@/services";
+import { RedisError } from "@/errors";
 import type { DigestOptions, Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { stringify } from "superjson";
 import { NotificationsOnWorker } from "@/worker/services";
+import { NotificationSchema } from "@/schema";
+import { NodeInspectSymbol } from "effect/Inspectable";
 
 export const digestPayloadSchema = Schema.Struct({
   memberId: Schema.String,
@@ -17,17 +20,18 @@ export const tryRedis = Effect.fn(function* <T>(fn: (redis: Redis | Cluster) => 
 
   return yield* Effect.tryPromise({
     try: async () => await fn(redis.getConnection),
-    catch: (error) => new RedisError({ originalError: Option.fromNullable(error) }),
+    catch: (error) => new RedisError({ message: "Redis operation failed", originalError: error }),
   });
 });
 
 export const tryPipeline = <Ret>(
   fn: (txn: ChainableCommander) => Promise<Ret>,
-  txn: ChainableCommander
+  txn: ChainableCommander,
 ) =>
   Effect.tryPromise({
     try: async () => await fn(txn),
-    catch: (error) => new RedisError({ originalError: Option.fromNullable(error) }),
+    catch: (error) =>
+      new RedisError({ message: "Redis pipeline operation failed", originalError: error }),
   });
 
 export const notificationKey = (memberId: string) => `reintersect::notifications::{${memberId}}`;
@@ -39,19 +43,19 @@ export const digestDateTimeKey = (memberId: string, digestKey: string) =>
 export const checkIfHasDigestKeySingle = (
   digestKey: string,
   memberId: string,
-  pipeline: ChainableCommander
+  pipeline: ChainableCommander,
 ) => pipeline.get(digestDateTimeKey(memberId, digestKey));
 
 export const checkIfHasDigestKey = Effect.fn("notifications.checkIfHasDigestKey")(function* (
   digestKey: string,
-  memberIds: string[]
+  memberIds: string[],
 ) {
   const redis = yield* RedisClientService;
   const pipeline = redis.getConnection.pipeline();
 
   pipe(
     memberIds,
-    Array.forEach((memberId) => checkIfHasDigestKeySingle(digestKey, memberId, pipeline))
+    Array.forEach((memberId) => checkIfHasDigestKeySingle(digestKey, memberId, pipeline)),
   );
 
   return yield* tryPipeline(async () => await pipeline.exec(), pipeline).pipe(
@@ -63,9 +67,9 @@ export const checkIfHasDigestKey = Effect.fn("notifications.checkIfHasDigestKey"
           memberId: memberIds[index],
           hasDigestKey: !!(result as string),
         })),
-        Option.fromNullable
-      )
-    )
+        Option.fromNullable,
+      ),
+    ),
   );
 });
 
@@ -83,7 +87,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     tags,
     deleteKeys,
   }: Notification & { notificationType: string },
-  txn?: ChainableCommander
+  txn?: ChainableCommander,
 ) {
   const db = yield* PrismaService;
   const redis = yield* RedisClientService;
@@ -106,7 +110,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
         secondaryActionLabel: secondaryAction?.label,
         secondaryActionUrl: secondaryAction?.url,
         tags,
-      }))
+      })),
     ),
   });
 
@@ -117,12 +121,9 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     Array.forEach((notification) =>
       pipeline.publish(
         notificationKey(notification.memberId),
-        stringify({
-          type: "notification",
-          notification,
-        })
-      )
-    )
+        stringify(Schema.encodeSync(NotificationSchema)(notification)),
+      ),
+    ),
   );
 
   if (!txn) yield* tryPipeline(async () => await pipeline.exec(), pipeline);
@@ -161,19 +162,19 @@ export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDe
     yield* Effect.log({ notificationIds }, "Deleted notifications");
 
     return notificationIds;
-  }
+  },
 );
 
 export const createDigestKeys = (
   memberIds: string[],
   digestKey: string,
-  txn: ChainableCommander
+  txn: ChainableCommander,
 ) => {
   const timenow = Date.now();
 
   pipe(
     memberIds,
-    Array.forEach((memberId) => txn.set(digestDateTimeKey(memberId, digestKey), timenow))
+    Array.forEach((memberId) => txn.set(digestDateTimeKey(memberId, digestKey), timenow)),
   );
 };
 
@@ -203,11 +204,11 @@ export const saveEventIdx = (
   eventIdx: string[] | string,
   memberId: string,
   digestKey: string,
-  txn: ChainableCommander
+  txn: ChainableCommander,
 ) => {
   txn.lpush(
     digestArrayKey(memberId, digestKey),
-    ...(Array.isArray(eventIdx) ? eventIdx : [eventIdx])
+    ...(Array.isArray(eventIdx) ? eventIdx : [eventIdx]),
   );
 };
 
@@ -215,18 +216,18 @@ export const saveEventIdxToAllMembers = (
   eventIdx: string[] | string,
   memberIds: string[],
   digestKey: string,
-  txn: ChainableCommander
+  txn: ChainableCommander,
 ) =>
   pipe(
     memberIds,
-    Array.forEach((memberId) => saveEventIdx(eventIdx, memberId, digestKey, txn))
+    Array.forEach((memberId) => saveEventIdx(eventIdx, memberId, digestKey, txn)),
   );
 
 export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function* (
   memberIds: string[],
   jobId: string,
   digest: DigestOptions,
-  payload: unknown
+  payload: unknown,
 ) {
   const queue = yield* NotificationsOnWorker;
 
@@ -238,7 +239,7 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
         payload: {
           digestKey: digest.key,
           memberId,
-          payload
+          payload,
         },
         digestKey: digest.key,
         memberId,
@@ -249,7 +250,7 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
           id: `${jobId}-${memberId}`,
         },
       },
-    }))
+    })),
   );
   yield* queue.addBulk(jobs);
 });

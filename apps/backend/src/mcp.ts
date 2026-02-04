@@ -74,7 +74,7 @@ export const mcp = withMcpAuth(auth, (req, session) => {
       verboseLogs: dev,
       maxDuration: 60,
       basePath: "/",
-    }
+    },
   )(req);
 });
 

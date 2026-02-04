@@ -42,23 +42,23 @@ const storageAdapter = (storage: Storage) => {
 export const setupIPC = (opts: { namespace?: string | undefined } = {}) => {
   opts.namespace ??= "better-auth";
   contextBridge.exposeInMainWorld("requestAuth", () =>
-    ipcRenderer.invoke(`${opts.namespace}:request-auth`)
+    ipcRenderer.invoke(`${opts.namespace}:request-auth`),
   );
   contextBridge.exposeInMainWorld(
     "onAuthenticated",
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (callback: (user: User & Record<string, any>) => unknown) => {
       ipcRenderer.on(`${opts.namespace}:authenticated`, (_event, user) => callback(user));
-    }
+    },
   );
   contextBridge.exposeInMainWorld(
     "onAuthError",
     (callback: (context: BetterFetchError & { path: string }) => unknown) => {
       ipcRenderer.on(`${opts.namespace}:error`, (_event, context) => callback(context));
-    }
+    },
   );
   contextBridge.exposeInMainWorld("signOut", async () =>
-    ipcRenderer.invoke(`${opts.namespace}:sign-out`)
+    ipcRenderer.invoke(`${opts.namespace}:sign-out`),
   );
 };
 
@@ -84,7 +84,7 @@ export const electronClient = (options: ElectronClientOptions) => {
     /^(?!\.)(?!.*\.\.)(?!.*\.$)[^.]+\.[^.]+$/.test(scheme)
   ) {
     console.warn(
-      "The provided scheme does not follow the reverse domain name notation. For example: `app.example.com` -> `com.example.app`."
+      "The provided scheme does not follow the reverse domain name notation. For example: `app.example.com` -> `com.example.app`.",
     );
   }
 

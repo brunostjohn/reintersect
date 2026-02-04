@@ -4,25 +4,26 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "build": "tsdown",
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",
     "test": "vitest run"
   },
   "exports": {
     "./": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts",
-      "require": "./src/index.ts"
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.mjs"
     },
     "./client": {
-      "types": "./src/client.ts",
-      "import": "./src/client.ts",
-      "require": "./src/client.ts"
+      "types": "./dist/client.d.mts",
+      "import": "./dist/client.mjs",
+      "require": "./dist/client.mjs"
     },
     "./proxy": {
-      "types": "./src/proxy.ts",
-      "import": "./src/proxy.ts",
-      "require": "./src/proxy.ts"
+      "types": "./dist/proxy.d.mts",
+      "import": "./dist/proxy.mjs",
+      "require": "./dist/proxy.mjs"
     }
   },
   "prettier": "@reintersect/prettier-config",
@@ -37,6 +38,7 @@
     "better-call": "catalog:",
     "better-sqlite3": "^12.2.0",
     "electron": "~39.2.6",
+    "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "catalog:"

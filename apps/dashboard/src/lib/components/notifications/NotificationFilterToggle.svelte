@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useZeroQuery } from "$lib/components/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
@@ -35,7 +35,7 @@
 </script>
 
 <button
-  class="border-border text-muted-foreground hover:bg-muted flex items-center justify-center gap-2 rounded-full border px-4 py-2 transition-all"
+  class="flex items-center justify-center gap-2 rounded-full border border-border px-4 py-2 text-muted-foreground transition-all hover:bg-muted"
   class:bg-muted={checked}
   class:text-primary={checked}
   onclick={() => {
@@ -52,6 +52,6 @@
   <span class="text-sm">{label}</span>
 
   {#if count}
-    <span class="text-primary ml-1 text-xs">{count}</span>
+    <span class="ml-1 text-xs text-primary">{count}</span>
   {/if}
 </button>

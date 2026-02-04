@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { Separator, Timestamp } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import type { JSONContent } from "@tiptap/core";

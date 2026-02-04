@@ -1,11 +1,6 @@
-import { Data, Effect, Redacted, Config } from "effect";
+import { Effect, Redacted, Config } from "effect";
 import StripeClient from "stripe";
-
-export class StripeError extends Data.TaggedError("StripeError")<{
-  originalError: unknown;
-  message: string;
-  method: string;
-}> {}
+import { StripeError } from "@/errors";
 
 export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/stripe/Stripe", {
   effect: Effect.gen(function* () {
@@ -25,7 +20,7 @@ export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/strip
         retrieve: Effect.fn("stripe.subscriptions.retrieve")(function* (
           subscriptionId: string,
           params?: StripeClient.SubscriptionRetrieveParams,
-          otherOptions?: StripeClient.RequestOptions
+          otherOptions?: StripeClient.RequestOptions,
         ) {
           return yield* Effect.tryPromise({
             try: async () =>
@@ -43,7 +38,7 @@ export class Stripe extends Effect.Service<Stripe>()("@reintersect/backend/strip
         update: Effect.fn("stripe.subscriptionItems.update")(function* (
           subscriptionItemId: string,
           options: StripeClient.SubscriptionItemUpdateParams,
-          otherOptions?: StripeClient.RequestOptions
+          otherOptions?: StripeClient.RequestOptions,
         ) {
           return yield* Effect.tryPromise({
             try: async () =>

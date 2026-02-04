@@ -1,7 +1,7 @@
 import { Effect, Schema, Option } from "effect";
 import { RedisClientService } from "@/services";
 import { JobsOptions, Queue } from "bullmq";
-import { CreateQueueError } from "@/services/notifications";
+import { CreateQueueError } from "@/errors";
 
 export class AddBulkError extends Schema.TaggedError<AddBulkError>("AddBulkError")("AddBulkError", {
   originalError: Schema.Option(Schema.Any),
@@ -29,7 +29,7 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
             name: string;
             data: unknown;
             opts: JobsOptions;
-          }[]
+          }[],
         ) {
           return yield* Effect.tryPromise({
             try: () => queue.addBulk(addBulkOptions),
@@ -38,5 +38,5 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
         }),
       };
     }),
-  }
+  },
 ) {}

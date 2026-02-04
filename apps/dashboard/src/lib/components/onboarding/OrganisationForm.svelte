@@ -1,19 +1,20 @@
 <script lang="ts">
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { zod, zodClient } from "sveltekit-superforms/adapters";
+  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { organisationFormSchema } from "./organisationFormSchema";
-  import { edenRaw, type InferInput } from "$lib/backendClient";
+  import { OrganisationFormSchema, type OrganisationForm } from "./organisationFormSchema";
+  import { eq, APIClient } from "$lib/effect";
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
+  import { Effect, Option, Schema } from "effect";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -23,31 +24,34 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-  const createOrgMutation = createMutation(() => ({
-    mutationFn: async (data: InferInput["workspace"]["post"]["body"]) => {
-      const { data: result, error } = await edenRaw.workspace.post(data, {
-        headers: {
-          transformed: true,
-        },
-      });
-      if (error)
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to create workspace", { cause: error });
-      return result;
-    },
-    onError: (e) => {
-      captureException(e);
-      toast.error("Failed to create workspace");
-    },
-  }));
-  const form = superForm(defaults(zod(organisationFormSchema)), {
+  const createOrgMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["createOrg"],
+      mutationFn: Effect.fnUntraced(function* ({ name, logo }: OrganisationForm) {
+        const client = yield* APIClient;
+
+        const payload = new FormData();
+        if (name) payload.append("name", name);
+        if (Option.isSome(logo)) payload.append("logo", logo.value);
+
+        return yield* client.Workspaces.createWorkspace({
+          payload,
+          withResponse: true,
+        });
+      }),
+      onError: (e) => {
+        captureException(e);
+        toast.error("Failed to create workspace");
+      },
+    })
+  );
+  const form = superForm(defaults(effectAdapter(OrganisationFormSchema.pipe(Schema.mutable))), {
     SPA: true,
-    validators: zodClient(organisationFormSchema),
+    validators: effectClient(OrganisationFormSchema.pipe(Schema.mutable)),
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
-      const org = await createOrgMutation.mutateAsync({
+      const [org, _] = await createOrgMutation.mutateAsync({
         name: data.name,
         logo: data.logo,
       });
@@ -57,7 +61,7 @@
       await qc.invalidateQueries({ queryKey: ["authContext"] });
       await qc.refetchQueries({ queryKey: ["authContext"] });
 
-      if (!renderInCard) await goto(resolve("/onboarding/subscription"));
+      if (!renderInCard) await goto(resolve("/auth/no-subscription"));
 
       if (renderInCard) await goto(resolve("/"));
 
@@ -70,7 +74,7 @@
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.logo = file;
+    $formData.logo = Option.some(file);
   };
 
   useTitle((titleStore) => {
@@ -114,7 +118,7 @@
         {/key}
         <div>
           <p class="text-sm font-medium">Your workspace's profile picture</p>
-          <small class="text-muted-foreground m-0 p-0 text-xs leading-none">
+          <small class="m-0 p-0 text-xs leading-none text-muted-foreground">
             It'll help your team recognise your workspace.
           </small>
         </div>
@@ -131,7 +135,7 @@
       </Form.Field>
 
       <Form.Button
-        class="bg-brand-600 hover:bg-brand-700 mt-4 w-full text-white"
+        class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
         disabled={$delayed}
         type="submit"
       >

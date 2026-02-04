@@ -4,7 +4,7 @@
 
   import { slide } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   import { untrack } from "svelte";
 
@@ -52,7 +52,7 @@
 <div class="mx-4 mt-2">
   {#if teamQuery.current}
     <button
-      class="outline-muted-foreground flex items-center rounded-full border px-4 py-2"
+      class="flex items-center rounded-full border px-4 py-2 outline-muted-foreground"
       onmouseenter={() => (hover = true)}
       onmouseleave={() => (hover = false)}
       onclick={() => onRemove?.()}

@@ -3,6 +3,14 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  typescript-svelte-plugin: 0.3.50
+  "@effect/language-service": 0.56.0
+  tsup: 8.2.4
+  tsdown: 0.20.1
+  rivetkit: 2.0.42
+  effect-query: 0.2.1
+  "@rivetkit/framework-base": 2.0.42
+  "@tanstack/svelte-store": 0.9.0
   ## REMOTION PACKAGES ##
   remotion: 4.0.409
   "@remotion/cli": 4.0.409
@@ -51,6 +59,7 @@ catalog:
   "@effect/cluster": 0.56.1
   "@effect/platform-bun": 0.87.1
   "@effect/platform-node": 0.104.1
+  "@effect/platform-browser": 0.74.0
   "@effect/opentelemetry": 0.61.0
   "@effect/experimental": 0.58.0
   "@effect/vitest": 0.27.0
@@ -76,7 +85,7 @@ catalog:
   "@sveltejs/package": 2.5.4
   "@sveltejs/vite-plugin-svelte": 6.2.1
   "@tanstack/eslint-plugin-query": 5.91.2
-  "@tanstack/svelte-query": 6.0.3
+  "@tanstack/svelte-query": 6.0.18
   "@tanstack/svelte-query-devtools": 6.0.0
   "@sveltejs/adapter-cloudflare": 7.2.4
   svelte: 5.46.0
@@ -129,7 +138,7 @@ catalog:
   immer: ^10.1.1
   vite: 7.3.0
   y-prosemirror: ^1.2.16
-  "@tanstack/query-core": 5.77.2
+  "@tanstack/query-core": 5.90.20
   vite-plugin-devtools-json: ^0.1.0
   vitest: 4.0.16
   jsdom: 27.3.0
@@ -137,7 +146,7 @@ catalog:
   "@testing-library/svelte": 5.2.9
   "@testing-library/jest-dom": 6.4.7
   ## LINTER PACKAGES ##
-  eslint: 9.34.0
+  eslint: 9.39.2
   eslint-config-prettier: 10.1.8
   "@eslint/eslintrc": 3.3.1
   "@eslint/js": 9.34.0
@@ -145,7 +154,7 @@ catalog:
   eslint-config-turbo: 2.5.6
   eslint-plugin-import-x: 4.16.1
   eslint-import-resolver-typescript: 4.4.4
-  eslint-plugin-svelte: 3.12.1
+  eslint-plugin-svelte: 3.14.0
   "@commitlint/config-conventional": ^19.6.0
   "@commitlint/cz-commitlint": ^19.6.1
   "@commitlint/types": ^19.5.0

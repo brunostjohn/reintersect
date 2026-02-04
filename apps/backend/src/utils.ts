@@ -1,10 +1,16 @@
 import { createId } from "@paralleldrive/cuid2";
 import { createHmac } from "crypto";
 import slugify from "slugify";
-import { uploadFile } from "./fs";
-import { createRedis, db, redis } from "./db";
+import { createRedis, redis } from "./db";
 import { dev } from "./dev";
-import { env } from "./env";
+import { Config, Effect, Redacted, Option } from "effect";
+import { PrismaService, PrismaConnectionError } from "@reintersect/database";
+import { PersistedFile } from "@effect/platform/Multipart";
+import { FileSystem } from "@effect/platform";
+import { S3Service } from "./services";
+import { GenericError, HashError, MeilisearchError } from "./errors";
+import { generateTenantToken } from "meilisearch/token";
+import type { TenantTokenGeneratorOptions } from "meilisearch";
 export { dev };
 
 export * from "./effectUtils";
@@ -40,60 +46,116 @@ export const createPubSub = async (channel: string, onError?: (err: Error) => vo
   return { pub, sub };
 };
 
-export const genOrgSlug = async (name: string, id?: string, attempts = 0): Promise<string> => {
-  const slugMaybe = slugify(name, {
-    lower: true,
-    remove: /[^a-zA-Z0-9\d:]/g,
-    strict: true,
-    trim: true,
+export const genOrgSlug = (
+  name: string,
+  id?: string,
+  attempts = 0,
+): Effect.Effect<string, PrismaConnectionError, PrismaService> =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const slugMaybe = slugify(name, {
+      lower: true,
+      remove: /[^a-zA-Z0-9\d:]/g,
+      strict: true,
+      trim: true,
+    });
+
+    const slugAttempts = `${slugMaybe}-${attempts}`;
+
+    const slug = yield* db.organization.findFirst({
+      where: {
+        slug: attempts > 0 ? slugAttempts : slugMaybe,
+      },
+      select: {
+        slug: true,
+        id: true,
+      },
+    });
+
+    if (slug) {
+      return yield* genOrgSlug(name, id, attempts + 1);
+    }
+
+    return attempts > 0 ? slugAttempts : slugMaybe;
   });
 
-  const slugAttempts = `${slugMaybe}-${attempts}`;
+export const uploadUserImage = Effect.fn("utils.uploadUserImage")(function* (
+  { path, contentType }: PersistedFile,
+  userId: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { uploadFile } = yield* S3Service;
 
-  const { result: slug } = await db.organization.findFirst({
-    where: {
-      slug: attempts > 0 ? slugAttempts : slugMaybe,
-    },
-    select: {
-      slug: true,
-      id: true,
-    },
-  });
+  const file = yield* fs
+    .readFile(path)
+    .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
+  const key = `userProfiles/${userId}/${createId()}.${contentType.split("/")[1]}`;
 
-  if (slug) {
-    return genOrgSlug(name, id, attempts + 1);
-  }
-
-  return attempts > 0 ? slugAttempts : slugMaybe;
-};
-
-export const uploadUserImage = async (image: File, userId: string) => {
-  const file = await image.arrayBuffer();
-  const key = `userProfiles/${userId}/${createId()}.${image.type.split("/")[1]}`;
-  await uploadFile({
+  yield* uploadFile({
     key,
     file,
   });
 
   return key;
-};
+});
 
-export const uploadOrgImage = async (image: File, orgId: string) => {
-  const file = await image.arrayBuffer();
-  const key = `orgProfiles/${orgId}/${createId()}.${image.type.split("/")[1]}`;
-  await uploadFile({
+export const uploadOrgImage = Effect.fn("utils.uploadOrgImage")(function* (
+  { path, contentType }: PersistedFile,
+  orgId: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const { uploadFile } = yield* S3Service;
+
+  const file = yield* fs
+    .readFile(path)
+    .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
+  const key = `orgProfiles/${orgId}/${createId()}.${contentType.split("/")[1]}`;
+
+  yield* uploadFile({
     key,
     file,
   });
 
   return key;
-};
+});
 
-export const createIntercomHash = (userId: string) =>
-  createHmac("sha256", env.INTERCOM_HMAC_KEY).update(userId).digest("hex");
+export const createIntercomHash = Effect.fn("utils.createIntercomHash")(function* (userId: string) {
+  const key = yield* Config.redacted("INTERCOM_HMAC_KEY").pipe(
+    Effect.mapError(() => new HashError({ message: "Failed to get Intercom hash key" })),
+  );
 
-export const createFeaturebaseHash = (userId: string) =>
-  createHmac("sha256", env.FEATUREBASE_USER_HASH_KEY).update(userId).digest("hex");
+  const hash = yield* Effect.try({
+    try: () => createHmac("sha256", Redacted.value(key)).update(userId).digest("hex"),
+    catch: () => new HashError({ message: "Failed to create Intercom hash" }),
+  });
+
+  return hash;
+});
+
+export const createFeaturebaseHash = Effect.fn("utils.createFeaturebaseHash")(function* (
+  userId: string,
+) {
+  const key = yield* Config.redacted("FEATUREBASE_USER_HASH_KEY").pipe(
+    Effect.mapError(() => new HashError({ message: "Failed to get Featurebase hash key" })),
+  );
+
+  const hash = yield* Effect.try({
+    try: () => createHmac("sha256", Redacted.value(key)).update(userId).digest("hex"),
+    catch: () => new HashError({ message: "Failed to create Featurebase hash" }),
+  });
+
+  return hash;
+});
+
+export const generateMeilisearchToken = Effect.fn("utils.generateMeilisearchToken")(function* (
+  options: TenantTokenGeneratorOptions,
+) {
+  return yield* Effect.tryPromise({
+    try: async () => await generateTenantToken(options),
+    catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+  });
+});
 
 export const validatePaid = async (orgId: string) => {
   // TEMPORARILY DISABLED UNTIL MIGRATION IS COMPLETED

@@ -175,32 +175,32 @@ type UnCacheResultPromise<T, A, O extends Operation> = Promise<{
 
 type AutoRequiredArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaAutoArgs>
+  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaAutoArgs>,
 ) => CacheResultPromise<T, A, O>;
 
 type AutoOptionalArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaAutoArgs>
+  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaAutoArgs>,
 ) => CacheResultPromise<T, A, O>;
 
 type CacheRequiredArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaCacheArgs>
+  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaCacheArgs>,
 ) => CacheResultPromise<T, A, O>;
 
 type CacheOptionalArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaCacheArgs>
+  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaCacheArgs>,
 ) => CacheResultPromise<T, A, O>;
 
 type UncacheRequiredArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaUncacheArgs>
+  args: Prisma.Exact<A, Prisma.Args<T, O> & PrismaUncacheArgs>,
 ) => UnCacheResultPromise<T, A, O>;
 
 type UncacheOptionalArgsFunction<O extends Operation> = <T, A>(
   this: T,
-  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaUncacheArgs>
+  args?: Prisma.Exact<A, Prisma.Args<T, O> & PrismaUncacheArgs>,
 ) => UnCacheResultPromise<T, A, O>;
 
 type OperationsConfig<RequiredArg extends Operation[], OptionalArg extends Operation[]> = {
@@ -460,7 +460,7 @@ export type RedisCacheCommands = Record<
       redis: Redis | Cluster,
       key: string,
       value: string,
-      ttl: number
+      ttl: number,
     ) => Promise<RedisCacheResultOrError>;
   }
 >;

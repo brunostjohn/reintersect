@@ -24,7 +24,7 @@
   );
 
   let search = $state("");
-  let searchCleaned = $derived(search.trim());
+  const searchCleaned = $derived(search.trim());
   let searchBox = $state<HTMLInputElement | null>(null);
 
   useTitle((titleStore) => {
@@ -154,9 +154,9 @@
   <div class="flex h-full w-full max-w-full flex-col overflow-x-hidden">
     <div class="flex w-full items-center gap-4 border-b p-4">
       {#if !searchQuery.loading}
-        <Search class="text-muted-foreground size-6" />
+        <Search class="size-6 text-muted-foreground" />
       {:else if searchCleaned.length > 0}
-        <LoaderCircle class="text-muted-foreground size-6 animate-spin" />
+        <LoaderCircle class="size-6 animate-spin text-muted-foreground" />
       {/if}
       <Command.Input renderNothing>
         {#snippet child({ props })}

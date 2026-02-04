@@ -4,7 +4,7 @@
   import { useZero } from "$lib/components/zero";
   import { toast } from "svelte-sonner";
   import { dev } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 

@@ -8,14 +8,14 @@
     size?: "sm" | "xs";
   }
 
-  let { time, size = "sm", class: className, ...rest }: Props = $props();
+  const { time, size = "sm", class: className, ...rest }: Props = $props();
 
   const dateTime = $derived(time instanceof Date ? time : new Date(time));
   const timestamp = useTimestamp(() => ({ time: dateTime }));
 </script>
 
 <p
-  class={cn("text-muted-foreground leading-none", size === "xs" ? "text-xs" : "text-sm", className)}
+  class={cn("leading-none text-muted-foreground", size === "xs" ? "text-xs" : "text-sm", className)}
   {...rest}
 >
   <time datetime={dateTime.toISOString()}>

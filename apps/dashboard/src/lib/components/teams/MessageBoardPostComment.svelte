@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Avatar, cn, Timestamp } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import OwnCommentDropdown from "./OwnCommentDropdown.svelte";
   import MessageBoardPostCommentActions from "./MessageBoardPostCommentActions.svelte";

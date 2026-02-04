@@ -9,5 +9,5 @@ export const activeMemberHavingActiveUserId =
       .where("userId", "=", userId)
       .where("deactivated", "=", false)
       .whereExists("user", (q) =>
-        q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+        q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
       );

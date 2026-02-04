@@ -21,6 +21,7 @@ import { posthog } from "./posthog";
 import { register } from "node:module";
 import { NodeSdk } from "@effect/opentelemetry";
 import { env } from "./env";
+import { effectIntegration } from "./utils/effectSentry";
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation =
@@ -76,6 +77,7 @@ const client =
           }),
           zodErrorsIntegration(),
           postgresIntegration(),
+          effectIntegration,
         ],
         environment:
           process.env.APP_ENV === "production" || process.env.APP_STAGE == "production"
@@ -167,6 +169,6 @@ export function sentry() {
             headers,
             path,
             query,
-          }) {}
+          }) {},
         );
 }

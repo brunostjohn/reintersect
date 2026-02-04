@@ -2,10 +2,10 @@
   import { Button, Tooltip } from "@reintersect/ui";
   import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { useAuthContext } from "../AuthGuard.svelte";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     teamSlug: string;

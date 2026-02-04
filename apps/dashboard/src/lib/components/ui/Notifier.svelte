@@ -1,3 +1,28 @@
+<script lang="ts" module>
+  import { NotificationsRPCClient } from "$lib/effect/rpc";
+  import { Effect, Stream } from "effect";
+  import type { Notification } from "@reintersect/backend/schema";
+
+  const notificationSubscriptionAtom = NotificationsRPCClient.runtime.fn(() =>
+    Effect.gen(function* () {
+      const client = yield* NotificationsRPCClient;
+
+      return client("ListenNotifications", void 0);
+    }).pipe(
+      Effect.map((stream) =>
+        stream.pipe(
+          // Cap event accumulation at 100 to prevent memory growth in long sessions
+          Stream.scan<Notification[], Notification>([], (acc, event) => {
+            const updated = [...acc, event];
+            return updated.length > 100 ? updated.slice(-100) : updated;
+          })
+        )
+      ),
+      Stream.unwrap
+    )
+  );
+</script>
+
 <script lang="ts">
   import { useIsDesktop } from "$lib/hooks";
   import { desktop } from "$lib/desktopClient";
@@ -7,14 +32,12 @@
   import { IsIdle } from "runed";
   import { useWindowFocus } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { goto } from "$app/navigation";
-  import { useEdenWebSocket } from "$lib/hooks";
-  import { edenRaw } from "$lib/backendClient";
-  import { parse } from "superjson";
+  import { useAtom, Result } from "@reintersect/effect-atom-svelte";
+  import { onMount } from "svelte";
   import { dev } from "$lib/utils";
-  import { captureException } from "@sentry/sveltekit";
 
   const notificationsQuery = useZeroQuery((ctx) =>
     queries.notifications({ memberId: ctx.memberId, isRead: false })
@@ -36,6 +59,7 @@
   const sendLocalNotification = (
     notification: QueryResultType<typeof queries.notifications>[number]
   ) => {
+    // @ts-expect-error - class component hell
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         notification,
@@ -90,21 +114,25 @@
     if (window.location.pathname !== "/") sendLocalNotification(notification);
   };
 
-  const _socket = useEdenWebSocket(
-    () => edenRaw.notifications.listen.subscribe,
-    () => ({
-      onMessage: async (_, { data }) => {
-        const { message } = data as { message: string };
-        if (!(typeof message === "string")) return;
-        const parsedData = parse(message) as {
-          notification: QueryResultType<typeof queries.notifications>[number];
-        };
-        await weDoneGotANotification(parsedData.notification);
-      },
-      onError: (_ws, data) => {
-        if (dev) console.error("Error in notifications WebSocket", data);
-        captureException(new Error("Error in notifications WebSocket", { cause: data }));
-      },
-    })
-  );
+  const [events, startSubscription] = useAtom(notificationSubscriptionAtom);
+
+  onMount(() => {
+    startSubscription();
+
+    const off = events.subscribe((event) => {
+      const [res] = Result.getOrElse(event, () => null) ?? [];
+      if (res === null) return;
+
+      if (dev) console.log("NEW NOTIFY EVENT!", res);
+
+      // @ts-expect-error - this is a hack to get the type to work
+      weDoneGotANotification(res);
+
+      return event;
+    });
+
+    return () => {
+      off();
+    };
+  });
 </script>

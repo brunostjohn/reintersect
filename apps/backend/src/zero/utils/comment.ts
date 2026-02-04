@@ -15,5 +15,5 @@ export const commentHavingActiveTeamMemberWithActiveMemberIdAndUserId =
   (q: Q) =>
     q.whereExists(
       "post",
-      postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({ memberId, userId, orgId })
+      postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({ memberId, userId, orgId }),
     );

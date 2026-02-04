@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries, mutators } from "@reintersect/backend/zeroSchema";
+  import { queries, mutators } from "@reintersect/backend/zero";
   import ReplyActionButtonWithTooltip from "./ReplyActionButtonWithTooltip.svelte";
   import { Ellipsis, ReplyIcon, SmilePlus } from "@reintersect/ui/icons";
   import ReactionPicker from "./ReactionPicker.svelte";

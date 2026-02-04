@@ -3,12 +3,12 @@
   import { Debounced } from "runed";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     disabled?: boolean;
@@ -74,7 +74,7 @@
     <div class="grid gap-4 p-1">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Add member</h4>
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           Add a member to your Circle. They will be able to access it immediately.
         </p>
       </div>
@@ -111,7 +111,7 @@
                     {member.user?.firstName}
                     {member.user?.lastName}
                   </span>
-                  <span class="text-muted-foreground text-xs">
+                  <span class="text-xs text-muted-foreground">
                     {member.user?.email}
                   </span>
                 </div>

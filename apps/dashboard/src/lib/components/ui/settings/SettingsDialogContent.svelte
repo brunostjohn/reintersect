@@ -7,7 +7,7 @@
   import { General, Members } from "./parts/organisation";
   import { Profile } from "./parts/user";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   // import { Billing } from "./parts/organisation/billing";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));

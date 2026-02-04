@@ -6,7 +6,7 @@ import * as Result from "@effect-atom/atom/Result";
 export const atomToPromise = <A, E>(
   registry: Registry.Registry,
   atom: Atom.Atom<Result.Result<A, E>>,
-  suspendOnWaiting: boolean
+  suspendOnWaiting: boolean,
 ) => {
   const map = suspendOnWaiting ? atomPromiseMap.suspendOnWaiting : atomPromiseMap.default;
   let promise = map.get(atom);

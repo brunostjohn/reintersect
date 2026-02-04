@@ -18,30 +18,26 @@
       "persistent": true
     },
     "build:worker": {
-      "dependsOn": ["^build", "@reintersect/database#db:generate:prod"],
+      "dependsOn": ["^build"],
       "outputs": ["dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "dev": {
       "persistent": true,
       "env": ["APP_ENV"],
-      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+      "dependsOn": ["^build"]
     },
     "dev:worker": {
       "persistent": true,
       "env": ["APP_ENV"],
-      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+      "dependsOn": ["^build"]
     },
     "dev:zero": {
       "persistent": true,
-      "dependsOn": ["@reintersect/database#db:generate", "^build"]
+      "dependsOn": ["^build"]
     },
     "build": {
-      "dependsOn": [
-        "^build",
-        "@reintersect/backend#build:worker",
-        "@reintersect/database#db:generate:prod"
-      ],
+      "dependsOn": ["^build", "@reintersect/backend#build:worker"],
       "outputs": ["dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },

@@ -5,7 +5,7 @@
   import { dev } from "$lib/utils";
   import { tick } from "svelte";
   import { useZero } from "$lib/components/zero";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     commentId: string;

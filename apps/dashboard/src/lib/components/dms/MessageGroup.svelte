@@ -2,7 +2,7 @@
   import { Avatar, Tooltip, Timestamp } from "@reintersect/ui";
   import type { JSONContent } from "@tiptap/core";
   import MessageGroupActions from "./MessageGroupActions.svelte";
-  import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
+  import type { MessagesWithPersonResult } from "@reintersect/backend/zero";
   import MessageReactionList from "./MessageReactionList.svelte";
   import { wrapApollo } from "$lib/utils";
   import { useStaticDocument } from "@reintersect/ui";

@@ -1,3 +1,19 @@
 {
-  "extends": ["@reintersect/typescript-config/base.json", "./.svelte-kit/tsconfig.json"]
+  "extends": [
+    "../../tsconfig.json",
+    "@reintersect/typescript-config/base.json",
+    "./.svelte-kit/tsconfig.json"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src/**/*", "src/**/*.svelte"],
+  "exclude": ["node_modules", "dist"],
+  "references": [{ "path": "../../packages/ui" }]
 }

@@ -12,7 +12,7 @@ export interface MakeOptions<
   payload: Schema.Struct<Fields>;
   run: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    mutationId: Option.Option<string>
+    mutationId: Option.Option<string>,
   ) => Effect.Effect<void, Errors, Dependencies>;
 }
 

@@ -63,7 +63,7 @@ const membersMapped = allMembers.map(
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
     name: `${firstName} ${lastName}`,
     email: email,
-  })
+  }),
 );
 
 for (const member of membersMapped) {
@@ -162,7 +162,7 @@ const postsMapped = allPosts.map(
     teamEmoji: emoji,
     teamName: name,
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
-  })
+  }),
 );
 for (const post of postsMapped) {
   await postsIndex.addDocuments([post], { primaryKey: "id" });
@@ -233,7 +233,7 @@ const commentsMapped = allComments.map(
     repliesToPostId: postId,
     repliesToPostTitleMarkdown: convertToMarkdown(title as JSONContent, "title"),
     repliesToPostSummaryMarkdown: aiGeneratedSummary!,
-  })
+  }),
 );
 for (const comment of commentsMapped) {
   await commentsIndex.addDocuments([comment], { primaryKey: "id" });

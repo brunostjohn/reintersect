@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useHover } from "$lib/hooks";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { Avatar, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
   import ReplyActions from "./ReplyActions.svelte";

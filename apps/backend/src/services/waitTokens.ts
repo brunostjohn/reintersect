@@ -1,9 +1,6 @@
-import { Effect, Data, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { RedisClientService } from "./redis";
-
-export class RedisError extends Data.TaggedError("RedisError")<{
-  readonly originalError: unknown;
-}> {}
+import { RedisError } from "@/errors";
 
 const CREATED_TOKEN_STREAM = Schema.Literal("created-token-stream");
 const COMPLETED_TOKEN_STREAM = Schema.Literal("completed-token-stream");
@@ -11,7 +8,7 @@ const COMPLETED_TOKEN_STREAM = Schema.Literal("completed-token-stream");
 const createWaitToken = Effect.fn("createWaitToken")(function* (
   key: string,
   readonly = true,
-  exists = false
+  exists = false,
 ) {
   const redis = yield* RedisClientService;
 
@@ -37,9 +34,9 @@ const createWaitToken = Effect.fn("createWaitToken")(function* (
             "0",
             "STREAMS",
             key,
-            CREATED_TOKEN_STREAM.literals[0]
+            CREATED_TOKEN_STREAM.literals[0],
           ),
-        catch: (error) => new RedisError({ originalError: error }),
+        catch: (error) => new RedisError({ message: "Failed to read stream" }),
       });
     }).pipe(Effect.withSpan("waitToken.wait")),
     complete: readonly
@@ -49,15 +46,15 @@ const createWaitToken = Effect.fn("createWaitToken")(function* (
           yield* Effect.tryPromise({
             try: async () =>
               await redis.getConnection.xadd(key, COMPLETED_TOKEN_STREAM.literals[0]),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to add completed token" }),
           });
           yield* Effect.tryPromise({
             try: async () => await redis.getConnection.set(`${key}-completed`, "1", "EX", 60 * 60),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to set completed token" }),
           });
           yield* Effect.tryPromise({
             try: async () => await redis.getConnection.del(key),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to delete token" }),
           });
         }).pipe(Effect.withSpan("waitToken.complete")),
   };
@@ -74,7 +71,7 @@ export class WaitTokens extends Effect.Service<WaitTokens>()(
           const connection = redis.getConnection;
           yield* Effect.tryPromise({
             try: async () => await connection.xadd(key, CREATED_TOKEN_STREAM.literals[0]),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to add created token" }),
           });
 
           return yield* createWaitToken(key, false, true);
@@ -83,11 +80,11 @@ export class WaitTokens extends Effect.Service<WaitTokens>()(
           const connection = redis.getConnection;
           const completed = yield* Effect.tryPromise({
             try: async () => await connection.get(`${key}-completed`),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to get completed token" }),
           });
           const exists = yield* Effect.tryPromise({
             try: async () => await connection.exists(key),
-            catch: (error) => new RedisError({ originalError: error }),
+            catch: (error) => new RedisError({ message: "Failed to check if token exists" }),
           });
           return completed || !exists
             ? yield* createWaitToken(key, true, false)
@@ -95,5 +92,5 @@ export class WaitTokens extends Effect.Service<WaitTokens>()(
         }),
       };
     }),
-  }
+  },
 ) {}

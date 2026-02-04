@@ -158,7 +158,7 @@ export const createQueryClients = () => {
           build: import.meta.env.VITE_APP_VERSION,
           timestamp: Date.now(),
           clientState: dehydrate(queryClient, {}),
-        })
+        }),
       );
     });
 

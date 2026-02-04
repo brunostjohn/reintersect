@@ -9,7 +9,7 @@
 </script>
 
 <div
-  class="border-destructive/30 bg-destructive/20 flex items-center gap-3 rounded-md border p-4 text-sm font-medium text-red-500"
+  class="flex items-center gap-3 rounded-md border border-destructive/30 bg-destructive/20 p-4 text-sm font-medium text-red-500"
 >
   <AlertTriangle />
   <div class="flex flex-col gap-4">

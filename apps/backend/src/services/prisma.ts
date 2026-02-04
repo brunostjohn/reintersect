@@ -17,5 +17,5 @@ export const LivePrismaLayer = Layer.effect(
 
       return prisma;
     });
-  })
+  }),
 );

@@ -1,6 +1,7 @@
 {
   "recommendations": [
     "infracost.infracost",
+    "biomejs.biome",
     "hashicorp.terraform",
     "esbenp.prettier-vscode",
     "rvest.vs-code-prettier-eslint",

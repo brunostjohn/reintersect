@@ -66,7 +66,7 @@ export const electronProxyClient = (options: {
           }
           document.cookie = `${redirectCookieName}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/`;
           window.location.replace(
-            `${scheme}:/${opts.callbackPath}#token=${redirectClient.substring(opts.customClientID.length + 1)}`
+            `${scheme}:/${opts.callbackPath}#token=${redirectClient.substring(opts.customClientID.length + 1)}`,
           );
           return true;
         },

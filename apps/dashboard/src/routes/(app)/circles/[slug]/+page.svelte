@@ -3,7 +3,7 @@
   import type { PageProps } from "./$types";
   import { NewPost, MessageBoardEmptyState, MessageBoardPostPreview } from "$lib/components/teams";
   import { useTitle } from "$lib/hooks";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useZeroQuery } from "$lib/components/zero";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
   import { useResizeObserver } from "runed";

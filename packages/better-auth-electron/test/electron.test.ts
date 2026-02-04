@@ -155,7 +155,7 @@ describe("electron", () => {
         expect.stringContaining(options.redirectURL),
         {
           activate: true,
-        }
+        },
       );
     });
     await expect(client.requestAuth()).rejects.toThrowError();
@@ -191,7 +191,7 @@ describe("electron", () => {
           const req = new Request(url.toString(), init);
           return auth.handler(req);
         },
-      }
+      },
     );
     expect(error).toBeNull();
   });
@@ -209,9 +209,7 @@ describe("electron", () => {
       const codeChallenge = base64Url.encode(await createHash("SHA-256").digest(codeVerifier));
 
       const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-      await (
-        await auth.$context
-      ).adapter.create({
+      await (await auth.$context).adapter.create({
         model: "verification",
         data: {
           identifier: `electron:${identifier}`,
@@ -257,9 +255,7 @@ describe("electron", () => {
     (globalThis as any)[kState] = "abc";
 
     const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-    await (
-      await auth.$context
-    ).adapter.create({
+    await (await auth.$context).adapter.create({
       model: "verification",
       data: {
         identifier: `electron:${identifier}`,
@@ -282,16 +278,16 @@ describe("electron", () => {
             token: identifier,
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
-      )
+          () => mockElectron.BrowserWindow,
+        ),
+      ),
     ).resolves.toBeUndefined();
 
     expect(mockElectron.BrowserWindow.webContents.send).toHaveBeenCalledWith(
       "auth:authenticated",
       expect.objectContaining({
         id: user.id,
-      })
+      }),
     );
   });
 
@@ -304,9 +300,7 @@ describe("electron", () => {
     });
 
     const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-    await (
-      await auth.$context
-    ).adapter.create({
+    await (await auth.$context).adapter.create({
       model: "verification",
       data: {
         identifier: `electron:${identifier}`,
@@ -326,9 +320,9 @@ describe("electron", () => {
             token: identifier,
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
-      )
+          () => mockElectron.BrowserWindow,
+        ),
+      ),
     ).rejects.toThrowError("Code verifier not found.");
   });
 
@@ -343,9 +337,7 @@ describe("electron", () => {
     (globalThis as any)[kCodeVerifier] = "test-challenge";
 
     const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-    await (
-      await auth.$context
-    ).adapter.create({
+    await (await auth.$context).adapter.create({
       model: "verification",
       data: {
         identifier: `electron:${identifier}`,
@@ -367,9 +359,9 @@ describe("electron", () => {
             token: identifier,
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
-      )
+          () => mockElectron.BrowserWindow,
+        ),
+      ),
     ).rejects.toThrowError("State not found.");
   });
 
@@ -385,9 +377,7 @@ describe("electron", () => {
     (globalThis as any)[kState] = "abc";
 
     const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-    await (
-      await auth.$context
-    ).adapter.create({
+    await (await auth.$context).adapter.create({
       model: "verification",
       data: {
         identifier: `electron:${identifier}`,
@@ -410,12 +400,12 @@ describe("electron", () => {
             token: identifier,
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
+          () => mockElectron.BrowserWindow,
+        ),
       ).catch((err: any) => {
         expect(err.error.message).toBe("state mismatch");
         throw err;
-      })
+      }),
     ).rejects.toThrowError("BAD_REQUEST");
   });
 
@@ -431,9 +421,7 @@ describe("electron", () => {
     (globalThis as any)[kState] = "abc";
 
     const identifier = generateRandomString(16, "A-Z", "a-z", "0-9");
-    await (
-      await auth.$context
-    ).adapter.create({
+    await (await auth.$context).adapter.create({
       model: "verification",
       data: {
         identifier: `electron:${identifier}`,
@@ -458,12 +446,12 @@ describe("electron", () => {
             token: identifier,
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
+          () => mockElectron.BrowserWindow,
+        ),
       ).catch((err: any) => {
         expect(err.error.message).toBe("Invalid or expired token.");
         throw err;
-      })
+      }),
     ).rejects.toThrowError("NOT_FOUND");
   });
 
@@ -480,12 +468,12 @@ describe("electron", () => {
             token: "non-existent",
           },
           // @ts-expect-error
-          () => mockElectron.BrowserWindow
-        )
+          () => mockElectron.BrowserWindow,
+        ),
       ).catch((err: any) => {
         expect(err.error.message).toBe("Invalid or expired token.");
         throw err;
-      })
+      }),
     ).rejects.toThrowError("NOT_FOUND");
   });
 
@@ -500,7 +488,7 @@ describe("electron", () => {
         "better-auth:error",
         expect.objectContaining({
           status: 400,
-        })
+        }),
       );
     }));
 
@@ -656,7 +644,7 @@ describe("electron", () => {
           headers: {
             origin: originalOrigin,
           },
-        }
+        },
       );
       expect(origin).toBe(originalOrigin);
     }));
@@ -685,7 +673,7 @@ describe("electron", () => {
   it("should throw error when making requests outside the main process", () =>
     runInProcess("renderer", async () => {
       await expect(client.getSession()).rejects.toThrowError(
-        "Requests must be made from the Electron main process"
+        "Requests must be made from the Electron main process",
       );
     }));
 

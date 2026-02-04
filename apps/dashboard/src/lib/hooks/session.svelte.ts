@@ -5,9 +5,9 @@ import {
   useQueryClient,
   type QueryObserverResult,
 } from "@tanstack/svelte-query";
- 
+
 import { get } from "svelte/store";
- 
+
 import { onMount } from "svelte";
 import { auth } from "$lib/authClient";
 import { dev } from "$lib/utils";

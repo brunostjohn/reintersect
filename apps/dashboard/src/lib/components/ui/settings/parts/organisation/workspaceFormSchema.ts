@@ -1,7 +1,9 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const workspaceFormSchema = z.object({
-  name: z.string().min(1),
+export const WorkspaceFormSchema = Schema.Struct({
+  name: Schema.String.annotations({
+    default: "",
+  }).pipe(Schema.minLength(1)),
 });
 
-export type WorkspaceFormSchema = typeof workspaceFormSchema;
+export type WorkspaceForm = Schema.Schema.Type<typeof WorkspaceFormSchema>;

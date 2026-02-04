@@ -33,7 +33,7 @@ export type SourceFactory = (
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
-  primaryKey: PrimaryKey
+  primaryKey: PrimaryKey,
 ) => Source;
 
 export const createSource: SourceFactory = (
@@ -41,7 +41,7 @@ export const createSource: SourceFactory = (
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
-  primaryKey: PrimaryKey
+  primaryKey: PrimaryKey,
 ): Source => {
   const { sourceFactory } = globalThis as {
     sourceFactory?: SourceFactory;
@@ -80,7 +80,7 @@ test("basics", () => {
       onDestroy,
       queryComplete,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = [
@@ -146,7 +146,7 @@ test("single-format", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = { a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" };
@@ -158,7 +158,7 @@ test("single-format", () => {
       consume(ms.push({ row: { a: 2, b: "b" }, type: "add" }));
       commit();
     }).toThrow(
-      "Singular relationship '' should not have multiple rows. You may need to declare this relationship with the `many` helper instead of the `one` helper in your schema."
+      "Singular relationship '' should not have multiple rows. You may need to declare this relationship with the `many` helper instead of the `one` helper in your schema.",
     );
 
     // Adding the same element is not an error in the ArrayView but it is an error
@@ -181,7 +181,7 @@ test("hydrate-empty", () => {
       testLogConfig,
       "table",
       { a: { type: "number" }, b: { type: "string" } },
-      ["a"]
+      ["a"],
     );
 
     const format = { singular: false, relationships: {} };
@@ -198,7 +198,7 @@ test("hydrate-empty", () => {
       onDestroy,
       queryComplete,
       () => {},
-      () => {}
+      () => {},
     );
 
     expect(view.current).toEqual([]);
@@ -214,31 +214,31 @@ test("tree", () => {
       testLogConfig,
       "table",
       { id: { type: "number" }, name: { type: "string" }, childID: { type: "number" } },
-      ["id"]
+      ["id"],
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 1, name: "foo", childID: 2 },
-      })
+      }),
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 2, name: "foobar", childID: null },
-      })
+      }),
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 3, name: "mon", childID: 4 },
-      })
+      }),
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 4, name: "monkey", childID: null },
-      })
+      }),
     );
 
     const join = new Join({
@@ -272,7 +272,7 @@ test("tree", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = [
@@ -464,7 +464,7 @@ test("tree", () => {
           name: "foobar",
           childID: null,
         },
-      })
+      }),
     );
     expect(view.current).toEqual(data2);
     commit();
@@ -513,7 +513,7 @@ test("tree", () => {
           name: "foobaz",
           childID: null,
         },
-      })
+      }),
     );
     expect(view.current).toEqual(data3);
     commit();
@@ -579,19 +579,19 @@ test("tree-single", () => {
       testLogConfig,
       "table",
       { id: { type: "number" }, name: { type: "string" }, childID: { type: "number" } },
-      ["id"]
+      ["id"],
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 1, name: "foo", childID: 2 },
-      })
+      }),
     );
     consume(
       ms.push({
         type: "add",
         row: { id: 2, name: "foobar", childID: null },
-      })
+      }),
     );
 
     const take = new Take(
@@ -600,7 +600,7 @@ test("tree-single", () => {
         ["id", "asc"],
       ]),
       new MemoryStorage(),
-      1
+      1,
     );
 
     const join = new Join({
@@ -631,7 +631,7 @@ test("tree-single", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = {
@@ -655,7 +655,7 @@ test("tree-single", () => {
       ms.push({
         type: "remove",
         row: { id: 2, name: "foobar", childID: null },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data0);
@@ -676,7 +676,7 @@ test("tree-single", () => {
       ms.push({
         type: "remove",
         row: { id: 1, name: "foo", childID: 2 },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data1);
@@ -759,7 +759,7 @@ test("collapse", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0: unknown[] = [];
@@ -801,7 +801,7 @@ test("collapse", () => {
       view.push({
         type: "add",
         ...changeSansType,
-      })
+      }),
     );
     expect(view.current).toEqual(data0);
     commit();
@@ -828,7 +828,7 @@ test("collapse", () => {
       view.push({
         type: "remove",
         ...changeSansType,
-      })
+      }),
     );
     expect(view.current).toEqual(data1);
     commit();
@@ -840,7 +840,7 @@ test("collapse", () => {
       view.push({
         type: "add",
         ...changeSansType,
-      })
+      }),
     );
     // no commit
 
@@ -922,7 +922,7 @@ test("collapse", () => {
             },
           },
         },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data2);
@@ -1048,7 +1048,7 @@ test("collapse", () => {
             },
           },
         },
-      })
+      }),
     );
     expect(view.current).toEqual(data3);
     commit();
@@ -1174,7 +1174,7 @@ test("collapse", () => {
             },
           },
         },
-      })
+      }),
     );
     expect(view.current).toEqual(state4);
     commit();
@@ -1283,7 +1283,7 @@ test("collapse-single", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0: unknown[] = [];
@@ -1323,7 +1323,7 @@ test("collapse-single", () => {
       view.push({
         type: "add",
         ...changeSansType,
-      })
+      }),
     );
 
     expect(view.current).toEqual(data0);
@@ -1355,7 +1355,7 @@ test("basic with edit pushes", () => {
       testLogConfig,
       "table",
       { id: { type: "number" }, b: { type: "string" } },
-      ["id"]
+      ["id"],
     );
     consume(ms.push({ row: { id: 1, b: "a" }, type: "add" }));
     consume(ms.push({ row: { id: 2, b: "b" }, type: "add" }));
@@ -1372,7 +1372,7 @@ test("basic with edit pushes", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = [
@@ -1412,7 +1412,7 @@ test("edit trigger reactivity at the column level", () => {
       testLogConfig,
       "table",
       { a: { type: "number" }, b: { type: "string" } },
-      ["a"]
+      ["a"],
     );
     consume(ms.push({ row: { a: 1, b: "a" }, type: "add" }));
     consume(ms.push({ row: { a: 2, b: "b" }, type: "add" }));
@@ -1449,7 +1449,7 @@ test("edit trigger reactivity at the column level", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     flushSync();
@@ -1562,7 +1562,7 @@ test("tree edit", () => {
         data: { type: "string" },
         childID: { type: "number" },
       },
-      ["id"]
+      ["id"],
     );
     for (const row of [
       { id: 1, name: "foo", data: "a", childID: 2 },
@@ -1604,7 +1604,7 @@ test("tree edit", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = [
@@ -1671,7 +1671,7 @@ test("tree edit", () => {
         type: "edit",
         oldRow: { id: 1, name: "foo", data: "a", childID: 2 },
         row: { id: 1, name: "foo", data: "a2", childID: 2 },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data0);
@@ -1751,7 +1751,7 @@ test("tree edit", () => {
           data: "d2",
           childID: null,
         },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data1);
@@ -1828,7 +1828,7 @@ test("edit to change the order", () => {
       testLogConfig,
       "table",
       { a: { type: "number" }, b: { type: "string" } },
-      ["a"]
+      ["a"],
     );
     for (const row of [
       { a: 10, b: "a" },
@@ -1850,7 +1850,7 @@ test("edit to change the order", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0 = [
@@ -1865,7 +1865,7 @@ test("edit to change the order", () => {
         type: "edit",
         oldRow: { a: 20, b: "b" },
         row: { a: 5, b: "b2" },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data0);
@@ -1883,7 +1883,7 @@ test("edit to change the order", () => {
         type: "edit",
         oldRow: { a: 5, b: "b2" },
         row: { a: 4, b: "b3" },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data1);
@@ -1901,7 +1901,7 @@ test("edit to change the order", () => {
         type: "edit",
         oldRow: { a: 4, b: "b3" },
         row: { a: 20, b: "b4" },
-      })
+      }),
     );
 
     expect(view.current).toEqual(data2);
@@ -1969,7 +1969,7 @@ test("edit to preserve relationships", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0: unknown[] = [];
@@ -2188,7 +2188,7 @@ test("edit leaf", () => {
       () => {},
       true,
       () => {},
-      () => {}
+      () => {},
     );
 
     const data0: unknown[] = [];
@@ -2448,7 +2448,7 @@ test("queryComplete promise", async () => {
     () => {},
     queryCompleteResolver.promise,
     () => {},
-    () => {}
+    () => {},
   );
 
   expect(view.current).toMatchInlineSnapshot(`
@@ -2512,7 +2512,7 @@ test("factory", () => {
       onDestroy,
       onTransactionCommit,
       true,
-      () => {}
+      () => {},
     );
 
     expect(onTransactionCommit).toHaveBeenCalledTimes(1);

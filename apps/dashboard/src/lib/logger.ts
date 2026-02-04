@@ -148,7 +148,7 @@ export const printConsoleWelcomeMessage = () => {
       background-position: center center;
       background-repeat: no-repeat;
     `,
-    ``
+    ``,
   );
 };
 
@@ -200,7 +200,7 @@ function constructPartsAndArgs(opts: ExtendedLoggerFnOptions) {
       direction === "up" ? lightBold : darkBold,
       `#${id}`,
       path,
-      reset
+      reset,
     );
   } else {
     // css color mode

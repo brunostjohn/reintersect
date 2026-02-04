@@ -39,7 +39,7 @@ function setupTestEnvironment() {
   const ms = new MemorySource(
     schema.tables.table.name,
     schema.tables.table.columns,
-    schema.tables.table.primaryKey
+    schema.tables.table.primaryKey,
   );
   consume(ms.push({ row: { a: 1, b: "a" }, type: "add" }));
   consume(ms.push({ row: { a: 2, b: "b" }, type: "add" }));
@@ -56,12 +56,12 @@ type C = unknown;
 
 function newMockZero<MD extends CustomMutatorDefs | undefined = undefined>(
   clientID: string,
-  queryDelegate: QueryDelegate
+  queryDelegate: QueryDelegate,
 ): Zero<Schema, MD, C> {
   function m<TTable extends keyof Schema["tables"] & string, TReturn, T>(
     query: Query<TTable, Schema, TReturn>,
     factoryOrOptions?: ViewFactory<TTable, Schema, TReturn, T> | MaterializeOptions,
-    maybeOptions?: MaterializeOptions
+    maybeOptions?: MaterializeOptions,
   ) {
     const factory = typeof factoryOrOptions === "function" ? factoryOrOptions : undefined;
     const options = typeof factoryOrOptions === "function" ? maybeOptions : factoryOrOptions;
@@ -84,7 +84,7 @@ test("useQuery", async () => {
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
 
     flushSync();
@@ -137,7 +137,7 @@ test("useQuery with ttl", () => {
       }),
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
 
     flushSync();
@@ -160,7 +160,7 @@ test("useQuery with ttl", () => {
       {
         table: "table",
       },
-      "10m"
+      "10m",
     );
     expect(materializeSpy).toHaveBeenCalledTimes(0);
   });
@@ -669,7 +669,7 @@ test("useQuery query deps change testEffect", () => {
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
 
     flushSync();
@@ -711,7 +711,7 @@ test("useQuery ttl dep changed", () => {
       () => options,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
     flushSync();
 
@@ -753,7 +753,7 @@ test("useQuery view disposed when owner cleaned up", () => {
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
 
     flushSync();
@@ -789,7 +789,7 @@ test("useQuery view disposed when zero instance changes, new view created", () =
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
 
     flushSync();
@@ -842,7 +842,7 @@ test("useQuery view disposed when query changes and new view is created", () => 
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
     flushSync();
 
@@ -912,7 +912,7 @@ test("useQuery when ZeroProvider is used, view is reused if query instance chang
       undefined,
       // @ts-expect-error - zero is a mock
       () => zero,
-      () => ({})
+      () => ({}),
     );
     flushSync();
 

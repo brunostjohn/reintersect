@@ -22,7 +22,7 @@
       <h3 class="text-lg font-medium">{title}</h3>
     {/if}
     {#if description}
-      <p class="text-muted-foreground text-sm">{description}</p>
+      <p class="text-sm text-muted-foreground">{description}</p>
     {/if}
   </div>
   <Separator />

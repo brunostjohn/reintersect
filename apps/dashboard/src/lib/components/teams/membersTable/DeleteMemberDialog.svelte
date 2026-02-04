@@ -3,7 +3,7 @@
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     id: string;

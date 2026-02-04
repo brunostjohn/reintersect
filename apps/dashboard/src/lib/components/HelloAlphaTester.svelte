@@ -2,7 +2,7 @@
   import { Card } from "@reintersect/ui";
   import AnimatedGradient from "./AnimatedGradient.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { BrunoSignature, FabiaSignature } from ".";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));

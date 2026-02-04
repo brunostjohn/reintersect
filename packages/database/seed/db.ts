@@ -6,7 +6,7 @@ export const { prisma: db } = getPrismaClient(
   process.env.DATABASE_URL!,
   undefined,
   undefined,
-  true
+  true,
 );
 
 export const redis = new Redis(`redis://localhost:${process.env.IN_PLAYWRIGHT ? 6377 : 6379}`);

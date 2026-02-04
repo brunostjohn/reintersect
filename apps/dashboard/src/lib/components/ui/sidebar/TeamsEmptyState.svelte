@@ -13,7 +13,7 @@
 
 {#if isAdmin}
   <div
-    class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    class="mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8 text-muted-foreground"
     {...testIdProps("teamsEmptyState")}
   >
     <Shapes />
@@ -24,7 +24,7 @@
   </div>
 {:else}
   <div
-    class="text-muted-foreground mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8"
+    class="mx-2 flex flex-col items-center justify-center gap-2 rounded-md border p-4 py-8 text-muted-foreground"
     {...testIdProps("teamsEmptyState")}
   >
     <Shapes />

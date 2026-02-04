@@ -48,7 +48,7 @@ export const PrismaExtensionRedis = (options: PrismaExtensionRedisOptions) => {
                 options,
                 config,
               },
-              getAutoKey
+              getAutoKey,
             );
 
           if (isCustomCacheEnabled({ options }))

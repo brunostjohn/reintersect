@@ -40,7 +40,7 @@
     <div class="flex flex-col gap-6">
       <div class="flex flex-col gap-4 text-center">
         <h2 class="text-2xl font-semibold">You're on the waitlist!</h2>
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           {#if alreadyOnWaitlist}
             <strong>{email ?? "you"}</strong>
             {email ? "is" : "are"} already on our waitlist. We'll notify you when your account is ready.
@@ -53,7 +53,7 @@
           If you've received an invitation, use it to skip the wait and get started!
         </p>
       </div>
-      <Button href={resolve("/")} class="hover:bg-brand-600 bg-brand-700 w-full text-white">
+      <Button href={resolve("/")} class="w-full bg-brand-700 text-white hover:bg-brand-600">
         Return to Login
       </Button>
     </div>

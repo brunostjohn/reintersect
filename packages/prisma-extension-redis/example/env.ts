@@ -8,7 +8,7 @@ const schema = object({
   REDIS_PORT: pipe(
     string(),
     nonEmpty(),
-    transform((input) => Number(input))
+    transform((input) => Number(input)),
   ),
 });
 

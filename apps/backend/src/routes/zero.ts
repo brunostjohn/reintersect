@@ -1,143 +1,73 @@
-import { Elysia } from "elysia";
-import { handleMutateRequest, handleQueryRequest } from "@rocicorp/zero/server";
-import { mustGetMutator, mustGetQuery } from "@rocicorp/zero";
-import { zeroPostgresJS } from "@rocicorp/zero/pg";
-import { queries, schema } from "@/zeroSchema";
-import postgres from "postgres";
-import { auth } from "@/auth";
-import { serverMutators } from "@/zero/mutations/server";
-import { startSpan } from "@sentry/opentelemetry";
-import { log } from "@/log";
-import { captureException } from "@sentry/node";
-import { validatePaid } from "@/utils";
-import { env } from "../env";
+import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
+import { Api } from "@/api";
+import { Effect, Layer } from "effect";
+import {
+  PaidMiddlewareLive,
+  OrgMiddlewareLive,
+  CurrentOrgAndMember,
+  CurrentPaid,
+} from "@/middleware";
+import { Zero } from "@/services";
 
-const sql = postgres(env.DATABASE_URL);
-const dbProvider = zeroPostgresJS(schema, sql);
+export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
+  handlers
+    .handle(
+      "push",
+      Effect.fn("zero.push")(function* ({ urlParams }) {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const zero = yield* Zero;
+        const { org, member, user } = yield* CurrentPaid;
 
-export type SessionContext = { memberId: string; orgId: string; userId: string };
+        const json = yield* request.json;
 
-export const zeroHandle = new Elysia({ prefix: "/zero" })
-  .post(
-    "/push",
-    async ({ request }) => {
-      const { session, user } = (await auth.api.getSession({ headers: request.headers })) ?? {
-        session: null,
-        user: null,
-      };
+        yield* Effect.annotateCurrentSpan({
+          json,
+          urlParams,
+        });
 
-      if (!session || !user) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-
-      // @ts-expect-error - session.activeOrganizationId does in fact exist
-      const unpaid = await validatePaid(session.activeOrganizationId);
-      if (unpaid) return unpaid;
-
-      const zeroSession = {
-        // @ts-expect-error - session.activeOrganizationId does exist
-        memberId: session.activeMemberId,
-        // @ts-expect-error - session.activeOrganizationId does exist
-        orgId: session.activeOrganizationId,
-        userId: user.id,
-      };
-
-      const result = await startSpan(
-        { name: "zero-process-push", op: "zero.push" },
-        async () =>
-          await handleMutateRequest(
-            dbProvider,
-            (transact) =>
-              transact(async (tx, name, args) => {
-                const mutator = startSpan(
-                  { name: `MUTATE ${name}`, op: "zero.mutate.findMutator" },
-                  () => mustGetMutator(serverMutators, name)
-                );
-
-                try {
-                  const res = await startSpan(
-                    { name: `MUTATE ${name}`, op: "zero.mutate.runMutator" },
-                    () =>
-                      mutator.fn({
-                        args,
-                        tx,
-                        ctx: zeroSession,
-                      })
-                  );
-
-                  return res;
-                } catch (error) {
-                  log.error({ error, name, args }, "Error processing mutation");
-                  captureException(error, {
-                    extra: {
-                      name,
-                      args,
-                      zeroSession,
-                    },
-                    tags: {
-                      "zero.mutate.name": name,
-                      "zero.mutate.args": JSON.stringify(args),
-                    },
-                  });
-                  throw error;
-                }
+        return yield* zero
+          .handleMutateRequest(json, urlParams, {
+            memberId: member.id,
+            orgId: org.id,
+            userId: user.id,
+          })
+          .pipe(
+            Effect.onError((error) =>
+              Effect.gen(function* () {
+                yield* Effect.logError("Failed to handle mutate request", { cause: error });
+                yield* Effect.annotateCurrentSpan({ error: error, failed: true });
               }),
-            request
-          )
-      );
+            ),
+          );
+      }),
+    )
+    .handle(
+      "queries",
+      Effect.fn("zero.queries")(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const { org, member, user } = yield* CurrentOrgAndMember;
+        const zero = yield* Zero;
 
-      return result;
-    },
-    {
-      detail: {
-        tags: ["Zero"],
-      },
-      parse: () => 1,
-    }
-  )
-  .post(
-    "/queries",
-    async ({ request }) => {
-      const { session, user } = (await auth.api.getSession({ headers: request.headers })) ?? {
-        session: null,
-        user: null,
-      };
+        const json = yield* request.json;
 
-      if (!session || !user) {
-        return new Response("Unauthorized", { status: 401 });
-      }
+        yield* Effect.annotateCurrentSpan({
+          json,
+        });
 
-      const zeroSession = {
-        // @ts-expect-error - session.activeOrganizationId does exist
-        memberId: session.activeMemberId,
-        // @ts-expect-error - session.activeOrganizationId does exist
-        orgId: session.activeOrganizationId,
-        userId: user.id,
-      };
-
-      const result = await startSpan(
-        { name: "zero-handle-queries", op: "zero.queries" },
-        async () =>
-          await handleQueryRequest(
-            (name, args) => {
-              const query = startSpan({ name: `QUERY ${name}`, op: "zero.query.getQuery" }, () =>
-                mustGetQuery(queries, name)
-              );
-              return startSpan({ name: `QUERY ${name}`, op: "zero.query.render" }, () =>
-                query.fn({ args, ctx: zeroSession })
-              );
-            },
-            schema,
-            request
-          )
-      );
-
-      return result;
-    },
-    {
-      detail: {
-        tags: ["Zero"],
-      },
-      parse: () => 1,
-    }
-  );
+        return yield* zero
+          .handleQueryRequest(json, {
+            memberId: member.id,
+            orgId: org.id,
+            userId: user.id,
+          })
+          .pipe(
+            Effect.onError((error) =>
+              Effect.gen(function* () {
+                yield* Effect.logError("Failed to handle query request", { cause: error });
+                yield* Effect.annotateCurrentSpan({ error: error, failed: true });
+              }),
+            ),
+          );
+      }),
+    ),
+).pipe(Layer.provide(Layer.mergeAll(PaidMiddlewareLive, OrgMiddlewareLive)));

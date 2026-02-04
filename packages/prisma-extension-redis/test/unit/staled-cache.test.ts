@@ -25,7 +25,7 @@ test("User Retrieval: should find a user by email from the database", async () =
   expect(
     autoFindUserByWhereUniqueInput(extendedPrismaWithExtendedStale, {
       email: userOne.email,
-    })
+    }),
   ).resolves.toEqual({
     result: userOne,
     isCached: false,
@@ -41,7 +41,7 @@ test("User Retrieval: should find a user by email from staled cache", async () =
   expect(
     autoFindUserByWhereUniqueInput(extendedPrismaWithExtendedStale, {
       email: userOne.email,
-    })
+    }),
   ).resolves.toEqual({
     result: userOne,
     isCached: true,
@@ -50,7 +50,7 @@ test("User Retrieval: should find a user by email from staled cache", async () =
 
 test("Database Cleanup: should delete all users and clear cache", async () => {
   const { result: dbUserCount } = await deleteAllUsersAndGetCountOfUsersWithoutCaching(
-    extendedPrismaWithExtendedStale
+    extendedPrismaWithExtendedStale,
   );
   const cacheKeyCount = await extendedPrismaWithExtendedStale.redis.dbsize();
 

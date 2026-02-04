@@ -4,7 +4,7 @@
   import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
   const activeOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));

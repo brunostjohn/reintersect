@@ -90,7 +90,7 @@
   const transition = crossfade({ fallback: (e) => fade(e, { duration: 100 }) });
 
   let searchValue = $state("");
-  let debouncedSearchValue = new Debounced(() => searchValue, 100);
+  const debouncedSearchValue = new Debounced(() => searchValue, 100);
   const isSearchEmpty = $derived(!searchValue?.trim()?.length);
 
   const fuse = $derived(

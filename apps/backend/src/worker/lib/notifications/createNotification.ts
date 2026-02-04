@@ -7,6 +7,10 @@ import {
 } from "./types";
 import { createUndigestedNotification } from "./createUndigestedNotification";
 import { createDigestedNotification } from "./createDigestedNotification";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { Channel, Sink, Stream, Effect } from "effect";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { NodeInspectSymbol } from "effect/Inspectable";
 
 export const createNotification = <
   Id extends string,
@@ -41,7 +45,7 @@ export const createNotification = <
     ExtractIdErrors,
     ExtractIdDependencies,
     Digest
-  >
+  >,
 ) => {
   if (opts.digest) {
     return createDigestedNotification<
@@ -73,7 +77,7 @@ export const createNotification = <
         ExtractIdErrors,
         ExtractIdDependencies,
         NonNullable<Digest>
-      >
+      >,
     );
   }
 

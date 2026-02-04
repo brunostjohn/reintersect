@@ -188,7 +188,7 @@ Name: ${authorFirstName}
 <content>
 ${content}
 </content>
-</reply>`
+</reply>`,
 )}
 </replies>
 `;

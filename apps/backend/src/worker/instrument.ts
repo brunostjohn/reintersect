@@ -21,6 +21,7 @@ import { posthog } from "@/posthog";
 import { log } from "@/worker/log";
 import { register } from "node:module";
 import { env } from "../env";
+import { effectIntegration } from "../utils/effectSentry";
 if (!process.env.VITEST && !process.env.IN_PLAYWRIGHT)
   register("@opentelemetry/instrumentation/hook.mjs");
 
@@ -72,6 +73,7 @@ if (!dev && process.env.REINTERSECT_WORKER && !process.env.VITEST && !process.en
         recordOutputs: true,
       }),
       zodErrorsIntegration(),
+      effectIntegration,
     ],
     environment:
       process.env.APP_ENV === "production" || process.env.APP_STAGE !== "production"

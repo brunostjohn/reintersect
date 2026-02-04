@@ -15,7 +15,7 @@
 {#if sub}
   <div class="flex flex-col gap-3">
     <p
-      class="data-[fs-error]:text-destructive text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+      class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 data-[fs-error]:text-destructive"
     >
       Your plan.
     </p>

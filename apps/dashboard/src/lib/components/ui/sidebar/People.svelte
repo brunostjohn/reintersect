@@ -2,13 +2,14 @@
   import { Sidebar } from "@reintersect/ui";
   import PersonItem from "./PersonItem.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import PeopleEmptyState from "./PeopleEmptyState.svelte";
   import { Plus } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { testIdProps } from "$lib/utils";
+  import type { QueryResultType } from "@rocicorp/zero";
 
   const personQuery = useZeroQuery((ctx) =>
     queries.people.myPeople({ memberId: ctx.memberId, orgId: ctx.orgId })

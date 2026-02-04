@@ -48,9 +48,9 @@ const makeStream = Effect.fn("worker.makeStream")(function* <
                       },
                       async () => {
                         await emit.single(job);
-                      }
+                      },
                     );
-                  }
+                  },
                 );
               },
               {
@@ -65,13 +65,13 @@ const makeStream = Effect.fn("worker.makeStream")(function* <
                 concurrency: 50,
                 telemetry: new BullMQOtel(`background-jobs-${id}`),
                 ...options,
-              }
+              },
             ),
           catch: (error) => new CreateWorkerError({ originalError: Option.fromNullable(error) }),
         });
       }),
-      (handle) => Effect.promise(() => handle.close())
-    )
+      (handle) => Effect.promise(() => handle.close()),
+    ),
   );
 
   return stream;
@@ -96,8 +96,8 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
         yield* Effect.log(`Received job ${job.name}, running...`);
         const payload = yield* Schema.decodeUnknown(payloadSchema)(job.data.payload).pipe(
           Effect.onError((e) =>
-            Effect.logError(`Failed to decode payload for job ${job.id}`, { cause: e })
-          )
+            Effect.logError(`Failed to decode payload for job ${job.id}`, { cause: e }),
+          ),
         );
 
         yield* run(payload, Option.fromNullable(job.data.mutationId)).pipe(
@@ -105,7 +105,7 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
             Effect.gen(function* () {
               yield* Effect.log(`Job ${job.id} completed`);
               return yield* Effect.succeed(void 0);
-            })
+            }),
           ),
           Effect.withSpan(`worker.${id}.run`),
           Effect.tap(() => Effect.annotateCurrentSpan("payload", job.data.payload)),
@@ -114,17 +114,17 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
               yield* Effect.log(`Job ${job.name} failed: ${error}`, { error });
               yield* Effect.annotateCurrentSpan("error", error);
               return Effect.succeed(void 0);
-            })
-          )
+            }),
+          ),
         );
       },
       Effect.catchAll((error) =>
         Effect.gen(function* () {
           yield* Effect.logError(`Unknown error in worker.${id}.sink`, { cause: error });
           return Effect.succeed(void 0);
-        })
-      )
-    )
+        }),
+      ),
+    ),
   );
 
   return sink;
@@ -148,7 +148,7 @@ const makeLayer = <
       const sink = yield* makeSink({ id, payload, run, ...options });
 
       yield* Stream.run(stream, sink);
-    }).pipe(Effect.withSpan(`worker.${id}.makeLayer`))
+    }).pipe(Effect.withSpan(`worker.${id}.makeLayer`)),
   );
 
 const makeClient = Effect.fn("worker.${id}.client")(function* <

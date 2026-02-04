@@ -4,19 +4,7 @@ import { JobsOptions, Queue } from "bullmq";
 import { NotificationIds, NotificationPayloads } from "@/worker/notificationsList";
 import { getTraceData } from "@sentry/bun";
 import { createId } from "@paralleldrive/cuid2";
-
-export class CreateQueueError extends Schema.TaggedError<CreateQueueError>("CreateQueueError")(
-  "CreateQueueError",
-  {
-    originalError: Schema.Option(Schema.Any),
-  }
-) {}
-
-export class AddNotificationError extends Schema.TaggedError<AddNotificationError>(
-  "AddNotificationError"
-)("AddNotificationError", {
-  originalError: Schema.Option(Schema.Any),
-}) {}
+import { CreateQueueError, AddNotificationError } from "@/errors";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
   payload: Schema.Schema.Type<NotificationPayloads[Id]>;
@@ -40,7 +28,7 @@ export class Notifications extends Effect.Service<Notifications>()(
 
       return Effect.fn("notifications.add")(function* <Id extends NotificationIds>(
         id: Id,
-        options: AddNotificationOptions<Id>
+        options: AddNotificationOptions<Id>,
       ) {
         const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
 
@@ -58,12 +46,12 @@ export class Notifications extends Effect.Service<Notifications>()(
                 notificationId: id,
                 actorId: options.actorId,
               },
-              { ...options, jobId: `${id}-${options.idempotencyKey}` }
+              { ...options, jobId: `${id}-${options.idempotencyKey}` },
             ),
           catch: (error) => new AddNotificationError({ originalError: Option.fromNullable(error) }),
         });
       });
     }),
     dependencies: [RedisClientService.Default],
-  }
+  },
 ) {}

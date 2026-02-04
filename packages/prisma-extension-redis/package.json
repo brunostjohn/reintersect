@@ -24,13 +24,13 @@
     "manager"
   ],
   "license": "MIT",
-  "main": "./dist/index.js",
+  "types": "./dist/index.d.mts",
+  "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "require": "./dist/index.js",
+      "types": "./dist/index.d.mts",
+      "require": "./dist/index.mjs",
       "import": "./dist/index.mjs"
     },
     "./package.json": "./package.json"
@@ -45,7 +45,7 @@
   ],
   "scripts": {
     "biome": "biome",
-    "build": "tsup",
+    "build": "tsdown",
     "clean": "biome clean",
     "compile": "tsc",
     "fix": "biome format --fix",
@@ -59,13 +59,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
+    "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "^1.1.13",
     "@types/lodash-es": "^4.17.12",
     "@types/micromatch": "^4.0.9",
     "@types/node": "^20.16.1",
     "semantic-release": "^24.2.0",
-    "tsup": "^8.2.4",
-    "typescript": "^5.5.4"
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
   },
   "publishConfig": {
     "access": "public"

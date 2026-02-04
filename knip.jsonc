@@ -1,0 +1,49 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  "tags": ["-lintignore"],
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  },
+  "workspaces": {
+    ".": {},
+    "apps/backend": {
+      "project": ["src/**", "!src/__test__/**"],
+      "entry": ["src/index.ts", "src/worker/index.ts"]
+    },
+    "apps/dashboard": {
+      "project": ["src/**", "lib/**", "!lib/**/__test__/**"],
+      "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"],
+      "paths": {
+        "./$types": ["./.svelte-kit/types/src/routes/$types.d.ts"]
+      },
+      "ignoreUnresolved": ["./$types"]
+    },
+    "apps/desktop": {
+      "project": ["src/**"],
+      "entry": ["src/index.ts", "src/preload.ts"]
+    },
+    "apps/landing": {
+      "project": ["src/**", "lib/**", "!lib/**/__test__/**"],
+      "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"]
+    },
+    // PACKAGES //
+    "packages/database": {},
+    "packages/frecency": {},
+    "packages/ui": {
+      "ignore": [
+        "src/lib/components/ui/**/*.ts",
+        "src/lib/components/ui/**/*.svelte",
+        "src/lib/components/dropdownContextMenu/index.ts"
+      ]
+    }
+  },
+  "ignoreWorkspaces": [
+    "packages/better-auth-electron",
+    "packages/effect-atom-svelte",
+    "packages/rivetkit-effect",
+    "packages/rivetkit-svelte",
+    "apps/motion-videos",
+    "config/*"
+  ]
+}

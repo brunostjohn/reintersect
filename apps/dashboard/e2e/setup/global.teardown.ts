@@ -16,9 +16,17 @@ const addEnv = (command: string, env: Record<string, string>) => {
   );
 };
 
+const killZeroCache = async () => {
+  try {
+    const { stdout: port } = await execAsync("lsof -i :4747 -t");
+    await execAsync(`kill -9 ${port}`);
+  } catch {
+    console.warn("Zero cache is not running, skipping...");
+  }
+};
+
 async function globalTeardown(_config: FullConfig) {
-  const { stdout: port } = await execAsync("lsof -i :4747 -t");
-  await execAsync(`kill -9 ${port}`);
+  await killZeroCache();
   await execAsync("rm -f /tmp/e2e-test-sync-replica.db*");
   await execAsync(
     addEnv("pnpm exec zero-out", {
@@ -32,7 +40,7 @@ async function globalTeardown(_config: FullConfig) {
     }),
     {
       cwd: resolve(cwd(), "../backend"),
-    }
+    },
   );
 }
 

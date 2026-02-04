@@ -1,47 +1,61 @@
-import { t } from "elysia";
-import { createElysia } from "./elysia";
-import { db } from "@/db";
 import { uploadUserImage } from "@/utils";
-import { posthog } from "@/posthog";
+import { HttpApiBuilder } from "@effect/platform";
+import { Api } from "@/api";
+import { Effect, Option } from "effect";
+import { GenericError, UnauthorizedError } from "@/errors";
+import { BetterAuth, PosthogService } from "@/services";
+import { PrismaService } from "@reintersect/database";
 
-export const onboardingHandle = createElysia({
-  guardUser: true,
-  detail: { tags: ["Onboarding"] },
-}).post(
-  "/onboarding/you",
-  async ({ body: { firstName, lastName, profilePic }, user }) => {
-    if (user.firstName || user.lastName) return new Response("Sorry bruv", { status: 400 });
+export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handlers) =>
+  handlers.handle(
+    "onboardingYou",
+    Effect.fn("onboarding.onboardingYou")(function* ({ payload: { firstName, lastName, image } }) {
+      const posthog = yield* PosthogService;
+      const db = yield* PrismaService;
+      const auth = yield* BetterAuth;
 
-    const resolvedImage = profilePic ? await uploadUserImage(profilePic, user.id) : null;
+      const { session, user } = yield* auth.session.get();
 
-    if (profilePic) {
-      posthog.capture({
-        distinctId: user.id,
-        event: "member_image_updated",
-        properties: {
-          $set_once: { member_image_updated: true, member_image_updated_onboarding: true },
-        },
-      });
-    }
+      if (!user || !session) {
+        return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
+      }
 
-    const { result: updatedUser } = await db.user.update({
-      where: {
-        id: user.id,
-      },
-      data: {
-        firstName,
-        lastName,
-        image: resolvedImage,
-      },
-    });
+      if (user.firstName || user.lastName) {
+        // User has already completed onboarding
+        return yield* Effect.fail(
+          new UnauthorizedError({ message: "User has already completed onboarding" }),
+        );
+      }
 
-    return updatedUser;
-  },
-  {
-    body: t.Object({
-      firstName: t.String({ minLength: 1 }),
-      lastName: t.String({ minLength: 1 }),
-      profilePic: t.Optional(t.File()),
+      const resolvedImage = yield* image.pipe(
+        Option.map(([image]) => image),
+        Option.andThen((image) => uploadUserImage(image, user.id)),
+        Effect.flatten,
+        Effect.tap(() =>
+          posthog.capture({
+            distinctId: user.id,
+            event: "member_image_updated",
+            properties: {
+              $set_once: { member_image_updated: true, member_image_updated_onboarding: true },
+            },
+          }),
+        ),
+        Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
+      );
+
+      const updatedUser = yield* db.user
+        .update({
+          where: { id: user.id },
+          data: { firstName, lastName, image: resolvedImage },
+        })
+        .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
+
+      return {
+        ...updatedUser,
+        image: updatedUser.image ?? undefined,
+        firstName: updatedUser.firstName ?? undefined,
+        lastName: updatedUser.lastName ?? undefined,
+      };
     }),
-  }
+  ),
 );

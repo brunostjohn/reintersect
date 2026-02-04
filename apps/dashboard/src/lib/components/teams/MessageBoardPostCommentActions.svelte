@@ -5,10 +5,10 @@
   import { Smile } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     comment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -73,7 +73,7 @@
                 variant="ghost"
                 disabled={shouldDisable}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-1 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-1 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

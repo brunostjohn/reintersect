@@ -1,5 +1,5 @@
 import { tipc } from "@egoist/tipc/main";
-import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
+import type { NotificationsResult } from "@reintersect/backend/zero";
 import { app, nativeImage, Notification } from "electron";
 import { z } from "zod";
 import { openUrl } from ".";

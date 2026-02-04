@@ -1,7 +1,6 @@
- 
 import momentInstance from "moment";
 import { watch } from "runed";
- 
+
 import { onDestroy } from "svelte";
 
 interface UseTimestampOptions {
@@ -122,6 +121,4 @@ export class TimestampStore {
   }
 }
 
-export const useTimestamp = (
-  options: () => UseTimestampOptions,
-) => new TimestampStore(options);
+export const useTimestamp = (options: () => UseTimestampOptions) => new TimestampStore(options);

@@ -22,7 +22,7 @@ export async function generateDbInitSql() {
     `prisma migrate diff --from-empty --to-schema ${prismaSchemaPath} --script > ${migrationOutputPath}`,
     {
       cwd: resolve(cwd(), "../../packages/database"),
-    }
+    },
   );
 }
 

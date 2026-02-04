@@ -1,5 +1,12 @@
 {
-  "extends": ["@reintersect/typescript-config/base.json"],
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }

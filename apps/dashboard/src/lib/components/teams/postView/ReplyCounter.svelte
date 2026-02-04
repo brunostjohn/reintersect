@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
   import { Avatar } from "@reintersect/ui";
   import { fly } from "svelte/transition";
   import { wrapApollo } from "$lib/utils";
@@ -27,7 +27,7 @@
 </script>
 
 <div
-  class="border-muted-foreground/20 flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-1.5"
+  class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-1.5 border-muted-foreground/20"
 >
   <div class="flex items-center -space-x-2">
     {#each highCommenters as commenters (commenters[0].authorId)}
@@ -49,7 +49,7 @@
     </p>
     {#key post.comments.length}
       <p
-        class="text-muted-foreground absolute inset-0 text-nowrap text-sm"
+        class="absolute inset-0 text-nowrap text-sm text-muted-foreground"
         transition:fly={{ y: 10, duration: 100 }}
       >
         {post.comments.length}

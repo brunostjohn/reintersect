@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Search } from "@reintersect/backend/zeroSchema";
+  import type { Search } from "@reintersect/backend/zero";
   import CircleResult from "./CircleResult.svelte";
   import MemberResult from "./MemberResult.svelte";
   import PostResult from "./PostIdResult.svelte";

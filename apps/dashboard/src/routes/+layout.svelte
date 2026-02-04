@@ -13,6 +13,7 @@
   import type { LayoutProps } from "./$types";
   import { UpdatePlease } from "$lib/components";
   import UrScreenSmallBestie from "$lib/components/UrScreenSmallBestie.svelte";
+  import { RegistryProvider } from "@reintersect/effect-atom-svelte";
 
   const { children }: LayoutProps = $props();
 
@@ -54,11 +55,13 @@
 <NuqsAdapter>
   <Tooltip.Provider delayDuration={700}>
     <QueryClientProvider client={queryClient}>
-      <UrScreenSmallBestie />
-      {@render children()}
-      {#if dev}
-        <SvelteQueryDevtools buttonPosition="bottom-right" />
-      {/if}
+      <RegistryProvider>
+        <UrScreenSmallBestie />
+        {@render children()}
+        {#if dev}
+          <SvelteQueryDevtools buttonPosition="bottom-right" />
+        {/if}
+      </RegistryProvider>
     </QueryClientProvider>
   </Tooltip.Provider>
 </NuqsAdapter>

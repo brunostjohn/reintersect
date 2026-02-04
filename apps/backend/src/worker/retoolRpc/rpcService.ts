@@ -45,7 +45,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
         executeFunction: Effect.fn("retoolRpc.executeFunction")(function* (
           functionName: string,
           functionArguments: unknown,
-          context: RetoolContext
+          context: RetoolContext,
         ) {
           return yield* Effect.tryPromise({
             try: async () => await rpc.executeFunction(functionName, functionArguments, context),
@@ -62,7 +62,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
         >({ name, payload, run }: RetoolRPCFunctionSpec<S, A, E, R, Run>) {
           const jsonSchema = JSONSchema.make(payload) as JSONSchema.JsonSchema7Object;
           yield* Effect.logDebug(
-            `Registering function ${name} with schema ${JSON.stringify(jsonSchema, null, 2)}`
+            `Registering function ${name} with schema ${JSON.stringify(jsonSchema, null, 2)}`,
           );
 
           // retool has a weird arguments format so we need to convert the schema to the arguments format
@@ -77,26 +77,26 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
                 implementation: async (args, ctx) => {
                   const runnable = Effect.gen(function* () {
                     yield* Effect.log(
-                      `Running function Retool RPC ${name} with arguments: ${JSON.stringify(args, null, 2)}`
+                      `Running function Retool RPC ${name} with arguments: ${JSON.stringify(args, null, 2)}`,
                     );
 
                     const parsed = yield* Schema.decodeUnknown<S["Type"], S["Type"], never>(
-                      payload as S["Encoded"]
+                      payload as S["Encoded"],
                     )(args).pipe(
                       Effect.withSpan(`retoolRpc.function.${name}.decode`),
                       Effect.tap(() => Effect.annotateCurrentSpan("args", args)),
                       Effect.onError((e) =>
                         Effect.logError(`Error decoding arguments for function ${name}`, {
                           cause: e,
-                        })
-                      )
+                        }),
+                      ),
                     );
 
                     return yield* run(parsed, ctx).pipe(
                       Effect.withSpan(`retoolRpc.function.${name}.run`),
                       Effect.onError((e) =>
-                        Effect.logError(`Error running function ${name}`, { cause: e })
-                      )
+                        Effect.logError(`Error running function ${name}`, { cause: e }),
+                      ),
                     );
                   });
 
@@ -112,7 +112,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
         }),
       };
     }),
-  }
+  },
 ) {
   static get layer() {
     return Layer.effectDiscard(
@@ -120,7 +120,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
         const rpc = yield* RetoolRPCService;
 
         yield* rpc.listen;
-      })
+      }),
     ).pipe(Layer.provide(RetoolRPCService.Default));
   }
 }

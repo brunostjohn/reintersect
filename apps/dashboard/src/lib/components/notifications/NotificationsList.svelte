@@ -9,7 +9,7 @@
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));

@@ -19,7 +19,7 @@ export const setAtom = <R, W, Mode extends "value" | "promise" | "promiseExit" =
   options?: MaybeGetter<{
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     readonly mode?: ([R] extends [Result.Result<any, any>] ? Mode : "value") | undefined;
-  }>
+  }>,
 ): "promise" extends Mode
   ? (value: W) => Promise<Result.Result.Success<R>>
   : "promiseExit" extends Mode
@@ -32,7 +32,7 @@ export const setAtom = <R, W, Mode extends "value" | "promise" | "promiseExit" =
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         Registry.getResult(registry, extract(atom) as Atom.Atom<Result.Result<any, any>>, {
           suspendOnWaiting: true,
-        })
+        }),
       );
       return extract(options)?.mode === "promise" ? promise.then(flattenExit) : promise;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,7 +43,7 @@ export const setAtom = <R, W, Mode extends "value" | "promise" | "promiseExit" =
     registry.set(
       extract(atom),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      typeof value === "function" ? (value as any)(registry.get(extract(atom))) : value
+      typeof value === "function" ? (value as any)(registry.get(extract(atom))) : value,
     );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   }) as any;
@@ -54,7 +54,7 @@ export const useAtomSet = <R, W, Mode extends "value" | "promise" | "promiseExit
   options?: MaybeGetter<{
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     readonly mode?: ([R] extends [Result.Result<any, any>] ? Mode : "value") | undefined;
-  }>
+  }>,
 ): "promise" extends Mode
   ? (value: W) => Promise<Result.Result.Success<R>>
   : "promiseExit" extends Mode

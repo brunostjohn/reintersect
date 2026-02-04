@@ -12,7 +12,7 @@ export const useAtom = <R, W, const Mode extends "value" | "promise" | "promiseE
   options?: MaybeGetter<{
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     readonly mode?: ([R] extends [Result.Result<any, any>] ? Mode : "value") | undefined;
-  }>
+  }>,
 ): readonly [
   value: UseStoreStore<R>,
   write: "promise" extends Mode

@@ -1,14 +1,17 @@
-import { defineConfig, globalIgnores } from "eslint/config";
 import js from "@eslint/js";
-import svelte from "eslint-plugin-svelte";
-import { parser as tsParser, configs as tsConfigs } from "typescript-eslint";
-import globals from "globals";
-import { importX } from "eslint-plugin-import-x";
-import pluginQuery from "@tanstack/eslint-plugin-query";
-import eslintConfigPrettier from "eslint-config-prettier/flat";
-import reactPlugin from "eslint-plugin-react";
-import hooksPlugin from "eslint-plugin-react-hooks";
 import remotionPlugin from "@remotion/eslint-plugin";
+import pluginQuery from "@tanstack/eslint-plugin-query";
+import { defineConfig, globalIgnores } from "eslint/config";
+import eslintConfigPrettier from "eslint-config-prettier/flat";
+import { importX } from "eslint-plugin-import-x";
+import svelte from "eslint-plugin-svelte";
+import globals from "globals";
+import { configs as tsConfigs, parser as tsParser } from "typescript-eslint";
+import svelteConfigDashboard from "./apps/dashboard/svelte.config.js";
+import svelteConfigLanding from "./apps/landing/svelte.config.js";
+import svelteConfigEffectAtomSvelte from "./packages/effect-atom-svelte/svelte.config.js";
+import svelteConfigRivetkitSvelte from "./packages/rivetkit-svelte/svelte.config.js";
+import svelteConfigUi from "./packages/ui/svelte.config.js";
 
 const ignores = [
   "**/.turbo/",
@@ -28,15 +31,50 @@ const ignores = [
   "**/.wrangler/",
   "**/dist-extensions/",
   "**/*.generatedZero/",
+  "**/*.js",
+  "**/*.mjs",
+  "**/packages/ui/src/lib/components/ui/**/*.svelte",
+  "**/packages/ui/src/lib/components/ui/**/*.svelte.ts",
+  "**/packages/ui/src/lib/components/ui/**/*.ts",
 ];
 
+const wrapArrayWithFiles = (array) =>
+  array.map((item) => ({
+    ...item,
+    files: [
+      "apps/motion-videos/src/**/*.tsx",
+      "**/*.svelte",
+      "**/*.svelte.ts",
+      "**/*.svelte.js",
+      "**/*.package.json",
+    ],
+  }));
+
+const wrapObjectWithFiles = (object) => ({
+  ...object,
+  files: [
+    "apps/motion-videos/src/**/*.tsx",
+    "**/*.svelte",
+    "**/*.svelte.ts",
+    "**/*.svelte.js",
+    "**/*.package.json",
+  ],
+});
+
+// biome-ignore lint/style/noDefaultExport: eslint config
 export default defineConfig([
   globalIgnores(ignores),
-  // ...turboConfig,
-  js.configs.recommended,
-  ...tsConfigs.recommended,
-  ...svelte.configs.recommended,
+  wrapObjectWithFiles(js.configs.recommended),
+  wrapArrayWithFiles(tsConfigs.recommended),
+  svelte.configs.recommended.map((config) => ({ files: ["**/*.svelte"], ...config })),
   {
+    files: [
+      "apps/motion-videos/src/**/*.tsx",
+      "**/*.svelte",
+      "**/*.svelte.ts",
+      "**/*.svelte.js",
+      "**/*.package.json",
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,
@@ -45,25 +83,108 @@ export default defineConfig([
     },
   },
   {
-    files: ["**/*.svelte", "**/*.svelte.js", "**/*.svelte.ts"],
+    files: ["apps/motion-videos/src/**/*.tsx", "**/*.package.json"],
+    plugins: {
+      "@remotion": remotionPlugin,
+    },
+    rules: remotionPlugin.configs.recommended.rules,
+  },
+  wrapArrayWithFiles(pluginQuery.configs["flat/recommended"]),
+  wrapObjectWithFiles(importX.flatConfigs.recommended),
+  wrapObjectWithFiles(importX.flatConfigs.typescript),
+  wrapObjectWithFiles(eslintConfigPrettier),
+  {
+    files: ["apps/dashboard/src/**/*.svelte", "apps/dashboard/src/**/*.svelte.ts"],
     languageOptions: {
       parserOptions: {
-        projectService: true,
         extraFileExtensions: [".svelte"],
         parser: tsParser,
+        svelteConfig: svelteConfigDashboard,
+      },
+    },
+    settings: {
+      svelte: {
+        compileOptions: {
+          postcss: {
+            configFilePath: "./apps/dashboard/postcss.config.js",
+          },
+        },
       },
     },
   },
-
-  ...pluginQuery.configs["flat/recommended"],
-
-  importX.flatConfigs.recommended,
-  importX.flatConfigs.typescript,
-  eslintConfigPrettier,
   {
+    files: ["apps/landing/src/**/*.svelte", "apps/landing/src/**/*.svelte.ts"],
+    languageOptions: {
+      parserOptions: {
+        extraFileExtensions: [".svelte"],
+        parser: tsParser,
+        svelteConfig: svelteConfigLanding,
+      },
+    },
+    settings: {
+      svelte: {
+        compileOptions: {
+          postcss: {
+            configFilePath: "./apps/landing/postcss.config.js",
+          },
+        },
+      },
+    },
+  },
+  {
+    files: [
+      "packages/effect-atom-svelte/src/**/*.svelte",
+      "packages/effect-atom-svelte/src/**/*.svelte.ts",
+    ],
+    languageOptions: {
+      parserOptions: {
+        extraFileExtensions: [".svelte"],
+        parser: tsParser,
+        svelteConfig: svelteConfigEffectAtomSvelte,
+      },
+    },
+  },
+  {
+    files: [
+      "packages/rivetkit-svelte/src/**/*.svelte",
+      "packages/rivetkit-svelte/src/**/*.svelte.ts",
+    ],
+    languageOptions: {
+      parserOptions: {
+        extraFileExtensions: [".svelte"],
+        parser: tsParser,
+        svelteConfig: svelteConfigRivetkitSvelte,
+      },
+    },
+  },
+  {
+    files: ["packages/ui/src/**/*.svelte", "packages/ui/src/**/*.svelte.ts"],
+    languageOptions: {
+      parserOptions: {
+        extraFileExtensions: [".svelte"],
+        parser: tsParser,
+        svelteConfig: svelteConfigUi,
+      },
+    },
+    settings: {
+      svelte: {
+        compileOptions: {
+          postcss: {
+            configFilePath: "./packages/ui/postcss.config.js",
+          },
+        },
+      },
+    },
+  },
+  {
+    files: [
+      "apps/motion-videos/src/**/*.tsx",
+      "**/*.svelte",
+      "**/*.svelte.ts",
+      "**/*.svelte.js",
+      "**/*.package.json",
+    ],
     rules: {
-      "import-x/no-unresolved": "off",
-      "import-x/no-duplicates": "off",
       "@typescript-eslint/no-unused-vars": [
         "warn",
         {
@@ -72,61 +193,18 @@ export default defineConfig([
           caughtErrors: "all",
           caughtErrorsIgnorePattern: "^_",
           destructuredArrayIgnorePattern: "^_",
-          varsIgnorePattern: "^_",
           ignoreRestSiblings: true,
+          varsIgnorePattern: "^_",
+        },
+      ],
+      "import-x/no-duplicates": "off",
+      "import-x/no-unresolved": "off",
+      "prefer-const": [
+        "error",
+        {
+          destructuring: "all",
         },
       ],
     },
   },
-  {
-    plugins: {
-      react: reactPlugin,
-      "react-hooks": hooksPlugin,
-    },
-    languageOptions: {
-      ...reactPlugin.configs.flat.recommended.languageOptions,
-      parser: tsParser,
-      parserOptions: {
-        projectService: false,
-      },
-    },
-    rules: {
-      // wrong types 🙈
-      ...reactPlugin.configs.flat.rules,
-      ...hooksPlugin.configs.recommended.rules,
-      // Turning off rules that are too strict or don't apply to Remotion
-      "no-console": "off",
-      "react/jsx-key": "off",
-      "react/jsx-no-target-blank": "off",
-      // In Root.tsx we encourage using fragment for just a single composition
-      // since we intend to add more compositions later and you should then use a fragment.
-      "react/jsx-no-useless-fragment": "off",
-      // This is generally okay because on every frame, there will be a full rerender anyway!
-      "react/no-array-index-key": "off",
-    },
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
-  },
-  {
-    files: ["apps/motion-videos/src/**/*.tsx"],
-    plugins: {
-      "@remotion": remotionPlugin,
-    },
-    rules: remotionPlugin.configs.recommended.rules,
-  },
-  // {
-  //   rules: {
-  //     "turbo/no-undeclared-env-vars": [
-  //       "error",
-  //       {
-  //         allowList: ["import.meta.env.DEV", "DEV", "glob"],
-  //       },
-  //     ],
-  //     "import/no-unresolved": "off",
-  //     "import/named": "off",
-  //   },
-  // },
 ]);

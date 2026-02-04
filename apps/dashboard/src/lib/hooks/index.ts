@@ -15,3 +15,5 @@ export * from "./useQueryMultiToggleState.svelte";
 export * from "./hover.svelte";
 export * from "./usePrefetch.svelte";
 export * from "./useOfflineOrUnpaid.svelte";
+export * from "./usePostSubscription.svelte";
+export * from "./useCommentSubscription.svelte";

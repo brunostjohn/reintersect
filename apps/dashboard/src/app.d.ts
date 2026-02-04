@@ -46,12 +46,12 @@ declare global {
   function Featurebase(
     type: "identify",
     option?: FeaturebaseIdentifyOption,
-    errCallback?: FeaturebaseErrCallback
+    errCallback?: FeaturebaseErrCallback,
   ): void;
   function Featurebase(
     type: "init_changelog_widget",
     option?: FeaturebaseInitChangelogWidgetOption,
-    errCallback?: FeaturebaseErrCallback
+    errCallback?: FeaturebaseErrCallback,
   ): void;
 
   namespace App {

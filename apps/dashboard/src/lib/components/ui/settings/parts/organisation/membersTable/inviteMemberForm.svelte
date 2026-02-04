@@ -1,13 +1,14 @@
 <script lang="ts">
   import { defaults, superForm } from "sveltekit-superforms";
-  import { zod, zodClient } from "sveltekit-superforms/adapters";
+  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
   import { Form, Input, Select } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
   import { LoaderCircle } from "@reintersect/ui/icons";
-  import { inviteMemberFormSchema } from "./inviteMemberFormSchema";
-  import { edenRaw, type InferInput } from "$lib/backendClient";
+  import { InviteMemberFormSchema } from "./inviteMemberFormSchema";
+  import { eq, MemberRPCClient } from "$lib/effect";
+  import { Effect } from "effect";
 
   interface Props {
     onInvited: () => void;
@@ -15,32 +16,32 @@
 
   const { onInvited }: Props = $props();
 
-  const inviteMemberMutation = createMutation(() => ({
-    mutationFn: async (member: InferInput["member"]["post"]["body"]) => {
-      const { data, error } = await edenRaw.member.post(member, {
-        headers: {
-          transformed: true,
-        },
-      });
-      if (error)
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to invite member", { cause: error });
+  const inviteMemberMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationFn: Effect.fnUntraced(function* ({
+        email,
+        role,
+      }: {
+        email: string;
+        role: "admin" | "member";
+      }) {
+        const client = yield* MemberRPCClient;
 
-      return data;
-    },
-    onSuccess: async () => {
-      toast.success("Member invited");
-      onInvited();
-    },
-    onError: (e) => {
-      captureException(e);
-      toast.error("Failed to invite member");
-    },
-  }));
+        return yield* client.InviteMember({ email, role });
+      }),
+      onSuccess: async () => {
+        toast.success("Member invited");
+        onInvited();
+      },
+      onError: (e) => {
+        captureException(e);
+        toast.error("Failed to invite member");
+      },
+    })
+  );
 
-  const form = superForm(defaults(zod(inviteMemberFormSchema)), {
-    validators: zodClient(inviteMemberFormSchema),
+  const form = superForm(defaults(effectAdapter(InviteMemberFormSchema)), {
+    validators: effectClient(InviteMemberFormSchema),
     SPA: true,
     onUpdate: async () => {
       await inviteMemberMutation.mutateAsync({

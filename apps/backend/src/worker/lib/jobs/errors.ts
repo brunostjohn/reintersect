@@ -4,12 +4,12 @@ export class CreateWorkerError extends Schema.TaggedError<CreateWorkerError>("Cr
   "CreateWorkerError",
   {
     originalError: Schema.Option(Schema.Any),
-  }
+  },
 ) {}
 
 export class CreateQueueError extends Schema.TaggedError<CreateQueueError>("CreateQueueError")(
   "CreateQueueError",
   {
     originalError: Schema.Option(Schema.Any),
-  }
+  },
 ) {}

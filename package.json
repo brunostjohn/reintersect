@@ -10,11 +10,12 @@
     "packages/*"
   ],
   "devDependencies": {
+    "@biomejs/biome": "2.3.14",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
-    "@effect/language-service": "^0.56.0",
+    "@effect/language-service": "catalog:",
     "@eslint/eslintrc": "catalog:",
     "@eslint/js": "catalog:",
     "@infisical/cli": "catalog:",
@@ -22,6 +23,7 @@
     "@remotion/eslint-plugin": "catalog:",
     "@tanstack/eslint-plugin-query": "catalog:",
     "@types/bun": "catalog:",
+    "@types/node": "^20.16.1",
     "commitizen": "catalog:",
     "eslint": "catalog:",
     "eslint-config-prettier": "catalog:",
@@ -35,22 +37,26 @@
     "husky": "catalog:",
     "inquirer": "catalog:",
     "jiti": "^2.4.2",
+    "knip": "^5.83.0",
     "lint-staged": "catalog:",
     "prettier": "catalog:",
     "turbo": "catalog:",
+    "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "typescript-svelte-plugin": "^0.3.50",
+    "typescript-svelte-plugin": "catalog:",
+    "vitest": "catalog:",
     "wait-on": "^9.0.1"
   },
   "peerDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "catalog:"
   },
   "pnpm": {
     "overrides": {
       "elysia": "catalog:",
       "@elysiajs/eden": "catalog:",
       "effect": "catalog:",
-      "unplugin": "3.0.0-beta.3"
+      "unplugin": "3.0.0-beta.3",
+      "@tanstack/query-core": "catalog:"
     },
     "onlyBuiltDependencies": [
       "esbuild"
@@ -69,10 +75,11 @@
     "deploy:prod": "turbo run deploy:prod",
     "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev email dev:worker dev:zero",
     "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
-    "format": "prettier --write . || true",
+    "format": "biome format --write . && prettier --write \"**/*.{svelte,svelte.ts,svelte.js}\" || true",
     "format:check": "prettier --check .",
-    "lint": "eslint --fix .",
-    "lint:check": "eslint .",
+    "knip": "KNIP_RUNNING=1 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres knip",
+    "lint": "eslint --fix --cache . && biome lint --write .",
+    "lint:check": "eslint . && biome lint .",
     "prepare": "husky || true",
     "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev",
     "test:e2e": "cd ./apps/dashboard && pnpm e2e"

@@ -22,7 +22,7 @@
     <div class="grid gap-4">
       <div class="space-y-2">
         <h4 class="font-medium leading-none">Invite member</h4>
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           They will receive an email to join. Once they accept, they will be added to your
           Reintersect subscription.
         </p>

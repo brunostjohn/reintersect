@@ -44,7 +44,7 @@
     </p>
   </Card.Content>
   <Card.Footer>
-    <p class="text-primary/50 text-sm">
+    <p class="text-sm text-primary/50">
       {billingText}
     </p>
   </Card.Footer>

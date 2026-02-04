@@ -1,5 +1,8 @@
-import { mount, unmount, type Component } from "svelte";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** biome-ignore-all lint/suspicious/noExplicitAny: uses a lot of as any bc its generic */
+
 import type { NodeViewProps } from "@tiptap/core";
+import { type Component, mount, unmount } from "svelte";
 
 interface RendererOptions<
   Props extends Record<string, any> = NodeViewProps,
@@ -27,9 +30,9 @@ export class SvelteRenderer<
     this.props = propsState;
 
     this.component = mount(component, {
-      target,
-      props: propsState,
       context,
+      props: propsState,
+      target,
     }) as ReturnType<C>;
 
     this.dom = target;

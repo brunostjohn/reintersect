@@ -10,7 +10,7 @@
   import { membersTableColumns } from "./index";
   import InvitePopover from "./InviteMemberPopover.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);

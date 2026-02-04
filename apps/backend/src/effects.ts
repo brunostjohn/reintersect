@@ -17,13 +17,14 @@ import {
 } from "./services";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "./dev";
+import { Logger } from "effect";
 
 export * from "./effectUtils";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
   dev ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
-  LoggerLayer,
+  dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
   PosthogService.Default,
@@ -32,11 +33,11 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   BunFileSystem.layer,
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
-  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default))
+  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
 );
 
 export const ReintersectRuntime = ManagedRuntime.make(
-  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default))
+  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default)),
 );
 
 process.on("beforeExit", async () => {
@@ -47,7 +48,7 @@ type ExtractLayers<T> = T extends Layer.Layer<infer U, infer V, infer W> ? U : n
 export type LayersProvidedByMainLiveUnmemoized = ExtractLayers<typeof MainLiveUnmemoized>;
 
 export const MainLive = Layer.memoize(
-  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default))
+  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default)),
 );
 
 type ExtractLayersFromEffect<T> = T extends Effect.Effect<infer U, infer V, infer W> ? U : never;

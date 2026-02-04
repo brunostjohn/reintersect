@@ -25,7 +25,7 @@ test("User Retrieval: should fail when finding a user by email from the database
   expect(
     autoFindUserByWhereUniqueInput(extendedPrismaWithInvalidCacheType, {
       email: userOne.email,
-    })
+    }),
   ).rejects.toThrow("Incorrect CacheType provided! Supported values: JSON | STRING");
 });
 
@@ -36,7 +36,7 @@ test("User Retrieval: should fail when finding a user by email from staled cache
   expect(
     autoFindUserByWhereUniqueInput(extendedPrismaWithInvalidCacheType, {
       email: userOne.email,
-    })
+    }),
   ).rejects.toThrow("Incorrect CacheType provided! Supported values: JSON | STRING");
 });
 
@@ -51,14 +51,14 @@ test("Custom User Retrieval: should fail when finding a user by email from the d
       extendedPrismaWithInvalidCacheType.getKey({
         params: [{ prisma: "User" }, { email: userThirteen.email }],
       }),
-      true
-    )
+      true,
+    ),
   ).rejects.toThrow("Incorrect CacheType provided! Supported values: JSON | STRING");
 });
 
 test("Database Cleanup: should delete all users and clear cache", async () => {
   const { result: dbUserCount } = await deleteAllUsersAndGetCountOfUsersWithoutCaching(
-    extendedPrismaWithInvalidCacheType
+    extendedPrismaWithInvalidCacheType,
   );
   const cacheKeyCount = await extendedPrismaWithInvalidCacheType.redis.dbsize();
 

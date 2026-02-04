@@ -142,7 +142,7 @@ export const getCache = async ({
           redis,
           key,
           (transformer?.serialize || JSON.stringify)(cacheContext),
-          ttl + stale
+          ttl + stale,
         );
       });
 
@@ -164,7 +164,7 @@ export const promiseCoalesceGetCache = ({ key, ...rest }: GetDataParams) =>
 
 export const autoCacheAction = async (
   { redis, options, config }: ActionParams,
-  getAutoKey: ReturnType<typeof getAutoKeyGen>
+  getAutoKey: ReturnType<typeof getAutoKeyGen>,
 ) => {
   const { auto } = config;
 
@@ -255,7 +255,7 @@ export const isAutoCacheEnabled = ({
   if (typeof auto === "object")
     return (
       filterOperations(...AUTO_OPERATIONS)(auto.excludedOperations).includes(
-        operation as autoOperations
+        operation as autoOperations,
       ) &&
       !auto.excludedModels?.includes(model) &&
       !auto.models

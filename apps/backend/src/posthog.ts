@@ -17,7 +17,7 @@ export const posthog = new PostHog(env.POSTHOG_API_TOKEN, {
       span.setAttribute("http.response.status_code", response.status);
       span.setAttribute(
         "http.response_content_length",
-        Number(response.headers.get("content-length"))
+        Number(response.headers.get("content-length")),
       );
 
       return response;

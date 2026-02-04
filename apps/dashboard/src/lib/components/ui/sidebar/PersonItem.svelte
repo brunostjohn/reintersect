@@ -4,7 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { usePrefetch } from "$lib/hooks";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { testIdProps } from "$lib/utils";
   import { useZeroQuery } from "$lib/components/zero";
@@ -47,7 +47,7 @@
   watch(
     () => [conversationQuery.current?.unreadCount, isIdle.current],
     () => {
-      let newUnreadCount = conversationQuery.current?.unreadCount ?? 0;
+      const newUnreadCount = conversationQuery.current?.unreadCount ?? 0;
 
       if (newUnreadCount < unreadCount || !isViewingConversation) {
         unreadCount = newUnreadCount;

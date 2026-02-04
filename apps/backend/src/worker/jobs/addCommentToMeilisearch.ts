@@ -65,7 +65,7 @@ export const AddCommentToMeilisearch = createJob({
       repliesToPostId: comment.postId,
       repliesToPostTitleMarkdown: yield* convertToMarkdown(
         "title",
-        comment.post.title as JSONContent
+        comment.post.title as JSONContent,
       ),
       repliesToPostSummaryMarkdown: comment.post.aiGeneratedSummary!,
     });

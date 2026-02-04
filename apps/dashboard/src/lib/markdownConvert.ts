@@ -4,7 +4,7 @@ import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
 export const convertToMarkdown = (
   content: JSONContent,
   type: ExtensionType,
-  options?: ExtensionConfig
+  options?: ExtensionConfig,
 ) => {
   const html = generateHTML(
     content,
@@ -15,7 +15,7 @@ export const convertToMarkdown = (
       disableDragHandle: true,
       disableDefaultExtensions: false,
       ...options,
-    })
+    }),
   );
 
   return html.replace(/<[^>]+>/g, "");

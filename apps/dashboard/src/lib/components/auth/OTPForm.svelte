@@ -6,17 +6,18 @@
   import { auth } from "$lib/authClient";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { edenRaw } from "$lib/backendClient";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "..";
   import { dev } from "$lib/utils";
   import { superForm } from "sveltekit-superforms";
   import { defaults } from "sveltekit-superforms/client";
-  import { zod } from "sveltekit-superforms/adapters";
-  import { otpFormSchema } from "./otpFormSchema";
+  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
+  import { OTPFormSchema } from "./otpFormSchema";
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { useTitle } from "$lib/hooks";
+  import { eq, InviteRPCClient } from "$lib/effect";
+  import { Effect } from "effect";
 
   interface Props {
     class?: string;
@@ -26,9 +27,9 @@
 
   const queryClient = useQueryClient();
 
-  const form = superForm(defaults(zod(otpFormSchema)), {
+  const form = superForm(defaults(effectAdapter(OTPFormSchema)), {
     SPA: true,
-    validators: zod(otpFormSchema),
+    validators: effectClient(OTPFormSchema),
     onUpdate: async ({ result: { type } }) => {
       if (type !== "success") return;
       await handleContinue();
@@ -51,23 +52,15 @@
     });
   });
 
-  const acceptInviteMutation = createMutation(() => ({
-    mutationFn: async (inviteId: string) => {
-      const { data, error } = await edenRaw.invite.accept.post(
-        { inviteId },
-        {
-          headers: {
-            transformed: true,
-          },
-        }
-      );
-      if (error)
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to accept invite", { cause: error });
-      return data;
-    },
-  }));
+  const acceptInviteMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationFn: Effect.fnUntraced(function* (id: string) {
+        const client = yield* InviteRPCClient;
+
+        return yield* client.AcceptInvite({ id });
+      }),
+    })
+  );
 
   const genericErrorHandler = async (error: {
     code?: string;

@@ -14,7 +14,7 @@ const generate = (content: JSONContent) =>
       smallerHeadings: true,
       disableDragHandle: true,
       disableDefaultExtensions: false,
-    })
+    }),
   );
 
 const nhm = new NodeHtmlMarkdown();

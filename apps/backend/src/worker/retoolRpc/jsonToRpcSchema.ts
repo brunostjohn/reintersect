@@ -3,7 +3,7 @@ import { Argument } from "retoolrpc";
 import { RetoolRegisterError } from "./errors";
 
 const extractRequiredAndOptionalFields = Effect.fn("extractRequiredAndOptionalFields")(function* (
-  schema: JSONSchema.JsonSchema7Object
+  schema: JSONSchema.JsonSchema7Object,
 ) {
   const { required, properties } = schema;
   const optional = Object.keys(properties ?? {}).filter((field) => !required?.includes(field));
@@ -26,7 +26,7 @@ const normaliseType = (type: "string" | "number" | "boolean" | "integer") => {
 
 const turnFieldsIntoArguments = Effect.fn("turnFieldsIntoArguments")(function* (
   fields: JSONSchema.JsonSchema7[],
-  required: boolean
+  required: boolean,
 ) {
   const args = pipe(
     fields,
@@ -52,17 +52,17 @@ const turnFieldsIntoArguments = Effect.fn("turnFieldsIntoArguments")(function* (
                     type === "boolean" ||
                     type === "number" ||
                     type === "string" ||
-                    type === "integer"
+                    type === "integer",
                 ),
-                Match.orElse(() => false)
+                Match.orElse(() => false),
               ),
           },
-          ({ title, description }) => [title, { type: "dict", description, required }] as const
+          ({ title, description }) => [title, { type: "dict", description, required }] as const,
         ),
         // any other object is assumed to be a json
         Match.when(
           { type: "object", title: Match.string, description: Match.string },
-          ({ title, description }) => [title, { type: "json", description, required }] as const
+          ({ title, description }) => [title, { type: "json", description, required }] as const,
         ),
         // match arrays
         Match.when(
@@ -76,7 +76,7 @@ const turnFieldsIntoArguments = Effect.fn("turnFieldsIntoArguments")(function* (
             [
               title,
               { type: normaliseType(items.type), description, required, array: true },
-            ] as const
+            ] as const,
         ),
         Match.when(
           {
@@ -85,23 +85,23 @@ const turnFieldsIntoArguments = Effect.fn("turnFieldsIntoArguments")(function* (
             description: Match.string,
           },
           ({ type, title, description }) =>
-            [title, { type: normaliseType(type), description, required }] as const
+            [title, { type: normaliseType(type), description, required }] as const,
         ),
-        Match.orElse(() => null)
-      )
+        Match.orElse(() => null),
+      ),
     ),
-    Array.filter((field) => field !== null)
+    Array.filter((field) => field !== null),
   ) satisfies (readonly [string, Argument])[];
 
   return yield* Effect.succeed(args);
 });
 
 export const processSchema = Effect.fn("processSchema")(function* (
-  schema: JSONSchema.JsonSchema7Object
+  schema: JSONSchema.JsonSchema7Object,
 ) {
   if (!schema.type || schema.type !== "object") {
     return yield* Effect.fail(
-      new RetoolRegisterError({ originalError: new Error("Schema must be an object") })
+      new RetoolRegisterError({ originalError: new Error("Schema must be an object") }),
     );
   }
 

@@ -6,193 +6,193 @@
 
 declare module "sst" {
   export interface Resource {
-    "AI_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "AI_PROVIDER": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "AI_SUMMARY_MODEL": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "AXIOM_TOKEN": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "AphroditeBucket": {
-      "name": string
-      "type": "sst.aws.Bucket"
-    }
-    "AphroditeRouter": {
-      "type": "sst.aws.Router"
-      "url": string
-    }
-    "ApolloBucket": {
-      "name": string
-      "type": "sst.aws.Bucket"
-    }
-    "ApolloRouter": {
-      "type": "sst.aws.Router"
-      "url": string
-    }
-    "BETTER_AUTH_SECRET": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "BackendDatabase": {
-      "clusterArn": string
-      "database": string
-      "host": string
-      "password": string
-      "port": number
-      "reader": string
-      "secretArn": string
-      "type": "sst.aws.Aurora"
-      "username": string
-    }
-    "BackendRedis": {
-      "host": string
-      "password": string
-      "port": number
-      "type": "sst.aws.Redis"
-      "username": string
-    }
-    "BackendService": {
-      "service": string
-      "type": "sst.aws.Service"
-      "url": string
-    }
-    "BackendVPC": {
-      "type": "sst.aws.Vpc"
-    }
-    "CLOUDFRONT_KEYPAIR_ID": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "FEATUREBASE_JWT_SECRET": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "FEATUREBASE_USER_HASH_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "GOOGLE_CLIENT_ID": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "GOOGLE_CLIENT_SECRET": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "HermesBucket": {
-      "name": string
-      "type": "sst.aws.Bucket"
-    }
-    "HermesRouter": {
-      "type": "sst.aws.Router"
-      "url": string
-    }
-    "INTERCOM_API_SECRET": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "INTERCOM_HMAC_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "MEILISEARCH_MASTER_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "MEILISEARCH_SEARCH_API_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "MEILISEARCH_SEARCH_API_KEY_UID": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "MEILISEARCH_URL": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "POSTHOG_API_TOKEN": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "RESEND_API_KEY": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "RETOOL_RPC_RESOURCE_ID": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "RETOOL_RPC_TOKEN": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "ReplicationBucket": {
-      "name": string
-      "type": "sst.aws.Bucket"
-    }
-    "ReplicationManager": {
-      "service": string
-      "type": "sst.aws.Service"
-      "url": string
-    }
-    "SENTRY_DSN": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "SENTRY_ORG": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "SENTRY_PROJECT_ID": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "STRIPE_SECRET_KEY_V2": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "STRIPE_WEBHOOK_SECRET_V2": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "ViewSyncer": {
-      "service": string
-      "type": "sst.aws.Service"
-      "url": string
-    }
-    "WorkerService": {
-      "service": string
-      "type": "sst.aws.Service"
-    }
-    "ZERO_ADMIN_PASSWORD": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
-    "ZERO_POSTGRES_CONNECTION_STRING": {
-      "type": "sst.sst.Secret"
-      "value": string
-    }
+    AI_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    AI_PROVIDER: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    AI_SUMMARY_MODEL: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    AXIOM_TOKEN: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    AphroditeBucket: {
+      name: string;
+      type: "sst.aws.Bucket";
+    };
+    AphroditeRouter: {
+      type: "sst.aws.Router";
+      url: string;
+    };
+    ApolloBucket: {
+      name: string;
+      type: "sst.aws.Bucket";
+    };
+    ApolloRouter: {
+      type: "sst.aws.Router";
+      url: string;
+    };
+    BETTER_AUTH_SECRET: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    BackendDatabase: {
+      clusterArn: string;
+      database: string;
+      host: string;
+      password: string;
+      port: number;
+      reader: string;
+      secretArn: string;
+      type: "sst.aws.Aurora";
+      username: string;
+    };
+    BackendRedis: {
+      host: string;
+      password: string;
+      port: number;
+      type: "sst.aws.Redis";
+      username: string;
+    };
+    BackendService: {
+      service: string;
+      type: "sst.aws.Service";
+      url: string;
+    };
+    BackendVPC: {
+      type: "sst.aws.Vpc";
+    };
+    CLOUDFRONT_KEYPAIR_ID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    FEATUREBASE_JWT_SECRET: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    FEATUREBASE_USER_HASH_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    GOOGLE_CLIENT_ID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    GOOGLE_CLIENT_SECRET: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    HermesBucket: {
+      name: string;
+      type: "sst.aws.Bucket";
+    };
+    HermesRouter: {
+      type: "sst.aws.Router";
+      url: string;
+    };
+    INTERCOM_API_SECRET: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    INTERCOM_HMAC_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    MEILISEARCH_MASTER_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    MEILISEARCH_SEARCH_API_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    MEILISEARCH_SEARCH_API_KEY_UID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    MEILISEARCH_URL: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    POSTHOG_API_TOKEN: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    RESEND_API_KEY: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    RETOOL_RPC_RESOURCE_ID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    RETOOL_RPC_TOKEN: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    ReplicationBucket: {
+      name: string;
+      type: "sst.aws.Bucket";
+    };
+    ReplicationManager: {
+      service: string;
+      type: "sst.aws.Service";
+      url: string;
+    };
+    SENTRY_DSN: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    SENTRY_ORG: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    SENTRY_PROJECT_ID: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    STRIPE_SECRET_KEY_V2: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    STRIPE_WEBHOOK_SECRET_V2: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    ViewSyncer: {
+      service: string;
+      type: "sst.aws.Service";
+      url: string;
+    };
+    WorkerService: {
+      service: string;
+      type: "sst.aws.Service";
+    };
+    ZERO_ADMIN_PASSWORD: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
+    ZERO_POSTGRES_CONNECTION_STRING: {
+      type: "sst.sst.Secret";
+      value: string;
+    };
   }
 }
 /// <reference path="sst-env.d.ts" />
 
-import "sst"
-export {}
+import "sst";
+export {};

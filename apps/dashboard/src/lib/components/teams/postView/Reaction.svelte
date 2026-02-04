@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
   import { useEmojiColour } from "$lib/hooks";
   import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
@@ -59,7 +59,7 @@
         >
           <div
             class={cn(
-              "bg-background pointer-events-none absolute inset-0 rounded-full transition-all",
+              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"
@@ -75,7 +75,7 @@
             </p>
             {#key reaction.length}
               <p
-                class="text-muted-foreground absolute inset-0 text-xs leading-none"
+                class="absolute inset-0 text-xs leading-none text-muted-foreground"
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >
@@ -110,7 +110,7 @@
         </div>
       {/each}
       {#if others > 0}
-        <p class="text-muted-foreground text-sm">
+        <p class="text-sm text-muted-foreground">
           {others}
           {others === 1 ? "other" : "others"}.
         </p>

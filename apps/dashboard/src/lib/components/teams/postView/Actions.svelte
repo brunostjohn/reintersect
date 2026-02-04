@@ -6,7 +6,7 @@
   import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./ReactionPicker.svelte";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries, mutators } from "@reintersect/backend/zeroSchema";
+  import { queries, mutators } from "@reintersect/backend/zero";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { resolve } from "$app/paths";
@@ -72,7 +72,7 @@
             })}
             variant="ghost"
             bind:ref={replyTooltipTrigger}
-            class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+            class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
           >
             <MessageCircle class="!size-4" />
           </Button>
@@ -103,7 +103,7 @@
                 variant="ghost"
                 bind:ref={reactionTooltipTrigger}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

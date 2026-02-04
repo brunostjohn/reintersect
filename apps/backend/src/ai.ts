@@ -1,3 +1,5 @@
+/// <reference types=".pnpm/@ai-sdk+provider@1.1.3/node_modules/@ai-sdk/provider" />
+
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAzure } from "@ai-sdk/azure";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
@@ -6,7 +8,7 @@ import { posthog } from "./posthog";
 import type { Organization, Team, User } from "@reintersect/database";
 import { startSpan } from "@sentry/node";
 import { Data, Effect } from "effect";
-import { generateText as generateTextAi } from "ai";
+import { generateText as generateTextAi, type Output } from "ai";
 import { env } from "./env";
 
 type SupportedAIProvider = "openai" | "azure" | "openrouter";
@@ -27,7 +29,7 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
             span.setAttribute("http.response.status_code", response.status);
             span.setAttribute(
               "http.response_content_length",
-              Number(response.headers.get("content-length"))
+              Number(response.headers.get("content-length")),
             );
 
             return response;
@@ -49,7 +51,7 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
             span.setAttribute("http.response.status_code", response.status);
             span.setAttribute(
               "http.response_content_length",
-              Number(response.headers.get("content-length"))
+              Number(response.headers.get("content-length")),
             );
 
             return response;
@@ -70,7 +72,7 @@ const resolveAIProvider = (provider: SupportedAIProvider) => {
             span.setAttribute("http.response.status_code", response.status);
             span.setAttribute(
               "http.response_content_length",
-              Number(response.headers.get("content-length"))
+              Number(response.headers.get("content-length")),
             );
 
             return response;
@@ -99,7 +101,7 @@ const appendObjectIf = <T>(condition: boolean, object: T) => {
 
 export const getModel = (
   model: string,
-  { org, user, orgId, userId, team, teamId, properties, traceId }: GetModelOptions = {}
+  { org, user, orgId, userId, team, teamId, properties, traceId }: GetModelOptions = {},
 ) =>
   withTracing(resolveAIProvider(env.AI_PROVIDER as SupportedAIProvider)(model), posthog, {
     ...appendObjectIf(!!traceId, {
@@ -135,7 +137,7 @@ export class GenerateTextError extends Data.TaggedError("GenerateTextError")<{
 }> {}
 
 export const generateText = Effect.fn("generateText")(function* (
-  opts: Parameters<typeof generateTextAi>[0]
+  opts: Parameters<typeof generateTextAi>[0],
 ) {
   return yield* Effect.tryPromise({
     try: () => generateTextAi(opts),

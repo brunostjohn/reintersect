@@ -29,6 +29,10 @@ export class UseStoreStore<A> {
 
     return this.#store.snapshot();
   }
+
+  subscribe(f: (arg: A) => void) {
+    return this.#store.subscribe(() => f(this.#store.snapshot()));
+  }
 }
 
 export const useStore = <A>(

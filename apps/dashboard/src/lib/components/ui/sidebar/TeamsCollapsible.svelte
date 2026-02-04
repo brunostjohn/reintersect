@@ -4,7 +4,7 @@
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
   import { usePrefetch } from "$lib/hooks";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { testIdProps } from "$lib/utils";
 

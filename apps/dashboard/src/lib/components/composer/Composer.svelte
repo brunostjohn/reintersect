@@ -138,7 +138,7 @@
     }
   };
 
-  let selectedTeam = new PersistedState<string | null>(
+  const selectedTeam = new PersistedState<string | null>(
     `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeam`,
     null
   );
@@ -296,7 +296,7 @@
     </div>
     <div class="flex justify-end">
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Start Conversation <span class="text-muted-foreground text-xs">⌘+Enter</span>
+        Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>
     </div>
   </Dialog.Content>

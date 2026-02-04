@@ -1,4 +1,7 @@
-import { Schema, Effect, pipe, Array, Option } from "effect";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { Schema, Effect, pipe, Array, Option, Channel, Sink, Stream } from "effect";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { NodeInspectSymbol } from "effect/Inspectable";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
 import { CreateDigestedNotificationJobOptions } from "./types";
 import { DigestOptions } from "./types";
@@ -63,11 +66,11 @@ export const createDigestedNotification = <
       isJob: (jobId: string) => jobId.startsWith(id) && !jobId.startsWith(`${id}-digested`),
       parsePayload: (payloadUnknown: unknown) =>
         Schema.decodeUnknown(payload)(payloadUnknown).pipe(
-          Effect.withSpan(`notifications.${id}.parsePayload`)
+          Effect.withSpan(`notifications.${id}.parsePayload`),
         ),
       run: Effect.fn(`notifications.${id}.first.run`)(function* (
         payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-        actorId: string | undefined
+        actorId: string | undefined,
       ) {
         const redis = yield* RedisClientService;
 
@@ -81,12 +84,12 @@ export const createDigestedNotification = <
         const membersToNotifyWithoutDigestKey = pipe(
           hasDigestKey,
           Array.filter(({ hasDigestKey }) => !hasDigestKey),
-          Array.map(({ memberId }) => memberId)
+          Array.map(({ memberId }) => memberId),
         );
         const membersToNotifyWithDigestKey = pipe(
           hasDigestKey,
           Array.filter(({ hasDigestKey }) => hasDigestKey),
-          Array.map(({ memberId }) => memberId)
+          Array.map(({ memberId }) => memberId),
         );
 
         yield* Effect.log(
@@ -98,7 +101,7 @@ export const createDigestedNotification = <
             membersToNotifyWithoutDigestKey,
             membersToNotifyWithDigestKey,
           },
-          "First notification"
+          "First notification",
         );
 
         const txn = redis.getConnection.pipeline();
@@ -109,14 +112,14 @@ export const createDigestedNotification = <
           yield* createNotifications(
             membersToNotifyWithoutDigestKey,
             { ...firstNotification, notificationType: id },
-            txn
+            txn,
           );
- 
+
           yield* scheduleFollowingJobs(
             membersToNotifyWithoutDigestKey,
             `${id}-digested`,
             digest,
-            payload
+            payload,
           );
         }
 
@@ -132,8 +135,8 @@ export const createDigestedNotification = <
                 captureException(err);
                 log.error({ err }, "Failed to handle digests");
               }
-            })
-          )
+            }),
+          ),
         );
       }),
     },
@@ -145,7 +148,7 @@ export const createDigestedNotification = <
       isJob: (jobId: string) => jobId.startsWith(`${id}-digested`),
       parsePayload: (payloadUnknown: unknown) =>
         Schema.decodeUnknown(digestPayloadSchema)(payloadUnknown).pipe(
-          Effect.withSpan(`notifications.${id}.parsePayload`)
+          Effect.withSpan(`notifications.${id}.parsePayload`),
         ),
       run: Effect.fn(`notifications.${id}.digested.run`)(function* ({
         memberId,
@@ -157,10 +160,7 @@ export const createDigestedNotification = <
         const groupId = yield* extractGroupId(payload);
         const groupedKey = `${digestKey}-${groupId}`;
 
-        yield* Effect.log(
-          { memberId, digestKey, payload, groupedKey },
-          "Digested notification"
-        );
+        yield* Effect.log({ memberId, digestKey, payload, groupedKey }, "Digested notification");
 
         const txn = redis.getConnection.pipeline();
 
@@ -178,8 +178,8 @@ export const createDigestedNotification = <
               }
 
               return [err, ...res];
-            })
-          )
+            }),
+          ),
         );
 
         yield* Effect.log({ results }, "Digested notification results");
@@ -198,11 +198,11 @@ export const createDigestedNotification = <
         }
 
         const eventIdx = collectedEventIdx as string[];
-        
-        if(eventIdx.length === 0){
+
+        if (eventIdx.length === 0) {
           yield* Effect.annotateCurrentSpan({
             skipped: true,
-            skippedReason: "Empty Digest Events List"
+            skippedReason: "Empty Digest Events List",
           });
           return;
         }

@@ -42,7 +42,7 @@ export class PgliteTransactionInternal implements DBTransaction<Transaction> {
     ast: AST,
     format: Format,
     schema: Schema,
-    serverSchema: ServerSchema
+    serverSchema: ServerSchema,
   ): Promise<HumanReadable<TReturn>> {
     return executePostgresQuery<TReturn>(this, ast, format, schema, serverSchema);
   }

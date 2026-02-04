@@ -3,7 +3,7 @@
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 
@@ -13,7 +13,7 @@
 </script>
 
 <div
-  class="border-destructive/30 bg-destructive/20 flex flex-col items-start gap-3 rounded-md border p-4 text-sm font-medium text-red-500"
+  class="flex flex-col items-start gap-3 rounded-md border border-destructive/30 bg-destructive/20 p-4 text-sm font-medium text-red-500"
 >
   <AlertTriangle class="size-6 min-h-6 min-w-6" />
   <div class="flex flex-col gap-4">

@@ -23,7 +23,7 @@ export class RenderComponentConfig<TComponent extends Component> {
 
   constructor(
     component: TComponent,
-    props: ComponentProps<TComponent> | Record<string, never> = {}
+    props: ComponentProps<TComponent> | Record<string, never> = {},
   ) {
     this.component = component;
     this.props = props;

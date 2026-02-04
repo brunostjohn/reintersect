@@ -5,6 +5,10 @@ import { API_URL } from "./constants";
 
 export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
 
+export function invariant(condition: unknown, message?: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
 export type ExclusiveEventHintOrCaptureContext = Parameters<typeof captureException>[1];
 
 type ReducedEvent = Pick<Event, "stopImmediatePropagation" | "stopPropagation" | "preventDefault">;
@@ -34,7 +38,7 @@ export const wrapApollo = (key?: string | null) => {
 export const standardErrorHandler = (
   msg: string,
   e: unknown,
-  hint?: ExclusiveEventHintOrCaptureContext
+  hint?: ExclusiveEventHintOrCaptureContext,
 ) => {
   captureException(e, hint);
   if (dev) console.error(e);

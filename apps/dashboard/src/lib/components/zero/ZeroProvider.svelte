@@ -34,7 +34,7 @@
     options: ZeroOptions<S, MD, C> | { zero: Z<S, MD, C> };
   };
 
-  let { init = () => {}, children, options }: Props = $props();
+  const { init = () => {}, children, options }: Props = $props();
 
   // If Zero is not passed in, we construct it. (SSR must be disabled, for now.)
   // Zero doesn't really work SSR today so this is usually the right thing.

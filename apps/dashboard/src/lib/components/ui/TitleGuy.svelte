@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useTitleOverride } from "$lib/hooks";
   import { useIsDesktop } from "$lib/hooks";
 

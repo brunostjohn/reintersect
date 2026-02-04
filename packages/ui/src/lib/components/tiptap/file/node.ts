@@ -69,7 +69,7 @@ export const File = Node.create<FileOptions>({
     return {
       setFile:
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (options: Record<string, any>) =>
+          (options: Record<string, any>) =>
           ({ commands }) =>
             commands.insertContent({
               type: this.name,

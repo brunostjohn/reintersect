@@ -102,7 +102,7 @@ if (!gotTheLock) {
         }
 
         cb({ cancel: false, responseHeaders: details.responseHeaders });
-      }
+      },
     );
 
     session.defaultSession.webRequest.onBeforeSendHeaders(
@@ -122,7 +122,7 @@ if (!gotTheLock) {
         details.requestHeaders["Origin"] = "https://api.reintersect.com";
 
         cb({ cancel: false, requestHeaders: details.requestHeaders });
-      }
+      },
     );
 
     createWindow();

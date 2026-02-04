@@ -3,7 +3,7 @@
   import { House, Settings } from "@reintersect/ui/icons";
   import { page } from "$app/state";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 

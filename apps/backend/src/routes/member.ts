@@ -1,512 +1,532 @@
-import { redirect, t } from "elysia";
+import type { TokenSearchRules } from "meilisearch";
+import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
-import { captureException } from "@sentry/bun";
+import { PrismaService } from "@reintersect/database";
+import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
 import { sign } from "jsonwebtoken";
-import { createElysia } from "./elysia";
-import { db, redis } from "@/db";
-import { auth } from "@/auth";
+import { Api } from "@/api";
 import { sendOrgInviteEmail } from "@/emails";
-import { dev } from "@/dev";
+import { BetterAuthError, DbError, GenericError } from "@/errors";
+import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
+import { MemberRPC } from "@/rpc";
+import {
+  BetterAuth,
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  S3Service,
+} from "@/services";
 import {
   appUrl,
+  assert,
   createFeaturebaseHash,
   createIntercomHash,
+  generateMeilisearchToken,
   uploadUserImage,
-  validatePaid,
 } from "@/utils";
-import { getFile } from "@/fs";
-import { posthog } from "@/posthog";
-import { log } from "@/log";
-import { getMeiliIndex, meili } from "@/meilisearch";
-import { generateTenantToken } from "meilisearch/token";
-import { TokenSearchRules } from "meilisearch";
-import assert from "assert";
-import { env } from "../env";
 
-export interface MemberInvite {
-  memberId: string;
-  role: "admin" | "member";
-  inviterId: string;
-}
+export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
+  handlers
+    .handle(
+      "featurebaseSSORedirect",
+      Effect.fn("member.featurebaseSSORedirect")(function* ({
+        urlParams: { return_to, justReturnToken },
+      }) {
+        const { user } = yield* CurrentPaid;
+        const auth = yield* BetterAuth;
+        const { getFile } = yield* S3Service;
+        const posthog = yield* PosthogService;
 
-const validateBetterAuthError = (error: unknown, code: string) =>
-  error instanceof Error &&
-  "body" in error &&
-  typeof error.body === "object" &&
-  error.body !== null &&
-  "code" in error.body &&
-  error.body?.code === code;
+        const userData = {
+          companies: yield* auth.organisation.list().pipe(
+            Effect.andThen(
+              Array.map(({ id, name, createdAt }) => ({
+                createdAt: createdAt.toISOString(),
+                id,
+                name,
+              })),
+            ),
+          ),
+          email: user.email,
+          name: `${user.firstName} ${user.lastName}`,
+          profilePicture: user.image
+            ? yield* getFile({ cdn: "apollo", key: user.image })
+            : undefined,
+          userId: user.id,
+        };
 
-export const memberHandle = createElysia({
-  guardUser: true,
-  guardOrg: true,
-  detail: { tags: ["Member"] },
-})
-  .get("/member/intercom", async ({ user }) => {
-    const intercomJwt = {
-      user_id: user.id,
+        const jwtSecret = yield* Config.redacted("FEATUREBASE_JWT_SECRET").pipe(
+          Effect.mapError(() => new GenericError({ message: "Failed to get JWT secret" })),
+        );
 
-      user_email: user.email,
-    };
-
-    const token = sign(intercomJwt, env.INTERCOM_API_SECRET, {
-      expiresIn: "1h",
-    });
-
-    return { token, hash: createIntercomHash(user.id) };
-  })
-  .get("/member/featurebase", async ({ user, request: { headers } }) => {
-    const userData = {
-      name: `${user.firstName} ${user.lastName}`,
-      email: user.email,
-      userId: user.id,
-
-      profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
-
-      companies: (await auth.api.listOrganizations({ headers })).map(({ id, name, createdAt }) => ({
-        id,
-        name,
-        createdAt: createdAt.toISOString(),
-      })),
-    };
-
-    const token = sign(userData, env.FEATUREBASE_JWT_SECRET, {
-      algorithm: "HS256",
-    });
-
-    const hash = createFeaturebaseHash(user.id);
-
-    return { token, userHash: hash };
-  })
-  .get("/member/meilisearch", async ({ member, user, org }) => {
-    const { result: circles } = await db.team.findMany({
-      where: {
-        orgId: org.id,
-        teamMembers: {
-          some: {
-            memberId: member.id,
-            disabled: false,
-            member: {
-              deactivated: false,
-            },
-          },
-        },
-      },
-      select: { id: true },
-    });
-
-    const searchRules = {
-      members: {
-        filter: `orgId = "${org.id}"`,
-      },
-      circles: {
-        filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
-      },
-      posts: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
-      },
-      comments: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
-      },
-    } satisfies TokenSearchRules;
-
-    log.debug({ searchRules, member, user, org }, "Generated search rules for MeiliSearch");
-
-    const { results: keys } = await meili.getKeys({
-      limit: 20,
-      offset: 0,
-    });
-    const searchKey = keys.find(
-      ({ name, actions }) =>
-        name === "Default Chat API Key" &&
-        actions.length === 2 &&
-        actions.some((action) => action === "search") &&
-        actions.some((action) => action === "chatCompletions")
-    );
-
-    if (!searchKey) {
-      log.error({ keys }, "Search key not found");
-      throw new Error("Search key not found");
-    }
-
-    const token = await generateTenantToken({
-      apiKey: searchKey.key,
-      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
-      apiKeyUid: searchKey.uid,
-      searchRules,
-    });
-
-    return { token };
-  })
-  .get(
-    "/member/featurebase/sso",
-
-    async ({ query: { return_to, justReturnToken }, user, request: { headers } }) => {
-      const userData = {
-        name: `${user.firstName} ${user.lastName}`,
-        email: user.email,
-        userId: user.id,
-
-        profilePicture: user.image ? await getFile({ key: user.image, cdn: "apollo" }) : undefined,
-
-        companies: (await auth.api.listOrganizations({ headers })).map(
-          ({ id, name, createdAt }) => ({
-            id,
-            name,
-            createdAt: createdAt.toISOString(),
-          })
-        ),
-      };
-
-      posthog.capture({
-        distinctId: user.id,
-        event: "featurebase_sso_login",
-        properties: {
-          $set_once: {
-            featurebase_sso_login: true,
-          },
-        },
-      });
-
-      const token = sign(userData, env.FEATUREBASE_JWT_SECRET, {
-        algorithm: "HS256",
-      });
-
-      if (justReturnToken) {
-        return { token };
-      }
-
-      const redirectUrl = new URL("https://roadmap.reintersect.com/api/v1/auth/access/jwt");
-
-      if (return_to) {
-        redirectUrl.searchParams.set("return_to", return_to);
-      }
-
-      redirectUrl.searchParams.set("jwt", token);
-
-      return redirect(redirectUrl.toString(), 307);
-    },
-    {
-      query: t.Object({
-        return_to: t.Optional(t.String()),
-        justReturnToken: t.Optional(t.Boolean()),
-      }),
-    }
-  )
-  .post(
-    "/member",
-    async ({
-      request: { headers },
-      body: { email, role },
-      org: { id: orgId, name: orgName },
-      user: { id: userId, firstName: userFirstName },
-      member: { id: memberId },
-    }) => {
-      const unpaid = await validatePaid(orgId);
-      if (unpaid) return unpaid;
-
-      const { success } = await auth.api.hasPermission({
-        headers,
-        body: { permission: { member: ["create"] } },
-      });
-      if (!success) {
-        return new Response("Unauthorized", { status: 401 });
-      }
-
-      try {
-        const invite = await auth.api.createInvitation({
-          body: {
-            email,
-            role: [role],
-            // firstName,
-            organizationId: orgId,
-          },
-          headers,
+        const token = yield* Effect.try({
+          catch: () => new GenericError({ message: "Failed to sign JWT" }),
+          try: () => sign(userData, Redacted.value(jwtSecret), { algorithm: "HS256" }),
         });
 
-        posthog.capture({
-          distinctId: userId,
-          event: "member_invited",
-          properties: {
-            email,
-            role,
-            orgId,
-            action: "initial_invite",
-          },
-          groups: {
-            company: orgId,
-          },
-        });
+        const hash = yield* createFeaturebaseHash(user.id);
 
-        return invite;
-      } catch (e) {
-        if (validateBetterAuthError(e, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION")) {
-          const invitations = await auth.api.listInvitations({
-            headers,
-          });
-          const invitation = invitations.find(
-            (invitation) => invitation.email === email && invitation.organizationId === orgId
-          );
-          if (!invitation) {
-            return new Response("Invitation not found", { status: 404 });
-          }
-          await auth.api.cancelInvitation({
-            body: {
-              invitationId: invitation.id,
-            },
-            headers,
-          });
-          posthog.capture({
-            distinctId: userId,
-            event: "member_invited",
-            properties: {
-              email,
-              role,
-              orgId,
-              action: "invite_recreated",
-            },
-            groups: {
-              company: orgId,
-            },
-          });
-
-          return auth.api.createInvitation({
-            body: {
-              email,
-              role: [role],
-              organizationId: orgId,
-            },
-            headers,
-          });
-        }
-
-        if (validateBetterAuthError(e, "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION")) {
-          const { result: memberMaybe } = await db.member.findFirst({
-            where: {
-              user: { email },
-              deactivated: true,
-            },
-          });
-
-          if (!memberMaybe)
-            return new Response("This is some giga weird shit, it shouldn't happen.", {
-              status: 502,
-            });
-
-          const newInviteCode = `${await createId()}rein`;
-          // 7 Days
-          await redis.set(
-            `reintersect::invite::${newInviteCode}`,
-            JSON.stringify({
-              memberId: memberMaybe.id,
-              role,
-              inviterId: memberId,
-            } satisfies MemberInvite),
-            "EX",
-            7 * 24 * 60 * 60
-          );
-          const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}`;
-          if(dev) {
-            log.debug({ email, inviteLink, userFirstName, orgName }, "Sending org invite email");
-          }else {
-            await sendOrgInviteEmail(email, inviteLink, userFirstName!, orgName);
-          }
-
-          posthog.capture({
-            distinctId: userId,
-            event: "member_invited",
-            properties: {
-              email,
-              role,
-              orgId,
-              action: "deleted_member_reinvited",
-            },
-            groups: {
-              company: orgId,
-            },
-          });
-
-          return { SUCCESS: "OK", invitation: { organizationId: orgId } };
-        }
-        captureException(e);
-        throw e;
-      }
-    },
-    {
-      body: t.Object({
-        email: t.String(),
-        role: t.Enum({
-          admin: "admin",
-          member: "member",
-        }),
-      }),
-    }
-  )
-  .patch(
-    "/member/me",
-    async ({ body: { firstName, lastName, email, image, subtitle }, member, user, org }) => {
-      const unpaid = await validatePaid(org.id);
-      if (unpaid) return unpaid;
-
-      if (image) {
-        posthog.capture({
+        yield* posthog.capture({
           distinctId: user.id,
-          event: "member_image_updated",
+          event: "featurebase_sso_login",
           properties: {
             $set_once: {
-              member_image_updated: true,
+              featurebase_sso_login: true,
             },
           },
         });
-      }
-      const resolvedImage = image ? await uploadUserImage(image, user.id) : undefined;
 
-      if (firstName || lastName || email || image) {
-        const { result: userUpdated } = await db.user.update({
-          where: {
-            id: user.id,
-          },
-          data: {
-            firstName,
-            lastName,
-            email,
-            image: resolvedImage,
-          },
-          uncache: {
-            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
-            hasPattern: false,
-          },
-          include: { members: true },
-        });
-
-        assert(userUpdated.firstName, "User first name is required");
-        assert(userUpdated.lastName, "User last name is required");
-        assert(userUpdated.email, "User email is required");
-
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: member.id,
-              userId: userUpdated.id,
-              firstName: userUpdated.firstName,
-              lastName: userUpdated.lastName,
-              subtitle: member.subtitle ?? undefined,
-              avatar: await getFile({ key: userUpdated.image }),
-              email: userUpdated.email,
-              orgId: org.id,
-              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-              name: `${userUpdated.firstName} ${userUpdated.lastName}`,
-            },
-          ],
-          {
-            primaryKey: "id",
-          }
-        );
-
-        log.debug(task, "Added member to MeiliSearch");
-      }
-
-      if (subtitle) {
-        const { result: memberUpdated } = await db.member.update({
-          where: {
-            id: member.id,
-          },
-          data: {
-            subtitle,
-          },
-          uncache: {
-            uncacheKeys: [`reintersect::orgForUser::${org.id}::${user.id}`],
-            hasPattern: false,
-          },
-          include: { user: true },
-        });
-
-        assert(memberUpdated.user.firstName, "User first name is required");
-        assert(memberUpdated.user.lastName, "User last name is required");
-
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: memberUpdated.id,
-              userId: memberUpdated.user.id,
-              firstName: memberUpdated.user.firstName,
-              lastName: memberUpdated.user.lastName,
-              subtitle: memberUpdated.subtitle ?? undefined,
-              avatar: await getFile({ key: memberUpdated.user.image }),
-              email: memberUpdated.user.email,
-              orgId: org.id,
-              createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
-              name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
-            },
-          ],
-          {
-            primaryKey: "id",
-          }
-        );
-
-        log.debug(task, "Added member to MeiliSearch");
-      }
-    },
-    {
-      body: t.Object({
-        firstName: t.Optional(t.String()),
-        lastName: t.Optional(t.String()),
-        email: t.Optional(t.String()),
-        image: t.Optional(t.File()),
-        subtitle: t.Optional(t.String()),
-      }),
-    }
-  )
-  .patch(
-    "/member/me/image",
-    async ({ body: { image }, member }) => {
-      const unpaid = await validatePaid(member.organizationId);
-      if (unpaid) return unpaid;
-
-      const resolvedImage = await uploadUserImage(image, member.userId);
-
-      const { result: userUpdated } = await db.user.update({
-        where: {
-          id: member.userId,
-        },
-        data: {
-          image: resolvedImage,
-        },
-      });
-
-      posthog.capture({
-        distinctId: member.userId,
-        event: "member_image_updated",
-        properties: {
-          $set_once: { member_image_updated: true },
-        },
-      });
-
-      const task = await getMeiliIndex("members").addDocuments(
-        [
-          {
-            id: member.id,
-            userId: userUpdated.id,
-            firstName: userUpdated.firstName,
-            lastName: userUpdated.lastName,
-            subtitle: member.subtitle ?? undefined,
-            avatar: await getFile({ key: userUpdated.image }),
-            orgId: member.organizationId,
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
-          },
-        ],
-        {
-          primaryKey: "id",
+        if (justReturnToken) {
+          return { hash, token };
         }
-      );
-      log.debug(task, "Added member to MeiliSearch");
 
-      return { resolvedImage };
-    },
-    {
-      body: t.Object({
-        image: t.File(),
+        const redirectUrl = new URL("https://roadmap.reintersect.com/api/v1/auth/access/jwt");
+
+        if (Option.isSome(return_to)) {
+          redirectUrl.searchParams.set("return_to", return_to.value);
+        }
+
+        redirectUrl.searchParams.set("jwt", token);
+
+        return HttpServerResponse.redirect(redirectUrl.toString());
       }),
-    }
-  );
+    )
+    .handle(
+      "updateMember",
+      Effect.fn("member.updateMember")(function* ({
+        payload: { firstName, lastName, email, image, subtitle },
+      }) {
+        const { user, member, org } = yield* CurrentPaid;
+        const posthog = yield* PosthogService;
+        const db = yield* PrismaService;
+        const { getFile } = yield* S3Service;
+        const meilisearch = yield* MeilisearchService;
+
+        const resolvedImage = yield* image.pipe(
+          Option.map(([image]) => image),
+          Option.andThen((image) => uploadUserImage(image, user.id)),
+          Effect.flatten,
+          Effect.tap(() =>
+            posthog.capture({
+              distinctId: user.id,
+              event: "member_image_updated",
+              properties: {
+                $set_once: { member_image_updated: true },
+              },
+            }),
+          ),
+          Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
+        );
+
+        if (
+          Option.isSome(firstName) ||
+          Option.isSome(lastName) ||
+          Option.isSome(email) ||
+          Option.isSome(image)
+        ) {
+          const userUpdated = yield* db.user
+            .update({
+              data: {
+                email: Option.getOrUndefined(email),
+                firstName: Option.getOrUndefined(firstName),
+                image: resolvedImage,
+                lastName: Option.getOrUndefined(lastName),
+              },
+              where: { id: user.id },
+            })
+            .pipe(Effect.mapError(() => new DbError({ message: "Failed to update user" })));
+
+          yield* assert(userUpdated.firstName, "User first name is required");
+          yield* assert(userUpdated.lastName, "User last name is required");
+          yield* assert(userUpdated.email, "User email is required");
+
+          yield* meilisearch.members.addDocument({
+            avatar: yield* getFile({ key: userUpdated.image }),
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+            email: userUpdated.email,
+            firstName: userUpdated.firstName!,
+            id: member.id,
+            lastName: userUpdated.lastName!,
+            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+            orgId: org.id,
+            subtitle: member.subtitle ?? undefined,
+            userId: userUpdated.id,
+          });
+        }
+
+        if (Option.isSome(subtitle)) {
+          const memberUpdated = yield* db.member
+            .update({
+              data: { subtitle: subtitle.value },
+              include: { user: true },
+              where: { id: member.id },
+            })
+            .pipe(Effect.mapError(() => new DbError({ message: "Failed to update member" })));
+
+          yield* assert(memberUpdated.user.firstName, "User first name is required");
+          yield* assert(memberUpdated.user.lastName, "User last name is required");
+
+          yield* meilisearch.members.addDocument({
+            avatar: yield* getFile({ key: memberUpdated.user.image }),
+            createdAt: Math.floor(new Date(memberUpdated.createdAt).getTime() / 1000),
+            email: memberUpdated.user.email,
+            firstName: memberUpdated.user.firstName!,
+            id: memberUpdated.id,
+            lastName: memberUpdated.user.lastName!,
+            name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
+            orgId: org.id,
+            subtitle: memberUpdated.subtitle ?? undefined,
+            userId: memberUpdated.user.id,
+          });
+        }
+      }),
+    )
+    .handle(
+      "updateMemberImage",
+      Effect.fn("member.updateMemberImage")(function* ({
+        payload: {
+          image: [image],
+        },
+      }) {
+        const { user, member, org } = yield* CurrentPaid;
+        const posthog = yield* PosthogService;
+        const db = yield* PrismaService;
+        const { getFile } = yield* S3Service;
+        const meilisearch = yield* MeilisearchService;
+
+        const resolvedImage = yield* uploadUserImage(image, user.id);
+
+        const userUpdated = yield* db.user
+          .update({
+            data: { image: resolvedImage },
+            where: { id: user.id },
+          })
+          .pipe(Effect.mapError(() => new DbError({ message: "Failed to update user" })));
+
+        yield* assert(userUpdated.image, "User image is required");
+
+        yield* meilisearch.members.addDocument({
+          avatar: yield* getFile({ key: userUpdated.image }),
+          createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+          email: userUpdated.email,
+          firstName: userUpdated.firstName!,
+          id: member.id,
+          lastName: userUpdated.lastName!,
+          name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+          orgId: org.id,
+          subtitle: member.subtitle ?? undefined,
+          userId: userUpdated.id,
+        });
+
+        yield* posthog.capture({
+          distinctId: member.userId,
+          event: "member_image_updated",
+          properties: {
+            $set_once: { member_image_updated: true },
+          },
+        });
+      }),
+    ),
+).pipe(Layer.provide(PaidMiddlewareLive));
+
+export const MemberRPCLive = MemberRPC.toLayer(
+  Effect.gen(function* () {
+    yield* Effect.logTrace("Initializing MemberRPC");
+
+    return {
+      GetFeaturebaseJWT: Effect.fn("member.getFeaturebaseJWT")(function* (_, { headers }) {
+        const { user } = yield* CurrentOrgAndMember;
+        const auth = yield* BetterAuth;
+        const { getFile } = yield* S3Service;
+
+        const userData = {
+          companies: yield* auth.organisation.list(headers).pipe(
+            Effect.andThen(
+              Array.map(({ id, name, createdAt }) => ({
+                createdAt: createdAt.toISOString(),
+                id,
+                name,
+              })),
+            ),
+          ),
+          email: user.email,
+          name: `${user.firstName} ${user.lastName}`,
+          profilePicture: user.image
+            ? yield* getFile({ cdn: "apollo", key: user.image })
+            : undefined,
+          userId: user.id,
+        };
+
+        const jwtSecret = yield* Config.redacted("FEATUREBASE_JWT_SECRET").pipe(
+          Effect.mapError(() => new GenericError({ message: "Failed to get JWT secret" })),
+        );
+
+        const token = yield* Effect.try({
+          catch: () => new GenericError({ message: "Failed to sign JWT" }),
+          try: () => sign(userData, Redacted.value(jwtSecret), { algorithm: "HS256" }),
+        });
+
+        const hash = yield* createFeaturebaseHash(user.id);
+
+        return { hash, token };
+      }),
+      GetIntercomJWT: Effect.fn("member.getIntercomJWT")(function* () {
+        const { user } = yield* CurrentOrgAndMember;
+
+        const intercomJwt = {
+          user_email: user.email,
+          user_id: user.id,
+        };
+
+        const intercomApiSecret = yield* Config.redacted("INTERCOM_API_SECRET").pipe(
+          Effect.mapError(() => new GenericError({ message: "Failed to get Intercom API secret" })),
+        );
+
+        const token = yield* Effect.try({
+          catch: () => new GenericError({ message: "Failed to sign Intercom JWT" }),
+          try: () =>
+            sign(intercomJwt, Redacted.value(intercomApiSecret), {
+              expiresIn: "1h",
+            }),
+        });
+
+        const hash = yield* createIntercomHash(user.id);
+
+        return { hash, token };
+      }),
+      GetMeilisearchJWT: Effect.fn("member.getMeilisearchJWT")(function* () {
+        const { member, org } = yield* CurrentOrgAndMember;
+        const db = yield* PrismaService;
+        const meilisearch = yield* MeilisearchService;
+
+        const circles = yield* db.team
+          .findMany({
+            where: {
+              orgId: org.id,
+              teamMembers: {
+                some: {
+                  memberId: member.id,
+                },
+              },
+            },
+          })
+          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get circles" })));
+
+        const searchRules = {
+          circles: {
+            filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
+          },
+          comments: {
+            filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+          },
+          members: {
+            filter: `orgId = "${org.id}"`,
+          },
+          posts: {
+            filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+          },
+        } satisfies TokenSearchRules;
+
+        const { results: keys } = yield* meilisearch.getKeys({
+          limit: 20,
+          offset: 0,
+        });
+
+        const searchKey = keys.find(
+          ({ name, actions }) =>
+            name === "Default Chat API Key" &&
+            actions.length === 2 &&
+            actions.some((action) => action === "search") &&
+            actions.some((action) => action === "chatCompletions"),
+        );
+
+        if (!searchKey) {
+          throw new Error("Search key not found");
+        }
+
+        const token = yield* generateMeilisearchToken({
+          apiKey: searchKey.key,
+          apiKeyUid: searchKey.uid,
+          expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
+          searchRules,
+        });
+
+        return { token };
+      }),
+      InviteMember: Effect.fn("member.inviteMember")(function* ({ email, role }, { headers }) {
+        const { user, member, org } = yield* CurrentPaid;
+        const auth = yield* BetterAuth;
+        const posthog = yield* PosthogService;
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        yield* auth.hasPermission(
+          {
+            permission: { member: ["create"] },
+          },
+          headers,
+        );
+
+        const invite = yield* auth.invitation
+          .create(
+            {
+              email,
+              organizationId: org.id,
+              role: [role],
+            },
+            headers,
+          )
+          .pipe(
+            Effect.tap(() =>
+              posthog.capture({
+                distinctId: user.id,
+                event: "member_invited",
+                groups: {
+                  company: org.id,
+                },
+                properties: {
+                  action: "initial_invite",
+                  email,
+                  orgId: org.id,
+                  role,
+                },
+              }),
+            ),
+            Effect.map((invitation) => ({
+              id: invitation.id,
+              inviterId: member.id,
+              organizationId: org.id,
+              role: invitation.role,
+            })),
+            Effect.catchTags({
+              UserAlreadyInvitedToThisOrganisationError: () =>
+                Effect.gen(function* () {
+                  const invitations = yield* auth.invitation.list(headers);
+                  const invitation = yield* pipe(
+                    invitations,
+                    Array.findFirst(
+                      (invitation) =>
+                        invitation.email === email && invitation.organizationId === org.id,
+                    ),
+                    Option.fromNullable,
+                    Effect.flatten,
+                    Effect.mapError(
+                      () => new GenericError({ message: "Failed to find invitation" }),
+                    ),
+                  );
+
+                  yield* auth.invitation.cancel({
+                    invitationId: invitation.id,
+                  });
+
+                  yield* posthog.capture({
+                    distinctId: user.id,
+                    event: "member_invited",
+                    groups: {
+                      company: org.id,
+                    },
+                    properties: {
+                      action: "invite_recreated",
+                      email,
+                      orgId: org.id,
+                      role,
+                    },
+                  });
+
+                  const invitationNew = yield* auth.invitation.create(
+                    {
+                      email,
+                      organizationId: org.id,
+                      role: [role],
+                    },
+                    headers,
+                  );
+
+                  return {
+                    id: invitationNew.id,
+                    inviterId: member.id,
+                    organizationId: org.id,
+                    role: invitationNew.role,
+                  };
+                }).pipe(
+                  Effect.withSpan("member.inviteMember.UserAlreadyInvitedToThisOrganisationError"),
+                  Effect.mapError(
+                    () => new BetterAuthError({ message: "Failed to create invitation" }),
+                  ),
+                ),
+              UserIsAlreadyAMemberOfThisOrganisationError: () =>
+                Effect.gen(function* () {
+                  const memberInvited = yield* db.member
+                    .findFirst({
+                      where: {
+                        deactivated: true,
+                        organizationId: org.id,
+                        user: {
+                          email,
+                        },
+                      },
+                    })
+                    .pipe(
+                      Effect.andThen(Option.fromNullable),
+                      Effect.mapError(() => new DbError({ message: "Member isn't deactivated" })),
+                    );
+
+                  const newInviteCode = `${createId()}rein`;
+
+                  yield* redis.set(
+                    `reintersect::invite::${newInviteCode}`,
+                    {
+                      inviterId: member.id,
+                      memberId: memberInvited.id,
+                      role,
+                    },
+                    {
+                      expire: Duration.days(7),
+                    },
+                  );
+
+                  const url = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}`;
+
+                  yield* Effect.logDebug("Sending org invite email", {
+                    email,
+                    url,
+                    orgName: org.name,
+                    userFirstName: user.firstName,
+                  });
+
+                  yield* sendOrgInviteEmail({
+                    email,
+                    url,
+                    inviterName: user.firstName!,
+                    organizationName: org.name,
+                  });
+
+                  yield* posthog.capture({
+                    distinctId: user.id,
+                    event: "member_invited",
+                    properties: {
+                      email,
+                      orgId: org.id,
+                      role,
+                    },
+                  });
+
+                  return {
+                    id: newInviteCode,
+                    inviterId: member.id,
+                    organizationId: org.id,
+                    role,
+                  };
+                }).pipe(
+                  Effect.withSpan(
+                    "member.inviteMember.UserIsAlreadyAMemberOfThisOrganisationError",
+                  ),
+                ),
+            }),
+          );
+
+        return invite;
+      }),
+    };
+  }),
+);

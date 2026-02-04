@@ -32,6 +32,10 @@
     "db:seed": {
       "cache": false,
       "env": ["DATABASE_URL"]
+    },
+    "build": {
+      "outputs": ["dist/**"],
+      "dependsOn": ["^build", "@reintersect/database#db:generate"]
     }
   }
 }

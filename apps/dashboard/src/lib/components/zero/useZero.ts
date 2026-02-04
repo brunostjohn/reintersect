@@ -1,5 +1,5 @@
 import { useZero as useZeroGeneric } from "./ZeroProvider.svelte";
-import type { Schema } from "@reintersect/backend/zeroSchema";
+import type { Schema } from "@reintersect/backend/zero";
 
 export const useZero = () => useZeroGeneric<Schema>();
 

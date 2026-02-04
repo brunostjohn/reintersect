@@ -2,7 +2,7 @@
   import { Button } from "@reintersect/ui";
   import { createId } from "@paralleldrive/cuid2";
   import { onDestroy } from "svelte";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
   import { useZero } from "$lib/components/zero";
 
   interface Props {
@@ -17,7 +17,7 @@
 
   let intervalId = $state<ReturnType<typeof setInterval> | null>(null);
   let timeoutId = $state<ReturnType<typeof setTimeout> | null>(null);
-  let isSendingMessages = $derived(timeoutId !== null || intervalId !== null);
+  const isSendingMessages = $derived(timeoutId !== null || intervalId !== null);
 
   const handleSendMultipleMessages = () => {
     if (isSendingMessages) return;

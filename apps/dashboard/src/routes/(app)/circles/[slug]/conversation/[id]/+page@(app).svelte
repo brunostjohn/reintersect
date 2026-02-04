@@ -1,14 +1,14 @@
 <script lang="ts">
-  import type { PageProps } from "./$types";
-  import { useTitle } from "$lib/hooks";
-  import { generateHTML, type JSONContent } from "@tiptap/core";
-  import { getExtensions } from "@reintersect/ui/extensions";
-  import { dev } from "$lib/utils";
+  import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
-  import { PostSkeleton } from "$lib/components/teams/postView";
-  import { PostView } from "$lib/components/teams/postView";
+  import { useTitle } from "$lib/hooks";
+  import { dev } from "$lib/utils";
+  import { queries } from "@reintersect/backend/zero";
+  import { getExtensions } from "@reintersect/ui/extensions";
   import { Sticker } from "@reintersect/ui/icons";
+  import { generateHTML, type JSONContent } from "@tiptap/core";
+  import type { PageProps } from "./$types";
+
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
 

@@ -1,0 +1,81 @@
+import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
+import { Effect } from "effect";
+import { auth } from "@/auth";
+import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
+import { mcp } from "@/mcp";
+import { registry } from "@/rivet";
+
+export const BetterAuth = HttpLayerRouter.route(
+  "*",
+  "/auth/*",
+  Effect.fn("better-auth.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const betterAuthRes = yield* Effect.promise(async () => await auth.handler(webReq));
+
+    return HttpServerResponse.fromWeb(betterAuthRes);
+  }),
+);
+
+export const OAuthAuthorizationServer = HttpLayerRouter.route(
+  "*",
+  "/.well-known/oauth-authorization-server",
+  Effect.fn("oauth-authorization-server.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const oauthAuthorizationServerRes = yield* Effect.promise(
+      async () => await oAuthDiscoveryMetadata(auth)(webReq),
+    );
+    return HttpServerResponse.fromWeb(oauthAuthorizationServerRes);
+  }),
+);
+
+export const OAuthProtectedResource = HttpLayerRouter.route(
+  "*",
+  "/.well-known/oauth-protected-resource",
+  Effect.fn("oauth-protected-resource.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const oauthProtectedResourceRes = yield* Effect.promise(
+      async () => await oAuthProtectedResourceMetadata(auth)(webReq),
+    );
+    return HttpServerResponse.fromWeb(oauthProtectedResourceRes);
+  }),
+);
+
+export const MCP = HttpLayerRouter.route(
+  "*",
+  "/mcp/*",
+  Effect.fn("mcp.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const mcpRes = yield* Effect.promise(async () => await mcp(webReq));
+    return HttpServerResponse.fromWeb(mcpRes);
+  }),
+);
+
+export const MCPRoot = HttpLayerRouter.route(
+  "*",
+  "/mcp",
+  Effect.fn("mcp-root.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const mcpRootRes = yield* Effect.promise(async () => await mcp(webReq));
+    return HttpServerResponse.fromWeb(mcpRootRes);
+  }),
+);
+
+export const Rivet = HttpLayerRouter.route(
+  "*",
+  "/rivet/*",
+  Effect.fn("rivet.route")(function* (request) {
+    const webReq = yield* HttpServerRequest.toWeb(request);
+    const rivetRes = yield* Effect.promise(async () => await registry.handler(webReq));
+    return HttpServerResponse.fromWeb(rivetRes);
+  }),
+);
+
+export const Health = HttpLayerRouter.route(
+  "*",
+  "/healthz",
+  Effect.fn("health.route")(function* () {
+    yield* Effect.logTrace("health.route");
+
+    return HttpServerResponse.raw("OK");
+  }),
+);

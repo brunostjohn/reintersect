@@ -1,18 +1,19 @@
 <script lang="ts">
   import { Form, Input, ImageCropper, Separator } from "@reintersect/ui";
   import { superForm } from "sveltekit-superforms";
-  import { zodClient } from "sveltekit-superforms/adapters";
+  import { effectClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
   import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { profileFormSchema } from "./profileFormSchema";
+  import { ProfileFormSchema } from "./profileFormSchema";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
-  import { edenRaw } from "$lib/backendClient";
   import { createMutation } from "@tanstack/svelte-query";
-  import { mutators } from "@reintersect/backend/zeroSchema";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
+  import { APIClient, eq } from "$lib/effect";
+  import { Effect } from "effect";
 
   interface Props {
     query: QueryResultType<typeof queries.people.meMember>;
@@ -26,13 +27,14 @@
 
   const form = superForm(
     {
+      // all of these are fine bc we display this only after thats loaded and this form is used to mutate this
       firstName: query?.user?.firstName,
       lastName: query?.user?.lastName,
       email: query?.user?.email,
       subtitle: query?.subtitle,
     },
     {
-      validators: zodClient(profileFormSchema),
+      validators: effectClient(ProfileFormSchema),
       SPA: true,
       resetForm: false,
       applyAction: false,
@@ -63,28 +65,21 @@
   );
   const { form: formData, enhance, delayed } = form;
 
-  const imageUpdateMutation = createMutation(() => ({
-    mutationFn: async (file: File) => {
-      const { data, error } = await edenRaw.member.me.image.patch(
-        {
-          image: file,
-        },
-        {
-          headers: {
-            transformed: true,
-          },
-        }
-      );
+  const imageUpdateMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationFn: Effect.fnUntraced(function* (file: File) {
+        const client = yield* APIClient;
 
-      if (error) {
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to update profile image", { cause: error });
-      }
+        const payload = new FormData();
+        payload.append("image", file);
 
-      return data;
-    },
-  }));
+        return yield* client.Members.updateMemberImage({
+          payload,
+          withResponse: true,
+        });
+      }),
+    })
+  );
 
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
