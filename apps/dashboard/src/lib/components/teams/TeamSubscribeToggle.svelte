@@ -72,9 +72,9 @@
   <Tooltip.Content class="max-w-48">
     <p class="mb-1 text-sm font-semibold">
       {#if subscribed}
-        You're subscribed to this team.
+        You're subscribed to this circle.
       {:else}
-        You're not subscribed to this team.
+        You're not subscribed to this circle.
       {/if}
     </p>
     <p class="text-xs">
