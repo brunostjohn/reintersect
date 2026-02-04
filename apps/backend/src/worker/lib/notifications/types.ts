@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
+import { ParseError } from "effect/ParseResult";
 
 export interface Notification {
   primaryAction?:
@@ -41,10 +42,10 @@ export interface CreateUndigestedNotificationJobOptions<
   payload: Schema.Struct<Fields>;
   membersToNotify: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    actorId?: string
+    actorId?: string,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
   create: (
-    payload: Schema.Schema.Type<Schema.Struct<Fields>>
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<Notification, Errors, Dependencies>;
   digest?: undefined;
 }
@@ -68,21 +69,21 @@ export interface CreateDigestedNotificationJobOptions<
   payload: Schema.Struct<Fields>;
   membersToNotify: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    actorId?: string
+    actorId?: string,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
   digest: Digest;
   createFirst: (
-    payload: Schema.Schema.Type<Schema.Struct<Fields>>
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<Notification, CreateFirstErrors, CreateFirstDependencies>;
   createDigested: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    eventIdx: string[]
+    eventIdx: string[],
   ) => Effect.Effect<Notification, CreateDigestedErrors, CreateDigestedDependencies>;
   extractGroupId: (
-    payload: Schema.Schema.Type<Schema.Struct<Fields>>
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<string, ExtractGroupIdErrors, ExtractGroupIdDependencies>;
   extractId: (
-    payload: Schema.Schema.Type<Schema.Struct<Fields>>
+    payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<string, ExtractIdErrors, ExtractIdDependencies>;
 }
 
@@ -126,3 +127,49 @@ export type CreateNotificationJobOptions<
       Errors,
       Dependencies
     >;
+
+export interface CreateDigestedNotificationReturn<
+  Id extends string,
+  Fields extends Schema.Struct.Fields,
+  FirstErrors,
+  DigestedErrors,
+  FirstParseContext,
+  DigestedParseContext,
+  FirstDependencies extends LayersProvidedByMainLiveUnmemoized = LayersProvidedByMainLiveUnmemoized,
+  DigestedDependencies extends
+    LayersProvidedByMainLiveUnmemoized = LayersProvidedByMainLiveUnmemoized,
+  FirstParseErrors extends ParseError = ParseError,
+  DigestedParseErrors extends ParseError = ParseError,
+> {
+  id: Id;
+  payload: Schema.Struct<Fields>;
+  isDigested: true;
+  first: {
+    isJob: (jobId: string) => boolean;
+    parsePayload: (
+      payload: unknown,
+    ) => Effect.Effect<
+      Schema.Schema.Type<Schema.Struct<Fields>>,
+      FirstParseErrors,
+      FirstParseContext
+    >;
+    run: (
+      payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+      actorId: string | undefined,
+    ) => Effect.Effect<void, FirstErrors, FirstDependencies>;
+  };
+  digested: {
+    isJob: (jobId: string) => boolean;
+    parsePayload: (
+      payload: unknown,
+    ) => Effect.Effect<
+      Schema.Schema.Type<Schema.Struct<Fields>>,
+      DigestedParseErrors,
+      DigestedParseContext
+    >;
+    run: (
+      payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+      actorId: string | undefined,
+    ) => Effect.Effect<void, DigestedErrors, DigestedDependencies>;
+  };
+}

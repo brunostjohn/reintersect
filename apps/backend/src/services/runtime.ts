@@ -7,5 +7,5 @@ export class RuntimeService extends Effect.Service<RuntimeService>()(
     effect: Effect.gen(function* () {
       return yield* Effect.succeed(ReintersectRuntime);
     }),
-  }
+  },
 ) {}

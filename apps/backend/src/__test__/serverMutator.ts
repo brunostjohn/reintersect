@@ -50,6 +50,6 @@ export const createServerTestLayer = ({ seed }: { seed: boolean }) => {
     MockMeilisearchService,
     MockPosthogService,
     MockWorkflowEngine,
-    MockS3Service
+    MockS3Service,
   );
 };

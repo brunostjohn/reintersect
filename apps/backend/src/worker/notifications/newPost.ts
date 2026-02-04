@@ -14,7 +14,7 @@ export const NewPostNotification = createNotification({
   }),
   membersToNotify: Effect.fn("NewPostNotification.membersToNotify")(function* (
     { postId },
-    actorId
+    actorId,
   ) {
     const db = yield* PrismaService;
 

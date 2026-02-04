@@ -9,7 +9,7 @@ import { dev } from "$lib/utils";
 export const createDeletePostMutation = (
   queryClient: QueryClient,
   vals: () => { teamSlug: string; postId: string },
-  onSuccess: () => void
+  onSuccess: () => void,
 ) =>
   createMutation<
     InferOutput["team"][":slug"]["messageBoardPost"][":postId"]["delete"],
@@ -28,7 +28,7 @@ export const createDeletePostMutation = (
               headers: {
                 transformed: true,
               },
-            }
+            },
           );
 
         if (error) {
@@ -80,7 +80,7 @@ export const createDeletePostMutation = (
               ...data,
               pages: newPages,
             };
-          }
+          },
         );
 
         queryClient.invalidateQueries({
@@ -110,5 +110,5 @@ export const createDeletePostMutation = (
         });
         captureException(e);
       },
-    }))
+    })),
   );

@@ -6,7 +6,7 @@
   import { useZero } from "$lib/components/zero";
   import { resolve } from "$app/paths";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 

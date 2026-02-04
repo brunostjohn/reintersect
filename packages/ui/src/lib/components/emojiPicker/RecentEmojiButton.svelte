@@ -4,7 +4,6 @@
   import type { useScrollSpy } from "./scrollSpy.svelte";
   import { Clock } from "lucide-svelte";
   import { crossfade } from "svelte/transition";
-  import type { EmojiMartData } from "./types";
 
   interface Props {
     isSearchEmpty: boolean;

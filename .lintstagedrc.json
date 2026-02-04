@@ -1,6 +1,8 @@
 {
-  "*.ts?(x)": ["eslint --fix", "prettier --write"],
-  "*.js?(x)": ["eslint --fix", "prettier --write"],
+  "*.ts?(x)": ["biome lint --write", "biome format --write"],
+  "*.js?(x)": ["biome lint --write", "biome format --write"],
+  "*.svelte.ts?(x)": ["eslint --fix --cache", "prettier --write"],
+  "*.svelte.js?(x)": ["eslint --fix --cache", "prettier --write"],
   "*.svelte": ["eslint --fix", "prettier --write"],
   "*.?(s)css": "prettier --write",
   "*.html": "prettier --write",

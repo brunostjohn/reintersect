@@ -12,7 +12,7 @@
 
   import { fly } from "svelte/transition";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -175,7 +175,7 @@
           {personQuery.current.user?.lastName}
         </p>
         {#if personQuery.current.subtitle}
-          <p class="text-muted-foreground text-sm leading-none">{personQuery.current.subtitle}</p>
+          <p class="text-sm leading-none text-muted-foreground">{personQuery.current.subtitle}</p>
         {/if}
       </div>
     {:else}
@@ -186,8 +186,8 @@
 
   {#if personQuery?.details?.type === "complete" && !personQuery.current}
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-      <Sticker class="text-muted-foreground size-10" />
-      <p class="text-muted-foreground max-w-sm text-center">
+      <Sticker class="size-10 text-muted-foreground" />
+      <p class="max-w-sm text-center text-muted-foreground">
         This person does not exist or has been deleted.
       </p>
     </div>
@@ -227,7 +227,7 @@
     >
       {#if activeTypers.length > 0}
         <div
-          class="border-muted-foreground/10 bg-muted/30 mx-auto w-[98%] rounded-t-lg border-l border-r border-t p-2"
+          class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
           transition:fly={{ y: 100 }}
         >
           <TypersWrapper typers={activeTypers} />
@@ -235,8 +235,8 @@
       {/if}
       <div
         class={cn(
-          "border-muted-foreground/10 flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t",
-          "bg-muted/30 w-full backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
+          "flex flex-col items-center justify-center rounded-t-lg border-l border-r border-t border-muted-foreground/10",
+          "w-full bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
           {
             "border-muted-foreground/30": editorFocused,
           }
@@ -244,7 +244,7 @@
       >
         <TopAccessories editorRef={editor} />
         <div class="w-full px-2">
-          <div class="bg-muted/35 rounded-t-xl backdrop-blur-md backdrop-brightness-75">
+          <div class="rounded-t-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
             <Tiptap
               placeholder="Type a message"
               disableDefaultExtensions

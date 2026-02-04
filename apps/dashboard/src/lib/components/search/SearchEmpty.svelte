@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { Command } from "@reintersect/ui";
   import RecentSearchResolver from "./RecentSearchResolver.svelte";
 
-  let limit = $state<number | undefined>(30);
+  const limit = $state<number | undefined>(30);
   const searchQuery = useZeroQuery((ctx) => queries.searches({ memberId: ctx.memberId, limit }));
   const dedupedQueries = $derived(
     searchQuery.current.filter(

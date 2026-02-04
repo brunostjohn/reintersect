@@ -7,6 +7,11 @@
   },
   "ui": "tui",
   "tasks": {
+    "codegen": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["DATABASE_URL"]
+    },
     "refresh:prod": {
       "dependsOn": ["^build", "@reintersect/backend#build"],
       "env": [

@@ -137,6 +137,6 @@ export const prometheusPlugin = (userOptions: UserPluginOptions = {}) => {
       },
       {
         detail: { tags: ["Metrics"], summary: "Get Prometheus metrics" },
-      }
+      },
     );
 };

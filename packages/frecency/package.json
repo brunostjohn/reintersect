@@ -2,14 +2,14 @@
   "name": "@reintersect/frecency",
   "version": "0.0.1",
   "type": "module",
-  "main": "dist/index.cjs",
-  "module": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.mts",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsdown",
     "format": "prettier --write .",
     "lint": "eslint . --ext .ts"
   },
@@ -20,10 +20,10 @@
     "bun-types": "latest",
     "eslint": "catalog:",
     "prettier": "catalog:",
-    "tsup": "^8.2.4",
+    "tsdown": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "catalog:"
   }
 }

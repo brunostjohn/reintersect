@@ -51,7 +51,7 @@ export const waitlistPlugin = () =>
                     alreadyOnWaitlist: false,
                   };
                 }
-                
+
                 const { result: existingWaitlist } = await db.waitlist.findFirst({
                   where: { email },
                 });
@@ -86,14 +86,14 @@ export const waitlistPlugin = () =>
                 span.setAttribute("error", true);
                 log.error({ error, email }, "Failed to add email to waitlist");
                 captureException(error);
-                
+
                 throw new APIError("INTERNAL_SERVER_ERROR", {
                   message: "Failed to add to waitlist",
                 });
               }
-            }
+            },
           );
-        }
+        },
       ),
     },
-  } satisfies BetterAuthPlugin);
+  }) satisfies BetterAuthPlugin;

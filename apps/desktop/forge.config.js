@@ -140,20 +140,20 @@ export default {
       if (process.env.APP_BUCKET === "prod") {
         await cp(
           join(buildPath, "icons", "ProdIcon.png"),
-          join(buildPath, "resources", "Icon.png")
+          join(buildPath, "resources", "Icon.png"),
         );
         await cp(
           join(buildPath, "icons", "ProdIcon@2x.png"),
-          join(buildPath, "resources", "Icon@2x.png")
+          join(buildPath, "resources", "Icon@2x.png"),
         );
       } else {
         await cp(
           join(buildPath, "icons", "NonProdIcon.png"),
-          join(buildPath, "resources", "Icon.png")
+          join(buildPath, "resources", "Icon.png"),
         );
         await cp(
           join(buildPath, "icons", "NonProdIcon@2x.png"),
-          join(buildPath, "resources", "Icon@2x.png")
+          join(buildPath, "resources", "Icon@2x.png"),
         );
       }
 

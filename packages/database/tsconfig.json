@@ -1,7 +1,14 @@
 {
-  "extends": "@reintersect/typescript-config/base.json",
-  "exclude": ["./generatedClient/**/*"],
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
-    "module": "ES2022"
-  }
+    "module": "ES2022",
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*", "generatedClient/**/*", "generatedEffect/**/*", "seed/**/*"],
+  "exclude": ["dist/**/*", "node_modules/**/*"],
+  "references": [{ "path": "../prisma-extension-redis" }]
 }

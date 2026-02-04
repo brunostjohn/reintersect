@@ -1,166 +1,165 @@
-import { t } from "elysia";
-import { createElysia } from "./elysia";
-import { auth } from "@/auth";
-import { db, redis } from "@/db";
-import { MemberInvite } from "./member";
-import { posthog } from "@/posthog";
-import { getMeiliIndex } from "@/meilisearch";
-import { log } from "@/log";
-import { validatePaid } from "@/utils";
-import { stripe } from "@/stripe";
+import { InviteRPC } from "@/rpc";
+import { Effect, Schema, Option } from "effect";
+import { Stripe, BetterAuth, MeilisearchService, PosthogService } from "@/services";
+import { KeyValueStore } from "@effect/platform";
+import { PrismaService } from "@reintersect/database";
+import { DbError, InviteError } from "@/errors";
+import { UnauthorizedError } from "@/errors";
 
-export const inviteHandle = createElysia({
-  guardUser: true,
-  guardOrg: false,
-  detail: { tags: ["Invite"] },
-}).post(
-  "/invite/accept",
-  async ({ body: { inviteId }, request: { headers } }) => {
-    if (!inviteId.endsWith("rein")) {
-      const invite = await auth.api.getInvitation({
-        query: {
-          id: inviteId,
-        },
-        headers,
-      });
+export const InviteRPCLive = InviteRPC.toLayer(
+  Effect.gen(function* () {
+    yield* Effect.logTrace("Initializing InviteRPC");
 
-      const unpaid = await validatePaid(invite.organizationId);
-      if (unpaid) return unpaid;
+    return {
+      AcceptInvite: Effect.fn("invite.acceptInvite")(function* ({ id }, { headers }) {
+        const db = yield* PrismaService;
+        const stripe = yield* Stripe;
+        const auth = yield* BetterAuth;
+        const kv = yield* KeyValueStore.KeyValueStore;
+        const meilisearch = yield* MeilisearchService;
+        const posthog = yield* PosthogService;
 
-      const { result: subscription } = await db.subscription.findFirst({
-        where: {
-          referenceId: invite.organizationId,
-          status: {
-            in: ["active", "past_due"],
-          },
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: 1,
-      });
+        const { session, user } = yield* auth.session.get(headers);
 
-      if (!subscription || !subscription.stripeSubscriptionId)
-        throw new Response("Unauthorized", { status: 401 });
+        if (!session || !user) {
+          return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
+        }
 
-      const {
-        items: {
-          data: [subItem],
-        },
-      } = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId);
-
-      const inviteAcceptResult = await auth.api.acceptInvitation({
-        body: { invitationId: inviteId },
-        headers,
-      });
-      if (!inviteAcceptResult) throw new Response("invite is invalid!", { status: 401 });
-      posthog.capture({
-        distinctId: inviteAcceptResult!.member.userId,
-        event: "invite_accepted",
-        properties: {
-          inviteId,
-        },
-      });
-
-      const { result: membersCount } = await db.member.count({
-        where: {
-          organizationId: invite.organizationId,
-          deactivated: false,
-        },
-      });
-
-      await stripe.subscriptionItems.update(subItem.id, {
-        quantity: membersCount,
-      });
-
-      const { result: member } = await db.member.findUnique({
-        where: { id: inviteAcceptResult!.member.id },
-        include: { user: true },
-      });
-      if (!member) throw new Response("member not found!", { status: 404 });
-
-      const { result: waitlistMaybe } = await db.waitlist.findFirst({
-        where: { email: member.user.email },
-      });
-
-      if (waitlistMaybe) {
-        await db.waitlist.update({
-          where: { id: waitlistMaybe.id },
-          data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
-        });
-      }
-
-      if (member.user.firstName && member.user.lastName) {
-        const task = await getMeiliIndex("members").addDocuments(
-          [
-            {
-              id: member.id,
-              userId: member.userId,
-              firstName: member.user.firstName,
-              lastName: member.user.lastName,
-              subtitle: member.subtitle ?? undefined,
-              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-              orgId: member.organizationId,
-              name: `${member.user.firstName} ${member.user.lastName}`,
-              email: member.user.email,
-            },
-          ],
-          {
-            primaryKey: "id",
-          }
+        const kvInvites = kv.forSchema(
+          Schema.Struct({
+            inviterId: Schema.String,
+            organizationId: Schema.String,
+          }),
         );
-        log.debug(task, "Added member to MeiliSearch");
-      }
 
-      return inviteAcceptResult;
-    }
+        const invite = id.endsWith("rein")
+          ? yield* kvInvites.get(id).pipe(
+              Effect.flatten,
+              Effect.mapError(() => new InviteError({ message: "Failed to get invitation" })),
+              Effect.map(({ inviterId, organizationId }) => ({
+                inviterId,
+                reactivate: true,
+                organizationId,
+                id,
+              })),
+            )
+          : yield* auth.invitation.get({ id }, headers).pipe(
+              Effect.map(({ inviterId, organizationId }) => ({
+                inviterId,
+                reactivate: false,
+                organizationId,
+                id,
+              })),
+            );
 
-    // handle reactivated members
-    const redisValue = await redis.get(`reintersect::invite::${inviteId}`);
-    if (!redisValue) throw new Response("invite not found!", { status: 404 });
-    const { memberId, role } = (await JSON.parse(redisValue)) as MemberInvite;
-    const { result: member } = await db.member.findUnique({
-      where: { id: memberId },
-      include: { user: true },
-    });
-    if (!member) throw new Response("invite is invalid!", { status: 401 });
+        const dbSub = yield* db.subscription
+          .findFirst({
+            where: {
+              referenceId: invite.organizationId,
+              status: {
+                in: ["active", "past_due"],
+              },
+              stripeSubscriptionId: {
+                not: null,
+              },
+            },
+            orderBy: {
+              createdAt: "desc",
+            },
+            take: 1,
+          })
+          .pipe(
+            Effect.andThen(Option.fromNullable),
+            Effect.mapError(() => new InviteError({ message: "Failed to get subscription" })),
+          );
 
-    const unpaid = await validatePaid(member.organizationId);
-    if (unpaid) return unpaid;
+        const {
+          items: {
+            data: [subItem],
+          },
+        } = yield* stripe.subscriptions.retrieve(dbSub.stripeSubscriptionId!);
+        if (!subItem)
+          return yield* Effect.fail(
+            new InviteError({ message: "Failed to get subscription item" }),
+          );
 
-    await db.member.update({ where: { id: memberId }, data: { deactivated: false, role } });
-    await redis.del(`reintersect::invite::${inviteId}`);
+        const inviteAccept = invite.reactivate
+          ? Effect.gen(function* () {
+              yield* db.member
+                .update({
+                  where: { id: invite.inviterId, organizationId: invite.organizationId },
+                  data: { deactivated: false },
+                })
+                .pipe(
+                  Effect.mapError(() => new DbError({ message: "Failed to reactivate member" })),
+                );
+              yield* kv
+                .remove(`reintersect::invite::${invite.id}`)
+                .pipe(Effect.mapError(() => new DbError({ message: "Failed to remove invite" })));
+              yield* posthog.capture({
+                distinctId: invite.inviterId,
+                event: "member_reactivated",
+                properties: {
+                  memberId: invite.inviterId,
+                },
+              });
+            })
+          : auth.invitation.accept({ invitationId: invite.id }, headers).pipe(
+              Effect.tap(() =>
+                posthog.capture({
+                  distinctId: invite.inviterId,
+                  event: "member_accepted",
+                  properties: {
+                    memberId: invite.inviterId,
+                  },
+                }),
+              ),
+            );
 
-    posthog.capture({
-      distinctId: member.user.id,
-      event: "member_reactivated",
-      properties: {
-        memberId,
-      },
-    });
+        yield* inviteAccept;
 
-    if (member.user.firstName && member.user.lastName) {
-      const task = await getMeiliIndex("members").addDocuments(
-        [
-          {
+        const membersCount = yield* db.member
+          .count({ where: { organizationId: invite.organizationId, deactivated: false } })
+          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get members count" })));
+
+        yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
+
+        const member = yield* db.member
+          .findUnique({ where: { id: invite.inviterId }, include: { user: true } })
+          .pipe(
+            Effect.andThen(Option.fromNullable),
+            Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+          );
+
+        if (member.user.firstName && member.user.lastName) {
+          yield* meilisearch.members.addDocument({
             id: member.id,
             userId: member.userId,
             firstName: member.user.firstName,
             lastName: member.user.lastName,
             subtitle: member.subtitle ?? undefined,
+            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
             orgId: member.organizationId,
             name: `${member.user.firstName} ${member.user.lastName}`,
             email: member.user.email,
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-          },
-        ],
-        {
-          primaryKey: "id",
+          });
         }
-      );
-      log.debug(task, "Added member to MeiliSearch");
-    }
-    return { SUCCESS: "OK", invitation: { organizationId: member.organizationId } };
-  },
-  { body: t.Object({ inviteId: t.String() }) }
+
+        const waitlist = yield* db.waitlist.findFirst({ where: { email: member.user.email } }).pipe(
+          Effect.map(Option.fromNullable),
+          Effect.mapError(() => new DbError({ message: "Failed to get waitlist" })),
+        );
+        if (Option.isSome(waitlist)) {
+          yield* db.waitlist
+            .update({
+              where: { id: waitlist.value.id },
+              data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
+            })
+            .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
+        }
+
+        return { invitation: invite };
+      }),
+    };
+  }),
 );

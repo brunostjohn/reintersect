@@ -2,7 +2,7 @@
   import MessageBoardPostReaction from "./MessageBoardPostReaction.svelte";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {

@@ -33,9 +33,9 @@ test.describe("dashboard", () => {
 
     const personButtons = await page.getByTestId("personButton").all();
 
-    expect(personButtons).toHaveLength(3);
+    expect(personButtons).toHaveLength(15);
     expect(personButtons[0]).toContainText("Austin Powers");
-    expect(personButtons[1]).toContainText("Fabia Becaus");
-    expect(personButtons[2]).toContainText("Bruno St John");
+    expect(personButtons[1]).toContainText("Bruno St John");
+    expect(personButtons[2]).toContainText("Fabia Becaus");
   });
 });

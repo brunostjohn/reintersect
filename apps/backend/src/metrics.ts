@@ -136,11 +136,11 @@ export const prometheusPlugin = (userOptions: UserPluginOptions = {}) => {
           prismaMetrics + "\n" + appMetrics + "\n" + backgroundJobs.exportPrometheusMetrics(),
           {
             headers: { "Content-Type": register.contentType },
-          }
+          },
         );
       },
       {
         detail: { tags: ["Metrics"], summary: "Get Prometheus metrics" },
-      }
+      },
     );
 };

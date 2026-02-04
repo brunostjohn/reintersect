@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Typers } from "@reintersect/ui";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {

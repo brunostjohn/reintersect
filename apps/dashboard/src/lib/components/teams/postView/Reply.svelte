@@ -5,7 +5,7 @@
   import { Avatar, DropdownContextMenu } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { useHover } from "$lib/hooks";
   import ReplyReactionList from "./ReplyReactionList.svelte";
@@ -13,6 +13,7 @@
   import CreateNewThreadReply from "./CreateNewThreadReply.svelte";
   import Subreplies from "./Subreplies.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import ReplySubscriptionIndicator from "./ReplySubscriptionIndicator.svelte";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -44,7 +45,7 @@
   let contextMenuOpen = $state(false);
 </script>
 
-<div class="bg-muted/50 flex flex-col rounded-lg border" id={`reply-${reply.id}`}>
+<div class="flex flex-col rounded-lg border bg-muted/50" id={`reply-${reply.id}`}>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area class="pb-4 pt-4">
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
@@ -59,8 +60,8 @@
             {reply.author?.user?.firstName}
             {reply.author?.user?.lastName}
           </p>
-
           <Timestamp time={reply.createdAt} />
+          <ReplySubscriptionIndicator commentId={reply.id} />
 
           <ReplyActions
             {reply}

@@ -7,7 +7,7 @@ export type ResponseHeaderValue = string | string[];
 export type ResponseHeaders = Record<string, ResponseHeaderValue>;
 
 export function parseHttpHeaderAsString<K extends keyof RequestHeaders>(
-  header: RequestHeaders[K]
+  header: RequestHeaders[K],
 ): string {
   if (Array.isArray(header)) {
     return header.join(", ");
@@ -44,7 +44,7 @@ export class FetchHttpClient implements HttpClientInterface {
       if (!globalThis.fetch) {
         throw new Error(
           "fetch() function not provided and is not defined in the global scope. " +
-            "You must provide a fetch implementation."
+            "You must provide a fetch implementation.",
         );
       }
       fetchFn = globalThis.fetch;
@@ -133,7 +133,7 @@ export class FetchHttpClient implements HttpClientInterface {
     headers: RequestHeaders,
     requestData: string,
     protocol: string,
-    timeout: number
+    timeout: number,
   ): Promise<Stripe.HttpClientResponse> {
     return startSpan({ op: "http.client", name: `${method} ${path}` }, async (span) => {
       const isInsecureConnection = protocol === "http";
@@ -160,7 +160,7 @@ export class FetchHttpClient implements HttpClientInterface {
           headers: parseHeadersForFetch(headers),
           body: typeof body === "object" ? JSON.stringify(body) : body,
         },
-        timeout
+        timeout,
       );
 
       span.setAttribute("http.response.status_code", res.status);
@@ -224,7 +224,7 @@ export class FetchHttpClientResponse implements HttpClientResponseInterface {
     for (const entry of headers) {
       if (!Array.isArray(entry) || entry.length != 2) {
         throw new Error(
-          "Response objects produced by the fetch function given to FetchHttpClient do not have an iterable headers map. Response#headers should be an iterable object."
+          "Response objects produced by the fetch function given to FetchHttpClient do not have an iterable headers map. Response#headers should be an iterable object.",
         );
       }
 

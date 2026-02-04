@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Breadcrumb } from "@reintersect/ui";
-  import type { queries } from "@reintersect/backend/zeroSchema";
+  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import type { JSONContent } from "@tiptap/core";

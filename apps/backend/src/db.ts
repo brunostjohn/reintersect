@@ -36,12 +36,13 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   },
   redis,
   false,
-  dev
+  dev,
 );
+
+export { dbUnextended };
 
 export { LivePrismaLayer } from "./services";
 
-export { dbUnextended };
 export const db = dbExtended!.$extends({
   name: "imageUrl",
   result: {

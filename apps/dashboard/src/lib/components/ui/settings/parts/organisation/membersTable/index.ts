@@ -4,7 +4,7 @@ import { wrapApollo } from "$lib/utils";
 import UserRow from "./userRow.svelte";
 import DataTableActions from "./dataTableActions.svelte";
 import RoleSelect from "./roleSelect.svelte";
-import type { OrgMembersResult } from "@reintersect/backend/zeroSchema";
+import type { OrgMembersResult } from "@reintersect/backend/zero";
 
 export const membersTableColumns: () => ColumnDef<OrgMembersResult[number]>[] = () => [
   {

@@ -2,7 +2,7 @@
   import { Button, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { Ellipsis } from "@reintersect/ui/icons";
   import DeleteCommentModal from "./DeleteCommentModal.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
 
   interface Props {
     comment: ThisPostResult["comments"][number];

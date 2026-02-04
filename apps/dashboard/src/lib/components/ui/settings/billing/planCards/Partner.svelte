@@ -27,6 +27,6 @@
     <p class="text-5xl font-bold">On us.</p>
   </Card.Content>
   <Card.Footer>
-    <p class="text-primary/50 text-sm">Exempt from billing.</p>
+    <p class="text-sm text-primary/50">Exempt from billing.</p>
   </Card.Footer>
 </Card.Root>

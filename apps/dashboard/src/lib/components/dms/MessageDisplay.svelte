@@ -3,8 +3,8 @@
   import { Sticker } from "@reintersect/ui/icons";
   import MessageGroup from "./MessageGroup.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
+  import { mutators } from "@reintersect/backend/zero";
   import { useDebounce, watch } from "runed";
   import { IsIdle } from "runed";
   import DevMessageSender from "./DevMessageSender.svelte";
@@ -150,8 +150,8 @@
         class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
       >
         <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-          <Sticker class="text-muted-foreground size-10" />
-          <p class="text-muted-foreground max-w-sm text-center">
+          <Sticker class="size-10 text-muted-foreground" />
+          <p class="max-w-sm text-center text-muted-foreground">
             This is the start of your conversation with {name}. Why not send them a message?
           </p>
         </div>

@@ -14,7 +14,7 @@ export function setupCSP(clientOptions: BetterAuthClientOptions | undefined) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       const origin = new URL(clientOptions?.baseURL || "", "http://localhost").origin;
       const cspKey = Object.keys(details.responseHeaders || {}).find(
-        (k) => k.toLowerCase() === "content-security-policy"
+        (k) => k.toLowerCase() === "content-security-policy",
       );
       if (!cspKey) {
         return callback({
@@ -74,7 +74,7 @@ export function setupIPCMain(
   ctx: {
     $fetch: BetterFetch;
     getCookie: () => string;
-  }
+  },
 ) {
   const namespace = options.namespace || "auth";
 
@@ -104,7 +104,7 @@ export function registerProtocolScheme(
   }: {
     resolve: (path: string) => string;
     window: () => Electron.BrowserWindow | null | undefined;
-  }
+  },
 ) {
   const { scheme, privileges = {} } =
     typeof options.protocol === "string"
@@ -178,7 +178,7 @@ export function registerProtocolScheme(
       {
         token,
       },
-      getWindow
+      getWindow,
     );
   };
 

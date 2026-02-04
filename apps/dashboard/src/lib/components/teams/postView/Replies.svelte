@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import Reply from "./Reply.svelte";
 
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -8,7 +8,7 @@
   import { useZero } from "$lib/components/zero";
   import ReplyCounter from "./ReplyCounter.svelte";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -54,7 +54,7 @@
     <Button
       variant="ghost"
       size="sm"
-      class="text-muted-foreground hover:text-primary ml-auto"
+      class="ml-auto text-muted-foreground hover:text-primary"
       onclick={isSubscribed ? handleUnsubscribe : handleSubscribe}
     >
       {#if isSubscribed}

@@ -78,7 +78,7 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
       editable,
       GlobalDragHandle.configure({
         dragHandleWidth: 20,
-      })
+      }),
     ),
   ];
 };

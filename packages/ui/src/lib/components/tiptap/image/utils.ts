@@ -34,7 +34,7 @@ export const isUrl = (
   text: string,
   options: { requireHostname: boolean; allowBase64?: boolean } = {
     requireHostname: false,
-  }
+  },
 ): boolean => {
   if (text.includes("\n")) return false;
 
@@ -64,7 +64,7 @@ export const isUrl = (
 
 export const sanitizeUrl = (
   url: string | null | undefined,
-  options: { allowBase64?: boolean } = {}
+  options: { allowBase64?: boolean } = {},
 ): string | undefined => {
   if (!url) return undefined;
 
@@ -119,7 +119,7 @@ const validateFileOrBase64 = <T extends FileInput>(
   options: FileValidationOptions,
   originalFile: T,
   validFiles: T[],
-  errors: FileError[]
+  errors: FileError[],
 ): void => {
   const { isValidType, isValidSize } = checkTypeAndSize(input, options);
 
@@ -133,7 +133,7 @@ const validateFileOrBase64 = <T extends FileInput>(
 
 const checkTypeAndSize = (
   input: File | string,
-  { allowedMimeTypes, maxFileSize }: FileValidationOptions
+  { allowedMimeTypes, maxFileSize }: FileValidationOptions,
 ): { isValidType: boolean; isValidSize: boolean } => {
   const mimeType = input instanceof File ? input.type : base64MimeType(input);
   const size = input instanceof File ? input.size : atob(input.split(",")[1]).length;
@@ -172,7 +172,7 @@ const isBase64 = (str: string): boolean => {
 
 export const filterFiles = <T extends FileInput>(
   files: T[],
-  options: FileValidationOptions
+  options: FileValidationOptions,
 ): [T[], FileError[]] => {
   const validFiles: T[] = [];
   const errors: FileError[] = [];

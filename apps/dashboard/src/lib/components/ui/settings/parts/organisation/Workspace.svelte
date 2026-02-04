@@ -2,7 +2,7 @@
   import SettingPartContainer from "../../SettingPartContainer.svelte";
   import WorkspaceForm from "./WorkspaceForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   const thisOrgQuery = useZeroQuery((ctx) =>
     queries.orgs.thisOrg({ memberId: ctx.memberId, orgId: ctx.orgId })

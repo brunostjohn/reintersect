@@ -8,11 +8,14 @@
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import { mergeProps } from "@reintersect/ui/utils";
   import { cn } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
-    reply: Omit<NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number], "replies">;
+    reply: Omit<
+      NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number],
+      "replies"
+    >;
     class?: string;
   }
 
@@ -37,18 +40,25 @@
         acc[reaction.emoji].push(reaction);
         return acc;
       },
-      {} as Record<string, NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]["reactions"][number][]>
+      {} as Record<
+        string,
+        NonNullable<
+          QueryResultType<typeof queries.posts.thisPost>
+        >["comments"][number]["reactions"][number][]
+      >
     )
   );
 
   const reactionsList = $derived(Object.entries(groupedReactions));
 
   const handleEmojiClick = (emoji: Emoji) => {
-    z.mutate(mutators.commentReaction.create({
-      emoji: emoji.skins[0].native,
-      commentId: reply.id,
-      id: createId(),
-    }));
+    z.mutate(
+      mutators.commentReaction.create({
+        emoji: emoji.skins[0].native,
+        commentId: reply.id,
+        id: createId(),
+      })
+    );
   };
 
   let reactionListRef = $state<HTMLDivElement | null>(null);
@@ -56,8 +66,8 @@
 
   //   let lastReactionsListLength = 0;
 
-  let animationComplete = $state(false);
-  let runningTheFirstTime = $state(true);
+  const animationComplete = $state(false);
+  const runningTheFirstTime = $state(true);
 
   // watch([() => reactionListRef, () => reactionsList.length, () => reactionsList], () => {
   //   // if (runningTheFirstTime) {
@@ -101,7 +111,7 @@
                   variant="ghost"
                   size="sm"
                   bind:ref={reactionPickerTrigger}
-                  class="text-muted-foreground hover:text-primary h-6 w-6 rounded-full p-1 {reactionsList.length ===
+                  class="h-6 w-6 rounded-full p-1 text-muted-foreground hover:text-primary {reactionsList.length ===
                   0
                     ? 'hidden'
                     : ''}"

@@ -11,5 +11,5 @@ export interface AtomStore<A> {
 export const storeRegistry = globalValue(
   "@effect-atom/atom-react/storeRegistry",
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  () => new WeakMap<Registry.Registry, WeakMap<Atom.Atom<any>, AtomStore<any>>>()
+  () => new WeakMap<Registry.Registry, WeakMap<Atom.Atom<any>, AtomStore<any>>>(),
 );

@@ -1,5 +1,5 @@
-import { Effect, Schema, Option, Config, Redacted } from "effect";
-import { Meilisearch, type EnqueuedTask, type Index } from "meilisearch";
+import { Effect, Option, Config, Redacted } from "effect";
+import { KeysQuery, Meilisearch, type EnqueuedTask, type Index } from "meilisearch";
 import type {
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -8,29 +8,23 @@ import type {
   MembersIndexDocument,
   PostsIndexDocument,
 } from "@/meilisearch";
-
-export class MeilisearchError extends Schema.TaggedError<MeilisearchError>("MeilisearchError")(
-  "MeilisearchError",
-  {
-    originalError: Schema.Option(Schema.Any),
-  }
-) {}
+import { MeilisearchError } from "@/errors";
 
 export interface MeilisearchIndexEffects<TIndexDocument extends MeiliIndexDocument> {
   addDocument: (document: TIndexDocument) => Effect.Effect<EnqueuedTask, MeilisearchError>;
   addDocuments: (documents: TIndexDocument[]) => Effect.Effect<EnqueuedTask, MeilisearchError>;
   deleteDocument: (documentId: string) => Effect.Effect<EnqueuedTask, MeilisearchError>;
   updateDocument: (
-    document: Partial<TIndexDocument>
+    document: Partial<TIndexDocument>,
   ) => Effect.Effect<EnqueuedTask, MeilisearchError>;
   updateDocuments: (
-    documents: Partial<TIndexDocument>[]
+    documents: Partial<TIndexDocument>[],
   ) => Effect.Effect<EnqueuedTask, MeilisearchError>;
 }
 
 export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexDocument>(
   index: Index<TIndexDocument>,
-  indexName: MeiliIndexName
+  indexName: MeiliIndexName,
 ): MeilisearchIndexEffects<TIndexDocument> => {
   return {
     addDocument: (document: TIndexDocument) =>
@@ -45,8 +39,8 @@ export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexD
             indexUid: index.uid,
             document: document,
             indexName: indexName,
-          })
-        )
+          }),
+        ),
       ),
     addDocuments: (documents: TIndexDocument[]) =>
       Effect.tryPromise({
@@ -60,8 +54,8 @@ export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexD
             indexUid: index.uid,
             indexName: indexName,
             documents: documents,
-          })
-        )
+          }),
+        ),
       ),
     deleteDocument: (documentId: string) =>
       Effect.tryPromise({
@@ -74,8 +68,8 @@ export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexD
             documentId: documentId,
             indexUid: index.uid,
             indexName: indexName,
-          })
-        )
+          }),
+        ),
       ),
     updateDocument: (document: Partial<TIndexDocument>) =>
       Effect.tryPromise({
@@ -89,8 +83,8 @@ export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexD
             indexUid: index.uid,
             indexName: indexName,
             document: document,
-          })
-        )
+          }),
+        ),
       ),
     updateDocuments: (documents: Partial<TIndexDocument>[]) =>
       Effect.tryPromise({
@@ -104,8 +98,8 @@ export const createMeilisearchIndexEffects = <TIndexDocument extends MeiliIndexD
             indexUid: index.uid,
             indexName: indexName,
             documents: documents,
-          })
-        )
+          }),
+        ),
       ),
   };
 };
@@ -133,27 +127,33 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
-        "members"
+        "members",
       );
       const circlesIndexEffects = createMeilisearchIndexEffects<CirclesIndexDocument>(
         circlesIndex,
-        "circles"
+        "circles",
       );
       const postsIndexEffects = createMeilisearchIndexEffects<PostsIndexDocument>(
         postsIndex,
-        "posts"
+        "posts",
       );
       const commentsIndexEffects = createMeilisearchIndexEffects<CommentsIndexDocument>(
         commentsIndex,
-        "comments"
+        "comments",
       );
 
       return {
+        getKeys: Effect.fn("meilisearch.getKeys")(function* (params: KeysQuery) {
+          return yield* Effect.tryPromise({
+            try: async () => await meilisearch.getKeys(params),
+            catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+          });
+        }),
         members: membersIndexEffects,
         circles: circlesIndexEffects,
         posts: postsIndexEffects,
         comments: commentsIndexEffects,
       };
     }),
-  }
+  },
 ) {}

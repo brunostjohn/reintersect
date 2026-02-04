@@ -4,28 +4,27 @@
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { edenRaw } from "$lib/backendClient";
   import { createQuery } from "@tanstack/svelte-query";
   import { useAuthContext } from "..";
   import { auth } from "$lib/authClient";
+  import { eq, OrganisationRPCClient } from "$lib/effect";
+  import { Effect } from "effect";
 
   interface Props {
     open?: boolean;
   }
 
   const authContext = useAuthContext();
-  const orgs = createQuery(() => ({
-    queryKey: ["orgs", authContext.memberId],
-    queryFn: async () => {
-      const { data, error } = await edenRaw.organisations.get();
-      if (error) {
-        captureException(error);
-        throw new Error("Failed to get organisations", { cause: error });
-      }
-      return data;
-    },
-    enabled: !!authContext.memberId,
-  }));
+  const orgs = createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["orgs", authContext.memberId],
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* OrganisationRPCClient;
+
+        return yield* client.GetOrganisations();
+      }),
+    })
+  );
   const qc = useQueryClient();
 
   let { open = $bindable(false) }: Props = $props();

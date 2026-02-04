@@ -212,12 +212,6 @@ jobs:
           df -h
       - uses: actions/checkout@v4
         name: Checkout 🔍
-      - name: Configure dev AWS credentials 🔑
-        uses: aws-actions/configure-aws-credentials@v1
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
-          aws-region: eu-west-1
       - name: Cache Turbo 💾
         uses: actions/cache@v4
         with:
@@ -248,19 +242,6 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
-      - uses: JarvusInnovations/background-action@v1
-        name: Connect to database 🔗
-        with:
-          run: |
-            pnpm basti connect database-dev-noprofile &
-          wait-on: |
-            tcp:localhost:5432
-          tail: true
-          log-output-resume: stderr
-          wait-for: 5m
-          log-output: stderr,stdout
-          log-output-if: failure
-          working-directory: packages/database
       - name: Build 🔨
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -271,7 +252,7 @@ jobs:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TURBO_TELEMETRY_DISABLED: 1
           NODE_OPTIONS: --max_old_space_size=4096
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
           IN_GHA: 1
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -295,12 +276,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
-      - name: Configure dev AWS credentials 🔑
-        uses: aws-actions/configure-aws-credentials@v1
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
-          aws-region: eu-west-1
       - name: Cache Turbo 💾
         uses: actions/cache@v4
         with:
@@ -318,26 +293,13 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
-      - uses: JarvusInnovations/background-action@v1
-        name: Connect to database 🔗
-        with:
-          run: |
-            pnpm basti connect database-dev-noprofile &
-          wait-on: |
-            tcp:localhost:5432
-          tail: true
-          log-output-resume: stderr
-          wait-for: 5m
-          log-output: stderr,stdout
-          log-output-if: failure
-          working-directory: packages/database
       - name: Build Desktop - Windows 🪟
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
         run: |
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
@@ -349,7 +311,7 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -361,7 +323,7 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -381,4 +343,4 @@ jobs:
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
-          DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}

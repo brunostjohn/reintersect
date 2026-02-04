@@ -1,17 +1,18 @@
-import { t } from "elysia";
 import { createId } from "@paralleldrive/cuid2";
-import { createElysia } from "./elysia";
-import { db } from "@/db";
-import { getFile, uploadFile } from "@/fs";
-import { posthog } from "@/posthog";
-import { getMeiliIndex } from "@/meilisearch";
-import { log } from "@/log";
-import { validatePaid } from "@/utils";
+import { HttpApiBuilder } from "@effect/platform";
+import { Api } from "@/api";
+import { Effect, Option, Layer } from "effect";
+import { CurrentPaid } from "@/middleware";
+import { PrismaService } from "@reintersect/database";
+import { DbError, GenericError, NotFoundError } from "@/errors";
+import { MeilisearchService, PosthogService, S3Service } from "@/services";
+import { FileSystem } from "@effect/platform";
+import { PaidMiddlewareLive } from "@/middleware";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,
   user: { id: string },
-  org: { id: string }
+  org: { id: string },
 ) => ({
   slug,
   orgId: org.id,
@@ -25,23 +26,64 @@ const teamWithSlugWhereUserIsAdminOrOwner = (
   },
 });
 
-export const teamHandle = createElysia({
-  detail: { tags: ["Team"] },
-  guardOrg: true,
-  guardUser: true,
-}).patch(
-  "/team/:slug",
-  async ({ params: { slug }, body: { banner }, org, user }) => {
-    const unpaid = await validatePaid(org.id);
-    if (unpaid) return unpaid;
+export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
+  handlers.handle(
+    "updateTeam",
+    Effect.fn("team.updateTeamBanner")(function* ({ payload: { banner }, path: { slug } }) {
+      const { org, user } = yield* CurrentPaid;
+      const db = yield* PrismaService;
+      const fs = yield* FileSystem.FileSystem;
+      const { uploadFile, getFile } = yield* S3Service;
+      const meilisearch = yield* MeilisearchService;
+      const posthog = yield* PosthogService;
 
-    const { result: team } = await db.team.findFirst({
-      where: { ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org) },
-    });
-    if (!team) return new Response("Team not found", { status: 404 });
+      const team = yield* db.team
+        .findFirst({
+          where: {
+            ...teamWithSlugWhereUserIsAdminOrOwner(slug, user, org),
+          },
+        })
+        .pipe(
+          Effect.mapError(() => new DbError({ message: "Failed to find team" })),
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(
+            () =>
+              new NotFoundError({
+                message: "Team not found",
+              }),
+          ),
+        );
 
-    if (banner) {
-      posthog.capture({
+      if (Option.isNone(banner)) return;
+
+      const key = `${team.id}/banner/${createId()}`;
+      const file = yield* fs
+        .readFile(banner.value[0].path)
+        .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
+
+      yield* uploadFile({
+        key,
+        file,
+        bucket: "aphrodite",
+      });
+
+      const teamUpdated = yield* db.team
+        .update({
+          where: { id: team.id },
+          data: { image: key },
+        })
+        .pipe(Effect.mapError(() => new DbError({ message: "Failed to update team" })));
+
+      yield* meilisearch.circles.updateDocument({
+        id: teamUpdated.id,
+        name: teamUpdated.name,
+        emoji: teamUpdated.emoji,
+        slug: teamUpdated.slug,
+        orgId: teamUpdated.orgId,
+        image: yield* getFile({ key: teamUpdated.image }),
+      });
+
+      yield* posthog.capture({
         distinctId: user.id,
         event: "team_banner_updated",
         groups: {
@@ -49,51 +91,6 @@ export const teamHandle = createElysia({
           team: slug,
         },
       });
-      const key = `${team.id}/banner/${createId()}`;
-      await uploadFile({
-        key,
-        bucket: "aphrodite",
-        file: await banner.arrayBuffer(),
-      });
-
-      const { result: teamUpdated } = await db.team.update({
-        where: { id: team.id },
-        data: { image: key },
-        uncache: {
-          uncacheKeys: [
-            `reintersect::teamsForOrgAndUser::${org.id}::${user.id}`,
-            `reintersect::team::${slug}`,
-            `reintersect::teamMemberCount::${slug}`,
-            `reintersect::team::generalView::${slug}`,
-          ],
-          hasPattern: false,
-        },
-      });
-
-      const task = await getMeiliIndex("circles").addDocuments(
-        [
-          {
-            id: teamUpdated.id,
-            name: teamUpdated.name,
-            emoji: teamUpdated.emoji,
-            slug: teamUpdated.slug,
-            orgId: teamUpdated.orgId,
-            image: await getFile({ key: teamUpdated.image }),
-          },
-        ],
-        {
-          primaryKey: "id",
-        }
-      );
-      log.debug(task, "Added team to MeiliSearch");
-    }
-
-    return { success: true };
-  },
-  {
-    params: t.Object({ slug: t.String() }),
-    body: t.Object({
-      banner: t.Optional(t.File()),
     }),
-  }
-);
+  ),
+).pipe(Layer.provide(PaidMiddlewareLive));

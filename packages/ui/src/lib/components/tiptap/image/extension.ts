@@ -63,7 +63,7 @@ declare module "@tiptap/core" {
 const handleError = (
   error: unknown,
   props: ImageActionProps,
-  errorHandler?: (error: Error, props: ImageActionProps) => void
+  errorHandler?: (error: Error, props: ImageActionProps) => void,
 ): void => {
   const typedError = error instanceof Error ? error : new Error("Unknown error");
   errorHandler?.(typedError, props);
@@ -107,7 +107,7 @@ const saveImage = async (blob: Blob, name: string, extension: string): Promise<v
 
 const downloadImage = async (
   props: ImageActionProps,
-  options: CustomImageOptions
+  options: CustomImageOptions,
 ): Promise<void> => {
   const { src, alt } = props;
   const potentialName = alt || "image";
@@ -228,7 +228,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
                     fileName: null,
                   },
                 };
-              })
+              }),
             );
           }
 

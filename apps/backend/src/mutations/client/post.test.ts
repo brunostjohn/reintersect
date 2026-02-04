@@ -1,0 +1,279 @@
+import { Effect, Exit, Option } from "effect";
+import { it, describe, expect } from "@effect/vitest";
+import {
+  BRUNO_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
+  testPostId,
+  BRUNO_AND_FABIA_TEAM_ID,
+} from "@reintersect/database";
+import { createId } from "@paralleldrive/cuid2";
+import { NoSuchElementException } from "effect/Cause";
+
+import { createAllDbsLayer, runMutator } from "@/__test__";
+
+import { postClientMutators } from "./post";
+
+describe("[zero.client] post.subscribeComments", () => {
+  it.effect(
+    "should create a subscriber for a post",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const subscriberId = createId();
+
+        const mutatorResult = yield* runMutator(postClientMutators.subscribeComments, {
+          args: {
+            id: subscriberId,
+            postId: testPostId(0),
+            receiveNotifications: true,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const subscriber = yield* db.teamMessageBoardPostSubscriber
+          .findFirst({
+            where: { id: subscriberId },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(subscriber.postId).toBe(testPostId(0));
+        expect(subscriber.receiveNotifications).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should update existing subscriber's notification preference",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // First get the team member ID for Bruno in the frens team (where test posts are)
+        const teamMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              teamId: "cmdofvr28000rslkayemretc8", // FRENS_TEAM_ID - where test posts are
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        // Create an existing subscriber
+        const existingSubscriber = yield* db.teamMessageBoardPostSubscriber.create({
+          data: {
+            postId: testPostId(1),
+            teamMemberId: teamMember.id,
+            receiveNotifications: true,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(postClientMutators.subscribeComments, {
+          args: {
+            id: createId(), // This ID won't be used since we're updating
+            postId: testPostId(1),
+            receiveNotifications: false,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedSubscriber = yield* db.teamMessageBoardPostSubscriber
+          .findFirst({
+            where: { id: existingSubscriber.id },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedSubscriber.receiveNotifications).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] post.create", () => {
+  it.effect(
+    "should create a post on a team the user belongs to",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = createId();
+
+        const title = {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Test Post Title" }],
+            },
+          ],
+        };
+
+        const content = {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Test Post Content" }],
+            },
+          ],
+        };
+
+        const mutatorResult = yield* runMutator(postClientMutators.create, {
+          args: {
+            id: postId,
+            title,
+            content,
+            teamSlug: "bruno-and-fabia", // Bruno is owner of this team
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const createdPost = yield* db.teamMessageBoardPost
+          .findFirst({
+            where: { id: postId },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(createdPost.title).toEqual(title);
+        expect(createdPost.content).toEqual(content);
+        expect(createdPost.authorId).toBe(BRUNO_MEMBER_ID);
+        expect(createdPost.teamId).toBe(BRUNO_AND_FABIA_TEAM_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to create a post on a team the user does not belong to",
+    Effect.fn(
+      function* () {
+        const postId = createId();
+
+        const mutatorResult = yield* runMutator(postClientMutators.create, {
+          args: {
+            id: postId,
+            title: { type: "doc", content: [] },
+            content: { type: "doc", content: [] },
+            teamSlug: "austin-only", // Fabia is not a member
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] post.delete", () => {
+  it.effect(
+    "should delete own post",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // testPostId(0) is created by Bruno in the frens team
+        const mutatorResult = yield* runMutator(postClientMutators.delete, {
+          args: {
+            postId: testPostId(0),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const deletedPost = yield* db.teamMessageBoardPost
+          .findFirst({
+            where: { id: testPostId(0) },
+          })
+          .pipe(Effect.map(Option.fromNullable));
+
+        expect(deletedPost.pipe(Option.isNone)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to delete another member's post when not in team",
+    Effect.fn(
+      function* () {
+        // testPostId(0) is created by Bruno, Fabia should not be able to delete
+        // Fabia is not in the frens team, so this should fail
+        const mutatorResult = yield* runMutator(postClientMutators.delete, {
+          args: {
+            postId: testPostId(0),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to delete another member's post when in same team",
+    Effect.fn(
+      function* () {
+        // testPostId(1) is created by Bruno in frens team
+        // Austin is also in the frens team (as Admin), but should not be able to delete Bruno's post
+        const mutatorResult = yield* runMutator(postClientMutators.delete, {
+          args: {
+            postId: testPostId(1),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        // Should fail because Austin is not the author
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

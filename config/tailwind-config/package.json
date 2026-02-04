@@ -3,7 +3,11 @@
   "module": "index.ts",
   "type": "module",
   "peerDependencies": {
-    "typescript": "^5.0.0"
+    "typescript": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/typescript-config": "workspace:*",
+    "typescript": "catalog:"
   },
   "dependencies": {
     "tailwindcss": "catalog:",

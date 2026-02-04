@@ -10,7 +10,7 @@ let stripe: Awaited<ReturnType<typeof loadStripe>> = null;
 loadStripe(dev ? PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV : PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD).then(
   (newStripe) => {
     stripe = newStripe;
-  }
+  },
 );
 
 export const getStripe = () => stripe;

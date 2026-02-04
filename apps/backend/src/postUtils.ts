@@ -11,10 +11,10 @@ export class MarkdownConvertError extends Data.TaggedError("MarkdownConvertError
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   postType: ExtensionType,
-  content: JSONContent
+  content: JSONContent,
 ) {
   return yield* Effect.try(() => convertToMarkdownConsistentWithBrowser(content, postType)).pipe(
-    Effect.mapError((e) => new MarkdownConvertError({ originalError: e }))
+    Effect.mapError((e) => new MarkdownConvertError({ originalError: e })),
   );
 });
 
@@ -25,12 +25,12 @@ export class ConvertToTextError extends Data.TaggedError("ConvertToTextError")<{
 export const convertToText = Effect.fn("convertToText")(function* (
   postType: ExtensionType,
   content: JSONContent,
-  options?: Parameters<typeof removeMarkdown>[1]
+  options?: Parameters<typeof removeMarkdown>[1],
 ) {
   const markdown = yield* convertToMarkdown(postType, content);
 
   return yield* Effect.try(() => removeMarkdown(markdown, options)).pipe(
-    Effect.mapError((e) => new ConvertToTextError({ originalError: e }))
+    Effect.mapError((e) => new ConvertToTextError({ originalError: e })),
   );
 });
 
@@ -40,16 +40,16 @@ export class SlugifyError extends Data.TaggedError("SlugifyError")<{
 
 export const slugify = Effect.fn("slugify")(function* (
   text: string,
-  options?: Parameters<typeof slugifyLib>[1]
+  options?: Parameters<typeof slugifyLib>[1],
 ) {
   return yield* Effect.try(() => slugifyLib(text, options)).pipe(
-    Effect.mapError((e) => new SlugifyError({ originalError: e }))
+    Effect.mapError((e) => new SlugifyError({ originalError: e })),
   );
 });
 
 export const slugifyPostTitle = Effect.fn("slugifyPostTitle")(function* (
   title: JSONContent,
-  options?: Exclude<Parameters<typeof slugifyLib>[1], string>
+  options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
 ) {
   const text = yield* convertToText("title", title);
 
@@ -67,7 +67,7 @@ export class AssertPostIdValidError extends Data.TaggedError("AssertPostIdValidE
 
 export const assertPostIdValid = Effect.fn("assertPostIdValid")(function* (
   id: string,
-  postTitle: string
+  postTitle: string,
 ) {
   const isPostIdLengthValid = id.length - 9 === postTitle.length;
   const postIdLastEight = id.slice(-8);

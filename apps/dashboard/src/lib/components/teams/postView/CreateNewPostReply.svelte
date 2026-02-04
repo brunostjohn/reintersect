@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Tiptap } from "@reintersect/ui/tiptap";
 
   import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
   import { useDebounce } from "runed";
 
   interface Props {

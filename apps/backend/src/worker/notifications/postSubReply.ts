@@ -1,6 +1,9 @@
 import { appUrl, objectIf } from "@/utils";
 import { createNotification } from "../lib/notifications";
-import { Schema, Effect, Array, pipe, Config } from "effect";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { Schema, Effect, pipe, Array, Channel, Sink, Stream, Config } from "effect";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { NodeInspectSymbol } from "effect/Inspectable";
 import { PrismaService } from "@reintersect/database";
 import { convertToMarkdown, convertToText } from "@/postUtils";
 import { JSONContent } from "@tiptap/core";
@@ -23,12 +26,12 @@ export const PostSubReplyNotification = createNotification({
   },
   membersToNotify: Effect.fn("PostSubReplyNotification.membersToNotify")(function* (
     { replyId, repliesToId },
-    actorId
+    actorId,
   ) {
     const db = yield* PrismaService;
     yield* Effect.logDebug(
       { replyId, actorId },
-      "Finding subscribers for post sub reply notification"
+      "Finding subscribers for post sub reply notification",
     );
     const subscribers = yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
       where: {
@@ -128,7 +131,7 @@ export const PostSubReplyNotification = createNotification({
   }),
   createDigested: Effect.fn("PostReplyNotification.createDigested")(function* (
     { repliesToId },
-    eventIdx
+    eventIdx,
   ) {
     const db = yield* PrismaService;
     const { getFile } = yield* S3Service;
@@ -170,7 +173,7 @@ export const PostSubReplyNotification = createNotification({
     const postTitleMarkdown = yield* convertToMarkdown("title", post.title as JSONContent);
     const initialReplyMarkdown = yield* convertToMarkdown(
       "comments",
-      initialReply.content as JSONContent
+      initialReply.content as JSONContent,
     );
 
     const allReplies = yield* db.teamMessageBoardPostComment.findMany({
@@ -201,9 +204,9 @@ export const PostSubReplyNotification = createNotification({
             },
             content: yield* convertToText("comments", reply.content as JSONContent),
           };
-        })
+        }),
       ),
-      Effect.all
+      Effect.all,
     );
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
@@ -255,15 +258,15 @@ export const PostSubReplyNotification = createNotification({
                 avatar: yield* getFile({ key: author.image }),
                 id: author.id,
               };
-            })
+            }),
           ),
           Effect.all,
           Effect.andThen((self) =>
             Array.filter(
               self,
-              (author, index) => self.findIndex((t) => t.id === author.id) === index
-            )
-          )
+              (author, index) => self.findIndex((t) => t.id === author.id) === index,
+            ),
+          ),
         ),
       },
     };

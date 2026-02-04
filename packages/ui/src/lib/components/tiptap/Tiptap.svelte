@@ -92,8 +92,8 @@
   };
   export const blurEditor = () => editor?.commands.blur();
   export const getContent = () => editor?.getJSON();
-  export const getTrimmedContent = () => trimJsonContent(editor?.getJSON()!);
-  export const isContentEmpty = () => isEmptyContent(editor?.getJSON()!);
+  export const getTrimmedContent = () => trimJsonContent(editor!.getJSON());
+  export const isContentEmpty = () => isEmptyContent(editor!.getJSON());
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
   export const clearContent = () => editor?.commands.setContent("", true);
   export const get = () => editor;
@@ -190,10 +190,16 @@
     class:placeholder-all={!placeholderOnlyFirstLine}
     class:placeholder-first={placeholderOnlyFirstLine}
     class:smallerHeadings
+    class:read-only={!editable}
+    class:editable
   ></div>
 </div>
 
 <style>
+  .read-only :global(.ProseMirror-trailingBreak) {
+    display: none;
+  }
+
   .tiptapEditor :global(.ProseMirror-focused) {
     outline: none;
   }
@@ -267,7 +273,7 @@
   }
 
   .tiptapEditor :global(.tiptap blockquote) {
-    @apply border-muted-foreground/50 border-l-4 pl-4 italic;
+    @apply border-l-4 border-muted-foreground/50 pl-4 italic;
   }
 
   .tiptapEditor :global(ol) {
@@ -287,11 +293,11 @@
   }
 
   .tiptapEditor :global(pre) {
-    @apply bg-muted/70 my-2 rounded-lg p-4 text-sm;
+    @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
   }
 
   .tiptapEditor :global(hr) {
-    @apply border-primary/30 my-2;
+    @apply my-2 border-primary/30;
   }
 
   .tiptapEditor :global(a) {

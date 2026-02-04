@@ -19,6 +19,6 @@ export const makeRpc = <
       const rpc = yield* RetoolRPCService;
 
       yield* rpc.register<S, A, E, R, Run>({ name, payload, run });
-    })
+    }),
   ),
 });

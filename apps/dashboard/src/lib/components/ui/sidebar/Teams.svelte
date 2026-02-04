@@ -4,7 +4,7 @@
   import TeamsCollapsible from "./TeamsCollapsible.svelte";
   import TeamsForm from "./TeamsForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import TeamsEmptyState from "./TeamsEmptyState.svelte";
   import { testIdProps } from "$lib/utils";
 

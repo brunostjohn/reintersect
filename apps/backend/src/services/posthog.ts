@@ -1,10 +1,7 @@
-import { Effect, Redacted, Data, Config } from "effect";
+import { Effect, Redacted, Config, Option } from "effect";
 import { PostHog, type EventMessage } from "posthog-node";
 import { startSpan } from "@sentry/node";
-
-export class PosthogError extends Data.TaggedError("PosthogError")<{
-  readonly originalError: Error;
-}> {}
+import { PosthogError } from "@/errors";
 
 export class PosthogService extends Effect.Service<PosthogService>()(
   "@reintersect/backend/posthog/PosthogService",
@@ -27,7 +24,7 @@ export class PosthogService extends Effect.Service<PosthogService>()(
             span.setAttribute("http.response.status_code", response.status);
             span.setAttribute(
               "http.response_content_length",
-              Number(response.headers.get("content-length"))
+              Number(response.headers.get("content-length")),
             );
 
             return response;
@@ -37,10 +34,16 @@ export class PosthogService extends Effect.Service<PosthogService>()(
       return {
         capture: Effect.fn("posthog.capture")(function* (props: EventMessage) {
           return yield* Effect.try(() => posthog.capture(props)).pipe(
-            Effect.mapError((e) => new PosthogError({ originalError: e }))
+            Effect.mapError(
+              (e) =>
+                new PosthogError({
+                  message: "Failed to capture event",
+                  originalError: Option.fromNullable(e),
+                }),
+            ),
           );
         }),
       };
     }),
-  }
+  },
 ) {}

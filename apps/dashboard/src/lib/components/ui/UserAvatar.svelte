@@ -2,7 +2,7 @@
   import { Avatar, cn } from "@reintersect/ui";
   import { getContext } from "svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {

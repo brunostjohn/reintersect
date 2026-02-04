@@ -6,7 +6,7 @@
   import Manage from "./Manage.svelte";
   import PastDue from "./PastDue.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import Cancelling from "./Cancelling.svelte";
 
   const auth = useAuthContext();

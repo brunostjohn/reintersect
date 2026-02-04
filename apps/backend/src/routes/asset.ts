@@ -1,47 +1,65 @@
-import { t, redirect } from "elysia";
-import { createElysia } from "./elysia";
-import { getFile } from "@/fs";
-import { db } from "@/db";
+import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
+import { Effect, Option, Layer } from "effect";
+import { Api } from "@/api";
+import { PrismaService } from "@reintersect/database";
+import { CurrentOrgAndMember } from "@/middleware";
+import { DbError, MemberHasNoAccessToAssetError, S3Error, GetFileCause } from "@/errors";
+import { S3Service } from "@/services";
+import { OrgMiddlewareLive } from "@/middleware";
 
-const memberHasAccessToBanner = async (memberId: string, bannerId: string) => {
-  const result = await db.teamMember.findFirst({
-    where: {
-      memberId,
-      team: {
-        image: bannerId,
+const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(function* ({
+  memberId,
+  assetId,
+}: {
+  memberId: string;
+  assetId: string;
+}) {
+  const db = yield* PrismaService;
+
+  const result = yield* db.teamMember
+    .findFirst({
+      where: {
+        memberId,
+        team: {
+          image: assetId,
+        },
       },
-    },
-  });
-  return result !== null;
-};
+    })
+    .pipe(
+      Effect.map(Option.fromNullable),
+      Effect.mapError(
+        () => new DbError({ message: "Failed to check if member has access to asset" }),
+      ),
+    );
 
-export const assetHandle = createElysia({
-  detail: { tags: ["Asset"] },
-  guardOrg: true,
-  guardUser: true,
-}).get(
-  "/asset/:type/*",
-  async ({ params: { type, "*": assetId }, member: { id: memberId } }) => {
-    const hasAccess = await memberHasAccessToBanner(memberId, assetId);
-
-    if (!hasAccess) {
-      return new Response("You do not have access to this banner", { status: 403 });
-    }
-
-    const assetUrl = await getFile({ key: assetId, cdn: "aphrodite" });
-
-    if (!assetUrl) {
-      return new Response("Asset not found", { status: 404 });
-    }
-    return redirect(assetUrl);
-  },
-  {
-    params: t.Object({
-      type: t.Union([t.Literal("banner")]),
-      "*": t.String(),
-    }),
-    detail: {
-      description: "Get an asset",
-    },
+  if (Option.isNone(result)) {
+    return yield* Effect.fail(
+      new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
+    );
   }
-);
+
+  return yield* Effect.succeed(result.value);
+});
+
+export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
+  handlers.handle(
+    "getAsset",
+    Effect.fn("asset.getAsset")(function* ({ path: { type } }) {
+      const { member } = yield* CurrentOrgAndMember;
+      const { getFile } = yield* S3Service;
+      const request = yield* HttpServerRequest.HttpServerRequest;
+
+      const key = request.url.replace(`/asset/${type}/`, "");
+
+      yield* memberHasAccessToAsset({ memberId: member.id, assetId: key });
+
+      const file = yield* getFile({ key, cdn: "aphrodite" }).pipe(
+        Effect.mapError(
+          () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
+        ),
+      );
+
+      return HttpServerResponse.redirect(file);
+    }),
+  ),
+).pipe(Layer.provide(OrgMiddlewareLive));

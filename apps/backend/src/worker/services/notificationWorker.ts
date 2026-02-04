@@ -15,7 +15,7 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
       const stream = () =>
         Stream.asyncScoped(
           Effect.fn(`notificationWorker.stream`)(function* (
-            emit: StreamEmit.Emit<Scope.Scope, CreateWorkerError, Job, void>
+            emit: StreamEmit.Emit<Scope.Scope, CreateWorkerError, Job, void>,
           ) {
             const worker = yield* Effect.try({
               try: () =>
@@ -38,9 +38,9 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
                               "messaging.message.retry.count": job.attemptsMade,
                             },
                           },
-                          async () => await emit(Effect.succeed(Chunk.of(job)))
+                          async () => await emit(Effect.succeed(Chunk.of(job))),
                         );
-                      }
+                      },
                     );
                   },
                   {
@@ -54,7 +54,7 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
                     },
                     concurrency: 50,
                     telemetry: new BullMQOtel(`background-jobs-notification`),
-                  }
+                  },
                 ),
               catch: (error) =>
                 new CreateWorkerError({ originalError: Option.fromNullable(error) }),
@@ -64,14 +64,14 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
               Effect.fn("notificationWorker.close")(function* () {
                 yield* Effect.log("Closing worker for notification");
                 yield* Effect.promise(() => worker.close());
-              })
+              }),
             );
-          })
+          }),
         );
 
       return {
         stream,
       };
     }),
-  }
+  },
 ) {}

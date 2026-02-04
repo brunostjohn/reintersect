@@ -3,7 +3,7 @@ import { renderComponent } from "@reintersect/ui";
 import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.svelte";
 import RoleSelect from "./RoleSelect.svelte";
 import DataTableActions from "./DataTableActions.svelte";
-import type { CircleMembersResult } from "@reintersect/backend/zeroSchema";
+import type { CircleMembersResult } from "@reintersect/backend/zero";
 import { wrapApollo } from "$lib/utils";
 
 export const membersTableColumns = (slug: string): ColumnDef<CircleMembersResult[number]>[] => [

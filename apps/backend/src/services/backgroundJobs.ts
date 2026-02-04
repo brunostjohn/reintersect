@@ -4,20 +4,8 @@ import { JobsOptions, Queue } from "bullmq";
 import { JobIds, jobs } from "@/worker/jobsList";
 import { createId } from "@paralleldrive/cuid2";
 import { getTraceData } from "@sentry/node";
-import { TransactionService } from "@/zero/mutations/effect/txnService";
-
-export class GetQueueError extends Schema.TaggedError<GetQueueError>("GetQueueError")(
-  "GetQueueError",
-  {
-    jobId: Schema.String,
-    originalError: Schema.Option(Schema.Any),
-  }
-) {}
-
-export class AddJobError extends Schema.TaggedError<AddJobError>("AddJobError")("AddJobError", {
-  jobId: Schema.String,
-  originalError: Schema.Option(Schema.Any),
-}) {}
+import { TransactionService } from "@/zero/effect/txnService";
+import { GetQueueError, AddJobError } from "@/errors";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -38,7 +26,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         }: {
           payload: Schema.Struct.Type<(typeof jobs)[number]["payload"]["fields"]>;
           idempotencyKey?: string;
-        } & JobsOptions
+        } & JobsOptions,
       ) {
         const queue = yield* Effect.try({
           try: () => jobsMap.get(jobId),
@@ -46,8 +34,8 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         }).pipe(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(
-            (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) })
-          )
+            (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) }),
+          ),
         );
 
         yield* Effect.logDebug(`Adding job ${jobId} to queue ${queue.name}`, {
@@ -72,13 +60,13 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
                 jobId,
                 mutationId: tx._tag === "Some" ? tx.value.mutationID : undefined,
               },
-              { ...options, jobId: `${jobId}-${idempotencyKey}` }
+              { ...options, jobId: `${jobId}-${idempotencyKey}` },
             ),
           catch: (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
         }).pipe(
           Effect.mapError(
-            (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) })
-          )
+            (error) => new AddJobError({ jobId, originalError: Option.fromNullable(error) }),
+          ),
         );
       });
 
@@ -91,8 +79,8 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
           }).pipe(
             Effect.andThen(Option.fromNullable),
             Effect.mapError(
-              (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) })
-            )
+              (error) => new GetQueueError({ jobId, originalError: Option.fromNullable(error) }),
+            ),
           );
         }),
         scheduleJob: scheduleJob,
@@ -106,5 +94,5 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
       return scheduleJob as typeof scheduleJob & typeof finalServiceMembers;
     }),
     dependencies: [RedisClientService.Default],
-  }
+  },
 ) {}

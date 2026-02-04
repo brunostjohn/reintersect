@@ -48,7 +48,7 @@ export const createTestPgliteLayer = (pglite: PGlite) =>
         },
       });
       return { pglite };
-    })
+    }),
   );
 
 export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
@@ -73,7 +73,7 @@ export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
       }
 
       return prisma;
-    })
+    }),
   );
 
 export {
@@ -106,7 +106,7 @@ export const ZeroPgLiteTestLayer = Layer.effect(
     const pglite = yield* PgliteTestService;
     const db = zeroPglite(schema, pglite.pglite);
     return { db };
-  })
+  }),
 );
 
 export const createDbProvider = (pglite: PGlite) => zeroPglite(schema, pglite);

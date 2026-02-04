@@ -40,7 +40,7 @@
 
 <div
   class={cn(
-    "bg-muted text-muted-foreground flex items-center gap-0.5 rounded-md p-1 text-xs",
+    "flex items-center gap-0.5 rounded-md bg-muted p-1 text-xs text-muted-foreground",
     className
   )}
 >

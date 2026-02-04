@@ -43,7 +43,7 @@ function rollupModuleMetadataInjectionPlugin(injectionCode: string): UnpluginOpt
 function rollupDebugIdUploadPlugin(
   upload: (buildArtifacts: string[]) => Promise<void>,
   logger: Logger,
-  createDependencyOnBuildArtifacts: () => () => void
+  createDependencyOnBuildArtifacts: () => () => void,
 ): UnpluginOptions {
   return {
     name: "sentry-rollup-debug-id-upload-plugin",
@@ -52,7 +52,7 @@ function rollupDebugIdUploadPlugin(
 }
 
 function rollupBundleSizeOptimizationsPlugin(
-  replacementValues: SentrySDKBuildFlags
+  replacementValues: SentrySDKBuildFlags,
 ): UnpluginOptions {
   return {
     name: "sentry-rollup-bundle-size-optimizations-plugin",

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Command } from "@reintersect/ui";
   import { Circle, ChevronRight } from "@reintersect/ui/icons";
-  import { type Search } from "@reintersect/backend/zeroSchema";
+  import { type Search } from "@reintersect/backend/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
 
@@ -24,11 +24,11 @@
     onSelect={() => handleCircleSelect(item.selectedCircle!.slug)}
     class="gap-1"
   >
-    <div class="text-muted-foreground flex items-center gap-1">
+    <div class="flex items-center gap-1 text-muted-foreground">
       <Circle class="aspect-square h-full max-h-3 w-full max-w-3" />
       Circles
     </div>
-    <ChevronRight class="text-muted-foreground size-4" />
+    <ChevronRight class="size-4 text-muted-foreground" />
     <div class="flex items-center gap-1">
       <p>{item.selectedCircle.emoji}</p>
       <p>{item.selectedCircle.name}</p>

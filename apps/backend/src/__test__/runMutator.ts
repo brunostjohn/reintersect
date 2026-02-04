@@ -1,14 +1,14 @@
-import { Effect } from "effect";
-import { ZeroPgLiteTestService } from "./db";
-import {
+import type {
   DefaultContext,
   DefaultWrappedTransaction,
   MutatorDefinition,
   ReadonlyJSONValue,
 } from "@rocicorp/zero";
-import { MutatorDefinitionEffect } from "@/zero/mutations/effect/client";
+import type { Failure } from "effect/Exit";
+import type { MutatorDefinitionEffect } from "@/zero/effect/client";
+import { Effect } from "effect";
 import { assert } from "vitest";
-import { Failure } from "effect/Exit";
+import { ZeroPgLiteTestService } from "./db";
 
 export const runMutator = Effect.fn("runMutator")(function* <
   TContext = DefaultContext,
@@ -22,17 +22,13 @@ export const runMutator = Effect.fn("runMutator")(function* <
   mutator: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
     effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
   },
-  { args, ctx }: { args: TOutput; ctx: TContext }
+  { args, ctx }: { args: TOutput; ctx: TContext },
 ) {
   const { db } = yield* ZeroPgLiteTestService;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // biome-ignore lint/suspicious/noExplicitAny: this is a bit hacky, but its to get effect context
   const context = yield* Effect.context<any>();
 
   yield* Effect.tryPromise({
-    try: async () =>
-      // @ts-expect-error - this is valid even if it doesn't look like it
-      await db.transaction(async (tx) => await mutator.fn({ args, ctx, tx }, context)),
-
     catch: (error) => {
       assert(error instanceof Error, "Error is not an instance of Error");
       assert(error.cause, "Error has no cause");
@@ -43,7 +39,7 @@ export const runMutator = Effect.fn("runMutator")(function* <
           causeMaybe !== null &&
           "_tag" in causeMaybe &&
           causeMaybe._tag === "Failure",
-        "Cause is not a Failure - Implement your error's type here for this to work"
+        "Cause is not a Failure - Implement your error's type here for this to work",
       );
 
       const cause = causeMaybe as Failure<undefined, Errors>;
@@ -59,10 +55,13 @@ export const runMutator = Effect.fn("runMutator")(function* <
           cause.cause !== null &&
           "_tag" in cause.cause &&
           cause.cause._tag === "Fail",
-        "Cause is not a Failure"
+        "Cause is not a Failure",
       );
 
       return cause.cause.error as Errors;
     },
+    try: async () =>
+      // @ts-expect-error - this is valid even if it doesn't look like it
+      await db.transaction(async (tx) => await mutator.fn({ args, ctx, tx }, context)),
   });
 });

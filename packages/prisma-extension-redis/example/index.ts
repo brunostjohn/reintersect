@@ -78,8 +78,8 @@ const main = async () => {
           uncacheKeys: ["*"], // USING WILDCARD '*' - DANGEROUS OPERATION - DELETES EVERYTHING FROM CACHE
           hasPattern: true,
         },
-      })
-    )
+      }),
+    ),
   );
 
   const usedUsers: number[] = [];
@@ -95,7 +95,7 @@ const main = async () => {
       console.info(`AUTO: ${resultSourceString(isCached)}: Find userOne`, {
         user,
         isCached,
-      })
+      }),
     );
 
   await extendedPrisma.user
@@ -106,7 +106,7 @@ const main = async () => {
       console.info(`AUTO: ${resultSourceString(isCached)}: Find userOne`, {
         user,
         isCached,
-      })
+      }),
     );
 
   await extendedPrisma.user
@@ -122,7 +122,7 @@ const main = async () => {
       console.info(`CUSTOM: ${resultSourceString(isCached)}: Find userOne`, {
         user,
         isCached,
-      })
+      }),
     );
 
   await extendedPrisma.user
@@ -143,7 +143,7 @@ const main = async () => {
         // },
         user,
         isCached,
-      })
+      }),
     );
 
   await extendedPrisma.user
@@ -158,7 +158,7 @@ const main = async () => {
       },
     })
     .then(({ result: deleted }) =>
-      console.info({ type: "UNCACHE: DATABASE: Deleted userOne", deleted })
+      console.info({ type: "UNCACHE: DATABASE: Deleted userOne", deleted }),
     );
 
   const userTwo = getRandomValue(users.filter((u) => !usedUsers.includes(u.id)));
@@ -177,7 +177,7 @@ const main = async () => {
       },
     })
     .then(({ result: updated }) =>
-      console.info({ type: "UNCACHE: DATABASE: Update userTwo", updated })
+      console.info({ type: "UNCACHE: DATABASE: Update userTwo", updated }),
     );
 
   await extendedPrisma.user
@@ -194,7 +194,7 @@ const main = async () => {
       console.info(`CUSTOM: ${resultSourceString(isCached)}: Find userTwo`, {
         user,
         isCached,
-      })
+      }),
     );
 
   await extendedPrisma.user
@@ -216,7 +216,7 @@ const main = async () => {
         // },
         user,
         isCached,
-      })
+      }),
     );
 
   setTimeout(async () => {
@@ -228,7 +228,7 @@ const main = async () => {
         console.info(`AUTO: ${resultSourceString(isCached)}: Find userOne`, {
           user,
           isCached,
-        })
+        }),
       );
 
     const args = { where: { email: userOne.email } };
@@ -251,7 +251,7 @@ const main = async () => {
         console.info(`CUSTOM: ${resultSourceString(isCached)}: WITH AUTO KEY: Find userOne`, {
           user,
           isCached,
-        })
+        }),
       );
   }, 100000);
 };

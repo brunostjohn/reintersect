@@ -2,7 +2,7 @@
   import ProfileForm from "./ProfileForm.svelte";
   import SettingPartContainer from "../../SettingPartContainer.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
 </script>

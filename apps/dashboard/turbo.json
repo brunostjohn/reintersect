@@ -6,7 +6,12 @@
       "dependsOn": [
         "@reintersect/ui#build",
         "@reintersect/frecency#build",
-        "@reintersect/database#db:generate:prod"
+        "@reintersect/database#build",
+        "@reintersect/better-auth-electron#build",
+        "@reintersect/effect-atom-svelte#build",
+        "@reintersect/rivetkit-svelte#build",
+        "@reintersect/rivetkit-effect#build",
+        "@reintersect/backend#codegen"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": ["CF_PAGES", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
@@ -34,7 +39,16 @@
       ]
     },
     "dev": {
-      "dependsOn": ["@reintersect/ui#build"],
+      "dependsOn": [
+        "@reintersect/ui#build",
+        "@reintersect/frecency#build",
+        "@reintersect/database#build",
+        "@reintersect/better-auth-electron#build",
+        "@reintersect/effect-atom-svelte#build",
+        "@reintersect/rivetkit-svelte#build",
+        "@reintersect/rivetkit-effect#build",
+        "@reintersect/backend#codegen"
+      ],
       "persistent": true
     }
   }

@@ -58,7 +58,7 @@ export async function authenticate(
   body: {
     token: string;
   },
-  getWindow: () => Electron.BrowserWindow | null | undefined
+  getWindow: () => Electron.BrowserWindow | null | undefined,
 ) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const codeVerifier = (globalThis as any)[kCodeVerifier];

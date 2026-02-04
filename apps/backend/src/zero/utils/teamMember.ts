@@ -31,5 +31,5 @@ export const teamHavingActiveTeamMemberWithActiveMemberIdAndUserId =
   (q: Q) =>
     q.whereExists(
       "teamMembers",
-      activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })
+      activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
     );

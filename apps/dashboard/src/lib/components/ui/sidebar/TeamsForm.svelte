@@ -8,7 +8,7 @@
   import { resolve } from "$app/paths";
   import { EmojiPicker } from "$lib/components/ui";
   import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import slugify from "slugify";

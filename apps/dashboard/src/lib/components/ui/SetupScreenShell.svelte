@@ -14,7 +14,7 @@
 <div class={cn("flex h-full min-h-screen flex-col items-center justify-center")}>
   <div class="min-w-screen flex h-full w-full flex-row">
     <div
-      class="bg-brand-600 desktop:drag flex h-full w-1/2 flex-col items-start self-center p-8 font-medium"
+      class="flex h-full w-1/2 flex-col items-start self-center bg-brand-600 p-8 font-medium desktop:drag"
     >
       <LogoWithText class="h-8" />
       <!-- <p class="mt-auto text-6xl font-semibold text-white">Post your ideas into reality.</p> -->
@@ -22,7 +22,7 @@
         Let's get ship <i>done</i>.
       </p>
     </div>
-    <div class="bg-background no-drag flex w-1/2 items-center justify-center">
+    <div class="flex w-1/2 items-center justify-center bg-background no-drag">
       {@render children()}
     </div>
   </div>

@@ -31,7 +31,7 @@ export type SourceFactory = (
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
-  primaryKey: PrimaryKey
+  primaryKey: PrimaryKey,
 ) => Source;
 
 export const createSource: SourceFactory = (
@@ -39,7 +39,7 @@ export const createSource: SourceFactory = (
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
-  primaryKey: PrimaryKey
+  primaryKey: PrimaryKey,
 ): Source => {
   const { sourceFactory } = globalThis as {
     sourceFactory?: SourceFactory;
@@ -108,7 +108,7 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
     ast: AST,
     customQueryID: CustomQueryID,
     ttl: TTL,
-    gotCallback?: GotCallback
+    gotCallback?: GotCallback,
   ): () => void {
     return this.#addQuery({ ast, ttl, ...customQueryID }, gotCallback);
   }
@@ -142,7 +142,7 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
   updateCustomQuery(customQueryID: CustomQueryID, ttl: TTL): void {
     const query = this.addedServerQueries.find(
       ({ name, args }) =>
-        name === customQueryID.name && (args === undefined || deepEqual(args, customQueryID.args))
+        name === customQueryID.name && (args === undefined || deepEqual(args, customQueryID.args)),
     );
     assert(query);
     query.ttl = ttl;
@@ -181,7 +181,7 @@ function makeSources() {
       testLogConfig,
       "issueLabel",
       issueLabel.columns,
-      issueLabel.primaryKey
+      issueLabel.primaryKey,
     ),
   };
 }

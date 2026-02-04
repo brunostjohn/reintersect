@@ -73,11 +73,11 @@
                 {org.name.slice(0, 2).toUpperCase()}
               </Avatar.Fallback>
             </Avatar.Root>
-            <p class="group-hover:text-primary text-muted-foreground transition-all">
+            <p class="text-muted-foreground transition-all group-hover:text-primary">
               {org.name}
             </p>
             <ChevronRight
-              class="group-hover:text-primary text-muted-foreground ml-auto size-4 transition-all"
+              class="ml-auto size-4 text-muted-foreground transition-all group-hover:text-primary"
             />
           </button>
           {@const isLast = i === orgsQuery.data?.length - 1}

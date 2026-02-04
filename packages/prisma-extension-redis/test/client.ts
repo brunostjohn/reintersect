@@ -32,7 +32,7 @@ const config: CacheConfig = {
 export const prisma = new PrismaClient();
 
 export const extendedPrismaWithJsonAndCustomAutoCache = prisma.$extends(
-  PrismaExtensionRedis({ config, client })
+  PrismaExtensionRedis({ config, client }),
 );
 
 export const extendedPrismaWithJsonAndAutoCacheTrue = prisma.$extends(
@@ -42,7 +42,7 @@ export const extendedPrismaWithJsonAndAutoCacheTrue = prisma.$extends(
       auto: true,
     },
     client,
-  })
+  }),
 );
 
 export const extendedPrismaWithStringAndCustomAutoCache = prisma.$extends(
@@ -52,7 +52,7 @@ export const extendedPrismaWithStringAndCustomAutoCache = prisma.$extends(
       type: "STRING",
     },
     client,
-  })
+  }),
 );
 
 export const extendedPrismaWithStringAndAutoCacheTrue = prisma.$extends(
@@ -63,7 +63,7 @@ export const extendedPrismaWithStringAndAutoCacheTrue = prisma.$extends(
       auto: true,
     },
     client,
-  })
+  }),
 );
 
 export const extendedPrismaWithExtendedStale = prisma.$extends(
@@ -75,7 +75,7 @@ export const extendedPrismaWithExtendedStale = prisma.$extends(
       type: "JSON",
     },
     client,
-  })
+  }),
 );
 
 export const extendedPrismaWithInvalidCacheType = prisma.$extends(
@@ -86,5 +86,5 @@ export const extendedPrismaWithInvalidCacheType = prisma.$extends(
       type: "INVALID",
     },
     client,
-  })
+  }),
 );

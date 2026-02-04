@@ -10,7 +10,7 @@
 </script>
 
 <div
-  class="border-card-foreground/15 bg-primary-foreground text-primary hidden rounded-xl border bg-opacity-100 p-2 backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  class="hidden rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
   <Bold {editor} />
   <Italic {editor} />

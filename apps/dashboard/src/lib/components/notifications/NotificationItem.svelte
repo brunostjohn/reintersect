@@ -18,7 +18,7 @@
   import { useZero } from "$lib/components/zero";
   import { mutators } from "@/zero";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
 
   interface Props {
     notification: NonNullable<QueryResultType<typeof queries.notifications>>[number];
@@ -61,7 +61,7 @@
               {#if Icon}
                 <div
                   class={cn(
-                    "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
+                    "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
                     {
                       "bg-opacity-20": !(
                         notification.isRead &&
@@ -93,7 +93,7 @@
                 {/each}
                 {#if replyNotificationAuthors.length === 3 || replyNotificationAuthors.length === 2}
                   <div
-                    class="bg-muted row-span-1 flex items-center justify-center text-center"
+                    class="row-span-1 flex items-center justify-center bg-muted text-center"
                     class:col-span-2={replyNotificationAuthors.length === 2}
                     class:col-span-1={replyNotificationAuthors.length === 3}
                     class:aspect-square={replyNotificationAuthors.length === 3}
@@ -107,7 +107,7 @@
                 {/if}
                 {#if replyNotificationAuthors.length > 3}
                   <div
-                    class="bg-muted col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md text-center"
+                    class="col-span-1 row-span-1 flex aspect-square items-center justify-center rounded-br-md bg-muted text-center"
                   >
                     <p class="mt-[1px] text-[0.5rem]">
                       +{replyNotificationAuthors.length - 3}
@@ -117,7 +117,7 @@
               </div>
             {:else}
               {@const Icon = workflowIdToIconMap[notification.workflow?.identifier ?? ""]}
-              <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+              <div class="flex size-12 items-center justify-center rounded-full bg-muted">
                 {#if Icon}
                   <Icon class="size-6" />
                 {:else}
@@ -131,7 +131,7 @@
               <p class="text-lg font-semibold">{notification.subject}</p>
             </div>
             <div class="flex items-center gap-2 align-middle">
-              <p class="text-muted-foreground max-w-screen-md text-sm">
+              <p class="max-w-screen-md text-sm text-muted-foreground">
                 {notification.body}
               </p>
             </div>

@@ -88,7 +88,7 @@ const meilisearchRole = new aws.iam.Role("MeilisearchRole", {
                 Resource: `arn:aws:logs:${region.id}:${identity.accountId}:log-group:*:*`,
               },
             ],
-          })
+          }),
         ),
     },
   ],
@@ -119,7 +119,7 @@ const meiliServer = new aws.ec2.Instance(
   },
   {
     ignoreChanges: ["ami"],
-  }
+  },
 );
 
 const ebsVolume = new aws.ebs.Volume(
@@ -130,7 +130,7 @@ const ebsVolume = new aws.ebs.Volume(
   },
   {
     retainOnDelete: true,
-  }
+  },
 );
 
 const ebsAttachment = new aws.ec2.VolumeAttachment("MeilisearchDataAttachment", {

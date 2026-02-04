@@ -23,7 +23,7 @@ export const log = pino(
           dataset: env.AXIOM_DATASET,
           token: env.AXIOM_TOKEN,
         },
-      })
+      }),
 );
 
 const effectLog = Logger.make(
@@ -65,7 +65,7 @@ const effectLog = Logger.make(
         break;
       }
     }
-  }
+  },
 );
 
 export const LoggerLayer = Logger.replace(Logger.defaultLogger, effectLog);

@@ -7,5 +7,5 @@ export const log = baseLog.child(
   },
   {
     level: dev ? "trace" : undefined,
-  }
+  },
 );

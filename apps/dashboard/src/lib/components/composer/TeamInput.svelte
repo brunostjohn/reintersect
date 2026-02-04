@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useTippy } from "$lib/hooks";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { Command, type CommandRef } from "@reintersect/ui";
 
   interface Props {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { setUser, getClient, type FeatureFlagsIntegration } from "@sentry/sveltekit";
   import { posthog } from "$lib/posthog";
 

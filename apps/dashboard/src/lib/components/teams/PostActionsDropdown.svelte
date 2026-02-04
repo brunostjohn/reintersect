@@ -10,9 +10,9 @@
   {#snippet child({ props: dropdownProps })}
     <button
       {...dropdownProps}
-      class="hover:text-foreground hover:bg-muted group flex aspect-square size-7 items-center justify-center rounded-full transition-colors"
+      class="group flex aspect-square size-7 items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground"
     >
-      <Ellipsis class="text-muted-foreground hover:text-foreground !size-4" />
+      <Ellipsis class="!size-4 text-muted-foreground hover:text-foreground" />
     </button>
   {/snippet}
 </DropdownContextMenu.Button>

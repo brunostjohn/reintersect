@@ -1,0 +1,30 @@
+import { Schema } from "effect";
+
+export const NotificationSchema = Schema.Struct({
+  id: Schema.String,
+  memberId: Schema.String,
+  subject: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  body: Schema.String,
+  isRead: Schema.Boolean,
+  isArchived: Schema.Boolean,
+  isSnoozed: Schema.Boolean,
+  snoozedUntil: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
+  deliveredAt: Schema.Array(Schema.Date),
+  createdAt: Schema.Date,
+  updatedAt: Schema.Date,
+  readAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
+  firstSeenAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
+  archivedAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
+  avatar: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  primaryActionLabel: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  primaryActionUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  secondaryActionLabel: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  secondaryActionUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  tags: Schema.Array(Schema.String),
+  deleteKeys: Schema.Array(Schema.String),
+  data: Schema.Any,
+  redirectUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  notificationType: Schema.String,
+});
+
+export type Notification = Schema.Schema.Type<typeof NotificationSchema>;

@@ -5,7 +5,7 @@
   import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     postHit: PostsIndexDocument;
@@ -120,7 +120,7 @@
   onSelect={handleSelect}
   class="max-w-full flex-col items-start gap-0 overflow-x-hidden"
 >
-  <div class="text-muted-foreground mb-1 flex items-center gap-1 text-xs">
+  <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
     <Avatar.Root class="size-4">
       <Avatar.Image src={postHit.authorAvatar} />
       <Avatar.Fallback class="text-[0.4rem]">
@@ -135,13 +135,13 @@
   {#if matchedText}
     <div class="w-full max-w-full overflow-x-hidden">
       <p
-        class="text-muted-foreground inline-block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-tight"
+        class="inline-block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-tight text-muted-foreground"
       >
         {#each matchedText as token, index (index)}
           {#if token.type === "text"}
             {token.value}
           {:else}
-            <span class="text-primary font-semibold">{token.value}</span>
+            <span class="font-semibold text-primary">{token.value}</span>
           {/if}
         {/each}
       </p>

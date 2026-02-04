@@ -4,7 +4,6 @@
   import { onMount } from "svelte";
 
   interface Props {
-    class?: string;
     onEmojiClick?: (e: Emoji) => void;
     randomDefaultEmoji?: boolean;
     open?: boolean;
@@ -13,7 +12,6 @@
   }
 
   let {
-    class: className,
     onEmojiClick,
     formProps = {},
     randomDefaultEmoji = true,

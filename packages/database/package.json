@@ -8,23 +8,24 @@
   ],
   "exports": {
     ".": {
-      "import": "./src/index.ts",
-      "require": "./src/index.ts",
-      "types": "./src/index.ts"
+      "types": "./dist/src/index.d.mts",
+      "import": "./dist/src/index.mjs",
+      "require": "./dist/src/index.mjs"
     },
     "./zero": {
-      "import": "./generatedZero/schema.ts",
-      "require": "./generatedZero/schema.ts",
-      "types": "./generatedZero/schema.ts"
+      "types": "./dist/generatedZero/schema.d.mts",
+      "import": "./dist/generatedZero/schema.mjs",
+      "require": "./dist/generatedZero/schema.mjs"
     },
     "./generatedClient": {
-      "import": "./generatedClient/index.ts",
-      "require": "./generatedClient/index.ts",
-      "types": "./generatedClient/index.ts"
+      "types": "./dist/generatedClient/client.d.mts",
+      "import": "./dist/generatedClient/client.mjs",
+      "require": "./dist/generatedClient/client.mjs"
     }
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
+    "build": "NODE_OPTIONS='--max-old-space-size=8192' tsdown",
     "db:connect:dev": "basti connect database-dev",
     "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
@@ -50,7 +51,6 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@better-auth/cli": "catalog:",
-    "@paralleldrive/cuid2": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
@@ -59,20 +59,26 @@
     "effect": "catalog:",
     "effect-prisma-generator": "0.7.1",
     "eslint": "catalog:",
-    "ioredis": "^5.6.1",
+    "ioredis": "catalog:",
     "prettier": "catalog:",
     "prisma": "catalog:",
     "prisma-zero": "catalog:",
+    "tsdown": "catalog:",
     "wait-on": "^9.0.1"
   },
   "peerDependencies": {
-    "typescript": "^5.0.0"
+    "effect": "catalog:",
+    "ioredis": "catalog:",
+    "typescript": "catalog:",
+    "@paralleldrive/cuid2": "catalog:"
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
     "@reintersect/prisma-extension-redis": "workspace:*",
-    "@rocicorp/zero": "catalog:"
+    "@rocicorp/zero": "catalog:",
+    "effect": "catalog:",
+    "ioredis": "catalog:"
   }
 }

@@ -99,7 +99,7 @@ const backendService = new sst.aws.Service("BackendService", {
           targetGroupArn: lbTargetGroup.arn,
           containerName: "BackendService",
           containerPort: 3000,
-        })
+        }),
       );
     },
     target: {

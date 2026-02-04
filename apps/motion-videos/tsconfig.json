@@ -1,7 +1,13 @@
 {
-  "extends": ["@reintersect/typescript-config/base.json"],
-  "exclude": ["remotion.config.ts", "postcss.config.js"],
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
-    "jsx": "react-jsx"
-  }
+    "jsx": "react-jsx",
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "remotion.config.ts", "postcss.config.js"]
 }

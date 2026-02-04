@@ -9,7 +9,7 @@
 </script>
 
 <Sidebar.Root
-  class="desktop:border-none h-full"
+  class="h-full desktop:border-none"
   sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag desktop:!border-none desktop:!border-transparent"
 >
   <OrgPickerHeader />

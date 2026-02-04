@@ -2,7 +2,7 @@ import { Effect, Option } from "effect";
 import { WaitTokens } from "@/services";
 
 export const awaitMutation = Effect.fn("awaitMutation")(function* (
-  mutationId: Option.Option<string>
+  mutationId: Option.Option<string>,
 ) {
   const waitTokens = yield* WaitTokens;
 

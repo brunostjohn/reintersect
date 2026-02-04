@@ -117,7 +117,7 @@ export function hasSessionCookieChanged(prevCookie: string | null, newCookie: st
  */
 export function hasBetterAuthCookies(
   setCookieHeader: string,
-  cookiePrefix: string | string[]
+  cookiePrefix: string | string[],
 ): boolean {
   const cookies = parseSetCookieHeader(setCookieHeader);
   const cookieSuffixes = ["session_token", "session_data"];

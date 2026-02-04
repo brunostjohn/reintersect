@@ -1,7 +1,7 @@
 import { useZero } from "$lib/components/zero";
 import type { ConnectionState } from "@rocicorp/zero";
 import { useZeroQuery } from "$lib/components/zero";
-import { queries } from "@reintersect/backend/zeroSchema";
+import { queries } from "@reintersect/backend/zero";
 
 export class UseOfflineOrUnpaidStore {
   #connectionState = $state<ConnectionState>({ name: "connected" });

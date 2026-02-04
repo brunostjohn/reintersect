@@ -4,7 +4,6 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { onMount } from "svelte";
-  import { edenRaw } from "$lib/backendClient";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
   import { useTitle } from "$lib/hooks";
   import { Avatar, Button } from "@reintersect/ui";
@@ -12,21 +11,23 @@
   import { captureException } from "@sentry/sveltekit";
   import { toast } from "svelte-sonner";
   import { auth } from "$lib/authClient";
+  import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
+  import { Effect, Option } from "effect";
+  import { BetterAuthClientError } from "$lib/effect/errors";
 
   const inviteId =
     page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
 
-  const inviteQuery = createQuery(() => ({
-    queryKey: ["invite", inviteId],
-    queryFn: async () => {
-      const { data, error } = await edenRaw.workspace
-        .invite({ inviteId: inviteId as string })
-        .get();
-      if (error) throw new Error("failed", { cause: error });
-      return data;
-    },
-    disabled: !inviteId,
-  }));
+  const inviteQuery = createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["invite", inviteId],
+      queryFn: Effect.fnUntraced(function* () {
+        const rpc = yield* WorkspaceRPCClient;
+
+        return yield* rpc.WorkspaceGetInvite({ id: inviteId as string });
+      }),
+    })
+  );
 
   onMount(() => {
     if (!inviteId && !dev) {
@@ -43,35 +44,41 @@
     goto(resolve("/onboarding/workspace"));
   };
 
-  const joinWorkspaceMutation = createMutation(() => ({
-    mutationFn: async (inviteId: string) => {
-      const { data, error } = await edenRaw.invite.accept.post(
-        { inviteId },
-        {
-          headers: {
-            transformed: true,
-          },
-        }
-      );
-      if (error) throw new Error("failed to accept invite", { cause: error });
-      const { error: setActiveError } = await auth.organization.setActive({
-        organizationId: data.invitation.organizationId,
-      });
+  const joinWorkspaceMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["joinWorkspace"],
+      mutationFn: Effect.fnUntraced(function* (inviteId: string) {
+        const client = yield* InviteRPCClient;
 
-      if (setActiveError)
-        throw new Error("failed to set active organization", { cause: setActiveError });
+        const acceptInviteResult = yield* client.AcceptInvite({ id: inviteId });
 
-      return data;
-    },
-    onSuccess: () => {
-      window.localStorage.removeItem("reintersect::pendingInviteId");
-      goto(resolve("/"));
-    },
-    onError: (e) => {
-      captureException(e);
-      toast.error("Failed to join workspace");
-    },
-  }));
+        yield* Effect.tryPromise({
+          try: async () =>
+            await auth.organization.setActive({
+              organizationId: acceptInviteResult.invitation.organizationId,
+              fetchOptions: {
+                throw: true,
+              },
+            }),
+          catch: (error) =>
+            new BetterAuthClientError({
+              message: "failed to set active organization",
+              cause: error,
+            }),
+        });
+
+        return acceptInviteResult;
+      }),
+      onSuccess: () => {
+        window.localStorage.removeItem("reintersect::pendingInviteId");
+        goto(resolve("/"));
+      },
+      onError: (e) => {
+        captureException(e);
+        toast.error("Failed to join workspace");
+      },
+    })
+  );
 
   const handleJoin = () => {
     joinWorkspaceMutation.mutate(inviteId as string);
@@ -94,7 +101,10 @@
 
       <div class="mb-4 flex flex-row justify-center gap-2">
         <Avatar.Root class="size-16">
-          <Avatar.Image src={inviteQuery.data?.inviterProfile} class="size-16" />
+          <Avatar.Image
+            src={inviteQuery.data?.inviterProfile.pipe(Option.getOrNull)}
+            class="size-16"
+          />
           <Avatar.Fallback class="size-16 text-xl">
             {(inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}{(
               inviteQuery.data?.inviterLastName ?? "Someone"
@@ -104,7 +114,7 @@
           </Avatar.Fallback>
         </Avatar.Root>
         <Avatar.Root class="size-16">
-          <Avatar.Image src={inviteQuery.data?.orgProfile} class="size-16" />
+          <Avatar.Image src={inviteQuery.data?.orgProfile.pipe(Option.getOrNull)} class="size-16" />
           <Avatar.Fallback class="size-16 text-xl">
             {(inviteQuery.data?.orgName ?? "a workspace").slice(0, 1).toUpperCase()}
           </Avatar.Fallback>
@@ -122,7 +132,7 @@
 
       <div class="flex w-full flex-col gap-2">
         <Button
-          class="bg-brand-600 hover:bg-brand-700 text-primary transition-colors"
+          class="bg-brand-600 text-primary transition-colors hover:bg-brand-700"
           onclick={handleJoin}>Join {inviteQuery.data?.orgName ?? "their workspace"}</Button
         >
         <Button variant="ghost" onclick={handleCreateOwn}>Create my own</Button>

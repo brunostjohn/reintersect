@@ -30,7 +30,7 @@
     exclusive = true,
   }: Props = $props();
 
-  let dropdownOrContextMenu = $state({
+  const dropdownOrContextMenu = $state({
     triggerElement: null,
   });
 

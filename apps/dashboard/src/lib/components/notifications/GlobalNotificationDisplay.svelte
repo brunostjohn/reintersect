@@ -5,7 +5,7 @@
   import { Debounced } from "runed";
   import { DASHBOARD_URL } from "$lib/constants";
   import { createEventDispatcher } from "svelte";
-  import type { NotificationsResult } from "@reintersect/backend/zeroSchema";
+  import type { NotificationsResult } from "@reintersect/backend/zero";
 
   const dispatch = createEventDispatcher();
 
@@ -38,7 +38,7 @@
 
 {#snippet contents()}
   <div
-    class="toast border-border bg-background text-foreground group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border p-4 align-middle shadow-lg"
+    class="toast group flex w-fit max-w-screen-lg items-center gap-3 rounded-xl border border-border bg-background p-4 align-middle text-foreground shadow-lg"
   >
     <div class="relative size-12">
       {#if notification.avatar}
@@ -51,7 +51,7 @@
         {#if Icon}
           <div
             class={cn(
-              "bg-muted absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 p-1.5 backdrop-blur-md backdrop-saturate-150",
+              "absolute -bottom-1 -right-1 flex size-6 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-muted p-1.5 backdrop-blur-md backdrop-saturate-150",
               {
                 "bg-opacity-20": !(
                   notification.isRead &&
@@ -65,7 +65,7 @@
           </div>
         {/if}
       {:else}
-        <div class="bg-muted flex size-12 items-center justify-center rounded-full">
+        <div class="flex size-12 items-center justify-center rounded-full bg-muted">
           {#if Icon}
             <Icon class="size-6" />
           {:else}
@@ -79,7 +79,7 @@
         <p class="mb-1 text-lg font-semibold leading-tight">{notification.subject}</p>
       </div>
       <div class="flex items-center gap-2 align-middle">
-        <p class="text-muted-foreground max-w-screen-md text-sm">
+        <p class="max-w-screen-md text-sm text-muted-foreground">
           {notification.body}
         </p>
       </div>

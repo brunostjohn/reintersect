@@ -47,7 +47,7 @@ test("User Retrieval: should find a user by email from the database", async () =
     {
       result: userTen,
       isCached: false,
-    }
+    },
   );
 });
 
@@ -59,7 +59,7 @@ test("User Retrieval: should find a user by email from cache", async () => {
     {
       result: userTen,
       isCached: true,
-    }
+    },
   );
 });
 
@@ -74,8 +74,8 @@ test("Custom User Retrieval: should find a user by email from the database", asy
       extendedPrisma.getKey({
         params: [{ prisma: "User" }, { email: userThirteen.email }],
       }),
-      true
-    )
+      true,
+    ),
   ).resolves.toEqual({
     result: userThirteen,
     isCached: false,
@@ -92,8 +92,8 @@ test("Custom User Retrieval: should find a user by email from cache", async () =
       { email: userThirteen.email },
       extendedPrisma.getKey({
         params: [{ prisma: "User" }, { email: userThirteen.email }],
-      })
-    )
+      }),
+    ),
   ).resolves.toEqual({
     result: userThirteen,
     isCached: true,
@@ -134,7 +134,7 @@ test("Cache Management: should update user and invalidate cache", async () => {
   const userBeforeUpdate = await customFindUserByWhereUniqueInput(
     extendedPrisma,
     { id: userFour.id },
-    key
+    key,
   );
   const keyExistsBeforeUpdate = await extendedPrisma.redis.exists(key);
 
@@ -147,7 +147,7 @@ test("Cache Management: should update user and invalidate cache", async () => {
   const userAfterUpdate = await customFindUserByWhereUniqueInput(
     extendedPrisma,
     { id: userFour.id },
-    key
+    key,
   );
 
   expect(keyExistsAfterUpdate).toEqual(0);
@@ -156,7 +156,7 @@ test("Cache Management: should update user and invalidate cache", async () => {
   const userCachedAfterUpdate = await customFindUserByWhereUniqueInput(
     extendedPrisma,
     { id: userFour.id },
-    key
+    key,
   );
   expect(userCachedAfterUpdate).toEqual({
     result: updatedUser,
@@ -176,7 +176,7 @@ test("Cache Management: should delete user from database and invalidate cache", 
   const { result: userBeforeDelete } = await customFindUserByWhereUniqueInput(
     extendedPrisma,
     { id: userThirteen.id },
-    key
+    key,
   );
 
   expect(keyExistsBeforeDelete).toEqual(1);
@@ -188,7 +188,7 @@ test("Cache Management: should delete user from database and invalidate cache", 
   const { result: userAfterDelete } = await customFindUserByWhereUniqueInput(
     extendedPrisma,
     { id: userThirteen.id },
-    key
+    key,
   );
 
   expect(keyExistsAfterDelete).toEqual(0);

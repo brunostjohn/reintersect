@@ -8,7 +8,7 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { resolve } from "$app/paths";
-  import { mutators, queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
@@ -71,7 +71,7 @@
             })}
             variant="ghost"
             bind:ref={replyTooltipTrigger}
-            class="text-muted-foreground hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors"
+            class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
           >
             <MessageCircle class="!size-4" />
           </Button>
@@ -102,7 +102,7 @@
                 variant="ghost"
                 bind:ref={reactionTooltipTrigger}
                 class={cn(
-                  "hover:text-primary aspect-square h-fit w-fit rounded-full p-2 transition-colors",
+                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >

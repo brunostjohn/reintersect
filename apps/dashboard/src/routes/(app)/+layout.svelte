@@ -52,13 +52,13 @@
       {:else}
         <AppSidebar />
       {/if}
-      <Sidebar.Inset class="bg-background desktop:!bg-transparent max-w-full overflow-x-hidden">
+      <Sidebar.Inset class="max-w-full overflow-x-hidden bg-background desktop:!bg-transparent">
         <!-- <AppHeader /> -->
         <div
-          class="bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag h-full w-full max-w-full overflow-x-hidden"
+          class="h-full w-full max-w-full overflow-x-hidden bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag"
         >
           <main
-            class="full bg-background desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag desktop:max-h-full desktop:overflow-y-auto relative h-full w-full overflow-x-hidden"
+            class="full relative h-full w-full overflow-x-hidden bg-background desktop:max-h-full desktop:overflow-y-auto desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag"
             id="main-content"
           >
             <svelte:boundary

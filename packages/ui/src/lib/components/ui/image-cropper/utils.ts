@@ -36,7 +36,7 @@ const getRadianAngle = (degreeValue: number) => (degreeValue * Math.PI) / 180;
 export const getCroppedImg = async (
   imageSrc: string,
   pixelCrop: CropArea,
-  rotation = 0
+  rotation = 0,
 ): Promise<string> => {
   const image = await createImage(imageSrc);
   const canvas = document.createElement("canvas");
@@ -71,7 +71,7 @@ export const getCroppedImg = async (
   ctx.putImageData(
     data,
     Math.round(0 - safeArea / 2 + image.width * 0.5 - pixelCrop.x),
-    Math.round(0 - safeArea / 2 + image.height * 0.5 - pixelCrop.y)
+    Math.round(0 - safeArea / 2 + image.height * 0.5 - pixelCrop.y),
   );
 
   return new Promise((resolve) => {

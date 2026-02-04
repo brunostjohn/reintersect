@@ -24,7 +24,7 @@ const resetAndSeedDatabase = async () => {
     }),
     {
       cwd: resolve(cwd(), "../../packages/database"),
-    }
+    },
   );
   await execAsync(
     addEnv("prisma db seed", {
@@ -33,7 +33,7 @@ const resetAndSeedDatabase = async () => {
     }),
     {
       cwd: resolve(cwd(), "../../packages/database"),
-    }
+    },
   );
 };
 
@@ -55,13 +55,32 @@ const startZeroCache = async () => {
     {
       cwd: resolve(cwd(), "../backend"),
       detached: true,
-    }
+    },
   );
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitForZeroStatus = async () => {
+  try {
+    const response = await fetch("http://localhost:4747/");
+    if (!response.ok) {
+      console.warn("Zero cache is not ready, retrying in 1s...");
+      await sleep(1000);
+      return waitForZeroStatus();
+    }
+    return response.ok;
+  } catch {
+    console.warn("Zero cache is not ready, retrying in 1s...");
+    await sleep(1000);
+    return waitForZeroStatus();
+  }
 };
 
 async function globalSetup(_config: FullConfig) {
   await resetAndSeedDatabase();
   await startZeroCache();
+  await waitForZeroStatus();
 }
 
 export default globalSetup;

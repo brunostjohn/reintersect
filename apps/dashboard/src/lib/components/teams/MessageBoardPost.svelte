@@ -11,7 +11,7 @@
   import { page } from "$app/state";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -99,7 +99,7 @@
               {post.author?.user?.lastName} posted...
             </p>
             {#if post.author?.subtitle}
-              <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+              <p class="text-xs leading-none tracking-tighter text-muted-foreground">
                 {post.author?.subtitle}
               </p>
             {/if}

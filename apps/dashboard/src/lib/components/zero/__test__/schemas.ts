@@ -94,7 +94,7 @@ const issueRelationships = relationships(issue, ({ one, many }) => ({
       sourceField: ["labelId"],
       destField: ["id"],
       destSchema: label,
-    }
+    },
   ),
 }));
 
@@ -148,7 +148,7 @@ const labelRelationships = relationships(label, ({ many }) => ({
       sourceField: ["issueId"],
       destField: ["id"],
       destSchema: issue,
-    }
+    },
   ),
 }));
 

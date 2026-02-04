@@ -1,6 +1,6 @@
 <script lang="ts">
   import MessageBoardPostComment from "./MessageBoardPostComment.svelte";
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
 
   interface Props {
     post: ThisPostResult;

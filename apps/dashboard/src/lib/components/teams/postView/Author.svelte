@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zeroSchema";
+  import type { ThisPostResult } from "@reintersect/backend/zero";
   import { Avatar, cn } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
   import type { HTMLAttributes } from "svelte/elements";

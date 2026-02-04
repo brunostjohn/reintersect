@@ -28,9 +28,9 @@ export const getKeyGen =
       .map((obj) =>
         Object.entries(obj)
           .map(
-            ([key, value]) => `${caseMap[cacheCase](key)}${delimiter}${caseMap[cacheCase](value)}`
+            ([key, value]) => `${caseMap[cacheCase](key)}${delimiter}${caseMap[cacheCase](value)}`,
           )
-          .join(delimiter)
+          .join(delimiter),
       )
       .join(delimiter);
 
@@ -58,6 +58,6 @@ export const getKeyPatternGen =
 
             return `${formattedKey}${delimiter}${formattedValue}`;
           })
-          .join(delimiter)
+          .join(delimiter),
       )
       .join(delimiter);

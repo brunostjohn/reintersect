@@ -36,7 +36,7 @@ export const createManyUser = async (extendedPrisma: PrismaClient, users: User[]
 export const updateUserDetails = async (
   extendedPrisma: PrismaClient,
   user: User,
-  uncache?: { uncacheKeys: string[]; hasPattern?: boolean }
+  uncache?: { uncacheKeys: string[]; hasPattern?: boolean },
 ) =>
   await extendedPrisma.user.update({
     where: { id: user.id },
@@ -51,7 +51,7 @@ export const updateUserDetails = async (
 
 export const autoFindUserByWhereUniqueInput = async (
   extendedPrisma: PrismaClient,
-  where: Prisma.UserWhereUniqueInput
+  where: Prisma.UserWhereUniqueInput,
 ) =>
   await extendedPrisma.user.findUnique({
     where,
@@ -66,7 +66,7 @@ export const customFindUserByWhereUniqueInput = async (
   extendedPrisma: PrismaClient,
   where: Prisma.UserWhereUniqueInput,
   key: string,
-  infinite = false
+  infinite = false,
 ) =>
   await extendedPrisma.user.findUnique({
     where,
@@ -85,7 +85,7 @@ export const deleteUserById = async (
   extendedPrisma: PrismaClient,
   id: number,
   uncacheKeys: string[],
-  hasPattern = false
+  hasPattern = false,
 ) =>
   await extendedPrisma.user.delete({
     where: {

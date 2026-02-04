@@ -39,7 +39,7 @@ export const emojiSuggestion = {
         shouldSort: true,
         minMatchCharLength: 2,
       },
-      getEmojiIndex()
+      getEmojiIndex(),
     );
 
     const results = fuse.search(query.toLowerCase());

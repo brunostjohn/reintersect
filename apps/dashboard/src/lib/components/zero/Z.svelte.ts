@@ -11,7 +11,7 @@ import {
   type ClientMutatorsUntouched,
   type ServerMutatorsUntouched,
   mutators,
-} from "@reintersect/backend/zeroSchema";
+} from "@reintersect/backend/zero";
 import { Effect } from "effect";
 
 type ClientMutatorParentKeys = keyof ClientMutatorsUntouched;

@@ -7,12 +7,13 @@
   import PostActionsDropdown from "./PostActionsDropdown.svelte";
   import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
   import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useResizeObserver } from "runed";
   import type { QueryResultType } from "@rocicorp/zero";
   import PostPreviewDropdownActions from "./PostPreviewDropdownActions.svelte";
+  import PostPreviewSubscriptionIndicator from "./PostPreviewSubscriptionIndicator.svelte";
   import { resolve } from "$app/paths";
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -61,7 +62,7 @@
   <DropdownContextMenu.Root exclusive>
     <DropdownContextMenu.Area>
       <div
-        class="border-muted-foreground my-2 overflow-hidden rounded-xl border border-opacity-[20%] transition-all hover:border-opacity-30"
+        class="my-2 overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
         class:mb-0={isLastPost}
         class:border-muted-foreground={!expandComments}
         class:border-opacity-30={!expandComments}
@@ -81,13 +82,14 @@
               {post.author?.user?.lastName} posted...
             </p>
             {#if post.author?.subtitle}
-              <p class="text-muted-foreground text-xs leading-none tracking-tighter">
+              <p class="text-xs leading-none tracking-tighter text-muted-foreground">
                 {post.author?.subtitle}
               </p>
             {/if}
           </div>
           <div class="ml-auto flex items-center gap-2">
             <Timestamp time={post.createdAt} />
+            <PostPreviewSubscriptionIndicator postId={post.id} />
             <PostActionsDropdown postId={post.id} {teamSlug} />
           </div>
         </div>
@@ -110,7 +112,7 @@
             editable={false}
             autofocus={false}
             class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
-              "after:to-card after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-[100px] after:content-['']":
+              "after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-card after:to-[100px] after:content-['']":
                 tiptapOverflowing,
             })}
             type="posts"

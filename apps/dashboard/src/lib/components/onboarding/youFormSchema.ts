@@ -1,9 +1,15 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const youFormSchema = z.object({
-  firstName: z.string().min(1, "We need your first name to continue."),
-  lastName: z.string().min(1, "We need your last name to continue."),
-  profile: z.instanceof(File).optional(),
+const FileSchema = Schema.instanceOf(File).annotations({
+  jsonSchema: { type: "string", format: "binary" },
 });
 
-export type YouFormSchema = typeof youFormSchema;
+export const YouFormSchema = Schema.Struct({
+  firstName: Schema.String.annotations({
+    default: "",
+  }).pipe(Schema.minLength(1)),
+  lastName: Schema.String.annotations({ default: "" }).pipe(Schema.minLength(1)),
+  image: Schema.OptionFromUndefinedOr(FileSchema).annotations({ default: undefined }),
+});
+
+export type YouForm = Schema.Schema.Type<typeof YouFormSchema>;

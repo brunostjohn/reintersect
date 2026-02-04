@@ -122,7 +122,7 @@
         </div>
         <Button
           type="submit"
-          class="hover:bg-brand-600 bg-brand-700 w-full text-white"
+          class="w-full bg-brand-700 text-white hover:bg-brand-600"
           disabled={$delayed}
         >
           {#if $delayed}

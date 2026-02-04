@@ -1,15 +1,9 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import {
-    ChevronLeft,
-    // CreditCard,
-    Settings,
-    User,
-    Users,
-  } from "@reintersect/ui/icons";
+  import { ChevronLeft, CreditCard, Settings, User, Users } from "@reintersect/ui/icons";
   import type { QueryResultType } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -40,11 +34,11 @@
           href: "/settings/workspace",
           mustExactMatch: true,
         },
-        // {
-        //   name: "Billing",
-        //   href: "/settings/workspace/billing",
-        //   icon: CreditCard,
-        // },
+        {
+          name: "Billing",
+          href: "/settings/workspace/billing",
+          icon: CreditCard,
+        },
         {
           name: "Members",
           icon: Users,
@@ -57,7 +51,7 @@
 </script>
 
 <Sidebar.Root
-  class="desktop:border-none h-full"
+  class="h-full desktop:border-none"
   sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag desktop:!border-none desktop:!border-transparent"
 >
   <Sidebar.Content class="desktop:drag">
@@ -66,7 +60,7 @@
         page.state.settingsReturnMeToUrl
           ? goto(page.state.settingsReturnMeToUrl)
           : goto(resolve("/"))}
-      class="align-center text-muted-foreground hover:text-primary flex items-center gap-1 p-4 pb-2 text-sm transition-colors"
+      class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary"
     >
       <ChevronLeft class="size-4" />
       <span>Back to app</span>

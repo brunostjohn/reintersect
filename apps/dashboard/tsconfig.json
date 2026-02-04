@@ -1,20 +1,42 @@
 {
-  "extends": ["./.svelte-kit/tsconfig.json", "@reintersect/typescript-config/base.json"],
-  "exclude": [
-    ".sst/**/*",
-    "dist/**/*",
-    ".swc/**/*",
-    ".workflows/**/*",
-    ".workflows/**",
-    ".workflows/*"
+  "extends": [
+    "../../tsconfig.json",
+    "./.svelte-kit/tsconfig.json",
+    "@reintersect/typescript-config/base.json"
   ],
   "compilerOptions": {
     "types": ["bun-types"],
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "src",
     "paths": {
       "@/*": ["../backend/src/*"],
       "@/auth/*": ["../backend/src/auth/*"],
       "$lib/*": ["./src/lib/*"],
       "$lib": ["./src/lib"]
     }
-  }
+  },
+  "include": ["src/**/*", "src/**/*.svelte"],
+  "exclude": [".sst/**/*", "dist/**/*", ".swc/**/*", ".workflows/**/*"],
+  "references": [
+    { "path": "../backend" },
+    { "path": "../../packages/database" },
+    { "path": "../../packages/better-auth-electron" },
+    { "path": "../../packages/effect-atom-svelte" },
+    { "path": "../../packages/frecency" },
+    { "path": "../../packages/rivetkit-svelte" },
+    { "path": "../../packages/ui" }
+  ],
+  "plugins": [
+    {
+      "name": "@effect/language-service"
+    },
+    {
+      "name": "typescript-svelte-plugin"
+    }
+  ]
 }

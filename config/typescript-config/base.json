@@ -11,6 +11,7 @@
     "esModuleInterop": true,
     "incremental": true,
     "isolatedModules": false,
+    "skipDefaultLibCheck": true,
     "lib": ["es2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleDetection": "force",
@@ -20,14 +21,6 @@
     "skipLibCheck": true,
     "strictNullChecks": true,
     "strict": true,
-    "target": "ES2022",
-    "plugins": [
-      {
-        "name": "typescript-svelte-plugin"
-      },
-      {
-        "name": "@effect/language-service"
-      }
-    ]
+    "target": "ES2022"
   }
 }

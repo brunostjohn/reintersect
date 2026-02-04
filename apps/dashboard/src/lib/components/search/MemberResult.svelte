@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Search } from "@reintersect/backend/zeroSchema";
+  import { type Search } from "@reintersect/backend/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { Command } from "@reintersect/ui";
@@ -22,11 +22,11 @@
   value={item.selectedMember!.id}
   onSelect={() => handleMemberSelect(item.selectedMember!.id)}
 >
-  <div class="text-muted-foreground flex items-center gap-1">
+  <div class="flex items-center gap-1 text-muted-foreground">
     <User class="aspect-square h-full max-h-3 w-full max-w-3" />
     People
   </div>
-  <ChevronRight class="text-muted-foreground size-4" />
+  <ChevronRight class="size-4 text-muted-foreground" />
   <div class="flex items-center gap-1">
     <Avatar.Root class="size-5">
       <Avatar.Image src={wrapApollo(item.selectedMember?.user?.image)} />

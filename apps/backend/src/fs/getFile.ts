@@ -33,11 +33,11 @@ export const getFile = async <K extends string | undefined | null>({
         new GetObjectCommand({ Bucket: env.APHRODITE_BUCKET_NAME, Key: key }),
         {
           expiresIn: expireIn,
-        }
+        },
       );
 
       span.setAttribute("s3.signed_url", signedUrl);
 
       return signedUrl as K extends string ? string : undefined;
-    }
+    },
   );

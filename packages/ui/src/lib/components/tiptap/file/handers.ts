@@ -60,7 +60,7 @@ const handleImageFile = async (editor: Editor, file: File, pos?: number) => {
 
   invariant(
     insertPosition >= 0 && insertPosition <= editor.state.doc.content.size,
-    "Insert position must be within the document bounds."
+    "Insert position must be within the document bounds.",
   );
 
   editor.commands.insertContentAt(insertPosition, {
@@ -76,7 +76,7 @@ const handleGenericFile = async (editor: Editor, file: File, pos?: number) => {
 
   invariant(
     insertPosition >= 0 && insertPosition <= editor.state.doc.content.size,
-    "Insert position must be within the document bounds."
+    "Insert position must be within the document bounds.",
   );
 
   editor.commands.insertContentAt(insertPosition, {

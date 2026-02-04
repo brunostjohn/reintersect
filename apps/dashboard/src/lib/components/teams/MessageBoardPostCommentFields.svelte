@@ -6,7 +6,7 @@
   import { useDebounce } from "runed";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     postId: string;
@@ -74,7 +74,7 @@
             size="icon"
             onclick={submit}
             disabled={!canSubmit}
-            class="bg-brand-600 hover:bg-brand-500 aspect-square size-8 w-fit rounded-full text-white transition-all disabled:opacity-50"
+            class="aspect-square size-8 w-fit rounded-full bg-brand-600 text-white transition-all hover:bg-brand-500 disabled:opacity-50"
           >
             <SendHorizonal />
           </Button>

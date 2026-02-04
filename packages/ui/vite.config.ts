@@ -20,17 +20,19 @@ const initTasks = async () => {
   });
   const pickerIndex = Fuse.createIndex(
     ["name", "keywords", "emoticons"],
-    Object.values(emojiData.emojis)
+    Object.values(emojiData.emojis),
   );
   const pickerIndexStringified = JSON.stringify(pickerIndex);
 
   await writeFile("./src/lib/emojiPickerIndex.json", pickerIndexStringified);
 };
 
-initTasks().catch((e) => {
-  console.error("SOME SHIT IS FUCKED UP!", e);
-  process.exit(1);
-});
+if (!process.env.KNIP_RUNNING && !process.env.VITEST) {
+  initTasks().catch((e) => {
+    console.error("SOME SHIT IS FUCKED UP!", e);
+    process.exit(1);
+  });
+}
 
 export default defineConfig({
   test: {

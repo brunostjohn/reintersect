@@ -37,7 +37,7 @@ export const RedisKeyValueStoreLayer = Layer.effect(
             }),
         }).pipe(
           Effect.map(Option.fromNullable),
-          Effect.map(Option.map((value) => new Uint8Array(value.buffer)))
+          Effect.map(Option.map((value) => new Uint8Array(value.buffer))),
         );
 
         return value;
@@ -105,8 +105,8 @@ export const RedisKeyValueStoreLayer = Layer.effect(
                 module: "KeyValueStore",
                 method: "modify",
                 cause: error,
-              })
-          )
+              }),
+          ),
         );
         const modifiedValue = modify(value);
 
@@ -149,5 +149,5 @@ export const RedisKeyValueStoreLayer = Layer.effect(
         });
       }).pipe(Effect.withSpan("redisKeyValueStore.size")),
     });
-  }).pipe(Effect.withSpan("redisKeyValueStore.KeyValueStore"))
+  }).pipe(Effect.withSpan("redisKeyValueStore.KeyValueStore")),
 );

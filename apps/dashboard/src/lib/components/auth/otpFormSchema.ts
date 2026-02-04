@@ -1,10 +1,13 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const otpFormSchema = z.object({
-  otp: z
-    .string()
-    .length(6, "Your code must be 6 digits long")
-    .regex(/^\d+$/, "Your code must only contain numbers"),
+export const OTPFormSchema = Schema.Struct({
+  otp: Schema.String.annotations({
+    default: "",
+  }).pipe(
+    Schema.minLength(6),
+    Schema.maxLength(6),
+    Schema.filter((s) => /^\d+$/.test(s)),
+  ),
 });
 
-export type OTPFormSchema = typeof otpFormSchema;
+export type OTPForm = Schema.Schema.Type<typeof OTPFormSchema>;

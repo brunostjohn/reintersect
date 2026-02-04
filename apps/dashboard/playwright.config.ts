@@ -35,8 +35,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  globalSetup: require.resolve("./e2e/setup/global.setup"),
-  globalTeardown: require.resolve("./e2e/setup/global.teardown"),
+  globalSetup: process.env.KNIP_RUNNING ? undefined : require.resolve("./e2e/setup/global.setup"),
+  globalTeardown: process.env.KNIP_RUNNING
+    ? undefined
+    : require.resolve("./e2e/setup/global.teardown"),
   reporter: "html",
   use: {
     baseURL: "http://localhost:5177",
@@ -128,7 +130,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120 * 1000,
       cwd: "./",
-      port: 5177,
+      url: "http://localhost:5177/",
       env: {
         VITE_PLAYWRIGHT: "true",
       },
@@ -139,9 +141,13 @@ export default defineConfig({
       cwd: "../backend",
       name: "backend",
       reuseExistingServer: false,
-      port: 3007,
+      url: "http://localhost:3007/healthz",
       stdout: PIPE_STDIO ? "pipe" : "ignore",
       stderr: PIPE_STDIO ? "pipe" : "ignore",
+      gracefulShutdown: {
+        signal: "SIGTERM",
+        timeout: 10000,
+      },
       env: {
         IN_PLAYWRIGHT: "true",
         ...COMMON_BACKEND_ENV,
@@ -153,9 +159,13 @@ export default defineConfig({
       cwd: "../backend",
       name: "worker",
       reuseExistingServer: false,
-      port: 3008,
+      url: "http://localhost:3008/healthz",
       stdout: PIPE_STDIO ? "pipe" : "ignore",
       stderr: PIPE_STDIO ? "pipe" : "ignore",
+      gracefulShutdown: {
+        signal: "SIGTERM",
+        timeout: 10000,
+      },
       env: {
         IN_PLAYWRIGHT: "true",
         ...COMMON_BACKEND_ENV,

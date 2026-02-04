@@ -1,7 +1,6 @@
 import { schema as genSchema } from "@reintersect/database/zero";
 import { Schema as ZeroSchema, createBuilder, definePermissions } from "@rocicorp/zero";
-import { clientMutators } from "./mutations";
-import type { SessionContext } from "../routes/zero";
+import { clientMutators } from "@/mutations";
 
 export const schema = {
   ...genSchema,
@@ -9,6 +8,11 @@ export const schema = {
   enableLegacyMutators: false,
 } as const satisfies ZeroSchema;
 
+type SessionContext = {
+  memberId: string;
+  orgId: string;
+  userId: string;
+};
 declare module "@rocicorp/zero" {
   interface DefaultTypes {
     schema: Schema;
@@ -25,7 +29,7 @@ export type Mutators = typeof clientMutators;
 
 export { type SessionContext };
 
-export type { ClientMutatorsUntouched, ServerMutatorsUntouched } from "./mutations";
+export type { ClientMutatorsUntouched } from "@/mutations";
 
-export { queries } from "./queries";
-export { clientMutators as mutators } from "./mutations";
+export { queries } from "@/queries";
+export { clientMutators as mutators } from "@/mutations";

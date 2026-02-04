@@ -1,13 +1,19 @@
 <script lang="ts">
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { useTitleOverride } from "$lib/hooks";
   import { useIsDesktop } from "$lib/hooks";
 
   const notificationsQuery = useZeroQuery((ctx) =>
     queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
-  const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
+  const conversationsQuery = useZeroQuery((ctx) =>
+    queries.people.conversations({ fromOthers: true })
+  );
+  const unreadConversationMessages = $derived(
+    conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0
+  );
+  const unreadCount = $derived(unreadConversationMessages + (notificationsQuery.current?.length ?? 0));
 
   const isDesktop = useIsDesktop();
   const titleStore = useTitleOverride();

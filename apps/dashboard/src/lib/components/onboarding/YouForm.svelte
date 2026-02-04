@@ -1,19 +1,20 @@
 <script lang="ts">
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { zod, zodClient } from "sveltekit-superforms/adapters";
+  import { effectClient, effect } from "sveltekit-superforms/adapters";
   import { defaults, superForm } from "sveltekit-superforms/client";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { captureException } from "@sentry/sveltekit";
-  import { youFormSchema } from "./youFormSchema";
-  import { edenRaw, type InferInput } from "$lib/backendClient";
+  import { YouFormSchema, type YouForm } from "./youFormSchema";
   import { goto } from "$app/navigation";
   import { auth } from "$lib/authClient";
   import { resolve } from "$app/paths";
   import LogoOnly from "../LogoOnly.svelte";
   import { onMount } from "svelte";
   import { useTitle } from "$lib/hooks";
+  import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
+  import { Effect, Option, Schema } from "effect";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -31,27 +32,43 @@
   }: Props = $props();
 
   const qc = useQueryClient();
-  const youMutation = createMutation(() => ({
-    mutationFn: async (data: InferInput["onboarding"]["you"]["post"]["body"]) => {
-      const { data: result, error } = await edenRaw.onboarding.you.post(data, {
-        headers: {
-          transformed: true,
-        },
-      });
-      if (error)
-        throw error instanceof Error
-          ? error
-          : new Error("Failed to create onboarding", { cause: error });
-      return result;
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["authContext"] });
-      await qc.refetchQueries({ queryKey: ["authContext"] });
-    },
-    onError: async (e) => {
-      captureException(e);
-    },
-  }));
+  const youMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["onboarding", "you"],
+      mutationFn: Effect.fnUntraced(function* (data: YouForm) {
+        const client = yield* APIClient;
+
+        const payload = new FormData();
+
+        if (data.firstName) payload.append("firstName", data.firstName);
+        if (data.lastName) payload.append("lastName", data.lastName);
+        if (Option.isSome(data.image)) payload.append("image", data.image.value);
+
+        return yield* client.Onboarding.onboardingYou({ payload });
+      }),
+      onSuccess: async () => {
+        await qc.invalidateQueries({ queryKey: ["authContext"] });
+        await qc.refetchQueries({ queryKey: ["authContext"] });
+      },
+      onError: async (e) => {
+        captureException(e);
+      },
+    })
+  );
+
+  const getInviteMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["invite"],
+      mutationFn: Effect.fnUntraced(function* (id: string) {
+        const client = yield* WorkspaceRPCClient;
+
+        return yield* client.WorkspaceGetInvite({ id });
+      }),
+      onError: (e) => {
+        captureException(e);
+      },
+    })
+  );
 
   const bye = async (orgs?: unknown[] | null) => {
     if (orgs?.length) {
@@ -62,16 +79,16 @@
     await goto(resolve("/onboarding/workspace"));
   };
 
-  const form = superForm(defaults(zod(youFormSchema)), {
+  const form = superForm(defaults(effect(YouFormSchema.pipe(Schema.mutable))), {
     SPA: true,
-    validators: zodClient(youFormSchema),
+    validators: effectClient(YouFormSchema.pipe(Schema.mutable)),
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
       await youMutation.mutateAsync({
         firstName: data.firstName,
         lastName: data.lastName,
-        profilePic: data.profile,
+        image: data.image,
       });
 
       await auth.updateUser({
@@ -92,24 +109,21 @@
         return;
       }
 
-      const { data: invitation, error: invitationError } = await edenRaw.workspace
-        .invite({ inviteId })
-        .get();
-      if (invitationError) {
-        captureException(invitationError);
+      try {
+        const invitation = await getInviteMutation.mutateAsync(inviteId);
+
+        if (invitation) {
+          await goto(resolve("/onboarding/join-workspace"), {
+            state: {
+              inviteId,
+            },
+          });
+          return;
+        }
+      } catch {
+      } finally {
         await bye(orgs);
       }
-
-      if (invitation) {
-        await goto(resolve("/onboarding/join-workspace"), {
-          state: {
-            inviteId,
-          },
-        });
-        return;
-      }
-
-      await bye(orgs);
     },
   });
 
@@ -126,7 +140,7 @@
     profile = url;
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.profile = file;
+    $formData.image = Option.some(file);
   };
 
   useTitle((titleStore) => {
@@ -166,7 +180,7 @@
         {/key}
         <div>
           <p class="text-sm font-medium">Your profile picture</p>
-          <small class="text-muted-foreground m-0 p-0 text-xs leading-none">
+          <small class="m-0 p-0 text-xs leading-none text-muted-foreground">
             It'll help your team recognise you.
           </small>
         </div>
@@ -189,14 +203,14 @@
             <Input {...props} bind:value={$formData.lastName} disabled={$delayed} />
           {/snippet}
         </Form.Control>
-        <Form.Description class="text-muted-foreground text-xs">
+        <Form.Description class="text-xs text-muted-foreground">
           We'll use your name to address you in the app and show it to your team.
         </Form.Description>
         <Form.FieldErrors class="dark:text-red-600" />
       </Form.Field>
 
       <Form.Button
-        class="bg-brand-600 hover:bg-brand-700 mt-4 w-full text-white"
+        class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
         disabled={$delayed}
         type="submit"
       >

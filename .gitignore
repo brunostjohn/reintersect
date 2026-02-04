@@ -225,3 +225,4 @@ dist
 !.turbo/config.json
 
 database.urls
+apps/motion-videos/build

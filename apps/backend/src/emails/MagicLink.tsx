@@ -1,9 +1,8 @@
 import { Container, Section } from "@react-email/components";
-import * as React from "react";
-import { resend } from "./resend";
-import { EmailShell } from "./EmailShell";
-import { Text, Button } from "./components";
 import { startSpan } from "@sentry/node";
+import { Button, Text } from "./components";
+import { EmailShell } from "./EmailShell";
+import { resend } from "./resend";
 
 interface MagicLinkEmailProps {
   url?: string;

@@ -1,16 +1,18 @@
-import { NodeView, Editor, getRenderedAttributes } from "@tiptap/core";
-import type {
-  NodeViewRenderer,
-  NodeViewProps,
-  NodeViewRendererOptions,
-  DecorationWithType,
-} from "@tiptap/core";
-import type { Decoration, DecorationSource } from "@tiptap/pm/view";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type Component } from "svelte";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/** biome-ignore-all lint/suspicious/noExplicitAny: uses a lot of as any bc its generic */
 
+import type {
+  DecorationWithType,
+  NodeViewProps,
+  NodeViewRenderer,
+  NodeViewRendererOptions,
+} from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { Decoration, DecorationSource } from "@tiptap/pm/view";
+import type { Component } from "svelte";
+import { type Editor, getRenderedAttributes, NodeView } from "@tiptap/core";
+import { type Contexts, TIPTAP_NODE_VIEW } from "./context";
 import { SvelteRenderer } from "./SvelteRenderer.svelte";
-import { TIPTAP_NODE_VIEW, type Contexts } from "./context";
 import { invariant } from "./utils";
 
 interface RendererUpdateProps {
@@ -27,7 +29,7 @@ type AttrProps =
   | Record<string, string>
   | ((props: {
       node: ProseMirrorNode;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       HTMLAttributes: Record<string, any>;
     }) => Record<string, string>);
 
@@ -50,17 +52,17 @@ class SvelteNodeView extends NodeView<
     const Component = this.component;
 
     const props = $state<NodeViewProps>({
-      editor: this.editor,
-      node: this.node,
       decorations: this.decorations as DecorationWithType[],
-      innerDecorations: this.innerDecorations,
-      view: this.view,
-      selected: false,
-      extension: this.extension,
-      HTMLAttributes: this.HTMLAttributes,
-      getPos: () => this.getPos(),
-      updateAttributes: (attributes = {}) => this.updateAttributes(attributes),
       deleteNode: () => this.deleteNode(),
+      editor: this.editor,
+      extension: this.extension,
+      getPos: () => this.getPos(),
+      HTMLAttributes: this.HTMLAttributes,
+      innerDecorations: this.innerDecorations,
+      node: this.node,
+      selected: false,
+      updateAttributes: (attributes = {}) => this.updateAttributes(attributes),
+      view: this.view,
     });
 
     this.contentDOMElement = this.node.isLeaf
@@ -90,9 +92,9 @@ class SvelteNodeView extends NodeView<
     this.editor.on("selectionUpdate", this.handleSelectionUpdate);
 
     this.renderer = new SvelteRenderer(Component, {
+      context,
       element: target,
       props,
-      context,
     });
 
     this.appendContendDom();
@@ -114,7 +116,7 @@ class SvelteNodeView extends NodeView<
   override get dom() {
     invariant(
       this.renderer.dom.firstElementChild?.hasAttribute("data-node-view-wrapper"),
-      "Please use the NodeViewWrapper component for your node view."
+      "Please use the NodeViewWrapper component for your node view.",
     );
 
     return this.renderer.dom;
@@ -154,7 +156,7 @@ class SvelteNodeView extends NodeView<
   update(
     node: ProseMirrorNode,
     decorations: readonly Decoration[],
-    innerDecorations: DecorationSource
+    innerDecorations: DecorationSource,
   ): boolean {
     const updateProps = (props: Partial<NodeViewProps>) => {
       this.renderer.updateProps(props);
@@ -174,17 +176,17 @@ class SvelteNodeView extends NodeView<
       this.innerDecorations = innerDecorations;
 
       return this.options.update({
-        oldNode,
-        oldDecorations,
-        oldInnerDecorations,
-        newNode: node,
         newDecorations: decorations,
         newInnerDecorations: innerDecorations,
+        newNode: node,
+        oldDecorations,
+        oldInnerDecorations,
+        oldNode,
         updateProps: () =>
           updateProps({
-            node,
             decorations: decorations as DecorationWithType[],
             innerDecorations,
+            node,
           }),
       });
     }
@@ -206,9 +208,9 @@ class SvelteNodeView extends NodeView<
     this.innerDecorations = innerDecorations;
 
     updateProps({
-      node,
       decorations: decorations as DecorationWithType[],
       innerDecorations,
+      node,
     });
 
     return true;
@@ -240,7 +242,7 @@ class SvelteNodeView extends NodeView<
       if (typeof this.options.attrs === "function") {
         const extensionAttributes = this.editor.extensionManager.attributes;
         const HTMLAttributes = getRenderedAttributes(this.node, extensionAttributes);
-        attrsObj = this.options.attrs({ node: this.node, HTMLAttributes });
+        attrsObj = this.options.attrs({ HTMLAttributes, node: this.node });
       } else {
         attrsObj = this.options.attrs;
       }
@@ -253,7 +255,7 @@ const SvelteNodeViewRenderer =
   (
     component: Component<NodeViewProps>,
     contexts: Contexts,
-    options?: Partial<SvelteNodeViewRendererOptions>
+    options?: Partial<SvelteNodeViewRendererOptions>,
   ): NodeViewRenderer =>
   (props): SvelteNodeView =>
     new SvelteNodeView(component, props, { ...options, context: contexts });

@@ -16,6 +16,6 @@ export const createRedis = () =>
           showFriendlyErrorStack: true,
           maxRetriesPerRequest: null,
         }
-      : env.REDIS_URL
+      : env.REDIS_URL,
   );
 export const redis = createRedis();

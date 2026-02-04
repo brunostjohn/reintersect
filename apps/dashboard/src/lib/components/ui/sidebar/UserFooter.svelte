@@ -11,7 +11,7 @@
   import { resolve } from "$app/paths";
   import { dropAllDatabases } from "@rocicorp/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { useZero } from "$lib/components/zero";
   import PastDue from "./PastDue.svelte";
@@ -82,7 +82,7 @@
   );
 </script>
 
-<Sidebar.Footer class="desktop:no-drag flex flex-col items-center justify-between">
+<Sidebar.Footer class="flex flex-col items-center justify-between desktop:no-drag">
   {#if subscriptionsQuery.current?.status === "past_due"}
     <PastDue />
   {/if}
@@ -104,7 +104,7 @@
     </Dropdown.Trigger>
     <Dropdown.Content
       class={cn(
-        "desktop:no-drag w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg",
+        "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg desktop:no-drag",
         globalThis.RE_IN_DESKTOP_ENV ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
       align="end"

@@ -1,8 +1,14 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const organisationFormSchema = z.object({
-  name: z.string().min(1, { message: "Name is required" }),
-  logo: z.instanceof(File).optional(),
+const FileSchema = Schema.instanceOf(File).annotations({
+  jsonSchema: { type: "string", format: "binary" },
 });
 
-export type OrganisationFormSchema = typeof organisationFormSchema;
+export const OrganisationFormSchema = Schema.Struct({
+  name: Schema.String.annotations({
+    default: "",
+  }).pipe(Schema.minLength(1)),
+  logo: Schema.OptionFromUndefinedOr(FileSchema).annotations({ default: undefined }),
+});
+
+export type OrganisationForm = Schema.Schema.Type<typeof OrganisationFormSchema>;

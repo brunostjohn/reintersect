@@ -42,7 +42,7 @@ const isEmptyBlock = (block: JSONContent) => {
   return block.content.every(
     (content) =>
       content.type === "hardBreak" ||
-      (content.type === "text" && (!content.text || content.text.trim().length === 0))
+      (content.type === "text" && (!content.text || content.text.trim().length === 0)),
   );
 };
 

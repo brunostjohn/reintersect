@@ -8,12 +8,12 @@
     children: Snippet;
   }
 
-  let { group, timeToShowMs, children }: SkeletonContextProps = $props();
+  const { group, timeToShowMs, children }: SkeletonContextProps = $props();
 
-  let _group = $state(group);
+  const _group = $state(group);
   setContext("skeletonGroup", _group);
 
-  let skeletonManager = useSkeletonManager();
+  const skeletonManager = useSkeletonManager();
 
   skeletonManager.setSkeleton(group, timeToShowMs);
 </script>

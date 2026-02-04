@@ -1,33 +1,33 @@
+import type { Context } from "elysia";
+import { randomInt } from "node:crypto";
+import { passkey } from "@better-auth/passkey";
+import { sso } from "@better-auth/sso";
+import { stripe as stripePlugin } from "@better-auth/stripe";
+import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import type { Context } from "elysia";
 import {
-  organization,
   admin,
-  emailOTP,
-  magicLink,
-  twoFactor,
-  oneTap,
   apiKey,
   createAuthMiddleware,
   customSession,
+  emailOTP,
+  magicLink,
   mcp,
+  oneTap,
+  organization,
+  twoFactor,
 } from "better-auth/plugins";
-import { passkey } from "@better-auth/passkey";
-import { sso } from "@better-auth/sso";
-import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
-import { stripe as stripePlugin } from "@better-auth/stripe";
-import { db, dbUnextended } from "../db";
-import { log } from "../log";
-import { secondaryStorage } from "./redisStorage";
-import { sendMagicLinkEmail, sendLoginCodeEmail, sendOrgInviteEmail } from "../emails";
-import { appUrl, backendUrl, dev } from "../utils";
-import { stripe } from "../stripe";
-import { getFile } from "../fs";
-import { ac, adminRole, memberRole, ownerRole } from "./acl";
-import { randomInt } from "node:crypto";
-import { waitlistPlugin } from "./waitlist";
 import { env } from "@/env";
+import { db, dbUnextended } from "../db";
+import { sendLoginCodeEmail, sendMagicLinkEmail, sendOrgInviteEmailAsync } from "../emails";
+import { getFile } from "../fs";
+import { log } from "../log";
+import { stripe } from "../stripe";
+import { appUrl, backendUrl, dev } from "../utils";
+import { ac, adminRole, memberRole, ownerRole } from "./acl";
+import { secondaryStorage } from "./redisStorage";
+import { waitlistPlugin } from "./waitlist";
 
 export type Auth = typeof auth;
 
@@ -168,7 +168,12 @@ export const auth = betterAuth({
           return;
         }
 
-        await sendOrgInviteEmail(email, inviteLink, `${firstName} ${lastName}`, organization.name);
+        await sendOrgInviteEmailAsync(
+          email,
+          inviteLink,
+          `${firstName} ${lastName}`,
+          organization.name,
+        );
       },
     }),
     stripePlugin({
@@ -288,7 +293,7 @@ export const auth = betterAuth({
           return "111111";
         }
 
-        return randomInt(100000, 999999).toString();
+        return randomInt(100_000, 999_999).toString();
       },
       sendVerificationOTP: async ({ email, otp, type }) => {
         addBreadcrumb({
@@ -308,7 +313,7 @@ export const auth = betterAuth({
           if (!waitlist?.accepted) {
             log.debug(
               { email, otp, type },
-              "Rejecting user who doesn't already exist, and is not accepted"
+              "Rejecting user who doesn't already exist, and is not accepted",
             );
             throw new APIError("FORBIDDEN", {
               message: "You are not allowed to sign in",
@@ -457,7 +462,7 @@ export const auth = betterAuth({
         }
 
         return ctx.context.returned;
-      })
+      }),
     ),
   },
 });

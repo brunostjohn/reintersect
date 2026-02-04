@@ -45,15 +45,15 @@ meiliSSLCertificate.domainValidationOptions.apply((options) =>
         type: resourceRecordType,
         value: resourceRecordValue,
       },
-      {}
-    )
-  )
+      {},
+    ),
+  ),
 );
 
 const meiliSSLValidation = new aws.acm.CertificateValidation("MeilisearchSSLValidation", {
   certificateArn: meiliSSLCertificate.arn,
   validationRecordFqdns: meiliSSLCertificate.domainValidationOptions.apply((options) =>
-    options.map((option) => option.resourceRecordName)
+    options.map((option) => option.resourceRecordName),
   ),
 });
 
@@ -82,7 +82,7 @@ const privateAlb = new awsx.lb.ApplicationLoadBalancer(
   },
   {
     dependsOn: [meiliSSLValidation],
-  }
+  },
 );
 
 const publicAlb = new awsx.lb.ApplicationLoadBalancer(
@@ -129,7 +129,7 @@ const publicAlb = new awsx.lb.ApplicationLoadBalancer(
   },
   {
     dependsOn: [meiliSSLValidation],
-  }
+  },
 );
 
 publicAlb.loadBalancer.dnsName.apply((dnsName) => {
@@ -143,7 +143,7 @@ publicAlb.loadBalancer.dnsName.apply((dnsName) => {
       type: "CNAME",
       value: dnsName,
     },
-    {}
+    {},
   );
 });
 

@@ -14,7 +14,7 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Circle, ChevronRight, User } from "@reintersect/ui/icons";
-  import { mutators } from "@reintersect/backend/zeroSchema";
+  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     hit: Hit<MeiliIndexDocument>;
@@ -69,11 +69,11 @@
     onSelect={() => handleCircleSelect(circleHit.slug)}
     class="gap-1"
   >
-    <div class="text-muted-foreground flex items-center gap-1">
+    <div class="flex items-center gap-1 text-muted-foreground">
       <Circle class="aspect-square h-full max-h-3 w-full max-w-3" />
       Circles
     </div>
-    <ChevronRight class="text-muted-foreground size-4" />
+    <ChevronRight class="size-4 text-muted-foreground" />
     <div class="flex items-center gap-1">
       <p>{circleHit.emoji}</p>
       <p>{circleHit.name}</p>
@@ -83,11 +83,11 @@
 
 {#if memberHit}
   <Command.Item value={memberHit.id} onSelect={() => handleMemberSelect(memberHit.id)}>
-    <div class="text-muted-foreground flex items-center gap-1">
+    <div class="flex items-center gap-1 text-muted-foreground">
       <User class="aspect-square h-full max-h-3 w-full max-w-3" />
       People
     </div>
-    <ChevronRight class="text-muted-foreground size-4" />
+    <ChevronRight class="size-4 text-muted-foreground" />
     <div class="flex items-center gap-1">
       <Avatar.Root class="size-5">
         <Avatar.Image src={memberHit?.avatar} />

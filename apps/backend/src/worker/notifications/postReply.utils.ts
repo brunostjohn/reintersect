@@ -1,6 +1,6 @@
 export const generateHeading = (authors: { firstName: string; id: string }[]) => {
   const uniqueAuthors = authors.filter(
-    (author, index, self) => self.findIndex((t) => t.id === author.id) === index
+    (author, index, self) => self.findIndex((t) => t.id === author.id) === index,
   );
 
   if (uniqueAuthors.length === 1) {

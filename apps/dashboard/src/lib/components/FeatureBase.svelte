@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
 
   const meMemberQuery = useZeroQuery((auth) =>
@@ -29,7 +29,7 @@
       return;
     }
 
-    // eslint-disable-next-line no-undef
+     
     Featurebase("identify", {
       organization: "reintersect",
       email: meMemberQuery.current?.user?.email,
@@ -47,7 +47,7 @@
 
     featurebaseIsIdentified = true;
 
-    // eslint-disable-next-line no-undef
+     
     Featurebase("init_changelog_widget", {
       organization: "reintersect",
       dropdown: {

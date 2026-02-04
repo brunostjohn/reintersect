@@ -1,21 +1,30 @@
-import { auth } from "$lib/authClient";
-import { createQuery } from "@tanstack/svelte-query";
 import type { Member } from "@reintersect/database";
-import type { AuthContext } from "./AuthGuard.svelte";
-import { edenRaw } from "$lib/backendClient";
 import { captureException } from "@sentry/sveltekit";
+import { createQuery } from "@tanstack/svelte-query";
+import { Effect } from "effect";
+import { auth } from "$lib/authClient";
+import { eq, MemberRPCClient } from "$lib/effect";
+import { BetterAuthClientError } from "$lib/effect/errors";
 import { dev } from "$lib/utils";
 
-export type Subscription = Awaited<ReturnType<typeof getSubs>>[number];
+export type Subscription = Effect.Effect.Success<ReturnType<typeof getSubs>>[number];
 
-const getSubs = async (id: string) =>
-  await auth.subscription.list({
-    query: {
-      customerType: "organization",
-      referenceId: id,
-    },
-    fetchOptions: { throw: true },
+const wrapBetterAuth = <R>(errorText: string, fn: (client: typeof auth) => Promise<R>) =>
+  Effect.tryPromise({
+    try: async () => await fn(auth),
+    catch: (error) => new BetterAuthClientError({ message: errorText, cause: error }),
   });
+
+const getSubs = (id: string) =>
+  wrapBetterAuth("Failed to get subscriptions", (client) =>
+    client.subscription.list({
+      query: {
+        customerType: "organization",
+        referenceId: id,
+      },
+      fetchOptions: { throw: true },
+    }),
+  );
 
 type TAuthClient = typeof auth;
 type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
@@ -25,98 +34,102 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
   intercomToken?: string;
   genericJWT?: string;
   meilisearchToken?: string;
-  activeSubscription?: Awaited<ReturnType<typeof getSubs>>[number];
-  subscriptions?: Awaited<ReturnType<typeof getSubs>>;
+  activeSubscription?: Effect.Effect.Success<ReturnType<typeof getSubs>>[number];
+  subscriptions?: Effect.Effect.Success<ReturnType<typeof getSubs>>;
 };
 
+const getSessionExtras = Effect.fnUntraced(function* (orgId: string) {
+  const client = yield* MemberRPCClient;
+
+  const member = yield* wrapBetterAuth("Failed to get member", (client) =>
+    client.organization.getActiveMember({
+      fetchOptions: { throw: true },
+    }),
+  );
+
+  const getSubsResult = getSubs(orgId).pipe(
+    Effect.map((subs) => {
+      const activeSub = subs.find((sub) => sub.status === "active");
+      const pastDueSub = subs.find((sub) => sub.status === "past_due");
+      const sub = activeSub ?? pastDueSub;
+      return { subscriptions: subs, activeSubscription: sub };
+    }),
+  );
+
+  const hashes = yield* Effect.all([
+    client.GetIntercomJWT(),
+    client.GetFeaturebaseJWT(),
+    client.GetMeilisearchJWT(),
+    getSubsResult,
+  ]).pipe(
+    Effect.map(
+      ([
+        { hash: intercomHash, token: intercomToken },
+        { hash: featurebaseHash, token: featurebaseToken },
+        { token: meilisearchToken },
+        { subscriptions, activeSubscription },
+      ]) => ({
+        intercomHash,
+        intercomToken,
+        featurebaseHash,
+        featurebaseToken,
+        meilisearchToken,
+        activeSubscription,
+        subscriptions,
+      }),
+    ),
+  );
+
+  return { ...hashes, member };
+});
+
 export const createAuthQuery = () =>
-  createQuery(() => ({
-    queryKey: ["authContext"],
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    refetchOnMount: true,
-    refetchIntervalInBackground: true,
-    refetchInterval: 12 * 60 * 60 * 1000,
-    queryFn: async () => {
-      let genericJWT = "";
+  createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["authContext"],
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchOnMount: true,
+      refetchIntervalInBackground: true,
+      refetchInterval: 12 * 60 * 60 * 1000,
+      queryFn: Effect.fnUntraced(function* () {
+        const { session, ...rest } = yield* wrapBetterAuth("Failed to get session", (client) =>
+          client.getSession({
+            query: { disableCookieCache: true },
+            fetchOptions: { throw: true },
+          }),
+        );
 
-      const session = await auth.getSession({
-        query: { disableCookieCache: true },
-        fetchOptions: {
-          throw: true,
-          onResponse: (ctx) => {
-            genericJWT = ctx.response.headers.get("set-auth-jwt") ?? "";
-          },
-        },
-      });
+        // @ts-expect-error - this exists
+        const orgId = session.activeOrganizationId as string;
 
-      try {
-        const member = (await auth.organization.getActiveMember({
-          fetchOptions: { throw: true },
-        })) as unknown as Member;
+        return yield* getSessionExtras(orgId).pipe(
+          Effect.map(({ member, ...hashes }) => ({
+            ...rest,
+            member,
+            ...hashes,
+            session,
+          })),
+          Effect.catchAll((error) =>
+            Effect.gen(function* () {
+              yield* Effect.sync(() => captureException(error));
+              if (dev) console.error(error);
 
-        const hashes = {
-          featurebaseHash: undefined,
-          featurebaseToken: undefined,
-          intercomHash: undefined,
-          intercomToken: undefined,
-          meilisearchToken: undefined,
-        } as Partial<AuthContext>;
-
-        const [
-          { data: featurebaseData, error: featurebaseError },
-          { data: intercomData, error: intercomError },
-          { data: meilisearchData, error: meilisearchError },
-          subscriptionsUntyped,
-        ] = await Promise.all([
-          edenRaw.member.featurebase.get(),
-          edenRaw.member.intercom.get(),
-          edenRaw.member.meilisearch.get(),
-          // @ts-expect-error - this exists
-          getSubs(session.session.activeOrganizationId),
-        ]);
-
-        const subscriptions = subscriptionsUntyped as Awaited<ReturnType<typeof getSubs>>;
-
-        const activeSubscription = subscriptions.find(({ status }) => status === "active");
-        const pastDueSubscription = subscriptions.find(({ status }) => status === "past_due");
-        const sub = activeSubscription ?? pastDueSubscription;
-
-        if (featurebaseData) {
-          hashes.featurebaseHash = featurebaseData.userHash;
-          hashes.featurebaseToken = featurebaseData.token;
-        }
-
-        if (intercomData) {
-          hashes.intercomHash = intercomData.hash;
-          hashes.intercomToken = intercomData.token;
-        }
-
-        if (meilisearchData) {
-          hashes.meilisearchToken = meilisearchData.token;
-        }
-
-        const errors = [featurebaseError, intercomError, meilisearchError].filter(Boolean);
-
-        if (errors.length > 0) {
-          errors.forEach((error) => {
-            if (dev) console.error(error);
-
-            captureException(new Error("Failed to get hashes", { cause: error }));
-          });
-        }
-
-        return {
-          ...session,
-          member,
-          ...hashes,
-          genericJWT,
-          meilisearchToken: meilisearchData?.token,
-          activeSubscription: sub,
-          subscriptions: subscriptions,
-        } as SessionData;
-      } catch {
-        return { ...session, meilisearchToken: undefined } as SessionData;
-      }
-    },
-  }));
+              return {
+                ...rest,
+                session,
+                member: undefined,
+                intercomHash: undefined,
+                intercomToken: undefined,
+                featurebaseHash: undefined,
+                featurebaseToken: undefined,
+                meilisearchToken: undefined,
+                activeSubscription: undefined,
+                subscriptions: undefined,
+              };
+            }),
+          ),
+        );
+      }),
+    }),
+  );

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MessagesWithPersonResult } from "@reintersect/backend/zeroSchema";
+  import type { MessagesWithPersonResult } from "@reintersect/backend/zero";
   import MessageReaction from "./MessageReaction.svelte";
 
   interface Props {

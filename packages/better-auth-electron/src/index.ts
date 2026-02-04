@@ -89,7 +89,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
           handler: createAuthMiddleware(async (ctx) => {
             const transferCookie = await ctx.getSignedCookie(
               `${opts.cookiePrefix}.transfer_token`,
-              ctx.context.secret
+              ctx.context.secret,
             );
             if (!ctx.context.newSession?.session || !transferCookie) {
               return;
@@ -105,7 +105,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
               {
                 ...ctx.context.authCookies.sessionToken.options,
                 maxAge: opts.codeExpiresIn,
-              }
+              },
             );
           }),
         },
@@ -143,7 +143,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
                   {
                     ...ctx.context.authCookies.sessionToken.options,
                     maxAge: opts.codeExpiresIn,
-                  }
+                  },
                 );
               }
             }
@@ -153,7 +153,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
             }
             const transferCookie = await ctx.getSignedCookie(
               `${opts.cookiePrefix}.transfer_token`,
-              ctx.context.secret
+              ctx.context.secret,
             );
             let transferPayload: z.infer<typeof querySchema> | null = null;
             if (transferCookie) {
@@ -165,7 +165,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
                 {
                   ...ctx.context.authCookies.sessionToken.options,
                   maxAge: 0,
-                }
+                },
               );
             } else {
               const query = querySchema.safeParse(ctx.query);
@@ -234,7 +234,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
         },
         async (ctx) => {
           const token = await ctx.context.internalAdapter.findVerificationValue(
-            `electron:${ctx.body.token}`
+            `electron:${ctx.body.token}`,
           );
           if (!token || token.expiresAt < new Date()) {
             throw new APIError("NOT_FOUND", {
@@ -264,7 +264,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
           if (tokenRecord.codeChallengeMethod === "s256") {
             const codeChallenge = Buffer.from(base64Url.decode(tokenRecord.codeChallenge));
             const codeVerifier = Buffer.from(
-              await createHash("SHA-256").digest(ctx.body.code_verifier)
+              await createHash("SHA-256").digest(ctx.body.code_verifier),
             );
 
             if (codeChallenge.length !== codeVerifier.length) {
@@ -311,7 +311,7 @@ export const electron = (options?: ElectronOptions | undefined) => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             user: parseUserOutput(ctx.context.options, user) as User & Record<string, any>,
           });
-        }
+        },
       ),
     },
   } satisfies BetterAuthPlugin;

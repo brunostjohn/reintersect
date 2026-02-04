@@ -8,11 +8,20 @@ export const waitlistClient = () => {
         waitlist: {
           add: async (params: { email: string }) => {
             try {
-              const response = await $fetch("/waitlist/add", {
+              const response = (await $fetch("/waitlist/add", {
                 method: "POST",
                 body: params,
                 throw: false,
-              }) as { data: unknown; } | { error: { message?: string; status?: number; statusText?: string; code?: string } };
+              })) as
+                | { data: unknown }
+                | {
+                    error: {
+                      message?: string;
+                      status?: number;
+                      statusText?: string;
+                      code?: string;
+                    };
+                  };
 
               if ("error" in response && response.error) {
                 const error = response.error;
@@ -25,11 +34,16 @@ export const waitlistClient = () => {
                   },
                 };
               }
-              
-              if("data" in response && response.data) {
+
+              if ("data" in response && response.data) {
                 return {
                   error: null,
-                  data: response.data as { success: boolean; allowedAccess: boolean; alreadyOnWaitlist: boolean; invitationExists: boolean; },
+                  data: response.data as {
+                    success: boolean;
+                    allowedAccess: boolean;
+                    alreadyOnWaitlist: boolean;
+                    invitationExists: boolean;
+                  },
                 };
               }
 
@@ -42,7 +56,12 @@ export const waitlistClient = () => {
                 },
               };
             } catch (error) {
-              const err = error as { message?: string; status?: number; statusText?: string; code?: string };
+              const err = error as {
+                message?: string;
+                status?: number;
+                statusText?: string;
+                code?: string;
+              };
               return {
                 error: {
                   message: err.message || "Failed to add to waitlist",

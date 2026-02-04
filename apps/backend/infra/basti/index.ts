@@ -77,7 +77,7 @@ const bastionRole = new aws.iam.Role("BastiInstanceRole", {
                 Resource: `arn:aws:ec2:${region.id}:${identity.accountId}:instance/*`,
               },
             ],
-          })
+          }),
         ),
     },
   ],
@@ -136,7 +136,7 @@ const bastionInstance = new aws.ec2.Instance(
   },
   {
     ignoreChanges: ["tags", "volumeTags", "tagsAll", "associatePublicIpAddress", "ami"],
-  }
+  },
 );
 
 const bastiConnectSecurityGroup = new BastiSecurityGroup("BastiConnectSecurityGroup", bastiId, {

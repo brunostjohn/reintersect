@@ -43,7 +43,7 @@
 />
 
 <main
-  class="bg-brand-500 align-start flex h-full w-full flex-col justify-start p-6 text-left sm:p-8 md:p-12"
+  class="align-start flex h-full w-full flex-col justify-start bg-brand-500 p-6 text-left sm:p-8 md:p-12"
 >
   <p
     class="mb-auto max-w-screen-lg text-5xl font-semibold text-white sm:text-6xl md:text-7xl lg:text-8xl"
