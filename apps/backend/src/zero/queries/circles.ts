@@ -1,6 +1,7 @@
 import { defineQuery, QueryResultType } from "@rocicorp/zero";
 import { type } from "arktype";
 import { builder } from "..";
+import { userHasName } from "./helpers";
 
 export const circleQueries = {
   byId: defineQuery(
@@ -69,11 +70,7 @@ export const circleQueries = {
             .where("memberId", "=", memberId)
             .where("disabled", "=", false)
             .whereExists("member", (q) =>
-              q
-                .where("deactivated", "=", false)
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-                )
+              q.where("deactivated", "=", false).whereExists("user", userHasName)
             )
         )
         .one()
@@ -148,7 +145,7 @@ export const circleQueries = {
                   cmp("email", "ILIKE", `%${searchValue}%`)
                 )
               )
-            : q.where("firstName", "!=", "null").where("lastName", "!=", "null")
+            : userHasName(q)
         )
         .where(({ not, exists }) =>
           not(

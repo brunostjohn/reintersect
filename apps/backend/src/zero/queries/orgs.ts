@@ -1,6 +1,7 @@
 import { defineQuery, QueryResultType } from "@rocicorp/zero";
 import { builder } from "..";
 import { type } from "arktype";
+import { userHasName } from "./helpers";
 
 export const orgQueries = {
   current: defineQuery(
@@ -10,12 +11,7 @@ export const orgQueries = {
     ({ args: { memberId } }) =>
       builder.organization
         .whereExists("members", (q) =>
-          q
-            .where("id", "=", memberId)
-            .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
+          q.where("id", "=", memberId).where("deactivated", "=", false).whereExists("user", userHasName)
         )
         .one()
   ),
@@ -103,9 +99,7 @@ export const orgQueries = {
               .where("id", "=", memberId)
               .where("userId", "=", userId)
               .where("deactivated", "=", false)
-              .whereExists("user", (q) =>
-                q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-              )
+              .whereExists("user", userHasName)
           )
         )
         .where("status", "IN", ["active", "past_due", "cancelled"])

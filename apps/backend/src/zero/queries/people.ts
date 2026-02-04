@@ -1,6 +1,7 @@
 import { defineQuery, QueryResultType } from "@rocicorp/zero";
 import { type } from "arktype";
 import { builder } from "..";
+import { activeMemberWithName, userHasName } from "./helpers";
 
 export const personQueries = {
   person: defineQuery(
@@ -14,9 +15,7 @@ export const personQueries = {
         .where("organizationId", "=", orgId)
         .where("deactivated", "=", false)
         .where("id", "=", memberId)
-        .whereExists("user", (q) =>
-          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-        )
+        .whereExists("user", userHasName)
         .related("user")
   ),
   messagesWithPerson: defineQuery(
@@ -32,20 +31,8 @@ export const personQueries = {
             and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", memberId))
           )
         )
-        .whereExists("fromMember", (q) =>
-          q
-            .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
-        )
-        .whereExists("toMember", (q) =>
-          q
-            .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-            )
-        )
+        .whereExists("fromMember", activeMemberWithName)
+        .whereExists("toMember", activeMemberWithName)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
         .related("reactions", (q) => q.related("member", (q) => q.related("user")))
@@ -61,12 +48,7 @@ export const personQueries = {
       builder.member
         .whereExists("organization", (q) =>
           q.where("id", "=", orgId).whereExists("members", (q) =>
-            q
-              .where("id", "=", memberId)
-              .where("deactivated", "=", false)
-              .whereExists("user", (q) =>
-                q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-              )
+            q.where("id", "=", memberId).where("deactivated", "=", false).whereExists("user", userHasName)
           )
         )
         .where("id", "IN", typers)
@@ -82,9 +64,7 @@ export const personQueries = {
         .where("organizationId", "=", orgId)
         .where("id", "!=", memberId)
         .where("deactivated", "=", false)
-        .whereExists("user", (q) =>
-          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-        )
+        .whereExists("user", userHasName)
         .related("user")
         .related("fromConversations", (q) => q.where("toMemberId", "=", memberId))
         .related("fromChatMessages", (msgQ) =>
@@ -100,9 +80,7 @@ export const personQueries = {
       builder.member
         .where("id", "=", memberId)
         .where("deactivated", "=", false)
-        .whereExists("user", (q) =>
-          q.where("firstName", "!=", "null").where("lastName", "!=", "null")
-        )
+        .whereExists("user", userHasName)
         .related("user")
         .one()
   ),
@@ -114,9 +92,30 @@ export const personQueries = {
     ({ args: { memberId, fromMemberId } }) => {
       const query = builder.memberChatConversation
         .where("toMemberId", "=", memberId)
-        .where("fromMemberId", "=", fromMemberId).one();
+        .where("fromMemberId", "=", fromMemberId)
+        .one();
 
       return query;
+    }
+  ),
+  conversations: defineQuery(
+    type({
+      fromOthers: "boolean?",
+    }),
+    ({ args: { fromOthers }, ctx: { memberId } }) => {
+      const baseQuery = builder.memberChatConversation
+        .whereExists("fromMember", activeMemberWithName)
+        .whereExists("toMember", activeMemberWithName)
+        .related("fromMember", (q) => q.related("user"))
+        .related("toMember", (q) => q.related("user"));
+
+      if (fromOthers) {
+        return baseQuery.where("toMemberId", "=", memberId);
+      }
+
+      return baseQuery.where(({ or, cmp }) =>
+        or(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", memberId))
+      );
     }
   ),
 };
@@ -127,3 +126,4 @@ export type TypersMembersResult = QueryResultType<typeof personQueries.typersMem
 export type MyPeopleResult = QueryResultType<typeof personQueries.myPeople>;
 export type MeMemberResult = QueryResultType<typeof personQueries.meMember>;
 export type ConversationResult = QueryResultType<typeof personQueries.conversation>;
+export type ConversationsResult = QueryResultType<typeof personQueries.conversations>;

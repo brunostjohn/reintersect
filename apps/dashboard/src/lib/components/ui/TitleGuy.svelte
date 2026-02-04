@@ -7,7 +7,13 @@
   const notificationsQuery = useZeroQuery((ctx) =>
     queries.notifications({ memberId: ctx.memberId, isRead: false })
   );
-  const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
+  const conversationsQuery = useZeroQuery((ctx) =>
+    queries.people.conversations({ fromOthers: true })
+  );
+  const unreadConversationMessages = $derived(
+    conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0
+  );
+  const unreadCount = $derived(unreadConversationMessages + (notificationsQuery.current?.length ?? 0));
 
   const isDesktop = useIsDesktop();
   const titleStore = useTitleOverride();
