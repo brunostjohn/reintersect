@@ -10,5 +10,5 @@ export default defineConfig({
   ],
   tsconfig: "./tsconfig.json",
   platform: "browser",
-  dts: true,
+  dts: { enabled: true, resolver: "tsc" },
 });
