@@ -51,7 +51,6 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@better-auth/cli": "catalog:",
-    "@paralleldrive/cuid2": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
@@ -70,7 +69,8 @@
   "peerDependencies": {
     "effect": "catalog:",
     "ioredis": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@paralleldrive/cuid2": "catalog:"
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",

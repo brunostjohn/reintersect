@@ -1870,6 +1870,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@paralleldrive/cuid2':
+        specifier: 'catalog:'
+        version: 2.2.2
       '@prisma/adapter-pg':
         specifier: 'catalog:'
         version: 7.3.0
@@ -1898,9 +1901,6 @@ importers:
       '@better-auth/cli':
         specifier: 'catalog:'
         version: 1.4.12(v2bl2gf27zukqm27qcge6wdmam)
-      '@paralleldrive/cuid2':
-        specifier: 'catalog:'
-        version: 2.2.2
       '@reintersect/prettier-config':
         specifier: workspace:*
         version: link:../../config/prettier-config
