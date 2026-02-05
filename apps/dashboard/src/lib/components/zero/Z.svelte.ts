@@ -1,18 +1,19 @@
-import {
-  Zero,
-  type Schema,
-  type ZeroOptions,
-  type CustomMutatorDefs,
-  type DefaultSchema,
-  type DefaultContext,
-  type ConnectionState,
-} from "@rocicorp/zero";
+import type { Effect } from "effect";
 import {
   type ClientMutatorsUntouched,
-  type ServerMutatorsUntouched,
   mutators,
+  type ServerMutatorsUntouched,
 } from "@reintersect/backend/zero";
-import { Effect } from "effect";
+import {
+  type ConnectionState,
+  type CustomMutatorDefs,
+  type DefaultContext,
+  type DefaultSchema,
+  type Schema,
+  Zero,
+  type ZeroOptions,
+} from "@rocicorp/zero";
+import { watch } from "runed";
 
 type ClientMutatorParentKeys = keyof ClientMutatorsUntouched;
 type ServerMutatorParentKeys = keyof ServerMutatorsUntouched;
@@ -125,19 +126,20 @@ export class Z<
   MD extends CustomMutatorDefs | undefined = undefined,
   C = DefaultContext,
 > {
-  #zero: Zero<TSchema, MD, C> = $state(null!);
+  #zero: Zero<TSchema, MD, C>;
   #online = $state<ConnectionState>();
   #onlineUnsubscribe?: () => void;
 
   constructor(z_options: () => ZeroOptions<TSchema, MD, C>) {
-    // watch(
-    //   () => z_options,
-    //   () => {
-    //     console.log("ZERO OPTIONS IN Z", $state.snapshot(z_options()));
-    //     this.build($state.snapshot(z_options()));
-    //     return () => this.close();
-    //   }
-    // );
+    this.#zero = new Zero<TSchema, MD, C>(z_options());
+
+    watch(
+      [z_options, () => z_options().context, () => z_options().schema, () => z_options().mutators],
+      () => {
+        this.build(z_options());
+        return () => this.close();
+      },
+    );
   }
 
   close() {
@@ -165,7 +167,7 @@ export class Z<
           {
             get(
               target,
-              childKey: keyof AllPossibleClientMutatorSubobjects[keyof AllPossibleClientMutatorSubobjects]
+              childKey: keyof AllPossibleClientMutatorSubobjects[keyof AllPossibleClientMutatorSubobjects],
             ) {
               if (!(childKey in target)) return undefined;
 
@@ -186,7 +188,7 @@ export class Z<
                 return { client, server };
               };
             },
-          }
+          },
         );
       },
     }) as unknown as {

@@ -93,12 +93,25 @@ export const createAuthQuery = () =>
       refetchIntervalInBackground: true,
       refetchInterval: 12 * 60 * 60 * 1000,
       queryFn: Effect.fnUntraced(function* () {
-        const { session, ...rest } = yield* wrapBetterAuth("Failed to get session", (client) =>
+        const sesh = yield* wrapBetterAuth("Failed to get session", (client) =>
           client.getSession({
             query: { disableCookieCache: true },
             fetchOptions: { throw: true },
           }),
         );
+
+        if (!(sesh && sesh.session)) {
+          return {
+            session: undefined,
+            member: undefined,
+            intercomHash: undefined,
+            intercomToken: undefined,
+            featurebaseHash: undefined,
+            featurebaseToken: undefined,
+          };
+        }
+
+        const { session, ...rest } = sesh;
 
         // @ts-expect-error - this exists
         const orgId = session.activeOrganizationId as string;
