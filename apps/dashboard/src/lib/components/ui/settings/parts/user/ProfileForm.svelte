@@ -47,7 +47,6 @@
           mutators.member.updateProfile({
             firstName: $formData.firstName ?? "",
             lastName: $formData.lastName ?? "",
-            subtitle: query?.subtitle ?? "",
           })
         );
 

@@ -8,8 +8,7 @@
   import { z } from "zod";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zeroSchema";
-  import { queries } from "@reintersect/backend/zeroSchema";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
@@ -43,8 +42,6 @@
 
         const { client, server } = zero.mutate(
           mutators.member.updateProfile({
-            firstName: query?.user?.firstName ?? "",
-            lastName: query?.user?.lastName ?? "",
             subtitle: $formData.subtitle ?? "",
           })
         );
