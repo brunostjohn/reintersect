@@ -20,8 +20,6 @@ class UnreadCommentsStore {
   }
 
   #computeUnreadCount() {
-    const start = performance.now();
-
     if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
 
     // Get parent comments (top-level replies that don't reply to another comment)
@@ -56,8 +54,6 @@ class UnreadCommentsStore {
         }
       }
     }
-    const end = performance.now();
-    console.log("time taken in ms", end - start);
     return newUnreadCount;
   }
 }
