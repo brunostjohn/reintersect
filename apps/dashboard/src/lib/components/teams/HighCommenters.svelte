@@ -51,7 +51,7 @@
       {post.comments.length}
       <span class="text-muted-foreground">replies </span>
       <span class="text-muted-foreground">
-        {unreadComments.unreadCount > 0 ? `(${unreadComments.unreadCount} new)` : ""}
+        {unreadComments.unreadCount > 0 ? `(${unreadComments.unreadCount} unread)` : ""}
       </span>
     </p>
     {#key post.comments.length}
