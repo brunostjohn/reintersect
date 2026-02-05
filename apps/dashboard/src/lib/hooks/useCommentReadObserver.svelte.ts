@@ -1,0 +1,112 @@
+import { IsInViewport } from "runed";
+import { useZero, useZeroQuery } from "$lib/components/zero";
+import { queries, mutators } from "@reintersect/backend/zeroSchema";
+import type { QueryResultType } from "@rocicorp/zero";
+
+type ReplyType = NonNullable<
+  NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]
+>;
+
+type SubreplyType = NonNullable<
+  NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]["replies"][number]
+>;
+
+type UseCommentReadObserverOptions =
+  | { reply: ReplyType; subreply?: undefined }
+  | { subreply: SubreplyType; reply?: undefined };
+
+class CommentReadObserverStore {
+  #getOptions: () => UseCommentReadObserverOptions;
+
+  #z = useZero();
+  #isSubscribed;
+  #inViewport: IsInViewport | null = null;
+
+  /**
+   * Bindable target element - use with bind:this={hook.target}
+   */
+  target = $state<HTMLElement | null>(null);
+
+  /**
+   * Whether the reply was seen prior to page load (based on lastSeenReplyTime)
+   */
+  hasSeenReply = $state(false);
+
+  #loaded = $state(false);
+  #markedAsRead = $state(false);
+
+  #comment;
+  #isSubreply;
+
+  constructor(getOptions: () => UseCommentReadObserverOptions) {
+    this.#getOptions = getOptions;
+    this.#comment = $derived(this.#getOptions().subreply ?? this.#getOptions().reply);
+    this.#isSubreply = $derived(!!this.#getOptions().subreply);
+
+    const opts = getOptions();
+    if (opts.subreply) {
+      this.#isSubscribed = useZeroQuery(() =>
+        queries.posts.isSubscribedToComment({
+          commentId: this.#getOptions().subreply!.repliesToId!,
+        })
+      );
+    } else {
+      this.#isSubscribed = useZeroQuery(() =>
+        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId })
+      );
+    }
+
+    $effect(() => {
+      if (!this.#isSubscribed?.current) {
+        return;
+      }
+      if (this.#loaded) return;
+
+      this.#loaded = true;
+
+      // Initialize hasSeenReply when subscription data loads for the first time
+      const lastSeenTime = this.#isSubreply
+        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number }).lastSeenSubreplyTime
+        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number }).lastSeenReplyTime;
+      this.hasSeenReply = this.#comment!.createdAt <= (lastSeenTime ?? 0);
+    });
+
+    $effect(() => {
+      if (!this.#loaded) return;
+
+      // Only create the viewport observer if we haven't seen the reply, and remove it after
+      if (this.hasSeenReply || this.#markedAsRead || !this.target) {
+        this.#cleanupObserver();
+        return;
+      }
+
+      if (!this.#inViewport) {
+        this.#inViewport = new IsInViewport(() => this.target);
+      }
+    });
+
+    $effect(() => {
+      if (this.#inViewport?.current) {
+        this.#markAsRead();
+      }
+    });
+  }
+
+  #cleanupObserver() {
+    if (this.#inViewport) {
+      this.#inViewport!.observer.stop();
+      this.#inViewport = null;
+    }
+  }
+
+  #markAsRead = () => {
+    if (!this.#isSubscribed?.current) return;
+    if (this.#markedAsRead) return;
+
+    this.#markedAsRead = true;
+    this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment!.id }));
+  };
+}
+
+export const useCommentReadObserver = (options: () => UseCommentReadObserverOptions) =>
+  new CommentReadObserverStore(options);

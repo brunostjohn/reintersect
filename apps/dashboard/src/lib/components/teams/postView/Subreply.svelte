@@ -9,6 +9,7 @@
   import type { JSONContent } from "@tiptap/core";
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import { useCommentReadObserver } from "$lib/hooks";
 
   interface Props {
     reply: NonNullable<
@@ -31,7 +32,9 @@
   }: Props = $props();
 
   const hover = useHover();
-
+  const commentReadObserver = useCommentReadObserver(() => ({
+    subreply: reply,
+  }));
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 </script>
@@ -39,6 +42,7 @@
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
   <DropdownContextMenu.Area>
     <div
+      bind:this={commentReadObserver.target}
       class="flex flex-col gap-2 pb-4 pt-4"
       class:pb-2={(reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0}
       class:pb-3={reply.reactions?.length > 0 && !openWriteThread}
@@ -59,6 +63,9 @@
                 {reply.author?.user?.lastName}
               </p>
               <Timestamp time={reply.createdAt} />
+              {#if !commentReadObserver.hasSeenReply}
+                <p class="text-xs text-muted-foreground">New</p>
+              {/if}
             </div>
 
             <Tiptap
