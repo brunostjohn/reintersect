@@ -20,6 +20,12 @@
           href: "/settings",
           mustExactMatch: true,
         },
+        {
+          name: "Workspace Profile",
+          icon: Users,
+          href: "/settings/workspace-profile",
+          mustExactMatch: true,
+        },
       ],
     },
     {
