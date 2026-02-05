@@ -6,7 +6,8 @@
     "start": "EXPO_IN_E2E=0 EXPO_APP_STAGE=development expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "postinstall": "cd ../.. && pnpm run build"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
