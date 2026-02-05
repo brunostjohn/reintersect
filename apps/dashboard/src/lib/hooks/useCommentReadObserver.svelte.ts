@@ -57,7 +57,8 @@ class CommentReadObserverStore {
     }
 
     $effect(() => {
-      if (!this.#isSubscribed?.current) {
+      // Wait for the subscription query to finish loading (complete), not just for data to exist
+      if (this.#isSubscribed?.details?.type !== "complete") {
         return;
       }
       if (this.#loaded) return;
@@ -66,8 +67,8 @@ class CommentReadObserverStore {
 
       // Initialize hasSeenReply when subscription data loads for the first time
       const lastSeenTime = this.#isSubreply
-        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number }).lastSeenSubreplyTime
-        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number }).lastSeenReplyTime;
+        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
+        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime;
       this.hasSeenReply = this.#comment!.createdAt <= (lastSeenTime ?? 0);
     });
 
@@ -83,6 +84,10 @@ class CommentReadObserverStore {
       if (!this.#inViewport) {
         this.#inViewport = new IsInViewport(() => this.target);
       }
+
+      return () => {
+        this.#cleanupObserver();
+      };
     });
 
     $effect(() => {
@@ -100,7 +105,6 @@ class CommentReadObserverStore {
   }
 
   #markAsRead = () => {
-    if (!this.#isSubscribed?.current) return;
     if (this.#markedAsRead) return;
 
     this.#markedAsRead = true;
