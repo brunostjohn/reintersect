@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { TrimmedNonEmpty } from "$lib/schemas";
 
 const FileSchema = Schema.instanceOf(File).annotations({
   jsonSchema: { type: "string", format: "binary" },
