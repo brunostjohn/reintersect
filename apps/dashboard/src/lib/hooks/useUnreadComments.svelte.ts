@@ -21,6 +21,9 @@ class UnreadCommentsStore {
 
   #computeUnreadCount() {
     const start = performance.now();
+
+    if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
+
     // Get parent comments (top-level replies that don't reply to another comment)
     const parentComments = this.#post.comments.filter((comment) => !comment.repliesToId);
 
@@ -37,7 +40,6 @@ class UnreadCommentsStore {
 
     let newUnreadCount = parentComments.reduce((acc, comment) => {
       if (comment.authorId === this.#auth.userId) return acc;
-      if (!this.#post.subscribers?.lastSeenReplyTime) return acc; // Don't count unread comments if the user hasn't seen the post before
 
       if (comment.createdAt > this.#post.subscribers.lastSeenReplyTime) {
         return acc + 1;
@@ -47,11 +49,9 @@ class UnreadCommentsStore {
 
     // Count unread comments: child comments newer than the parent's lastSeenSubreplyTime
     for (const parent of parentComments) {
-      if (!parent.subscribers?.lastSeenSubreplyTime) continue; // Don't count unread comments if the user hasn't seen the parent comment before
-
       for (const child of childrenByParentId[parent.id] || []) {
         if (child.authorId === this.#auth.userId) continue;
-        if (child.createdAt > parent.subscribers.lastSeenSubreplyTime) {
+        if (child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0)) {
           newUnreadCount++;
         }
       }
