@@ -20,7 +20,7 @@
     </Card.Title>
     <Card.Description class="max-w-[65%]">
       Beyond prices. Beyond tiers. Some partnerships transcend terms. The Atelier programme exists
-      for those shaping Reintersect itself — by invitation, by trust, by design.
+      for those shaping Reintersect itself - by invitation, by trust, by design.
     </Card.Description>
   </Card.Header>
   <Card.Content>

@@ -265,8 +265,8 @@ catalogs:
       specifier: 1.0.2
       version: 1.0.2
     '@rocicorp/zero':
-      specifier: 0.25.11
-      version: 0.25.11
+      specifier: 0.25.12
+      version: 0.25.12
     '@sentry/bun':
       specifier: 10.19.0
       version: 10.19.0
@@ -974,7 +974,7 @@ importers:
         version: 5.4.0
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 0.25.11(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+        version: 0.25.12(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
       '@sentry/bun':
         specifier: 'catalog:'
         version: 10.19.0
@@ -1241,7 +1241,7 @@ importers:
         version: 1.0.2
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 0.25.11(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+        version: 0.25.12(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
       '@sentry/sveltekit':
         specifier: 'catalog:'
         version: 10.31.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.49.2(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.1(svelte@5.46.0)(vite@7.3.0(@types/node@20.19.25)(jiti@1.21.7)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.46.0)(vite@7.3.0(@types/node@20.19.25)(jiti@1.21.7)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(encoding@0.1.13)(svelte@5.46.0)(vite@7.3.0(@types/node@20.19.25)(jiti@1.21.7)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))
@@ -1890,7 +1890,7 @@ importers:
         version: link:../prisma-extension-redis
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 0.25.11(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+        version: 0.25.12(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)
       effect:
         specifier: 3.19.15
         version: 3.19.15
@@ -8014,8 +8014,8 @@ packages:
     engines: {bun: '>=1.1.0', node: 20.x || 22.x || 23.x || 24.x}
     hasBin: true
 
-  '@rocicorp/zero@0.25.11':
-    resolution: {integrity: sha512-TCdQBtjPkCzerOiPcmPjU3IuxVsA9rW7lpUT053gUOKF6Rf0lDKhO89U9Z2ons0Ghc0KtRIe6163xdxLsFl97A==}
+  '@rocicorp/zero@0.25.12':
+    resolution: {integrity: sha512-kIjM9RYJ5iLiz9odngR/TSkhomoJDqsdga992rnW4PwW9OYFDFNmgs1LIBOwgVf0wbuNvvupPwxMnxu8M2SggA==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -26094,7 +26094,7 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@0.25.11(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)':
+  '@rocicorp/zero@0.25.12(@opentelemetry/core@2.2.0(@opentelemetry/api@1.9.0))(encoding@0.1.13)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
