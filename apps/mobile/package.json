@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "postinstall": "cd ../.. && pnpm run build"
+    "postinstall": "if [[ ! -v EXPO_IN_EAS ]]; then; cd ../.. && pnpm run build; fi"
   },
   "dependencies": {
     "@better-auth/expo": "catalog:",
