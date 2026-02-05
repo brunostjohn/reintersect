@@ -1,5 +1,6 @@
 import { queries } from "@reintersect/backend/zeroSchema";
 import type { QueryResultType } from "@rocicorp/zero";
+import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
 interface UseUnreadCommentsOptions {
   post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -8,11 +9,13 @@ interface UseUnreadCommentsOptions {
 class UnreadCommentsStore {
   #getOptions: () => UseUnreadCommentsOptions;
   #post;
+  #auth;
   unreadCount;
 
   constructor(options: () => UseUnreadCommentsOptions) {
     this.#getOptions = options;
     this.#post = $derived(this.#getOptions().post);
+    this.#auth = useAuthContext();
     this.unreadCount = $derived.by(() => this.#computeUnreadCount() ?? 0);
   }
 
@@ -32,6 +35,7 @@ class UnreadCommentsStore {
     }
 
     let newUnreadCount = parentComments.reduce((acc, comment) => {
+      if (comment.authorId === this.#auth.userId) return acc;
       if (comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)) {
         return acc + 1;
       }
@@ -43,6 +47,7 @@ class UnreadCommentsStore {
       const lastSeenTime = parent.subscribers?.lastSeenSubreplyTime ?? 0;
 
       for (const child of childrenByParentId[parent.id] || []) {
+        if (child.authorId === this.#auth.userId) continue;
         if (!lastSeenTime || child.createdAt > lastSeenTime) {
           newUnreadCount++;
         }

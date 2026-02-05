@@ -82,7 +82,9 @@ class CommentReadObserverStore {
       }
 
       if (!this.#inViewport) {
-        this.#inViewport = new IsInViewport(() => this.target);
+        this.#inViewport = new IsInViewport(() => this.target, {
+          threshold: 0.5,
+        });
       }
 
       return () => {
