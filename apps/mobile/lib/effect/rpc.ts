@@ -1,4 +1,4 @@
-import { FetchHttpClient } from "@effect/platform";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "@effect/platform";
 import { BrowserSocket } from "@effect/platform-browser";
 import { RpcClient, RpcSerialization } from "@effect/rpc";
 import { AtomRpc } from "@effect-atom/atom-react";
@@ -11,9 +11,18 @@ import {
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { Effect, Layer } from "effect";
+import { auth } from "@/lib/auth";
 
 const WorkspaceRPCProtocol = RpcClient.layerProtocolHttp({
   url: `${API_URL}/rpc/workspace`,
+  transformClient: (client) =>
+    client.pipe(
+      HttpClient.mapRequest((request) => {
+        const cookie = auth.getCookie();
+
+        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+      }),
+    ),
 }).pipe(
   Layer.provide([
     FetchHttpClient.layer.pipe(
@@ -33,6 +42,14 @@ export class WorkspaceRPCClient extends Effect.Service<WorkspaceRPCClient>()(
 
 const InviteRPCProtocol = RpcClient.layerProtocolHttp({
   url: `${API_URL}/rpc/invite`,
+  transformClient: (client) =>
+    client.pipe(
+      HttpClient.mapRequest((request) => {
+        const cookie = auth.getCookie();
+
+        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+      }),
+    ),
 }).pipe(
   Layer.provide([
     FetchHttpClient.layer.pipe(
@@ -52,6 +69,14 @@ export class InviteRPCClient extends Effect.Service<InviteRPCClient>()(
 
 const MemberRPCProtocol = RpcClient.layerProtocolHttp({
   url: `${API_URL}/rpc/member`,
+  transformClient: (client) =>
+    client.pipe(
+      HttpClient.mapRequest((request) => {
+        const cookie = auth.getCookie();
+
+        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+      }),
+    ),
 }).pipe(
   Layer.provide([
     FetchHttpClient.layer.pipe(
@@ -71,6 +96,14 @@ export class MemberRPCClient extends Effect.Service<MemberRPCClient>()(
 
 const OrganisationRPCProtocol = RpcClient.layerProtocolHttp({
   url: `${API_URL}/rpc/organisation`,
+  transformClient: (client) =>
+    client.pipe(
+      HttpClient.mapRequest((request) => {
+        const cookie = auth.getCookie();
+
+        return request.pipe(HttpClientRequest.setHeader("cookie", cookie));
+      }),
+    ),
 }).pipe(
   Layer.provide([
     FetchHttpClient.layer.pipe(
@@ -96,6 +129,7 @@ const NotificationsRPCProtocol = RpcClient.layerProtocolSocket({
     RpcSerialization.layerNdjson,
   ]),
 );
+
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
