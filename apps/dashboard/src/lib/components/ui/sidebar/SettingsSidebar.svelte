@@ -32,7 +32,7 @@
         {
           name: "Workspace Profile",
           icon: Users,
-          href: "/settings/workspace-profile",
+          href: "/settings/workspace/profile",
           mustExactMatch: true,
         },
         ...(isAdminOrOwner

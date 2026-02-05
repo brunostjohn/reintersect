@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Form, Input } from "@reintersect/ui";
   import { superForm } from "sveltekit-superforms";
-  import { zodClient } from "sveltekit-superforms/adapters";
+  import { effectClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
   import { LoaderCircle } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
-  import { z } from "zod";
+  import { WorkspaceProfileFormSchema } from "./profileFormSchema";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { mutators, queries } from "@reintersect/backend/zero";
@@ -17,10 +17,6 @@
 
   const { query }: Props = $props();
 
-  const workspaceProfileFormSchema = z.object({
-    subtitle: z.string().optional(),
-  });
-
   const zero = useZero();
 
   let hasError = $state(false);
@@ -30,7 +26,7 @@
       subtitle: query?.subtitle,
     },
     {
-      validators: zodClient(workspaceProfileFormSchema),
+      validators: effectClient(WorkspaceProfileFormSchema),
       SPA: true,
       resetForm: false,
       applyAction: false,
