@@ -66,5 +66,10 @@
     "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
     "zod": "^4.0.17"
+  },
+  "exports": {
+    "./auth": {
+      "types": "./src/auth.ts"
+    }
   }
 }

@@ -1,28 +1,34 @@
+import type { Auth } from "@reintersect/backend/auth";
+import { passkeyClient } from "@better-auth/passkey/client";
+import { ssoClient } from "@better-auth/sso/client";
 import { stripeClient } from "@better-auth/stripe/client";
+import { ac } from "@reintersect/backend/acl";
+import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
+import { electronProxyClient } from "@reintersect/better-auth-electron/proxy";
 import { captureException, withScope } from "@sentry/sveltekit";
 import {
   adminClient,
+  apiKeyClient,
+  customSessionClient,
   emailOTPClient,
   inferAdditionalFields,
   magicLinkClient,
   oneTapClient,
   organizationClient,
   twoFactorClient,
-  apiKeyClient,
-  customSessionClient,
 } from "better-auth/client/plugins";
-import { passkeyClient } from "@better-auth/passkey/client";
-import { ssoClient } from "@better-auth/sso/client";
 import { createAuthClient } from "better-auth/svelte";
-import { ac } from "@reintersect/backend/acl";
-import type { auth as authEx } from "@/auth/better-auth";
 import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
 import { API_URL } from "./constants";
-import { waitlistClient } from "./authClient/waitlist";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
   plugins: [
+    electronProxyClient({
+      protocol: {
+        scheme: "com.reintersect.desktop",
+      },
+    }),
     emailOTPClient(),
     organizationClient({
       ac,
@@ -40,8 +46,8 @@ export const auth = createAuthClient({
       subscription: true,
     }),
     waitlistClient(),
-    inferAdditionalFields<typeof authEx>(),
-    customSessionClient<typeof authEx>(),
+    inferAdditionalFields<Auth>(),
+    customSessionClient<Auth>(),
   ],
   fetchOptions: {
     onError: ({ error, request, response }) => {

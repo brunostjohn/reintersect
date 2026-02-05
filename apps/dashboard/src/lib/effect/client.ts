@@ -1,6 +1,5 @@
 import { Layer, ManagedRuntime } from "effect";
 import { createEffectQueryFromManagedRuntime } from "effect-query";
-
 import { APIClient } from "./api";
 import { RPCClient } from "./rpc";
 

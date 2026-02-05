@@ -1,7 +1,6 @@
-import { FetchHttpClient } from "@effect/platform";
-import { Effect, Layer } from "effect";
+import { FetchHttpClient, HttpApiClient } from "@effect/platform";
 import { Api } from "@reintersect/backend/client";
-import { HttpApiClient } from "@effect/platform";
+import { Effect, Layer } from "effect";
 import { API_URL } from "../constants";
 
 export class APIClient extends Effect.Service<APIClient>()(

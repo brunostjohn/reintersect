@@ -1,8 +1,10 @@
 import type { Context } from "elysia";
 import { randomInt } from "node:crypto";
+import { expo } from "@better-auth/expo";
 import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
 import { stripe as stripePlugin } from "@better-auth/stripe";
+import { electron } from "@reintersect/better-auth-electron";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -66,6 +68,8 @@ export const auth = betterAuth({
     //   useJWTPlugin: true,
     //   consentPage: `${appUrl}/auth/openid/consent`,
     // }),
+    expo(),
+    electron(),
     waitlistPlugin(),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
@@ -352,7 +356,8 @@ export const auth = betterAuth({
   trustedOrigins: !dev
     ? [
         "https://app.reintersect.com",
-        "reintersect://",
+        "com.reintersect.desktop://",
+        "com.reintersect.mobile://",
         "app://",
         "app://-",
         "https://dev.dashboard-internal.corp.reintersect.com",
@@ -362,8 +367,12 @@ export const auth = betterAuth({
     : [
         `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
         "https://app.reintersect.com",
-        "reintersect://",
+        "com.reintersect.desktop://",
+        "com.reintersect.mobile://",
         "http://10.3.150.142:5173",
+        "exp://", // Trust all Expo URLs (prefix matching)
+        "exp://**", // Trust all Expo URLs (wildcard matching)
+        "exp://192.168.*.*:*/**",
       ],
   user: {
     additionalFields: {

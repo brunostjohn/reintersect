@@ -12,6 +12,7 @@
     "Vercel.turbo-vsc",
     "github.vscode-github-actions",
     "vitest.explorer",
-    "arktypeio.arkdark"
+    "arktypeio.arkdark",
+    "expo.vscode-expo-tools"
   ]
 }

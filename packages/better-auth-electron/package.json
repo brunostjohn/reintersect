@@ -1,6 +1,5 @@
 {
   "name": "@reintersect/better-auth-electron",
-  "module": "src/index.ts",
   "type": "module",
   "private": true,
   "scripts": {
@@ -10,7 +9,7 @@
     "test": "vitest run"
   },
   "exports": {
-    "./": {
+    ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.mjs"

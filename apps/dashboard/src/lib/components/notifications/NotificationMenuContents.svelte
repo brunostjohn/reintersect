@@ -2,10 +2,9 @@
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
   import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zero";
+  import { queries, mutators } from "@reintersect/backend/zero";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
-  import { mutators } from "@/zero";
 
   interface Props {
     variant: "dropdown" | "context-menu";

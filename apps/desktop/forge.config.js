@@ -1,15 +1,15 @@
-import { FusesPlugin } from "@electron-forge/plugin-fuses";
-import { FuseV1Options, FuseVersion } from "@electron/fuses";
-import { MakerSquirrel } from "@electron-forge/maker-squirrel";
-import { MakerDMG } from "@electron-forge/maker-dmg";
-import { MakerFlatpak } from "@electron-forge/maker-flatpak";
-import { PublisherS3 } from "@electron-forge/publisher-s3";
-import { VitePlugin } from "@electron-forge/plugin-vite";
-import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
-import { rm, cp, readFile, glob, writeFile } from "fs/promises";
-import { join, resolve } from "path";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cp, glob, readFile, rm, writeFile } from "fs/promises";
+import { join, resolve } from "path";
+import { FuseV1Options, FuseVersion } from "@electron/fuses";
+import { MakerDMG } from "@electron-forge/maker-dmg";
+import { MakerFlatpak } from "@electron-forge/maker-flatpak";
+import { MakerSquirrel } from "@electron-forge/maker-squirrel";
+import { AutoUnpackNativesPlugin } from "@electron-forge/plugin-auto-unpack-natives";
+import { FusesPlugin } from "@electron-forge/plugin-fuses";
+import { VitePlugin } from "@electron-forge/plugin-vite";
+import { PublisherS3 } from "@electron-forge/publisher-s3";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -40,7 +40,7 @@ export default {
     protocols: [
       {
         name: "Reintersect",
-        schemes: ["reintersect"],
+        schemes: ["com.reintersect.desktop"],
       },
     ],
     osxNotarize:

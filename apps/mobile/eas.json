@@ -1,0 +1,16 @@
+{
+  "cli": {
+    "version": "16.32.0"
+  },
+  "build": {
+    "production": {
+      "environment": "production"
+    },
+    "preview": {
+      "environment": "preview"
+    },
+    "development": {
+      "environment": "development"
+    }
+  }
+}
