@@ -3,6 +3,7 @@
   import { Avatar } from "@reintersect/ui";
   import { fly } from "svelte/transition";
   import { wrapApollo } from "$lib/utils";
+  import { useUnreadComments } from "$lib/hooks";
 
   interface Props {
     post: NonNullable<ThisPostResult>;
@@ -10,6 +11,8 @@
 
   const { post }: Props = $props();
 
+  const unreadComments = useUnreadComments(() => post);
+  $inspect("unreadCount for post", post.id, unreadComments.unreadCount);
   const highCommenters = $derived(
     Object.values(
       post.comments.reduce(
@@ -45,7 +48,11 @@
   </div>
   <div class="relative">
     <p class="text-xs text-transparent">
-      {post.comments.length} <span class="text-muted-foreground">replies</span>
+      {post.comments.length}
+      <span class="text-muted-foreground">replies </span>
+      <span class="text-muted-foreground">
+        {unreadComments.unreadCount > 0 ? `(${unreadComments.unreadCount} new)` : ""}
+      </span>
     </p>
     {#key post.comments.length}
       <p

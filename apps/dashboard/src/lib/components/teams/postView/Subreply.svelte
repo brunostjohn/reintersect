@@ -10,6 +10,7 @@
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
   import { useCommentReadObserver } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     reply: NonNullable<
@@ -35,6 +36,7 @@
   const commentReadObserver = useCommentReadObserver(() => ({
     subreply: reply,
   }));
+  const auth = useAuthContext();
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 </script>
@@ -63,7 +65,7 @@
                 {reply.author?.user?.lastName}
               </p>
               <Timestamp time={reply.createdAt} />
-              {#if !commentReadObserver.hasSeenReply}
+              {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
                 <p class="text-xs text-muted-foreground">New</p>
               {/if}
             </div>

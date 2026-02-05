@@ -14,6 +14,7 @@
   import Subreplies from "./Subreplies.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
   import ReplySubscriptionIndicator from "./ReplySubscriptionIndicator.svelte";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -23,7 +24,7 @@
   const { reply, teamSlug }: Props = $props();
 
   const hover = useHover();
-
+  const auth = useAuthContext();
   let openWriteThread = $state(false);
   let replyEditorRef: CreateNewThreadReply | null = $state.raw(null);
 
@@ -70,8 +71,7 @@
           </p>
           <Timestamp time={reply.createdAt} />
           <ReplySubscriptionIndicator commentId={reply.id} />
-
-          {#if !commentReadObserver.hasSeenReply}
+          {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
             <p class="text-xs text-muted-foreground">New</p>
           {/if}
           <ReplyActions
