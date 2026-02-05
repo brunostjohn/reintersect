@@ -31,7 +31,7 @@
   type Props = {
     init?: (zero: Z<S, MD, C>) => void;
     children?: import("svelte").Snippet;
-    options: ZeroOptions<S, MD, C> | { zero: Z<S, MD, C> };
+    options: ZeroOptions<S, MD, C>;
   };
 
   const { init = () => {}, children, options }: Props = $props();
@@ -42,23 +42,7 @@
   // more likely server support will be opt-in with a new prop on this
   // component.
 
-  let z: Z<S, MD, C>;
-
-  if ("zero" in options) {
-    z = options.zero as Z<S, MD, C>;
-  } else {
-    z = new Z(() => options as ZeroOptions<S, MD, C>);
-    init?.(z);
-  }
-
-  watch.pre(
-    () => options,
-    () => {
-      z.build(options as ZeroOptions<S, MD, C>);
-
-      return () => z.close();
-    }
-  );
+  const z: Z<S, MD, C> = new Z(() => options as ZeroOptions<S, MD, C>);
 
   setContext(ZERO_CONTEXT_KEY, z);
 

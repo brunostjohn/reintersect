@@ -121,7 +121,7 @@
 
     const off = events.subscribe((event) => {
       const [res] = Result.getOrElse(event, () => null) ?? [];
-      if (res === null) return;
+      if (!res) return;
 
       if (dev) console.log("NEW NOTIFY EVENT!", res);
 
