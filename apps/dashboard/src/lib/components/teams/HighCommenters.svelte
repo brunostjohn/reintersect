@@ -11,8 +11,8 @@
 
   const { post }: Props = $props();
 
-  const unreadComments = useUnreadComments(() => post);
-  $inspect("unreadCount for post", post.id, unreadComments.unreadCount);
+  const unreadComments = useUnreadComments(() => ({ post }));
+
   const highCommenters = $derived(
     Object.values(
       post.comments.reduce(
