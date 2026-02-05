@@ -19,10 +19,10 @@ type ExtensionConfig = TiptapProps & {
   contexts: Contexts;
 };
 
+const lowlight = createLowlight(all);
+
 export const getMessagesExtensions = (config: ExtensionConfig) => {
   const { placeholder = "Press '/' for commands...", editorId = "", contexts } = config;
-
-  const lowlight = createLowlight(all);
 
   return [
     EditorIdExtension.configure({
@@ -42,6 +42,7 @@ export const getMessagesExtensions = (config: ExtensionConfig) => {
     }),
     CodeBlockLowlight.configure({
       lowlight,
+      defaultLanguage: "typescript",
     }),
     Typography.configure({}),
     FileNode.configure({ contexts }),

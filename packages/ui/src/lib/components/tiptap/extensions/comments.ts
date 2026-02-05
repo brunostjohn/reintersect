@@ -20,6 +20,8 @@ type ExtensionConfig = TiptapProps & {
   contexts: Contexts;
 };
 
+const lowlight = createLowlight(all);
+
 export const getCommentsExtensions = (config: ExtensionConfig) => {
   const {
     editable = true,
@@ -28,8 +30,6 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
     editorId = "",
     contexts,
   } = config;
-
-  const lowlight = createLowlight(all);
 
   return [
     EditorIdExtension.configure({
@@ -50,6 +50,7 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
     }),
     CodeBlockLowlight.configure({
       lowlight,
+      defaultLanguage: "typescript",
     }),
     Typography.configure({}),
     FileNode.configure({ contexts }),

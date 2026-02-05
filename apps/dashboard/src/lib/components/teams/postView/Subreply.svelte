@@ -9,7 +9,7 @@
   import type { JSONContent } from "@tiptap/core";
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
-
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   interface Props {
     reply: NonNullable<
       NonNullable<
@@ -61,13 +61,16 @@
               <Timestamp time={reply.createdAt} />
             </div>
 
-            <Tiptap
-              json={reply.content as JSONContent}
+            <MaybeStaticContent
+              content={reply.content as JSONContent}
               editable={false}
-              autofocus={false}
+              config={{
+                autofocus: false,
+              }}
               type="comments"
               class="mb-1 mt-1"
             />
+
             <ReplyReactionList {reply} class="p-0" />
 
             <ReplyActions
