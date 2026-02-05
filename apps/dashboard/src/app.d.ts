@@ -1,6 +1,5 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
-
 interface FeaturebaseCompany {
   id: string;
   name: string;

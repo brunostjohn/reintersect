@@ -14,8 +14,6 @@
     "outDir": "dist",
     "rootDir": "src",
     "paths": {
-      "@/*": ["../backend/src/*"],
-      "@/auth/*": ["../backend/src/auth/*"],
       "$lib/*": ["./src/lib/*"],
       "$lib": ["./src/lib"]
     }

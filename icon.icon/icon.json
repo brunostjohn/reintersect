@@ -1,0 +1,76 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : {
+        "automatic-gradient" : "srgb:0.56471,0.40784,0.96863,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : "system-dark"
+    }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "srgb:0.56471,0.40784,0.96863,1.00000"
+              }
+            }
+          ],
+          "image-name" : "asdasLogo.svg",
+          "name" : "asdasLogo",
+          "position" : {
+            "scale" : 1.49,
+            "translation-in-points" : [
+              -0.00036376934497184266,
+              0
+            ]
+          }
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
+          "glass" : true,
+          "image-name" : "dots.svg",
+          "name" : "dots",
+          "opacity-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : 0.45
+            },
+            {
+              "appearance" : "tinted",
+              "value" : 0.24
+            }
+          ],
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              12,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

@@ -25,6 +25,7 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
+    "@better-auth/expo": "catalog:",
     "@effect/language-service": "catalog:",
     "@effect/platform": "catalog:",
     "@effect/platform-browser": "catalog:",

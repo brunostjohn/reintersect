@@ -1,15 +1,15 @@
-import { RpcClient, RpcSerialization } from "@effect/rpc";
-import { BrowserSocket } from "@effect/platform-browser";
 import { FetchHttpClient } from "@effect/platform";
-import { Effect, Layer } from "effect";
+import { BrowserSocket } from "@effect/platform-browser";
+import { RpcClient, RpcSerialization } from "@effect/rpc";
 import {
-  WorkspaceRPC,
   InviteRPC,
   MemberRPC,
-  OrganisationRPC,
   NotificationsRPC,
+  OrganisationRPC,
+  WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { AtomRpc } from "@reintersect/effect-atom-svelte";
+import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
 
 const WorkspaceRPCProtocol = RpcClient.layerProtocolHttp({

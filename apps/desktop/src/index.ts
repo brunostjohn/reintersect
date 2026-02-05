@@ -1,16 +1,17 @@
-import { app, BrowserWindow, session } from "electron";
 import { join, resolve } from "node:path";
-import started from "electron-squirrel-startup";
 import { dirname } from "path";
 import { fileURLToPath } from "url";
-import { updateElectronApp, UpdateSourceType } from "update-electron-app";
+import { registerIpcMain } from "@egoist/tipc/main";
+import { app, BrowserWindow, session } from "electron";
+import serve from "electron-serve";
+import started from "electron-squirrel-startup";
+import Store from "electron-store";
+import { Cookie } from "tough-cookie";
+import { UpdateSourceType, updateElectronApp } from "update-electron-app";
+import { auth } from "@/auth";
 // import * as Sentry from "@sentry/electron";
 import { UPDATE_BASE_URL } from "./constants";
-import { registerIpcMain } from "@egoist/tipc/main";
 import { router } from "./tipc";
-import { Cookie } from "tough-cookie";
-import serve from "electron-serve";
-import Store from "electron-store";
 
 const store = new Store();
 
@@ -52,10 +53,12 @@ if (started) {
 
 if (process.defaultApp) {
   if (process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient("reintersect", process.execPath, [resolve(process.argv[1])]);
+    app.setAsDefaultProtocolClient("com.reintersect.desktop", process.execPath, [
+      resolve(process.argv[1]),
+    ]);
   }
 } else {
-  app.setAsDefaultProtocolClient("reintersect");
+  app.setAsDefaultProtocolClient("com.reintersect.desktop");
 }
 
 const gotTheLock = app.requestSingleInstanceLock();
@@ -83,9 +86,11 @@ if (!gotTheLock) {
       },
       async (details, cb) => {
         if (
-          !details.responseHeaders ||
-          !details.responseHeaders["set-cookie"] ||
-          !details.responseHeaders["set-cookie"].length
+          !(
+            details.responseHeaders &&
+            details.responseHeaders["set-cookie"] &&
+            details.responseHeaders["set-cookie"].length
+          )
         ) {
           cb({ cancel: false, responseHeaders: details.responseHeaders });
           return;
@@ -154,6 +159,8 @@ const createWindow = () => {
     backgroundColor: "#00000000",
     webPreferences: {
       preload: join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
       // devTools: !app.isPackaged,
     },
     ...(process.platform !== "darwin" ? { titleBarOverlay: true } : {}),
@@ -173,4 +180,9 @@ const createWindow = () => {
   if (app.isPackaged) {
     mainWindow.loadFile(resolve(__dirname, "..", "resources", "index.html"));
   }
+
+  auth.setupMain({
+    window: () => mainWindow,
+    resolve: resolve,
+  });
 };

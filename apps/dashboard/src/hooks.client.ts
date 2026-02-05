@@ -3,32 +3,43 @@ import {
   browserSessionIntegration,
   browserTracingIntegration,
   captureConsoleIntegration,
+  extraErrorDataIntegration,
   featureFlagsIntegration,
   handleErrorWithSentry,
-  extraErrorDataIntegration,
   init,
   replayIntegration,
 } from "@sentry/sveltekit";
 import hog from "posthog-js";
-import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
-import { dev } from "$lib/utils";
 import { API_URL } from "$lib/constants";
 import { cowsay } from "$lib/logger";
+import { dev } from "$lib/utils";
+import { PUBLIC_SENTRY_DSN, PUBLIC_SENTRY_ORG, PUBLIC_SENTRY_PROJECT_ID } from "$env/static/public";
 
 if (!dev) {
   init({
     dsn: PUBLIC_SENTRY_DSN,
-    beforeSend: (e) => {
+    beforeSend: (event) => {
       if (
-        "message" in e &&
+        "message" in event &&
         // (e.message === reintersect ||
-        (e.message === cowsay ||
+        (event.message === cowsay ||
           // e.message?.includes(reintersect) ||
-          e.message?.includes(cowsay))
+          event.message?.includes(cowsay))
       ) {
         return null;
       }
-      return e;
+
+      if (event.message?.match(/clientID=[A-Za-z0-9]+\s+wsid=[A-Za-z0-9\-_]+/)) {
+        event.message = event.message?.replace(/clientID=[A-Za-z0-9]+\s+wsid=[A-Za-z0-9\-_]+/, "");
+      }
+
+      if (event.message?.match(/^timestamp=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\s*/))
+        event.message = event.message?.replace(
+          /^timestamp=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\s*/,
+          "",
+        );
+
+      return event;
     },
 
     tracesSampleRate: dev ? 1.0 : 0.5,

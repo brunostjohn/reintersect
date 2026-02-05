@@ -7,6 +7,7 @@ export default defineConfig({
     "src/meilisearch.ts",
     "src/client.ts",
     "src/schema/index.ts",
+    "src/auth/clientPlugins/index.ts",
   ],
   tsconfig: "./tsconfig.json",
   platform: "browser",

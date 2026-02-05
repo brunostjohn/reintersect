@@ -4,6 +4,7 @@
     "incremental": true
   },
   "references": [
+    { "path": "config/tailwind-config" },
     { "path": "packages/prisma-extension-redis" },
     { "path": "packages/database" },
     { "path": "packages/frecency" },
@@ -15,6 +16,7 @@
     { "path": "apps/backend" },
     { "path": "apps/dashboard" },
     { "path": "apps/desktop" },
+    { "path": "apps/mobile" },
     { "path": "apps/landing" },
     { "path": "apps/motion-videos" }
   ]

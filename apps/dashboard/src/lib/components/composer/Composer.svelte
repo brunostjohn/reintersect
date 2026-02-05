@@ -17,7 +17,7 @@
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { toast } from "svelte-sonner";
   import { dev, testIdProps } from "$lib/utils";
-  import { mutators } from "@/zero";
+  import { mutators } from "@reintersect/backend/zero";
   import { PersistedState } from "runed";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 

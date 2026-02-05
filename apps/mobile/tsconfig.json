@@ -1,0 +1,41 @@
+{
+  "extends": [
+    "../../tsconfig.json",
+    "@reintersect/typescript-config/base.json",
+    "expo/tsconfig.base"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "noEmit": false,
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "@app/*": ["./app/*"],
+      "@components/*": ["./components/*"],
+      "@lib/*": ["./lib/*"],
+      "@utils/*": ["./utils/*"],
+      "@hooks/*": ["./hooks/*"],
+      "@types/*": ["./types/*"],
+      "@assets/*": ["./assets/*"],
+      "@styles/*": ["./styles/*"],
+      "@constants/*": ["./constants/*"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "nativewind-env.d.ts"],
+  "plugins": [
+    {
+      "name": "@effect/language-service"
+    }
+  ],
+  "references": [
+    {
+      "path": "../backend"
+    },
+    {
+      "path": "../../packages/database"
+    }
+  ]
+}

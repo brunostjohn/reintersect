@@ -55,6 +55,7 @@
     "@aws-sdk/s3-request-presigner": "3.749.0",
     "@better-auth/passkey": "catalog:",
     "@better-auth/sso": "catalog:",
+    "@better-auth/expo": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@effect/cluster": "catalog:",
     "@effect/experimental": "catalog:",
@@ -192,6 +193,14 @@
       "types": "./dist/schema/index.d.ts",
       "import": "./dist/schema/index.js",
       "require": "./dist/schema/index.js"
+    },
+    "./auth": {
+      "types": "./src/auth/better-auth.ts"
+    },
+    "./auth/clientPlugins": {
+      "types": "./dist/auth/clientPlugins/index.d.ts",
+      "import": "./dist/auth/clientPlugins/index.js",
+      "require": "./dist/auth/clientPlugins/index.js"
     }
   }
 }
