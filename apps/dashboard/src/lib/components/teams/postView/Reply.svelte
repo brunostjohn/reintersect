@@ -13,6 +13,7 @@
   import CreateNewThreadReply from "./CreateNewThreadReply.svelte";
   import Subreplies from "./Subreplies.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import ReplySubscriptionIndicator from "./ReplySubscriptionIndicator.svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
@@ -86,10 +87,13 @@
             }}
           />
         </div>
-        <Tiptap
-          json={reply.content as JSONContent}
+
+        <MaybeStaticContent
+          content={reply.content as JSONContent}
           editable={false}
-          autofocus={false}
+          config={{
+            autofocus: false,
+          }}
           type="comments"
           class="mb-1 mt-1 px-4"
         />

@@ -1,10 +1,5 @@
 import { Schema } from "effect";
-
-const TrimmedNonEmpty = Schema.String.pipe(
-  Schema.filter((s) => s.trim().length >= 1, {
-    message: () => "Must not be empty or whitespace only",
-  }),
-);
+import { TrimmedNonEmpty } from "$lib/schemas";
 
 export const ProfileFormSchema = Schema.Struct({
   firstName: TrimmedNonEmpty.annotations({
