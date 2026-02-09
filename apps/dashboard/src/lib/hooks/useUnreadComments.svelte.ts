@@ -1,6 +1,7 @@
-import { queries } from "@reintersect/backend/zeroSchema";
+import { queries } from "@reintersect/backend/zero";
 import type { QueryResultType } from "@rocicorp/zero";
 import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+import { Option, pipe, Array, Record } from "effect";
 
 interface UseUnreadCommentsOptions {
   post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -16,45 +17,26 @@ class UnreadCommentsStore {
     this.#getOptions = options;
     this.#post = $derived(this.#getOptions().post);
     this.#auth = useAuthContext();
-    this.unreadCount = $derived.by(() => this.#computeUnreadCount() ?? 0);
+    this.unreadCount = $derived(this.#computeUnreadCount());
   }
 
   #computeUnreadCount() {
     if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
 
-    // Get parent comments (top-level replies that don't reply to another comment)
-    const parentComments = this.#post.comments.filter((comment) => !comment.repliesToId);
+    const [parentComments, childComments] = pipe(this.#post.comments, Array.partition((comment) => !!comment.repliesToId));
 
-    // Build a map of parent comment id -> child comments (subreplies)
-    const childrenByParentId: Record<string, any[]> = {};
-    for (const comment of this.#post.comments) {
-      if (comment.repliesToId) {
-        if (!childrenByParentId[comment.repliesToId]) {
-          childrenByParentId[comment.repliesToId] = [];
-        }
-        childrenByParentId[comment.repliesToId].push(comment);
-      }
-    }
+    const childrenByParentId = pipe(childComments, Array.groupBy((comment) => comment.repliesToId!));
 
-    let newUnreadCount = parentComments.reduce((acc, comment) => {
-      if (comment.authorId === this.#auth.userId) return acc;
+    const unreadParentComments = pipe(parentComments,
+      Array.filter((comment) => comment.authorId !== this.#auth.userId && comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)),
+      Array.length);
+    
+    const unreadChildComments = pipe(parentComments, Array.flatMap((parent) => 
+      Array.filter(Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
+     (child) => child.authorId !== this.#auth.userId && child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0))),
+      Array.length);
 
-      if (comment.createdAt > this.#post.subscribers.lastSeenReplyTime) {
-        return acc + 1;
-      }
-      return acc;
-    }, 0);
-
-    // Count unread comments: child comments newer than the parent's lastSeenSubreplyTime
-    for (const parent of parentComments) {
-      for (const child of childrenByParentId[parent.id] || []) {
-        if (child.authorId === this.#auth.userId) continue;
-        if (child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0)) {
-          newUnreadCount++;
-        }
-      }
-    }
-    return newUnreadCount;
+    return unreadParentComments + unreadChildComments;
   }
 }
 

@@ -1,7 +1,8 @@
 import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
-import { queries, mutators } from "@reintersect/backend/zeroSchema";
+import { queries, mutators } from "@reintersect/backend/zero";
 import type { QueryResultType } from "@rocicorp/zero";
+import { invariant } from "$lib/utils";
 
 type ReplyType = NonNullable<
   NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]
@@ -21,6 +22,7 @@ class CommentReadObserverStore {
   #z = useZero();
   #isSubscribed;
   #inViewport: IsInViewport | null = null;
+  #lastSeenTime;
 
   /**
    * Bindable target element - use with bind:this={hook.target}
@@ -42,7 +44,7 @@ class CommentReadObserverStore {
     this.#getOptions = getOptions;
     this.#comment = $derived(this.#getOptions().subreply ?? this.#getOptions().reply);
     this.#isSubreply = $derived(!!this.#getOptions().subreply);
-
+    
     const opts = getOptions();
     if (opts.subreply) {
       this.#isSubscribed = useZeroQuery(() =>
@@ -55,6 +57,9 @@ class CommentReadObserverStore {
         queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId })
       );
     }
+    this.#lastSeenTime = $derived(this.#isSubreply
+      ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
+      : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime);
 
     $effect(() => {
       // Wait for the subscription query to finish loading (complete), not just for data to exist
@@ -65,11 +70,8 @@ class CommentReadObserverStore {
 
       this.#loaded = true;
 
-      // Initialize hasSeenReply when subscription data loads for the first time
-      const lastSeenTime = this.#isSubreply
-        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
-        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime;
-      this.hasSeenReply = this.#comment!.createdAt <= (lastSeenTime ?? 0);
+      // Initialize hasSeenReply only on page load
+      this.hasSeenReply = this.#comment!.createdAt <= (this.#lastSeenTime ?? 0);
     });
 
     $effect(() => {
@@ -101,16 +103,17 @@ class CommentReadObserverStore {
 
   #cleanupObserver() {
     if (this.#inViewport) {
-      this.#inViewport!.observer.stop();
+      this.#inViewport.observer.stop();
       this.#inViewport = null;
     }
   }
 
-  #markAsRead = () => {
+  #markAsRead() {
     if (this.#markedAsRead) return;
-
     this.#markedAsRead = true;
-    this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment!.id }));
+
+    invariant(this.#comment?.id, "Comment ID is required");
+    this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment.id }));
   };
 }
 
