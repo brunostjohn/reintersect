@@ -100,17 +100,26 @@ export const auth = betterAuth({
         };
       }
 
-      const { result: member } = await db.member.findFirst({
-        where: {
-          organizationId: orgId,
-          userId: user.id,
-        },
-      });
+      try {
+        const { result: member } = await db.member.findFirst({
+          where: {
+            organizationId: orgId,
+            userId: user.id,
+          },
+        });
 
-      return {
-        session: { ...session, activeMemberId: member?.id },
-        user,
-      };
+        return {
+          session: { ...session, activeMemberId: member?.id },
+          user,
+        };
+      } catch (error) {
+        captureException(error);
+        log.error({ error, orgId, userId: user.id }, "Failed to get member in customSession");
+        return {
+          session,
+          user,
+        };
+      }
     }),
     organization({
       ac,
@@ -455,19 +464,25 @@ export const auth = betterAuth({
           return ctx.context.returned;
         }
 
-        const { user } = ctx.context.returned as { user: { image: string | null } };
+        try {
+          const { user } = ctx.context.returned as { user: { image: string | null } };
 
-        if (user && user.image) {
-          const url = await getFile({ key: user.image });
+          if (user && user.image) {
+            const url = await getFile({ key: user.image });
 
-          return {
-            ...ctx.context.returned,
-            user: {
-              // @ts-expect-error - user is not in the type, this is fine
-              ...ctx.context.returned.user,
-              image: url,
-            },
-          };
+            return {
+              ...ctx.context.returned,
+              user: {
+                // @ts-expect-error - user is not in the type, this is fine
+                ...ctx.context.returned.user,
+                image: url,
+              },
+            };
+          }
+        } catch (error) {
+          captureException(error);
+          log.error({ error }, "Failed to get user image in provideImage hook");
+          throw error;
         }
 
         return ctx.context.returned;
