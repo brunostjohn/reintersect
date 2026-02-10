@@ -27,7 +27,6 @@ export const ProfileFormSchema = Schema.Struct({
       );
     }),
   ),
-  subtitle: Schema.String.annotations({ default: "" }),
 });
 export type ProfileForm = Schema.Schema.Type<typeof ProfileFormSchema>;
 
