@@ -71,6 +71,7 @@
     "clean": "rm -rf /tmp/sync-replica.db* && docker compose down && docker volume rm reintersect_postgres-data",
     "commit": "git-cz",
     "containers:up": "pnpm clean && docker compose up -d && wait-on tcp:5432",
+    "containers:reset": "pnpm run containers:up && pnpm run db:seed",
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
