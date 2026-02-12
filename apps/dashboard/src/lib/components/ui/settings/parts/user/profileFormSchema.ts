@@ -29,6 +29,10 @@ export const ProfileFormSchema = Schema.Struct({
       );
     }),
   ),
-  subtitle: Schema.String.annotations({ default: "" }),
 });
 export type ProfileForm = Schema.Schema.Type<typeof ProfileFormSchema>;
+
+export const WorkspaceProfileFormSchema = Schema.Struct({
+  subtitle: Schema.String.annotations({ default: "" }),
+});
+export type WorkspaceProfileForm = Schema.Schema.Type<typeof WorkspaceProfileFormSchema>;
