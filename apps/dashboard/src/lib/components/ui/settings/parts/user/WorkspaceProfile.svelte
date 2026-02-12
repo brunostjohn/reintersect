@@ -1,6 +1,6 @@
 <script lang="ts">
   import WorkspaceProfileForm from "./WorkspaceProfileForm.svelte";
-  import SettingPartContainer from "../../SettingPartContainer.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
 
