@@ -9,6 +9,8 @@
   import type { JSONContent } from "@tiptap/core";
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import { useCommentReadObserver } from "$lib/hooks";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   interface Props {
     reply: NonNullable<
@@ -31,7 +33,10 @@
   }: Props = $props();
 
   const hover = useHover();
-
+  const commentReadObserver = useCommentReadObserver(() => ({
+    subreply: reply,
+  }));
+  const auth = useAuthContext();
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 </script>
@@ -39,6 +44,7 @@
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
   <DropdownContextMenu.Area>
     <div
+      bind:this={commentReadObserver.target}
       class="flex flex-col gap-2 pb-4 pt-4"
       class:pb-2={(reply.reactions?.length > 0 && openWriteThread) || reply.reactions?.length === 0}
       class:pb-3={reply.reactions?.length > 0 && !openWriteThread}
@@ -59,6 +65,9 @@
                 {reply.author?.user?.lastName}
               </p>
               <Timestamp time={reply.createdAt} />
+              {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
+                <p class="text-xs text-muted-foreground">New</p>
+              {/if}
             </div>
 
             <MaybeStaticContent
