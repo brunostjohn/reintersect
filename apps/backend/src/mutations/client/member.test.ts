@@ -13,7 +13,7 @@ import { memberClientMutators } from "./member";
 
 describe("[zero.client] member.updateProfile", () => {
   it.effect(
-    "should update first name and last name",
+    "should update first name and last name and sync the name field",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -37,6 +37,125 @@ describe("[zero.client] member.updateProfile", () => {
 
         expect(updatedUser.firstName).toBe("NewFirst");
         expect(updatedUser.lastName).toBe("NewLast");
+        expect(updatedUser.name).toBe("NewFirst NewLast");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should update only first name and sync the name field with existing last name",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Get original last name
+        const originalUser = yield* db.user
+          .findFirst({
+            where: { id: BRUNO_USER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        const mutatorResult = yield* runMutator(memberClientMutators.updateProfile, {
+          args: { firstName: "OnlyFirst" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedUser = yield* db.user
+          .findFirst({
+            where: { id: BRUNO_USER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedUser.firstName).toBe("OnlyFirst");
+        expect(updatedUser.lastName).toBe(originalUser.lastName);
+        expect(updatedUser.name).toBe(`OnlyFirst ${originalUser.lastName}`);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should update only last name and sync the name field with existing first name",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Get original first name
+        const originalUser = yield* db.user
+          .findFirst({
+            where: { id: BRUNO_USER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        const mutatorResult = yield* runMutator(memberClientMutators.updateProfile, {
+          args: { lastName: "OnlyLast" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedUser = yield* db.user
+          .findFirst({
+            where: { id: BRUNO_USER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedUser.firstName).toBe(originalUser.firstName);
+        expect(updatedUser.lastName).toBe("OnlyLast");
+        expect(updatedUser.name).toBe(`${originalUser.firstName} OnlyLast`);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should trim first name, last name, and subtitle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(memberClientMutators.updateProfile, {
+          args: {
+            firstName: "  TrimmedFirst  ",
+            lastName: "  TrimmedLast  ",
+            subtitle: "  Trimmed Subtitle  ",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedUser = yield* db.user
+          .findFirst({
+            where: { id: BRUNO_USER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        const updatedMember = yield* db.member
+          .findFirst({
+            where: { id: BRUNO_MEMBER_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedUser.firstName).toBe("TrimmedFirst");
+        expect(updatedUser.lastName).toBe("TrimmedLast");
+        expect(updatedUser.name).toBe("TrimmedFirst TrimmedLast");
+        expect(updatedMember.subtitle).toBe("Trimmed Subtitle");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

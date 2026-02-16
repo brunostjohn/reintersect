@@ -7,13 +7,15 @@
   import type { QueryResultType } from "@rocicorp/zero";
   import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
-  import { useHover } from "$lib/hooks";
+  import { useHover, useCommentReadObserver } from "$lib/hooks";
   import ReplyReactionList from "./ReplyReactionList.svelte";
   import ReplyActions from "./ReplyActions.svelte";
   import CreateNewThreadReply from "./CreateNewThreadReply.svelte";
   import Subreplies from "./Subreplies.svelte";
   import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import ReplySubscriptionIndicator from "./ReplySubscriptionIndicator.svelte";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -23,9 +25,13 @@
   const { reply, teamSlug }: Props = $props();
 
   const hover = useHover();
-
+  const auth = useAuthContext();
   let openWriteThread = $state(false);
   let replyEditorRef: CreateNewThreadReply | null = $state.raw(null);
+
+  const commentReadObserver = useCommentReadObserver(() => ({
+    reply,
+  }));
 
   const handleReplyClick = async () => {
     if (!openWriteThread) {
@@ -45,7 +51,11 @@
   let contextMenuOpen = $state(false);
 </script>
 
-<div class="flex flex-col rounded-lg border bg-muted/50" id={`reply-${reply.id}`}>
+<div
+  class="flex flex-col rounded-lg border bg-muted/50"
+  id={`reply-${reply.id}`}
+  bind:this={commentReadObserver.target}
+>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area class="pb-4 pt-4">
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
@@ -62,7 +72,9 @@
           </p>
           <Timestamp time={reply.createdAt} />
           <ReplySubscriptionIndicator commentId={reply.id} />
-
+          {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
+            <p class="text-xs text-muted-foreground">New</p>
+          {/if}
           <ReplyActions
             {reply}
             hovering={hover.current}
@@ -75,10 +87,13 @@
             }}
           />
         </div>
-        <Tiptap
-          json={reply.content as JSONContent}
+
+        <MaybeStaticContent
+          content={reply.content as JSONContent}
           editable={false}
-          autofocus={false}
+          config={{
+            autofocus: false,
+          }}
           type="comments"
           class="mb-1 mt-1 px-4"
         />

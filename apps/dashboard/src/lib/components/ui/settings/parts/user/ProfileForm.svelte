@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Form, Input, ImageCropper, Separator } from "@reintersect/ui";
+  import { Form, Input, ImageCropper } from "@reintersect/ui";
   import { superForm } from "sveltekit-superforms";
   import { effectClient } from "sveltekit-superforms/adapters";
   import { useDebounce } from "runed";
@@ -31,7 +31,6 @@
       firstName: query?.user?.firstName,
       lastName: query?.user?.lastName,
       email: query?.user?.email,
-      subtitle: query?.subtitle,
     },
     {
       validators: effectClient(ProfileFormSchema),
@@ -48,7 +47,6 @@
           mutators.member.updateProfile({
             firstName: $formData.firstName ?? "",
             lastName: $formData.lastName ?? "",
-            subtitle: $formData.subtitle ?? "",
           })
         );
 
@@ -147,26 +145,6 @@
       {/snippet}
     </Form.Control>
     <Form.Description>This is your public display name.</Form.Description>
-    <Form.FieldErrors />
-  </Form.Field>
-
-  <h3 class="text-lg font-medium pt-4">Workspace Profile</h3>
-  <p class="text-muted-foreground text-sm">This is how others will see you in this workspace.</p>
-  <Separator/>
-
-  <Form.Field {form} name="subtitle">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>Subtitle</Form.Label>
-        <Input
-          {...props}
-          bind:value={$formData.subtitle}
-          oninput={debouncedInput}
-          disabled={$delayed && !hasError}
-        />
-      {/snippet}
-    </Form.Control>
-    <Form.Description>Your subtitle or tagline.</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 </form>

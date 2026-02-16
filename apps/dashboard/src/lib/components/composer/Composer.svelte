@@ -290,7 +290,7 @@
           type="posts"
           saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
           disableBubbleMenu
-          class="w-full min-w-0 flex-1 [flex-basis:max-content]"
+          class="w-full min-w-0 flex-1 pr-2 [flex-basis:max-content]"
         />
       </ScrollArea.Root>
     </div>

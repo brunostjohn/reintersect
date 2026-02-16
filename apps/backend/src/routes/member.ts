@@ -118,19 +118,31 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
         );
 
+        // Trim string fields
+        const trimmedFirstName = Option.map(firstName, (v) => v.trim());
+        const trimmedLastName = Option.map(lastName, (v) => v.trim());
+        const trimmedEmail = Option.map(email, (v) => v.trim());
+        const trimmedSubtitle = Option.map(subtitle, (v) => v.trim());
+
         if (
-          Option.isSome(firstName) ||
-          Option.isSome(lastName) ||
-          Option.isSome(email) ||
+          Option.isSome(trimmedFirstName) ||
+          Option.isSome(trimmedLastName) ||
+          Option.isSome(trimmedEmail) ||
           Option.isSome(image)
         ) {
+          // Compute the effective first/last name for the full name
+          const effectiveFirstName = Option.getOrElse(trimmedFirstName, () => user.firstName ?? "");
+          const effectiveLastName = Option.getOrElse(trimmedLastName, () => user.lastName ?? "");
+          const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
+
           const userUpdated = yield* db.user
             .update({
               data: {
-                email: Option.getOrUndefined(email),
-                firstName: Option.getOrUndefined(firstName),
+                email: Option.getOrUndefined(trimmedEmail),
+                firstName: Option.getOrUndefined(trimmedFirstName),
                 image: resolvedImage,
-                lastName: Option.getOrUndefined(lastName),
+                lastName: Option.getOrUndefined(trimmedLastName),
+                name,
               },
               where: { id: user.id },
             })
@@ -147,17 +159,17 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             firstName: userUpdated.firstName!,
             id: member.id,
             lastName: userUpdated.lastName!,
-            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+            name: userUpdated.name,
             orgId: org.id,
             subtitle: member.subtitle ?? undefined,
             userId: userUpdated.id,
           });
         }
 
-        if (Option.isSome(subtitle)) {
+        if (Option.isSome(trimmedSubtitle)) {
           const memberUpdated = yield* db.member
             .update({
-              data: { subtitle: subtitle.value },
+              data: { subtitle: trimmedSubtitle.value },
               include: { user: true },
               where: { id: member.id },
             })
@@ -173,7 +185,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             firstName: memberUpdated.user.firstName!,
             id: memberUpdated.id,
             lastName: memberUpdated.user.lastName!,
-            name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
+            name: memberUpdated.user.name,
             orgId: org.id,
             subtitle: memberUpdated.subtitle ?? undefined,
             userId: memberUpdated.user.id,

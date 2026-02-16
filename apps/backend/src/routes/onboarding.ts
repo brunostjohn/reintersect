@@ -43,10 +43,20 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
       );
 
+      // Trim string fields and compute full name
+      const trimmedFirstName = firstName.trim();
+      const trimmedLastName = lastName.trim();
+      const name = `${trimmedFirstName} ${trimmedLastName}`.trim();
+
       const updatedUser = yield* db.user
         .update({
           where: { id: user.id },
-          data: { firstName, lastName, image: resolvedImage },
+          data: {
+            firstName: trimmedFirstName,
+            lastName: trimmedLastName,
+            name,
+            image: resolvedImage,
+          },
         })
         .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
 

@@ -14,6 +14,7 @@
   import { testIdProps } from "$lib/utils";
   import { DropdownContextMenu } from "@reintersect/ui";
   import PostPreviewDropdownActions from "../PostPreviewDropdownActions.svelte";
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -39,21 +40,25 @@
     </div>
   </div>
 
-  <Tiptap
+  <MaybeStaticContent
     {...testIdProps("postTitle")}
-    json={post.title as unknown as JSONContent}
+    content={post.title as unknown as JSONContent}
     type="title"
     editable={false}
-    autofocus={false}
-    disableDefaultExtensions
+    config={{
+      autofocus: false,
+      disableDefaultExtensions: true,
+    }}
     class="text-3xl font-semibold"
   />
 
-  <Tiptap
+  <MaybeStaticContent
     {...testIdProps("postContent")}
-    json={post.content as JSONContent}
+    content={post.content as JSONContent}
     editable={false}
-    autofocus={false}
+    config={{
+      autofocus: false,
+    }}
     type="posts"
   />
 

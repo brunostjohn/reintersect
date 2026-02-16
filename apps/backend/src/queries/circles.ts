@@ -114,7 +114,16 @@ export const circleQueries = {
             .where("slug", "=", circleSlug),
         )
         .orderBy("createdAt", "desc")
-        .related("comments", (q) => q.related("author", (q) => q.related("user")))
+        .related("comments", (q) =>
+          q
+            .related("author", (q) => q.related("user"))
+            .related("subscribers", (q) =>
+              q
+                .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
+                .one()
+                .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
+            )
+        )
         .related("reactions", (q) =>
           q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user"))),
         )
