@@ -15,7 +15,6 @@
   import PostPreviewDropdownActions from "./PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "./PostPreviewSubscriptionIndicator.svelte";
   import { resolve } from "$app/paths";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
@@ -95,32 +94,28 @@
           </div>
         </div>
 
-        <MaybeStaticContent
-          content={post.title as unknown as JSONContent}
+        <Tiptap
+          class="mb-2 px-6 text-3xl font-semibold"
+          json={post.title as unknown as JSONContent}
           type="title"
           editable={false}
-          config={{
-            autofocus: false,
-            disableDefaultExtensions: true,
-          }}
-          class="mb-2 px-6 text-3xl font-semibold"
+          autofocus={false}
+          disableDefaultExtensions
         />
         <div
           class="max-h-[150px] overflow-hidden"
           class:-mb-10={tiptapOverflowing}
           bind:this={contentContainer}
         >
-          <MaybeStaticContent
-            content={post.content as unknown as JSONContent}
-            type="posts"
+          <Tiptap
+            json={post.content as unknown as JSONContent}
             editable={false}
-            config={{
-              autofocus: false,
-            }}
+            autofocus={false}
             class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
               "after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-card after:to-[100px] after:content-['']":
                 tiptapOverflowing,
             })}
+            type="posts"
           />
         </div>
 

@@ -8,7 +8,6 @@
   import { Profile } from "./parts/user";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import { WorkspaceProfile } from "./parts/user";
   // import { Billing } from "./parts/organisation/billing";
 
   const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
@@ -18,19 +17,18 @@
       name: "User",
       subsections: { profile: { name: "Profile", icon: User, component: Profile } },
     },
-    workspace: {
-      name: "Workspace",
-      subsections: {
-        profile: { name: "Profile", icon: User, component: WorkspaceProfile },
-        ...(meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
-          ? {
+    ...(meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
+      ? {
+          workspace: {
+            name: "Workspace",
+            subsections: {
               general: { name: "General", icon: Settings, component: General },
               members: { name: "Members", icon: Users, component: Members },
-            }
-          : {}),
-      },
-      // Billing: { icon: CreditCard, component: Billing },
-    },
+            },
+            // Billing: { icon: CreditCard, component: Billing },
+          },
+        }
+      : {}),
   } as Record<
     string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -101,6 +101,7 @@
       email: page.state.email ?? "",
       otp: $formData.otp,
     });
+
     if (error) {
       await genericErrorHandler(error);
       return;
@@ -200,7 +201,6 @@
                 <InputOTP.Root
                   {...props}
                   maxlength={6}
-                  pattern="^[0-9]*$"
                   class="w-full"
                   onComplete={() => submit()}
                   id="otp-{id}"

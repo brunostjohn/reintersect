@@ -4,6 +4,7 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Tiptap } from "@reintersect/ui/tiptap";
+
   import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zero";
@@ -25,6 +26,7 @@
 
   const updateReadyToSend = useDebounce(() => {
     const newIsEmpty = editorRef?.isContentEmpty() ?? true;
+    previousIsEmpty = isEmpty;
     isEmpty = newIsEmpty;
   }, 100);
 

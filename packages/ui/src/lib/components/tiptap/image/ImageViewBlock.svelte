@@ -110,36 +110,30 @@
 
   const handleImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;
-    const naturalWidth = img.naturalWidth || img.width;
-    const naturalHeight = img.naturalHeight || img.height;
-
-    // Use half the natural size if initial dimensions weren't set
-    const initialDisplayWidth = initialWidth ?? Math.round(naturalWidth / 2);
-    const initialDisplayHeight = initialHeight ?? Math.round(naturalHeight / 2);
-
-    modifiedHeight = initialDisplayHeight;
-    modifiedWidth = initialDisplayWidth;
-    imageState.imageLoaded = true;
-
-    // Update dragResize with actual image dimensions if they weren't set initially
-    if (!initialWidth || !initialHeight) {
-      dragResize.updateDimensions(() => ({
-        width: initialDisplayWidth,
-        height: initialDisplayHeight,
-      }));
-    }
-
+    modifiedHeight = img.height;
+    modifiedWidth = img.width;
+    imageState = {
+      ...imageState,
+      imageLoaded: true,
+    };
     updateAttributes({
-      width: initialDisplayWidth,
-      height: initialDisplayHeight,
+      width: img.width || imageWidth,
+      height: img.height || imageHeight,
       alt: img.alt,
       title: img.title,
     });
+
+    if (!initialWidth) {
+      dragResize.updateDimensions((state) => ({ ...state, width: imageWidth }));
+    }
   };
 
   const handleImageError = () => {
-    imageState.error = true;
-    imageState.imageLoaded = true;
+    imageState = {
+      ...imageState,
+      error: true,
+      imageLoaded: true,
+    };
   };
 
   const handleResizeStart = (direction: "left" | "right") => (event: PointerEvent) => {

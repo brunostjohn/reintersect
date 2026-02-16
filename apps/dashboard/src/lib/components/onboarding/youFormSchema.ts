@@ -1,15 +1,14 @@
 import { Schema } from "effect";
-import { TrimmedNonEmpty } from "$lib/schemas";
 
 const FileSchema = Schema.instanceOf(File).annotations({
   jsonSchema: { type: "string", format: "binary" },
 });
 
 export const YouFormSchema = Schema.Struct({
-  firstName: TrimmedNonEmpty.annotations({
+  firstName: Schema.String.annotations({
     default: "",
-  }),
-  lastName: TrimmedNonEmpty.annotations({ default: "" }),
+  }).pipe(Schema.minLength(1)),
+  lastName: Schema.String.annotations({ default: "" }).pipe(Schema.minLength(1)),
   image: Schema.OptionFromUndefinedOr(FileSchema).annotations({ default: undefined }),
 });
 

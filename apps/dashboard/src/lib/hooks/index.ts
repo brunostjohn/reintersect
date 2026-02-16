@@ -17,5 +17,3 @@ export * from "./usePrefetch.svelte";
 export * from "./useOfflineOrUnpaid.svelte";
 export * from "./usePostSubscription.svelte";
 export * from "./useCommentSubscription.svelte";
-export * from "./useCommentReadObserver.svelte";
-export * from "./useUnreadComments.svelte";

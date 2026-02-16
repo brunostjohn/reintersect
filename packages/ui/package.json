@@ -113,7 +113,6 @@
     "esm-env": "^1.2.2",
     "formsnap": "catalog:",
     "fuse.js": "catalog:",
-    "hast-util-to-html": "^9.0.1",
     "jsdom": "catalog:",
     "lowlight": "^3.3.0",
     "memoize": "^10.1.0",
@@ -145,13 +144,9 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "@humanspeak/svelte-render": "^5.1.1",
     "@tanstack/table-core": "^8.21.3",
-    "arktype": "catalog:",
-    "effect": "catalog:",
     "lucide-svelte": "catalog:",
-    "moment": "catalog:",
     "motion": "^12.18.1",
-    "@sentry/sveltekit": "catalog:"
+    "moment": "catalog:"
   }
 }

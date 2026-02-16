@@ -25,12 +25,12 @@
     "dev": {
       "persistent": true,
       "env": ["APP_ENV"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
+      "dependsOn": ["^build"]
     },
     "dev:worker": {
       "persistent": true,
       "env": ["APP_ENV"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
+      "dependsOn": ["^build"]
     },
     "dev:zero": {
       "persistent": true,

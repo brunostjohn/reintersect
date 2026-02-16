@@ -17,7 +17,6 @@ export interface StaticDocumentConfig {
 export const useStaticDocument = (getConfig: () => StaticDocumentConfig) => {
   const html = $derived(() => {
     const { content, type, config, contexts } = getConfig();
-    if (!content) return "";
     return renderToHTMLString({
       content,
       extensions: getExtensions(type, contexts, config),

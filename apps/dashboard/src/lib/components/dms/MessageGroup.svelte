@@ -8,7 +8,6 @@
   import { useStaticDocument } from "@reintersect/ui";
   import { getAllContexts } from "svelte";
   import NewMessageIndicator from "./NewMessageIndicator.svelte";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
 
   interface Props {
     prevMessage: MessagesWithPersonResult[number] | null;
@@ -52,6 +51,19 @@
   let tooltipTrigger = $state<HTMLDivElement | null>(null);
 
   const contexts = getAllContexts();
+
+  const staticDocument = useStaticDocument(() => ({
+    content: message?.content as JSONContent,
+    type: "messages",
+    contexts,
+    config: {
+      editable: false,
+      autofocus: false,
+      smallerHeadings: true,
+      disableDragHandle: true,
+      disableDefaultExtensions: false,
+    },
+  }));
 </script>
 
 <div
@@ -93,14 +105,7 @@
           <Timestamp size="xs" time={message?.createdAt} />
         </div>
         <div class="overflow-wrap-anywhere max-w-none break-words">
-          <MaybeStaticContent
-            content={message?.content as JSONContent}
-            type="messages"
-            editable={false}
-            config={{
-              smallerHeadings: true,
-            }}
-          />
+          {@html staticDocument.html()}
         </div>
 
         {#if message?.reactions?.length > 0}
@@ -115,14 +120,7 @@
     {:else}
       <div class="max-w-full overflow-hidden pl-12">
         <div class="overflow-wrap-anywhere max-w-none break-words">
-          <MaybeStaticContent
-            content={message?.content as JSONContent}
-            type="messages"
-            editable={false}
-            config={{
-              smallerHeadings: true,
-            }}
-          />
+          {@html staticDocument.html()}
         </div>
         {#if message?.reactions?.length > 0}
           <MessageReactionList

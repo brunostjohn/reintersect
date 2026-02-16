@@ -131,23 +131,3 @@ export const trimJsonContent = (content: JSONContent) => {
     content: trimmedContent,
   };
 };
-
-const INTERACTIVE_NODES = ["image", "codeBlock"] as const;
-
-export const hasInteractiveNode = (content: JSONContent) => {
-  if (!content?.content) return false;
-
-  for (const node of content.content) {
-    if (node.type && INTERACTIVE_NODES.includes(node.type)) {
-      return true;
-    }
-
-    if (node.content) {
-      const html = hasInteractiveNode(node);
-      if (html) {
-        return true;
-      }
-    }
-  }
-  return false;
-};
