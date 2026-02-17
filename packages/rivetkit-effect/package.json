@@ -37,7 +37,7 @@
     "rivetkit": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "^6.0.5",
+    "vite-tsconfig-paths": "catalog:",
     "vitest": "catalog:"
   }
 }

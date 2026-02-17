@@ -6,7 +6,6 @@ export * from "./posthog";
 export * from "./prisma";
 export * from "./redis";
 export * from "./redisKeyValueStore";
-export * from "./resend";
 export * from "./s3";
 export * from "./stripe";
 export * from "./waitTokens";

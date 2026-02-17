@@ -1,6 +1,6 @@
-import { createJob } from "@/worker/lib/jobs";
 import { Effect, Schema } from "effect";
-import { deleteNotificationsByDeleteKey } from "../lib/notifications/util";
+import { createJob } from "@/worker/lib/jobs";
+import { deleteNotificationsByDeleteKey } from "@/worker/lib/notifications/util";
 
 export const RemoveNotifications = createJob({
   id: "remove-notifications",

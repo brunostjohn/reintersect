@@ -1,0 +1,30 @@
+{
+  "name": "@reintersect/effect-services",
+  "version": "1.0.0",
+  "description": "",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "format": "prettier --write .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@reintersect/prettier-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "effect": "catalog:",
+    "prettier": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "resend": "catalog:",
+    "effect": "catalog:"
+  }
+}

@@ -34,7 +34,8 @@
     "pino": "catalog:",
     "postgres": "^3.4.7",
     "@better-auth/core": "catalog:",
-    "meilisearch": "catalog:"
+    "meilisearch": "catalog:",
+    "@reintersect/effect-services": "workspace:*"
   },
   "peerDependencies": {
     "@effect/platform": "catalog:",
@@ -87,6 +88,7 @@
     "@paralleldrive/cuid2": "catalog:",
     "@posthog/ai": "^5.1.0",
     "@prisma/instrumentation": "catalog:",
+    "@prisma/adapter-pg": "catalog:",
     "@react-email/components": "catalog:",
     "@react-email/preview-server": "catalog:",
     "@reintersect/better-auth-electron": "workspace:*",

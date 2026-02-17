@@ -22,7 +22,8 @@
     { "path": "../../packages/database" },
     { "path": "../../packages/rivetkit-effect" },
     { "path": "../../packages/better-auth-electron" },
-    { "path": "../../packages/ui" }
+    { "path": "../../packages/ui" },
+    { "path": "../../packages/effect-services" }
   ],
   "plugins": [
     {

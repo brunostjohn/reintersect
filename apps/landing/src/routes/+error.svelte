@@ -2,50 +2,54 @@
   import { Button } from "@reintersect/ui";
   import { MetaTags } from "svelte-meta-tags";
   import { page } from "$app/state";
+
+  const title = "Reintersect";
+  const description =
+    "Communication software built from first principles. Circles instead of channels. Conversations instead of chats. Where ideas mature into decisions and teams stay close.";
+  const url = "https://reintersect.com";
+  const image = `${url}/ogImage.png`;
+  const site = "@reintersect";
 </script>
 
 <MetaTags
-  title="Reintersect"
-  description="Reintersect is the first collaboration hub that lets you focus on scaling your teams, not processes."
-  canonical="https://reintersect.com"
+  {title}
+  {description}
+  canonical={url}
   openGraph={{
-    url: "https://reintersect.com",
-    title: "Reintersect",
-    description:
-      "Reintersect is the first collaboration hub that lets you focus on scaling your teams, not processes.",
+    url: url,
+    title: title,
+    description: description,
     images: [
       {
-        url: "https://reintersect.com/ogImage.png",
+        url: image,
         width: 1200,
         height: 630,
-        alt: "Reintersect",
+        alt: title,
       },
     ],
-    siteName: "Reintersect",
+    siteName: title,
   }}
   twitter={{
-    creator: "@reintersect",
+    creator: site,
     cardType: "summary_large_image",
-    site: "@reintersect",
-    title: "Reintersect",
-    description:
-      "Reintersect is the first collaboration hub that lets you focus on scaling your teams, not processes.",
-    image: "https://reintersect.com/ogImage.png",
-    imageAlt: "Reintersect",
+    site: site,
+    title: title,
+    description: description,
+    image: image,
+    imageAlt: title,
   }}
 />
 
 <main class="h-full w-full">
   {#if page.status === 404}
     <div class="flex h-full flex-col items-center justify-center">
-      <h1 class="mb-2 text-4xl font-bold">Oops!</h1>
-      <p class="text-lg">The page you're looking for doesn't exist.</p>
+      <h1 class="mb-2 text-4xl font-bold font-serif">We couldn't find what you're looking for.</h1>
       <Button href="/" variant="link">Go back to the homepage</Button>
     </div>
   {:else}
     <div class="flex h-full flex-col items-center justify-center">
-      <h1 class="text-4xl font-bold">Oops!</h1>
-      <p class="text-lg">Something went wrong.</p>
+      <h1 class="text-4xl font-bold font-serif">Something didn't work as expected.</h1>
+      <p class="text-lg">Please try again later.</p>
     </div>
   {/if}
 </main>

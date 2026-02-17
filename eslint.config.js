@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import remotionPlugin from "@remotion/eslint-plugin";
 import pluginQuery from "@tanstack/eslint-plugin-query";
 import { defineConfig, globalIgnores } from "eslint/config";
-import expoConfig from "eslint-config-expo/flat";
+import expoConfig from "eslint-config-expo/flat.js";
 import eslintConfigPrettier from "eslint-config-prettier/flat";
 import { importX } from "eslint-plugin-import-x";
 import svelte from "eslint-plugin-svelte";

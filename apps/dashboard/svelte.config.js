@@ -9,6 +9,11 @@ const config = {
   compilerOptions: {
     sourcemap: true,
   },
+
+  vitePlugin: {
+    inspector: true,
+  },
+
   kit: {
     // adapter: process.env.CF_PAGES ? adapterCloudflare() : adapterStatic({ fallback: "index.html" }),
     adapter: adapterStatic({ fallback: "index.html" }),

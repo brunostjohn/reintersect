@@ -1,6 +1,6 @@
-import { Effect, Layer, Config, Redacted } from "effect";
-import { PrismaClient, PrismaClientService } from "@reintersect/database";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, PrismaClientService } from "@reintersect/database";
+import { Config, Effect, Layer, Redacted } from "effect";
 
 export const LivePrismaLayer = Layer.effect(
   PrismaClientService,

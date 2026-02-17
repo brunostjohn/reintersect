@@ -86,6 +86,7 @@ const config = {
       },
       fontFamily: {
         sans: ["geist-sans", ...fontFamily.sans],
+        serif: ["Instrument Serif", ...fontFamily.serif],
       },
       keyframes: {
         "accordion-down": {
