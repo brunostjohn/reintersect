@@ -26,7 +26,7 @@
   </Section>
 
   <Section>
-    <Heading asElement="h2">Before it felt like a machine.</Heading>
+    <Heading asElement="h2">You've felt it before.</Heading>
 
     <Paragraph>
       Staying up not because you had to but because you couldn't stop. Knowing what everyone was
