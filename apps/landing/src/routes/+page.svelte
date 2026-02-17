@@ -2,49 +2,12 @@
   import { Logo, TeamMember, Testimonial, Waitlist } from "$lib/components";
   import { FabiaSignature, BrunoSignature, PowersSignature } from "$lib/components/signatures";
   import { Section, Heading, Paragraph, Highlight } from "$lib/components/typography";
-  import { MetaTags } from "svelte-meta-tags";
-
-  const title = "Reintersect";
-  const description =
-    "Communication software built from first principles. Circles instead of channels. Conversations instead of chats. Where ideas mature into decisions and teams stay close.";
-  const url = "https://reintersect.com";
-  const image = `${url}/ogImage.png`;
-  const site = "@reintersect";
 </script>
 
-<MetaTags
-  {title}
-  {description}
-  canonical={url}
-  openGraph={{
-    url: url,
-    title: title,
-    description: description,
-    images: [
-      {
-        url: image,
-        width: 1200,
-        height: 630,
-        alt: title,
-      },
-    ],
-    siteName: title,
-  }}
-  twitter={{
-    creator: site,
-    cardType: "summary_large_image",
-    site: site,
-    title: title,
-    description: description,
-    image: image,
-    imageAlt: title,
-  }}
-/>
-
 <main
-  class="mx-auto my-8 sm:my-12 md:my-24 flex w-full max-w-screen-sm flex-col items-start justify-start gap-12 sm:gap-16 md:gap-20 pb-12 sm:pb-16 md:pb-24 px-6 sm:px-4"
+  class="mx-auto my-8 flex w-full max-w-screen-sm flex-col items-start justify-start gap-12 px-6 pb-12 sm:my-12 sm:gap-16 sm:px-4 sm:pb-16 md:my-24 md:gap-20 md:pb-24"
 >
-  <Logo class="mb-4 w-16 sm:w-20 md:w-24 text-black dark:text-white" />
+  <Logo class="mb-4 w-16 text-black dark:text-white sm:w-20 md:w-24" />
 
   <Section>
     <Heading>Something about work has gone missing.</Heading>
@@ -53,8 +16,8 @@
       The feeling of finishing something that matters. The joy of building alongside people you
       actually know. The simple satisfaction of ideas that stick around long enough to become
       something. Somewhere between the pings and the threads and the endless scroll, we lost it. We
-      started <Highlight>serving our tools instead of using them</Highlight>. We accepted noise as the price of doing your
-      life's work. We let ourselves forget it was ever any different.
+      started <Highlight>serving our tools instead of using them</Highlight>. We accepted noise as
+      the price of doing your life's work. We let ourselves forget it was ever any different.
     </Paragraph>
 
     <Paragraph>Reintersect is here to help you <Highlight>remember</Highlight>.</Paragraph>
@@ -131,13 +94,15 @@
     </Paragraph>
 
     <Paragraph>
-      The best work still comes from <Highlight>humans, together</Highlight> - not scattered across channels, but moving in
-      circles that keep them close. You can grow and stay whole. Build something massive and still
-      feel like yourselves.
+      The best work still comes from <Highlight>humans, together</Highlight> - not scattered across channels,
+      but moving in circles that keep them close. You can grow and stay whole. Build something massive
+      and still feel like yourselves.
     </Paragraph>
 
     <Paragraph>
-      That's what Reintersect means. The people you build with should <Highlight>never stop crossing paths</Highlight>.
+      That's what Reintersect means. The people you build with should <Highlight
+        >never stop crossing paths</Highlight
+      >.
     </Paragraph>
   </Section>
 
@@ -145,9 +110,9 @@
     <Heading asElement="h2">Reintersect is that belief, made real.</Heading>
 
     <Paragraph>
-      It's something built from first principles. <Highlight>Circles instead of channels</Highlight>. Conversations instead
-      of chats. Your team's thinking - alive, structured, compounding. Without anyone becoming the
-      communication janitor.
+      It's something built from first principles. <Highlight>Circles instead of channels</Highlight
+      >. Conversations instead of chats. Your team's thinking - alive, structured, compounding.
+      Without anyone becoming the communication janitor.
     </Paragraph>
 
     <Paragraph>
@@ -175,8 +140,9 @@
       Different stages. Different industries. Different continents. YC founders and teams of ten
       moving faster than companies of a hundred. None of them know each other, but all of them found
       us the same way. Through the same pain. The same exhaustion. The same realization that
-      something fundamental was broken. What they discovered inside was the same too: <Highlight>it doesn't
-      have to be this way</Highlight>. And now it isn't.
+      something fundamental was broken. What they discovered inside was the same too: <Highlight
+        >it doesn't have to be this way</Highlight
+      >. And now it isn't.
     </Paragraph>
 
     <!-- <Testimonial name="Konstantin Wohlwend" titleAndCompany="Co-founder, Stack Auth (YC S24)">
@@ -211,7 +177,7 @@
         <enhanced:img
           src="$lib/assets/fabia.jpeg"
           alt="Fabia"
-          class="md:size-32 md:min-w-32 size-28 min-w-28 rounded-full saturate-0"
+          class="size-28 min-w-28 rounded-full saturate-0 md:size-32 md:min-w-32"
         />
       {/snippet}
     </TeamMember>
@@ -226,7 +192,7 @@
         <enhanced:img
           src="$lib/assets/bruno.jpeg"
           alt="Bruno"
-          class="md:size-32 md:min-w-32 size-28 min-w-28 rounded-full saturate-0"
+          class="size-28 min-w-28 rounded-full saturate-0 md:size-32 md:min-w-32"
         />
       {/snippet}
     </TeamMember>
@@ -241,14 +207,14 @@
         <enhanced:img
           src="$lib/assets/powers.jpeg"
           alt="Austin"
-          class="md:size-32 md:min-w-32 size-28 min-w-28 rounded-full saturate-0"
+          class="size-28 min-w-28 rounded-full saturate-0 md:size-32 md:min-w-32"
         />
       {/snippet}
     </TeamMember>
 
     <Paragraph>
-      The way we get things done is <Highlight>fundamentally broken</Highlight>. We built Reintersect because we can't
-      stand by and let anyone's dream become a chore.
+      The way we get things done is <Highlight>fundamentally broken</Highlight>. We built
+      Reintersect because we can't stand by and let anyone's dream become a chore.
     </Paragraph>
   </Section>
 
@@ -256,14 +222,17 @@
     <Heading asElement="h2">The way we work is ready to change.</Heading>
 
     <Paragraph>
-      We are an atelier in San Francisco, California. Small. Obsessive. <Highlight>Unreasonable about craft</Highlight>.
-      Backed by Jeff Dean, Leah Culver, and others who've spent their lives shaping how the world
+      We are an atelier in San Francisco, California. Small. Obsessive. <Highlight
+        >Unreasonable about craft</Highlight
+      >. Backed by Jeff Dean, Leah Culver, and others who've spent their lives shaping how the world
       builds.
     </Paragraph>
 
     <Paragraph>
       The next decade belongs to those who refuse to be devoured by productivity theatre. Who guard
-      their depth. And who never forgot that the best work comes from <Highlight>humans, together</Highlight>.
+      their depth. And who never forgot that the best work comes from <Highlight
+        >humans, together</Highlight
+      >.
     </Paragraph>
 
     <Paragraph>
@@ -282,21 +251,21 @@
 
     <Waitlist />
 
-    <div class="flex flex-col items-start gap-6 w-full max-w-full">
+    <div class="flex w-full max-w-full flex-col items-start gap-6">
       <Paragraph>We can't wait to see you there,</Paragraph>
-      <div class="flex flex-row items-center gap-4 self-start w-full">
-        <div class="flex flex-col items-start gap-2 min-w-0">
-          <FabiaSignature class="max-h-16 w-full h-auto" />
+      <div class="flex w-full flex-row items-center gap-4 self-start">
+        <div class="flex min-w-0 flex-col items-start gap-2">
+          <FabiaSignature class="h-auto max-h-16 w-full" />
           <p class="text-sm text-primary/70">Fabia</p>
         </div>
         <p class="shrink-0">&amp;</p>
-        <div class="flex flex-col items-start gap-2 min-w-0">
-          <BrunoSignature class="max-h-16 w-full h-auto" />
+        <div class="flex min-w-0 flex-col items-start gap-2">
+          <BrunoSignature class="h-auto max-h-16 w-full" />
           <p class="text-sm text-primary/70">Bruno</p>
         </div>
         <p class="shrink-0">&amp;</p>
-        <div class="flex flex-col items-start gap-2 min-w-0">
-          <PowersSignature class="max-h-16 w-full h-auto" />
+        <div class="flex min-w-0 flex-col items-start gap-2">
+          <PowersSignature class="h-auto max-h-16 w-full" />
           <p class="text-sm text-primary/70">Austin</p>
         </div>
       </div>
