@@ -139,8 +139,8 @@ catalog:
   fuse.js: ^7.1.0
   autoprefixer: ^10.4.20
   "@internationalized/date": ^3.7.0
-  "@vercel/analytics": ^1.5.0
-  "@vercel/speed-insights": ^1.2.0
+  "@vercel/analytics": 1.6.1
+  "@vercel/speed-insights": 1.3.1
   posthog-js: 1.347.2
   immer: ^10.1.1
   vite: 7.3.0
