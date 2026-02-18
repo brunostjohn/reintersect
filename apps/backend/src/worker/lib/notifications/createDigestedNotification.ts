@@ -1,10 +1,11 @@
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Schema, Effect, pipe, Array, Option, Channel, Sink, Stream } from "effect";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { NodeInspectSymbol } from "effect/Inspectable";
-import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import { CreateDigestedNotificationJobOptions } from "./types";
-import { DigestOptions } from "./types";
+
+import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
+import type { CreateDigestedNotificationJobOptions, DigestOptions } from "./types";
+import { captureException } from "@sentry/bun";
+import { Array, Effect, Option, pipe, Schema } from "effect";
+import { log } from "@/log";
+import { RedisClientService } from "@/services";
 import {
   checkIfHasDigestKey,
   createDigestKeys,
@@ -16,9 +17,6 @@ import {
   scheduleFollowingJobs,
   tryPipeline,
 } from "./util";
-import { RedisClientService } from "@/services";
-import { log } from "@/log";
-import { captureException } from "@sentry/bun";
 
 export const createDigestedNotification = <
   Id extends string,
@@ -70,11 +68,11 @@ export const createDigestedNotification = <
         ),
       run: Effect.fn(`notifications.${id}.first.run`)(function* (
         payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-        actorId: string | undefined,
+        context: CreateNotifcationContext,
       ) {
         const redis = yield* RedisClientService;
 
-        const members = yield* membersToNotify(payload, actorId);
+        const members = yield* membersToNotify(payload, context);
         const groupId = yield* extractGroupId(payload);
         const eventId = yield* extractId(payload);
 

@@ -1,14 +1,15 @@
-import { builder } from "@/zero";
+import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
-import { postClientMutators } from "@/mutations/client";
-import { JSONContent } from "@tiptap/core";
+import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { assertCuid } from "@/effectUtils";
-import { defineServerEffectMutator } from "@/zero/effect/server";
-import { type } from "arktype";
-import { PosthogService, MeilisearchService, BackgroundJobs } from "@/services";
-import { TransactionService } from "@/zero/effect/txnService";
+import { postClientMutators } from "@/mutations/client";
 import { assertPostIdValid, slugifyPostTitle } from "@/postUtils";
+import { BackgroundJobs, MeilisearchService, PosthogService } from "@/services";
+import { CreatePostDeleteKey } from "@/worker/notifications/utils";
+import { builder } from "@/zero";
+import { defineServerEffectMutator } from "@/zero/effect/server";
+import { TransactionService } from "@/zero/effect/txnService";
 import {
   activeTeamMemberHavingActiveMemberIdAndUserId,
   teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
@@ -128,7 +129,7 @@ export const postServerMutators = {
       });
 
       yield* schedule("remove-notifications", {
-        payload: { deleteKey: `post::${postId}` },
+        payload: { deleteKey: CreatePostDeleteKey(postId) },
         idempotencyKey: postId,
       });
 

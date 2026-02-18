@@ -1,13 +1,14 @@
-import { teamClientMutators } from "@/mutations/client";
-import emojiRegex from "emoji-regex";
-import { defineServerEffectMutator } from "@/zero/effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
+import emojiRegex from "emoji-regex";
 import { assert, assertCuid } from "@/effectUtils";
-import { InvalidArgumentException } from "@/zero/effect/errors";
-import { TransactionService } from "@/zero/effect/txnService";
+import { teamClientMutators } from "@/mutations/client";
+import { BackgroundJobs, MeilisearchService, PosthogService, S3Service } from "@/services";
+import { CreateTeamDeleteKey } from "@/worker/notifications/utils";
 import { builder } from "@/zero";
-import { S3Service, MeilisearchService, PosthogService, BackgroundJobs } from "@/services";
+import { InvalidArgumentException } from "@/zero/effect/errors";
+import { defineServerEffectMutator } from "@/zero/effect/server";
+import { TransactionService } from "@/zero/effect/txnService";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -111,7 +112,7 @@ export const teamServerMutators = {
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
 
       yield* schedule("remove-notifications", {
-        payload: { deleteKey: `team::${team.id}` },
+        payload: { deleteKey: CreateTeamDeleteKey(team.id) },
         idempotencyKey: team.id,
       });
 

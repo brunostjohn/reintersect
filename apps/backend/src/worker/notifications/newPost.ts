@@ -1,11 +1,10 @@
-import { Schema, Effect } from "effect";
-
 import { PrismaService } from "@reintersect/database";
-
-import { createNotification } from "@/worker/lib/notifications";
-import { appUrl, objectIf } from "@/utils";
+import { Effect, Schema } from "effect";
 import { assert } from "@/effectUtils";
 import { S3Service } from "@/services";
+import { appUrl, objectIf } from "@/utils";
+import { createNotification } from "@/worker/lib/notifications";
+import { CreatePostDeleteKey, CreateTeamDeleteKey } from "./utils";
 
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
@@ -14,7 +13,7 @@ export const NewPostNotification = createNotification({
   }),
   membersToNotify: Effect.fn("NewPostNotification.membersToNotify")(function* (
     { postId },
-    actorId,
+    { actorId },
   ) {
     const db = yield* PrismaService;
 
@@ -59,7 +58,7 @@ export const NewPostNotification = createNotification({
 
     return {
       tags: ["circles", "posts"],
-      deleteKeys: [`team::${post.team.id}`, `post::${postId}`],
+      deleteKeys: [CreateTeamDeleteKey(post.team.id), CreatePostDeleteKey(postId)],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
       avatar: yield* getFile({ key: post.author.user.image }),

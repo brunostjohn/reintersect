@@ -1,4 +1,5 @@
 import {
+  AddedToCircleNotification,
   NewPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
@@ -7,6 +8,7 @@ import { Channel, Sink, Stream, Effect } from "effect";
 import { NodeInspectSymbol } from "effect/Inspectable";
 
 export const notifications = [
+  AddedToCircleNotification,
   NewPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,

@@ -1,13 +1,14 @@
+import type { JSONContent } from "@tiptap/core";
+import { PrismaService } from "@reintersect/database";
+import { Array, Config, Effect, pipe, Schema } from "effect";
+import { generateText, getModel } from "@/ai";
+import { convertToMarkdown, convertToText } from "@/postUtils";
+import { S3Service } from "@/services";
 import { appUrl, objectIf } from "@/utils";
 import { createNotification } from "../lib/notifications";
-import { Schema, Effect, Array, pipe, Config } from "effect";
-import { PrismaService } from "@reintersect/database";
-import { convertToMarkdown, convertToText } from "@/postUtils";
-import { JSONContent } from "@tiptap/core";
-import { S3Service } from "@/services";
-import { getModel, generateText } from "@/ai";
 import { createPostReplySummaryPrompt } from "./postReply.prompt";
 import { generateHeading } from "./postReply.utils";
+import { CreatePostDeleteKey, CreateReplyDeleteKey, CreateTeamDeleteKey } from "./utils";
 
 export const PostReplyNotification = createNotification({
   id: "new-post-reply",
@@ -21,7 +22,7 @@ export const PostReplyNotification = createNotification({
   },
   membersToNotify: Effect.fn("PostReplyNotification.membersToNotify")(function* (
     { replyId },
-    actorId,
+    { actorId },
   ) {
     const db = yield* PrismaService;
 
@@ -101,8 +102,11 @@ export const PostReplyNotification = createNotification({
       avatar: yield* getFile({ key: reply.author.user.image }),
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
-      // TODO DELETE KEYS
-      deleteKeys: [],
+      deleteKeys: [
+        CreateTeamDeleteKey(reply.post.team.id),
+        CreatePostDeleteKey(reply.post.id),
+        CreateReplyDeleteKey(replyId),
+      ],
       data: {
         circleId: reply.post.team.id,
         workflow: "new-post-reply",
@@ -215,8 +219,8 @@ export const PostReplyNotification = createNotification({
       body: summary,
       tags: ["circles", "posts"],
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
-      // TODO DELETE KEYS
-      deleteKeys: [],
+      // Can't directly delete by reply here because it's a digested notification
+      deleteKeys: [CreateTeamDeleteKey(post.team.id), CreatePostDeleteKey(post.id)],
       data: {
         circleId: post.team.id,
         workflow: "new-post-reply",
