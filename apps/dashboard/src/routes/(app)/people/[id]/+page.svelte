@@ -249,7 +249,6 @@
               placeholder="Type a message"
               disableDefaultExtensions
               fuckYourPadding
-              placeholderOnlyFirstLine
               ignoreEnter
               onFocusChange={(focus) => (editorFocused = focus)}
               onContentChange={updateReadyToSend}

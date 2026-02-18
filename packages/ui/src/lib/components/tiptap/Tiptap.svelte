@@ -14,7 +14,6 @@
     ignoreEnter?: boolean;
     disableDefaultExtensions?: boolean;
     fuckYourPadding?: boolean;
-    placeholderOnlyFirstLine?: boolean;
     shiftEnterIsNewLine?: boolean;
     disableBubbleMenu?: boolean;
     disableLinkBubbleMenu?: boolean;
@@ -49,7 +48,6 @@
     ignoreCmdEnter = false,
     disableDefaultExtensions = false,
     fuckYourPadding = false,
-    placeholderOnlyFirstLine = false,
     ignoreEnter = false,
     shiftEnterIsNewLine = false,
     disableBubbleMenu = false,
@@ -184,11 +182,9 @@
 
   <div
     bind:this={editorContainer}
-    class={cn("tiptapEditor w-full border-none focus:ring-0", {
+    class={cn("tiptapEditor placeholder-first w-full border-none focus:ring-0", {
       "pl-4": editable && !disableDragHandle && !fuckYourPadding,
     })}
-    class:placeholder-all={!placeholderOnlyFirstLine}
-    class:placeholder-first={placeholderOnlyFirstLine}
     class:smallerHeadings
     class:read-only={!editable}
     class:editable
