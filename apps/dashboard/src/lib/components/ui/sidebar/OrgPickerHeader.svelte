@@ -14,6 +14,7 @@
   import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { page } from "$app/state";
+  import { optionOrAlt } from "$lib/hooks/isMac.svelte";
 
   const thisOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
 
@@ -99,7 +100,7 @@
       onclick={() => (composerState.open = true)}
     >
       New Conversation
-      <span class="text-xs text-muted-foreground">⎇N</span>
+      <span class="text-xs text-muted-foreground">{optionOrAlt}+N</span>
     </Button>
     <Button
       variant="secondary"
