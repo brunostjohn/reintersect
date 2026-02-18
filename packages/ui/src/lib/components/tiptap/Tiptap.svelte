@@ -42,7 +42,7 @@
     editable = true,
     smallerHeadings = true,
     disableDragHandle = false,
-    placeholder = "Press '/' for commands...",
+    placeholder = "Start typing or press '/' for commands...",
     json = $bindable<JSONContent | null>(null),
     onFocusChange = () => {},
     onContentChange = () => {},

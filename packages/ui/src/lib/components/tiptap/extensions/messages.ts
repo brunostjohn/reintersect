@@ -1,17 +1,17 @@
-import { StarterKit } from "@tiptap/starter-kit";
+import type { Contexts } from "../context";
+import type { TiptapProps } from "../Tiptap.svelte";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { StarterKit } from "@tiptap/starter-kit";
+import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
-import { Image } from "../image";
+import { EditorIdExtension } from "../editorIdExtension";
+import { emojiSuggestion } from "../emoji";
 import { FileHandler, File as FileNode } from "../file";
 import { HandleFileInsertion, HandleFilePaste } from "../file/handers";
-import type { TiptapProps } from "../Tiptap.svelte";
-import { createLowlight, all } from "lowlight";
-import { Emoji } from "@tiptap/extension-emoji";
-import { emojiSuggestion } from "../emoji";
-import { EditorIdExtension } from "../editorIdExtension";
-import type { Contexts } from "../context";
+import { Image } from "../image";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -22,7 +22,11 @@ type ExtensionConfig = TiptapProps & {
 const lowlight = createLowlight(all);
 
 export const getMessagesExtensions = (config: ExtensionConfig) => {
-  const { placeholder = "Press '/' for commands...", editorId = "", contexts } = config;
+  const {
+    placeholder = "Start typing or press '/' for commands...",
+    editorId = "",
+    contexts,
+  } = config;
 
   return [
     EditorIdExtension.configure({
