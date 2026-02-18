@@ -103,64 +103,62 @@
   const contexts = getAllContexts();
 
   $effect(() => {
-    tick().then(() => {
-      untrack(() => {
-        if (!editorContainer) return;
+    untrack(() => {
+      if (!editorContainer) return;
 
-        editor = new Editor({
-          element: editorContainer,
-          extensions: [
-            ...getExtensions(type, contexts, {
-              bubbleMenuContainer: bubbleMenuContainer!,
-              editable,
-              disableDragHandle,
-              placeholder,
-              ignoreCmdEnter,
-              disableDefaultExtensions,
-              ignoreEnter,
-              shiftEnterIsNewLine,
-              editorId,
-              saveKey,
-            }),
-            ...appendIf(
-              !disableBubbleMenu &&
-                !!bubbleMenuContainer &&
-                (type === "posts" || type === "comments"),
-              BubbleMenuExt.configure({
-                element: bubbleMenuContainer!,
-                options: {
-                  strategy: "fixed",
-                },
-              })
-            ),
-          ],
-          autofocus,
-          editable,
-          onTransaction: () => {
-            editor = editor;
-          },
-          onUpdate: ({ editor }) => {
-            editor = editor;
-            editorSetContent(editor.getJSON());
-            onContentChange(getContent()!);
-            if (persistedContent) {
-              persistedContent.current = editor.getJSON();
-            }
-          },
-          onFocus: () => {
-            onFocusChange(true);
-          },
-          onBlur: () => {
-            onFocusChange(false);
-          },
-        });
-
-        if (json) {
-          editor?.commands.setContent(json);
-        } else if (persistedContent) {
-          editor?.commands.setContent(persistedContent.current);
-        }
+      editor = new Editor({
+        element: editorContainer,
+        extensions: [
+          ...getExtensions(type, contexts, {
+            bubbleMenuContainer: bubbleMenuContainer!,
+            editable,
+            disableDragHandle,
+            placeholder,
+            ignoreCmdEnter,
+            disableDefaultExtensions,
+            ignoreEnter,
+            shiftEnterIsNewLine,
+            editorId,
+            saveKey,
+          }),
+          ...appendIf(
+            !disableBubbleMenu &&
+              !!bubbleMenuContainer &&
+              (type === "posts" || type === "comments"),
+            BubbleMenuExt.configure({
+              element: bubbleMenuContainer!,
+              options: {
+                strategy: "fixed",
+              },
+            })
+          ),
+        ],
+        autofocus,
+        editable,
+        onTransaction: () => {
+          editor = editor;
+        },
+        onUpdate: ({ editor }) => {
+          editor = editor;
+          editorSetContent(editor.getJSON());
+          onContentChange(getContent()!);
+          if (persistedContent) {
+            persistedContent.current = editor.getJSON();
+          }
+        },
+        onFocus: () => {
+          onFocusChange(true);
+        },
+        onBlur: () => {
+          onFocusChange(false);
+        },
       });
+
+      if (json) {
+        editor?.commands.setContent(json);
+      } else if (persistedContent) {
+        editor?.commands.setContent(persistedContent.current);
+      }
     });
 
     return () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
   import { Separator, Timestamp } from "@reintersect/ui";
   import { Avatar, DropdownContextMenu } from "@reintersect/ui";
@@ -16,6 +16,7 @@
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import ReplySubscriptionIndicator from "./ReplySubscriptionIndicator.svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useIntersectionObserver } from "runed";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -24,10 +25,16 @@
 
   const { reply, teamSlug }: Props = $props();
 
+  onMount(() => {
+    console.log("reply", reply.id);
+  });
+
   const hover = useHover();
   const auth = useAuthContext();
   let openWriteThread = $state(false);
   let replyEditorRef: CreateNewThreadReply | null = $state.raw(null);
+
+  const containerRef = $state<HTMLDivElement | undefined>(undefined);
 
   const commentReadObserver = useCommentReadObserver(() => ({
     reply,
@@ -52,7 +59,7 @@
 </script>
 
 <div
-  class="flex flex-col rounded-lg border bg-muted/50"
+  class="my-3 flex max-w-screen-xl flex-col rounded-lg border bg-muted/50"
   id={`reply-${reply.id}`}
   bind:this={commentReadObserver.target}
 >

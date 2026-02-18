@@ -1,5 +1,5 @@
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
-import { ResendError } from "@reintersect/effect-services";
+import { ResendError } from "@reintersect/effect-services/errors";
 import { Layer, Schema } from "effect";
 import {
   BetterAuthError,

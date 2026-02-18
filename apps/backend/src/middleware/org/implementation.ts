@@ -1,18 +1,33 @@
-import { Schema, Layer, Effect, Option } from "effect";
-import { UnauthorizedError } from "@/errors";
+import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "./definition";
-import { BetterAuth } from "@/services";
+import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { DbError, UnauthorizedError } from "@/errors";
+import { BetterAuth, RedisClientService } from "@/services";
 import { AuthMiddlewareImpl } from "../auth/implementation";
-import { Headers as EffectHeaders } from "@effect/platform";
+import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "./definition";
 
 export const OrgMiddlewareImpl = (
   db: PrismaService,
+  redis: RedisClientService,
+  kv: KeyValueStore.KeyValueStore,
   authMiddleware: ReturnType<typeof AuthMiddlewareImpl>,
 ) =>
   Effect.fn("org.middleware.impl")(
     function* ({ headers }: { headers?: EffectHeaders.Headers } = {}) {
       const { session, user } = yield* authMiddleware({ headers });
+
+      const orgCachedStore = kv.forSchema(OrgAndMember);
+      const orgCached = yield* orgCachedStore
+        .get(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
+        .pipe(
+          Effect.mapError(
+            (originalError) => new DbError({ message: "Failed to get org cached", originalError }),
+          ),
+        );
+
+      if (Option.isSome(orgCached)) {
+        return orgCached.value;
+      }
 
       const org = yield* db.organization
         .findUnique({
@@ -40,7 +55,7 @@ export const OrgMiddlewareImpl = (
 
       yield* Effect.logTrace("Organization and member found", { org, member: org.members[0]! });
 
-      return yield* Schema.decodeUnknown(OrgAndMember)({
+      const found = yield* Schema.decodeUnknown(OrgAndMember)({
         org,
         member: org.members[0]!,
         session,
@@ -55,6 +70,16 @@ export const OrgMiddlewareImpl = (
             }),
         ),
       );
+
+      yield* redis.set(
+        `reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`,
+        JSON.stringify(found),
+        {
+          expire: Duration.hours(3),
+        },
+      );
+
+      return found;
     },
     Effect.onError((error) => Effect.logDebug("Error in OrgMiddleware", { cause: error })),
   );
@@ -64,9 +89,11 @@ export const OrgMiddlewareLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const auth = yield* BetterAuth;
+    const redis = yield* RedisClientService;
+    const kv = yield* KeyValueStore.KeyValueStore;
 
     const authMiddleware = AuthMiddlewareImpl(auth);
-    const middleware = OrgMiddlewareImpl(db, authMiddleware);
+    const middleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
 
     yield* Effect.logTrace("Creating OrgMiddleware");
 
@@ -79,8 +106,11 @@ export const OrgRpcMiddlewareLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const auth = yield* BetterAuth;
+    const redis = yield* RedisClientService;
+    const kv = yield* KeyValueStore.KeyValueStore;
+
     const authMiddleware = AuthMiddlewareImpl(auth);
-    const middleware = OrgMiddlewareImpl(db, authMiddleware);
+    const middleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
 
     return OrgRpcMiddleware.of(middleware);
   }),

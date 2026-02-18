@@ -1,7 +1,8 @@
 <script lang="ts">
   import { browser } from "$app/environment";
   import { TextMorph } from "$lib/components/typography";
-  import { getWaitlistCount, addToWaitlist as addToWaitlistRemote } from "$lib/remote";
+  import { getWaitlistCount } from "$lib/remote/getWaitlistCount.remote";
+  import { addToWaitlist as addToWaitlistRemote } from "$lib/remote/addToWaitlist.remote";
   import { CheckCheck, LoaderCircle } from "@reintersect/ui/icons";
   import { posthog } from "posthog-js";
 
@@ -9,6 +10,8 @@
 
   const query = getWaitlistCount();
   const addToWaitlist = addToWaitlistRemote.for(id);
+
+  addToWaitlist.result;
 
   let hasntSetYet = true;
   let hasSuccess = $state(false);
@@ -32,6 +35,15 @@
         successTimeout = null;
         awaitingSuccess = false;
       }, 1500);
+
+      return () => {
+        if (changeTextTimeout) {
+          clearTimeout(changeTextTimeout);
+        }
+        if (successTimeout) {
+          clearTimeout(successTimeout);
+        }
+      };
     }
   });
 

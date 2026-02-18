@@ -22,7 +22,15 @@
 
     <Paragraph>Reintersect is here to help you <Highlight>remember</Highlight>.</Paragraph>
 
-    <Waitlist />
+    <svelte:boundary>
+      <Waitlist />
+      {#snippet failed(_, reset)}
+        <div class="flex w-full flex-row items-center justify-center gap-2">
+          <p class="mr-auto text-red-500">Failed to add to waitlist.</p>
+          <button class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}> Try again </button>
+        </div>
+      {/snippet}
+    </svelte:boundary>
   </Section>
 
   <Section>
@@ -249,7 +257,15 @@
       email. You'll be the first to know.
     </Paragraph>
 
-    <Waitlist />
+    <svelte:boundary>
+      <Waitlist />
+      {#snippet failed(_, reset)}
+        <div class="flex w-full flex-row items-center justify-center gap-2">
+          <p class="mr-auto text-red-500">Failed to add to waitlist.</p>
+          <button class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}> Try again </button>
+        </div>
+      {/snippet}
+    </svelte:boundary>
 
     <div class="flex w-full max-w-full flex-col items-start gap-6">
       <Paragraph>We can't wait to see you there,</Paragraph>

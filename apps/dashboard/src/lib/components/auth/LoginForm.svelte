@@ -10,7 +10,7 @@
   import { LogoOnly } from "..";
   import { resolve } from "$app/paths";
   import { superForm, defaults } from "sveltekit-superforms";
-  import { zod, zodClient } from "sveltekit-superforms/adapters";
+  import { effect, effectClient } from "sveltekit-superforms/adapters";
   import { loginFormSchema } from "./loginFormSchema";
   import { useTitle } from "$lib/hooks";
 
@@ -22,12 +22,22 @@
 
   const { class: className, overrideDescription, inviteId, ...props }: Props = $props();
 
-  const form = superForm(defaults(zod(loginFormSchema)), {
+  const form = superForm(defaults(effect(loginFormSchema)), {
     SPA: true,
-    validators: zodClient(loginFormSchema),
+    validators: effectClient(loginFormSchema),
     onUpdate: async ({ result: { type } }) => {
       if (type !== "success") return;
-      await handleContinue();
+
+      try {
+        await handleContinue();
+      } catch (error) {
+        captureException(error);
+        toast.error("Failed to process request.", {
+          description: dev
+            ? `${error instanceof Error ? error.message : "Failed to process request."}`
+            : "Please try again later.",
+        });
+      }
     },
   });
 
@@ -37,15 +47,9 @@
     const { error: waitlistError, data: waitlistData } = await auth.waitlist.add({
       email: $formData.email as string,
     });
+
     if (waitlistError) {
-      captureException(waitlistError);
-      toast.error("Failed to process request.", {
-        description: dev
-          ? `${waitlistError.message ?? "Failed to process request."}`
-          : "Please try again later.",
-      });
-      $delayed = false;
-      return;
+      throw waitlistError;
     }
 
     const wasInvited = waitlistData.invitationExists && inviteId;
@@ -67,12 +71,7 @@
     });
 
     if (error) {
-      captureException(error);
-      toast.error("Failed to send OTP.", {
-        description: dev ? error.message : "Please try again later.",
-      });
-      $delayed = false;
-      return;
+      throw error;
     }
     await goto(resolve("/auth/otp"), {
       state: { email: $formData.email as string, ...(inviteId ? { inviteId } : {}) },

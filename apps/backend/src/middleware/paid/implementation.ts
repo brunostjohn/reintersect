@@ -1,14 +1,28 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
+import { KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer, Option, Schema } from "effect";
-import { UnauthorizedError, UnpaidError } from "@/errors";
-import { BetterAuth } from "@/services";
+import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
+import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
+import { MemberSchema, OrgSchema } from "@/middleware/org/definition";
+import { BetterAuth, RedisClientService } from "@/services";
 import { AuthMiddlewareImpl } from "../auth/implementation";
 import { OrgMiddlewareImpl } from "../org/implementation";
 import { Paid, PaidMiddleware, PaidRpcMiddleware } from "./definition";
 
+const cachedPaidSchema = Schema.Struct({
+  paid: Schema.Boolean,
+  org: OrgSchema,
+  member: MemberSchema,
+  session: SessionSchema,
+  user: UserSchema,
+});
+
+// biome-ignore lint/nursery/useMaxParams: middleware arguments
 export const PaidMiddlewareImpl = (
   db: PrismaService,
+  redis: RedisClientService,
+  kv: KeyValueStore.KeyValueStore,
   authMiddleware: ReturnType<typeof AuthMiddlewareImpl>,
   orgMiddleware: ReturnType<typeof OrgMiddlewareImpl>,
 ) =>
@@ -16,6 +30,15 @@ export const PaidMiddlewareImpl = (
     function* ({ headers }: { headers?: EffectHeaders.Headers } = {}) {
       const { session, user } = yield* authMiddleware({ headers });
       const { org, member } = yield* orgMiddleware({ headers });
+
+      const paidCachedStore = kv.forSchema(cachedPaidSchema);
+      const paidCached = yield* paidCachedStore
+        .get(`reintersect::{paid}::${org.id}`)
+        .pipe(Effect.mapError(() => new DbError({ message: "Failed to get paid cached" })));
+
+      if (Option.isSome(paidCached)) {
+        return paidCached.value;
+      }
 
       yield* db.subscription
         .findFirst({
@@ -40,7 +63,7 @@ export const PaidMiddlewareImpl = (
           ),
         );
 
-      return yield* Schema.decodeUnknown(Paid)({
+      const paid = yield* Schema.decodeUnknown(Paid)({
         paid: true,
         org,
         member,
@@ -55,6 +78,12 @@ export const PaidMiddlewareImpl = (
             }),
         ),
       );
+
+      yield* redis.set(`reintersect::paid::${org.id}`, JSON.stringify(paid), {
+        expire: Duration.hours(3),
+      });
+
+      return paid;
     },
     Effect.onError((error) => Effect.logDebug("Error in PaidMiddleware", { cause: error })),
   );
@@ -63,11 +92,13 @@ export const PaidMiddlewareLive = Layer.effect(
   PaidMiddleware,
   Effect.gen(function* () {
     const db = yield* PrismaService;
+    const redis = yield* RedisClientService;
+    const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
 
     const authMiddleware = AuthMiddlewareImpl(auth);
-    const orgMiddleware = OrgMiddlewareImpl(db, authMiddleware);
-    const middleware = PaidMiddlewareImpl(db, authMiddleware, orgMiddleware);
+    const orgMiddleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
+    const middleware = PaidMiddlewareImpl(db, redis, kv, authMiddleware, orgMiddleware);
 
     yield* Effect.logTrace("Creating OrgMiddleware");
 
@@ -79,11 +110,13 @@ export const PaidRpcMiddlewareLive = Layer.effect(
   PaidRpcMiddleware,
   Effect.gen(function* () {
     const db = yield* PrismaService;
+    const redis = yield* RedisClientService;
+    const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
 
     const authMiddleware = AuthMiddlewareImpl(auth);
-    const orgMiddleware = OrgMiddlewareImpl(db, authMiddleware);
-    const middleware = PaidMiddlewareImpl(db, authMiddleware, orgMiddleware);
+    const orgMiddleware = OrgMiddlewareImpl(db, redis, kv, authMiddleware);
+    const middleware = PaidMiddlewareImpl(db, redis, kv, authMiddleware, orgMiddleware);
 
     return PaidRpcMiddleware.of(middleware);
   }),

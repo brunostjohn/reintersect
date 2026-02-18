@@ -1,11 +1,9 @@
-import { Schema, Context } from "effect";
 import { HttpApiMiddleware } from "@effect/platform";
-import { BetterAuthError, UnauthorizedError, UnpaidError } from "@/errors";
 import { RpcMiddleware } from "@effect/rpc";
-import { OrgSchema } from "../org/definition";
-import { MemberSchema } from "../org/definition";
-import { SessionSchema } from "../auth/definition";
-import { UserSchema } from "../auth/definition";
+import { Context, Schema } from "effect";
+import { BetterAuthError, DbError, RedisError, UnauthorizedError, UnpaidError } from "@/errors";
+import { SessionSchema, UserSchema } from "../auth/definition";
+import { MemberSchema, OrgSchema } from "../org/definition";
 
 export class Paid extends Schema.Class<Paid>("Paid")({
   paid: Schema.Boolean,
@@ -23,7 +21,7 @@ export class CurrentPaid extends Context.Tag("@reintersect/backend/middleware/pa
 export class PaidMiddleware extends HttpApiMiddleware.Tag<PaidMiddleware>()(
   "@reintersect/middleware/paid",
   {
-    failure: Schema.Union(UnauthorizedError, BetterAuthError, UnpaidError),
+    failure: Schema.Union(UnauthorizedError, BetterAuthError, UnpaidError, DbError, RedisError),
     provides: CurrentPaid,
   },
 ) {}
@@ -31,7 +29,7 @@ export class PaidMiddleware extends HttpApiMiddleware.Tag<PaidMiddleware>()(
 export class PaidRpcMiddleware extends RpcMiddleware.Tag<PaidRpcMiddleware>()(
   "@reintersect/middleware/paid/Rpc",
   {
-    failure: Schema.Union(UnauthorizedError, BetterAuthError, UnpaidError),
+    failure: Schema.Union(UnauthorizedError, BetterAuthError, UnpaidError, DbError, RedisError),
     provides: CurrentPaid,
   },
 ) {}

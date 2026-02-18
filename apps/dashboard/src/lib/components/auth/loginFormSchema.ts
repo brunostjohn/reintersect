@@ -1,7 +1,29 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-export const loginFormSchema = z.object({
-  email: z.string().email("Please enter a valid email address"),
+export const loginFormSchema = Schema.Struct({
+  email: Schema.String.annotations({
+    default: "",
+  }).pipe(
+    Schema.filter((s) =>
+      // im not fucking with a known good regex
+      // eslint-disable-next-line no-useless-escape
+      /^[-!#$%&'*+/0-9=?A-Z^_a-z{|}~](\.?[-!#$%&'*+/0-9=?A-Z^_a-z`{|}~])*@[a-zA-Z0-9](-*\.?[a-zA-Z0-9])*\.[a-zA-Z](-?[a-zA-Z0-9])+$/.test(
+        s.trim(),
+      ),
+    ),
+    Schema.minLength(1),
+    Schema.maxLength(254),
+    Schema.filter((s) => {
+      const parts = s.trim().split("@");
+      const domainParts = parts[1].split(".");
+      return (
+        parts.length === 2 &&
+        parts[0].length < 64 &&
+        domainParts.length > 1 &&
+        domainParts.every((part) => part.length < 63)
+      );
+    }),
+  ),
 });
 
-export type LoginFormSchema = typeof loginFormSchema;
+export type LoginFormSchema = Schema.Schema.Type<typeof loginFormSchema>;

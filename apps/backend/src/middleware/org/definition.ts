@@ -1,9 +1,8 @@
-import { Schema, Context } from "effect";
 import { HttpApiMiddleware } from "@effect/platform";
-import { BetterAuthError, UnauthorizedError } from "@/errors";
 import { RpcMiddleware } from "@effect/rpc";
-import { SessionSchema } from "../auth/definition";
-import { UserSchema } from "../auth/definition";
+import { Context, Schema } from "effect";
+import { BetterAuthError, DbError, RedisError, UnauthorizedError } from "@/errors";
+import { SessionSchema, UserSchema } from "../auth/definition";
 
 export const OrgSchema = Schema.Struct({
   id: Schema.String,
@@ -16,7 +15,7 @@ export const MemberSchema = Schema.Struct({
   userId: Schema.String,
   organizationId: Schema.String,
   subtitle: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
-  createdAt: Schema.DateFromSelf,
+  createdAt: Schema.Union(Schema.Date, Schema.DateFromSelf),
 });
 
 export class OrgAndMember extends Schema.Class<OrgAndMember>("OrgAndMember")({
@@ -33,7 +32,7 @@ export class CurrentOrgAndMember extends Context.Tag(
 export class OrgMiddleware extends HttpApiMiddleware.Tag<OrgMiddleware>()(
   "@reintersect/middleware/org",
   {
-    failure: Schema.Union(UnauthorizedError, BetterAuthError),
+    failure: Schema.Union(UnauthorizedError, BetterAuthError, DbError, RedisError),
     provides: CurrentOrgAndMember,
   },
 ) {}
@@ -41,7 +40,7 @@ export class OrgMiddleware extends HttpApiMiddleware.Tag<OrgMiddleware>()(
 export class OrgRpcMiddleware extends RpcMiddleware.Tag<OrgRpcMiddleware>()(
   "@reintersect/middleware/org/Rpc",
   {
-    failure: Schema.Union(UnauthorizedError, BetterAuthError),
+    failure: Schema.Union(UnauthorizedError, BetterAuthError, DbError, RedisError),
     provides: CurrentOrgAndMember,
   },
 ) {}

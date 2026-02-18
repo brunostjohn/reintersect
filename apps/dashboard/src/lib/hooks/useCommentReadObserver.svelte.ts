@@ -1,7 +1,7 @@
+import type { QueryResultType } from "@rocicorp/zero";
+import { mutators, queries } from "@reintersect/backend/zero";
 import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
-import { queries, mutators } from "@reintersect/backend/zero";
-import type { QueryResultType } from "@rocicorp/zero";
 import { invariant } from "$lib/utils";
 
 type ReplyType = NonNullable<
@@ -44,22 +44,24 @@ class CommentReadObserverStore {
     this.#getOptions = getOptions;
     this.#comment = $derived(this.#getOptions().subreply ?? this.#getOptions().reply);
     this.#isSubreply = $derived(!!this.#getOptions().subreply);
-    
+
     const opts = getOptions();
     if (opts.subreply) {
       this.#isSubscribed = useZeroQuery(() =>
         queries.posts.isSubscribedToComment({
           commentId: this.#getOptions().subreply!.repliesToId!,
-        })
+        }),
       );
     } else {
       this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId })
+        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId }),
       );
     }
-    this.#lastSeenTime = $derived(this.#isSubreply
-      ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
-      : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime);
+    this.#lastSeenTime = $derived(
+      this.#isSubreply
+        ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
+        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime,
+    );
 
     $effect(() => {
       // Wait for the subscription query to finish loading (complete), not just for data to exist
@@ -114,7 +116,7 @@ class CommentReadObserverStore {
 
     invariant(this.#comment?.id, "Comment ID is required");
     this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment.id }));
-  };
+  }
 }
 
 export const useCommentReadObserver = (options: () => UseCommentReadObserverOptions) =>

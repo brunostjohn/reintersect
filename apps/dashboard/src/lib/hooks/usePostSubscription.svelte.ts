@@ -1,8 +1,8 @@
-import { queries, mutators } from "@reintersect/backend/zero";
 import { createId } from "@paralleldrive/cuid2";
-import { dev, invariant } from "$lib/utils";
+import { mutators, queries } from "@reintersect/backend/zero";
 import { toast } from "svelte-sonner";
 import { useZero, useZeroQuery } from "$lib/components/zero";
+import { dev, invariant } from "$lib/utils";
 
 interface UsePostSubscriptionOptions {
   postId: string;
@@ -19,7 +19,7 @@ class PostSubscriptionStore {
     invariant(this.#postId, "Post ID is required");
 
     this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribed({ postId: this.#postId })
+      queries.posts.isSubscribed({ postId: this.#postId }),
     );
   }
 
@@ -35,7 +35,7 @@ class PostSubscriptionStore {
         postId,
         id: createId(),
         receiveNotifications: true,
-      })
+      }),
     );
 
     const newServer = server.catch((e) => {
@@ -56,7 +56,7 @@ class PostSubscriptionStore {
         postId,
         id: createId(),
         receiveNotifications: false,
-      })
+      }),
     );
 
     const newServer = server.catch((e) => {
@@ -72,9 +72,8 @@ class PostSubscriptionStore {
   toggle = () => {
     if (this.isSubscribed) {
       return this.unsubscribe();
-    } else {
-      return this.subscribe();
     }
+    return this.subscribe();
   };
 }
 

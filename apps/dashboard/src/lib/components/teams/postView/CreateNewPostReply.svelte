@@ -45,14 +45,8 @@
   };
 </script>
 
-<div
-  class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4"
-  class:sticky={shouldStick}
-  class:backdrop-blur-lg={shouldStick}
-  class:backdrop-brightness-50={shouldStick}
-  class:backdrop-saturate-200={shouldStick}
-  class:bottom-8={shouldStick}
->
+<!-- <div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4"> -->
+<div class="-mt-2 flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
   <Tiptap
     type="comments"
     fuckYourPadding
@@ -71,3 +65,4 @@
     class="ml-auto"
   />
 </div>
+<!-- </div> -->
