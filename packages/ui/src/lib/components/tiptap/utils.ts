@@ -31,8 +31,7 @@ const isEmptyBlock = (block: JSONContent) => {
   if (!ACCEPTED_TYPES.includes(block.type ?? "")) return false;
 
   if (
-    !("content" in block) ||
-    !block.content?.length ||
+    !("content" in block && block.content?.length) ||
     (block.type === "text" && (!("text" in block) || block.text?.trim().length === 0))
   ) {
     return true;
@@ -47,7 +46,7 @@ const isEmptyBlock = (block: JSONContent) => {
 };
 
 export const isEmptyContent = (content: JSONContent) => {
-  if (!content || !content.content || !content.content.length) return true;
+  if (!(content && content.content && content.content.length)) return true;
   return content.content.every(isEmptyBlock);
 };
 
@@ -150,4 +149,36 @@ export const hasInteractiveNode = (content: JSONContent) => {
     }
   }
   return false;
+};
+
+export const hasMarks = (
+  content: JSONContent | null | undefined,
+  marksToCheck: readonly string[],
+) => {
+  if (!content?.content) return false;
+
+  for (const node of content.content) {
+    if (node.content && hasMarks(node, marksToCheck)) return true;
+    if (node.marks?.some((m) => marksToCheck.includes(m.type))) return true;
+  }
+  return false;
+};
+
+export const stripMarks = (content: JSONContent, marksToStrip: readonly string[]) => {
+  const node: JSONContent = { ...content };
+
+  if (node.content?.length) {
+    node.content = node.content.map((child) => stripMarks(child, marksToStrip));
+  }
+
+  if (node.marks?.length) {
+    const filtered = node.marks.filter((m) => !marksToStrip.includes(m.type));
+    if (filtered.length) {
+      node.marks = filtered;
+    } else {
+      delete node.marks;
+    }
+  }
+
+  return node;
 };
