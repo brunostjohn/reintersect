@@ -53,6 +53,29 @@ export class InviteRPC extends RpcGroup.make(
 ) {}
 
 export class MemberRPC extends RpcGroup.make(
+  Rpc.make("GetAllTokens", {
+    success: Schema.Struct({
+      intercom: Schema.Struct({
+        token: Schema.String,
+        hash: Schema.String,
+      }),
+      featurebase: Schema.Struct({
+        token: Schema.String,
+        hash: Schema.String,
+      }),
+      meilisearch: Schema.Struct({
+        token: Schema.String,
+      }),
+    }),
+    error: Schema.Union(
+      GenericError,
+      HashError,
+      BetterAuthError,
+      S3Error,
+      DbError,
+      MeilisearchError,
+    ),
+  }).middleware(OrgRpcMiddleware),
   Rpc.make("GetIntercomJWT", {
     success: Schema.Struct({
       token: Schema.String,
