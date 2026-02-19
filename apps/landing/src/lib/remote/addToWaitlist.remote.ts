@@ -25,8 +25,6 @@ export const addToWaitlist = effectForm(
     const resend = yield* Resend;
     const db = yield* PrismaService;
 
-    return yield* Effect.fail(new Error("Not implemented"));
-
     // yield* checkBotId;
 
     yield* resend.contacts.create({
