@@ -319,14 +319,23 @@ export const auth = betterAuth({
         });
 
         if (!existingUser) {
+          const now = new Date();
+          const { result: invite } = await db.invitation.findFirst({
+            where: {
+              email,
+              status: "pending",
+              expiresAt: { gt: now },
+            },
+          });
+
           const { result: waitlist } = await db.waitlist.findFirst({
             where: { email },
           });
 
-          if (!waitlist?.accepted) {
+          if (!(waitlist?.accepted || invite)) {
             log.debug(
               { email, otp, type },
-              "Rejecting user who doesn't already exist, and is not accepted",
+              "Rejecting user who doesn't already exist, and is not accepted or invited",
             );
             throw new APIError("FORBIDDEN", {
               message: "You are not allowed to sign in",
