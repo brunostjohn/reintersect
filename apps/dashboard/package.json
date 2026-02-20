@@ -48,6 +48,8 @@
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@vercel/analytics": "catalog:",
+    "@vercel/speed-insights": "catalog:",
     "@rocicorp/logger": "catalog:",
     "@rocicorp/resolver": "catalog:",
     "@rocicorp/zero": "catalog:",
