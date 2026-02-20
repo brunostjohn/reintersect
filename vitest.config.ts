@@ -5,6 +5,7 @@ export default defineConfig({
     projects: [
       "packages/*",
       "apps/*",
+      "!apps/mobile",
       "!packages/prisma-extension-redis",
       "!packages/frecency",
       "!packages/database",

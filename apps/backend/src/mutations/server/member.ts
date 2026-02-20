@@ -36,21 +36,36 @@ export const memberServerMutators = {
       yield* assert(!!memberProfile.user!.firstName, "User first name not found");
       yield* assert(!!memberProfile.user!.lastName, "User last name not found");
 
+      // Trim input values
+      const trimmedFirstName = firstName?.trim();
+      const trimmedLastName = lastName?.trim();
+      const trimmedSubtitle = subtitle?.trim();
+
       yield* memberClientMutators.updateProfile.effect({
-        args: { firstName, lastName, subtitle },
+        args: {
+          firstName: trimmedFirstName,
+          lastName: trimmedLastName,
+          subtitle: trimmedSubtitle,
+        },
         ctx: { memberId, userId, orgId, ...restCtx },
       });
+
+      // Compute the effective values for Meilisearch indexing
+      const effectiveFirstName = trimmedFirstName ?? memberProfile.user!.firstName!;
+      const effectiveLastName = trimmedLastName ?? memberProfile.user!.lastName!;
+      const effectiveSubtitle = trimmedSubtitle ?? memberProfile.subtitle;
+      const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
 
       const task = yield* meilisearch.members.addDocument({
         id: memberProfile.id,
         userId: memberProfile.user!.id,
-        firstName: memberProfile.user!.firstName!,
-        lastName: memberProfile.user!.lastName!,
-        subtitle: memberProfile.subtitle ?? undefined,
+        firstName: effectiveFirstName,
+        lastName: effectiveLastName,
+        subtitle: effectiveSubtitle ?? undefined,
         avatar: yield* getFile({ key: memberProfile.user!.image }),
         orgId: memberProfile.organizationId,
         createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
-        name: `${memberProfile.user!.firstName} ${memberProfile.user!.lastName}`,
+        name,
         email: memberProfile.user!.email,
       });
 

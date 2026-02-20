@@ -1,13 +1,12 @@
-import { Schema, Effect, Option, Array, pipe, Channel, Sink, Stream } from "effect";
-import type { ChainableCommander, Redis, Cluster } from "ioredis";
-import { RedisClientService } from "@/services";
-import { RedisError } from "@/errors";
+import type { ChainableCommander, Cluster, Redis } from "ioredis";
 import type { DigestOptions, Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
-import { NotificationsOnWorker } from "@/worker/services";
+import { RedisError } from "@/errors";
 import { NotificationSchema } from "@/schema";
-import { NodeInspectSymbol } from "effect/Inspectable";
+import { RedisClientService } from "@/services";
+import { NotificationsOnWorker } from "@/worker/services";
 
 export const digestPayloadSchema = Schema.Struct({
   memberId: Schema.String,
@@ -130,7 +129,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 });
 
 export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
-  function* (deleteKey: string) {
+  function* (deleteKey: NotificationDeleteKey) {
     const db = yield* PrismaService;
     const notifications = yield* db.notification.findMany({
       where: {

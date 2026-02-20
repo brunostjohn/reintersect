@@ -1,11 +1,12 @@
-import { defineServerEffectMutator } from "@/zero/effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { assertCuid } from "@/effectUtils";
-import { TransactionService } from "@/zero/effect/txnService";
-import { PosthogService } from "@/services";
-import { builder } from "@/zero";
 import { teamMemberClientMutators } from "@/mutations/client";
+import { BackgroundJobs, Notifications, PosthogService } from "@/services";
+import { CreateTeamMemberDeleteKey } from "@/worker/notifications/utils";
+import { builder } from "@/zero";
+import { defineServerEffectMutator } from "@/zero/effect/server";
+import { TransactionService } from "@/zero/effect/txnService";
 
 export const teamMemberServerMutators = {
   add: defineServerEffectMutator(
@@ -17,6 +18,7 @@ export const teamMemberServerMutators = {
     Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
+      const notify = yield* Notifications;
 
       yield* Effect.log(
         { teamSlug, memberId, id, addedBy: ctx.memberId, orgId: ctx.orgId },
@@ -32,13 +34,24 @@ export const teamMemberServerMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (team.pipe(Option.isSome)) {
+        const teamData = yield* team;
+
+        yield* notify("added-to-circle", {
+          payload: {
+            teamId: teamData.id,
+            memberId,
+          },
+          actorId: ctx.memberId,
+          idempotencyKey: id,
+        });
+
         yield* posthog.capture({
           distinctId: ctx.userId,
           event: "team_member_added",
           properties: {
             teamSlug,
             memberId,
-            teamId: (yield* team)?.id,
+            teamId: teamData.id,
           },
           groups: {
             company: ctx.orgId,
@@ -56,6 +69,7 @@ export const teamMemberServerMutators = {
     Effect.fn("teamMember.remove.server")(function* ({ args: { teamSlug, memberId }, ctx }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
+      const schedule = yield* BackgroundJobs;
 
       yield* Effect.log(
         { teamSlug, memberId, removedBy: ctx.memberId, orgId: ctx.orgId },
@@ -71,13 +85,20 @@ export const teamMemberServerMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (team.pipe(Option.isSome)) {
+        const teamData = yield* team;
+
+        yield* schedule("remove-notifications", {
+          payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
+          idempotencyKey: `${teamData.id}-${memberId}`,
+        });
+
         yield* posthog.capture({
           distinctId: ctx.userId,
           event: "team_member_removed",
           properties: {
             teamSlug,
             memberId,
-            teamId: (yield* team)?.id,
+            teamId: teamData.id,
           },
           groups: {
             company: ctx.orgId,

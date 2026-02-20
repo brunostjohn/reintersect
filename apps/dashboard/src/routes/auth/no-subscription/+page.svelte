@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LogoOnly } from "$lib/components";
   import { Button, Card, Tabs } from "@reintersect/ui";
-  import { LoaderCircle, Telescope } from "@reintersect/ui/icons";
+  import { ArrowLeftIcon, LoaderCircle, Telescope } from "@reintersect/ui/icons";
   import { resolve } from "$app/paths";
   import { auth } from "$lib/authClient";
   import { captureException } from "@sentry/sveltekit";
@@ -9,6 +9,7 @@
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
   import { createMutation } from "@tanstack/svelte-query";
+  import { goto } from "$app/navigation";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
@@ -46,6 +47,16 @@
   useTitle((ts) => {
     ts.title = "Plan | Reintersect";
   });
+
+  const handleUseDifferentWorkspace = async () => {
+    const { error } = await auth.organization.setActive({ organizationId: null });
+    if (error) {
+      captureException(error);
+      toast.error("Failed to use different workspace. Please try again.");
+    }
+
+    goto(resolve("/auth/pick-org"));
+  };
 </script>
 
 {#snippet cartographerCard()}
@@ -96,7 +107,7 @@
       <div class="grid gap-3"></div>
       <Button
         type="submit"
-        class="mx-auto w-full max-w-sm bg-brand-700 text-white hover:bg-brand-600"
+        class="mx-auto mt-2 w-full max-w-sm bg-brand-700 text-white hover:bg-brand-600"
         onclick={() => mutation.mutate()}
         disabled={mutation.isPending}
       >
@@ -106,6 +117,13 @@
           Continue
         {/if}
       </Button>
+      <button
+        type="button"
+        class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+        onclick={() => handleUseDifferentWorkspace()}
+      >
+        <ArrowLeftIcon class="size-4" /> Use different workspace
+      </button>
     </div>
   </div>
   <!-- <div

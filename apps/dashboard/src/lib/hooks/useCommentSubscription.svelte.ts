@@ -1,9 +1,9 @@
-import { queries, mutators } from "@reintersect/backend/zero";
-import { createId } from "@paralleldrive/cuid2";
-import { dev, invariant } from "$lib/utils";
-import { toast } from "svelte-sonner";
-import { useZero, useZeroQuery, Z } from "$lib/components/zero";
 import type { Schema } from "@reintersect/backend/zero";
+import { createId } from "@paralleldrive/cuid2";
+import { mutators, queries } from "@reintersect/backend/zero";
+import { toast } from "svelte-sonner";
+import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
+import { dev, invariant } from "$lib/utils";
 
 interface UseCommentSubscriptionOptions {
   commentId: string;
@@ -20,7 +20,7 @@ class CommentSubscriptionStore {
     invariant(this.#commentId, "Comment ID is required");
 
     this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribedToComment({ commentId: this.#commentId })
+      queries.posts.isSubscribedToComment({ commentId: this.#commentId }),
     );
   }
 
@@ -36,7 +36,7 @@ class CommentSubscriptionStore {
         commentId,
         id: createId(),
         receiveNotifications: true,
-      })
+      }),
     );
 
     const newServer = server.catch((e) => {
@@ -57,7 +57,7 @@ class CommentSubscriptionStore {
         commentId,
         id: createId(),
         receiveNotifications: false,
-      })
+      }),
     );
 
     const newServer = server.catch((e) => {
@@ -73,9 +73,8 @@ class CommentSubscriptionStore {
   toggle = () => {
     if (this.isSubscribed) {
       return this.unsubscribe();
-    } else {
-      return this.subscribe();
     }
+    return this.subscribe();
   };
 }
 

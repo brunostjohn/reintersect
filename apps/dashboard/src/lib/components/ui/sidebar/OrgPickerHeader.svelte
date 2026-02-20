@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Avatar, Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
-  import { Check, ChevronsUpDown, Search } from "@reintersect/ui/icons";
+  import { Check, ChevronsUpDown, LoaderCircle, Search } from "@reintersect/ui/icons";
   import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { composerState } from "$lib/components/composer";
   import NewOrgDialog from "./NewOrgDialog.svelte";
   import { auth } from "$lib/authClient";
@@ -14,6 +14,7 @@
   import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { page } from "$app/state";
+  import { optionOrAlt } from "$lib/hooks/isMac.svelte";
 
   const thisOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
 
@@ -29,21 +30,27 @@
 
   const qc = useQueryClient();
 
-  const onPick = async (organizationId: string) => {
-    const { error } = await auth.organization.setActive({ organizationId });
-    if (error) {
+  const pickOrgMutation = createMutation(() => ({
+    mutationKey: ["pickOrg"],
+    mutationFn: async (organizationId: string) => {
+      await auth.organization.setActive({ organizationId, fetchOptions: { throw: true } });
+    },
+    onSuccess: async () => {
+      await goto(resolve("/"));
+    },
+    onSettled: async () => {
+      await qc.refetchQueries({ queryKey: ["authContext"] });
+    },
+    onError: (error) => {
       captureException(error);
       toast.error("Failed to set active organization.", {
         description: dev ? error.message : "Please try again later.",
       });
-      return;
-    }
-    // navigate to the home page
-    goto(resolve("/"));
+    },
+  }));
 
-    // mega data nuke
-    await qc.invalidateQueries({ queryKey: ["session"] });
-    await qc.invalidateQueries({ refetchType: "all" });
+  const onPick = async (organizationId: string) => {
+    pickOrgMutation.mutate(organizationId);
   };
 </script>
 
@@ -55,7 +62,7 @@
           {...props}
           class="flex flex-row items-center gap-2 p-2"
           variant="ghost"
-          disabled={!myOrgsQuery.current}
+          disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
         >
           {#if thisOrg.current}
             <Avatar.Root class="size-6 rounded-md">
@@ -65,6 +72,9 @@
               </Avatar.Fallback>
             </Avatar.Root>
             <p class="font-medium">{thisOrg.current?.name}</p>
+            {#if pickOrgMutation.isPending}
+              <LoaderCircle class=" size-4 animate-spin" />
+            {/if}
           {:else}
             <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
             <Skeleton class="h-4 w-24" />
@@ -99,7 +109,7 @@
       onclick={() => (composerState.open = true)}
     >
       New Conversation
-      <span class="text-xs text-muted-foreground">⎇N</span>
+      <span class="text-xs text-muted-foreground">{optionOrAlt}+N</span>
     </Button>
     <Button
       variant="secondary"

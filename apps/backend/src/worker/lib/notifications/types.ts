@@ -1,6 +1,7 @@
-import { Effect, Schema } from "effect";
-import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import { ParseError } from "effect/ParseResult";
+import type { Effect, Schema } from "effect";
+import type { ParseError } from "effect/ParseResult";
+import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
+import type { NotificationDeleteKey } from "@/worker/notifications/utils";
 
 export interface Notification {
   primaryAction?:
@@ -16,7 +17,7 @@ export interface Notification {
       }
     | undefined;
   tags: string[];
-  deleteKeys: string[];
+  deleteKeys: NotificationDeleteKey[];
   subject: string;
   body: string;
   redirectUrl?: string;
@@ -28,6 +29,10 @@ export interface DigestOptions {
   key: string;
   amount: number;
   unit: "minutes" | "hours" | "days" | "seconds" | "weeks" | "months";
+}
+
+export interface CreateNotifcationContext {
+  actorId?: string;
 }
 
 export interface CreateUndigestedNotificationJobOptions<
@@ -42,14 +47,14 @@ export interface CreateUndigestedNotificationJobOptions<
   payload: Schema.Struct<Fields>;
   membersToNotify: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    actorId?: string,
+    context: CreateNotifcationContext,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
   create: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
+    context: CreateNotifcationContext,
   ) => Effect.Effect<Notification, Errors, Dependencies>;
   digest?: undefined;
 }
-
 export interface CreateDigestedNotificationJobOptions<
   Id extends string,
   Fields extends Schema.Struct.Fields,
@@ -69,7 +74,7 @@ export interface CreateDigestedNotificationJobOptions<
   payload: Schema.Struct<Fields>;
   membersToNotify: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-    actorId?: string,
+    context: CreateNotifcationContext,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
   digest: Digest;
   createFirst: (
@@ -155,7 +160,7 @@ export interface CreateDigestedNotificationReturn<
     >;
     run: (
       payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-      actorId: string | undefined,
+      context: CreateNotifcationContext,
     ) => Effect.Effect<void, FirstErrors, FirstDependencies>;
   };
   digested: {
@@ -169,7 +174,7 @@ export interface CreateDigestedNotificationReturn<
     >;
     run: (
       payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-      actorId: string | undefined,
+      context: CreateNotifcationContext,
     ) => Effect.Effect<void, DigestedErrors, DigestedDependencies>;
   };
 }

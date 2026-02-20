@@ -27,6 +27,13 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       return {
         getConnection: redis,
+        get: Effect.fn("redis.get")(function* (key: string) {
+          return yield* Effect.tryPromise({
+            try: async () => await redis.get(key),
+            catch: (error) =>
+              new RedisError({ message: "Failed to get value", originalError: error }),
+          });
+        }),
         // eslint-disable-next-line require-yield
         subscribe: Effect.fn("redis.subscribe")(function* <
           A extends string | Buffer<ArrayBufferLike>,

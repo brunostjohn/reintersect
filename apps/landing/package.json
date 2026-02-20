@@ -7,9 +7,7 @@
     "build": "vite build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "deploy:dev": "wrangler pages deploy --branch dev",
-    "deploy:prod": "wrangler pages deploy",
-    "dev": "vite dev",
+    "dev": "infisical run --env=dev -- vite dev",
     "format": "prettier --write .",
     "lint": "eslint --ext .js,.ts,.svelte .",
     "prepare": "svelte-kit sync || echo ''",
@@ -17,6 +15,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@effect/experimental": "catalog:",
+    "@prisma/adapter-pg": "catalog:",
+    "@qwik.dev/partytown": "catalog:",
+    "posthog-js": "catalog:",
+    "@reintersect/database": "workspace:*",
+    "@reintersect/effect-services": "workspace:*",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
@@ -27,10 +31,12 @@
     "@sveltejs/adapter-vercel": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@tanstack/svelte-query": "catalog:",
     "@testing-library/svelte": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@types/bun": "catalog:",
     "autoprefixer": "catalog:",
+    "effect": "catalog:",
     "eslint": "catalog:",
     "fuse.js": "catalog:",
     "jsdom": "catalog:",
@@ -53,8 +59,10 @@
     "@sveltejs/enhanced-img": "catalog:",
     "@vercel/analytics": "catalog:",
     "@vercel/speed-insights": "catalog:",
+    "botid": "^1.5.10",
     "resend": "catalog:",
     "svelte-meta-tags": "catalog:",
+    "torph": "catalog:",
     "zod": "catalog:"
   }
 }

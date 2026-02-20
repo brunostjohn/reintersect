@@ -1,15 +1,13 @@
-import { StarterKit } from "@tiptap/starter-kit";
-import Placeholder from "@tiptap/extension-placeholder";
-import { Typography } from "@tiptap/extension-typography";
+import type { Contexts } from "../context";
 import type { TiptapProps } from "../Tiptap.svelte";
 import { Emoji } from "@tiptap/extension-emoji";
-import { emojiSuggestion } from "../emoji";
+import Placeholder from "@tiptap/extension-placeholder";
+import { Typography } from "@tiptap/extension-typography";
+import { StarterKit } from "@tiptap/starter-kit";
 import { EditorIdExtension } from "../editorIdExtension";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
-import { createLowlight, all } from "lowlight";
-import { ignoreEnter } from "../ignoreEnter";
+import { emojiSuggestion } from "../emoji";
 import { ignoreCmdEnter } from "../ignoreCmdEnter";
-import type { Contexts } from "../context";
+import { ignoreEnter } from "../ignoreEnter";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -19,7 +17,6 @@ type ExtensionConfig = TiptapProps & {
 
 export const getTitleExtensions = (config: ExtensionConfig) => {
   const { placeholder = "What is this post about?", editorId = "", contexts } = config;
-  const lowlight = createLowlight(all);
 
   return [
     EditorIdExtension.configure({
@@ -36,9 +33,12 @@ export const getTitleExtensions = (config: ExtensionConfig) => {
       bulletList: false,
       orderedList: false,
       listItem: false,
-    }),
-    CodeBlockLowlight.configure({
-      lowlight,
+      bold: false,
+      link: false,
+      italic: false,
+      underline: false,
+      strike: false,
+      code: false,
     }),
     Typography.configure({}),
     Emoji.configure({ suggestion: emojiSuggestion }),

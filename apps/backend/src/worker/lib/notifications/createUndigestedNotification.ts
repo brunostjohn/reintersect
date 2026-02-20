@@ -1,9 +1,7 @@
-import { Schema, Effect } from "effect";
-import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import { CreateUndigestedNotificationJobOptions } from "./types";
+import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
+import type { CreateNotifcationContext, CreateUndigestedNotificationJobOptions } from "./types";
+import { Effect, Schema } from "effect";
 import { createNotifications } from "./util";
-import { Channel, Sink, Stream } from "effect";
-import { NodeInspectSymbol } from "effect/Inspectable";
 
 export const createUndigestedNotification = <
   Id extends string,
@@ -31,10 +29,10 @@ export const createUndigestedNotification = <
     isDigested: false,
     run: Effect.fn(`notifications.${id}.run`)(function* (
       payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-      actorId: string | undefined,
+      context: CreateNotifcationContext,
     ) {
-      const members = yield* membersToNotify(payload, actorId);
-      const notification = yield* create(payload);
+      const members = yield* membersToNotify(payload, context);
+      const notification = yield* create(payload, context);
       yield* createNotifications(members, { ...notification, notificationType: id });
     }),
     isJob: (jobId: string) => jobId.startsWith(id),

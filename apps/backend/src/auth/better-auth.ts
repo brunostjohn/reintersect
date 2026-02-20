@@ -100,17 +100,26 @@ export const auth = betterAuth({
         };
       }
 
-      const { result: member } = await db.member.findFirst({
-        where: {
-          organizationId: orgId,
-          userId: user.id,
-        },
-      });
+      try {
+        const { result: member } = await db.member.findFirst({
+          where: {
+            organizationId: orgId,
+            userId: user.id,
+          },
+        });
 
-      return {
-        session: { ...session, activeMemberId: member?.id },
-        user,
-      };
+        return {
+          session: { ...session, activeMemberId: member?.id },
+          user,
+        };
+      } catch (error) {
+        captureException(error);
+        log.error({ error, orgId, userId: user.id }, "Failed to get member in customSession");
+        return {
+          session,
+          user,
+        };
+      }
     }),
     organization({
       ac,
@@ -310,14 +319,23 @@ export const auth = betterAuth({
         });
 
         if (!existingUser) {
+          const now = new Date();
+          const { result: invite } = await db.invitation.findFirst({
+            where: {
+              email,
+              status: "pending",
+              expiresAt: { gt: now },
+            },
+          });
+
           const { result: waitlist } = await db.waitlist.findFirst({
             where: { email },
           });
 
-          if (!waitlist?.accepted) {
+          if (!(waitlist?.accepted || invite)) {
             log.debug(
               { email, otp, type },
-              "Rejecting user who doesn't already exist, and is not accepted",
+              "Rejecting user who doesn't already exist, and is not accepted or invited",
             );
             throw new APIError("FORBIDDEN", {
               message: "You are not allowed to sign in",
@@ -409,6 +427,10 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 365,
     updateAge: 60 * 60 * 24 * 30,
+    cookieCache: {
+      enabled: true,
+      maxAge: 5 * 60,
+    },
   },
   databaseHooks: {
     session: {
@@ -455,19 +477,25 @@ export const auth = betterAuth({
           return ctx.context.returned;
         }
 
-        const { user } = ctx.context.returned as { user: { image: string | null } };
+        try {
+          const { user } = ctx.context.returned as { user: { image: string | null } };
 
-        if (user && user.image) {
-          const url = await getFile({ key: user.image });
+          if (user && user.image) {
+            const url = await getFile({ key: user.image });
 
-          return {
-            ...ctx.context.returned,
-            user: {
-              // @ts-expect-error - user is not in the type, this is fine
-              ...ctx.context.returned.user,
-              image: url,
-            },
-          };
+            return {
+              ...ctx.context.returned,
+              user: {
+                // @ts-expect-error - user is not in the type, this is fine
+                ...ctx.context.returned.user,
+                image: url,
+              },
+            };
+          }
+        } catch (error) {
+          captureException(error);
+          log.error({ error }, "Failed to get user image in provideImage hook");
+          throw error;
         }
 
         return ctx.context.returned;

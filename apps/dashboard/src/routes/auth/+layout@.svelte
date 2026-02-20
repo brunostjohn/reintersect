@@ -6,6 +6,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { useTitleOverride } from "$lib/hooks";
+  import { dev } from "$lib/utils";
 
   interface Props {
     children: Snippet;
@@ -16,45 +17,52 @@
   const authQuery = createAuthQuery();
 
   // @ts-expect-error - this exists
-  const assertOrganization = () => !!authQuery.data?.session?.activeOrganizationId;
-  const assertUser = () => !!authQuery.data?.user?.id;
-  const assertUserCompletedOnboarding = () =>
+  const assertOrganization = (data: typeof authQuery.data) => !!data?.session?.activeOrganizationId;
+  const assertUser = (data: typeof authQuery.data) => !!data?.user?.id;
+  const assertUserCompletedOnboarding = (data: typeof authQuery.data) =>
     // @ts-expect-error - this exists
-    !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
-  const assertActiveSubscription = () => !!authQuery.data?.activeSubscription;
+    !!data?.user?.firstName && !!data?.user?.lastName;
+  const assertActiveSubscription = (data: typeof authQuery.data) => !!data?.activeSubscription;
 
   onMount(() => {
-    authQuery.refetch().then(() => {
-      if (!assertUser()) {
+    authQuery.refetch().then((a) => {
+      if (!assertUser(a.data)) {
+        if (dev) console.warn("no user, redirecting to auth");
         return;
       }
 
-      if (!assertUserCompletedOnboarding()) {
+      if (!assertUserCompletedOnboarding(a.data)) {
+        if (dev) console.warn("no user completed onboarding, redirecting to onboarding");
         goto(resolve("/onboarding"));
         return;
       }
 
-      if (!assertOrganization() && page.url.pathname !== "/auth/pick-org") {
+      if (!assertOrganization(a.data) && page.url.pathname !== "/auth/pick-org") {
+        if (dev) console.warn("no organization, redirecting to pick org");
         goto(resolve("/auth/pick-org"));
         return;
       }
 
       if (
-        !assertActiveSubscription() &&
+        !assertActiveSubscription(a.data) &&
         page.url.pathname !== "/auth/no-subscription" &&
         page.url.pathname !== "/auth/pick-org"
       ) {
+        if (dev) console.warn("no active subscription, redirecting to no subscription");
         goto(resolve("/auth/no-subscription"));
         return;
       }
 
       if (
-        !assertActiveSubscription() &&
+        !assertActiveSubscription(a.data) &&
         (page.url.pathname === "/auth/no-subscription" || page.url.pathname === "/auth/pick-org")
       ) {
+        if (dev)
+          console.warn("no active subscription and on no subscription or pick org page, returning");
         return;
       }
 
+      if (dev) console.warn("redirecting to /");
       goto(resolve("/"));
     });
   });

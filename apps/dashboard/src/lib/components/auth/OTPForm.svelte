@@ -1,7 +1,7 @@
 <script lang="ts">
   import { InputOTP, Button, cn, Label, Form } from "@reintersect/ui";
   import { onMount, tick } from "svelte";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { ArrowLeftIcon, LoaderCircle } from "@reintersect/ui/icons";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { auth } from "$lib/authClient";
   import { page } from "$app/state";
@@ -27,12 +27,25 @@
 
   const queryClient = useQueryClient();
 
+  let hasInvalidOTP = $state(false);
+
   const form = superForm(defaults(effectAdapter(OTPFormSchema)), {
     SPA: true,
     validators: effectClient(OTPFormSchema),
     onUpdate: async ({ result: { type } }) => {
       if (type !== "success") return;
-      await handleContinue();
+
+      try {
+        await handleContinue();
+      } catch (error) {
+        form.reset();
+        captureException(error);
+        toast.error("Something went wrong.", {
+          description: dev
+            ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
+            : "We've encountered an error. Please try again.",
+        });
+      }
     },
   });
 
@@ -43,13 +56,12 @@
   // Auto-focus and select the first OTP input field on mount
   $effect(() => {
     if (!otpRootRef) return;
-    tick().then(() => {
-      const firstInput = otpRootRef?.querySelector<HTMLInputElement>("input");
-      if (firstInput) {
-        firstInput.focus();
-        firstInput.select();
-      }
-    });
+
+    const timeout = setTimeout(() => {
+      otpRootRef?.querySelector<HTMLInputElement>("div > input")?.focus();
+    }, 0);
+
+    return () => clearTimeout(timeout);
   });
 
   const acceptInviteMutation = createMutation(() =>
@@ -83,24 +95,42 @@
       return false;
     }
 
-    const result = await acceptInviteMutation.mutateAsync(inviteId);
-    if (result.invitation?.organizationId) {
-      await auth.organization.setActive({ organizationId: result.invitation.organizationId });
-      window.localStorage.removeItem("reintersect::pendingInviteId");
-      window.localStorage.setItem(
-        "reintersect::acceptedRecentInvite",
-        result.invitation.organizationId
-      );
-    }
+    try {
+      const result = await acceptInviteMutation.mutateAsync(inviteId);
+      if (result.invitation?.organizationId) {
+        await auth.organization.setActive({ organizationId: result.invitation.organizationId });
+        window.localStorage.removeItem("reintersect::pendingInviteId");
+        window.localStorage.setItem(
+          "reintersect::acceptedRecentInvite",
+          result.invitation.organizationId
+        );
+      }
 
-    return { organizationId: result.invitation?.organizationId as string };
+      return { organizationId: result.invitation?.organizationId as string };
+    } catch (error) {
+      captureException(error);
+      localStorage.removeItem("reintersect::pendingInviteId");
+      return false;
+    }
   };
 
   const handleContinue = async () => {
+    hasInvalidOTP = false;
     const { error } = await auth.signIn.emailOtp({
       email: page.state.email ?? "",
       otp: $formData.otp,
     });
+
+    if (error && "code" in error && error.code === "INVALID_OTP") {
+      hasInvalidOTP = true;
+      $formData.otp = "";
+
+      setTimeout(() => {
+        otpRootRef?.querySelector<HTMLInputElement>("div > input")?.focus();
+      }, 10);
+
+      return;
+    }
 
     if (error) {
       await genericErrorHandler(error);
@@ -201,6 +231,7 @@
                 <InputOTP.Root
                   {...props}
                   maxlength={6}
+                  pattern="^[0-9]*$"
                   class="w-full"
                   onComplete={() => submit()}
                   id="otp-{id}"
@@ -226,6 +257,13 @@
             <Form.FieldErrors class="dark:text-red-600" />
           </Form.Field>
         </div>
+
+        {#if hasInvalidOTP}
+          <p class="text-center text-sm font-semibold text-red-600 dark:text-red-500">
+            Invalid OTP. Please try again.
+          </p>
+        {/if}
+
         <Button
           type="submit"
           class="w-full bg-brand-700 text-white hover:bg-brand-600"
@@ -237,6 +275,13 @@
             Sign in
           {/if}
         </Button>
+
+        <a
+          href={resolve("/auth")}
+          class="mx-auto flex w-fit items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+        >
+          <ArrowLeftIcon class="size-4" /> Go back
+        </a>
       </div>
     </div>
   </form>

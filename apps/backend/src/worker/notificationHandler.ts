@@ -1,8 +1,8 @@
-import { Effect, Layer, Sink, Stream, Array, Data } from "effect";
-import { NotificationStream } from "./services";
 import type { Job } from "bullmq";
-import { WorkerData } from "./lib/jobs";
-import { AllNotificationPayloadTypes, notifications } from "./notificationsList";
+import type { WorkerData } from "./lib/jobs";
+import { Array, Data, Effect, Layer, Sink, Stream } from "effect";
+import { type AllNotificationPayloadTypes, notifications } from "./notificationsList";
+import { NotificationStream } from "./services";
 
 export class FailedToFindNotificationForJobError extends Data.TaggedError(
   "FailedToFindNotificationForJobError",
@@ -91,7 +91,7 @@ const runResolvedJob = Effect.fn("runResolvedJob")(function* ({
     const payload = yield* job.parsePayload(payloadUnknown);
     // todo: fix type error
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return yield* job.run(payload as any, actorId);
+    return yield* job.run(payload as any, { actorId });
   }
 
   const { digested, first } = job;
@@ -100,14 +100,14 @@ const runResolvedJob = Effect.fn("runResolvedJob")(function* ({
     const payload = yield* first.parsePayload(payloadUnknown);
     // todo: fix type error
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return yield* first.run(payload as any, actorId);
+    return yield* first.run(payload as any, { actorId });
   }
 
   if (digested.isJob(name)) {
     const payload = yield* digested.parsePayload(payloadUnknown);
     // todo: fix type error
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return yield* digested.run(payload as any);
+    return yield* digested.run(payload as any, { actorId });
   }
 
   return yield* Effect.fail(new FailedToFindNotificationForJobError());

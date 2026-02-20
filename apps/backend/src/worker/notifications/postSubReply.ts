@@ -1,17 +1,16 @@
-import { appUrl, objectIf } from "@/utils";
-import { createNotification } from "../lib/notifications";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Schema, Effect, pipe, Array, Channel, Sink, Stream, Config } from "effect";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { NodeInspectSymbol } from "effect/Inspectable";
+import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { convertToMarkdown, convertToText } from "@/postUtils";
-import { JSONContent } from "@tiptap/core";
-import { S3Service } from "@/services";
-import { getModel, generateText } from "@/ai";
-import { createPostSubReplySummaryPrompt } from "./postSubReply.prompt";
-import { generateHeading } from "./postReply.utils";
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { Array, Config, Effect, pipe, Schema } from "effect";
 import { assert } from "vitest";
+import { generateText, getModel } from "@/ai";
+import { convertToMarkdown, convertToText } from "@/postUtils";
+import { S3Service } from "@/services";
+import { appUrl, objectIf } from "@/utils";
+import { createNotification } from "@/worker/lib/notifications";
+import { generateHeading } from "./postReply.utils";
+import { createPostSubReplySummaryPrompt } from "./postSubReply.prompt";
+import { CreatePostDeleteKey, CreateReplyDeleteKey, CreateTeamDeleteKey } from "./utils";
 
 export const PostSubReplyNotification = createNotification({
   id: "new-post-subreply",
@@ -26,7 +25,7 @@ export const PostSubReplyNotification = createNotification({
   },
   membersToNotify: Effect.fn("PostSubReplyNotification.membersToNotify")(function* (
     { replyId, repliesToId },
-    actorId,
+    { actorId },
   ) {
     const db = yield* PrismaService;
     yield* Effect.logDebug(
@@ -109,10 +108,10 @@ export const PostSubReplyNotification = createNotification({
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
       deleteKeys: [
-        `team::${reply.post.team.id}`,
-        `post::${reply.post.id}`,
-        `reply::${reply.repliesToId}`,
-        `reply::${replyId}`,
+        CreateTeamDeleteKey(reply.post.team.id),
+        CreatePostDeleteKey(reply.post.id),
+        CreateReplyDeleteKey(reply.repliesToId),
+        CreateReplyDeleteKey(replyId),
       ],
       data: {
         circleId: reply.post.team.id,
@@ -242,7 +241,12 @@ export const PostSubReplyNotification = createNotification({
       body: summary,
       tags: ["circles", "posts"],
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
-      deleteKeys: [`team::${post.team.id}`, `post::${post.id}`, `reply::${repliesToId}`],
+      // Can't directly delete by sub-reply here because it's a digested notification,
+      deleteKeys: [
+        CreateTeamDeleteKey(post.team.id),
+        CreatePostDeleteKey(post.id),
+        CreateReplyDeleteKey(repliesToId),
+      ],
       data: {
         circleId: post.team.id,
         workflow: "new-post-subreply",

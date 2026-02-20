@@ -1,12 +1,12 @@
+import { type Headers as EffectHeaders, HttpServerRequest } from "@effect/platform";
 import { Effect, Option } from "effect";
-import { auth } from "../auth";
-import { HttpServerRequest, Headers as EffectHeaders } from "@effect/platform";
 import {
-  UnauthorizedError,
   BetterAuthError,
+  UnauthorizedError,
   UserAlreadyInvitedToThisOrganisationError,
   UserIsAlreadyAMemberOfThisOrganisationError,
 } from "@/errors";
+import { auth } from "../auth";
 
 const effectHeadersToNormalHeaders = (headers: EffectHeaders.Headers) => {
   const record = headers as Record<string, string>;
@@ -52,6 +52,21 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
       yield* Effect.logDebug("Initializing BetterAuth");
 
       return {
+        subscription: {
+          list: Effect.fn("betterAuth.subscription.list")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.listActiveSubscriptions>[0]>["query"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const subscriptions = yield* Effect.tryPromise({
+              try: async () => await auth.api.listActiveSubscriptions({ headers, query: opts }),
+              catch: (error) => new BetterAuthError({ message: "Failed to list subscriptions" }),
+            });
+
+            return subscriptions;
+          }),
+        },
         session: {
           get: Effect.fn("betterAuth.session.get")(function* (
             headersMaybe?: EffectHeaders.Headers,

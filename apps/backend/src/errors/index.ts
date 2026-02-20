@@ -9,7 +9,6 @@ export * from "./meilisearch";
 export * from "./notifications";
 export * from "./posthog";
 export * from "./redis";
-export * from "./resend";
 export * from "./s3";
 export * from "./stripe";
 export * from "./unpaid";

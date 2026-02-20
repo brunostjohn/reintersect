@@ -1,0 +1,44 @@
+import { queries } from "@reintersect/backend/zero";
+import type { QueryResultType } from "@rocicorp/zero";
+import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+import { Option, pipe, Array, Record } from "effect";
+
+interface UseUnreadCommentsOptions {
+  post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+}
+
+class UnreadCommentsStore {
+  #getOptions: () => UseUnreadCommentsOptions;
+  #post;
+  #auth;
+  unreadCount;
+
+  constructor(options: () => UseUnreadCommentsOptions) {
+    this.#getOptions = options;
+    this.#post = $derived(this.#getOptions().post);
+    this.#auth = useAuthContext();
+    this.unreadCount = $derived(this.#computeUnreadCount());
+  }
+
+  #computeUnreadCount() {
+    if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
+
+    const [parentComments, childComments] = pipe(this.#post.comments, Array.partition((comment) => !!comment.repliesToId));
+
+    const childrenByParentId = pipe(childComments, Array.groupBy((comment) => comment.repliesToId!));
+
+    const unreadParentComments = pipe(parentComments,
+      Array.filter((comment) => comment.authorId !== this.#auth.userId && comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)),
+      Array.length);
+    
+    const unreadChildComments = pipe(parentComments, Array.flatMap((parent) => 
+      Array.filter(Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
+     (child) => child.authorId !== this.#auth.userId && child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0))),
+      Array.length);
+
+    return unreadParentComments + unreadChildComments;
+  }
+}
+
+export const useUnreadComments = (options: () => UseUnreadCommentsOptions) =>
+  new UnreadCommentsStore(options);

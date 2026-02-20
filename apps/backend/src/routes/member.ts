@@ -118,19 +118,31 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
         );
 
+        // Trim string fields
+        const trimmedFirstName = Option.map(firstName, (v) => v.trim());
+        const trimmedLastName = Option.map(lastName, (v) => v.trim());
+        const trimmedEmail = Option.map(email, (v) => v.trim());
+        const trimmedSubtitle = Option.map(subtitle, (v) => v.trim());
+
         if (
-          Option.isSome(firstName) ||
-          Option.isSome(lastName) ||
-          Option.isSome(email) ||
+          Option.isSome(trimmedFirstName) ||
+          Option.isSome(trimmedLastName) ||
+          Option.isSome(trimmedEmail) ||
           Option.isSome(image)
         ) {
+          // Compute the effective first/last name for the full name
+          const effectiveFirstName = Option.getOrElse(trimmedFirstName, () => user.firstName ?? "");
+          const effectiveLastName = Option.getOrElse(trimmedLastName, () => user.lastName ?? "");
+          const name = `${effectiveFirstName} ${effectiveLastName}`.trim();
+
           const userUpdated = yield* db.user
             .update({
               data: {
-                email: Option.getOrUndefined(email),
-                firstName: Option.getOrUndefined(firstName),
+                email: Option.getOrUndefined(trimmedEmail),
+                firstName: Option.getOrUndefined(trimmedFirstName),
                 image: resolvedImage,
-                lastName: Option.getOrUndefined(lastName),
+                lastName: Option.getOrUndefined(trimmedLastName),
+                name,
               },
               where: { id: user.id },
             })
@@ -147,17 +159,17 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             firstName: userUpdated.firstName!,
             id: member.id,
             lastName: userUpdated.lastName!,
-            name: `${userUpdated.firstName} ${userUpdated.lastName}`,
+            name: userUpdated.name,
             orgId: org.id,
             subtitle: member.subtitle ?? undefined,
             userId: userUpdated.id,
           });
         }
 
-        if (Option.isSome(subtitle)) {
+        if (Option.isSome(trimmedSubtitle)) {
           const memberUpdated = yield* db.member
             .update({
-              data: { subtitle: subtitle.value },
+              data: { subtitle: trimmedSubtitle.value },
               include: { user: true },
               where: { id: member.id },
             })
@@ -173,7 +185,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             firstName: memberUpdated.user.firstName!,
             id: memberUpdated.id,
             lastName: memberUpdated.user.lastName!,
-            name: `${memberUpdated.user.firstName} ${memberUpdated.user.lastName}`,
+            name: memberUpdated.user.name,
             orgId: org.id,
             subtitle: memberUpdated.subtitle ?? undefined,
             userId: memberUpdated.user.id,
@@ -233,126 +245,161 @@ export const MemberRPCLive = MemberRPC.toLayer(
   Effect.gen(function* () {
     yield* Effect.logTrace("Initializing MemberRPC");
 
-    return {
-      GetFeaturebaseJWT: Effect.fn("member.getFeaturebaseJWT")(function* (_, { headers }) {
-        const { user } = yield* CurrentOrgAndMember;
-        const auth = yield* BetterAuth;
-        const { getFile } = yield* S3Service;
+    const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(function* (_, { headers }) {
+      const { user } = yield* CurrentOrgAndMember;
+      const auth = yield* BetterAuth;
+      const { getFile } = yield* S3Service;
 
-        const userData = {
-          companies: yield* auth.organisation.list(headers).pipe(
-            Effect.andThen(
-              Array.map(({ id, name, createdAt }) => ({
-                createdAt: createdAt.toISOString(),
-                id,
-                name,
-              })),
-            ),
+      const userData = {
+        companies: yield* auth.organisation.list(headers).pipe(
+          Effect.andThen(
+            Array.map(({ id, name, createdAt }) => ({
+              createdAt: createdAt.toISOString(),
+              id,
+              name,
+            })),
           ),
-          email: user.email,
-          name: `${user.firstName} ${user.lastName}`,
-          profilePicture: user.image
-            ? yield* getFile({ cdn: "apollo", key: user.image })
-            : undefined,
-          userId: user.id,
-        };
+        ),
+        email: user.email,
+        name: `${user.firstName} ${user.lastName}`,
+        profilePicture: user.image ? yield* getFile({ cdn: "apollo", key: user.image }) : undefined,
+        userId: user.id,
+      };
 
-        const jwtSecret = yield* Config.redacted("FEATUREBASE_JWT_SECRET").pipe(
-          Effect.mapError(() => new GenericError({ message: "Failed to get JWT secret" })),
-        );
+      const jwtSecret = yield* Config.redacted("FEATUREBASE_JWT_SECRET").pipe(
+        Effect.mapError(() => new GenericError({ message: "Failed to get JWT secret" })),
+      );
 
-        const token = yield* Effect.try({
-          catch: () => new GenericError({ message: "Failed to sign JWT" }),
-          try: () => sign(userData, Redacted.value(jwtSecret), { algorithm: "HS256" }),
-        });
+      const token = yield* Effect.try({
+        catch: () => new GenericError({ message: "Failed to sign JWT" }),
+        try: () => sign(userData, Redacted.value(jwtSecret), { algorithm: "HS256" }),
+      });
 
-        const hash = yield* createFeaturebaseHash(user.id);
+      const hash = yield* createFeaturebaseHash(user.id);
 
-        return { hash, token };
-      }),
-      GetIntercomJWT: Effect.fn("member.getIntercomJWT")(function* () {
-        const { user } = yield* CurrentOrgAndMember;
+      return { hash, token };
+    });
 
-        const intercomJwt = {
-          user_email: user.email,
-          user_id: user.id,
-        };
+    const GetIntercomJWT = Effect.fn("member.getIntercomJWT")(function* () {
+      const { user } = yield* CurrentOrgAndMember;
 
-        const intercomApiSecret = yield* Config.redacted("INTERCOM_API_SECRET").pipe(
-          Effect.mapError(() => new GenericError({ message: "Failed to get Intercom API secret" })),
-        );
+      const intercomJwt = {
+        user_email: user.email,
+        user_id: user.id,
+      };
 
-        const token = yield* Effect.try({
-          catch: () => new GenericError({ message: "Failed to sign Intercom JWT" }),
-          try: () =>
-            sign(intercomJwt, Redacted.value(intercomApiSecret), {
-              expiresIn: "1h",
-            }),
-        });
+      const intercomApiSecret = yield* Config.redacted("INTERCOM_API_SECRET").pipe(
+        Effect.mapError(() => new GenericError({ message: "Failed to get Intercom API secret" })),
+      );
 
-        const hash = yield* createIntercomHash(user.id);
+      const token = yield* Effect.try({
+        catch: () => new GenericError({ message: "Failed to sign Intercom JWT" }),
+        try: () =>
+          sign(intercomJwt, Redacted.value(intercomApiSecret), {
+            expiresIn: "1h",
+          }),
+      });
 
-        return { hash, token };
-      }),
-      GetMeilisearchJWT: Effect.fn("member.getMeilisearchJWT")(function* () {
-        const { member, org } = yield* CurrentOrgAndMember;
-        const db = yield* PrismaService;
-        const meilisearch = yield* MeilisearchService;
+      const hash = yield* createIntercomHash(user.id);
 
-        const circles = yield* db.team
-          .findMany({
-            where: {
-              orgId: org.id,
-              teamMembers: {
-                some: {
-                  memberId: member.id,
-                },
+      return { hash, token };
+    });
+
+    const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(function* () {
+      const { member, org } = yield* CurrentOrgAndMember;
+      const db = yield* PrismaService;
+      const meilisearch = yield* MeilisearchService;
+
+      const circles = yield* db.team
+        .findMany({
+          where: {
+            orgId: org.id,
+            teamMembers: {
+              some: {
+                memberId: member.id,
               },
             },
-          })
-          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get circles" })));
-
-        const searchRules = {
-          circles: {
-            filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
           },
-          comments: {
-            filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
-          },
-          members: {
-            filter: `orgId = "${org.id}"`,
-          },
-          posts: {
-            filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
-          },
-        } satisfies TokenSearchRules;
+        })
+        .pipe(Effect.mapError(() => new DbError({ message: "Failed to get circles" })));
 
-        const { results: keys } = yield* meilisearch.getKeys({
-          limit: 20,
-          offset: 0,
-        });
+      const searchRules = {
+        circles: {
+          filter: `orgId = "${org.id}" AND id IN [${circles.map(({ id }) => id).join(", ")}]`,
+        },
+        comments: {
+          filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+        },
+        members: {
+          filter: `orgId = "${org.id}"`,
+        },
+        posts: {
+          filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ id }) => id).join(", ")}]`,
+        },
+      } satisfies TokenSearchRules;
 
-        const searchKey = keys.find(
-          ({ name, actions }) =>
-            name === "Default Chat API Key" &&
-            actions.length === 2 &&
-            actions.some((action) => action === "search") &&
-            actions.some((action) => action === "chatCompletions"),
-        );
+      const { results: keys } = yield* meilisearch.getKeys({
+        limit: 20,
+        offset: 0,
+      });
 
-        if (!searchKey) {
-          throw new Error("Search key not found");
-        }
+      const searchKey = keys.find(
+        ({ name, actions }) =>
+          name === "Default Chat API Key" &&
+          actions.length === 2 &&
+          actions.some((action) => action === "search") &&
+          actions.some((action) => action === "chatCompletions"),
+      );
 
-        const token = yield* generateMeilisearchToken({
-          apiKey: searchKey.key,
-          apiKeyUid: searchKey.uid,
-          expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
-          searchRules,
-        });
+      if (!searchKey) {
+        throw new Error("Search key not found");
+      }
 
-        return { token };
+      const token = yield* generateMeilisearchToken({
+        apiKey: searchKey.key,
+        apiKeyUid: searchKey.uid,
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
+        searchRules,
+      });
+
+      return { token };
+    });
+
+    return {
+      GetAllTokens: Effect.fn("member.getAllTokens")(function* (_, { headers }) {
+        const auth = yield* BetterAuth;
+        const { org } = yield* CurrentOrgAndMember;
+
+        const featurebase = yield* GetFeaturebaseJWT(_, headers);
+        const intercom = yield* GetIntercomJWT();
+        const meilisearch = yield* GetMeilisearchJWT();
+        const subscriptions = yield* auth.subscription
+          .list(
+            {
+              customerType: "organization",
+              referenceId: org.id,
+            },
+            headers,
+          )
+          .pipe(
+            Effect.map((subs) => {
+              const activeSub = subs.find((sub) => sub.status === "active");
+              const pastDueSub = subs.find((sub) => sub.status === "past_due");
+              const sub = activeSub ?? pastDueSub;
+              return { subscriptions: subs, activeSubscription: sub };
+            }),
+          );
+
+        return {
+          featurebase,
+          intercom,
+          meilisearch,
+          ...subscriptions,
+        };
       }),
+      GetFeaturebaseJWT,
+      GetIntercomJWT,
+      GetMeilisearchJWT,
       InviteMember: Effect.fn("member.inviteMember")(function* ({ email, role }, { headers }) {
         const { user, member, org } = yield* CurrentPaid;
         const auth = yield* BetterAuth;

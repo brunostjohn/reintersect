@@ -1,11 +1,12 @@
-import { BackgroundJobs, MeilisearchService, Notifications, PosthogService } from "@/services";
-import { defineServerEffectMutator } from "@/zero/effect/server";
 import { type } from "arktype";
 import { Effect, Option } from "effect";
 import { assertCuid } from "@/effectUtils";
 import { commentClientMutators } from "@/mutations/client";
-import { TransactionService } from "@/zero/effect/txnService";
+import { BackgroundJobs, MeilisearchService, Notifications, PosthogService } from "@/services";
+import { CreateReplyDeleteKey } from "@/worker/notifications/utils";
 import { builder } from "@/zero";
+import { defineServerEffectMutator } from "@/zero/effect/server";
+import { TransactionService } from "@/zero/effect/txnService";
 import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
 
 export const commentServerMutators = {
@@ -31,7 +32,7 @@ export const commentServerMutators = {
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
       yield* schedule("remove-notifications", {
-        payload: { deleteKey: `reply::${id}` },
+        payload: { deleteKey: CreateReplyDeleteKey(id) },
         idempotencyKey: id,
       });
       const task = yield* meilisearch.comments.deleteDocument(id);

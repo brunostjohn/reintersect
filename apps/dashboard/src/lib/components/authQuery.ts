@@ -87,15 +87,14 @@ export const createAuthQuery = () =>
   createQuery(() =>
     eq.queryOptions({
       queryKey: ["authContext"],
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: true,
+      // refetchOnWindowFocus: false,
+      // refetchOnReconnect: false,
+      // refetchOnMount: true,
       refetchIntervalInBackground: true,
-      refetchInterval: 12 * 60 * 60 * 1000,
+      refetchInterval: 20 * 1000,
       queryFn: Effect.fnUntraced(function* () {
         const sesh = yield* wrapBetterAuth("Failed to get session", (client) =>
           client.getSession({
-            query: { disableCookieCache: true },
             fetchOptions: { throw: true },
           }),
         );

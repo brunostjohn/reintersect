@@ -55,7 +55,6 @@ export const postQueries = {
         .related("team")
         .one(),
   ),
-
   isSubscribed: defineQuery(
     type({
       postId: "string",
@@ -67,7 +66,6 @@ export const postQueries = {
         .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
         .one()
   ),
-
   isSubscribedToComment: defineQuery(
     type({
       commentId: "string",

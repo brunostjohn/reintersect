@@ -4,6 +4,7 @@ import { DevTools } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
+import { Resend } from "@reintersect/effect-services";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
@@ -44,7 +45,6 @@ import {
   PosthogService,
   RedisClientService,
   RedisKeyValueStoreLayer,
-  Resend,
   S3Service,
   Stripe,
   WaitTokens,

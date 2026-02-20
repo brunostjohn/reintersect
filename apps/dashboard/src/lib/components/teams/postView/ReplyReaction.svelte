@@ -59,7 +59,7 @@
         >
           <div
             class={cn(
-              "pointer-events-none absolute inset-0 rounded-full bg-background transition-all",
+              "pointer-events-none absolute inset-0 rounded-full bg-muted transition-all",
               isReacted
                 ? "bg-opacity-60 group-hover:bg-opacity-50"
                 : "bg-opacity-100 group-hover:bg-opacity-75"

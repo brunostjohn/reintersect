@@ -1,21 +1,21 @@
-import { appendIf } from "../utils";
-import { StarterKit } from "@tiptap/starter-kit";
+import type { Contexts } from "../context";
+import type { TiptapProps } from "../Tiptap.svelte";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
-import GlobalDragHandle from "tiptap-extension-global-drag-handle";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { StarterKit } from "@tiptap/starter-kit";
+import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
-import { Image } from "../image";
+import GlobalDragHandle from "tiptap-extension-global-drag-handle";
+import { EditorIdExtension } from "../editorIdExtension";
+import { emojiSuggestion } from "../emoji";
 import { FileHandler, File as FileNode } from "../file";
 import { HandleFileInsertion, HandleFilePaste } from "../file/handers";
-import type { TiptapProps } from "../Tiptap.svelte";
-import { createLowlight, all } from "lowlight";
-import { Emoji } from "@tiptap/extension-emoji";
-import { emojiSuggestion } from "../emoji";
-import { EditorIdExtension } from "../editorIdExtension";
-import { SlashCommandExtension } from "../slashMenu";
 import { ignoreCmdEnter } from "../ignoreCmdEnter";
-import type { Contexts } from "../context";
+import { Image } from "../image";
+import { SlashCommandExtension } from "../slashMenu";
+import { appendIf } from "../utils";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -23,16 +23,16 @@ type ExtensionConfig = TiptapProps & {
   contexts: Contexts;
 };
 
+const lowlight = createLowlight(all);
+
 export const getPostsExtensions = (config: ExtensionConfig) => {
   const {
     editable = true,
-    placeholder = "Press '/' for commands...",
+    placeholder = "Start typing or press '/' for commands...",
     bubbleMenuContainer = undefined,
     editorId = "",
     contexts,
   } = config;
-
-  const lowlight = createLowlight(all);
 
   return [
     EditorIdExtension.configure({
@@ -53,6 +53,7 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
     }),
     CodeBlockLowlight.configure({
       lowlight,
+      defaultLanguage: "typescript",
     }),
     Typography.configure({}),
     FileNode.configure({ contexts }),

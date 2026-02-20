@@ -1,8 +1,7 @@
 import { Container, Section } from "@react-email/components";
+import { Resend } from "@reintersect/effect-services";
 import { startSpan } from "@sentry/node";
 import { Effect } from "effect";
-import * as React from "react";
-import { Resend } from "@/services";
 import { Button, Text } from "./components";
 import { EmailShell } from "./EmailShell";
 import { resend as resendClient } from "./resend";

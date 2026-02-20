@@ -1,15 +1,22 @@
 import { redis } from "../db";
+import { log } from "../log";
 
 export const secondaryStorage = {
   get: async (key: string) => {
-    const value = await redis.get(`reintersect::bauth::${key}`);
+    const redisKey = `reintersect::bauth::${key}`;
+    const value = await redis.get(redisKey);
+    log.info({ redisKey, found: !!value, valueLength: value?.length }, "secondaryStorage.get");
     return value || null;
   },
   set: async (key: string, value: string, ttl?: number) => {
-    if (ttl) await redis.set(`reintersect::bauth::${key}`, value, "EX", ttl);
-    else await redis.set(`reintersect::bauth::${key}`, value);
+    const redisKey = `reintersect::bauth::${key}`;
+    log.info({ redisKey, ttl, valueLength: value.length }, "secondaryStorage.set");
+    if (ttl) await redis.set(redisKey, value, "EX", ttl);
+    else await redis.set(redisKey, value);
   },
   delete: async (key: string) => {
-    await redis.del(`reintersect::bauth::${key}`);
+    const redisKey = `reintersect::bauth::${key}`;
+    log.info({ redisKey }, "secondaryStorage.delete");
+    await redis.del(redisKey);
   },
 };

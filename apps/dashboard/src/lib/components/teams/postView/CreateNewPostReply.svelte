@@ -4,7 +4,6 @@
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { Tiptap } from "@reintersect/ui/tiptap";
-
   import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zero";
@@ -26,7 +25,6 @@
 
   const updateReadyToSend = useDebounce(() => {
     const newIsEmpty = editorRef?.isContentEmpty() ?? true;
-    previousIsEmpty = isEmpty;
     isEmpty = newIsEmpty;
   }, 100);
 
@@ -47,14 +45,8 @@
   };
 </script>
 
-<div
-  class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4"
-  class:sticky={shouldStick}
-  class:backdrop-blur-lg={shouldStick}
-  class:backdrop-brightness-50={shouldStick}
-  class:backdrop-saturate-200={shouldStick}
-  class:bottom-8={shouldStick}
->
+<!-- <div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4"> -->
+<div class="-mt-2 flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
   <Tiptap
     type="comments"
     fuckYourPadding
@@ -73,3 +65,4 @@
     class="ml-auto"
   />
 </div>
+<!-- </div> -->

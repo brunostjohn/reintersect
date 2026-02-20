@@ -9,12 +9,13 @@
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     teamSlug: string;
+    ref?: HTMLDivElement;
   }
 
-  const { post, teamSlug }: Props = $props();
+  let { post, teamSlug, ref = $bindable() }: Props = $props();
 </script>
 
-<div class="sticky top-0 z-10 mx-auto flex max-w-screen-xl">
+<div class="sticky top-0 z-10 mx-auto flex max-w-screen-xl" bind:this={ref}>
   <div class="relative w-full py-4">
     <ProgressiveBlur position="top" height="150%" />
 

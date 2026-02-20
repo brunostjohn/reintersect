@@ -44,7 +44,6 @@
         await client;
       } catch (e) {
         standardErrorHandler("Failed to create circle", e);
-      } finally {
         isPending = false;
       }
 

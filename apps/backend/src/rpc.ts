@@ -1,4 +1,5 @@
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
+import { ResendError } from "@reintersect/effect-services/errors";
 import { Layer, Schema } from "effect";
 import {
   BetterAuthError,
@@ -9,7 +10,6 @@ import {
   MeilisearchError,
   PosthogError,
   RedisError,
-  ResendError,
   S3Error,
   StripeError,
   UnauthorizedError,
@@ -53,6 +53,29 @@ export class InviteRPC extends RpcGroup.make(
 ) {}
 
 export class MemberRPC extends RpcGroup.make(
+  Rpc.make("GetAllTokens", {
+    success: Schema.Struct({
+      intercom: Schema.Struct({
+        token: Schema.String,
+        hash: Schema.String,
+      }),
+      featurebase: Schema.Struct({
+        token: Schema.String,
+        hash: Schema.String,
+      }),
+      meilisearch: Schema.Struct({
+        token: Schema.String,
+      }),
+    }),
+    error: Schema.Union(
+      GenericError,
+      HashError,
+      BetterAuthError,
+      S3Error,
+      DbError,
+      MeilisearchError,
+    ),
+  }).middleware(OrgRpcMiddleware),
   Rpc.make("GetIntercomJWT", {
     success: Schema.Struct({
       token: Schema.String,

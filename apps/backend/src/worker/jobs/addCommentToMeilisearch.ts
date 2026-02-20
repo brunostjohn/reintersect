@@ -1,14 +1,10 @@
+import type { JSONContent } from "@tiptap/core";
+import { type JsonValue, PrismaService } from "@reintersect/database";
 import { Effect, Schema } from "effect";
-
-import { PrismaService } from "@reintersect/database";
-import { S3Service, MeilisearchService } from "@/services";
-
-import { createJob } from "@/worker/lib/jobs";
-
-import { JsonValue } from "@reintersect/database";
-import { JSONContent } from "@tiptap/core";
 import { assert } from "@/effectUtils";
 import { convertToMarkdown, convertToText } from "@/postUtils";
+import { MeilisearchService, S3Service } from "@/services";
+import { createJob } from "@/worker/lib/jobs";
 
 export const AddCommentToMeilisearch = createJob({
   id: "add-comment-to-meilisearch",
