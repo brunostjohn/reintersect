@@ -90,28 +90,6 @@ const client =
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
       });
 
-const otel =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : opentelemetry({
-        serviceName: "reintersect-backend",
-        spanProcessors: [
-          new BatchSpanProcessor(new OTLPTraceExporter({})),
-          new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter),
-        ],
-        sampler: new SentrySampler(client!),
-        instrumentations: [
-          new IORedisInstrumentation(),
-          getNodeAutoInstrumentations(),
-          prismaInstrumentation,
-          new PinoInstrumentation(),
-        ],
-        traceExporter: new OTLPTraceExporter({}),
-        textMapPropagator: new SentryPropagator(),
-        contextManager: new SentryContextManager(),
-      });
-
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
     serviceName: "reintersect-backend",
