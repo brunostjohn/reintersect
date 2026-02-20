@@ -10,7 +10,7 @@ import bannerPlugin from "vite-plugin-banner";
 import { svelteTesting } from "@testing-library/svelte/vite";
 
 const commitHash =
-  process.env.CF_PAGES === "1"
+  process.env.VERCEL
     ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
     : "";
 
