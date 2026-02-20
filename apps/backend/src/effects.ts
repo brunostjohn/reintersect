@@ -6,18 +6,16 @@ import { type Effect, Layer, Logger, ManagedRuntime } from "effect";
 import { dev } from "./dev";
 import { LoggerLayer } from "./log";
 import { effectOpenTelemetry } from "./sentry";
-import {
-  BackgroundJobs,
-  LivePrismaLayer,
-  MeilisearchService,
-  Notifications,
-  PosthogService,
-  RedisClientService,
-  RedisKeyValueStoreLayer,
-  S3Service,
-  Stripe,
-  WaitTokens,
-} from "./services";
+import { BackgroundJobs } from "./services/backgroundJobs";
+import { MeilisearchService } from "./services/meilisearch";
+import { Notifications } from "./services/notifications";
+import { PosthogService } from "./services/posthog";
+import { LivePrismaLayer } from "./services/prisma";
+import { RedisClientService } from "./services/redis";
+import { RedisKeyValueStoreLayer } from "./services/redisKeyValueStore";
+import { S3Service } from "./services/s3";
+import { Stripe } from "./services/stripe";
+import { WaitTokens } from "./services/waitTokens";
 
 export * from "./effectUtils";
 
