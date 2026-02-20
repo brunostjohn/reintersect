@@ -256,10 +256,10 @@ export const commentClientMutators = {
       const teamMember = yield* tx
         .run(
           activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember
+            builder.teamMember,
           )
             .where("teamId", "=", post.teamId)
-            .one()
+            .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
       yield* Effect.annotateCurrentSpan({ teamMemberFound: true, teamMemberId: teamMember.id });
@@ -271,7 +271,7 @@ export const commentClientMutators = {
             builder.teamMessageBoardPostCommentThreadSubscriber
               .where("commentId", "=", comment.repliesToId)
               .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-              .one()
+              .one(),
           )
           .pipe(Effect.map(Option.fromNullable));
 
@@ -308,7 +308,7 @@ export const commentClientMutators = {
             builder.teamMessageBoardPostSubscriber
               .where("postId", "=", comment.postId)
               .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-              .one()
+              .one(),
           )
           .pipe(Effect.map(Option.fromNullable));
 
@@ -335,6 +335,6 @@ export const commentClientMutators = {
           }),
         });
       }
-    })
+    }),
   ),
 };

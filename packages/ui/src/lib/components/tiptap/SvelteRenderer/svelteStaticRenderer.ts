@@ -13,7 +13,7 @@ import InteractiveImage from "./nodes/InteractiveImage.svelte";
 import { InteractiveCodeBlock } from "./nodes";
 export function mapAttrsToHTMLAttributes(
   attrs?: Record<string, any>,
-  key?: string
+  key?: string,
 ): Record<string, any> {
   if (!attrs) {
     return {};
@@ -44,7 +44,7 @@ export function mapAttrsToHTMLAttributes(
 
       return Object.assign(acc, { [name]: value });
     },
-    { key }
+    { key },
   );
 }
 
@@ -66,12 +66,12 @@ export function renderJSONContentToSvelteComponent<
     ({ component, props }) => {
       return component(props);
     },
-    options
+    options,
   );
 }
 
 const sanitizeRenderConfigs = (
-  configs: ComponentRenderConfig | ComponentRenderConfig[] | undefined
+  configs: ComponentRenderConfig | ComponentRenderConfig[] | undefined,
 ) => {
   if (!configs) {
     return [];
@@ -121,7 +121,7 @@ const serializeAttributeValue = (key: string, value: any) => {
 const domOutputSpecToComponent =
   (content: DOMOutputSpec) =>
   (
-    children?: ComponentRenderConfig | ComponentRenderConfig[] | undefined
+    children?: ComponentRenderConfig | ComponentRenderConfig[] | undefined,
   ): ComponentRenderConfig => {
     const childrenArray = sanitizeRenderConfigs(children).map((child) => {
       if (typeof child === "string") {

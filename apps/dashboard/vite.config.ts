@@ -9,10 +9,9 @@ import { join, resolve } from "path";
 import bannerPlugin from "vite-plugin-banner";
 import { svelteTesting } from "@testing-library/svelte/vite";
 
-const commitHash =
-  process.env.VERCEL
-    ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
-    : "";
+const commitHash = process.env.VERCEL
+  ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
+  : "";
 
 const initTasks = async () => {
   if (!existsSync(join(__dirname, "scripts", "emojiMaps.json"))) {

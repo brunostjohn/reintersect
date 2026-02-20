@@ -29,7 +29,6 @@
       return;
     }
 
-     
     Featurebase("identify", {
       organization: "reintersect",
       email: meMemberQuery.current?.user?.email,
@@ -47,7 +46,6 @@
 
     featurebaseIsIdentified = true;
 
-     
     Featurebase("init_changelog_widget", {
       organization: "reintersect",
       dropdown: {

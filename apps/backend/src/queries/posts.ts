@@ -64,7 +64,7 @@ export const postQueries = {
         .where("postId", "=", postId)
         .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
         .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
-        .one()
+        .one(),
   ),
   isSubscribedToComment: defineQuery(
     type({
@@ -75,7 +75,7 @@ export const postQueries = {
         .where("commentId", "=", commentId)
         .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
         .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
-        .one()
+        .one(),
   ),
 };
 

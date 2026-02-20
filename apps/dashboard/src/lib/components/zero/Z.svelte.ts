@@ -26,7 +26,7 @@ export class Z<
       () => {
         this.build(z_options());
         return () => this.close();
-      },
+      }
     );
   }
 

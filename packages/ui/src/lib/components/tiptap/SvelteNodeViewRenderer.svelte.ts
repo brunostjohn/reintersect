@@ -29,7 +29,7 @@ type AttrProps =
   | Record<string, string>
   | ((props: {
       node: ProseMirrorNode;
-       
+
       HTMLAttributes: Record<string, any>;
     }) => Record<string, string>);
 
@@ -116,7 +116,7 @@ class SvelteNodeView extends NodeView<
   override get dom() {
     invariant(
       this.renderer.dom.firstElementChild?.hasAttribute("data-node-view-wrapper"),
-      "Please use the NodeViewWrapper component for your node view.",
+      "Please use the NodeViewWrapper component for your node view."
     );
 
     return this.renderer.dom;
@@ -156,7 +156,7 @@ class SvelteNodeView extends NodeView<
   update(
     node: ProseMirrorNode,
     decorations: readonly Decoration[],
-    innerDecorations: DecorationSource,
+    innerDecorations: DecorationSource
   ): boolean {
     const updateProps = (props: Partial<NodeViewProps>) => {
       this.renderer.updateProps(props);
@@ -255,7 +255,7 @@ const SvelteNodeViewRenderer =
   (
     component: Component<NodeViewProps>,
     contexts: Contexts,
-    options?: Partial<SvelteNodeViewRendererOptions>,
+    options?: Partial<SvelteNodeViewRendererOptions>
   ): NodeViewRenderer =>
   (props): SvelteNodeView =>
     new SvelteNodeView(component, props, { ...options, context: contexts });

@@ -1,50 +1,50 @@
-import { s } from '@/util/escape';
-import { extractManyToManyModels } from '@/util/extract-many-to-many-models';
-import { UnReadonlyDeep } from '@/util/un-readonly-deep';
-import { type DMMF, GeneratorError, type GeneratorOptions } from '@prisma/generator-helper';
+import { s } from "@/util/escape";
+import { extractManyToManyModels } from "@/util/extract-many-to-many-models";
+import { UnReadonlyDeep } from "@/util/un-readonly-deep";
+import { type DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
 
-const mySqlImports = new Set<string>(['mysqlTable']);
+const mySqlImports = new Set<string>(["mysqlTable"]);
 const drizzleImports = new Set<string>([]);
 
 const prismaToDrizzleType = (
   type: string,
   colDbName: string,
-  prismaEnum?: UnReadonlyDeep<DMMF.DatamodelEnum>
+  prismaEnum?: UnReadonlyDeep<DMMF.DatamodelEnum>,
 ) => {
   if (prismaEnum) {
-    mySqlImports.add('mysqlEnum');
+    mySqlImports.add("mysqlEnum");
     return `mysqlEnum('${colDbName}', [${prismaEnum.values
       .map((val) => `'${val.dbName ?? val.name}'`)
-      .join(', ')}])`;
+      .join(", ")}])`;
   }
 
   switch (type.toLowerCase()) {
-    case 'bigint':
-      mySqlImports.add('bigint');
+    case "bigint":
+      mySqlImports.add("bigint");
       return `bigint('${colDbName}', { mode: 'bigint' })`;
-    case 'boolean':
-      mySqlImports.add('boolean');
+    case "boolean":
+      mySqlImports.add("boolean");
       return `boolean('${colDbName}')`;
-    case 'bytes':
+    case "bytes":
       // Drizzle doesn't support it yet...
       throw new GeneratorError("Drizzle ORM doesn't support binary data type for MySQL");
-    case 'datetime':
-      mySqlImports.add('datetime');
+    case "datetime":
+      mySqlImports.add("datetime");
       return `datetime('${colDbName}', { fsp: 3 })`;
-    case 'decimal':
-      mySqlImports.add('decimal');
+    case "decimal":
+      mySqlImports.add("decimal");
       return `decimal('${colDbName}', { precision: 65, scale: 30 })`;
-    case 'float':
-      mySqlImports.add('double');
+    case "float":
+      mySqlImports.add("double");
       return `double('${colDbName}')`;
-    case 'json':
-      mySqlImports.add('json');
+    case "json":
+      mySqlImports.add("json");
       return `json('${colDbName}')`;
-    case 'int':
-      mySqlImports.add('int');
+    case "int":
+      mySqlImports.add("int");
       return `int('${colDbName}')`;
-    case 'string':
-      mySqlImports.add('varchar');
+    case "string":
+      mySqlImports.add("varchar");
       return `varchar('${colDbName}', { length: 191 })`;
     default:
       return undefined;
@@ -60,15 +60,15 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
     const defVal = field.default;
 
     switch (typeof defVal) {
-      case 'number':
-      case 'string':
-      case 'symbol':
-      case 'boolean':
+      case "number":
+      case "string":
+      case "symbol":
+      case "boolean":
         column = column + `.default(${JSON.stringify(defVal)})`;
         break;
-      case 'object':
+      case "object":
         if (Array.isArray(defVal)) {
-          column = column + `.default([${defVal.map((e) => JSON.stringify(e)).join(', ')}])`;
+          column = column + `.default([${defVal.map((e) => JSON.stringify(e)).join(", ")}])`;
           break;
         }
 
@@ -77,40 +77,40 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
           args: any[];
         };
 
-        if (value.name === 'now') {
+        if (value.name === "now") {
           column = column + `.default(sql\`CURRENT_TIMESTAMP\`)`;
           break;
         }
 
-        if (value.name === 'autoincrement') {
+        if (value.name === "autoincrement") {
           column = column + `.autoincrement()`;
           break;
         }
 
-        if (value.name === 'dbgenerated') {
-          column = column + `.default(sql\`${s(value.args[0], '`')}\`)`;
+        if (value.name === "dbgenerated") {
+          column = column + `.default(sql\`${s(value.args[0], "`")}\`)`;
 
-          drizzleImports.add('sql');
+          drizzleImports.add("sql");
           break;
         }
 
         if (/^uuid\([0-9]*\)$/.test(value.name)) {
           column = column + `.default(sql\`uuid()\`)`;
 
-          drizzleImports.add('sql');
+          drizzleImports.add("sql");
           break;
         }
 
         const stringified = `${value.name}${
           value.args.length
-            ? '(' + value.args.map((e) => String(e)).join(', ') + ')'
-            : value.name.endsWith(')')
-            ? ''
-            : '()'
+            ? "(" + value.args.map((e) => String(e)).join(", ") + ")"
+            : value.name.endsWith(")")
+              ? ""
+              : "()"
         }`;
-        const sequel = `sql\`${s(stringified, '`')}\``;
+        const sequel = `sql\`${s(stringified, "`")}\``;
 
-        drizzleImports.add('sql');
+        drizzleImports.add("sql");
         column = column + `.default(${sequel})`;
         break;
     }
@@ -121,7 +121,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
 
 const prismaToDrizzleColumn = (
   field: DMMF.Field,
-  enums: UnReadonlyDeep<DMMF.DatamodelEnum[]>
+  enums: UnReadonlyDeep<DMMF.DatamodelEnum[]>,
 ): string | undefined => {
   const colDbName = s(field.dbName ?? field.name);
   let column = `\t${field.name}: `;
@@ -129,7 +129,7 @@ const prismaToDrizzleColumn = (
   const drizzleType = prismaToDrizzleType(
     field.type,
     colDbName,
-    field.kind === 'enum' ? enums.find((e) => e.name === field.type)! : undefined
+    field.kind === "enum" ? enums.find((e) => e.name === field.type)! : undefined,
   );
   if (!drizzleType) return undefined;
 
@@ -158,53 +158,53 @@ export const generateMySqlSchema = (options: GeneratorOptions) => {
     const columnFields = Object.fromEntries(
       schemaTable.fields
         .map((e) => [e.name, prismaToDrizzleColumn(e, enums as UnReadonlyDeep<typeof enums>)])
-        .filter((e) => e[1] !== undefined)
+        .filter((e) => e[1] !== undefined),
     );
 
     const indexes: string[] = [];
 
     const relFields = schemaTable.fields.filter(
-      (field) => field.relationToFields && field.relationFromFields
+      (field) => field.relationToFields && field.relationFromFields,
     );
     const relations = relFields
       .map<string | undefined>((field) => {
         if (!field?.relationFromFields?.length) return undefined;
 
         const fkeyName = s(
-          `${schemaTable.dbName ?? schemaTable.name}_${field.dbName ?? field.name}_fkey`
+          `${schemaTable.dbName ?? schemaTable.name}_${field.dbName ?? field.name}_fkey`,
         );
         let deleteAction: string;
         switch (field.relationOnDelete) {
           case undefined:
-          case 'Cascade':
-            deleteAction = 'cascade';
+          case "Cascade":
+            deleteAction = "cascade";
             break;
-          case 'SetNull':
-            deleteAction = 'set null';
+          case "SetNull":
+            deleteAction = "set null";
             break;
-          case 'SetDefault':
-            deleteAction = 'set default';
+          case "SetDefault":
+            deleteAction = "set default";
             break;
-          case 'Restrict':
-            deleteAction = 'restrict';
+          case "Restrict":
+            deleteAction = "restrict";
             break;
-          case 'NoAction':
-            deleteAction = 'no action';
+          case "NoAction":
+            deleteAction = "no action";
             break;
           default:
             throw new GeneratorError(
-              `Unknown delete action on relation ${fkeyName}: ${field.relationOnDelete}`
+              `Unknown delete action on relation ${fkeyName}: ${field.relationOnDelete}`,
             );
         }
 
-        mySqlImports.add('foreignKey');
+        mySqlImports.add("foreignKey");
 
         return `\t'${fkeyName}': foreignKey({\n\t\tname: '${fkeyName}',\n\t\tcolumns: [${field.relationFromFields
           .map((rel) => `${schemaTable.name}.${rel}`)
-          .join(', ')}],\n\t\tforeignColumns: [${field
+          .join(", ")}],\n\t\tforeignColumns: [${field
           .relationToFields!.map((rel) => `${field.type}.${rel}`)
-          .join(', ')}]\n\t})${
-          deleteAction && deleteAction !== 'no action' ? `\n\t\t.onDelete('${deleteAction}')` : ''
+          .join(", ")}]\n\t})${
+          deleteAction && deleteAction !== "no action" ? `\n\t\t.onDelete('${deleteAction}')` : ""
         }\n\t\t.onUpdate('cascade')`;
       })
       .filter((e) => e !== undefined) as string[];
@@ -212,45 +212,45 @@ export const generateMySqlSchema = (options: GeneratorOptions) => {
     indexes.push(...relations);
 
     if (schemaTable.uniqueIndexes.length) {
-      mySqlImports.add('uniqueIndex');
+      mySqlImports.add("uniqueIndex");
 
       const uniques = schemaTable.uniqueIndexes.map((idx) => {
-        const idxName = s(idx.name ?? `${schemaTable.name}_${idx.fields.join('_')}_key`);
+        const idxName = s(idx.name ?? `${schemaTable.name}_${idx.fields.join("_")}_key`);
         // _key comes from Prisma, if their AI is to be trusted
 
         return `\t'${
           idx.name ? idxName : `${idxName.slice(0, idxName.length - 4)}_unique_idx`
         }': uniqueIndex('${idxName}')\n\t\t.on(${idx.fields
           .map((f) => `${schemaTable.name}.${f}`)
-          .join(', ')})`;
+          .join(", ")})`;
       });
 
       indexes.push(...uniques);
     }
 
     if (schemaTable.primaryKey) {
-      mySqlImports.add('primaryKey');
+      mySqlImports.add("primaryKey");
 
       const pk = schemaTable.primaryKey!;
       const pkName = s(pk.name ?? `${schemaTable.name}_cpk`);
 
       const pkField = `\t'${pkName}': primaryKey({\n\t\tname: '${pkName}',\n\t\tcolumns: [${pk.fields
         .map((f) => `${schemaTable.name}.${f}`)
-        .join(', ')}]\n\t})`;
+        .join(", ")}]\n\t})`;
 
       indexes.push(pkField);
     }
     const table = `export const ${
       schemaTable.name
-    } = mysqlTable('${tableDbName}', {\n${Object.values(columnFields).join(',\n')}\n}${
-      indexes.length ? `, (${schemaTable.name}) => ({\n${indexes.join(',\n')}\n})` : ''
+    } = mysqlTable('${tableDbName}', {\n${Object.values(columnFields).join(",\n")}\n}${
+      indexes.length ? `, (${schemaTable.name}) => ({\n${indexes.join(",\n")}\n})` : ""
     });`;
 
     tables.push(table);
 
     if (!relFields?.length) continue;
 
-    drizzleImports.add('defineRelations');
+    drizzleImports.add("defineRelations");
 
     tablesWithRelations.add(schemaTable.name);
 
@@ -269,7 +269,7 @@ export const generateMySqlSchema = (options: GeneratorOptions) => {
           (f) =>
             f.type === schemaTable.name &&
             f.relationFromFields?.length &&
-            f.relationName === field.relationName
+            f.relationName === field.relationName,
         );
 
         if (
@@ -288,36 +288,36 @@ export const generateMySqlSchema = (options: GeneratorOptions) => {
   }
 
   // Generate the defineRelations call
-  let relationsOutput = '';
+  let relationsOutput = "";
   if (Object.keys(rqb).length > 0) {
-    const schemaObjectEntries = Array.from(tablesWithRelations).join(', ');
+    const schemaObjectEntries = Array.from(tablesWithRelations).join(", ");
     const relationsBody = Object.entries(rqb)
       .map(([tableName, relations]) => {
-        return `\t${tableName}: {\n${relations.join(',\n')}\n\t}`;
+        return `\t${tableName}: {\n${relations.join(",\n")}\n\t}`;
       })
-      .join(',\n');
+      .join(",\n");
 
     relationsOutput = `export const relations = defineRelations({ ${schemaObjectEntries} }, (r) => ({\n${relationsBody}\n}));`;
   }
 
   const drizzleImportsArr = Array.from(drizzleImports.values()).sort((a, b) => a.localeCompare(b));
   const drizzleImportStr = drizzleImportsArr.length
-    ? `import { ${drizzleImportsArr.join(', ')} } from 'drizzle-orm'`
+    ? `import { ${drizzleImportsArr.join(", ")} } from 'drizzle-orm'`
     : undefined;
 
   const mySqlImportsArr = Array.from(mySqlImports.values()).sort((a, b) => a.localeCompare(b));
   const mySqlImportStr = mySqlImportsArr.length
-    ? `import { ${mySqlImportsArr.join(', ')} } from 'drizzle-orm/mysql-core'`
+    ? `import { ${mySqlImportsArr.join(", ")} } from 'drizzle-orm/mysql-core'`
     : undefined;
 
   let importsStr: string | undefined = [drizzleImportStr, mySqlImportStr]
     .filter((e) => e !== undefined)
-    .join('\n');
+    .join("\n");
   if (!importsStr?.length) importsStr = undefined;
 
   const output = [importsStr, ...tables, relationsOutput]
     .filter((e) => e !== undefined && e.length > 0)
-    .join('\n\n');
+    .join("\n\n");
 
   return output;
 };

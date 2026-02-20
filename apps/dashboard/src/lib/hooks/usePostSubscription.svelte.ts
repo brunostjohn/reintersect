@@ -19,7 +19,7 @@ class PostSubscriptionStore {
     invariant(this.#postId, "Post ID is required");
 
     this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribed({ postId: this.#postId }),
+      queries.posts.isSubscribed({ postId: this.#postId })
     );
   }
 
@@ -35,7 +35,7 @@ class PostSubscriptionStore {
         postId,
         id: createId(),
         receiveNotifications: true,
-      }),
+      })
     );
 
     const newServer = server.catch((e) => {
@@ -56,7 +56,7 @@ class PostSubscriptionStore {
         postId,
         id: createId(),
         receiveNotifications: false,
-      }),
+      })
     );
 
     const newServer = server.catch((e) => {

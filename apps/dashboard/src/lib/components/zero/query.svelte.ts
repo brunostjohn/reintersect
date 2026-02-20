@@ -84,7 +84,7 @@ export class Query<
     query: MaybeQueryGetter<TTable, TInput, TOutput, TSchema, TReturn, TContext>,
     options?: MaybeGetter<MaterializeOptions>,
     zeroOverride?: () => Zero<TSchema, undefined, TContext>,
-    contextGetter?: () => TContext,
+    contextGetter?: () => TContext
   ) {
     this.#zeroOverride = $derived(zeroOverride ? extract(zeroOverride) : undefined);
     this.#zero = $derived(
@@ -95,7 +95,7 @@ export class Query<
               return extract(zeroOverride).clientID;
             },
           }
-        : (useZeroGeneric<TSchema, undefined, TContext>() as Z<TSchema, undefined, TContext>),
+        : (useZeroGeneric<TSchema, undefined, TContext>() as Z<TSchema, undefined, TContext>)
     );
     const ctx = contextGetter?.();
 
@@ -127,7 +127,7 @@ export class Query<
         this.#view = this.#zero.current?.materialize(
           this.#q,
           createSvelteViewFactory(() => this.refetch()),
-          this.#options,
+          this.#options
         );
 
         return () => {
@@ -136,7 +136,7 @@ export class Query<
           this.#view?.destroy();
           this.#view = undefined;
         };
-      },
+      }
     );
 
     watch([() => this.#options?.ttl, () => this.#view, () => this.#zero], () => {
@@ -171,5 +171,5 @@ export const useZeroQueryWithContext = <
   query: MaybeQueryGetter<TTable, TInput, TOutput, TSchema, TReturn, TContext>,
   options?: MaybeGetter<MaterializeOptions>,
   zeroOverride?: () => Zero<TSchema, undefined, TContext>,
-  contextGetter?: () => TContext,
+  contextGetter?: () => TContext
 ) => new Query(query, options, zeroOverride, contextGetter);

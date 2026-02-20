@@ -13,7 +13,9 @@
   const unreadConversationMessages = $derived(
     conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0
   );
-  const unreadCount = $derived(unreadConversationMessages + (notificationsQuery.current?.length ?? 0));
+  const unreadCount = $derived(
+    unreadConversationMessages + (notificationsQuery.current?.length ?? 0)
+  );
 
   const isDesktop = useIsDesktop();
   const titleStore = useTitleOverride();

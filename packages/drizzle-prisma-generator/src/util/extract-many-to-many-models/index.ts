@@ -1,5 +1,5 @@
-import type { DMMF } from '@prisma/generator-helper';
-import { UnReadonlyDeep } from '../un-readonly-deep';
+import type { DMMF } from "@prisma/generator-helper";
+import { UnReadonlyDeep } from "../un-readonly-deep";
 
 /*
 Credit where credit is due:
@@ -20,7 +20,7 @@ const sorted = <T>(list: T[], sortFunction?: (a: T, b: T) => number) => {
 const generateModels = (
   manyToManyFields: DMMF.Field[],
   models: DMMF.Model[],
-  manyToManyTables: DMMF.Model[] = []
+  manyToManyTables: DMMF.Model[] = [],
 ): DMMF.Model[] => {
   const manyFirst = manyToManyFields.shift();
   if (!manyFirst) {
@@ -28,7 +28,7 @@ const generateModels = (
   }
 
   const manySecond = manyToManyFields.find(
-    (field) => field.relationName === manyFirst.relationName
+    (field) => field.relationName === manyFirst.relationName,
   );
 
   if (!manySecond) {
@@ -37,7 +37,7 @@ const generateModels = (
 
   manyToManyTables.push({
     dbName: `_${manyFirst.relationName}`,
-    name: manyFirst.relationName || '',
+    name: manyFirst.relationName || "",
     primaryKey: null,
     uniqueFields: [],
     uniqueIndexes: [],
@@ -47,13 +47,13 @@ const generateModels = (
   return generateModels(
     manyToManyFields.filter((field) => field.relationName !== manyFirst.relationName),
     models,
-    manyToManyTables
+    manyToManyTables,
   );
 };
 
 const generateJoinFields = (
   fields: [DMMF.Field, DMMF.Field],
-  models: DMMF.Model[]
+  models: DMMF.Model[],
 ): DMMF.Field[] => {
   const [A, B] = sorted(fields, (a, b) => a.type.localeCompare(b.type)) as UnReadonlyDeep<
     [DMMF.Field, DMMF.Field]
@@ -79,9 +79,9 @@ const generateJoinFields = (
   return [
     {
       name: `${aTableName}Id`,
-      dbName: 'A',
+      dbName: "A",
       type: getJoinIdType(aTableName, models),
-      kind: 'scalar',
+      kind: "scalar",
       isRequired: true,
       isList: false,
       isUnique: false,
@@ -92,7 +92,7 @@ const generateJoinFields = (
     {
       name: aTableName,
       type: aTableName,
-      kind: 'object',
+      kind: "object",
       isRequired: true,
       isList: false,
       isUnique: false,
@@ -105,9 +105,9 @@ const generateJoinFields = (
     },
     {
       name: `${bTableName}Id`,
-      dbName: 'B',
+      dbName: "B",
       type: getJoinIdType(bTableName, models),
-      kind: 'scalar',
+      kind: "scalar",
       isRequired: true,
       isList: false,
       isUnique: false,
@@ -118,7 +118,7 @@ const generateJoinFields = (
     {
       name: bTableName,
       type: bTableName,
-      kind: 'object',
+      kind: "object",
       isRequired: true,
       isList: false,
       isUnique: false,
@@ -135,11 +135,11 @@ const generateJoinFields = (
 const getJoinIdType = (typeName: string, models: DMMF.Model[]): string => {
   const joinedModel = models.find((m) => m.name === typeName);
   if (!joinedModel) {
-    throw new Error('Could not find referenced model of many-to-many relation');
+    throw new Error("Could not find referenced model of many-to-many relation");
   }
 
   const idField = joinedModel.fields.find((f) => f.isId);
-  if (!idField) throw new Error('No ID field on referenced model of many-to-many relation');
+  if (!idField) throw new Error("No ID field on referenced model of many-to-many relation");
 
   return idField.type;
 };
@@ -147,11 +147,11 @@ const getJoinIdType = (typeName: string, models: DMMF.Model[]): string => {
 const getJoinIdName = (typeName: string, models: DMMF.Model[]): string => {
   const joinedModel = models.find((m) => m.name === typeName);
   if (!joinedModel) {
-    throw new Error('Could not find referenced model of many-to-many relation');
+    throw new Error("Could not find referenced model of many-to-many relation");
   }
 
   const idField = joinedModel.fields.find((f) => f.isId);
-  if (!idField) throw new Error('No ID field on referenced model of many-to-many relation');
+  if (!idField) throw new Error("No ID field on referenced model of many-to-many relation");
 
   return idField.name;
 };
@@ -160,8 +160,8 @@ const filterManyToManyRelationFields = (models: DMMF.Model[]) => {
   const fields = models.flatMap((model) => model.fields);
 
   const relationFields = (fields || []).filter(
-    (field): field is DMMF.Field & Required<Pick<DMMF.Field, 'relationName'>> =>
-      !!field.relationName
+    (field): field is DMMF.Field & Required<Pick<DMMF.Field, "relationName">> =>
+      !!field.relationName,
   );
 
   const nonManyToManyRelationNames = relationFields

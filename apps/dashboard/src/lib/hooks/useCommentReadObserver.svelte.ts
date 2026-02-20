@@ -50,17 +50,17 @@ class CommentReadObserverStore {
       this.#isSubscribed = useZeroQuery(() =>
         queries.posts.isSubscribedToComment({
           commentId: this.#getOptions().subreply!.repliesToId!,
-        }),
+        })
       );
     } else {
       this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId }),
+        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId })
       );
     }
     this.#lastSeenTime = $derived(
       this.#isSubreply
         ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
-        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime,
+        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime
     );
 
     $effect(() => {

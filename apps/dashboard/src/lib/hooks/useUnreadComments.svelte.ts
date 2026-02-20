@@ -23,18 +23,38 @@ class UnreadCommentsStore {
   #computeUnreadCount() {
     if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
 
-    const [parentComments, childComments] = pipe(this.#post.comments, Array.partition((comment) => !!comment.repliesToId));
+    const [parentComments, childComments] = pipe(
+      this.#post.comments,
+      Array.partition((comment) => !!comment.repliesToId)
+    );
 
-    const childrenByParentId = pipe(childComments, Array.groupBy((comment) => comment.repliesToId!));
+    const childrenByParentId = pipe(
+      childComments,
+      Array.groupBy((comment) => comment.repliesToId!)
+    );
 
-    const unreadParentComments = pipe(parentComments,
-      Array.filter((comment) => comment.authorId !== this.#auth.userId && comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)),
-      Array.length);
-    
-    const unreadChildComments = pipe(parentComments, Array.flatMap((parent) => 
-      Array.filter(Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
-     (child) => child.authorId !== this.#auth.userId && child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0))),
-      Array.length);
+    const unreadParentComments = pipe(
+      parentComments,
+      Array.filter(
+        (comment) =>
+          comment.authorId !== this.#auth.userId &&
+          comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)
+      ),
+      Array.length
+    );
+
+    const unreadChildComments = pipe(
+      parentComments,
+      Array.flatMap((parent) =>
+        Array.filter(
+          Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
+          (child) =>
+            child.authorId !== this.#auth.userId &&
+            child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0)
+        )
+      ),
+      Array.length
+    );
 
     return unreadParentComments + unreadChildComments;
   }

@@ -1,8 +1,7 @@
 <script lang="ts">
-   
   import type { Snippet } from "svelte";
   import type { MultiToggleState } from "$lib/hooks";
-   
+
   import type { crossfade } from "svelte/transition";
 
   interface Props {

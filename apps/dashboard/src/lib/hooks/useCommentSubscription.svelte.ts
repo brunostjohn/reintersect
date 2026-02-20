@@ -20,7 +20,7 @@ class CommentSubscriptionStore {
     invariant(this.#commentId, "Comment ID is required");
 
     this.#subscriptionQuery = useZeroQuery(() =>
-      queries.posts.isSubscribedToComment({ commentId: this.#commentId }),
+      queries.posts.isSubscribedToComment({ commentId: this.#commentId })
     );
   }
 
@@ -36,7 +36,7 @@ class CommentSubscriptionStore {
         commentId,
         id: createId(),
         receiveNotifications: true,
-      }),
+      })
     );
 
     const newServer = server.catch((e) => {
@@ -57,7 +57,7 @@ class CommentSubscriptionStore {
         commentId,
         id: createId(),
         receiveNotifications: false,
-      }),
+      })
     );
 
     const newServer = server.catch((e) => {
