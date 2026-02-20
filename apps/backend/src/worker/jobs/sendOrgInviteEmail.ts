@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Schedule, Schema } from "effect";
 import { dev } from "@/dev";
 import { sendOrgInviteEmail } from "@/emails";
 import { appUrl } from "@/utils";
@@ -31,6 +31,6 @@ export const SendOrgInviteEmail = createJob({
       url,
       inviterName,
       organizationName,
-    });
+    }).pipe(Effect.retry(Schedule.exponential(1000)));
   }),
 });
