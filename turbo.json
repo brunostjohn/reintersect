@@ -71,7 +71,7 @@
       "env": [
         "SENTRY_AUTH_TOKEN",
         "RESEND_API_KEY",
-        "CF_PAGES",
+        "VERCEL",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
         "RAILWAY_GIT_COMMIT_SHA"
