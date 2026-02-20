@@ -319,8 +319,13 @@ export const auth = betterAuth({
         });
 
         if (!existingUser) {
+          const now = new Date();
           const { result: invite } = await db.invitation.findFirst({
-            where: { email },
+            where: {
+              email,
+              status: "pending",
+              expiresAt: { gt: now },
+            },
           });
 
           const { result: waitlist } = await db.waitlist.findFirst({
