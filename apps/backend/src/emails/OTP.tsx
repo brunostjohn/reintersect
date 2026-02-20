@@ -1,14 +1,15 @@
 import { Container, Section } from "@react-email/components";
-import * as React from "react";
-import { resend } from "./resend";
-import { EmailShell } from "./EmailShell";
-import { Text } from "./components";
+import { Resend } from "@reintersect/effect-services";
 import { startSpan } from "@sentry/node";
+import { Effect } from "effect";
+import { Text } from "./components";
+import { EmailShell } from "./EmailShell";
+import { resend } from "./resend";
 
 interface LoginCodeEmailProps {
   validationCode?: string;
 }
-export const sendLoginCodeEmail = async (email: string, validationCode: string) =>
+export const sendLoginCodeEmailAsync = async (email: string, validationCode: string) =>
   startSpan({ op: "http.client", name: "sendLoginCodeEmail" }, async (span) => {
     span.setAttribute("http.request.method", "POST");
     span.setAttribute("server.address", "resend");
@@ -25,6 +26,24 @@ export const sendLoginCodeEmail = async (email: string, validationCode: string) 
 
     return response;
   });
+
+export const sendLoginCodeEmail = Effect.fn("sendLoginCodeEmail")(function* ({
+  email,
+  otp,
+}: {
+  email: string;
+  otp: string;
+}) {
+  const resend = yield* Resend;
+
+  yield* resend.emails.send({
+    from: "Reintersect <hello@reintersect.com>",
+    to: email,
+    subject: `Your login code for Reintersect is ${otp}.`,
+    react: <LoginCodeEmail validationCode={otp} />,
+  });
+});
+
 export const LoginCodeEmail = ({ validationCode }: LoginCodeEmailProps) => (
   <EmailShell
     title={"Your login code."}

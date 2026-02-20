@@ -1,19 +1,22 @@
-import { queries, schema } from "@/zero";
-import { serverMutators } from "@/mutations/server";
-import { Effect } from "effect";
-import { PrismaClientService } from "@reintersect/database";
+import {
+  type DefaultContext,
+  mustGetMutator,
+  mustGetQuery,
+  type ReadonlyJSONValue,
+} from "@rocicorp/zero";
 import { handleMutateRequest, handleQueryRequest } from "@rocicorp/zero/server";
-import { LivePrismaLayer } from "./prisma";
-import { zeroPrisma } from "@rocicorp/zero/server/adapters/prisma";
-import { DefaultContext, mustGetMutator, mustGetQuery, ReadonlyJSONValue } from "@rocicorp/zero";
+import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
+import { Effect } from "effect";
+import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
+import { serverMutators } from "@/mutations/server";
+import { queries, schema } from "@/zero";
 export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/zero", {
-  dependencies: [LivePrismaLayer],
   effect: Effect.gen(function* () {
     yield* Effect.logTrace("zero.init");
 
-    const db = yield* PrismaClientService;
-    const txn = zeroPrisma(schema, db);
+    // const db = yield* PrismaClientService;
+    const txn = zeroDrizzle(schema, drizzle);
 
     return {
       tables: schema.tables,
@@ -31,7 +34,7 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                 transact(async (tx, name, args) => {
                   const mutator = mustGetMutator(serverMutators, name);
 
-                  return mutator.fn({ args, tx, ctx });
+                  return await mutator.fn({ args, tx, ctx });
                 }),
               query,
               json as ReadonlyJSONValue,

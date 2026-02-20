@@ -1,18 +1,19 @@
 import "@/worker/instrument";
 
+import { Reactivity } from "@effect/experimental";
+import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { PrismaClientService } from "@reintersect/database";
 import { Effect, Layer, Logger, LogLevel } from "effect";
+import { dev } from "@/dev";
 import { MainLiveUnmemoized } from "@/effects";
+import { GenericError } from "@/errors";
+import { LivePrismaLayer, Notifications, RedisClientService } from "@/services";
+import { NotificationStream, NotificationsOnWorker } from "@/worker/services";
 import { jobs } from "./jobsList";
-import { Notifications, RedisClientService, LivePrismaLayer } from "@/services";
-import { NotificationsOnWorker, NotificationStream } from "@/worker/services";
 import { NotificationsLive as NotificationsLiveHandler } from "./notificationHandler";
 import { RetoolRPCService } from "./retoolRpc";
-import { AddToWaitlist, GetWaitlist, AcceptFromWaitlist } from "./rpcs";
-import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
-import { PrismaClientService } from "@reintersect/database";
-import { GenericError } from "@/errors";
-import { dev } from "@/dev";
+import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "./rpcs";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -74,6 +75,7 @@ AllLive.pipe(
   Layer.launch,
   Logger.withMinimumLogLevel(LogLevel.Trace),
   Effect.provide(dev ? Logger.pretty : Layer.empty),
+  Effect.provide(Reactivity.layer),
   Effect.scoped,
   BunRuntime.runMain,
 );

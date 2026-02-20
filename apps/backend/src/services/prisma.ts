@@ -1,4 +1,4 @@
-import { PrismaPg } from "@prisma/adapter-pg";
+import { BunPostgresAdapter } from "@abcx3/prisma-bun-adapter";
 import { PrismaClient, PrismaClientService } from "@reintersect/database";
 import { Config, Effect, Layer, Redacted } from "effect";
 
@@ -8,8 +8,9 @@ export const LivePrismaLayer = Layer.effect(
     const backendDatabase = yield* Config.redacted("DATABASE_URL");
 
     return yield* Effect.sync(() => {
-      const adapter = new PrismaPg({
+      const adapter = new BunPostgresAdapter({
         connectionString: Redacted.value(backendDatabase),
+        maxConnections: 20,
       });
       const prisma = new PrismaClient({
         adapter,

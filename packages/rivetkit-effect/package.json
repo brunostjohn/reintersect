@@ -25,7 +25,8 @@
   },
   "dependencies": {
     "effect": "catalog:",
-    "rivetkit": "catalog:"
+    "rivetkit": "catalog:",
+    "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
     "@hono/node-server": "^1.14.0",

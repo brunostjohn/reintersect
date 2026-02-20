@@ -1,7 +1,7 @@
 import type { Redis as RedisType } from "ioredis";
 import { Config, Duration, Effect, Queue, Redacted, Stream } from "effect";
 import { RedisError } from "@/errors";
-
+import {RedisClient as BunRedisClient} from "bun";
 // stupid fucking otel
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -25,11 +25,14 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
           }),
       );
 
+      const bunRedis = yield* Effect.sync(() => new BunRedisClient(Redacted.value(backendRedis)));
+
       return {
+        getBunConnection: bunRedis,
         getConnection: redis,
         get: Effect.fn("redis.get")(function* (key: string) {
           return yield* Effect.tryPromise({
-            try: async () => await redis.get(key),
+            try: async () => await bunRedis.get(key),
             catch: (error) =>
               new RedisError({ message: "Failed to get value", originalError: error }),
           });
@@ -85,7 +88,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
           return {
             publish: Effect.fn("redis.publish")(function* (message: A) {
               return yield* Effect.tryPromise({
-                try: async () => await redis.publish(channel, message),
+                try: async () => await bunRedis.publish(channel, message as unknown as string),
                 catch: (error) =>
                   new RedisError({ message: "Failed to publish message", originalError: error }),
               });
@@ -93,7 +96,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
             publishAll: Effect.fn("redis.publishAll")(function* (messages: Iterable<A>) {
               for (const message of messages) {
                 yield* Effect.tryPromise({
-                  try: async () => await redis.publish(channel, message),
+                  try: async () => await bunRedis.publish(channel, message as unknown as string),
                   catch: (error) =>
                     new RedisError({ message: "Failed to publish message", originalError: error }),
                 });
@@ -146,9 +149,9 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
               const valueResolved = typeof value === "object" ? JSON.stringify(value) : value;
 
               if (expire) {
-                return await redis.set(key, valueResolved, "EX", Duration.toSeconds(expire));
+                return await bunRedis.set(key, valueResolved, "EX", Duration.toSeconds(expire));
               }
-              return await redis.set(key, valueResolved);
+              return await bunRedis.set(key, valueResolved);
             },
             catch: (error) =>
               new RedisError({ message: "Failed to set value", originalError: error }),
@@ -156,7 +159,7 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
         }),
         ping: Effect.gen(function* () {
           return yield* Effect.tryPromise({
-            try: async () => await redis.ping(),
+            try: async () => await Promise.all([bunRedis.ping(), redis.ping()]),
             catch: (error) =>
               new RedisError({ message: "Failed to ping Redis", originalError: error }),
           });

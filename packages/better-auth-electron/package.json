@@ -33,7 +33,11 @@
     "electron": "~39.2.6",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "@effect/sql": "catalog:",
+    "@effect/experimental": "catalog:",
+    "@effect/platform": "catalog:"
   },
   "dependencies": {
     "@better-auth/core": "catalog:",

@@ -14,6 +14,7 @@
     { "path": "packages/rivetkit-svelte" },
     { "path": "packages/effect-atom-svelte" },
     { "path": "packages/effect-services" },
+    { "path": "packages/drizzle-prisma-generator" },
     { "path": "apps/backend" },
     { "path": "apps/dashboard" },
     { "path": "apps/desktop" },

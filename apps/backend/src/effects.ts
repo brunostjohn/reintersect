@@ -1,23 +1,23 @@
-import { Layer, ManagedRuntime, Effect } from "effect";
-import { LoggerLayer } from "./log";
+import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
+import { PrismaService } from "@reintersect/database";
+import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect-services";
+import { type Effect, Layer, Logger, ManagedRuntime } from "effect";
+import { dev } from "./dev";
+import { LoggerLayer } from "./log";
 import { effectOpenTelemetry } from "./sentry";
-import { DevTools } from "@effect/experimental";
 import {
-  S3Service,
+  BackgroundJobs,
   LivePrismaLayer,
-  PosthogService,
   MeilisearchService,
+  Notifications,
+  PosthogService,
   RedisClientService,
   RedisKeyValueStoreLayer,
-  BackgroundJobs,
-  WaitTokens,
-  Notifications,
+  S3Service,
   Stripe,
+  WaitTokens,
 } from "./services";
-import { PrismaService } from "@reintersect/database";
-import { dev } from "./dev";
-import { Logger } from "effect";
 
 export * from "./effectUtils";
 
@@ -34,6 +34,9 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
+  Resend.Default,
+  DrizzleLive.pipe(Layer.provide(DrizzleClientLive)),
+  Reactivity.layer,
 );
 
 export const ReintersectRuntime = ManagedRuntime.make(

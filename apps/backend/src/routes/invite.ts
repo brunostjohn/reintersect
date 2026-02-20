@@ -1,10 +1,9 @@
-import { InviteRPC } from "@/rpc";
-import { Effect, Schema, Option } from "effect";
-import { Stripe, BetterAuth, MeilisearchService, PosthogService } from "@/services";
 import { KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { DbError, InviteError } from "@/errors";
-import { UnauthorizedError } from "@/errors";
+import { Effect, Option, Schema } from "effect";
+import { DbError, InviteError, UnauthorizedError } from "@/errors";
+import { InviteRPC } from "@/rpc";
+import { BetterAuth, MeilisearchService, PosthogService, Stripe } from "@/services";
 
 export const InviteRPCLive = InviteRPC.toLayer(
   Effect.gen(function* () {
@@ -21,7 +20,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
 
         const { session, user } = yield* auth.session.get(headers);
 
-        if (!session || !user) {
+        if (!(session && user)) {
           return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
         }
 

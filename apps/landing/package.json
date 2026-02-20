@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@effect/experimental": "catalog:",
+    "@effect/platform": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@qwik.dev/partytown": "catalog:",
     "posthog-js": "catalog:",

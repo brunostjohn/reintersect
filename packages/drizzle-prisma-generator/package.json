@@ -1,0 +1,59 @@
+{
+  "name": "@reintersect/drizzle-prisma-generator",
+  "author": "Drizzle Team",
+  "version": "0.1.7",
+  "description": "Generate Drizzle schema from Prisma schema",
+  "scripts": {
+    "run": "pnpm run build && cd ../prisma-testbench && npx prisma generate dev && code ./src/db/schema.ts",
+    "build": "tsdown",
+    "b": "pnpm build",
+    "pack": "(cd dist && npm pack --pack-destination ..) && rm -f package.tgz && mv *.tgz package.tgz",
+    "publish": "npm publish package.tgz",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "lint": "dprint check --list-different",
+    "prepare": "tsdown"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.15.3",
+    "@types/node": "^20.12.7",
+    "@vitest/ui": "catalog:",
+    "dprint": "^0.45.1",
+    "prisma": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@reintersect/typescript-config": "workspace:*"
+  },
+  "keywords": [
+    "drizzle",
+    "prisma",
+    "orm",
+    "pg",
+    "mysql",
+    "postgresql",
+    "postgres",
+    "sqlite",
+    "database",
+    "sql",
+    "typescript",
+    "ts",
+    "schema"
+  ],
+  "bin": "./dist/index.js",
+  "main": "./dist/index.js",
+  "sideEffects": false,
+  "publishConfig": {
+    "provenance": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/drizzle-team/drizzle-prisma-generator.git"
+  },
+  "homepage": "https://github.com/drizzle-team/drizzle-prisma-generator",
+  "dependencies": {
+    "@prisma/generator-helper": "7.3.0"
+  }
+}

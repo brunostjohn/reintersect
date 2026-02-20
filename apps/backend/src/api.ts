@@ -1,27 +1,36 @@
 import {
   HttpApi,
-  HttpApiGroup,
   HttpApiEndpoint,
+  HttpApiError,
+  HttpApiGroup,
   HttpApiSchema,
   Multipart,
-  HttpApiError,
 } from "@effect/platform";
 import { Schema } from "effect";
-import { AuthMiddleware, OrgMiddleware, PaidMiddleware } from "./middleware/definitions";
+import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
+import { AssertionError } from "./effectUtils";
 import {
+  BetterAuthError,
   DbError,
   GenericError,
+  HashError,
+  MeilisearchError,
   MemberHasNoAccessToAssetError,
   NotFoundError,
-  HashError,
-  UnauthorizedError,
-  BetterAuthError,
   PosthogError,
+  RedisError,
   S3Error,
-  MeilisearchError,
+  UnauthorizedError,
 } from "./errors";
-import { UserSchema } from "./middleware/definitions";
-import { AssertionError } from "./effectUtils";
+import {
+  AuthMiddleware,
+  MemberSchema,
+  OrgMiddleware,
+  OrgSchema,
+  PaidMiddleware,
+  SessionSchema,
+  UserSchema,
+} from "./middleware/definitions";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
@@ -263,6 +272,40 @@ export const ZeroApi = HttpApiGroup.make("Zero")
       .middleware(OrgMiddleware),
   );
 
+export const PartialAuthData = Schema.Struct({
+  _tag: Schema.Literal("Partial"),
+  session: SessionSchema,
+  user: UserSchema,
+});
+
+export const FullAuthData = Schema.Struct({
+  _tag: Schema.Literal("Full"),
+  session: SessionSchema,
+  user: UserSchema,
+  org: OrgSchema,
+  member: MemberSchema,
+  featurebase: TokenSchema,
+  intercom: TokenHashSchema,
+  meilisearch: TokenSchema,
+  subscriptions: Schema.Array(SubscriptionSchema),
+  activeSubscription: Schema.optional(SubscriptionSchema),
+});
+
+export const AuthData = Schema.Union(PartialAuthData, FullAuthData);
+
+export const UserApi = HttpApiGroup.make("User").add(
+  HttpApiEndpoint.get("getAuthData", "/user/auth-data")
+    .addSuccess(AuthData)
+    .addError(BetterAuthError)
+    .addError(GenericError)
+    .addError(DbError)
+    .addError(RedisError)
+    .addError(UnauthorizedError)
+    .addError(HashError)
+    .addError(S3Error)
+    .addError(MeilisearchError),
+);
+
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
@@ -270,4 +313,5 @@ export const Api = HttpApi.make("Api")
   .add(OnboardingApi)
   .add(OrganisationApi)
   .add(TeamApi)
-  .add(ZeroApi);
+  .add(ZeroApi)
+  .add(UserApi);

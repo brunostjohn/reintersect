@@ -15,7 +15,11 @@ export const MemberSchema = Schema.Struct({
   userId: Schema.String,
   organizationId: Schema.String,
   subtitle: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
-  createdAt: Schema.Union(Schema.Date, Schema.DateFromSelf),
+  createdAt: Schema.Union(Schema.Date, Schema.DateFromSelf).annotations({
+    jsonSchema: {
+      type: "string",
+    },
+  }),
 });
 
 export class OrgAndMember extends Schema.Class<OrgAndMember>("OrgAndMember")({

@@ -1,10 +1,10 @@
 import "./sentry";
 
-import { DevTools } from "@effect/experimental";
+import { DevTools, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
-import { PrismaService } from "@reintersect/database";
-import { Resend } from "@reintersect/effect-services";
+import { PrismaService } from "@reintersect/database/effect";
+import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect-services";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
@@ -30,6 +30,7 @@ import {
   Rivet,
   SentryProxy,
   TeamApiLive,
+  UserApiLive,
   WorkspaceApiLive,
   WorkspaceRPCLive,
   ZeroApiLive,
@@ -81,6 +82,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       TeamApiLive,
       WorkspaceApiLive,
       ZeroApiLive,
+      UserApiLive,
     ),
   ),
 );
@@ -138,6 +140,7 @@ const LayersLive = Layer.mergeAll(
   Zero.Default,
   FetchHttpClient.layer,
   Resend.Default,
+  DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));
@@ -145,6 +148,7 @@ const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersL
 MainRunnable.pipe(
   Layer.launch,
   dev ? Logger.withMinimumLogLevel(LogLevel.Trace) : Effect.map((n) => n),
+  Effect.scoped,
   Effect.onError((e) => Effect.sync(() => captureException(e))),
   BunRuntime.runMain,
 );

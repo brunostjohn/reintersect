@@ -4,6 +4,8 @@
   "files": [
     "generatedClient/**",
     "generatedZero/**",
+    "generatedDrizzle/**",
+    "generatedEffect/**",
     "src/**"
   ],
   "exports": {
@@ -21,6 +23,21 @@
       "types": "./dist/generatedClient/client.d.mts",
       "import": "./dist/generatedClient/client.mjs",
       "require": "./dist/generatedClient/client.mjs"
+    },
+    "./drizzle": {
+      "types": "./dist/src/drizzle/index.d.mts",
+      "import": "./dist/src/drizzle/index.mjs",
+      "require": "./dist/src/drizzle/index.mjs"
+    },
+    "./drizzle/bun": {
+      "types": "./dist/src/drizzle/bun.d.mts",
+      "import": "./dist/src/drizzle/bun.mjs",
+      "require": "./dist/src/drizzle/bun.mjs"
+    },
+    "./effect": {
+      "types": "./dist/generatedEffect/index.d.mts",
+      "import": "./dist/generatedEffect/index.mjs",
+      "require": "./dist/generatedEffect/index.mjs"
     }
   },
   "scripts": {
@@ -50,13 +67,11 @@
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@better-auth/cli": "catalog:",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/bun": "latest",
     "basti": "^1.7.1",
     "cross-env": "^10.0.0",
-    "effect": "catalog:",
     "effect-prisma-generator": "0.7.1",
     "eslint": "catalog:",
     "ioredis": "catalog:",
@@ -64,21 +79,26 @@
     "prisma": "catalog:",
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
-    "wait-on": "^9.0.1"
+    "wait-on": "^9.0.1",
+    "@reintersect/drizzle-prisma-generator": "workspace:*"
   },
   "peerDependencies": {
-    "effect": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "ioredis": "catalog:",
     "typescript": "catalog:",
-    "@paralleldrive/cuid2": "catalog:"
+    "@abcx3/prisma-bun-adapter": "catalog:",
+    "@effect/platform": "catalog:",
+    "@effect/sql": "catalog:",
+    "@effect/experimental": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "effect": "catalog:",
+    "drizzle-orm": "catalog:"
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
     "@reintersect/prisma-extension-redis": "workspace:*",
-    "@rocicorp/zero": "catalog:",
-    "effect": "catalog:",
-    "ioredis": "catalog:"
+    "@rocicorp/zero": "catalog:"
   }
 }

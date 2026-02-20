@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "remotion bundle",
+    "build:videos": "remotion bundle",
     "format": "prettier --write .",
     "studio": "remotion studio",
     "upgrade": "remotion upgrade"
@@ -43,10 +43,12 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.0",
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@types/web": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:"

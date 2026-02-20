@@ -8,7 +8,13 @@
     "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["src/**/*", "generatedClient/**/*", "generatedEffect/**/*", "seed/**/*"],
+  "include": [
+    "src/**/*",
+    "generatedClient/**/*",
+    "generatedEffect/**/*",
+    "seed/**/*",
+    "generatedDrizzle/**/*"
+  ],
   "exclude": ["dist/**/*", "node_modules/**/*"],
   "references": [{ "path": "../prisma-extension-redis" }]
 }

@@ -64,10 +64,37 @@
       "@tanstack/query-core": "catalog:"
     },
     "onlyBuiltDependencies": [
-      "esbuild"
+      "@biomejs/biome",
+      "@infisical/cli",
+      "@parcel/watcher",
+      "@prisma/engines",
+      "@rocicorp/zero-sqlite3",
+      "@sentry-internal/node-cpu-profiler",
+      "@sentry/cli",
+      "@swc/core",
+      "aws-sdk",
+      "better-sqlite3",
+      "cbor-extract",
+      "core-js",
+      "dprint",
+      "dtrace-provider",
+      "electron",
+      "electron-winstaller",
+      "esbuild",
+      "fs-xattr",
+      "macos-alias",
+      "msgpackr-extract",
+      "prisma",
+      "protobufjs",
+      "sharp",
+      "unrs-resolver",
+      "workerd"
     ],
     "patchedDependencies": {
       "@better-auth/stripe": "patches/@better-auth__stripe.patch"
+    },
+    "configDependencies": {
+      "@pnpm/plugin-types-fixer": "0.1.0+sha512-bLww63gRHi7siYTqFJb5qNdcXadU0jv20Et6z5AryMZ7FlLolbEJOrXLpg8+amQZNHHNW1dfFUBGVw/9ezQbFg=="
     }
   },
   "scripts": {
@@ -96,5 +123,5 @@
     }
   },
   "prettier": "@reintersect/prettier-config",
-  "packageManager": "pnpm@9.12.1+sha512.e5a7e52a4183a02d5931057f7a0dbff9d5e9ce3161e33fa68ae392125b79282a8a8a470a51dfc8a0ed86221442eb2fb57019b0990ed24fab519bf0e1bc5ccfc4"
+  "packageManager": "pnpm@10.30.0+sha512.2b5753de015d480eeb88f5b5b61e0051f05b4301808a82ec8b840c9d2adf7748eb352c83f5c1593ca703ff1017295bc3fdd3119abb9686efc96b9fcb18200937"
 }

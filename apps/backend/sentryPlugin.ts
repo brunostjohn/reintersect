@@ -1,16 +1,16 @@
+import type { UnpluginOptions } from "unplugin";
 import {
-  sentryUnpluginFactory,
-  Options,
-  createRollupReleaseInjectionHooks,
-  createRollupModuleMetadataInjectionHooks,
+  createComponentNameAnnotateHooks,
+  createRollupBundleSizeOptimizationHooks,
   createRollupDebugIdInjectionHooks,
   createRollupDebugIdUploadHooks,
-  SentrySDKBuildFlags,
-  createRollupBundleSizeOptimizationHooks,
-  createComponentNameAnnotateHooks,
-  Logger,
+  createRollupModuleMetadataInjectionHooks,
+  createRollupReleaseInjectionHooks,
+  type Logger,
+  type Options,
+  type SentrySDKBuildFlags,
+  sentryUnpluginFactory,
 } from "@sentry/bundler-plugin-core";
-import type { UnpluginOptions } from "unplugin";
 
 function rollupReleaseInjectionPlugin(injectionCode: string): UnpluginOptions {
   return {

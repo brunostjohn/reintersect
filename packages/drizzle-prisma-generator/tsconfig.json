@@ -1,0 +1,15 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "exclude": ["/**/node_modules/**/*", "**/dist"],
+  "include": ["src/**/*", "drizzle.config.ts", "Tests/**/*", "Server/**/*"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}

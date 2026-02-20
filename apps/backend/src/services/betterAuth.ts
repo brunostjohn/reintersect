@@ -61,7 +61,11 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
 
             const subscriptions = yield* Effect.tryPromise({
               try: async () => await auth.api.listActiveSubscriptions({ headers, query: opts }),
-              catch: (error) => new BetterAuthError({ message: "Failed to list subscriptions" }),
+              catch: (error) =>
+                new BetterAuthError({
+                  message: "Failed to list subscriptions",
+                  originalError: error,
+                }),
             });
 
             return subscriptions;
@@ -75,8 +79,22 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
 
             const session = yield* Effect.tryPromise({
               try: async () => await auth.api.getSession({ headers }),
-              catch: (error) => new BetterAuthError({ message: "Failed to get session" }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to get session", originalError: error }),
             }).pipe(Effect.map((res) => res ?? { session: null, user: null }));
+
+            return session;
+          }),
+          getAsResponse: Effect.fn("betterAuth.session.getAsResponse")(function* (
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const session = yield* Effect.tryPromise({
+              try: async () => await auth.api.getSession({ headers, asResponse: true }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to get session", originalError: error }),
+            });
 
             return session;
           }),
@@ -105,6 +123,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
             catch: (error) =>
               new BetterAuthError({
                 message: "Failed to check permission",
+                originalError: error,
               }),
           });
 
@@ -127,7 +146,11 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
 
             const invitation = yield* Effect.tryPromise({
               try: async () => await auth.api.acceptInvitation({ headers, body: opts }),
-              catch: (error) => new BetterAuthError({ message: "Failed to accept invitation" }),
+              catch: (error) =>
+                new BetterAuthError({
+                  message: "Failed to accept invitation",
+                  originalError: error,
+                }),
             });
 
             return invitation;
@@ -140,7 +163,8 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
 
             const invitation = yield* Effect.tryPromise({
               try: async () => await auth.api.getInvitation({ headers, query: opts }),
-              catch: (error) => new BetterAuthError({ message: "Failed to get invitation" }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to get invitation", originalError: error }),
             });
 
             return invitation;
@@ -168,6 +192,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               catch: (error) =>
                 new BetterAuthError({
                   message: "Failed to list invitations",
+                  originalError: error,
                 }),
             });
 
@@ -184,6 +209,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               catch: (error) =>
                 new BetterAuthError({
                   message: "Failed to cancel invitation",
+                  originalError: error,
                 }),
             });
 
@@ -214,6 +240,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }
                 return new BetterAuthError({
                   message: "Failed to create invitation",
+                  originalError: error,
                 });
               },
             });
@@ -232,6 +259,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               catch: (error) =>
                 new BetterAuthError({
                   message: "Failed to list organizations",
+                  originalError: error,
                 }),
             });
 
@@ -248,6 +276,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               catch: (error) =>
                 new BetterAuthError({
                   message: "Failed to create organization",
+                  originalError: error,
                 }),
             });
 

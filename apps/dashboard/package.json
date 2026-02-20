@@ -30,6 +30,8 @@
     "@effect/platform": "catalog:",
     "@effect/platform-browser": "catalog:",
     "@effect/rpc": "catalog:",
+    "@effect/experimental": "catalog:",
+    "better-call": "catalog:",
     "@egoist/tipc": "catalog:",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",

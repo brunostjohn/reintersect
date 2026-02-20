@@ -4,15 +4,33 @@
   "tasks": {
     "db:generate": {
       "dependsOn": ["^build"],
-      "outputs": ["generatedClient/**", "generatedZero/**"]
+      "env": ["DATABASE_URL"],
+      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ]
     },
     "db:generate:prod": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
+      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ],
       "dependsOn": ["^build"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:deploy:prod": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ],
       "cache": false,
       "dependsOn": ["^build"],
       "env": ["DATABASE_URL"]
@@ -35,6 +53,7 @@
     },
     "build": {
       "outputs": ["dist/**"],
+      "inputs": ["src/**/*"],
       "dependsOn": ["^build", "@reintersect/database#db:generate"]
     }
   }

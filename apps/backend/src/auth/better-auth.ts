@@ -1,13 +1,12 @@
-import type { Context } from "elysia";
 import { randomInt } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { electron } from "@reintersect/better-auth-electron";
+import { eq, Organization, Waitlist } from "@reintersect/database/drizzle";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
 import {
   admin,
   apiKey,
@@ -20,9 +19,13 @@ import {
   organization,
   twoFactor,
 } from "better-auth/plugins";
+import { Effect } from "effect";
+import { BunPostgresDialect } from "kysely-bun-sql";
+import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
-import { db, dbUnextended } from "../db";
-import { sendLoginCodeEmail, sendMagicLinkEmail, sendOrgInviteEmailAsync } from "../emails";
+import { BackgroundJobs } from "@/services";
+import { drizzle } from "../db";
+import { sendMagicLinkEmail } from "../emails";
 import { getFile } from "../fs";
 import { log } from "../log";
 import { stripe } from "../stripe";
@@ -48,9 +51,10 @@ const STATIC_CODE_USERS = [
 ];
 
 export const auth = betterAuth({
-  database: prismaAdapter(dbUnextended, {
-    provider: "postgresql",
-  }),
+  database: new BunPostgresDialect({ url: env.DATABASE_URL }),
+  experimental: {
+    joins: true,
+  },
   secondaryStorage,
   // socialProviders: {
   //   google: {
@@ -101,7 +105,7 @@ export const auth = betterAuth({
       }
 
       try {
-        const { result: member } = await db.member.findFirst({
+        const member = await drizzle.query.Member.findFirst({
           where: {
             organizationId: orgId,
             userId: user.id,
@@ -146,10 +150,12 @@ export const auth = betterAuth({
               name: organization.name,
             });
 
-            await db.organization.update({
-              where: { id: organization.id },
-              data: { stripeCustomerId: customer.id },
-            });
+            await drizzle
+              .update(Organization)
+              .set({
+                stripeCustomerId: customer.id,
+              })
+              .where(eq(Organization.id, organization.id));
 
             span.setAttribute("stripe.customer.id", customer.id);
             if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
@@ -173,21 +179,21 @@ export const auth = betterAuth({
           // @ts-expect-error - user is not in the type, this is fine
           user: { firstName, lastName },
         },
-      }) => {
-        const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`;
+      }) =>
+        Effect.gen(function* () {
+          const schedule = yield* BackgroundJobs;
 
-        if (dev) {
-          log.debug({ email, inviteLink, firstName, lastName, organization });
-          return;
-        }
-
-        await sendOrgInviteEmailAsync(
-          email,
-          inviteLink,
-          `${firstName} ${lastName}`,
-          organization.name,
-        );
-      },
+          yield* schedule("send-org-invite-email", {
+            payload: {
+              email,
+              organization,
+              id,
+              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`,
+              inviterName: `${firstName} ${lastName}`,
+              organizationName: organization.name,
+            },
+          });
+        }).pipe(ReintersectRuntime.runPromise),
     }),
     stripePlugin({
       stripeClient: stripe,
@@ -228,7 +234,7 @@ export const auth = betterAuth({
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);
 
-            const { result: org } = await db.member.findFirst({
+            const org = await drizzle.query.Member.findFirst({
               where: {
                 organizationId: referenceId,
                 userId: user.id,
@@ -314,22 +320,21 @@ export const auth = betterAuth({
           data: { email, otp, type },
         });
 
-        const { result: existingUser } = await db.user.findUnique({
+        const existingUser = await drizzle.query.User.findFirst({
           where: { email },
         });
 
         if (!existingUser) {
-          const now = new Date();
-          const { result: invite } = await db.invitation.findFirst({
-            where: {
-              email,
-              status: "pending",
-              expiresAt: { gt: now },
-            },
-          });
+          const [waitlist] = await drizzle
+            .select()
+            .from(Waitlist)
+            .where(eq(Waitlist.email, email))
+            .limit(1);
 
-          const { result: waitlist } = await db.waitlist.findFirst({
-            where: { email },
+          const now = new Date();
+
+          const invite = await drizzle.query.Invitation.findFirst({
+            where: { email, status: "pending", expiresAt: { gt: now } },
           });
 
           if (!(waitlist?.accepted || invite)) {
@@ -348,7 +353,18 @@ export const auth = betterAuth({
             log.debug({ email, otp, type });
             return;
           }
-          await sendLoginCodeEmail(email, otp);
+          // await sendLoginCodeEmailAsync(email, otp);
+
+          await Effect.gen(function* () {
+            const schedule = yield* BackgroundJobs;
+
+            yield* schedule("send-verification-otp", {
+              payload: {
+                email,
+                otp,
+              },
+            });
+          }).pipe(ReintersectRuntime.runPromise);
         } catch (error) {
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");
@@ -426,10 +442,10 @@ export const auth = betterAuth({
   },
   session: {
     expiresIn: 60 * 60 * 24 * 365,
-    updateAge: 60 * 60 * 24 * 30,
+    updateAge: 60 * 60 * 3,
     cookieCache: {
       enabled: true,
-      maxAge: 5 * 60,
+      maxAge: 60 * 60 * 24 * 365,
     },
   },
   databaseHooks: {
@@ -440,23 +456,18 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
-            const { result: organization } = await db.organization.findFirst({
+            const member = await drizzle.query.Member.findFirst({
               where: {
-                members: {
-                  some: {
-                    userId: session.userId,
-                  },
-                },
+                userId: session.userId,
               },
             });
 
-            span.setAttribute("organization.id", organization?.id);
-            span.setAttribute("organization.name", organization?.name);
+            span.setAttribute("organization.id", member?.organizationId);
 
             return {
               data: {
                 ...session,
-                activeOrganizationId: organization?.id,
+                activeOrganizationId: member?.organizationId,
               },
             };
           }),

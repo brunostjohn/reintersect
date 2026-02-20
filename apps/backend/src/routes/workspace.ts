@@ -1,14 +1,19 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
-import { Api } from "@/api";
-import { Effect, Option, Schema, Layer } from "effect";
-import { genOrgSlug } from "@/utils";
-import { BetterAuth, PosthogService } from "@/services";
-import { DbError, InviteError } from "@/errors";
-import { CurrentPaid, CurrentSessionAndUser } from "@/middleware";
 import { PrismaService } from "@reintersect/database";
-import { uploadOrgImage } from "@/utils";
+import { Drizzle } from "@reintersect/effect-services";
+import { Effect, Layer, Option, Schema } from "effect";
+import { Api } from "@/api";
+import { DbError, InviteError } from "@/errors";
+import {
+  AuthMiddlewareLive,
+  CurrentPaid,
+  CurrentSessionAndUser,
+  OrgMiddlewareLive,
+  PaidMiddlewareLive,
+} from "@/middleware";
 import { WorkspaceRPC } from "@/rpc";
-import { AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive } from "@/middleware";
+import { BetterAuth, PosthogService } from "@/services";
+import { genOrgSlug, uploadOrgImage } from "@/utils";
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
   handlers
@@ -164,42 +169,40 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
 
     return {
       WorkspaceGetInvite: Effect.fn("workspace.getInvite")(function* ({ id }) {
-        const db = yield* PrismaService;
+        const db = yield* Drizzle;
         const { user } = yield* CurrentSessionAndUser;
         const kv = yield* KeyValueStore.KeyValueStore;
 
-        const inviteMaybe = yield* db.invitation
-          .findFirst({
-            where: {
-              id,
-              user: {
-                id: user.id,
-              },
+        const inviteMaybe = yield* db.query.Invitation.findFirst({
+          where: {
+            id,
+            user: {
+              id: user.id,
             },
-            include: {
-              organization: true,
-              user: true,
-            },
-          })
-          .pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to get invitation",
-                }),
-            ),
-            Effect.map(Option.fromNullable),
-          );
+          },
+          with: {
+            organization: true,
+            user: true,
+          },
+        }).pipe(
+          Effect.mapError(
+            () =>
+              new DbError({
+                message: "Failed to get invitation",
+              }),
+          ),
+          Effect.map(Option.fromNullable),
+        );
 
         if (Option.isSome(inviteMaybe)) {
           const invite = inviteMaybe.value;
 
           return {
-            inviterProfile: Option.fromNullable(invite.user.image),
-            orgProfile: Option.fromNullable(invite.organization.logo),
-            inviterFirstName: invite.user.firstName!,
-            inviterLastName: invite.user.lastName!,
-            orgName: invite.organization.name,
+            inviterProfile: Option.fromNullable(invite.user!.image!),
+            orgProfile: Option.fromNullable(invite.organization!.logo!),
+            inviterFirstName: invite.user!.firstName!,
+            inviterLastName: invite.user!.lastName!,
+            orgName: invite.organization!.name,
             inviteId: invite.id,
           };
         }
@@ -226,42 +229,38 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
           ),
         );
 
-        const memberInviter = yield* db.member
-          .findUnique({
-            where: { id: inviterId },
-            include: {
-              user: true,
-            },
-          })
-          .pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              () =>
-                new InviteError({
-                  message: "Failed to find inviting member",
-                }),
-            ),
-          );
+        const memberInviter = yield* db.query.Member.findFirst({
+          where: { id: inviterId },
+          with: {
+            user: true,
+          },
+        }).pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(
+            () =>
+              new InviteError({
+                message: "Failed to find inviting member",
+              }),
+          ),
+        );
 
-        const orgInviter = yield* db.organization
-          .findUnique({
-            where: { id: memberInviter.organizationId },
-          })
-          .pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(
-              () =>
-                new InviteError({
-                  message: "Failed to find inviting organization",
-                }),
-            ),
-          );
+        const orgInviter = yield* db.query.Organization.findFirst({
+          where: { id: memberInviter.organizationId },
+        }).pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(
+            () =>
+              new InviteError({
+                message: "Failed to find inviting organization",
+              }),
+          ),
+        );
 
         return {
-          inviterProfile: Option.fromNullable(memberInviter.user.image),
+          inviterProfile: Option.fromNullable(memberInviter.user!.image!),
           orgProfile: Option.fromNullable(orgInviter.logo),
-          inviterFirstName: memberInviter.user.firstName!,
-          inviterLastName: memberInviter.user.lastName!,
+          inviterFirstName: memberInviter.user!.firstName!,
+          inviterLastName: memberInviter.user!.lastName!,
           orgName: orgInviter.name,
           inviteId: id,
         };

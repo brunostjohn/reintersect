@@ -27,14 +27,23 @@
   "devDependencies": {
     "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
-    "effect": "catalog:",
     "prettier": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@types/pg": "catalog:"
+  },
+  "peerDependencies": {
+    "@effect/sql": "catalog:",
+    "@effect/experimental": "catalog:",
+    "@effect/platform": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "effect": "catalog:",
+    "pg": "catalog:",
+    "@upstash/redis": "catalog:"
   },
   "dependencies": {
-    "resend": "catalog:",
-    "effect": "catalog:"
+    "@reintersect/database": "workspace:*",
+    "resend": "catalog:"
   }
 }

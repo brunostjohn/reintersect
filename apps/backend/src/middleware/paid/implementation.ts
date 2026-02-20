@@ -1,6 +1,7 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
-import { PrismaService } from "@reintersect/database";
+import { and, desc, eq, inArray, Subscription } from "@reintersect/database/drizzle";
+import { Drizzle, type DrizzleService } from "@reintersect/effect-services/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
 import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
@@ -20,7 +21,7 @@ const cachedPaidSchema = Schema.Struct({
 
 // biome-ignore lint/nursery/useMaxParams: middleware arguments
 export const PaidMiddlewareImpl = (
-  db: PrismaService,
+  db: DrizzleService,
   redis: RedisClientService,
   kv: KeyValueStore.KeyValueStore,
   authMiddleware: ReturnType<typeof AuthMiddlewareImpl>,
@@ -40,19 +41,17 @@ export const PaidMiddlewareImpl = (
         return paidCached.value;
       }
 
-      yield* db.subscription
-        .findFirst({
-          where: {
-            referenceId: org.id,
-            status: {
-              in: ["active", "past_due"],
-            },
-          },
-          orderBy: {
-            createdAt: "desc",
-          },
-          take: 1,
-        })
+      yield* db
+        .select()
+        .from(Subscription)
+        .where(
+          and(
+            eq(Subscription.referenceId, org.id),
+            inArray(Subscription.status, ["active", "past_due"]),
+          ),
+        )
+        .orderBy(desc(Subscription.createdAt))
+        .limit(1)
         .pipe(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(
@@ -91,7 +90,7 @@ export const PaidMiddlewareImpl = (
 export const PaidMiddlewareLive = Layer.effect(
   PaidMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
@@ -109,7 +108,7 @@ export const PaidMiddlewareLive = Layer.effect(
 export const PaidRpcMiddlewareLive = Layer.effect(
   PaidRpcMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;

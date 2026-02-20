@@ -5,6 +5,7 @@ export class BetterAuthError extends Schema.TaggedError<BetterAuthError>("Better
   "BetterAuthError",
   {
     message: Schema.String,
+    originalError: Schema.optional(Schema.Unknown),
   },
 ) {}
 

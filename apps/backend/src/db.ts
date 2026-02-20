@@ -1,10 +1,13 @@
+import type { ClusterOptions, RedisOptions, Redis as RedisType } from "ioredis";
+import { RedisClient as BunRedisClient, SQL } from "bun";
+import { type AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
+import { type Logger, relations, upstashCache } from "@reintersect/database/drizzle";
+import { drizzleBun } from "@reintersect/database/drizzle/bun";
 import SuperJSON from "superjson";
-import { getFile } from "./fs";
 import { dev } from "./dev";
-import { log } from "./log";
-import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
 import { env } from "./env";
+import { getFile } from "./fs";
+import { log } from "./log";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -14,6 +17,8 @@ export const getRedisClient = (options?: RedisOptions | string | ClusterOptions)
 
 export const createRedis = () => getRedisClient(env.REDIS_URL);
 export const redis = createRedis();
+
+export const bunRedis = new BunRedisClient(env.REDIS_URL);
 
 const auto: AutoCacheConfig = false;
 const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
@@ -38,6 +43,23 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
   false,
   dev,
 );
+
+class DrizzleCustomLogger implements Logger {
+  logQuery(query: string, params: unknown[]): void {
+    log.debug({ query, params }, "Drizzle query");
+  }
+}
+
+const bunSql = new SQL(env.DATABASE_URL);
+export const drizzle = drizzleBun({
+  client: bunSql,
+  relations,
+  cache: upstashCache({
+    url: env.UPSTASH_REDIS_REST_URL,
+    token: env.UPSTASH_REDIS_REST_TOKEN,
+  }),
+  logger: dev ? new DrizzleCustomLogger() : undefined,
+});
 
 export { dbUnextended };
 

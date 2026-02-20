@@ -1,11 +1,10 @@
 import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { Effect, Option, Layer } from "effect";
+import { Drizzle } from "@reintersect/effect-services";
+import { Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
-import { PrismaService } from "@reintersect/database";
-import { CurrentOrgAndMember } from "@/middleware";
-import { DbError, MemberHasNoAccessToAssetError, S3Error, GetFileCause } from "@/errors";
+import { DbError, GetFileCause, MemberHasNoAccessToAssetError, S3Error } from "@/errors";
+import { CurrentOrgAndMember, OrgMiddlewareLive } from "@/middleware";
 import { S3Service } from "@/services";
-import { OrgMiddlewareLive } from "@/middleware";
 
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(function* ({
   memberId,
@@ -14,31 +13,26 @@ const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(functio
   memberId: string;
   assetId: string;
 }) {
-  const db = yield* PrismaService;
+  const db = yield* Drizzle;
 
-  const result = yield* db.teamMember
-    .findFirst({
-      where: {
-        memberId,
-        team: {
-          image: assetId,
-        },
+  const result = yield* db.query.TeamMember.findFirst({
+    where: {
+      memberId,
+      team: {
+        image: assetId,
       },
-    })
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.mapError(
-        () => new DbError({ message: "Failed to check if member has access to asset" }),
-      ),
-    );
+    },
+  }).pipe(
+    Effect.mapError(
+      () => new DbError({ message: "Failed to check if member has access to asset" }),
+    ),
+    Effect.andThen(Option.fromNullable),
+    Effect.mapError(
+      () => new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
+    ),
+  );
 
-  if (Option.isNone(result)) {
-    return yield* Effect.fail(
-      new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
-    );
-  }
-
-  return yield* Effect.succeed(result.value);
+  return result;
 });
 
 export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
@@ -59,7 +53,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         ),
       );
 
-      return HttpServerResponse.redirect(file);
+      return HttpServerResponse.redirect(file, { status: 301 });
     }),
   ),
 ).pipe(Layer.provide(OrgMiddlewareLive));

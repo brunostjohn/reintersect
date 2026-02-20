@@ -1,5 +1,5 @@
 import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
-import { PrismaService } from "@reintersect/database";
+import { Drizzle, type DrizzleService } from "@reintersect/effect-services/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError } from "@/errors";
 import { BetterAuth, RedisClientService } from "@/services";
@@ -7,7 +7,7 @@ import { AuthMiddlewareImpl } from "../auth/implementation";
 import { OrgAndMember, OrgMiddleware, OrgRpcMiddleware } from "./definition";
 
 export const OrgMiddlewareImpl = (
-  db: PrismaService,
+  db: DrizzleService,
   redis: RedisClientService,
   kv: KeyValueStore.KeyValueStore,
   authMiddleware: ReturnType<typeof AuthMiddlewareImpl>,
@@ -29,29 +29,27 @@ export const OrgMiddlewareImpl = (
         return orgCached.value;
       }
 
-      const org = yield* db.organization
-        .findUnique({
-          where: {
-            id: session.activeOrganizationId,
-          },
-          include: {
-            members: {
-              where: {
-                userId: user.id,
-              },
+      const org = yield* db.query.Organization.findFirst({
+        where: {
+          id: session.activeOrganizationId,
+        },
+        with: {
+          members: {
+            where: {
+              userId: user.id,
             },
           },
-        })
-        .pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.mapError(
-            (error) =>
-              new UnauthorizedError({
-                message: "Failed to find organization",
-                cause: error,
-              }),
-          ),
-        );
+        },
+      }).pipe(
+        Effect.andThen(Option.fromNullable),
+        Effect.mapError(
+          (error) =>
+            new UnauthorizedError({
+              message: "Failed to find organization",
+              cause: error,
+            }),
+        ),
+      );
 
       yield* Effect.logTrace("Organization and member found", { org, member: org.members[0]! });
 
@@ -87,7 +85,7 @@ export const OrgMiddlewareImpl = (
 export const OrgMiddlewareLive = Layer.effect(
   OrgMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const auth = yield* BetterAuth;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;
@@ -104,7 +102,7 @@ export const OrgMiddlewareLive = Layer.effect(
 export const OrgRpcMiddlewareLive = Layer.effect(
   OrgRpcMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const auth = yield* BetterAuth;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;

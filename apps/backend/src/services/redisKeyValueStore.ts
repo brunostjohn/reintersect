@@ -10,7 +10,7 @@ export const RedisKeyValueStoreLayer = Layer.effect(
 
     return KeyValueStore.make({
       get: Effect.fn("redisKeyValueStore.get")(function* (key) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         const value = yield* Effect.tryPromise({
           try: async () => await connection.get(key),
           catch: (error) =>
@@ -25,7 +25,7 @@ export const RedisKeyValueStoreLayer = Layer.effect(
         return value;
       }),
       getUint8Array: Effect.fn("redisKeyValueStore.getUint8Array")(function* (key) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         const value = yield* Effect.tryPromise({
           try: async () => await connection.getBuffer(key),
           catch: (error) =>
@@ -43,12 +43,12 @@ export const RedisKeyValueStoreLayer = Layer.effect(
         return value;
       }),
       set: Effect.fn("redisKeyValueStore.set")(function* (key, value) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         yield* Effect.tryPromise({
           try: async () =>
             typeof value === "string"
               ? await connection.set(key, value)
-              : await connection.setBuffer(key, Buffer.from(value), "GET"),
+              : await connection.set(key, Buffer.from(value), "GET"),
           catch: (error) =>
             new SystemError({
               reason: "Unknown",
@@ -59,7 +59,7 @@ export const RedisKeyValueStoreLayer = Layer.effect(
         });
       }),
       remove: Effect.fn("redisKeyValueStore.remove")(function* (key) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         yield* Effect.tryPromise({
           try: async () => await connection.del(key),
           catch: (error) =>
@@ -72,7 +72,7 @@ export const RedisKeyValueStoreLayer = Layer.effect(
         });
       }),
       has: Effect.fn("redisKeyValueStore.has")(function* (key) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         const has = yield* Effect.tryPromise({
           try: async () => await connection.exists(key),
           catch: (error) =>
@@ -83,10 +83,10 @@ export const RedisKeyValueStoreLayer = Layer.effect(
               cause: error,
             }),
         });
-        return has > 0;
+        return has;
       }),
       modify: Effect.fn("redisKeyValueStore.modify")(function* (key, modify) {
-        const connection = redisClient.getConnection;
+        const connection = redisClient.getBunConnection;
         const value = yield* Effect.tryPromise({
           try: async () => await connection.get(key),
           catch: (error) =>
