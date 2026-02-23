@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
-    "lint": "dprint check --list-different"
+    "lint": "dprint check --list-different",
+    "prepare": "pnpm build"
   },
   "license": "Apache-2.0",
   "devDependencies": {
