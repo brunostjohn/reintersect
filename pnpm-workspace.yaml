@@ -1,4 +1,11 @@
 injectWorkspacePackages: true
+patchedDependencies:
+  "@better-auth/stripe": "patches/@better-auth__stripe.patch"
+hoistPattern:
+  - "*prisma*"
+  - "*eslint*"
+  - "*prettier*"
+  - "*@babel/*"
 syncInjectedDepsAfterScripts: 
   - build
   - codegen
@@ -6,6 +13,40 @@ packages:
   - config/*
   - apps/*
   - packages/*
+overrides:
+  elysia: "catalog:"
+  "@elysiajs/eden": "catalog:"
+  effect: "catalog:"
+  unplugin: "3.0.0-beta.3"
+  "@tanstack/query-core": "catalog:"
+onlyBuiltDependencies:
+ - "@biomejs/biome"
+ - "@infisical/cli"
+ - "@parcel/watcher"
+ - "@prisma/engines"
+ - "@rocicorp/zero-sqlite3"
+ - "@sentry-internal/node-cpu-profiler"
+ - "@sentry/cli"
+ - "@swc/core"
+ - "aws-sdk"
+ - "better-sqlite3"
+ - "bun"
+ - "cbor-extract"
+ - "core-js"
+ - "core-js-pure"
+ - "dprint"
+ - "dtrace-provider"
+ - "electron"
+ - "electron-winstaller"
+ - "esbuild"
+ - "fs-xattr"
+ - "macos-alias"
+ - "msgpackr-extract"
+ - "prisma"
+ - "protobufjs"
+ - "sharp"
+ - "unrs-resolver"
+ - "workerd"
 catalog:
   expo-server-sdk: 6.0.0
   "@vitest/ui": 4.0.16
