@@ -29,7 +29,8 @@
     "@better-auth/core": "catalog:",
     "ioredis": "catalog:",
     "meilisearch": "catalog:",
-    "pino": "catalog:"
+    "pino": "catalog:",
+    "postgres": "^3.4.7"
   },
   "peerDependencies": {
     "@effect/platform": "catalog:",
@@ -44,7 +45,6 @@
     "@reintersect/database": "workspace:*"
   },
   "devDependencies": {
-    "postgres": "^3.4.7",
     "kysely-bun-sql": "^0.2.0",
     "@reintersect/effect-services": "workspace:*",
     "@abcx3/prisma-bun-adapter": "catalog:",

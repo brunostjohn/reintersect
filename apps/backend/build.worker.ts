@@ -1,6 +1,6 @@
+import { execSync } from "node:child_process";
 import { bunPluginPino } from "bun-plugin-pino";
 import { sentryBunPlugin } from "./sentryPlugin";
-import { execSync } from "node:child_process";
 
 const commitHash =
   process.env.RAILWAY_GIT_COMMIT_SHA ??
@@ -8,7 +8,7 @@ const commitHash =
 
 await Bun.build({
   outdir: "dist/worker",
-  sourcemap: true,
+  sourcemap: "linked",
   minify: true,
   entrypoints: ["./src/worker/index.ts"],
   minifyWhitespace: true,
@@ -20,6 +20,7 @@ await Bun.build({
     sentryBunPlugin({
       project: "background-tasks",
       org: "reintersect",
+      telemetry: false,
       authToken: process.env.SENTRY_AUTH_TOKEN,
       release: {
         name: commitHash,

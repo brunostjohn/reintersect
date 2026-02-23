@@ -1,11 +1,8 @@
-**/node_modules
 .dockerignore
-node_modules
 Dockerfile
 .git
 .gitignore
 .github
 .turbo
-!.turbo/config.json
 # sst
 .sst
