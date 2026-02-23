@@ -290,13 +290,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-13, ubuntu-latest]
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
         include:
           - os: windows-latest
             platform: win32
           - os: macos-latest
             platform: darwin
-          - os: macos-13
+          - os: macos-15-intel
             platform: darwin
           - os: ubuntu-latest
             platform: linux
@@ -321,7 +321,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-13' }}
+        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-15-intel' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
@@ -380,7 +380,7 @@ jobs:
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-13' }}
+        if: ${{ matrix.os == 'macos-15-intel' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -412,6 +412,6 @@ jobs:
           APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
       - name: Clean up keychain 🧹
-        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-13' }}
+        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-15-intel' }}
         run: |
           security delete-keychain $RUNNER_TEMP/app-signing.keychain-db

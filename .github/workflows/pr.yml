@@ -263,13 +263,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [windows-latest, macos-latest, macos-13, ubuntu-latest]
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
         include:
           - os: windows-latest
             platform: win32
           - os: macos-latest
             platform: darwin
-          - os: macos-13
+          - os: macos-15-intel
             platform: darwin
           - os: ubuntu-latest
             platform: linux
@@ -328,7 +328,7 @@ jobs:
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-13' }}
+        if: ${{ matrix.os == 'macos-15-intel' }}
       - name: Build Desktop - Linux x64 🐧
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
