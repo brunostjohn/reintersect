@@ -13,7 +13,8 @@ concurrency:
 jobs:
   deploy-backend:
     name: Deploy backend 🚀
-    runs-on: fast
+    runs-on:
+      group: fast
     permissions:
       packages: write
     steps:
@@ -71,7 +72,8 @@ jobs:
 
   deploy-worker:
     name: Deploy worker 🚀
-    runs-on: fast
+    runs-on:
+      group: fast
     permissions:
       packages: write
     steps:
