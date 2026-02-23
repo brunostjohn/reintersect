@@ -1,13 +1,13 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
+import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
-import { Effect, Layer } from "effect";
 import {
-  PaidMiddlewareLive,
-  OrgMiddlewareLive,
   CurrentOrgAndMember,
   CurrentPaid,
+  OrgMiddlewareLive,
+  PaidMiddlewareLive,
 } from "@/middleware";
-import { Zero } from "@/services";
+import { RedisClientService, Zero } from "@/services";
 
 export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
   handlers
@@ -47,6 +47,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
         const { org, member, user } = yield* CurrentOrgAndMember;
         const zero = yield* Zero;
+        const redis = yield* RedisClientService;
 
         const json = yield* request.json;
 
@@ -54,7 +55,15 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           json,
         });
 
-        return yield* zero
+        const queries = yield* redis
+          .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`)
+          .pipe(Effect.map(Option.fromNullable));
+
+        if (Option.isSome(queries)) {
+          return yield* Effect.sync(() => JSON.parse(queries.value));
+        }
+
+        const newQueries = yield* zero
           .handleQueryRequest(json, {
             memberId: member.id,
             orgId: org.id,
@@ -68,6 +77,18 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
               }),
             ),
           );
+
+        const newQueriesString = yield* Effect.sync(() => JSON.stringify(newQueries));
+
+        yield* redis.set(
+          `reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`,
+          newQueriesString,
+          {
+            expire: Duration.hours(1),
+          },
+        );
+
+        return newQueries;
       }),
     ),
 ).pipe(Layer.provide(Layer.mergeAll(PaidMiddlewareLive, OrgMiddlewareLive)));
