@@ -25,6 +25,11 @@
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@electron-forge/cli": "catalog:",
+    "better-auth": "catalog:",
+    "better-call": "catalog:",
+    "@better-auth/passkey": "catalog:",
+    "@better-auth/sso": "catalog:",
+    "@better-auth/stripe": "catalog:",
     "@electron-forge/maker-dmg": "catalog:",
     "@electron-forge/maker-flatpak": "catalog:",
     "@electron-forge/maker-squirrel": "catalog:",

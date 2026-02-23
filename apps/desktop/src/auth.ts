@@ -6,6 +6,7 @@ import { ac } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
 import { electronClient } from "@reintersect/better-auth-electron/client";
 import { captureException, withScope } from "@sentry/electron";
+import { createAuthClient } from "better-auth/client";
 import {
   adminClient,
   apiKeyClient,
@@ -16,7 +17,6 @@ import {
   organizationClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
-import { createAuthClient } from "better-auth/react";
 import Store from "electron-store";
 import { API_URL, APP_URL } from "@/constants";
 
