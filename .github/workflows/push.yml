@@ -91,7 +91,7 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Tell Railway to let's fucking go 🚀
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TOKEN: ${{ github.ref_name == 'main' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
           RAILWAY_BACKEND_SERVICE_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_BACKEND_PROD_SERVICE_ID || secrets.RAILWAY_BACKEND_DEV_SERVICE_ID }}
           RAILWAY_ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
         run: |
@@ -179,7 +179,7 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Tell Railway to let's fucking go 🚀
         env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_TOKEN: ${{ github.ref_name == 'main' && secrets.RAILWAY_TOKEN_PROD || secrets.RAILWAY_TOKEN_DEV }}
           RAILWAY_WORKER_SERVICE_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_WORKER_PROD_SERVICE_ID || secrets.RAILWAY_WORKER_DEV_SERVICE_ID }}
           RAILWAY_ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
         run: |
