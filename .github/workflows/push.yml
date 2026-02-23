@@ -64,10 +64,20 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TURBO_TELEMETRY_DISABLED: 1
+          NODE_OPTIONS: --max_old_space_size=65536
       - name: Build backend 🔨
         run: pnpm -w turbo run build --filter=@reintersect/backend
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TURBO_TELEMETRY_DISABLED: 1
+          NODE_OPTIONS: --max_old_space_size=65536
       - name: PNPM deploy backend 🚀
         run: pnpm --filter=@reintersect/backend --legacy --prod deploy apps/backend/deploy
+        env:
+          NODE_OPTIONS: --max_old_space_size=65536
       - name: Build and push backend image 🚀
         uses: docker/build-push-action@v6
         with:
@@ -134,8 +144,16 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TURBO_TELEMETRY_DISABLED: 1
+          NODE_OPTIONS: --max_old_space_size=65536
       - name: Build worker 🔨
         run: pnpm -w turbo run build:worker --filter=@reintersect/backend
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          TURBO_TELEMETRY_DISABLED: 1
+          NODE_OPTIONS: --max_old_space_size=65536
       - name: PNPM deploy worker 🚀
         run: pnpm --filter=@reintersect/backend --legacy --prod deploy apps/backend/deploy
       - name: Build and push worker image 🚀
