@@ -1,4 +1,4 @@
-injectWorkspacePackages: true
+injectWorkspacePackages: false
 patchedDependencies:
   "@better-auth/stripe": "patches/@better-auth__stripe.patch"
 hoistPattern:
@@ -6,9 +6,6 @@ hoistPattern:
   - "*eslint*"
   - "*prettier*"
   - "*@babel/*"
-syncInjectedDepsAfterScripts: 
-  - build
-  - codegen
 packages:
   - config/*
   - apps/*

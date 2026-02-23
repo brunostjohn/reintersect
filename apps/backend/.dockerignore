@@ -6,6 +6,6 @@ Dockerfile
 .gitignore
 .github
 .turbo
-
+!.turbo/config.json
 # sst
 .sst

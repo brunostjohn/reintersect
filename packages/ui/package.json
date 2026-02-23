@@ -2,7 +2,7 @@
   "name": "@reintersect/ui",
   "version": "0.0.1",
   "scripts": {
-    "build": "vite build && npm run prepack && pnpm run build:extensions",
+    "build": "vite build && pnpm run prepack && pnpm run build:extensions",
     "build-storybook": "storybook build",
     "build:extensions": "vite build --config vite.extensions.config.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
