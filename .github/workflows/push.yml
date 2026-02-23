@@ -55,7 +55,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
-        run: pnpm install --frozen-lockfile --filter=@reintersect/backend
+        run: pnpm install --frozen-lockfile
       - name: Build backend 🔨
         run: pnpm -w turbo run build --filter=@reintersect/backend
       - name: PNPM deploy backend 🚀
@@ -116,7 +116,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
-        run: pnpm install --frozen-lockfile --filter=@reintersect/backend
+        run: pnpm install --frozen-lockfile
       - name: Build worker 🔨
         run: pnpm -w turbo run build:worker --filter=@reintersect/backend
       - name: PNPM deploy worker 🚀
