@@ -96,9 +96,9 @@ jobs:
           RAILWAY_ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
         run: |
           curl -X POST https://backboard.railway.com/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_TOKEN" \
+            -H "Authorization: Bearer ${{env.RAILWAY_TOKEN}}" \
             -H "Content-Type: application/json" \
-            -d '{"query":"mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {\nserviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)\n}","variables":{"serviceId":"$RAILWAY_BACKEND_SERVICE_ID","environmentId":"$RAILWAY_ENVIRONMENT_ID"}}'
+            -d '{"query":"mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {\nserviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)\n}","variables":{"serviceId":"${{env.RAILWAY_BACKEND_SERVICE_ID}}","environmentId":"${{env.RAILWAY_ENVIRONMENT_ID}}"}}'
 
   deploy-worker:
     name: Deploy worker 🚀
@@ -184,9 +184,9 @@ jobs:
           RAILWAY_ENVIRONMENT_ID: ${{ github.ref_name == 'main' && secrets.RAILWAY_PROD_ENVIRONMENT_ID || secrets.RAILWAY_DEV_ENVIRONMENT_ID }}
         run: |
           curl -X POST https://backboard.railway.com/graphql/v2 \
-            -H "Authorization: Bearer $RAILWAY_TOKEN" \
+            -H "Authorization: Bearer ${{env.RAILWAY_TOKEN}}" \
             -H "Content-Type: application/json" \
-            -d '{"query":"mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {\nserviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)\n}","variables":{"serviceId":"$RAILWAY_WORKER_SERVICE_ID","environmentId":"$RAILWAY_ENVIRONMENT_ID"}}'
+            -d '{"query":"mutation serviceInstanceDeployV2($serviceId: String!, $environmentId: String!) {\nserviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId)\n}","variables":{"serviceId":"${{env.RAILWAY_WORKER_SERVICE_ID}}","environmentId":"${{env.RAILWAY_ENVIRONMENT_ID}}"}}'
   deploy-monorepo:
     name: Deploy monorepo 🚀
     runs-on: ubuntu-latest
