@@ -1,7 +1,7 @@
 injectWorkspacePackages: false
 patchedDependencies:
   "@better-auth/stripe": "patches/@better-auth__stripe.patch"
-hoistPattern:
+publicHoistPattern:
   - "*prisma*"
   - "*eslint*"
   - "*prettier*"
