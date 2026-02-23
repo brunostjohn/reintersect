@@ -42,7 +42,7 @@
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
-    "build": "NODE_OPTIONS='--max-old-space-size=8192' tsdown",
+    "build": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown",
     "db:connect:dev": "basti connect database-dev",
     "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
