@@ -127,7 +127,7 @@
     "effect": "catalog:",
     "emoji-regex": "^10.5.0",
     "eslint": "catalog:",
-    "expo-server-sdk": "^5.0.0",
+    "expo-server-sdk": "catalog:",
     "exsolve": "^1.0.8",
     "import-in-the-middle": "^1.14.2",
     "intercom-client": "^6.2.0",

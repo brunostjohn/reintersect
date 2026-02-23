@@ -153,8 +153,8 @@ jobs:
 
   build-publish-desktop:
     name: Build and Publish Desktop App 💻
-    needs: [deploy-monorepo]
-    if: ${{ needs.deploy-monorepo.result == 'success' }}
+    # needs: [deploy-monorepo]
+    # if: ${{ needs.deploy-monorepo.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

@@ -3,6 +3,7 @@ packages:
   - apps/*
   - packages/*
 catalog:
+  expo-server-sdk: 6.0.0
   "@vitest/ui": 4.0.16
   "@electric-sql/pglite": 0.3.14
   "@cloudflare/workers-types": 4.20251121.0

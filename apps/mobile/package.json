@@ -101,7 +101,7 @@
     "@rnx-kit/metro-resolver-symlinks": "0.2.11",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "eas-cli": "16.32.0",
+    "eas-cli": "18.0.3",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "better-call": "catalog:",

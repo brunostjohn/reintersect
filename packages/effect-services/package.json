@@ -44,6 +44,7 @@
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",
-    "resend": "catalog:"
+    "resend": "catalog:",
+    "expo-server-sdk": "catalog:"
   }
 }
