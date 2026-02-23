@@ -1653,6 +1653,9 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)
+      vite-tsconfig-paths:
+        specifier: 'catalog:'
+        version: 6.0.5(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))
 
   apps/landing:
     dependencies:
@@ -12374,9 +12377,6 @@ packages:
 
   '@types/pg@8.6.1':
     resolution: {integrity: sha512-1Kc4oAGzAl7uqUStZCDvaLFqZrW9qWSjXOmBfdgyBP5La7Us6Mg4GBvRlSoaZMhQF/zSj1C8CtKMBkoiT8eL8w==}
-
-  '@types/promise-retry@1.1.6':
-    resolution: {integrity: sha512-EC1+OMXV0PZb0pf+cmyxc43MEP2CDumZe4AfuxWboxxEixztIebknpJPZAX5XlodGF1OY+C1E/RAeNGzxf+bJA==}
 
   '@types/react-dom@19.1.0':
     resolution: {integrity: sha512-21E2zejNNRtjG4hKIyJz4aWswGEcNFTgttA0bZIRGjj1HA/tbSUxIJnIcYbn98pwJck0cS1bsQhn6eaKqbcFWw==}
@@ -36062,10 +36062,6 @@ snapshots:
       pg-protocol: 1.11.0
       pg-types: 2.2.0
 
-  '@types/promise-retry@1.1.6':
-    dependencies:
-      '@types/retry': 0.12.2
-
   '@types/react-dom@19.1.0(@types/react@19.1.0)':
     dependencies:
       '@types/react': 19.1.0
@@ -40091,7 +40087,6 @@ snapshots:
 
   expo-server-sdk@6.0.0:
     dependencies:
-      '@types/promise-retry': 1.1.6
       promise-limit: 2.7.0
       promise-retry: 2.0.1
       undici: 7.14.0
@@ -47882,6 +47877,16 @@ snapshots:
     dependencies:
       uuid: 11.1.0
       vite: 7.3.0(@types/node@20.19.25)(jiti@1.21.7)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)
+
+  vite-tsconfig-paths@6.0.5(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
+      globrex: 0.1.2
+      tsconfck: 3.1.6(typescript@5.9.3)
+      vite: 7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)
+    transitivePeerDependencies:
+      - supports-color
+      - typescript
 
   vite-tsconfig-paths@6.0.5(typescript@5.9.3)(vite@7.3.1(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)):
     dependencies:

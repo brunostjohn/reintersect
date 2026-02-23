@@ -48,7 +48,8 @@
     "glob": "catalog:",
     "prettier": "catalog:",
     "tsx": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vite-tsconfig-paths": "catalog:"
   },
   "keywords": [],
   "author": {

@@ -1,5 +1,6 @@
-import { defineConfig } from "vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
+import { defineConfig } from "vite";
+import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   build: {
@@ -18,8 +19,9 @@ export default defineConfig({
             project: "desktop",
             authToken: process.env.SENTRY_AUTH_TOKEN,
           }),
+          tsconfigPaths(),
         ]
-      : [],
+      : [tsconfigPaths()],
   ],
   define: {
     "import.meta.env.APP_RELEASE_TYPE": `"${process.env.APP_BUCKET}"`,
