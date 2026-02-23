@@ -1,3 +1,7 @@
+injectWorkspacePackages: true
+syncInjectedDepsAfterScripts: 
+  - build
+  - codegen
 packages:
   - config/*
   - apps/*
@@ -263,6 +267,7 @@ catalog:
   superjson: ^2.2.2
   tsx: ^4.19.2
   turbo: 2.7.4
+  "@turbo/gen": 2.7.4
   typescript: 5.9.3
   undici-types: ^7.3.0
   y-protocols: ^1.0.6

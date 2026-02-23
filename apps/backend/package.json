@@ -27,28 +27,25 @@
   "dependencies": {
     "@axiomhq/pino": "^1.3.1",
     "@better-auth/core": "catalog:",
-    "@effect/platform": "catalog:",
-    "@effect/rpc": "catalog:",
-    "@paralleldrive/cuid2": "catalog:",
-    "@reintersect/database": "workspace:*",
-    "@reintersect/effect-services": "workspace:*",
-    "effect": "catalog:",
     "ioredis": "catalog:",
-    "kysely-bun-sql": "^0.2.0",
     "meilisearch": "catalog:",
-    "pino": "catalog:",
-    "postgres": "^3.4.7"
+    "pino": "catalog:"
   },
   "peerDependencies": {
     "@effect/platform": "catalog:",
     "@effect/rpc": "catalog:",
     "@rocicorp/zero": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "arktype": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@reintersect/effect-services": "workspace:*"
   },
   "devDependencies": {
+    "postgres": "^3.4.7",
+    "kysely-bun-sql": "^0.2.0",
+    "@reintersect/effect-services": "workspace:*",
     "@abcx3/prisma-bun-adapter": "catalog:",
     "@ai-sdk/azure": "^1.3.23",
     "@ai-sdk/openai": "^1.3.22",
