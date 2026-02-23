@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "steps": {
+    "install": {
+      "commands": ["pnpm install"]
+    },
+    "build": {
+      "commands": ["pnpm -w turbo run build --filter=@reintersect/backend"]
+    },
+    "pnpm-deploy": {
+      "commands": ["pnpm -w --filter=@reintersect/backend --prod deploy ./deploy"]
+    }
+  }
+}
