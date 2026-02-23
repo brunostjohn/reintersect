@@ -40,7 +40,8 @@
     "better-auth": "catalog:",
     "effect": "catalog:",
     "zod": "catalog:",
-    "@reintersect/effect-services": "workspace:*"
+    "@reintersect/effect-services": "workspace:*",
+    "@reintersect/database": "workspace:*"
   },
   "devDependencies": {
     "postgres": "^3.4.7",
