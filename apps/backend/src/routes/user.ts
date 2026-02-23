@@ -130,7 +130,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           Effect.mapError(() => new GenericError({ message: "Failed to encode auth data" })),
         );
       },
-      Effect.onError((e) => Effect.log("Error getting auth data", { cause: e })),
+      Effect.onError((e) => Effect.logError("Failed to handle user.getAuthData", { cause: e })),
     ),
   ),
 );

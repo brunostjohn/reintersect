@@ -11,91 +11,99 @@ import { Effect, Option, pipe } from "effect";
 export const PosthogProxy = HttpLayerRouter.route(
   "*",
   "/events/*",
-  Effect.fn("posthog.proxy")(function* (request) {
-    const API_HOST = "eu.i.posthog.com";
-    const ASSET_HOST = "eu-assets.i.posthog.com";
+  Effect.fn("posthog.proxy")(
+    function* (request) {
+      const API_HOST = "eu.i.posthog.com";
+      const ASSET_HOST = "eu-assets.i.posthog.com";
 
-    const url = new URL(request.originalUrl);
-    const hostname =
-      url.pathname.startsWith("/events/static/") || url.pathname.startsWith("/events/array/")
-        ? ASSET_HOST
-        : API_HOST;
+      const url = new URL(request.originalUrl);
+      const hostname =
+        url.pathname.startsWith("/events/static/") || url.pathname.startsWith("/events/array/")
+          ? ASSET_HOST
+          : API_HOST;
 
-    const newUrl = `https://${hostname}${`${url.pathname.replace("/events", "")}${url.search}`}`;
+      const newUrl = `https://${hostname}${`${url.pathname.replace("/events", "")}${url.search}`}`;
 
-    const webReq = yield* HttpServerRequest.toWeb(request);
-    webReq.headers.set("host", hostname);
+      const webReq = yield* HttpServerRequest.toWeb(request);
+      webReq.headers.set("host", hostname);
 
-    const webRes = yield* Effect.promise(
-      async () =>
-        await fetch(newUrl, {
-          method: webReq.method,
-          headers: webReq.headers,
-          body: webReq.body,
-        }),
-    );
+      const webRes = yield* Effect.promise(
+        async () =>
+          await fetch(newUrl, {
+            method: webReq.method,
+            headers: webReq.headers,
+            body: webReq.body,
+          }),
+      );
 
-    const newHeaders = new Headers(webRes.headers);
-    newHeaders.delete("access-control-allow-origin");
-    if (url.pathname.endsWith("config") || url.pathname.endsWith("config.js")) {
-      newHeaders.delete("content-encoding");
-    }
+      const newHeaders = new Headers(webRes.headers);
+      newHeaders.delete("access-control-allow-origin");
+      if (url.pathname.endsWith("config") || url.pathname.endsWith("config.js")) {
+        newHeaders.delete("content-encoding");
+      }
 
-    const resp = new Response(webRes.body, {
-      status: webRes.status,
-      headers: newHeaders,
-      statusText: webRes.statusText,
-    });
+      const resp = new Response(webRes.body, {
+        status: webRes.status,
+        headers: newHeaders,
+        statusText: webRes.statusText,
+      });
 
-    return HttpServerResponse.fromWeb(resp);
-  }),
+      return HttpServerResponse.fromWeb(resp);
+    },
+    Effect.onError((e) => Effect.logError("Failed to handle posthog.proxy", { cause: e })),
+  ),
 );
 
 export const SentryProxy = HttpLayerRouter.route(
   "*",
   "/envelope",
-  Effect.fn("sentry.proxy")(function* (request) {
-    const client = yield* HttpClient.HttpClient;
+  Effect.fn("sentry.proxy")(
+    function* (request) {
+      const client = yield* HttpClient.HttpClient;
 
-    const body = yield* request.text;
-    const remoteAddr = yield* EffectHeaders.get(request.headers, "Cf-Connecting-Ip").pipe(
-      Option.orElse(() => EffectHeaders.get(request.headers, "X-Forwarded-For")),
-    );
+      const body = yield* request.text;
+      const remoteAddr = yield* EffectHeaders.get(request.headers, "Cf-Connecting-Ip").pipe(
+        Option.orElse(() => EffectHeaders.get(request.headers, "X-Forwarded-For")),
+      );
 
-    const parts = body.split("\n").map((part) => JSON.parse(part));
-    const dsn = parts.find((part) => "dsn" in part && typeof part.dsn === "string")?.dsn;
-    if (!dsn) {
-      return HttpServerResponse.text("No DSN found", { status: 400 });
-    }
+      const parts = body.split("\n").map((part) => JSON.parse(part));
+      const dsn = parts.find((part) => "dsn" in part && typeof part.dsn === "string")?.dsn;
+      if (!dsn) {
+        return HttpServerResponse.text("No DSN found", { status: 400 });
+      }
 
-    const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
-    if (!dsnParts) {
-      return HttpServerResponse.text("Invalid DSN", { status: 400 });
-    }
+      const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
+      if (!dsnParts) {
+        return HttpServerResponse.text("Invalid DSN", { status: 400 });
+      }
 
-    const dsnProjectId = dsnParts[3];
-    const dsnReqUrl = dsnParts[2];
+      const dsnProjectId = dsnParts[3];
+      const dsnReqUrl = dsnParts[2];
 
-    const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
+      const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
 
-    if (dsnReqUrl !== LEGIT_DOMAIN) {
-      return HttpServerResponse.text("Invalid DSN", { status: 400 });
-    }
+      if (dsnReqUrl !== LEGIT_DOMAIN) {
+        return HttpServerResponse.text("Invalid DSN", { status: 400 });
+      }
 
-    const headers = pipe(
-      EffectHeaders.empty,
-      EffectHeaders.set("host", dsnReqUrl),
-      EffectHeaders.set("x-forwarded-for", remoteAddr ?? ""),
-      EffectHeaders.set("content-type", "application/x-sentry-envelope"),
-    );
+      const headers = pipe(
+        EffectHeaders.empty,
+        EffectHeaders.set("host", dsnReqUrl),
+        EffectHeaders.set("x-forwarded-for", remoteAddr ?? ""),
+        EffectHeaders.set("content-type", "application/x-sentry-envelope"),
+      );
 
-    const res = yield* client.post(`https://${dsnReqUrl}/api/${dsnProjectId}/envelope/`, {
-      headers,
-      body: HttpBody.text(body),
-    });
+      const res = yield* client.post(`https://${dsnReqUrl}/api/${dsnProjectId}/envelope/`, {
+        headers,
+        body: HttpBody.text(body),
+      });
 
-    const newHeaders = pipe(res.headers, EffectHeaders.remove("access-control-allow-origin"));
+      const newHeaders = pipe(res.headers, EffectHeaders.remove("access-control-allow-origin"));
 
-    return HttpServerResponse.text(yield* res.text).pipe(HttpServerResponse.setHeaders(newHeaders));
-  }),
+      return HttpServerResponse.text(yield* res.text).pipe(
+        HttpServerResponse.setHeaders(newHeaders),
+      );
+    },
+    Effect.onError((e) => Effect.logError("Failed to handle sentry.proxy", { cause: e })),
+  ),
 );
