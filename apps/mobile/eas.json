@@ -4,13 +4,16 @@
   },
   "build": {
     "production": {
-      "environment": "production"
+      "environment": "production",
+      "channel": "production"
     },
     "preview": {
-      "environment": "preview"
+      "environment": "preview",
+      "channel": "preview"
     },
     "development": {
-      "environment": "development"
+      "environment": "development",
+      "channel": "development"
     }
   }
 }
