@@ -1,13 +1,13 @@
-import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vitest/config";
+import { execSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { sentrySvelteKit } from "@sentry/sveltekit";
-import { execSync } from "child_process";
-import devtoolsJson from "vite-plugin-devtools-json";
-import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
-import { existsSync } from "fs";
-import { join, resolve } from "path";
-import bannerPlugin from "vite-plugin-banner";
+import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
+import bannerPlugin from "vite-plugin-banner";
+import devtoolsJson from "vite-plugin-devtools-json";
+import { defineConfig } from "vitest/config";
+import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
 const commitHash = process.env.VERCEL
   ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
@@ -21,7 +21,7 @@ const initTasks = async () => {
 
 initTasks();
 
-const banner = `Made with love in Dublin and SF by Reintersect.`;
+const banner = "Made with love in Dublin and SF by Reintersect.";
 
 export default defineConfig({
   test: {

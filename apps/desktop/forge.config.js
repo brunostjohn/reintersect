@@ -115,7 +115,7 @@ export default {
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       endpoint: process.env.AWS_ENDPOINT,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      region: "eu-west-1",
+      region: "weur",
       omitAcl: true,
     }),
   ],

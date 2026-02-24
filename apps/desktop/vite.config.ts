@@ -18,6 +18,7 @@ export default defineConfig({
             org: "reintersect",
             project: "desktop",
             authToken: process.env.SENTRY_AUTH_TOKEN,
+            telemetry: false,
           }),
           tsconfigPaths(),
         ]
