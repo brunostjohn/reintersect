@@ -11,7 +11,10 @@ const resolveAppSubdomain = (resource: string) => {
   return `https://${subdomain}.${resource === "app" ? "dashboard" : resource}-internal.corp.reintersect.com`;
 };
 
-export const UPDATE_BASE_URL = resolveRootSubdomain("hermes");
+export const UPDATE_BASE_URL =
+  import.meta.env.APP_RELEASE_TYPE === "prod"
+    ? "https://desktop.reintersect.com"
+    : "https://dev.desktop-internal.corp.reintersect.com";
 
 export const APP_URL = resolveAppSubdomain("app");
 
