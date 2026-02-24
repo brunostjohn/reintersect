@@ -38,7 +38,11 @@ export const MainLiveUnmemoized = Layer.mergeAll(
 );
 
 export const ReintersectRuntime = ManagedRuntime.make(
-  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default)),
+  MainLiveUnmemoized.pipe(
+    Layer.merge(BackgroundJobs.Default),
+    Layer.merge(Notifications.Default),
+    Layer.scope,
+  ),
 );
 
 process.on("beforeExit", async () => {
