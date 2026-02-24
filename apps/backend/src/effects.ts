@@ -38,8 +38,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
 
 export const ReintersectRuntime = ManagedRuntime.make(
   MainLiveUnmemoized.pipe(
-    Layer.mergeAll(BackgroundJobs.Default, Notifications.Default),
-    Layer.scope,
+    Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, Layer.scope)),
   ),
 );
 
