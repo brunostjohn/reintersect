@@ -8,7 +8,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build": "exit 0",
-    "postinstall": "[ -n $EXPO_IN_EAS ] && pnpm -w turbo run build --filter=@reintersect/mobile || true"
+    "postinstall": "[ -n \"$EXPO_IN_EAS\" ] && pnpm -w turbo run build --filter=@reintersect/mobile; true"
   },
   "dependencies": {},
   "devDependencies": {
