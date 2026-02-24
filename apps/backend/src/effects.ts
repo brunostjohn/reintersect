@@ -36,11 +36,13 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
 );
 
-export const ReintersectRuntime = ManagedRuntime.make(
-  MainLiveUnmemoized.pipe(
-    Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, Layer.scope)),
-  ),
+const RuntimeLive = MainLiveUnmemoized.pipe(
+  Layer.merge(BackgroundJobs.Default),
+  Layer.merge(Notifications.Default),
+  Layer.provide(Layer.scope),
 );
+
+export const ReintersectRuntime = ManagedRuntime.make(RuntimeLive);
 
 process.on("beforeExit", async () => {
   await ReintersectRuntime.dispose();
