@@ -449,21 +449,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         name: Checkout 🔍
-      - name: Cache Turbo 💾
-        uses: actions/cache@v4
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
         with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-desktopapp-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
-            ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
+            ${{ runner.os }}-desktopapp-pnpm-store-
       - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:
           node-version: "24.2.0"
+      - name: Install node-gyp
+        run: |
+          npm install -g node-gyp
       - name: Set up pnpm 📦
         uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
         name: Install Bun 🍯
+        with:
+          bun-version: "1.3.3"
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
