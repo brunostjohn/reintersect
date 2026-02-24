@@ -502,6 +502,9 @@ jobs:
           TURBO_TELEMETRY_DISABLED: 1
           APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Publish to S3 - MacOS arm64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -521,6 +524,9 @@ jobs:
           TURBO_TELEMETRY_DISABLED: 1
           APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Publish to S3 - MacOS x64 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
@@ -540,6 +546,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Publish to S3 - Linux x64 🐧
         run: |
           sudo apt update && sudo apt install -y elfutils flatpak flatpak-builder
@@ -557,6 +566,9 @@ jobs:
           TURBO_TELEMETRY_DISABLED: 1
           APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
           DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Clean up keychain 🧹
         if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-15-intel' }}
         run: |

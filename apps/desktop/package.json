@@ -17,9 +17,9 @@
     "package:macos:arm64": "electron-forge package --arch=arm64 --platform=darwin",
     "package:macos:x64": "electron-forge package --arch=x64 --platform=darwin",
     "publish": "electron-forge publish",
-    "publish:linux:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge publish --arch=x64 --platform=linux",
-    "publish:macos:arm64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge publish --arch=arm64 --platform=darwin",
-    "publish:macos:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge publish --arch=x64 --platform=darwin",
+    "publish:linux:x64": "electron-forge publish --arch=x64 --platform=linux",
+    "publish:macos:arm64": "electron-forge publish --arch=arm64 --platform=darwin",
+    "publish:macos:x64": "electron-forge publish --arch=x64 --platform=darwin",
     "start": "electron-forge start"
   },
   "prettier": "@reintersect/prettier-config",

@@ -167,6 +167,7 @@
       }
     },
     "android": {
+      "package": "com.reintersect.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#9068F7",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
