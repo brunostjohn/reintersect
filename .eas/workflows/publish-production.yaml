@@ -1,0 +1,58 @@
+on:
+  push:
+    branches:
+      - main
+
+defaults:
+  tools:
+    node: "24.2.0"
+    corepack: true
+    pnpm: "10.30.0"
+    bun: "1.3.3"
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  build-android:
+    type: build
+    params:
+      platform: android
+    steps:
+      - uses: eas/checkout
+      - name: Get pnpm store directory 📁
+        run: |
+          pnpm store path
+      - uses: eas/restore_cache
+        with:
+          key: android-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
+          path: /home/expo/.local/share/pnpm/store/v10
+      - uses: eas/build
+      - uses: eas/save_cache
+        with:
+         key: android-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
+         path: /home/expo/.local/share/pnpm/store/v10
+
+  build-ios:
+    type: build
+    params:
+      platform: ios
+    steps:
+      - uses: eas/checkout
+      - uses: eas/restore_cache
+        with:
+          key: ios-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
+          path: /Users/expo/Library/pnpm/store/v10
+      - uses: eas/build
+      - uses: eas/save_cache
+        with:
+         key: ios-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
+         path: /Users/expo/Library/pnpm/store/v10
+
+  submit_ios:
+    name: Submit to TestFlight
+    needs: [build-ios]
+    type: testflight
+    params:
+      build_id: ${{ needs.build-ios.outputs.build_id }}

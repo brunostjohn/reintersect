@@ -1,11 +1,21 @@
 {
+  "$schema": "https://raw.githubusercontent.com/expo/eas-cli/main/packages/eas-json/schema/eas.schema.json",
   "cli": {
     "version": ">=18.0.3",
     "appVersionSource": "remote"
   },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6759608225"
+      },
+      "android": {
+        "track": "internal"
+      }
+    }
+  },
   "build": {
     "production": {
-      "node": "24.2.0",
       "environment": "production",
       "channel": "production",
       "autoIncrement": true

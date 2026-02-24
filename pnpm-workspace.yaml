@@ -1,152 +1,226 @@
-injectWorkspacePackages: false
-patchedDependencies:
-  "@better-auth/stripe": "patches/@better-auth__stripe.patch"
-publicHoistPattern:
-  - "*prisma*"
-  - "*eslint*"
-  - "*prettier*"
-  - "*@babel/*"
 packages:
   - config/*
   - apps/*
   - packages/*
-overrides:
-  elysia: "catalog:"
-  "@elysiajs/eden": "catalog:"
-  effect: "catalog:"
-  unplugin: "3.0.0-beta.3"
-  "@tanstack/query-core": "catalog:"
-onlyBuiltDependencies:
- - "@biomejs/biome"
- - "@infisical/cli"
- - "@parcel/watcher"
- - "@prisma/engines"
- - "@rocicorp/zero-sqlite3"
- - "@sentry-internal/node-cpu-profiler"
- - "@sentry/cli"
- - "@swc/core"
- - "aws-sdk"
- - "better-sqlite3"
- - "bun"
- - "cbor-extract"
- - "core-js"
- - "core-js-pure"
- - "dprint"
- - "dtrace-provider"
- - "electron"
- - "electron-winstaller"
- - "esbuild"
- - "fs-xattr"
- - "macos-alias"
- - "msgpackr-extract"
- - "prisma"
- - "protobufjs"
- - "sharp"
- - "unrs-resolver"
- - "workerd"
+
 catalog:
-  expo-server-sdk: 6.0.0
-  "@vitest/ui": 4.0.16
-  "@electric-sql/pglite": 0.3.14
-  "@cloudflare/workers-types": 4.20251121.0
-  "@abcx3/prisma-bun-adapter": 1.3.1
-  "@upstash/redis": 1.36.2
-  "@types/pg": 8.16.0
-  pg: 8.18.0
+  '@abcx3/prisma-bun-adapter': 1.3.1
+  '@ap0nia/eden': 1.0.0-next.21
+  '@aws-sdk/client-s3': ^3.749.0
+  '@aws-sdk/cloudfront-signer': ^3.734.0
+  '@better-auth/cli': 1.4.12
+  '@better-auth/core': 1.4.12
+  '@better-auth/expo': 1.4.12
+  '@better-auth/passkey': 1.4.12
+  '@better-auth/sso': 1.4.12
+  '@better-auth/stripe': 1.4.12
+  '@better-auth/utils': 0.3.0
+  '@better-fetch/fetch': 1.1.21
+  '@cloudflare/workers-types': 4.20251121.0
+  '@commitlint/cli': ^19.6.1
+  '@commitlint/config-conventional': ^19.6.0
+  '@commitlint/cz-commitlint': ^19.6.1
+  '@commitlint/types': ^19.5.0
+  '@effect-atom/atom': 0.5.2
+  '@effect-atom/atom-react': 0.5.0
+  '@effect/cluster': 0.56.4
+  '@effect/experimental': 0.58.0
+  '@effect/language-service': 0.56.0
+  '@effect/opentelemetry': 0.61.0
+  '@effect/platform': 0.94.5
+  '@effect/platform-browser': 0.74.0
+  '@effect/platform-bun': 0.87.1
+  '@effect/platform-node': 0.104.1
+  '@effect/rpc': 0.73.2
+  '@effect/sql': 0.49.0
+  '@effect/sql-pg': 0.50.3
+  '@effect/vitest': 0.27.0
+  '@effect/workflow': 0.16.0
+  '@egoist/tipc': 0.3.2
+  '@electric-sql/pglite': 0.3.14
+  '@electron-forge/cli': 7.9.0
+  '@electron-forge/maker-deb': 7.9.0
+  '@electron-forge/maker-dmg': 7.9.0
+  '@electron-forge/maker-flatpak': 7.9.0
+  '@electron-forge/maker-rpm': 7.9.0
+  '@electron-forge/maker-squirrel': 7.9.0
+  '@electron-forge/maker-zip': 7.9.0
+  '@electron-forge/plugin-auto-unpack-natives': 7.9.0
+  '@electron-forge/plugin-fuses': 7.9.0
+  '@electron-forge/plugin-vite': 7.9.0
+  '@electron-forge/publisher-s3': 7.9.0
+  '@electron-forge/shared-types': 7.9.0
+  '@electron/fuses': 1.8.0
+  '@elysiajs/cors': 1.3.1
+  '@elysiajs/eden': 1.3.1
+  '@elysiajs/opentelemetry': 1.3.0
+  '@elysiajs/swagger': 1.3.1
+  '@emoji-mart/data': ^1.2.1
+  '@eslint/eslintrc': 3.3.1
+  '@eslint/js': 9.34.0
+  '@infisical/cli': ^0.34.2
+  '@infisical/sdk': ^3.0.5
+  '@internationalized/date': ^3.7.0
+  '@opentelemetry/exporter-trace-otlp-proto': ^0.202.0
+  '@opentelemetry/instrumentation-ioredis': ^0.50.0
+  '@opentelemetry/sdk-metrics': ^2.0.1
+  '@opentelemetry/sdk-trace-base': ^2.0.1
+  '@opentelemetry/sdk-trace-node': ^2.0.1
+  '@opentelemetry/sdk-trace-web': ^2.0.1
+  '@paralleldrive/cuid2': 2.2.2
+  '@playwright/test': 1.57.0
+  '@prisma/adapter-pg': 7.3.0
+  '@prisma/client': 7.3.0
+  '@prisma/extension-accelerate': ^1.2.2
+  '@prisma/instrumentation': 7.2.0
+  '@qwik.dev/partytown': 0.11.2
+  '@react-email/components': 1.0.6
+  '@react-email/preview-server': 5.2.5
+  '@remotion/animated-emoji': 4.0.409
+  '@remotion/animation-utils': 4.0.409
+  '@remotion/cli': 4.0.409
+  '@remotion/eslint-plugin': 4.0.409
+  '@remotion/fonts': 4.0.409
+  '@remotion/gif': 4.0.409
+  '@remotion/google-fonts': 4.0.409
+  '@remotion/layout-utils': 4.0.409
+  '@remotion/lottie': 4.0.409
+  '@remotion/media-utils': 4.0.409
+  '@remotion/motion-blur': 4.0.409
+  '@remotion/noise': 4.0.409
+  '@remotion/paths': 4.0.409
+  '@remotion/renderer': 4.0.409
+  '@remotion/rive': 4.0.409
+  '@remotion/rounded-text-box': 4.0.409
+  '@remotion/shapes': 4.0.409
+  '@remotion/tailwind': 4.0.409
+  '@remotion/three': 4.0.409
+  '@remotion/transitions': 4.0.409
+  '@remotion/zod-types': 4.0.409
+  '@rivetkit/framework-base': 2.0.42
+  '@rivetkit/react': 2.0.42
+  '@rocicorp/logger': 5.4.0
+  '@rocicorp/resolver': 1.0.2
+  '@rocicorp/zero': 0.25.12
+  '@sentry/bun': 10.19.0
+  '@sentry/node': 10.19.0
+  '@sentry/opentelemetry': 10.19.0
+  '@sentry/opentelemetry-node': ^7.114.0
+  '@sentry/profiling-node': 10.19.0
+  '@sentry/sveltekit': 10.39.0
+  '@standard-schema/spec': 1.0.0
+  '@sveltejs/adapter-auto': 7.0.1
+  '@sveltejs/adapter-cloudflare': 7.2.7
+  '@sveltejs/adapter-node': 5.5.3
+  '@sveltejs/adapter-static': 3.0.10
+  '@sveltejs/adapter-vercel': 6.3.1
+  '@sveltejs/enhanced-img': 0.10.2
+  '@sveltejs/kit': 2.52.0
+  '@sveltejs/package': 2.5.7
+  '@sveltejs/vite-plugin-svelte': 6.2.4
+  '@tanstack/eslint-plugin-query': 5.91.2
+  '@tanstack/query-core': 5.90.20
+  '@tanstack/react-query': 5.90.20
+  '@tanstack/svelte-query': 6.0.18
+  '@tanstack/svelte-query-devtools': 6.0.0
+  '@tanstack/svelte-store': 0.9.0
+  '@testing-library/jest-dom': 6.4.7
+  '@testing-library/svelte': 5.3.1
+  '@tiptap/core': 3.11.0
+  '@tiptap/extension-bubble-menu': 3.11.0
+  '@tiptap/extension-code-block-lowlight': 3.11.0
+  '@tiptap/extension-collaboration': 3.11.0
+  '@tiptap/extension-emoji': 3.11.0
+  '@tiptap/extension-image': 3.11.0
+  '@tiptap/extension-link': 3.11.0
+  '@tiptap/extension-placeholder': 3.11.0
+  '@tiptap/extension-typography': 3.11.0
+  '@tiptap/extension-underline': 3.11.0
+  '@tiptap/html': 3.4.3
+  '@tiptap/pm': 3.11.0
+  '@tiptap/starter-kit': 3.11.0
+  '@tiptap/static-renderer': 3.11.0
+  '@tiptap/suggestion': 3.11.0
+  '@turbo/gen': 2.7.4
+  '@types/bun': 1.3.1
+  '@types/electron-squirrel-startup': 1.0.2
+  '@types/pg': 8.16.0
+  '@types/react': 19.1.0
+  '@types/react-dom': 19.1.0
+  '@types/three': 0.182.0
+  '@types/web': 0.0.321
+  '@upstash/redis': 1.36.2
+  '@vercel/analytics': 1.6.1
+  '@vercel/speed-insights': 1.3.1
+  '@vitest/ui': 4.0.16
+  arktype: 2.1.25
+  autoprefixer: ^10.4.20
+  better-auth: 1.4.12
+  better-call: 1.1.7
+  bits-ui: 1.8.0
+  bun-types: 1.3.1
+  clsx: ^2.1.1
+  commitizen: ^4.3.1
   drizzle-orm: 1.0.0-beta.15-859cf75
-  "@qwik.dev/partytown": 0.11.2
-  torph: 0.0.5
-  vite-tsconfig-paths: 6.0.5
-  "@better-auth/expo": 1.4.12
-  "@effect-atom/atom-react": 0.5.0
-  "@tanstack/react-query": 5.90.20
-  typescript-svelte-plugin: 0.3.50
-  "@effect/language-service": 0.56.0
-  tsup: 8.2.4
-  tsdown: 0.20.1
-  rivetkit: 2.0.42
-  "@rivetkit/react": 2.0.42
+  effect: 3.19.18
   effect-query: 0.2.1
-  "@rivetkit/framework-base": 2.0.42
-  "@tanstack/svelte-store": 0.9.0
-  ## REMOTION PACKAGES ##
-  remotion: 4.0.409
-  "@remotion/cli": 4.0.409
-  "@remotion/zod-types": 4.0.409
-  "@remotion/eslint-plugin": 4.0.409
-  "@remotion/animation-utils": 4.0.409
-  "@remotion/animated-emoji": 4.0.409
-  "@remotion/fonts": 4.0.409
-  "@remotion/gif": 4.0.409
-  "@remotion/google-fonts": 4.0.409
-  "@remotion/layout-utils": 4.0.409
-  "@remotion/rounded-text-box": 4.0.409
-  "@remotion/lottie": 4.0.409
-  "@remotion/motion-blur": 4.0.409
-  "@remotion/media-utils": 4.0.409
-  "@remotion/noise": 4.0.409
-  "@remotion/paths": 4.0.409
-  "@remotion/renderer": 4.0.409
-  "@remotion/rive": 4.0.409
-  "@remotion/shapes": 4.0.409
-  "@remotion/tailwind": 4.0.409
-  "@remotion/three": 4.0.409
-  "@remotion/transitions": 4.0.409
-  "@types/web": 0.0.321
-  ## RANDOM SHIT ##
+  electron: 34.0.2
+  electron-squirrel-startup: 1.0.1
+  elysia: 1.3.1
+  embla-carousel-svelte: ^8.5.2
+  emoji-mart: ^5.6.0
+  emoji-picker-element: ^1.26.1
+  eslint: 9.39.2
+  eslint-config-prettier: 10.1.8
+  eslint-config-turbo: 2.5.6
+  eslint-import-resolver-typescript: 4.4.4
+  eslint-plugin-import-x: 4.16.1
   eslint-plugin-react: 7.37.5
   eslint-plugin-react-hooks: 7.0.1
-  three: 0.182.0
-  "@types/three": 0.182.0
-  better-call: 1.1.7
-  "@better-fetch/fetch": 1.1.21
-  "@better-auth/utils": 0.3.0
-  "@better-auth/core": 1.4.12
-  "@better-auth/passkey": 1.4.12
-  "@better-auth/sso": 1.4.12
-  retoolrpc: 0.1.7
-  ## MEILISEARCH PACKAGES ##
+  eslint-plugin-svelte: 3.14.0
+  expo-server-sdk: 6.0.0
+  formsnap: 2.0.0
+  fuse.js: ^7.1.0
+  glob: ^11.0.1
+  husky: ^9.1.7
+  immer: ^10.1.1
+  inquirer: ^9.0.0
+  ioredis: 5.2.2
+  jsdom: 27.3.0
+  lint-staged: ^15.4.3
+  lucide-svelte: ^0.474.0
   meilisearch: 0.53.0
-  "@paralleldrive/cuid2": 2.2.2
-  slugify: 1.6.6
-  ## SST PACKAGES ##
-  sst: 3.17.38
-  ## EFFECT PACKAGES ##
-  effect: 3.19.18
-  "@effect/platform": 0.94.5
-  "@effect/cluster": 0.56.4
-  "@effect/platform-bun": 0.87.1
-  "@effect/platform-node": 0.104.1
-  "@effect/platform-browser": 0.74.0
-  "@effect/opentelemetry": 0.61.0
-  "@standard-schema/spec": 1.0.0
-  "@effect/experimental": 0.58.0
-  "@effect/vitest": 0.27.0
-  "@effect/workflow": 0.16.0
-  "@effect/sql-pg": 0.50.3
-  "@effect/rpc": 0.73.2
-  "@effect/sql": 0.49.0
-  "@effect-atom/atom": 0.5.2
-  ## BACKEND+FE PACKAGES ##
-  "@ap0nia/eden": 1.0.0-next.21
-  "@rocicorp/zero": 0.25.12
-  "@rocicorp/logger": 5.4.0
-  "@rocicorp/resolver": 1.0.2
+  mode-watcher: ^0.5.1
+  moment: ^2.30.1
+  nock: ^14.0.10
+  nuqs-svelte: ^1.1.4
+  paneforge: ^0.0.6
+  pg: 8.18.0
+  pino: ^9.6.0
+  pino-pretty: ^13.0.0
+  posthog-js: 1.347.2
+  posthog-node: ^5.1.1
+  prettier: ^3.4.2
+  prettier-plugin-eslint: ^1.0.2
+  prettier-plugin-package: ^1.4.0
+  prettier-plugin-svelte: 3.4.1
+  prettier-plugin-tailwindcss: ^0.6.2
+  prisma: 7.3.0
   prisma-zero: 0.1.1
-  ## SVELTE PACKAGES ##
-  "@sentry/sveltekit": 10.39.0
-  "@sveltejs/adapter-auto": 7.0.1
-  "@sveltejs/adapter-node": 5.5.3
-  "@sveltejs/adapter-static": 3.0.10
-  "@sveltejs/adapter-vercel": 6.3.1
-  "@sveltejs/enhanced-img": 0.10.2
-  "@sveltejs/kit": 2.52.0
-  "@sveltejs/package": 2.5.7
-  "@sveltejs/vite-plugin-svelte": 6.2.4
-  "@tanstack/eslint-plugin-query": 5.91.2
-  "@tanstack/svelte-query": 6.0.18
-  "@tanstack/svelte-query-devtools": 6.0.0
-  "@sveltejs/adapter-cloudflare": 7.2.7
+  publint: ^0.3.2
+  react: 19.1.0
+  react-dom: 19.1.0
+  react-email: 5.2.5
+  remotion: 4.0.409
+  remove-markdown: ^0.6.2
+  resend: 6.9.1
+  retoolrpc: 0.1.7
+  rivetkit: 2.0.42
+  runed: 0.37.1
+  slugify: 1.6.6
+  sst: 3.17.38
+  stripe: ^20.0.0
+  superjson: ^2.2.2
   svelte: 5.51.2
   svelte-adapter-bun: 1.0.1
   svelte-check: 4.4.0
@@ -154,164 +228,79 @@ catalog:
   svelte-meta-tags: 4.5.0
   svelte-sonner: ^0.3.28
   sveltekit-superforms: ^2.23.1
-  runed: 0.37.1
-  embla-carousel-svelte: ^8.5.2
-  formsnap: 2.0.0
-  bits-ui: 1.8.0
-  lucide-svelte: ^0.474.0
-  mode-watcher: ^0.5.1
-  paneforge: ^0.0.6
-  vaul-svelte: ^1.0.0-next.6
-  nuqs-svelte: ^1.1.4
-  ## FRONTEND PACKAGES ##
-  vite-plugin-banner: 0.8.1
-  "@tiptap/core": 3.11.0
-  "@tiptap/extension-bubble-menu": 3.11.0
-  "@tiptap/extension-code-block-lowlight": 3.11.0
-  "@tiptap/extension-collaboration": 3.11.0
-  "@tiptap/extension-image": 3.11.0
-  "@tiptap/extension-link": 3.11.0
-  "@tiptap/extension-placeholder": 3.11.0
-  "@tiptap/extension-typography": 3.11.0
-  "@tiptap/extension-underline": 3.11.0
-  "@tiptap/pm": 3.11.0
-  "@tiptap/starter-kit": 3.11.0
-  "@tiptap/static-renderer": 3.11.0
-  "@tiptap/suggestion": 3.11.0
-  "@tiptap/extension-emoji": 3.11.0
   tailwind-merge: ^2.6.0
   tailwind-variants: ^0.3.1
   tailwindcss: ^3.4.17
   tailwindcss-animate: ^1.0.7
+  three: 0.182.0
   tippy.js: ^6.3.7
   tiptap-extension-global-drag-handle: 0.1.18
-  clsx: ^2.1.1
-  emoji-mart: ^5.6.0
-  emoji-picker-element: ^1.26.1
-  fuse.js: ^7.1.0
-  autoprefixer: ^10.4.20
-  "@internationalized/date": ^3.7.0
-  "@vercel/analytics": 1.6.1
-  "@vercel/speed-insights": 1.3.1
-  posthog-js: 1.347.2
-  immer: ^10.1.1
-  vite: 7.3.0
-  y-prosemirror: ^1.2.16
-  "@tanstack/query-core": 5.90.20
-  vite-plugin-devtools-json: ^0.1.0
-  vitest: 4.0.16
-  jsdom: 27.3.0
-  nock: ^14.0.10
-  "@testing-library/svelte": 5.3.1
-  "@testing-library/jest-dom": 6.4.7
-  ## LINTER PACKAGES ##
-  eslint: 9.39.2
-  eslint-config-prettier: 10.1.8
-  "@eslint/eslintrc": 3.3.1
-  "@eslint/js": 9.34.0
-  typescript-eslint: 8.42.0
-  eslint-config-turbo: 2.5.6
-  eslint-plugin-import-x: 4.16.1
-  eslint-import-resolver-typescript: 4.4.4
-  eslint-plugin-svelte: 3.14.0
-  "@commitlint/config-conventional": ^19.6.0
-  "@commitlint/cz-commitlint": ^19.6.1
-  "@commitlint/types": ^19.5.0
-  commitizen: ^4.3.1
-  husky: ^9.1.7
-  lint-staged: ^15.4.3
-  inquirer: ^9.0.0
-  publint: ^0.3.2
-  ## FORMATTING PACKAGES ##
-  prettier: ^3.4.2
-  prettier-plugin-eslint: ^1.0.2
-  prettier-plugin-package: ^1.4.0
-  prettier-plugin-svelte: 3.4.1
-  prettier-plugin-tailwindcss: ^0.6.2
-  ## CLIS ##
-  "@electron-forge/cli": 7.9.0
-  "@commitlint/cli": ^19.6.1
-  "@better-auth/cli": 1.4.12
-  "@infisical/cli": ^0.34.2
-  wrangler: 4.40.2
-  ## ELECTRON PACKAGES ##
-  "@electron-forge/maker-deb": 7.9.0
-  "@electron-forge/maker-dmg": 7.9.0
-  "@electron-forge/maker-rpm": 7.9.0
-  "@electron-forge/maker-squirrel": 7.9.0
-  "@electron-forge/maker-zip": 7.9.0
-  "@electron-forge/plugin-auto-unpack-natives": 7.9.0
-  "@electron-forge/plugin-fuses": 7.9.0
-  "@electron-forge/plugin-vite": 7.9.0
-  "@electron-forge/publisher-s3": 7.9.0
-  "@electron-forge/shared-types": 7.9.0
-  "@electron-forge/maker-flatpak": 7.9.0
-  "@electron/fuses": 1.8.0
-  electron: 34.0.2
-  electron-squirrel-startup: 1.0.1
-  "@types/electron-squirrel-startup": 1.0.2
-  update-electron-app: 3.1.1
-  "@egoist/tipc": 0.3.2
-  ## ELYSIA PACKAGES ##
-  "@elysiajs/cors": 1.3.1
-  "@elysiajs/eden": 1.3.1
-  "@elysiajs/swagger": 1.3.1
-  "@elysiajs/opentelemetry": 1.3.0
-  "@emoji-mart/data": ^1.2.1
-  elysia: 1.3.1
-  "@sentry/opentelemetry-node": ^7.114.0
-  "@opentelemetry/exporter-trace-otlp-proto": ^0.202.0
-  "@opentelemetry/instrumentation-ioredis": ^0.50.0
-  "@opentelemetry/sdk-trace-node": ^2.0.1
-  "@opentelemetry/sdk-trace-base": ^2.0.1
-  "@opentelemetry/sdk-trace-web": ^2.0.1
-  "@opentelemetry/sdk-metrics": ^2.0.1
-  "@prisma/instrumentation": 7.2.0
-  ## REACT PACKAGES ##
-  react: 19.1.0
-  react-dom: 19.1.0
-  react-email: 5.2.5
-  "@react-email/preview-server": 5.2.5
-  "@types/react": 19.1.0
-  "@types/react-dom": 19.1.0
-  "@react-email/components": 1.0.6
-  ## SAAS PACKAGES ##
-  "@infisical/sdk": ^3.0.5
-  "@sentry/bun": 10.19.0
-  "@sentry/node": 10.19.0
-  "@sentry/opentelemetry": 10.19.0
-  "@sentry/profiling-node": 10.19.0
-  resend: 6.9.1
-  stripe: ^20.0.0
-  ## DATABASE & STORE PACKAGES ##
-  "@aws-sdk/client-s3": ^3.749.0
-  "@aws-sdk/cloudfront-signer": ^3.734.0
-  "@prisma/client": 7.3.0
-  "@prisma/adapter-pg": 7.3.0
-  ioredis: 5.2.2
-  "@prisma/extension-accelerate": ^1.2.2
-  prisma: 7.3.0
-  ## AUTH PACKAGES ##
-  better-auth: 1.4.12
-  "@better-auth/stripe": 1.4.12
-  ## OTHER PACKAGES ##
-  "@tiptap/html": 3.4.3
-  "@types/bun": 1.3.1
-  bun-types: 1.3.1
-  glob: ^11.0.1
-  pino: ^9.6.0
-  pino-pretty: ^13.0.0
-  posthog-node: ^5.1.1
-  superjson: ^2.2.2
+  torph: 0.0.5
+  tsdown: 0.20.1
+  tsup: 8.2.4
   tsx: ^4.19.2
   turbo: 2.7.4
-  "@turbo/gen": 2.7.4
   typescript: 5.9.3
+  typescript-eslint: 8.42.0
+  typescript-svelte-plugin: 0.3.50
   undici-types: ^7.3.0
+  update-electron-app: 3.1.1
+  vaul-svelte: ^1.0.0-next.6
+  vite: 7.3.0
+  vite-plugin-banner: 0.8.1
+  vite-plugin-devtools-json: ^0.1.0
+  vite-tsconfig-paths: 6.0.5
+  vitest: 4.0.16
+  wrangler: 4.40.2
+  y-prosemirror: ^1.2.16
   y-protocols: ^1.0.6
   yjs: ^13.6.23
   zod: 3.25.76
-  remove-markdown: ^0.6.2
-  arktype: 2.1.25
-  "@playwright/test": 1.57.0
-  "moment": ^2.30.1
+
+injectWorkspacePackages: false
+
+onlyBuiltDependencies:
+  - '@biomejs/biome'
+  - '@infisical/cli'
+  - '@parcel/watcher'
+  - '@prisma/engines'
+  - '@rocicorp/zero-sqlite3'
+  - '@sentry-internal/node-cpu-profiler'
+  - '@sentry/cli'
+  - '@swc/core'
+  - aws-sdk
+  - better-sqlite3
+  - bun
+  - cbor-extract
+  - core-js
+  - core-js-pure
+  - dprint
+  - dtrace-provider
+  - electron
+  - electron-winstaller
+  - esbuild
+  - fs-xattr
+  - macos-alias
+  - msgpackr-extract
+  - prisma
+  - protobufjs
+  - sharp
+  - unrs-resolver
+  - workerd
+
+overrides:
+  '@elysiajs/eden': 'catalog:'
+  '@tanstack/query-core': 'catalog:'
+  effect: 'catalog:'
+  elysia: 'catalog:'
+  unplugin: 3.0.0-beta.3
+
+patchedDependencies:
+  '@better-auth/stripe': patches/@better-auth__stripe.patch
+  rivetkit: patches/rivetkit.patch
+
+publicHoistPattern:
+  - '*prisma*'
+  - '*eslint*'
+  - '*prettier*'
+  - '*@babel/*'

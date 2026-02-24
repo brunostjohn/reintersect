@@ -1,0 +1,17 @@
+{
+  "$schema": "https://github.com/expo/expo/raw/refs/heads/main/docs/public/static/schemas/unversioned/app-config-schema.json",
+  "configVersion": 0,
+  "apple": {
+    "info": {
+      "en-US": {
+        "title": "Reintersect",
+        "subtitle": "",
+        "description": "",
+        "keywords": ["reintersect", "communication", "app"],
+        "marketingUrl": "https://reintersect.com",
+        "supportUrl": "https://reintersect.com/support",
+        "privacyPolicyUrl": "https://reintersect.com/privacy"
+      }
+    }
+  }
+}

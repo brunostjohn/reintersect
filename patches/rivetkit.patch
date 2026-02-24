@@ -1,0 +1,46 @@
+diff --git a/dist/tsup/chunk-Q6W7RJJP.js b/dist/tsup/chunk-Q6W7RJJP.js
+index a4cd71847320a9a138766de5d2a09e99abe110a6..5f71a469084b2a27a956918c25d9e101e9847b0d 100644
+--- a/dist/tsup/chunk-Q6W7RJJP.js
++++ b/dist/tsup/chunk-Q6W7RJJP.js
+@@ -3597,7 +3597,12 @@ var ScheduleManager = class {
+ };
+ 
+ // src/actor/instance/state-manager.ts
+-import { idToStr } from "@rivetkit/engine-runner";
++export function idToStr(id) {
++	const bytes = new Uint8Array(id);
++	return Array.from(bytes)
++		.map((byte) => byte.toString(16).padStart(2, "0"))
++		.join("");
++}
+ import onChange from "@rivetkit/on-change";
+ var StateManager = class {
+   #actor;
+diff --git a/dist/tsup/chunk-XXGJCOL6.js b/dist/tsup/chunk-XXGJCOL6.js
+index ec5915da9cf1f8a9581ed556e2c6cf4e27684c74..c5a0093c3d3e4658cfaea0e861aae4e19397d90d 100644
+--- a/dist/tsup/chunk-XXGJCOL6.js
++++ b/dist/tsup/chunk-XXGJCOL6.js
+@@ -18,15 +18,6 @@ async function importWebSocket() {
+     if (typeof WebSocket !== "undefined") {
+       _WebSocket = WebSocket;
+     } else {
+-      try {
+-        const moduleName = "ws";
+-        const ws = await import(
+-          /* webpackIgnore: true */
+-          moduleName
+-        );
+-        _WebSocket = ws.default;
+-        logger().debug("using websocket from npm");
+-      } catch {
+         _WebSocket = class MockWebSocket {
+           constructor() {
+             throw new Error(
+@@ -35,7 +26,6 @@ async function importWebSocket() {
+           }
+         };
+         logger().debug("using mock websocket");
+-      }
+     }
+     return _WebSocket;
+   })();

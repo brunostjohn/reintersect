@@ -82,9 +82,18 @@
     {
       "fileMatch": ["biome.jsonc", "biome.json", "**/*.biome.jsonc", "**/*.biome.json"],
       "url": "https://biomejs.dev/schemas/2.3.14/schema.json"
+    },
+    {
+      "fileMatch": ["eas.json", "**/*.eas.json"],
+      "url": "https://raw.githubusercontent.com/expo/eas-cli/main/packages/eas-json/schema/eas.schema.json"
+    },
+    {
+      "fileMatch": ["store.config.json", "**/*.store.config.json"],
+      "url": "https://github.com/expo/expo/raw/refs/heads/main/docs/public/static/schemas/unversioned/app-config-schema.json"
     }
   ],
   "json.validate.enable": true,
+  "json.schemaDownload.enable": true,
   "svelte.enable-ts-plugin": true,
   "typescript.enablePromptUseWorkspaceTsdk": true,
   "typescript.inlayHints.enumMemberValues.enabled": true,

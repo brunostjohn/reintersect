@@ -19,13 +19,15 @@ const nativeWindExpoConfig = withNativeWind(expoConfig, {
   inlineRem: 16,
 });
 
-// nativeWindExpoConfig.resolver.unstable_enablePackageExports = true;
-
 /** @type {import('expo/metro-config').MetroConfig} */
 module.exports = makeMetroConfig({
   ...nativeWindExpoConfig,
   resolver: {
     ...nativeWindExpoConfig.resolver,
+    unstable_enablePackageExports: true,
+    extraNodeModules: {
+      stream: require.resolve("readable-stream"),
+    },
     resolveRequest: (context, moduleName, platform) => {
       try {
         // Symlinks resolver throws when it can't find what we're looking for.
