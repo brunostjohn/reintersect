@@ -33,14 +33,12 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
-  DrizzleLive.pipe(Layer.provide(DrizzleClientLive)),
-  Reactivity.layer,
+  DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
 );
 
 export const ReintersectRuntime = ManagedRuntime.make(
   MainLiveUnmemoized.pipe(
-    Layer.merge(BackgroundJobs.Default),
-    Layer.merge(Notifications.Default),
+    Layer.mergeAll(BackgroundJobs.Default, Notifications.Default),
     Layer.scope,
   ),
 );
