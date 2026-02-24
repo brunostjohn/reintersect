@@ -112,10 +112,11 @@ export default {
   publishers: [
     new PublisherS3({
       bucket:
-        process.env.APP_BUCKET === "prod"
-          ? "reintersect-backend-production-hermesbucketbucket-mnnhvdbh"
-          : "reintersect-backend-dev-hermesbucketbucket-bdtbekrz",
+        process.env.APP_BUCKET === "prod" ? "prod-reintersect-desktop" : "dev-reintersect-desktop",
       public: true,
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      endpoint: process.env.AWS_ENDPOINT,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
       region: "eu-west-1",
       omitAcl: true,
