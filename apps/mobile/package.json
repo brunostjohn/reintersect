@@ -8,7 +8,14 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "build": "exit 0",
-    "postinstall": "if [ \"${EXPO_IN_EAS+x}\" = \"x\" ]; then pnpm -w turbo run build --filter=@reintersect/mobile; fi"
+    "postinstall": "cross-os postinstall"
+  },
+  "cross-os": {
+    "postinstall": {
+      "darwin": "if [ \"${EXPO_IN_EAS+x}\" = \"x\" ]; then pnpm -w turbo run build --filter=@reintersect/mobile; fi",
+      "linux": "if [ \"${EXPO_IN_EAS+x}\" = \"x\" ]; then pnpm -w turbo run build --filter=@reintersect/mobile; fi",
+      "win32": ""
+    }
   },
   "dependencies": {
     "expo": "~54.0.33",
@@ -80,6 +87,7 @@
     "better-call": "catalog:",
     "class-variance-authority": "^0.7.1",
     "clsx": "catalog:",
+    "cross-os": "^1.5.0",
     "eas-cli": "18.0.3",
     "effect": "catalog:",
     "effect-query": "catalog:",
