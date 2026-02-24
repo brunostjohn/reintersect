@@ -22,15 +22,19 @@ jobs:
       profile: development
     steps:
       - uses: eas/checkout
+        name: Checkout 🔍
       - name: Get pnpm store directory 📁
         run: |
           pnpm store path
       - uses: eas/restore_cache
+        name: Restore pnpm cache 💾
         with:
           key: android-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
           path: /home/expo/.local/share/pnpm/store/v10
       - uses: eas/build
+        name: Build Android 🚀
       - uses: eas/save_cache
+        name: Save pnpm cache 💾
         with:
          key: android-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
          path: /home/expo/.local/share/pnpm/store/v10
@@ -42,12 +46,16 @@ jobs:
       profile: development
     steps:
       - uses: eas/checkout
+        name: Checkout 🔍
       - uses: eas/restore_cache
+        name: Restore pnpm cache 💾
         with:
           key: ios-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
           path: /Users/expo/Library/pnpm/store/v10
       - uses: eas/build
+        name: Build iOS 🚀
       - uses: eas/save_cache
+        name: Save pnpm cache 💾
         with:
          key: ios-pnpmcache-${{ hashFiles('pnpm-lock.yaml') }}
          path: /Users/expo/Library/pnpm/store/v10
