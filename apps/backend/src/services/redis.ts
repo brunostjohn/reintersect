@@ -1,7 +1,8 @@
 import type { Redis as RedisType } from "ioredis";
+import { RedisClient as BunRedisClient } from "bun";
 import { Config, Duration, Effect, Queue, Redacted, Stream } from "effect";
 import { RedisError } from "@/errors";
-import { RedisClient as BunRedisClient } from "bun";
+
 // stupid fucking otel
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

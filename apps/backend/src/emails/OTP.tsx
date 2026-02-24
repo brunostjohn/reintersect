@@ -4,7 +4,7 @@ import { startSpan } from "@sentry/node";
 import { Effect } from "effect";
 import { Text } from "./components";
 import { EmailShell } from "./EmailShell";
-import { resend } from "./resend";
+import { resend as resendClient } from "./resend";
 
 interface LoginCodeEmailProps {
   validationCode?: string;
@@ -15,7 +15,7 @@ export const sendLoginCodeEmailAsync = async (email: string, validationCode: str
     span.setAttribute("server.address", "resend");
     span.setAttribute("external.service", "resend");
 
-    const response = await resend.emails.send({
+    const response = await resendClient.emails.send({
       from: "Reintersect <hello@reintersect.com>",
       to: email,
       subject: `Your login code for Reintersect is ${validationCode}.`,

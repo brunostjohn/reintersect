@@ -1,11 +1,11 @@
-import { Effect, Schema, Stream, Option, Scope, Layer, Sink } from "effect";
-import { Worker, type Job, type WorkerOptions, Queue } from "bullmq";
-import { Notifications, RedisClientService } from "@/services";
-import { BullMQOtel } from "bullmq-otel";
+import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
+import type { MakeOptions, WorkerData } from "./types";
 import { continueTrace, startSpan } from "@sentry/node";
-import { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import { MakeOptions, WorkerData } from "./types";
-import { CreateWorkerError, CreateQueueError } from "./errors";
+import { type Job, Queue, Worker, type WorkerOptions } from "bullmq";
+import { BullMQOtel } from "bullmq-otel";
+import { Effect, Layer, Option, Schema, type Scope, Sink, Stream } from "effect";
+import { type Notifications, RedisClientService } from "@/services";
+import { CreateQueueError, CreateWorkerError } from "./errors";
 
 const makeStream = Effect.fn("worker.makeStream")(function* <
   Id extends string,

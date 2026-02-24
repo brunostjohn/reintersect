@@ -1,4 +1,4 @@
-import { Effect, Schedule, Schema } from "effect";
+import { Duration, Effect, Schedule, Schema } from "effect";
 import { dev } from "@/dev";
 import { sendOrgInviteEmail } from "@/emails";
 import { appUrl } from "@/utils";
@@ -31,6 +31,20 @@ export const SendOrgInviteEmail = createJob({
       url,
       inviterName,
       organizationName,
-    }).pipe(Effect.retry(Schedule.exponential(1000)));
+    }).pipe(
+      Effect.retry(Schedule.exponential(1000)),
+      Effect.timeout(Duration.seconds(20)),
+      Effect.onError((error) =>
+        Effect.logError(`Failed to send org invite email to ${email}`, { cause: error }),
+      ),
+      Effect.tap(() =>
+        Effect.log(`Org invite email sent to ${email}`, {
+          email,
+          inviteLink,
+          inviterName,
+          organizationName,
+        }),
+      ),
+    );
   }),
 });

@@ -1,4 +1,4 @@
-import { Effect, Schedule, Schema } from "effect";
+import { Duration, Effect, Schedule, Schema } from "effect";
 import { sendLoginCodeEmail } from "@/emails";
 import { createJob } from "@/worker/lib/jobs";
 
@@ -11,6 +11,15 @@ export const SendVerificationOTP = createJob({
   run: Effect.fn("SendVerificationOTPJob.run")(function* ({ email, otp }) {
     yield* Effect.annotateCurrentSpan({ email, otp });
 
-    yield* sendLoginCodeEmail({ email, otp }).pipe(Effect.retry(Schedule.exponential(1000)));
+    yield* Effect.log(`Sending verification OTP to ${email}`, { email, otp });
+
+    yield* sendLoginCodeEmail({ email, otp }).pipe(
+      Effect.retry(Schedule.exponential(1000)),
+      Effect.timeout(Duration.seconds(20)),
+      Effect.onError((error) =>
+        Effect.logError(`Failed to send verification OTP to ${email}`, { cause: error }),
+      ),
+      Effect.tap(() => Effect.log(`Verification OTP sent to ${email}`, { email, otp })),
+    );
   }),
 });
