@@ -1,9 +1,9 @@
-import { RedisClientService } from "@/services";
-import { Effect, Stream, StreamEmit, Scope, Chunk, Option } from "effect";
-import { Worker, Job } from "bullmq";
 import { continueTrace, startSpan } from "@sentry/node";
-import { CreateWorkerError } from "../lib/jobs";
+import { type Job, Worker } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
+import { Chunk, Effect, Option, type Scope, Stream, type StreamEmit } from "effect";
+import { RedisClientService } from "@/services/redis";
+import { CreateWorkerError } from "../lib/jobs";
 
 export class NotificationWorker extends Effect.Service<NotificationWorker>()(
   "@reintersect/worker/notificationWorker",
@@ -14,7 +14,7 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
 
       const stream = () =>
         Stream.asyncScoped(
-          Effect.fn(`notificationWorker.stream`)(function* (
+          Effect.fn("notificationWorker.stream")(function* (
             emit: StreamEmit.Emit<Scope.Scope, CreateWorkerError, Job, void>,
           ) {
             const worker = yield* Effect.try({
@@ -53,7 +53,7 @@ export class NotificationWorker extends Effect.Service<NotificationWorker>()(
                       count: 5000,
                     },
                     concurrency: 50,
-                    telemetry: new BullMQOtel(`background-jobs-notification`),
+                    telemetry: new BullMQOtel("background-jobs-notification"),
                   },
                 ),
               catch: (error) =>

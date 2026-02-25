@@ -349,14 +349,10 @@ export const auth = betterAuth({
         }
 
         try {
-          if (dev) {
-            log.debug({ email, otp, type });
-            return;
-          }
-          // await sendLoginCodeEmailAsync(email, otp);
-
           await Effect.gen(function* () {
             const schedule = yield* BackgroundJobs;
+
+            yield* Effect.log("Sending verification OTP to background jobs");
 
             yield* schedule("send-verification-otp", {
               payload: {
@@ -364,7 +360,18 @@ export const auth = betterAuth({
                 otp,
               },
             });
-          }).pipe(ReintersectRuntime.runPromise);
+          }).pipe(
+            Effect.onError((error) =>
+              Effect.gen(function* () {
+                yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+                  cause: error,
+                });
+                yield* Effect.sync(() => captureException(error));
+              }),
+            ),
+
+            ReintersectRuntime.runPromise,
+          );
         } catch (error) {
           captureException(error);
           log.error({ error, email, otp, type }, "Failed to send verification OTP");
@@ -430,13 +437,18 @@ export const auth = betterAuth({
     level: dev ? "debug" : "error",
     log: (level, message, ...args) => {
       if (level === "debug") {
-        log.debug({ message, args }, "Auth debug");
+        log.debug("error" in args ? args.error : args, `Auth: ${message}`);
       } else if (level === "info") {
-        log.info({ message, args }, "Auth info");
+        log.info("error" in args ? args.error : args, `Auth: ${message}`);
       } else if (level === "warn") {
-        log.warn({ message, args }, "Auth warn");
+        log.warn("error" in args ? args.error : args, `Auth: ${message}`);
       } else if (level === "error") {
-        log.error({ message, args }, "Auth error");
+        const maybeError = "error" in args ? args.error : args;
+        const maybeErrorCtx =
+          "ctx" in args && typeof args.ctx === "object" && args.ctx !== null && "error" in args.ctx
+            ? args.ctx.error
+            : args;
+        log.error(maybeError ?? maybeErrorCtx ?? args, `Auth: ${message}`);
       }
     },
   },

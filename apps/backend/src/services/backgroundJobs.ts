@@ -1,11 +1,11 @@
-import { Effect, Schema, Option } from "effect";
-import { RedisClientService } from "./redis";
-import { JobsOptions, Queue } from "bullmq";
-import { JobIds, jobs } from "@/worker/jobsList";
+import type { JobsOptions, Queue } from "bullmq";
 import { createId } from "@paralleldrive/cuid2";
 import { getTraceData } from "@sentry/node";
+import { Effect, Option, type Schema } from "effect";
+import { AddJobError, GetQueueError } from "@/errors";
+import { type JobIds, jobs } from "@/worker/jobsList";
 import { TransactionService } from "@/zero/effect/txnService";
-import { GetQueueError, AddJobError } from "@/errors";
+import { RedisClientService } from "./redis";
 
 export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
   "@reintersect/backend/backgroundJobs/BackgroundJobs",
@@ -21,7 +21,7 @@ export class BackgroundJobs extends Effect.Service<BackgroundJobs>()(
         jobId: JobIds,
         {
           payload,
-          idempotencyKey,
+          idempotencyKey = createId(),
           ...options
         }: {
           payload: Schema.Struct.Type<(typeof jobs)[number]["payload"]["fields"]>;
