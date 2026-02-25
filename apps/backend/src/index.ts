@@ -6,7 +6,7 @@ import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database/effect";
 import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect-services";
 import { captureException } from "@sentry/bun";
-import { Effect, Layer, Logger, LogLevel } from "effect";
+import { Duration, Effect, Layer, Logger, LogLevel } from "effect";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
 import { Api } from "./api";
 import { dev } from "./dev";
@@ -114,6 +114,7 @@ const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPC
         : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
+      maxAge: Duration.days(1).pipe(Duration.toMillis),
     }),
   ),
 );

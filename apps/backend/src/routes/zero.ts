@@ -1,5 +1,5 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import { Api } from "@/api";
 import {
   CurrentOrgAndMember,
@@ -59,13 +59,13 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
             json,
           });
 
-          const queries = yield* redis
-            .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`)
-            .pipe(Effect.map(Option.fromNullable));
+          // const queries = yield* redis
+          //   .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`)
+          //   .pipe(Effect.map(Option.fromNullable));
 
-          if (Option.isSome(queries)) {
-            return yield* Effect.sync(() => JSON.parse(queries.value));
-          }
+          // if (Option.isSome(queries)) {
+          //   return yield* Effect.sync(() => JSON.parse(queries.value));
+          // }
 
           const newQueries = yield* zero
             .handleQueryRequest(json, {
