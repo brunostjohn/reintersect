@@ -16,7 +16,7 @@
   import NotificationMenuContents from "./NotificationMenuContents.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
   import { useZero } from "$lib/components/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries, mutators } from "@reintersect/backend/zero";
 
   interface Props {

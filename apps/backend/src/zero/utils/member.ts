@@ -1,5 +1,5 @@
-import { Query } from "@rocicorp/zero";
-import { Schema } from "..";
+import type { Query } from "@reintersect/database/zero";
+import type { Schema } from "..";
 
 export const activeMemberHavingActiveUserId =
   <Q extends Query<"member", Schema>>({ userId, orgId }: { userId: string; orgId: string }) =>

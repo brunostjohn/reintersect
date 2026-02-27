@@ -1,6 +1,10 @@
-import { schema as genSchema } from "@reintersect/database/zero";
-import { Schema as ZeroSchema, createBuilder, definePermissions } from "@rocicorp/zero";
-import { clientMutators } from "@/mutations";
+import type { clientMutators } from "@/mutations";
+import {
+  createBuilder,
+  definePermissions,
+  schema as genSchema,
+  type Schema as ZeroSchema,
+} from "@reintersect/database/zero";
 
 export const schema = {
   ...genSchema,
@@ -27,9 +31,8 @@ export type Schema = typeof schema;
 
 export type Mutators = typeof clientMutators;
 
-export { type SessionContext };
+export type { SessionContext };
 
 export type { ClientMutatorsUntouched } from "@/mutations";
-
-export { queries } from "@/queries";
 export { clientMutators as mutators } from "@/mutations";
+export { queries } from "@/queries";

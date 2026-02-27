@@ -3,9 +3,12 @@ import {
   mustGetMutator,
   mustGetQuery,
   type ReadonlyJSONValue,
-} from "@rocicorp/zero";
-import { handleMutateRequest, handleQueryRequest } from "@rocicorp/zero/server";
-import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
+} from "@reintersect/database/zero";
+import {
+  handleMutateRequest,
+  handleQueryRequest,
+  zeroDrizzle,
+} from "@reintersect/database/zero/server";
 import { Effect } from "effect";
 import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";

@@ -9,7 +9,7 @@
   import { auth } from "$lib/authClient";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { dropAllDatabases } from "@rocicorp/zero";
+  import { dropAllDatabases } from "@reintersect/database/zero";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";

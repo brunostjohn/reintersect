@@ -1,13 +1,4 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type {
-  MutatorDefinition,
-  MutatorDefinitionFunction,
-  MutatorDefinitionTypes,
-} from "../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
-import { Effect } from "effect";
-import { createTransactionLayer } from "./txnService";
-import type { Schema as LiveSchema } from "@/zero";
-import {
   AnyTransaction,
   DefaultContext,
   DefaultSchema,
@@ -15,7 +6,16 @@ import {
   ReadonlyJSONValue,
   Schema,
   Transaction,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { Schema as LiveSchema } from "@/zero";
+import type {
+  MutatorDefinition,
+  MutatorDefinitionFunction,
+  MutatorDefinitionTypes,
+} from "../../../../../packages/database/node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
+import { Effect } from "effect";
+import { createTransactionLayer } from "./txnService";
 
 export type MutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,

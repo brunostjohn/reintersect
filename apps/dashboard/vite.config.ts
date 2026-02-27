@@ -55,7 +55,7 @@ export default defineConfig({
     ],
   },
   resolve: {
-    dedupe: ["@rocicorp/zero"],
+    // dedupe: ["@rocicorp/zero"],
     alias: {
       "@": resolve(__dirname, "../backend/src"),
     },

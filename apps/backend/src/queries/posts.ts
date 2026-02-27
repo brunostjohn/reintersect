@@ -1,4 +1,4 @@
-import { defineQuery, QueryResultType } from "@rocicorp/zero";
+import { defineQuery, type QueryResultType } from "@reintersect/database/zero";
 import { type } from "arktype";
 import { builder } from "@/zero";
 

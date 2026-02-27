@@ -11,7 +11,7 @@
   import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useResizeObserver } from "runed";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import PostPreviewDropdownActions from "./PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "./PostPreviewSubscriptionIndicator.svelte";
   import { resolve } from "$app/paths";

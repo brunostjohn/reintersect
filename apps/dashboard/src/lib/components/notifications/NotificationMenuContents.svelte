@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries, mutators } from "@reintersect/backend/zero";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";

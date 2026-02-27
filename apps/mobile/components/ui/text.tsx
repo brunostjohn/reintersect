@@ -86,4 +86,4 @@ function Text({
   );
 }
 
-export { Text as Root, Text, TextClassContext, TextClassContext as ClassContext };
+export { Text, TextClassContext, TextClassContext as ClassContext };

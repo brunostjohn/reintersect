@@ -1,4 +1,4 @@
-import type { QueryResultType } from "@rocicorp/zero";
+import type { QueryResultType } from "@reintersect/database/zero";
 import { mutators, queries } from "@reintersect/backend/zero";
 import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
@@ -50,17 +50,17 @@ class CommentReadObserverStore {
       this.#isSubscribed = useZeroQuery(() =>
         queries.posts.isSubscribedToComment({
           commentId: this.#getOptions().subreply!.repliesToId!,
-        })
+        }),
       );
     } else {
       this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId })
+        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId }),
       );
     }
     this.#lastSeenTime = $derived(
       this.#isSubreply
         ? (this.#isSubscribed?.current as { lastSeenSubreplyTime?: number })?.lastSeenSubreplyTime
-        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime
+        : (this.#isSubscribed?.current as { lastSeenReplyTime?: number })?.lastSeenReplyTime,
     );
 
     $effect(() => {

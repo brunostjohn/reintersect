@@ -1,13 +1,13 @@
 import type {
-  ReadonlyJSONValue,
-  PullRow,
-  Zero,
-  Schema,
-  MaterializeOptions,
   DefaultContext,
-} from "@rocicorp/zero";
-import { useZeroQueryWithContext, type MaybeGetter, type MaybeQueryGetter } from "./query.svelte";
+  MaterializeOptions,
+  PullRow,
+  ReadonlyJSONValue,
+  Schema,
+  Zero,
+} from "@reintersect/database/zero";
 import { useAuthContext } from "../AuthGuard.svelte";
+import { type MaybeGetter, type MaybeQueryGetter, useZeroQueryWithContext } from "./query.svelte";
 
 export const useZeroQuery = <
   TSchema extends Schema,
@@ -19,12 +19,11 @@ export const useZeroQuery = <
 >(
   query: MaybeQueryGetter<TTable, TInput, TOutput, TSchema, TReturn, TContext>,
   options?: MaybeGetter<MaterializeOptions>,
-  zeroOverride?: () => Zero<TSchema, undefined, TContext>
-) => {
-  return useZeroQueryWithContext<TSchema, TTable, TInput, TOutput, TReturn, TContext>(
+  zeroOverride?: () => Zero<TSchema, undefined, TContext>,
+) =>
+  useZeroQueryWithContext<TSchema, TTable, TInput, TOutput, TReturn, TContext>(
     query,
     options,
     zeroOverride,
-    () => useAuthContext() as TContext
+    () => useAuthContext() as TContext,
   );
-};

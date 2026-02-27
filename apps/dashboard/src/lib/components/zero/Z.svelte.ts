@@ -6,7 +6,7 @@ import {
   type Schema,
   Zero,
   type ZeroOptions,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
 import { watch } from "runed";
 
 export class Z<
@@ -26,7 +26,7 @@ export class Z<
       () => {
         this.build(z_options());
         return () => this.close();
-      }
+      },
     );
   }
 

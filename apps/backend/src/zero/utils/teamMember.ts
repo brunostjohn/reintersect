@@ -1,5 +1,5 @@
-import type { Query } from "@rocicorp/zero";
-import { Schema } from "..";
+import type { Query } from "@reintersect/database/zero";
+import type { Schema } from "..";
 import { activeMemberHavingActiveUserId } from "./member";
 
 export const activeTeamMemberHavingActiveMemberIdAndUserId =

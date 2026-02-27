@@ -1,26 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  AnyViewFactory,
+  Change,
   Entry,
   ErroredQuery,
   Format,
   Input,
+  Node,
   Output,
+  Query,
   QueryErrorDetails,
   QueryResultDetails,
-  Stream,
-  Node,
-  TTL,
-  Change,
-  Query,
   Schema,
-  AnyViewFactory,
-} from "@rocicorp/zero";
-import type { ViewChange } from "../../../../node_modules/@rocicorp/zero/out/zero-client/src/client/bindings";
-import {
-  applyChange,
-  idSymbol,
-} from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/view-apply-change";
-import { skipYields } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/operator";
+  Stream,
+  TTL,
+  ViewChange,
+} from "@reintersect/database/zero";
+import { applyChange, idSymbol, skipYields } from "@reintersect/database/zero";
 
 export type State = [Entry, QueryResultDetails];
 
@@ -49,10 +45,10 @@ type ReconcileOptions = {
 // Diff method for setStore - taken straight from solidjs
 export function reconcile<T extends U, U extends object>(
   value: T,
-  options: ReconcileOptions = {}
+  options: ReconcileOptions = {},
 ): (state: U) => T {
   return (state) => {
-    if (!isWrappable(state) || !isWrappable(value)) return value;
+    if (!(isWrappable(state) && isWrappable(value))) return value;
     const targetKeys = Object.keys(value) as (keyof T)[];
     for (let i = 0, len = targetKeys.length; i < len; i++) {
       const key = targetKeys[i];
@@ -104,7 +100,7 @@ export class SvelteView implements Output {
     onDestroy: () => void,
     queryComplete: true | ErroredQuery | Promise<true>,
     updateTTL: (ttl: TTL) => void,
-    retry: () => void
+    retry: () => void,
   ) {
     this.#input = input;
     onTransactionCommit(this.#onTransactionCommit);
@@ -119,7 +115,7 @@ export class SvelteView implements Output {
     this.#applyChangesToRoot(
       skipYields(input.fetch({})),
       (node) => ({ type: "add", node }),
-      initialRoot
+      initialRoot,
     );
 
     this.#setStateWithFn(
@@ -135,8 +131,8 @@ export class SvelteView implements Output {
         {
           // solidjs's types want a string, but a symbol works
           key: idSymbol as unknown as string,
-        }
-      )
+        },
+      ),
     );
 
     if (isEmptyRoot(initialRoot)) {
@@ -229,7 +225,7 @@ export class SvelteView implements Output {
         if (isEmptyRoot(draftState[0])) {
           this.#builderRoot = this.#createEmptyRoot();
         }
-      })
+      }),
     );
   }
 
@@ -242,7 +238,7 @@ export class SvelteView implements Output {
           reconcile(builderRoot, {
             // solidjs's types want a string, but a symbol works
             key: idSymbol as unknown as string,
-          })
+          }),
         );
         this.#setStateWithFn((prev) => [builderRoot, prev[1]]);
         this.#builderRoot = undefined;
@@ -321,7 +317,7 @@ export function createSvelteViewFactory(retry?: () => void) {
     onDestroy: () => void,
     onTransactionCommit: (cb: () => void) => void,
     queryComplete: true | ErroredQuery | Promise<true>,
-    updateTTL: (ttl: TTL) => void
+    updateTTL: (ttl: TTL) => void,
   ) {
     return new SvelteView(
       input,
@@ -330,7 +326,7 @@ export function createSvelteViewFactory(retry?: () => void) {
       onDestroy,
       queryComplete,
       updateTTL,
-      retry || (() => {})
+      retry || (() => {}),
     );
   }
 

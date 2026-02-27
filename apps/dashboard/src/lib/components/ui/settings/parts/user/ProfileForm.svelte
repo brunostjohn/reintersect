@@ -11,7 +11,7 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { mutators } from "@reintersect/backend/zero";
   import { queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { APIClient, eq } from "$lib/effect";
   import { Effect } from "effect";
 

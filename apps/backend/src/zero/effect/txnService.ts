@@ -1,23 +1,24 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Context, Data, Effect, Layer } from "effect";
+
 import type {
-  Schema,
-  TableSchema,
-  InsertValue,
-  UpsertValue,
-  UpdateValue,
   DeleteID,
-  Transaction,
+  HumanReadable,
+  InsertValue,
   Query,
   RunOptions,
-  HumanReadable,
-} from "@rocicorp/zero";
-import { Schema as LiveSchema } from "@/zero";
-import type { TableCRUD as ZeroTableCRUD } from "../../../node_modules/@rocicorp/zero/out/zql/src/mutate/crud.d.ts";
+  TableSchema,
+  Transaction,
+  UpdateValue,
+  UpsertValue,
+  ZeroSchema,
+} from "@reintersect/database/zero";
+import type { Schema as LiveSchema } from "@/zero";
+import type { TableCRUD as ZeroTableCRUD } from "../../../../../packages/database/node_modules/@rocicorp/zero/out/zql/src/mutate/crud.d.ts";
+import { Context, Data, Effect, Layer } from "effect";
 
 export type Location = "client" | "server";
 export type TransactionReason = "optimistic" | "rebase" | "authoritative";
-export type SchemaCRUD<S extends Schema> = {
+export type SchemaCRUD<S extends ZeroSchema> = {
   [Table in keyof S["tables"]]: TableCRUD<S["tables"][Table]>;
 };
 export type TableCRUD<S extends TableSchema> = {
@@ -47,52 +48,35 @@ export class TransactionService extends Context.Tag("ZeroTransactionService")<
   }
 >() {}
 
-const isObjectMutator = (arg: unknown): arg is ZeroTableCRUD<TableSchema> => {
-  return (
-    typeof arg === "object" &&
-    arg !== null &&
-    "insert" in arg &&
-    "upsert" in arg &&
-    "update" in arg &&
-    "delete" in arg
-  );
-};
+const isObjectMutator = (arg: unknown): arg is ZeroTableCRUD<TableSchema> =>
+  typeof arg === "object" &&
+  arg !== null &&
+  "insert" in arg &&
+  "upsert" in arg &&
+  "update" in arg &&
+  "delete" in arg;
 
 const wrapObjectMutator = <
-  TSchema extends Schema,
+  TSchema extends ZeroSchema,
   TTable extends keyof TSchema["tables"] & string,
   TableSchema extends TSchema["tables"][TTable],
 >(
   mutator: ZeroTableCRUD<TableSchema>,
   tableName: string,
-): TableCRUD<TableSchema> => {
-  return {
-    insert: (args: InsertValue<TableSchema>) => {
-      return Effect.promise(async () => {
-        return mutator.insert(args);
-      }).pipe(Effect.withSpan(`${tableName}.insert`));
-    },
-    upsert: (args: UpsertValue<TableSchema>) => {
-      return Effect.promise(async () => {
-        return mutator.upsert(args);
-      }).pipe(Effect.withSpan(`${tableName}.upsert`));
-    },
-    update: (args: UpdateValue<TableSchema>) => {
-      return Effect.promise(async () => {
-        return mutator.update(args);
-      }).pipe(Effect.withSpan(`${tableName}.update`));
-    },
-    delete: (args: DeleteID<TableSchema>) => {
-      return Effect.promise(async () => {
-        return mutator.delete(args);
-      }).pipe(Effect.withSpan(`${tableName}.delete`));
-    },
-  };
-};
+): TableCRUD<TableSchema> => ({
+  insert: (args: InsertValue<TableSchema>) =>
+    Effect.promise(async () => mutator.insert(args)).pipe(Effect.withSpan(`${tableName}.insert`)),
+  upsert: (args: UpsertValue<TableSchema>) =>
+    Effect.promise(async () => mutator.upsert(args)).pipe(Effect.withSpan(`${tableName}.upsert`)),
+  update: (args: UpdateValue<TableSchema>) =>
+    Effect.promise(async () => mutator.update(args)).pipe(Effect.withSpan(`${tableName}.update`)),
+  delete: (args: DeleteID<TableSchema>) =>
+    Effect.promise(async () => mutator.delete(args)).pipe(Effect.withSpan(`${tableName}.delete`)),
+});
 
 export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
-  const recursiveCreateProxyMutator = (target: any) => {
-    return new Proxy(target, {
+  const recursiveCreateProxyMutator = (target: any) =>
+    new Proxy(target, {
       get(target, key) {
         if (isObjectMutator(target[key])) {
           return wrapObjectMutator(target[key], key as string);
@@ -100,7 +84,6 @@ export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
         return recursiveCreateProxyMutator(target[key]);
       },
     });
-  };
 
   const layer = Layer.succeed(TransactionService, {
     location: tx.location,

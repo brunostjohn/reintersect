@@ -5,7 +5,7 @@
   import { auth } from "$lib";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { dropAllDatabases } from "@rocicorp/zero";
+  import { dropAllDatabases } from "@reintersect/database/zero";
   import { useQueryClient } from "@tanstack/svelte-query";
 
   const sessionStore = auth.useSession();

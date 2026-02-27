@@ -6,7 +6,7 @@ import type {
   ReadonlyJSONValue,
   Schema,
   TTL,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
 import type { MaybeGetter } from "runed";
 import { extract } from "runed";
 import { useZeroGeneric } from "$lib/components/zero";
@@ -35,7 +35,7 @@ export class PrefetchStore<
   #completeResolved: boolean | undefined = false;
 
   constructor(
-    options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>
+    options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>,
   ) {
     this.#options = $derived(extract(options));
     const z = useZeroGeneric<TSchema, undefined>();
@@ -78,5 +78,5 @@ export const usePrefetch = <
   TReturn = PullRow<TTable, TSchema>,
   TContext = DefaultContext,
 >(
-  options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>
+  options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>,
 ) => new PrefetchStore<TInput, TOutput, TTable, TSchema, TReturn, TContext>(options);

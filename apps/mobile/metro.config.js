@@ -14,16 +14,11 @@ const symlinksResolver = MetroSymlinksResolver();
 /** @type {import('expo/metro-config').MetroConfig} */
 const expoConfig = getSentryExpoConfig(projectDir);
 
-const nativeWindExpoConfig = withNativeWind(expoConfig, {
-  input: "./app/globals.css",
-  inlineRem: 16,
-});
-
 /** @type {import('expo/metro-config').MetroConfig} */
-module.exports = makeMetroConfig({
-  ...nativeWindExpoConfig,
+const moduleResolutionConfig = makeMetroConfig({
+  ...expoConfig,
   resolver: {
-    ...nativeWindExpoConfig.resolver,
+    ...expoConfig.resolver,
     unstable_enablePackageExports: true,
     extraNodeModules: {
       stream: require.resolve("readable-stream"),
@@ -50,4 +45,9 @@ module.exports = makeMetroConfig({
       root: path.join(projectDir, "node_modules", ".cache", "metro"),
     }),
   ],
+});
+
+module.exports = withNativeWind(moduleResolutionConfig, {
+  input: "./app/globals.css",
+  inlineRem: 16,
 });

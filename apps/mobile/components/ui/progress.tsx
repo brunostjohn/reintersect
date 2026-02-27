@@ -9,7 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { cn } from "@/lib/utils";
 
-function Root({
+function Progress({
   className,
   value,
   indicatorClassName,
@@ -28,7 +28,7 @@ function Root({
   );
 }
 
-export { Root };
+export { Progress };
 
 const Indicator = Platform.select({
   web: WebIndicator,

@@ -1,6 +1,6 @@
 import { mutators, schema } from "@reintersect/backend/zero";
+import { ZeroProvider as RawZeroProvider } from "@reintersect/database/zero/react";
 import { expoSQLiteStoreProvider } from "@rocicorp/zero/expo-sqlite";
-import { ZeroProvider as RawZeroProvider } from "@rocicorp/zero/react";
 import { captureException } from "@sentry/react-native";
 import { Platform } from "react-native";
 import { Text } from "@/components/ui/text";

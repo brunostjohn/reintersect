@@ -10,7 +10,7 @@
   import { PersistedState } from "runed";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
 
   const snoozedStore = useQueryState("snoozed", parseAsBoolean.withDefault(false));
   const archivedStore = useQueryState("archived", parseAsBoolean.withDefault(false));

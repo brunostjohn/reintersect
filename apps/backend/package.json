@@ -11,7 +11,7 @@
     "deploy:prod": "exit 0",
     "dev": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres WORKFLOW_EMBEDDED_BASE_URL=http://localhost:3000 RUNNING_IN_SST_DEV=1 APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-backend WORKFLOW_POSTGRES_JOB_PREFIX=workflow_ WORKFLOW_POSTGRES_WORKER_CONCURRENCY=10 AVOID_SST_USE_INFISICAL=1 APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/index.ts",
     "dev:worker": "WORKFLOW_TARGET_WORLD=@workflow/world-postgres WORKFLOW_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres WORKFLOW_EMBEDDED_BASE_URL=http://localhost:3000 RUNNING_IN_SST_DEV=1 APP_ENV=development MEILISEARCH_URL=http://localhost:7700 AXIOM_DATASET=dev-reintersect-worker WORKFLOW_POSTGRES_JOB_PREFIX=workflow_ WORKFLOW_POSTGRES_WORKER_CONCURRENCY=10 REINTERSECT_WORKER=1 AVOID_SST_USE_INFISICAL=1 APP_STAGE=local-dev infisical run --env=dev -- bun run --watch src/worker/index.ts",
-    "dev:zero": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push",
+    "dev:zero": "ZERO_QUERY_FORWARD_COOKIES=true ZERO_MUTATE_FORWARD_COOKIES=true infisical run --env=dev -- pnpm run --filter=@reintersect/database zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push",
     "email": "DEV_NOVALIDATE_ENV=1 IN_EMAIL_DEV=1 email dev --dir src/emails --port 4000",
     "format": "prettier --write .",
     "lint": "eslint --ext .ts,.js .",
@@ -35,7 +35,6 @@
   "peerDependencies": {
     "@effect/platform": "catalog:",
     "@effect/rpc": "catalog:",
-    "@rocicorp/zero": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "arktype": "catalog:",
     "better-auth": "catalog:",
@@ -92,8 +91,6 @@
     "@reintersect/rivetkit-effect": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
-    "@rocicorp/logger": "catalog:",
-    "@rocicorp/zero": "catalog:",
     "@sentry/bun": "catalog:",
     "@sentry/bundler-plugin-core": "4.6.1",
     "@sentry/core": "^10.38.0",
@@ -171,9 +168,9 @@
       "require": "./dist/auth/acl/index.js"
     },
     "./zero": {
-      "types": "./dist/zero/index.d.ts",
-      "import": "./dist/zero/index.js",
-      "require": "./dist/zero/index.js"
+      "types": "./src/zero/index.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
     },
     "./meilisearch": {
       "types": "./dist/meilisearch.d.ts",

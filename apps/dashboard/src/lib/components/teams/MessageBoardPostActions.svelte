@@ -9,7 +9,7 @@
   import { createId } from "@paralleldrive/cuid2";
   import { resolve } from "$app/paths";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;

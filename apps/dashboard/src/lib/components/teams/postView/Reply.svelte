@@ -4,7 +4,7 @@
   import { Separator, Timestamp } from "@reintersect/ui";
   import { Avatar, DropdownContextMenu } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
   import { useHover, useCommentReadObserver } from "$lib/hooks";

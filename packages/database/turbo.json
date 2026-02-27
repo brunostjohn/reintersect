@@ -53,7 +53,7 @@
     },
     "build": {
       "outputs": ["dist/**"],
-      "inputs": ["src/**/*"],
+      "inputs": ["src/**/*", "tsdown.config.ts"],
       "dependsOn": ["^build", "@reintersect/database#db:generate"]
     }
   }

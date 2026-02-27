@@ -1,5 +1,4 @@
-import { defineMutators } from "@rocicorp/zero";
-
+import { defineMutators } from "@reintersect/database/zero";
 import {
   commentClientMutators,
   commentReactionClientMutators,

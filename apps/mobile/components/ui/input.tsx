@@ -1,7 +1,7 @@
 import { Platform, TextInput, type TextInputProps } from "react-native";
 import { cn } from "@/lib/utils";
 
-function Root({ className, ...props }: TextInputProps & React.RefAttributes<TextInput>) {
+function Input({ className, ...props }: TextInputProps & React.RefAttributes<TextInput>) {
   return (
     <TextInput
       className={cn(
@@ -26,4 +26,4 @@ function Root({ className, ...props }: TextInputProps & React.RefAttributes<Text
   );
 }
 
-export { Root };
+export { Input };

@@ -9,7 +9,7 @@
   import { mergeProps } from "@reintersect/ui/utils";
   import { cn } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
 
   interface Props {
     reply: Omit<

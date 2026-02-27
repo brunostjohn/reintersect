@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Avatar } from "@reintersect/ui";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { wrapApollo } from "$lib/utils";
   import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";

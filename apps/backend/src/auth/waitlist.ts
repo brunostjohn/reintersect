@@ -1,4 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
+import { createId } from "@paralleldrive/cuid2";
 import { eq, Waitlist } from "@reintersect/database/drizzle";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
@@ -70,7 +71,7 @@ export const waitlistPlugin = () =>
 
               const [waitlist] = await drizzle
                 .insert(Waitlist)
-                .values({ email, updatedAt: new Date(), createdAt: new Date() })
+                .values({ id: createId(), email, updatedAt: new Date(), createdAt: new Date() })
                 .returning();
 
               span.setAttribute("waitlist.id", waitlist.id);

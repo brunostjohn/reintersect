@@ -3,7 +3,7 @@ import type {
   DefaultWrappedTransaction,
   MutatorDefinition,
   ReadonlyJSONValue,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
 import type { Failure } from "effect/Exit";
 import type { MutatorDefinitionEffect } from "@/zero/effect/client";
 import { Effect } from "effect";

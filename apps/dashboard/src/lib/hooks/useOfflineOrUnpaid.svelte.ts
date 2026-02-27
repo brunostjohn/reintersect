@@ -1,12 +1,11 @@
-import { useZero } from "$lib/components/zero";
-import type { ConnectionState } from "@rocicorp/zero";
-import { useZeroQuery } from "$lib/components/zero";
+import type { ConnectionState } from "@reintersect/database/zero";
 import { queries } from "@reintersect/backend/zero";
+import { useZero, useZeroQuery } from "$lib/components/zero";
 
 export class UseOfflineOrUnpaidStore {
   #connectionState = $state<ConnectionState>({ name: "connected" });
   #subscriptionsQuery = useZeroQuery((ctx) =>
-    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId })
+    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId }),
   );
   #isUnpaid = $derived(this.#subscriptionsQuery.current?.status === "cancelled");
 

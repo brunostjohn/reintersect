@@ -15,6 +15,26 @@
       "require": "./dist/src/index.mjs"
     },
     "./zero": {
+      "types": "./dist/src/zero/index.d.ts",
+      "import": "./dist/src/zero/index.js",
+      "require": "./dist/src/zero/index.js"
+    },
+    "./zero/react": {
+      "types": "./dist/src/zero/react.d.ts",
+      "import": "./dist/src/zero/react.js",
+      "require": "./dist/src/zero/react.js"
+    },
+    "./zero/server": {
+      "types": "./dist/src/zero/server.d.ts",
+      "import": "./dist/src/zero/server.js",
+      "require": "./dist/src/zero/server.js"
+    },
+    "./zero/drizzle": {
+      "types": "./dist/drizzle.d.mts",
+      "import": "./dist/drizzle.mjs",
+      "require": "./dist/drizzle.mjs"
+    },
+    "./generatedZero": {
       "types": "./dist/generatedZero/schema.d.mts",
       "import": "./dist/generatedZero/schema.mjs",
       "require": "./dist/generatedZero/schema.mjs"
@@ -63,7 +83,8 @@
     "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
     "format": "prettier --write .",
-    "lint": "eslint . --ext .ts"
+    "lint": "eslint . --ext .ts",
+    "zero-cache-dev": "zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
   },
   "prettier": "@reintersect/prettier-config",
   "devDependencies": {
@@ -80,7 +101,8 @@
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
     "wait-on": "^9.0.1",
-    "@reintersect/drizzle-prisma-generator": "workspace:*"
+    "@reintersect/drizzle-prisma-generator": "workspace:*",
+    "@rocicorp/zero": "catalog:"
   },
   "peerDependencies": {
     "@paralleldrive/cuid2": "catalog:",
@@ -92,12 +114,12 @@
     "@effect/experimental": "catalog:",
     "@effect/sql-pg": "catalog:",
     "effect": "catalog:",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "react": "catalog:"
   },
   "dependencies": {
     "@prisma/client": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
-    "@reintersect/prisma-extension-redis": "workspace:*",
-    "@rocicorp/zero": "catalog:"
+    "@reintersect/prisma-extension-redis": "workspace:*"
   }
 }

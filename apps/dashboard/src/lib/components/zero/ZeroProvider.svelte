@@ -5,7 +5,7 @@
     DefaultSchema,
     Schema,
     ZeroOptions,
-  } from "@rocicorp/zero";
+  } from "@reintersect/database/zero";
   import { getContext, setContext } from "svelte";
   import { Z } from "./Z.svelte";
   import { watch } from "runed";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Breadcrumb } from "@reintersect/ui";
   import type { queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { Tiptap } from "@reintersect/ui/tiptap";
   import type { JSONContent } from "@tiptap/core";
   import ProgressiveBlur from "$lib/components/ProgressiveBlur.svelte";

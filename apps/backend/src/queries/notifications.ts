@@ -1,6 +1,6 @@
-import { defineQuery, type QueryResultType } from "@rocicorp/zero";
-import { builder } from "@/zero";
+import { defineQuery, type QueryResultType } from "@reintersect/database/zero";
 import { type } from "arktype";
+import { builder } from "@/zero";
 
 export const notifications = defineQuery(
   type({

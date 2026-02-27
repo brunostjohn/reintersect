@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries, mutators } from "@reintersect/backend/zero";
   import { DropdownContextMenu, AlertDialog } from "@reintersect/ui";
   import { LinkIcon, Bell, BellOff, Trash } from "@reintersect/ui/icons";

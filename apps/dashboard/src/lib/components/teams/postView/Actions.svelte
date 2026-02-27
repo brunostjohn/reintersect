@@ -5,7 +5,7 @@
   import { type Emoji } from "@reintersect/ui/emojiPicker";
   import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
   import MessageBoardPostReactionPicker from "./ReactionPicker.svelte";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries, mutators } from "@reintersect/backend/zero";
   import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";

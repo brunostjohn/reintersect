@@ -1,35 +1,36 @@
-import { resolver } from "@rocicorp/resolver";
-import { expect, test, vi } from "vitest";
-import { testLogConfig } from "../../../../node_modules/@rocicorp/zero/out/otel/src/test-log-config";
-import { createSilentLogContext } from "../../../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
-import { stringCompare } from "../../../../node_modules/@rocicorp/zero/out/shared/src/string-compare";
-import { Join } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/join";
-import { MemoryStorage } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-storage";
-import type { Input } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/operator";
-import type { SourceSchema } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/schema";
-import { consume } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/stream";
-import { Take } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/take";
 import {
-  refCountSymbol,
+  type Change,
+  consume,
+  createSchema,
+  createSilentLogContext,
+  type EntryList,
+  type Input,
   idSymbol,
-} from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/view-apply-change";
-import { unreachable } from "../../../../node_modules/@rocicorp/zero/out/shared/src/asserts";
-import type {
-  EntryList,
-  Query,
-} from "../../../../node_modules/@rocicorp/zero/out/zero-client/src/mod";
-import { createSchema, number, string, table, type Change } from "@rocicorp/zero";
-import type { LogContext } from "@rocicorp/logger";
-import type { LogConfig } from "../../../../node_modules/@rocicorp/zero/out/otel/src/log-options";
-import type { PrimaryKey } from "../../../../node_modules/@rocicorp/zero/out/zero-protocol/src/primary-key";
-import type { SchemaValue } from "../../../../node_modules/@rocicorp/zero/out/zero-schema/src/table-schema";
-import { MemorySource } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
-import type { Source } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/source";
-import { createSvelteViewFactory, SvelteView } from "./viewFactory.svelte";
+  Join,
+  type LogConfig,
+  MemorySource,
+  MemoryStorage,
+  number,
+  type PrimaryKey,
+  type Query,
+  refCountSymbol,
+  type SchemaValue,
+  type Source,
+  type SourceSchema,
+  string,
+  stringCompare,
+  Take,
+  table,
+  testLogConfig,
+  unreachable,
+} from "@reintersect/database/zero";
 import { flushSync } from "svelte";
+import { expect, test, vi } from "vitest";
+import { resolver } from "../../../../../../node_modules/.pnpm/@rocicorp+resolver@1.0.2/node_modules/@rocicorp/resolver/out/resolver";
+import { createSvelteViewFactory, SvelteView } from "./viewFactory.svelte";
 
 export type SourceFactory = (
-  lc: LogContext,
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
@@ -37,7 +38,7 @@ export type SourceFactory = (
 ) => Source;
 
 export const createSource: SourceFactory = (
-  lc: LogContext,
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,

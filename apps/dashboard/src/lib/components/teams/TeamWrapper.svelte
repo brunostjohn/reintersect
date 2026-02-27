@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { TeamSidebar } from ".";
   import EditModal from "./EditModal.svelte";
   import InviteTrigger from "./InviteTrigger.svelte";

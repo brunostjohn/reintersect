@@ -10,7 +10,7 @@ import Animated from "react-native-reanimated";
  *   <Text>I am only animated on native</Text>
  * </NativeOnlyAnimatedView>
  */
-function Root(
+function NativeOnlyAnimatedView(
   props: React.ComponentProps<typeof Animated.View> & React.RefAttributes<Animated.View>,
 ) {
   if (Platform.OS === "web") {
@@ -19,4 +19,4 @@ function Root(
   return <Animated.View {...props} />;
 }
 
-export { Root, Root as NativeOnlyAnimatedView };
+export { NativeOnlyAnimatedView };

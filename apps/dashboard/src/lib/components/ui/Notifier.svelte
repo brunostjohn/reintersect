@@ -28,7 +28,7 @@
   import { desktop } from "$lib/desktopClient";
   import { toast } from "svelte-sonner";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { IsIdle } from "runed";
   import { useWindowFocus } from "$lib/hooks";
   import { useZero, useZeroQuery } from "$lib/components/zero";

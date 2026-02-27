@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useHover } from "$lib/hooks";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/backend/zero";
   import { Avatar, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";

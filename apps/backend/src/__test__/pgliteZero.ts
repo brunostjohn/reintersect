@@ -1,4 +1,5 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
+import type { DefaultSchema } from "@reintersect/database/zero";
 import type { AST } from "../../node_modules/@rocicorp/zero/out/zero-protocol/src/ast";
 import type { Format } from "../../node_modules/@rocicorp/zero/out/zero-types/src/format";
 import type { Schema } from "../../node_modules/@rocicorp/zero/out/zero-types/src/schema";
@@ -9,9 +10,8 @@ import type {
   Row,
 } from "../../node_modules/@rocicorp/zero/out/zql/src/mutate/custom";
 import type { HumanReadable } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query";
-import { executePostgresQuery } from "../../node_modules/@rocicorp/zero/out/zero-server/src/pg-query-executor";
-import { ZQLDatabase } from "../../node_modules/@rocicorp/zero/out/zero-server/src/zql-database";
-import { DefaultSchema } from "@rocicorp/zero";
+import { executePostgresQuery } from "../../../../packages/database/node_modules/@rocicorp/zero/out/zero-server/src/pg-query-executor";
+import { ZQLDatabase } from "../../../../packages/database/node_modules/@rocicorp/zero/out/zero-server/src/zql-database";
 
 export type { ZQLDatabase };
 
@@ -25,9 +25,7 @@ export class PgliteConnection implements DBConnection<Transaction> {
   async transaction<TRet>(fn: (tx: DBTransaction<Transaction>) => Promise<TRet>): Promise<TRet> {
     const client = this.#pglite;
 
-    return client.transaction(async (tx) => {
-      return await fn(new PgliteTransactionInternal(tx));
-    });
+    return client.transaction(async (tx) => await fn(new PgliteTransactionInternal(tx)));
   }
 }
 

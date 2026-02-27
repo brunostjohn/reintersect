@@ -53,7 +53,7 @@ const STATIC_CODE_USERS = [
 export const auth = betterAuth({
   database: new BunPostgresDialect({ url: env.DATABASE_URL }),
   experimental: {
-    joins: true,
+    joins: false,
   },
   secondaryStorage,
   // socialProviders: {
@@ -430,27 +430,27 @@ export const auth = betterAuth({
   onAPIError: {
     onError: (error, ctx) => {
       captureException(error);
-      log.error({ error, ctx }, "An auth error occurred");
+      log.error({ error }, "An auth error occurred");
     },
   },
   logger: {
     level: dev ? "debug" : "error",
-    log: (level, message, ...args) => {
-      if (level === "debug") {
-        log.debug("error" in args ? args.error : args, `Auth: ${message}`);
-      } else if (level === "info") {
-        log.info("error" in args ? args.error : args, `Auth: ${message}`);
-      } else if (level === "warn") {
-        log.warn("error" in args ? args.error : args, `Auth: ${message}`);
-      } else if (level === "error") {
-        const maybeError = "error" in args ? args.error : args;
-        const maybeErrorCtx =
-          "ctx" in args && typeof args.ctx === "object" && args.ctx !== null && "error" in args.ctx
-            ? args.ctx.error
-            : args;
-        log.error(maybeError ?? maybeErrorCtx ?? args, `Auth: ${message}`);
-      }
-    },
+    // log: (level, message, ...args) => {
+    //   if (level === "debug") {
+    //     log.debug("error" in args ? args.error : args, `Auth: ${message}`);
+    //   } else if (level === "info") {
+    //     log.info("error" in args ? args.error : args, `Auth: ${message}`);
+    //   } else if (level === "warn") {
+    //     log.warn("error" in args ? args.error : args, `Auth: ${message}`);
+    //   } else if (level === "error") {
+    //     const maybeError = "error" in args ? args.error : args;
+    //     const maybeErrorCtx =
+    //       "ctx" in args && typeof args.ctx === "object" && args.ctx !== null && "error" in args.ctx
+    //         ? args.ctx.error
+    //         : args;
+    //     // log.error(maybeError ?? maybeErrorCtx ?? args, `Auth: ${message}`);
+    //   }
+    // },
   },
   session: {
     expiresIn: 60 * 60 * 24 * 365,

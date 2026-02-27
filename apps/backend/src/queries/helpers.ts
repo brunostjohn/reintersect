@@ -1,4 +1,4 @@
-import type { Query } from "@rocicorp/zero";
+import type { Query } from "@reintersect/database/zero";
 import type { Schema } from "@/zero";
 
 /**

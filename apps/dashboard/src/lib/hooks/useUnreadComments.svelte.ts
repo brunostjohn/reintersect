@@ -1,7 +1,7 @@
-import { queries } from "@reintersect/backend/zero";
-import type { QueryResultType } from "@rocicorp/zero";
+import type { queries } from "@reintersect/backend/zero";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Array, Option, pipe, Record } from "effect";
 import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-import { Option, pipe, Array, Record } from "effect";
 
 interface UseUnreadCommentsOptions {
   post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -25,12 +25,12 @@ class UnreadCommentsStore {
 
     const [parentComments, childComments] = pipe(
       this.#post.comments,
-      Array.partition((comment) => !!comment.repliesToId)
+      Array.partition((comment) => !!comment.repliesToId),
     );
 
     const childrenByParentId = pipe(
       childComments,
-      Array.groupBy((comment) => comment.repliesToId!)
+      Array.groupBy((comment) => comment.repliesToId!),
     );
 
     const unreadParentComments = pipe(
@@ -38,9 +38,9 @@ class UnreadCommentsStore {
       Array.filter(
         (comment) =>
           comment.authorId !== this.#auth.userId &&
-          comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0)
+          comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0),
       ),
-      Array.length
+      Array.length,
     );
 
     const unreadChildComments = pipe(
@@ -50,10 +50,10 @@ class UnreadCommentsStore {
           Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
           (child) =>
             child.authorId !== this.#auth.userId &&
-            child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0)
-        )
+            child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0),
+        ),
       ),
-      Array.length
+      Array.length,
     );
 
     return unreadParentComments + unreadChildComments;

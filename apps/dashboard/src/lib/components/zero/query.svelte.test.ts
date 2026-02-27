@@ -1,29 +1,27 @@
 import {
-  createSchema,
-  number,
-  string,
-  table,
-  type MaterializeOptions,
-  type ViewFactory,
-  type Query,
-  Zero,
   type CustomMutatorDefs,
-  type Schema,
-  type TTL,
-} from "@rocicorp/zero";
-import { afterEach, expect, test, vi } from "vitest";
-import { MemorySource } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
-import { consume } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/stream";
-import { QueryDelegateImpl } from "./__test__/queryDelegate";
-import { newQuery } from "../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-impl";
-import type { QueryDelegate } from "../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
-import { must } from "../../../../node_modules/@rocicorp/zero/out/shared/src/must";
-import {
-  refCountSymbol,
+  consume,
+  createSchema,
   idSymbol,
-} from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/view-apply-change";
-import { useZeroQueryWithContext } from "./query.svelte";
+  type MaterializeOptions,
+  MemorySource,
+  must,
+  newQuery,
+  number,
+  type Query,
+  type QueryDelegate,
+  refCountSymbol,
+  type Schema,
+  string,
+  type TTL,
+  table,
+  type ViewFactory,
+  type Zero,
+} from "@reintersect/database/zero";
 import { flushSync } from "svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import { QueryDelegateImpl } from "./__test__/queryDelegate";
+import { useZeroQueryWithContext } from "./query.svelte";
 
 function setupTestEnvironment() {
   const schema = createSchema({

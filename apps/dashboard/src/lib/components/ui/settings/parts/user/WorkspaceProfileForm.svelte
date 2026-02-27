@@ -9,7 +9,7 @@
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
 
   interface Props {
     query: QueryResultType<typeof queries.people.meMember>;

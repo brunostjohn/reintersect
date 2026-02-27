@@ -1,13 +1,13 @@
 import {
-  relationships,
-  createSchema,
   boolean,
+  createSchema,
   json,
   number,
+  type Row,
+  relationships,
   string,
   table,
-  type Row,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
 
 const issue = table("issue")
   .from("issues")

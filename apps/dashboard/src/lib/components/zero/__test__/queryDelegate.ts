@@ -1,18 +1,23 @@
-import { testLogConfig } from "../../../../../node_modules/@rocicorp/zero/out/otel/src/test-log-config";
-import { assert } from "../../../../../node_modules/@rocicorp/zero/out/shared/src/asserts";
-import {
-  deepEqual,
-  type ReadonlyJSONValue,
-} from "../../../../../node_modules/@rocicorp/zero/out/shared/src/json";
-import { createSilentLogContext } from "../../../../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
-import type { AST } from "../../../../../node_modules/@rocicorp/zero/out/zero-protocol/src/ast";
-import type { Source } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/source";
-import type { CustomQueryID } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/named";
-import { QueryDelegateBase } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate-base";
 import type {
+  AST,
   CommitListener,
+  CustomQueryID,
   GotCallback,
-} from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
+  LogConfig,
+  PrimaryKey,
+  ReadonlyJSONValue,
+  SchemaValue,
+  Source,
+  TTL,
+} from "@reintersect/database/zero";
+import {
+  assert,
+  createSilentLogContext,
+  deepEqual,
+  MemorySource,
+  QueryDelegateBase,
+  testLogConfig,
+} from "@reintersect/database/zero";
 import {
   commentSchema,
   issueLabelSchema,
@@ -21,13 +26,9 @@ import {
   revisionSchema,
   userSchema,
 } from "./schemas";
-import type { PrimaryKey, SchemaValue, TTL } from "@rocicorp/zero";
-import type { LogContext } from "@rocicorp/logger";
-import type { LogConfig } from "../../../../../node_modules/@rocicorp/zero/out/otel/src/log-options";
-import { MemorySource } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
 
 export type SourceFactory = (
-  lc: LogContext,
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
@@ -35,7 +36,7 @@ export type SourceFactory = (
 ) => Source;
 
 export const createSource: SourceFactory = (
-  lc: LogContext,
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,

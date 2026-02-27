@@ -2,7 +2,7 @@ import * as SwitchPrimitives from "@rn-primitives/switch";
 import { Platform } from "react-native";
 import { cn } from "@/lib/utils";
 
-function Root({
+function Switch({
   className,
   ...props
 }: SwitchPrimitives.RootProps & React.RefAttributes<SwitchPrimitives.RootRef>) {
@@ -34,4 +34,4 @@ function Root({
   );
 }
 
-export { Root };
+export { Switch };

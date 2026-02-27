@@ -1,7 +1,7 @@
 <script lang="ts">
   import { queries } from "@reintersect/backend/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
 
   interface Props {
     checked?: boolean;

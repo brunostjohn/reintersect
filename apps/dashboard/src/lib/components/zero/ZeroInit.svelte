@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ZeroProvider } from "$lib/components/zero";
-  import { type ZeroOptions } from "@rocicorp/zero";
+  import { type ZeroOptions } from "@reintersect/database/zero";
   import { mutators, schema } from "@reintersect/backend/zero";
   import { ZERO_URL } from "$lib/constants";
   import { type Snippet } from "svelte";

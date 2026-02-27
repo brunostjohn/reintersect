@@ -105,7 +105,6 @@ function Button({ className, variant, size, ...props }: ButtonProps) {
 }
 
 export {
-  Button as Root,
   Button,
   buttonTextVariants as textVariants,
   buttonTextVariants,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QueryResultType } from "@rocicorp/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/backend/zero";
   import { Tiptap } from "@reintersect/ui/tiptap";
 
