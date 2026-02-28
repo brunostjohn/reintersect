@@ -437,14 +437,14 @@ jobs:
         os:
           [
             blacksmith-4vcpu-windows-2025,
-            macos-latest,
+            warp-macos-26-arm64-6x,
             macos-15-intel,
             blacksmith-4vcpu-ubuntu-2404,
           ]
         include:
           - os: blacksmith-4vcpu-windows-2025
             platform: win32
-          - os: macos-latest
+          - os: warp-macos-26-arm64-6x
             platform: darwin
           - os: macos-15-intel
             platform: darwin
@@ -470,7 +470,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-15-intel' }}
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' || matrix.os == 'macos-15-intel' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
@@ -513,7 +513,7 @@ jobs:
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-latest' }}
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
         env:
           CODESIGN_ME_DADDY: 1
           APPLE_ID: ${{ secrets.APPLE_ID }}
