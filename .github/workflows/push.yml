@@ -13,8 +13,7 @@ concurrency:
 jobs:
   deploy-backend:
     name: Deploy backend 🚀
-    runs-on:
-      group: fast
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     permissions:
       packages: write
       contents: read
@@ -155,8 +154,7 @@ jobs:
             -d "$REDEPLOY_PAYLOAD"
   deploy-worker:
     name: Deploy worker 🚀
-    runs-on:
-      group: fast
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     permissions:
       packages: write
       contents: read
@@ -297,7 +295,7 @@ jobs:
             -d "$REDEPLOY_PAYLOAD"
   deploy-monorepo:
     name: Deploy monorepo 🚀
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       # - name: Free up space 🧹
       #   run: |
@@ -436,15 +434,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+        os:
+          [
+            blacksmith-4vcpu-windows-2025,
+            macos-latest,
+            macos-15-intel,
+            blacksmith-4vcpu-ubuntu-2404,
+          ]
         include:
-          - os: windows-latest
+          - os: blacksmith-4vcpu-windows-2025
             platform: win32
           - os: macos-latest
             platform: darwin
           - os: macos-15-intel
             platform: darwin
-          - os: ubuntu-latest
+          - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -493,7 +497,7 @@ jobs:
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           pnpm turbo run publish --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-windows-2025' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -557,7 +561,7 @@ jobs:
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'ubuntu-latest' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}

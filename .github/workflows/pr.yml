@@ -94,7 +94,7 @@ jobs:
 
   lint:
     name: Lint 📝
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     #   pull-requests: write
@@ -138,7 +138,7 @@ jobs:
           extra_args: "--max-warnings=0"
   check-format:
     name: Check Format 📝
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     #   pull-requests: write
@@ -183,7 +183,7 @@ jobs:
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     steps:
       - name: Free up space 🧹
         run: |
@@ -263,15 +263,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-latest]
+        os:
+          [
+            blacksmith-4vcpu-windows-2025,
+            macos-latest,
+            macos-15-intel,
+            blacksmith-4vcpu-ubuntu-2404,
+          ]
         include:
-          - os: windows-latest
+          - os: blacksmith-4vcpu-windows-2025
             platform: win32
           - os: macos-latest
             platform: darwin
           - os: macos-15-intel
             platform: darwin
-          - os: ubuntu-latest
+          - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -304,7 +310,7 @@ jobs:
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'windows-latest' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-windows-2025' }}
       - name: Build Desktop - MacOS arm64 🍎
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -336,7 +342,7 @@ jobs:
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'ubuntu-latest' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
