@@ -4,11 +4,8 @@ import {
   mustGetQuery,
   type ReadonlyJSONValue,
 } from "@reintersect/database/zero";
-import {
-  handleMutateRequest,
-  handleQueryRequest,
-  zeroDrizzle,
-} from "@reintersect/database/zero/server";
+import { zeroDrizzle } from "@reintersect/database/zero/drizzle";
+import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/zero/server";
 import { Effect } from "effect";
 import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
