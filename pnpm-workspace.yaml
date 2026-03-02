@@ -297,6 +297,7 @@ overrides:
 
 patchedDependencies:
   '@better-auth/stripe': patches/@better-auth__stripe.patch
+  '@rocicorp/zero': patches/@rocicorp__zero.patch
   rivetkit: patches/rivetkit.patch
 
 publicHoistPattern:

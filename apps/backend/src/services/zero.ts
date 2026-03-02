@@ -11,6 +11,7 @@ import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
 import { serverMutators } from "@/mutations/server";
 import { queries, schema } from "@/zero";
+
 export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/zero", {
   effect: Effect.gen(function* () {
     yield* Effect.logTrace("zero.init");

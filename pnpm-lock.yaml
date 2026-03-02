@@ -726,6 +726,9 @@ patchedDependencies:
   '@better-auth/stripe':
     hash: c3c5052f60d9ef893a26dfe74a74b9bc0efc150925fc4ca1fe4afe017af5234e
     path: patches/@better-auth__stripe.patch
+  '@rocicorp/zero':
+    hash: c9454de1555a041fc639d0706287bc4d62eb6ef4cdae13377777cd630bb50659
+    path: patches/@rocicorp__zero.patch
   rivetkit:
     hash: ed0570e65141be752ef5bb8fc75638b70f60bf2160434669523a59c84ed3bccd
     path: patches/rivetkit.patch
@@ -1976,7 +1979,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0)
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 0.25.12(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))
+        version: 0.25.12(patch_hash=c9454de1555a041fc639d0706287bc4d62eb6ef4cdae13377777cd630bb50659)(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))
       '@sentry/cli':
         specifier: ^3.2.2
         version: 3.2.2
@@ -2390,7 +2393,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 0.25.12(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.1.0))(react@19.1.0))
+        version: 0.25.12(patch_hash=c9454de1555a041fc639d0706287bc4d62eb6ef4cdae13377777cd630bb50659)(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.1.0))(react@19.1.0))
       '@types/bun':
         specifier: latest
         version: 1.3.9
@@ -2748,7 +2751,7 @@ importers:
         version: 5.1.1(svelte@5.51.2)
       '@sentry/sveltekit':
         specifier: 'catalog:'
-        version: 10.39.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.52.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(encoding@0.1.13)(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))
+        version: 10.39.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.52.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))
       '@tanstack/table-core':
         specifier: ^8.21.3
         version: 8.21.3
@@ -16510,6 +16513,7 @@ packages:
   git-raw-commits@4.0.0:
     resolution: {integrity: sha512-ICsMM1Wk8xSGMowkOmPrzo2Fgmfo4bMHLNX6ytHjajRJUqvHOw/TFapQ+QG75c3X/tTDDhOSRPGC52dDbNM8FQ==}
     engines: {node: '>=16'}
+    deprecated: This package is no longer maintained. For the JavaScript API, please use @conventional-changelog/git-client instead.
     hasBin: true
 
   github-from-package@0.0.0:
@@ -34825,7 +34829,7 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@0.25.12(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.1.0))(react@19.1.0))':
+  '@rocicorp/zero@0.25.12(patch_hash=c9454de1555a041fc639d0706287bc4d62eb6ef4cdae13377777cd630bb50659)(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.1.0))(react@19.1.0))':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -34886,7 +34890,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@rocicorp/zero@0.25.12(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))':
+  '@rocicorp/zero@0.25.12(patch_hash=c9454de1555a041fc639d0706287bc4d62eb6ef4cdae13377777cd630bb50659)(@opentelemetry/core@2.5.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.3)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -35693,7 +35697,7 @@ snapshots:
       - supports-color
       - svelte
 
-  '@sentry/sveltekit@10.39.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.52.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(encoding@0.1.13)(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))':
+  '@sentry/sveltekit@10.39.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.52.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@6.2.4(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(typescript@5.9.3)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)))(svelte@5.51.2)(vite@7.3.0(@types/node@22.19.1)(jiti@2.6.1)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1))':
     dependencies:
       '@babel/parser': 7.26.9
       '@sentry/cloudflare': 10.39.0(@cloudflare/workers-types@4.20251121.0)
@@ -38015,7 +38019,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.15
       tinyrainbow: 3.0.3
-      vitest: 4.0.16(@opentelemetry/api@1.9.0)(@types/node@20.19.25)(@vitest/ui@4.0.16)(happy-dom@18.0.1)(jiti@2.6.1)(jsdom@27.3.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)
+      vitest: 4.0.16(@opentelemetry/api@1.9.0)(@types/node@22.19.1)(@vitest/ui@4.0.16)(happy-dom@18.0.1)(jiti@2.6.1)(jsdom@27.3.0)(lightningcss@1.31.1)(terser@5.46.0)(tsx@4.20.6)(yaml@2.8.1)
 
   '@vitest/utils@3.2.4':
     dependencies:

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import type { Cluster, Redis } from "ioredis";
-import { BunPostgresAdapter } from "@abcx3/prisma-bun-adapter";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { type CacheConfig, PrismaExtensionRedis } from "@reintersect/prisma-extension-redis";
 import { PrismaClient } from "../generatedClient/client";
 
@@ -8,9 +8,8 @@ const extendPrisma = (prisma: PrismaClient, config: CacheConfig, redis: Redis | 
   prisma.$extends(PrismaExtensionRedis({ config, client: redis as unknown as Redis }));
 
 const unextendPrisma = (connectionString: string, dev = false) => {
-  const adapter = new BunPostgresAdapter({
+  const adapter = new PrismaPg({
     connectionString,
-    maxConnections: 20,
   });
   const prisma = new PrismaClient({
     adapter,
