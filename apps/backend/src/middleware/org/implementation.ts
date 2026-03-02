@@ -20,6 +20,7 @@ export const OrgMiddlewareImpl = (
       const orgCached = yield* orgCachedStore
         .get(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
         .pipe(
+          Effect.tapError((error) => Effect.logDebug("Error in OrgMiddleware", { cause: error })),
           Effect.mapError(
             (originalError) => new DbError({ message: "Failed to get org cached", originalError }),
           ),

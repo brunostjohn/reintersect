@@ -7,6 +7,7 @@ import { electron } from "@reintersect/better-auth-electron";
 import { eq, Organization, Waitlist } from "@reintersect/database/drizzle";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
+import { prismaAdapter } from "better-auth/adapters/prisma";
 import {
   admin,
   apiKey,
@@ -20,11 +21,10 @@ import {
   twoFactor,
 } from "better-auth/plugins";
 import { Effect } from "effect";
-import { BunPostgresDialect } from "kysely-bun-sql";
 import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
 import { BackgroundJobs } from "@/services";
-import { drizzle } from "../db";
+import { dbUnextended, drizzle } from "../db";
 import { sendMagicLinkEmail } from "../emails";
 import { getFile } from "../fs";
 import { log } from "../log";
@@ -51,7 +51,9 @@ const STATIC_CODE_USERS = [
 ];
 
 export const auth = betterAuth({
-  database: new BunPostgresDialect({ url: env.DATABASE_URL }),
+  database: prismaAdapter(dbUnextended, {
+    provider: "postgresql",
+  }),
   experimental: {
     joins: false,
   },
@@ -228,8 +230,6 @@ export const auth = betterAuth({
         ],
         authorizeReference: async ({ user, referenceId, action }) =>
           await startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
-            log.debug({ user, referenceId, action }, "Authorizing reference");
-
             span.setAttribute("user.id", user.id);
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);

@@ -27,6 +27,7 @@
   import { watch } from "runed";
   import { onMount, setContext, type Snippet } from "svelte";
   import { createAuthQuery } from "./authQuery";
+  import { useDebounce } from "runed";
 
   interface Props {
     children: Snippet;
@@ -54,13 +55,49 @@
   const queryResult = createAuthQuery();
 
   const assertMember = () => !!queryResult.data?.member?.id;
-  // @ts-expect-error - this exists
   const assertOrganization = () => !!queryResult.data?.session?.activeOrganizationId;
   const assertUser = () => !!queryResult.data?.user?.id;
   const assertUserCompletedOnboarding = () =>
-    // @ts-expect-error - this exists
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
   const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
+
+  const handleInit = () => {
+    if (!assertUser()) {
+      if (dev) console.warn("No user found, redirecting to auth");
+      goto(resolve("/auth"));
+      return;
+    }
+
+    if (!assertUserCompletedOnboarding()) {
+      if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
+      goto(resolve("/onboarding/you"));
+      return;
+    }
+
+    if (!assertMember()) {
+      if (dev) console.warn("No member found, redirecting to pick org");
+      goto(resolve("/auth/pick-org"));
+      return;
+    }
+
+    if (!assertOrganization()) {
+      if (dev) console.warn("No organization found, redirecting to pick org");
+      goto(resolve("/auth/pick-org"));
+      return;
+    }
+
+
+
+    if (!assertActiveSubscription()) {
+      if (dev) console.warn("No active subscription found, redirecting to billing");
+      goto(resolve("/auth/no-subscription"));
+      return;
+    }
+  };
+
+  const checkGuards = useDebounce(() => {
+    handleInit();
+  }, 300);
 
   const assignAuthContext = () => {
     if (authContext.memberId !== queryResult.data?.member?.id) {
@@ -68,7 +105,6 @@
       authContext.memberId = queryResult.data?.member?.id;
     }
 
-    // @ts-expect-error - this is fine
     if (authContext.orgId !== queryResult.data?.session?.activeOrganizationId) {
       // @ts-expect-error - this is fine
       authContext.orgId = queryResult.data?.session?.activeOrganizationId;
@@ -99,60 +135,22 @@
       authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
 
-    if (authContext.activeSubscription !== queryResult.data?.activeSubscription) {
-      authContext.activeSubscription = queryResult.data?.activeSubscription;
-    }
+    authContext.activeSubscription = queryResult.data?.activeSubscription;
+    authContext.subscriptions = queryResult.data?.subscriptions;
 
-    if (authContext.subscriptions !== queryResult.data?.subscriptions) {
-      authContext.subscriptions = queryResult.data?.subscriptions;
-    }
-  };
-
-  const handleInit = () => {
-    if (!assertUser()) {
-      if (dev) console.warn("No user found, redirecting to auth");
-      goto(resolve("/auth"));
-      return;
-    }
-
-    if (!assertMember()) {
-      if (dev) console.warn("No member found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
-      return;
-    }
-
-    if (!assertOrganization()) {
-      if (dev) console.warn("No organization found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
-      return;
-    }
-
-    if (!assertUserCompletedOnboarding()) {
-      if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
-      goto(resolve("/onboarding"));
-      return;
-    }
-
-    if (!assertActiveSubscription()) {
-      if (dev) console.warn("No active subscription found, redirecting to billing");
-      goto(resolve("/auth/no-subscription"));
-      return;
-    }
+    checkGuards();
   };
 
   watch.pre(
     [
       () => queryResult.data?.member?.id,
-      // @ts-expect-error - this exists
       () => queryResult.data?.session?.activeOrganizationId,
       () => queryResult.data?.user?.id,
       () => queryResult.data?.featurebaseHash,
       () => queryResult.data?.featurebaseToken,
       () => queryResult.data?.intercomHash,
       () => queryResult.data?.intercomToken,
-      // @ts-expect-error - this exists
       () => queryResult.data?.user?.firstName,
-      // @ts-expect-error - this exists
       () => queryResult.data?.user?.lastName,
       () => queryResult.data?.meilisearchToken,
       () => queryResult.data?.activeSubscription,
@@ -163,6 +161,7 @@
 
   onMount(() => {
     queryResult.refetch().then(() => {
+      console.log("onMount", queryResult.data);
       assignAuthContext();
       handleInit();
     });

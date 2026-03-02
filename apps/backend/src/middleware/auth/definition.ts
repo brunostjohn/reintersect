@@ -1,7 +1,7 @@
-import { Schema, Context } from "effect";
 import { HttpApiMiddleware } from "@effect/platform";
-import { BetterAuthError, UnauthorizedError } from "@/errors";
 import { RpcMiddleware } from "@effect/rpc";
+import { Context, Schema } from "effect";
+import { BetterAuthError, UnauthorizedError } from "@/errors";
 
 export const SessionSchema = Schema.Struct({
   userId: Schema.String,
@@ -11,8 +11,8 @@ export const SessionSchema = Schema.Struct({
 export const UserSchema = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
-  firstName: Schema.optional(Schema.String),
-  lastName: Schema.optional(Schema.String),
+  firstName: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
+  lastName: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   image: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
 });
 

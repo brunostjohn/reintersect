@@ -46,7 +46,7 @@ const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
 
 class DrizzleCustomLogger implements Logger {
   logQuery(query: string, params: unknown[]): void {
-    log.debug({ query, params }, "Drizzle query");
+    //log.debug({ query, params }, "Drizzle query");
   }
 }
 

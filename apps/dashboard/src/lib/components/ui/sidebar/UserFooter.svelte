@@ -6,7 +6,7 @@
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
   import { onMount } from "svelte";
   import UserAvatar from "../UserAvatar.svelte";
-  import { auth } from "$lib/authClient";
+  import { handleSignOut } from "$lib/authClient";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { dropAllDatabases } from "@reintersect/database/zero";
@@ -26,26 +26,8 @@
   );
   const z = useZero();
 
-  const handleSignOut = async () => {
-    const { error } = await auth.signOut({
-      fetchOptions: {
-        onError: () => void toast.error("Failed to sign out"),
-
-        onSuccess: () => void toast.success("Signed out!"),
-      },
-    });
-    if (error) {
-      toast.error("Failed to sign out");
-    }
-
-    await qc.invalidateQueries({ queryKey: ["authContext"] });
-    await qc.refetchQueries({ queryKey: ["authContext"] });
-
-    const { errors } = await dropAllDatabases();
-    if (errors.length > 0) {
-      toast.error("Failed to sign out");
-    }
-    await goto(resolve("/auth"));
+  const signOut = async () => {
+    await handleSignOut(qc);
   };
 
   let intercomOpen = $state(false);
@@ -177,7 +159,7 @@
           Roadmap
         </a>
       </Dropdown.Item> -->
-      <Dropdown.Item onSelect={handleSignOut}>
+      <Dropdown.Item onSelect={signOut}>
         <LogOut />
         Sign out
       </Dropdown.Item>
