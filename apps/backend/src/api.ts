@@ -336,6 +336,7 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
         orgLogo: Schema.NullOr(Schema.String),
         inviterName: Schema.String,
         inviterImage: Schema.NullOr(Schema.String),
+        expiresAt: Schema.Number,
       }),
     )
     .addError(DbError)

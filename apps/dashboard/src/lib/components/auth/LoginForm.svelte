@@ -39,6 +39,10 @@
     })
   );
 
+  const expired = $derived(
+    getInviteQuery.data ? new Date(getInviteQuery.data.expiresAt) < new Date() : false
+  );
+
   const form = superForm(defaults({ email: email ?? "" }, effect(LoginFormSchema)), {
     SPA: true,
     validators: effectClient(LoginFormSchema),
@@ -126,11 +130,16 @@
               {getInviteQuery.data.orgName}
             </p>
           </div>
-
-          <div class="text-center text-sm">
-            You've been invited to join {getInviteQuery.data.orgName} by {getInviteQuery.data
-              .inviterName}. To continue, login or create an account.
-          </div>
+          {#if expired}
+            <p class="text-center text-xs font-semibold text-red-600 dark:text-red-500">
+              The invitation has expired. Please ask the inviter to send you a new one.
+            </p>
+          {:else}
+            <div class="text-center text-sm {expired ? 'text-red-600 dark:text-red-500' : ''}">
+              You've been invited to join {getInviteQuery.data.orgName} by {getInviteQuery.data
+                .inviterName}. To continue, login or create an account.
+            </div>
+          {/if}
         {:else}
           <div class="text-center text-sm">
             {overrideDescription ?? "It's good to see you."}
@@ -150,17 +159,18 @@
                   placeholder="me@company.com"
                   required
                   bind:value={$formData.email}
-                  disabled={$delayed}
+                  disabled={$delayed || expired}
                 />
               {/snippet}
             </Form.Control>
             <Form.FieldErrors class="dark:text-red-600" />
           </Form.Field>
         </div>
+
         <Button
           type="submit"
           class="w-full bg-brand-700 text-white hover:bg-brand-600"
-          disabled={$delayed}
+          disabled={$delayed || expired}
         >
           {#if $delayed}
             <LoaderCircle class="animate-spin" />

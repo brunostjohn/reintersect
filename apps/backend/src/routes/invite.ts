@@ -32,7 +32,7 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
         const invitation = yield* Effect.fromNullable(invitationOrNull).pipe(
           Effect.mapError(() => new NotFoundError({ message: "Invitation not found" })),
           Effect.andThen((invite) => {
-            if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
+            if (invite.status !== "pending") {
               return Effect.fail(new NotFoundError({ message: "Invitation not found" }));
             }
             return Effect.succeed(invite);
@@ -61,6 +61,7 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
           orgLogo,
           inviterName,
           inviterImage,
+          expiresAt: new Date(invitation.expiresAt).getTime(),
         };
       },
       Effect.onError((e) => Effect.logError("Failed to handle invite.getInviteInfo", { cause: e })),
