@@ -5,4 +5,4 @@
   const { data }: PageProps = $props();
 </script>
 
-<LoginForm overrideDescription="To accept the invitation, create an account." inviteId={data.id} />
+<LoginForm overrideDescription="To accept the invitation, create an account or sign in." inviteId={data.id} />

@@ -111,6 +111,7 @@
                   placeholder="me@company.com"
                   required
                   bind:value={$formData.email}
+                  disabled={$delayed}
                 />
               {/snippet}
             </Form.Control>

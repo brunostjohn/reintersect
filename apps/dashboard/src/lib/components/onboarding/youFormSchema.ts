@@ -10,7 +10,7 @@ export const YouFormSchema = Schema.Struct({
     default: "",
   }),
   lastName: TrimmedNonEmpty.annotations({ default: "" }),
-  image: Schema.OptionFromUndefinedOr(FileSchema).annotations({ default: undefined }),
+  image: Schema.UndefinedOr(FileSchema).annotations({ default: undefined }),
 });
 
 export type YouForm = Schema.Schema.Type<typeof YouFormSchema>;
