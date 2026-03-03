@@ -161,7 +161,6 @@
 
   onMount(() => {
     queryResult.refetch().then(() => {
-      console.log("onMount", queryResult.data);
       assignAuthContext();
       handleInit();
     });
