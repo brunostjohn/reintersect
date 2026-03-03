@@ -132,7 +132,7 @@
           </div>
           {#if expired}
             <p class="text-center text-xs font-semibold text-red-600 dark:text-red-500">
-              The invitation has expired. Please ask the inviter to send you a new one.
+              This invitation has expired. Please ask the inviter to send you a new one.
             </p>
           {:else}
             <div class="text-center text-sm {expired ? 'text-red-600 dark:text-red-500' : ''}">
@@ -146,40 +146,42 @@
           </div>
         {/if}
       </div>
-      <div class="flex flex-col gap-6">
-        <div class="grid gap-3">
-          <Form.Field {form} name="email">
-            <Form.Control>
-              {#snippet children({ props })}
-                <Label for="email-{id}">Email</Label>
-                <Input
-                  {...props}
-                  id="email-{id}"
-                  type="email"
-                  placeholder="me@company.com"
-                  required
-                  bind:value={$formData.email}
-                  disabled={$delayed || expired}
-                />
-              {/snippet}
-            </Form.Control>
-            <Form.FieldErrors class="dark:text-red-600" />
-          </Form.Field>
-        </div>
+      {#if !expired}
+        <div class="flex flex-col gap-6">
+          <div class="grid gap-3">
+            <Form.Field {form} name="email">
+              <Form.Control>
+                {#snippet children({ props })}
+                  <Label for="email-{id}">Email</Label>
+                  <Input
+                    {...props}
+                    id="email-{id}"
+                    type="email"
+                    placeholder="me@company.com"
+                    required
+                    bind:value={$formData.email}
+                    disabled={$delayed}
+                  />
+                {/snippet}
+              </Form.Control>
+              <Form.FieldErrors class="dark:text-red-600" />
+            </Form.Field>
+          </div>
 
-        <Button
-          type="submit"
-          class="w-full bg-brand-700 text-white hover:bg-brand-600"
-          disabled={$delayed || expired}
-        >
-          {#if $delayed}
-            <LoaderCircle class="animate-spin" />
-            Working on it...
-          {:else}
-            Continue
-          {/if}
-        </Button>
-      </div>
+          <Button
+            type="submit"
+            class="w-full bg-brand-700 text-white hover:bg-brand-600"
+            disabled={$delayed}
+          >
+            {#if $delayed}
+              <LoaderCircle class="animate-spin" /> Working on it...
+            {:else}
+              Continue
+            {/if}
+          </Button>
+        </div>
+      {/if}
+
       <!-- <div
         class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
       >
