@@ -17,6 +17,7 @@
   import { eq, APIClient } from "$lib/effect";
   import { Effect } from "effect";
   import { Avatar } from "@reintersect/ui";
+  import { ArrowLeftIcon } from "@reintersect/ui/icons";
 
   interface Props {
     class?: string;
@@ -180,6 +181,14 @@
             {/if}
           </Button>
         </div>
+      {:else}
+        <button
+          type="button"
+          class="mx-auto mt-8 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+          onclick={() => goto(resolve("/"))}
+        >
+          <ArrowLeftIcon class="size-4" /> Go back
+        </button>
       {/if}
 
       <!-- <div
