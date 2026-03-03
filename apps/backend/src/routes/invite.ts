@@ -31,6 +31,12 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
 
         const invitation = yield* Effect.fromNullable(invitationOrNull).pipe(
           Effect.mapError(() => new NotFoundError({ message: "Invitation not found" })),
+          Effect.andThen((invite) => {
+            if (invite.status !== "pending" || invite.expiresAt <= new Date()) {
+              return Effect.fail(new NotFoundError({ message: "Invitation not found" }));
+            }
+            return Effect.succeed(invite);
+          }),
         );
 
         const orgLogo = yield* getFile({ key: invitation.organization.logo }).pipe(
@@ -38,8 +44,13 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
         );
 
         const inviterName =
-          [invitation.user.firstName, invitation.user.lastName].filter(Boolean).join(" ") ||
-          invitation.user.name;
+          invitation.user.name ||
+          [invitation.user.firstName?.trim(), invitation.user.lastName?.trim()]
+            .filter(Boolean)
+            .join(" ")
+            .trim() ||
+          invitation.user.email ||
+          "Someone";
 
         const inviterImage = yield* getFile({ key: invitation.user.image }).pipe(
           Effect.catchAll(() => Effect.succeed(null)),
