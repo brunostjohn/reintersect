@@ -15,6 +15,9 @@
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
   import { Effect, Option, Schema } from "effect";
+  import { createAuthQuery } from "$lib/components/authQuery";
+  import { handleSignOut } from "$lib/authClient";
+  import { ArrowLeftIcon } from "@reintersect/ui/icons";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -24,6 +27,10 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
+
+  const authQuery = createAuthQuery();
+
+
   const createOrgMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["createOrg"],
@@ -68,6 +75,10 @@
       if (!renderInCard) onDone();
     },
   });
+
+  const signOut = async () => {
+    await handleSignOut(qc);
+  };
 
   const { form: formData, enhance, delayed } = form;
 
@@ -146,6 +157,11 @@
         {/if}
       </Form.Button>
 
+      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+        <button type="button" class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md" onclick={signOut}>
+          <ArrowLeftIcon class="size-4" /> not {authQuery.data?.user?.email}?
+          </button>
+        </div>
       <!-- <div
     class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
   >

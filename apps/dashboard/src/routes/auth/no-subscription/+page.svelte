@@ -8,11 +8,13 @@
   import { toast } from "svelte-sonner";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
-  import { createMutation } from "@tanstack/svelte-query";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { goto } from "$app/navigation";
+  import { handleSignOut } from "$lib/authClient";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
+  const qc = useQueryClient();
 
   const handleSubscribe = async () => {
     const { data, error: orgError } = await auth.organization.getActiveMember();
@@ -57,6 +59,11 @@
 
     goto(resolve("/auth/pick-org"));
   };
+
+  const signOut = async () => {
+    await handleSignOut(qc);
+  };
+
 </script>
 
 {#snippet cartographerCard()}
@@ -119,10 +126,10 @@
       </Button>
       <button
         type="button"
-        class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+        class="mx-auto mt-8 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
         onclick={() => handleUseDifferentWorkspace()}
       >
-        <ArrowLeftIcon class="size-4" /> Use different workspace
+        <ArrowLeftIcon class="size-4" /> Use different workspace or sign out
       </button>
     </div>
   </div>

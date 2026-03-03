@@ -1,13 +1,16 @@
 <script lang="ts">
   import { auth } from "$lib/authClient";
-  import { createMutation, createQuery } from "@tanstack/svelte-query";
+  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { captureException } from "@sentry/sveltekit";
   import { resolve } from "$app/paths";
   import { LogoOnly } from "$lib/components";
   import { Avatar, Separator } from "@reintersect/ui";
-  import { ChevronRight } from "@reintersect/ui/icons";
+  import { ArrowLeftIcon, ChevronRight } from "@reintersect/ui/icons";
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
+  import { handleSignOut } from "$lib/authClient";
+
+  const qc = useQueryClient();
 
   const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
@@ -37,9 +40,9 @@
 
   onMount(() => {
     orgsQuery.refetch().then(() => {
-      if (orgsQuery.data?.length === 1) {
-        pickOrgMutation.mutate(orgsQuery.data[0].id);
-      }
+      // if (orgsQuery.data?.length === 1) {
+      //   pickOrgMutation.mutate(orgsQuery.data[0].id);
+      // }
 
       if (orgsQuery.data?.length === 0) {
         goto(resolve("/onboarding"));
@@ -90,7 +93,26 @@
             </div>
           {/if}
         {/each}
+      {:else if orgsQuery.error}
+        <div class="text-center text-sm text-red-500">
+          "Failed to get organizations"
+        </div>
       {/if}
+
+      <div class="text-center text-sm text-muted-foreground pt-4">
+        <p>
+          If you don't see the organization you're looking for, check your email for an invitation, or contact your administrator to be invited.
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+        onclick={() => handleSignOut(qc)}
+      >
+        <ArrowLeftIcon class="size-4" /> Sign out
+      </button>
+
       <!-- <div class="grid gap-3">
             <Form.Field {form} name="otp">
               <Form.Control>
