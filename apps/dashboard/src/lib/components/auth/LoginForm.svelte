@@ -13,16 +13,33 @@
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
   import { useTitle } from "$lib/hooks";
   import { dev } from "$lib/utils";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { eq, APIClient } from "$lib/effect";
+  import { Effect } from "effect";
+  import { Avatar } from "@reintersect/ui";
 
   interface Props {
     class?: string;
     overrideDescription?: string;
     inviteId?: string;
+    email?: string;
   }
 
-  const { class: className, overrideDescription, inviteId, ...props }: Props = $props();
+  const { class: className, overrideDescription, inviteId, email, ...props }: Props = $props();
 
-  const form = superForm(defaults(effect(LoginFormSchema)), {
+  const getInviteQuery = createQuery(() =>
+    eq.queryOptions({
+      enabled: !!inviteId,
+      queryKey: ["invite", inviteId],
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* APIClient;
+
+        return yield* client.Invite.getInviteInfo({ path: { id: inviteId as string } });
+      }),
+    })
+  );
+
+  const form = superForm(defaults({ email: email ?? "" }, effect(LoginFormSchema)), {
     SPA: true,
     validators: effectClient(LoginFormSchema),
     onUpdate: async ({ result: { type } }) => {
@@ -96,7 +113,29 @@
           <span class="sr-only">Reintersect</span>
         </a>
         <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">{overrideDescription ?? "It's good to see you."}</div>
+
+        {#if getInviteQuery.data}
+          <div class="flex items-center gap-2 pb-4 pt-2">
+            <Avatar.Root class="size-8 rounded-md">
+              <Avatar.Image src={getInviteQuery.data.orgLogo} alt={getInviteQuery.data.orgName} />
+              <Avatar.Fallback class="size-8 rounded-md text-xs">
+                {getInviteQuery.data.orgName.slice(0, 2).toUpperCase()}
+              </Avatar.Fallback>
+            </Avatar.Root>
+            <p class="text-muted-foreground transition-all group-hover:text-primary">
+              {getInviteQuery.data.orgName}
+            </p>
+          </div>
+
+          <div class="text-center text-sm">
+            You've been invited to join {getInviteQuery.data.orgName} by {getInviteQuery.data
+              .inviterName}. To continue, login or create an account.
+          </div>
+        {:else}
+          <div class="text-center text-sm">
+            {overrideDescription ?? "It's good to see you."}
+          </div>
+        {/if}
       </div>
       <div class="flex flex-col gap-6">
         <div class="grid gap-3">

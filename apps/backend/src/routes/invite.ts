@@ -1,15 +1,61 @@
-import { KeyValueStore } from "@effect/platform";
+import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import {
   MeilisearchService,
   PosthogService,
   RedisClientService,
+  S3Service,
   Stripe,
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
+import { Api } from "@/api";
+import { NotFoundError } from "@reintersect/effect/errors";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
+
+export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
+  handlers.handle(
+    "getInviteInfo",
+    Effect.fn("invite.getInviteInfo")(
+      function* ({ path: { id } }) {
+        const db = yield* PrismaService;
+        const { getFile } = yield* S3Service;
+
+        const invitationOrNull = yield* db.invitation
+          .findUnique({
+            where: { id },
+            include: { organization: true, user: true },
+          })
+          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get invitation" })));
+
+        const invitation = yield* Effect.fromNullable(invitationOrNull).pipe(
+          Effect.mapError(() => new NotFoundError({ message: "Invitation not found" })),
+        );
+
+        const orgLogo = yield* getFile({ key: invitation.organization.logo }).pipe(
+          Effect.catchAll(() => Effect.succeed(null)),
+        );
+
+        const inviterName =
+          [invitation.user.firstName, invitation.user.lastName].filter(Boolean).join(" ") ||
+          invitation.user.name;
+
+        const inviterImage = yield* getFile({ key: invitation.user.image }).pipe(
+          Effect.catchAll(() => Effect.succeed(null)),
+        );
+
+        return {
+          orgName: invitation.organization.name,
+          orgLogo,
+          inviterName,
+          inviterImage,
+        };
+      },
+      Effect.onError((e) => Effect.logError("Failed to handle invite.getInviteInfo", { cause: e })),
+    ),
+  ),
+);
 
 export const InviteRPCLive = InviteRPC.toLayer(
   Effect.gen(function* () {

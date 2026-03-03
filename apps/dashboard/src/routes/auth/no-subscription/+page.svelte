@@ -2,15 +2,16 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Telescope from "@lucide/svelte/icons/telescope";
-  import { Button, Card, Tabs } from "@reintersect/ui";
+  import { Avatar, Button, Card, Tabs } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { useTitle } from "$lib/hooks";
   import { useZero } from "$lib/components/zero";
 
@@ -19,6 +20,22 @@
   const qc = useQueryClient();
   const z = useZero();
 
+  const authQuery = createAuthQuery();
+  const activeOrgId = $derived(authQuery.data?.member?.organizationId);
+
+  const orgs = createQuery(() => ({
+    queryKey: ["orgs"],
+    queryFn: async () => {
+      const { data, error } = await auth.organization.list();
+      if (error) {
+        captureException(error);
+        return null;
+      }
+      return data;
+    },
+  }));
+
+  const activeOrg = $derived(orgs.data?.find((org) => org.id === activeOrgId));
   const handleSubscribe = async () => {
     const { data, error: orgError } = await auth.organization.getActiveMember();
     if (orgError) {
@@ -98,6 +115,21 @@
         <span class="sr-only">Reintersect</span>
       </a>
       <h1 class="text-xl font-bold">Reintersect</h1>
+
+      {#if activeOrg}
+        <div class="flex items-center gap-2 pb-4 pt-2">
+          <Avatar.Root class="size-8 rounded-md">
+            <Avatar.Image src={activeOrg.logo} alt={activeOrg.name} />
+            <Avatar.Fallback class="size-8 rounded-md text-xs">
+              {activeOrg.name.slice(0, 2).toUpperCase()}
+            </Avatar.Fallback>
+          </Avatar.Root>
+          <p class="text-muted-foreground transition-all group-hover:text-primary">
+            {activeOrg.name}
+          </p>
+        </div>
+      {/if}
+
       <div class="text-center text-sm">
         You don't have an active subscription. To get you started, let's pick a plan.
       </div>

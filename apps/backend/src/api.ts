@@ -323,6 +323,25 @@ export const TestApi = HttpApiGroup.make("Test").add(
     .addError(GenericError),
 );
 
+export const InviteApi = HttpApiGroup.make("Invite").add(
+  HttpApiEndpoint.get("getInviteInfo", "/invite/:id")
+    .setPath(
+      Schema.Struct({
+        id: Schema.String,
+      }),
+    )
+    .addSuccess(
+      Schema.Struct({
+        orgName: Schema.String,
+        orgLogo: Schema.NullOr(Schema.String),
+        inviterName: Schema.String,
+        inviterImage: Schema.NullOr(Schema.String),
+      }),
+    )
+    .addError(DbError)
+    .addError(NotFoundError),
+);
+
 const BaseApi = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
@@ -331,7 +350,8 @@ const BaseApi = HttpApi.make("Api")
   .add(OrganisationApi)
   .add(TeamApi)
   .add(ZeroApi)
-  .add(UserApi);
+  .add(UserApi)
+  .add(InviteApi);
 
 // Evil: im coming back for you!
 export const Api =
