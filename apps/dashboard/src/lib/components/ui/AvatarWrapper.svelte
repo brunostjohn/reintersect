@@ -25,6 +25,6 @@
 <Avatar.Root class={cn(className, "ring-1 ring-black/10 dark:ring-white/15")}>
   <Avatar.Image src={wrapApollo(personQuery.current?.user?.image)} class={imageClass} />
   <Avatar.Fallback class={cn(placeholderClass, avatarColor ?? "")}>
-    <Facehash id={memberId} {initials} intensity3d={"medium"} />
+    <Facehash id={memberId} {initials} intensity3d={"medium"} size="100%" />
   </Avatar.Fallback>
 </Avatar.Root>

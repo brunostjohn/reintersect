@@ -89,7 +89,7 @@
     <div class="flex flex-col gap-1">
       {#each reactions ?? [] as reaction (reaction?.member?.user?.id)}
         <div class="flex items-center gap-2">
-          <AvatarWrapper memberId={reaction?.member?.id} />
+          <AvatarWrapper memberId={reaction?.member?.id} class="size-4" />
           <p class="text-sm">
             {reaction?.member?.user?.firstName}
             {reaction?.member?.user?.lastName}
