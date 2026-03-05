@@ -15,7 +15,6 @@
 
   const { placeholderClass, imageClass, class: className, memberId = "" }: Props = $props();
 
-  const avatarColor = getContext("avatarColor");
   const personQuery = useZeroQuery((ctx) => queries.people.person({ memberId, orgId: ctx.orgId }));
   const initials = $derived(
     `${personQuery.current?.user?.firstName?.[0] ?? ""}${personQuery.current?.user?.lastName?.[0] ?? ""}`
@@ -24,7 +23,7 @@
 
 <Avatar.Root class={cn(className, "ring-1 ring-black/10 dark:ring-white/15")}>
   <Avatar.Image src={wrapApollo(personQuery.current?.user?.image)} class={imageClass} />
-  <Avatar.Fallback class={cn(placeholderClass, avatarColor ?? "")}>
+  <Avatar.Fallback class={cn(placeholderClass, "bg-muted-foreground/20")}>
     <Facehash id={memberId} {initials} intensity3d={"medium"} size="100%" />
   </Avatar.Fallback>
 </Avatar.Root>

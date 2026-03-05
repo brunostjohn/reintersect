@@ -8,3 +8,4 @@ export { default as LogoOnly } from "./LogoOnly.svelte";
 export { default as LogoWithText } from "./LogoWithText.svelte";
 export { default as Shortcut } from "./Shortcut.svelte";
 export { default as UpdatePlease } from "./UpdatePlease.svelte";
+export { default as AvatarWrapper } from "./ui/AvatarWrapper.svelte";
