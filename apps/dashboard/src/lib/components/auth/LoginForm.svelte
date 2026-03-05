@@ -136,7 +136,7 @@
               This invitation has expired. Please ask the inviter to send you a new one.
             </p>
           {:else}
-            <div class="text-center text-sm {expired ? 'text-red-600 dark:text-red-500' : ''}">
+            <div class="text-center text-sm">
               You've been invited to join {getInviteQuery.data.orgName} by {getInviteQuery.data
                 .inviterName}. To continue, login or create an account.
             </div>
