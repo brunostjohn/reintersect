@@ -1,13 +1,14 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import { Avatar, Button, Command, Popover } from "@reintersect/ui";
+  import { Button, Command, Popover } from "@reintersect/ui";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { Debounced } from "runed";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     disabled?: boolean;
@@ -97,12 +98,7 @@
           {#if !isFetchingMembersNotInCircle && membersNotInCircle}
             {#each membersNotInCircle as member (member.id)}
               <Command.Item value={member.id} onSelect={() => handleItemSelect(member.id)}>
-                <Avatar.Root>
-                  <Avatar.Image src={wrapApollo(member?.user?.image)} />
-                  <Avatar.Fallback>
-                    {member.user?.firstName?.charAt(0)}{member?.user?.lastName?.charAt(0)}
-                  </Avatar.Fallback>
-                </Avatar.Root>
+                <AvatarWrapper memberId={member.id} class="size-4" />
                 <div class="flex flex-col">
                   <span>
                     {member.user?.firstName}

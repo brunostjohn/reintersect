@@ -1,9 +1,6 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
-  import { Avatar, cn } from "@reintersect/ui";
-  import { getContext } from "svelte";
-  import { useZeroQuery } from "$lib/components/zero";
-  import { wrapApollo } from "$lib/utils";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import AvatarWrapper from "./AvatarWrapper.svelte";
 
   interface Props {
     placeholderClass?: string;
@@ -11,18 +8,9 @@
     class?: string;
   }
 
-  const { placeholderClass, imageClass, class: className }: Props = $props();
+  const { class: className, placeholderClass, imageClass }: Props = $props();
 
-  const avatarColor = getContext("avatarColor");
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-  const initials = $derived(
-    meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName
-      ? `${meMemberQuery.current?.user?.firstName[0]}${meMemberQuery.current?.user?.lastName[0]}`
-      : "",
-  );
+  const auth = useAuthContext();
 </script>
 
-<Avatar.Root class={className}>
-  <Avatar.Image src={wrapApollo(meMemberQuery.current?.user?.image)} class={imageClass} />
-  <Avatar.Fallback class={cn(placeholderClass, avatarColor ?? "")}>{initials}</Avatar.Fallback>
-</Avatar.Root>
+<AvatarWrapper memberId={auth.memberId} class={className} {placeholderClass} {imageClass} />

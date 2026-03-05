@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import { queries } from "@reintersect/backend/zero";
-  import { Avatar, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
@@ -13,8 +13,8 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePrefetch } from "$lib/hooks";
-  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -66,12 +66,7 @@
         class:hover:border-muted-foreground={!expandComments}
       >
         <div class="mb-4 flex items-center gap-2 p-6 pb-0">
-          <Avatar.Root class="size-10">
-            <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
-            <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
-              {post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}
-            </Avatar.Fallback>
-          </Avatar.Root>
+          <AvatarWrapper memberId={post.authorId} class="size-10" />
           <div class="flex flex-col gap-1">
             <p class="tracking-tigher leading-none">
               {post.author?.user?.firstName}

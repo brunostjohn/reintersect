@@ -1,10 +1,11 @@
 <script lang="ts">
   import { queries } from "@reintersect/backend/zero";
-  import { Avatar, Sidebar } from "@reintersect/ui";
+  import { Sidebar } from "@reintersect/ui";
   import { IsIdle, watch } from "runed";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { usePrefetch } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
@@ -12,13 +13,10 @@
   interface Props {
     firstName: string;
     lastName: string;
-    image?: string;
     id: string;
   }
 
-  const { firstName, lastName, image, id }: Props = $props();
-
-  const initials = $derived(`${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase());
+  const { firstName, lastName, id }: Props = $props();
 
   const _personPrefetch = usePrefetch(() => ({
     queries: queries.people.person({ memberId: id }),
@@ -60,10 +58,7 @@
     onclick={() => goto(resolve(`/people/${id}`))}
     {...testIdProps("personButton")}
   >
-    <Avatar.Root class="size-4">
-      <Avatar.Image src={image} alt={`${firstName} ${lastName}`} />
-      <Avatar.Fallback class="text-[0.4rem]">{initials}</Avatar.Fallback>
-    </Avatar.Root>
+    <AvatarWrapper memberId={id} class="size-4" />
     <p>{firstName} {lastName}</p>
     {#if unreadCount > 0}
       <Sidebar.MenuBadge>{unreadCount}</Sidebar.MenuBadge>

@@ -6,7 +6,7 @@ export {
   AvatarImage,
   getAvatarContext,
   type ImageLoadingStatus,
-} from "./avatar/index.ts";
+} from "./avatar";
 export {
   type ComputeFacehashOptions,
   computeFacehash,
@@ -16,7 +16,7 @@ export {
   type FaceType,
   getColor,
   stringHash,
-} from "./core/index.ts";
+} from "./core";
 export { default as Facehash, type Intensity3D, type Variant } from "./Facehash.svelte";
 export {
   CrossFace,
@@ -26,4 +26,4 @@ export {
   type FaceProps,
   LineFace,
   RoundFace,
-} from "./faces/index.ts";
+} from "./faces";

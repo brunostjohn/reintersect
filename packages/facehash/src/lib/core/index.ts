@@ -1,4 +1,4 @@
-export { DEFAULT_COLORS, getColor } from "./colors.ts";
+export { DEFAULT_COLORS, getColor } from "./colors";
 export {
   type ComputeFacehashOptions,
   computeFacehash,
@@ -6,5 +6,5 @@ export {
   type FacehashData,
   type FaceType,
   type Variant,
-} from "./facehash-data.ts";
-export { stringHash } from "./hash.ts";
+} from "./facehash-data";
+export { stringHash } from "./hash";

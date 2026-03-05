@@ -2,14 +2,14 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, DropdownContextMenu, Timestamp } from "@reintersect/ui";
-  import { MaybeStaticContent, Tiptap } from "@reintersect/ui/tiptap";
+  import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useCommentReadObserver, useHover } from "$lib/hooks";
-  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
@@ -47,12 +47,7 @@
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
         <div class="relative flex items-center gap-1.5 px-4">
-          <Avatar.Root class="mb-auto size-6">
-            <Avatar.Image src={wrapApollo(reply.author?.user?.image)} />
-            <Avatar.Fallback class="text-[0.6rem]">
-              {reply.author?.user?.firstName?.[0]}{reply.author?.user?.lastName?.[0]}
-            </Avatar.Fallback>
-          </Avatar.Root>
+          <AvatarWrapper memberId={reply.authorId} class="mb-auto size-6" />
           <div class="flex flex-col gap-2">
             <div class="flex flex-row items-center gap-2">
               <p class="mt-[0.1rem] text-sm font-medium">

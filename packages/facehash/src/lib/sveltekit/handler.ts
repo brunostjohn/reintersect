@@ -1,7 +1,7 @@
 import type { RequestHandler } from "@sveltejs/kit";
-import { DEFAULT_COLORS } from "../core/colors.ts";
-import { computeFacehash, getColor, type Variant } from "../core/index.ts";
-import { FACE_SVG_DATA } from "./faces-svg.ts";
+import { computeFacehash, getColor, type Variant } from "../core";
+import { DEFAULT_COLORS } from "../core/colors";
+import { FACE_SVG_DATA } from "./faces-svg";
 
 export type FacehashHandlerOptions = {
   /**

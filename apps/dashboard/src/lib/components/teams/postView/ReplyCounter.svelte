@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { Avatar } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { fly } from "svelte/transition";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { eq, PostRPCClient } from "$lib/effect";
-  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -32,12 +31,7 @@
   <div class="flex items-center -space-x-2">
     {#if highCommentersQuery.data}
       {#each highCommentersQuery.data as commenter (commenter.authorId)}
-        <Avatar.Root class="size-4">
-          <Avatar.Image src={wrapApollo(commenter.image)} alt={commenter.firstName} />
-          <Avatar.Fallback class="text-[0.4rem]">
-            {commenter.firstName?.[0]}{commenter.lastName?.[0]}
-          </Avatar.Fallback>
-        </Avatar.Root>
+        <AvatarWrapper memberId={commenter.authorId} class="size-4" />
       {/each}
     {/if}
   </div>

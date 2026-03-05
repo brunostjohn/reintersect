@@ -3,24 +3,20 @@
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LogOut from "@lucide/svelte/icons/log-out";
   import { queries } from "@reintersect/backend/zero";
-  import { Avatar, Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
+  import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { handleSignOut } from "$lib/authClient";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 
-  const initials = $derived(
-    (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +
-      (meMemberQuery.current?.user?.lastName?.charAt(0) ?? ""),
-  );
   const signOut = async () => {
     await handleSignOut(qc);
   };
@@ -88,13 +84,7 @@
     >
       <Dropdown.Label class="p-0 font-normal">
         <div class="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-          <Avatar.Root class="h-8 w-8 rounded-lg">
-            <Avatar.Image
-              src={wrapApollo(meMemberQuery.current?.user?.image)}
-              alt={meMemberQuery.current?.user?.name}
-            />
-            <Avatar.Fallback class="rounded-lg">{initials}</Avatar.Fallback>
-          </Avatar.Root>
+          <AvatarWrapper memberId={meMemberQuery.current?.id} class="size-8" />
           <div class="grid flex-1 text-left text-sm leading-tight">
             {#if meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName}
               <span class="truncate font-semibold"

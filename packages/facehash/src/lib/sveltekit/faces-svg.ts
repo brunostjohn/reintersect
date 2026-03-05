@@ -1,4 +1,4 @@
-import type { FaceType } from "../core/index.ts";
+import type { FaceType } from "../core";
 
 /**
  * SVG path data for each face type.

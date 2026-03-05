@@ -1,7 +1,3 @@
-<!--
-	Facehash - Deterministic avatar faces from any string.
-	Same string = same face. Always.
--->
 <script lang="ts" module>
 	import type { HTMLAttributes } from 'svelte/elements';
 
@@ -10,10 +6,15 @@
 
 	export interface FacehashProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
 		/**
-		 * String to generate a deterministic face from.
-		 * Same string always produces the same face.
+		 * Initials to display.
 		 */
-		name: string;
+		initials: string;
+        
+		/**
+		 * Unique identifier for the facehash.
+		 * Same id always produces the same face.
+		 */
+		id: string;
 
 		/**
 		 * Size in pixels or CSS units.
@@ -43,12 +44,6 @@
 		interactive?: boolean;
 
 		/**
-		 * Show first letter of name below the face.
-		 * @default true
-		 */
-		showInitial?: boolean;
-
-		/**
 		 * Hex color array for inline styles.
 		 * Use this OR colorClasses, not both.
 		 */
@@ -71,9 +66,9 @@
 </script>
 
 <script lang="ts">
-	import { FACES } from './faces/index.js';
-	import { stringHash } from './core/hash.ts';
-	import { DEFAULT_COLORS } from './core/colors.ts';
+	import { FACES } from './faces/index';
+	import { stringHash } from './core/hash';
+	import { DEFAULT_COLORS } from './core/colors';
 
 	const INTENSITY_PRESETS = {
 		none: {
@@ -111,12 +106,12 @@
 	] as const;
 
 	let {
-		name,
+		initials,
+		id,
 		size = 40,
 		variant = 'gradient',
 		intensity3d = 'dramatic',
 		interactive = true,
-		showInitial = true,
 		colors,
 		colorClasses,
 		gradientOverlayClass,
@@ -129,9 +124,9 @@
 
 	let resolvedColors = $derived(colors && colors.length > 0 ? colors : [...DEFAULT_COLORS]);
 
-	// deterministic values from name
+	// deterministic values from id
 	let faceData = $derived.by(() => {
-		const hash = stringHash(name);
+		const hash = stringHash(id);
 		const faceIndex = hash % FACES.length;
 		const colorsLength = colorClasses?.length ?? resolvedColors.length;
 		const _colorIndex = hash % colorsLength;
@@ -159,7 +154,6 @@
 	});
 
 	let sizeValue = $derived(typeof size === 'number' ? `${size}px` : size);
-	let initial = $derived(name.charAt(0).toUpperCase());
 
 	let bgColorClass = $derived(colorClasses?.[faceData.colorIndex]);
 	let bgColorHex = $derived(colorClasses ? undefined : resolvedColors[faceData.colorIndex]);
@@ -232,8 +226,8 @@
 		<!-- Face SVG -->
 		<faceData.FaceComponent style="width: 60%; height: auto; max-width: 90%; max-height: 40%;" />
 
-		<!-- Initial letter -->
-		{#if showInitial}
+			<!-- Initials -->
+		{#if initials}
 			<span
 				data-facehash-initial=""
 				style:margin-top="8%"
@@ -242,7 +236,7 @@
 				style:font-family="monospace"
 				style:font-weight="bold"
 			>
-				{initial}
+				{initials}
 			</span>
 		{/if}
 	</div>
