@@ -1,5 +1,5 @@
 import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import type { CreateNotifcationContext, CreateUndigestedNotificationJobOptions } from "./types";
+import type { CreateNotificationContext, CreateUndigestedNotificationJobOptions } from "./types";
 import { Effect, Schema } from "effect";
 import { createNotifications } from "./util";
 
@@ -29,7 +29,7 @@ export const createUndigestedNotification = <
     isDigested: false,
     run: Effect.fn(`notifications.${id}.run`)(function* (
       payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-      context: CreateNotifcationContext,
+      context: CreateNotificationContext,
     ) {
       const members = yield* membersToNotify(payload, context);
       const notification = yield* create(payload, context);

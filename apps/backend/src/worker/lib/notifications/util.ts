@@ -6,6 +6,7 @@ import { stringify } from "superjson";
 import { RedisError } from "@/errors";
 import { NotificationSchema } from "@/schema";
 import { RedisClientService } from "@/services";
+import type { NotificationDeleteKeys } from "@/worker/notifications/utils";
 import { NotificationsOnWorker } from "@/worker/services";
 
 export const digestPayloadSchema = Schema.Struct({
@@ -129,7 +130,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 });
 
 export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
-  function* (deleteKey: NotificationDeleteKey) {
+  function* (deleteKey: NotificationDeleteKeys) {
     const db = yield* PrismaService;
     const notifications = yield* db.notification.findMany({
       where: {

@@ -36,11 +36,17 @@ export const PostSubReplyNotification = createNotification({
       where: {
         commentId: repliesToId,
         receiveNotifications: true,
-        teamMember: objectIf(!!actorId, {
-          memberId: {
-            not: actorId,
+        teamMember: {
+          member: {
+            deactivated: false,
           },
-        }),
+          disabled: false,
+          ...objectIf(!!actorId, {
+            memberId: {
+              not: actorId,
+            },
+          }),
+        },
       },
       include: {
         teamMember: true,
@@ -68,6 +74,31 @@ export const PostSubReplyNotification = createNotification({
     });
 
     return `${reply.post.id}-${repliesToId}`;
+  }),
+  filterDigestedRecipient: Effect.fn("PostSubReplyNotification.filterDigestedRecipient")(function* (
+    memberId,
+    { repliesToId },
+  ) {
+    const db = yield* PrismaService;
+    const member = yield* db.member.findUnique({
+      where: { id: memberId, deactivated: false },
+    });
+    if (!member) return false;
+
+    const comment = yield* db.teamMessageBoardPostComment.findUnique({
+      where: { id: repliesToId },
+      select: { post: { select: { teamId: true } } },
+    });
+    if (!comment) return false;
+
+    const teamMember = yield* db.teamMember.findFirst({
+      where: {
+        teamId: comment.post.teamId,
+        memberId,
+        disabled: false,
+      },
+    });
+    return !!teamMember;
   }),
   createFirst: Effect.fn("PostSubReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;

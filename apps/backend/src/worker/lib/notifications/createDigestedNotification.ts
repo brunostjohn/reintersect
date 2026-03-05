@@ -1,7 +1,11 @@
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 
 import type { LayersProvidedByMainLiveUnmemoized } from "@/effects";
-import type { CreateDigestedNotificationJobOptions, DigestOptions } from "./types";
+import type {
+  CreateDigestedNotificationJobOptions,
+  CreateNotificationContext,
+  DigestOptions,
+} from "./types";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { log } from "@/log";
@@ -41,6 +45,7 @@ export const createDigestedNotification = <
   createDigested,
   extractGroupId,
   extractId,
+  filterDigestedRecipient,
 }: CreateDigestedNotificationJobOptions<
   Id,
   Fields,
@@ -68,7 +73,7 @@ export const createDigestedNotification = <
         ),
       run: Effect.fn(`notifications.${id}.first.run`)(function* (
         payload: Schema.Schema.Type<Schema.Struct<Fields>>,
-        context: CreateNotifcationContext,
+        context: CreateNotificationContext,
       ) {
         const redis = yield* RedisClientService;
 
@@ -203,6 +208,17 @@ export const createDigestedNotification = <
             skippedReason: "Empty Digest Events List",
           });
           return;
+        }
+
+        if (filterDigestedRecipient) {
+          const shouldSend = yield* filterDigestedRecipient(memberId, payload);
+          if (!shouldSend) {
+            yield* Effect.annotateCurrentSpan({
+              skipped: true,
+              skippedReason: "Recipient filtered out",
+            });
+            return;
+          }
         }
 
         const notification = yield* createDigested(payload, eventIdx);

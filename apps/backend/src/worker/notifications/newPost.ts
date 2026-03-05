@@ -23,6 +23,10 @@ export const NewPostNotification = createNotification({
           not: actorId,
         }),
         subscribed: true,
+        disabled: false,
+        member: {
+          deactivated: false,
+        },
         team: {
           posts: {
             some: {

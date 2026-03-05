@@ -18,6 +18,16 @@ export const AddedToCircleNotification = createNotification({
     if (memberId === actorId) {
       return yield* Effect.succeed([]);
     }
+    const db = yield* PrismaService;
+    const member = yield* db.member.findUnique({
+      where: {
+        id: memberId,
+        deactivated: false,
+      },
+    });
+    if (!member) {
+      return yield* Effect.succeed([]);
+    }
     return yield* Effect.succeed([memberId]);
   }),
 
