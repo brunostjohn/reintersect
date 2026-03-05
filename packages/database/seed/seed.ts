@@ -28,7 +28,7 @@ export const seed = async (db: PrismaClient) => {
       name: "Reintersect",
       slug: "reintersect",
       logo: "reintersect-logo.png",
-      stripeCustomerId: "cus_TofBZpCzeyF5mo",
+      stripeCustomerId: "cus_U5l4PQQo3O4RJi",
     },
   });
 
@@ -36,8 +36,8 @@ export const seed = async (db: PrismaClient) => {
     data: {
       plan: "cartographer",
       referenceId: reintersect.id,
-      stripeCustomerId: "cus_TofBZpCzeyF5mo",
-      stripeSubscriptionId: "sub_1SrlVuPLC7mIb9M0nZklwWUD",
+      stripeCustomerId: "cus_U5l4PQQo3O4RJi",
+      stripeSubscriptionId: "sub_1T7ZYNPLC7mIb9M0jnwY60nb",
       status: "active",
       periodStart: new Date("2026-01-18T00:00:00.000Z"),
       periodEnd: new Date("2026-02-18T00:00:00.000Z"),

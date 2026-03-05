@@ -71,6 +71,20 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
             return subscriptions;
           }),
         },
+        user: {
+          update: Effect.fn("betterAuth.user.update")(function* (
+            body: NonNullable<Parameters<typeof auth.api.updateUser>[0]>["body"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            return yield* Effect.tryPromise({
+              try: async () => await auth.api.updateUser({ headers, body, asResponse: true }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to update user", originalError: error }),
+            });
+          }),
+        },
         session: {
           get: Effect.fn("betterAuth.session.get")(function* (
             headersMaybe?: EffectHeaders.Headers,

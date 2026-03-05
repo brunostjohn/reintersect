@@ -35,6 +35,11 @@
         return;
       }
 
+      // dont redirect to subscription pages if accepting invite to a presumably paid org.
+      if (page.url.pathname.startsWith("/auth/accept-invite")) {
+        return;
+      }
+
       if (!assertOrganization(a.data) && page.url.pathname !== "/auth/pick-org") {
         if (dev) console.warn("no organization, redirecting to pick org");
         goto(resolve("/auth/pick-org"));

@@ -101,11 +101,6 @@
         image: data.image,
       });
 
-      await auth.updateUser({
-        firstName: data.firstName,
-        lastName: data.lastName,
-      });
-
       const { data: orgs, error } = await auth.organization.list();
       if (error) {
         captureException(error);
@@ -113,7 +108,6 @@
       }
 
       const inviteId = window.localStorage.getItem("reintersect::pendingInviteId");
-
       if (!inviteId) {
         await bye(orgs);
         return;
