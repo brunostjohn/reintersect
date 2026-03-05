@@ -42,8 +42,7 @@
         <div
           {...props}
           class={cn("flex items-center gap-3 align-middle", {
-            "opacity-50":
-              notification.isRead && !notification.isArchived && !notification.isSnoozed,
+            "opacity-50": notification.isRead,
           })}
         >
           <div class="relative">

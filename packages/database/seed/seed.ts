@@ -1,4 +1,4 @@
-import { PrismaClient } from "../generatedClient/client";
+import type { PrismaClient } from "../generatedClient/client";
 import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
@@ -50,9 +50,9 @@ export const seed = async (db: PrismaClient) => {
         id: createId(),
         email: `user${i}@reintersect.com`,
         emailVerified: true,
-        image: `testprofile.jpg`,
+        image: "testprofile.jpg",
         name: `Test User ${i}`,
-        firstName: `Test`,
+        firstName: "Test",
         lastName: `User ${i}`,
       },
     });
@@ -250,17 +250,17 @@ export const seed = async (db: PrismaClient) => {
           data: [
             {
               memberId: brunoMember.id,
-              id: `bf-team-bruno`,
+              id: "bf-team-bruno",
               role: "Owner",
             },
             {
               memberId: fabiaMember.id,
-              id: `bf-team-fabia`,
+              id: "bf-team-fabia",
               role: "Member",
             },
             {
               memberId: austinMember.id,
-              id: `bf-team-austin`,
+              id: "bf-team-austin",
               role: "Admin",
             },
           ],
@@ -335,7 +335,7 @@ export const seed = async (db: PrismaClient) => {
 
   // Simple seeded PRNG for deterministic but visually random distribution
   const seededRandom = (seed: number) => {
-    const x = Math.sin(seed * 9999) * 10000;
+    const x = Math.sin(seed * 9999) * 10_000;
     return x - Math.floor(x);
   };
 
@@ -346,7 +346,7 @@ export const seed = async (db: PrismaClient) => {
   for (let i = 0; i < 200; i++) {
     const commentId = createId();
     // Random delay between 3 seconds (3000ms) and 1 hour (3600000ms)
-    const delay = 3000 + Math.floor(seededRandom(i * 31 + 1000) * (3600000 - 3000));
+    const delay = 3000 + Math.floor(seededRandom(i * 31 + 1000) * (3_600_000 - 3000));
     cumulativeTime += delay;
     const commentTime = new Date(baseTime.getTime() + cumulativeTime);
     const authorIndex = Math.floor(seededRandom(i * 3 + 1) * authors.length);
@@ -357,7 +357,7 @@ export const seed = async (db: PrismaClient) => {
       // Pick a random previous comment to reply to (biased towards more recent comments)
       const replyRandom = seededRandom(i * 11 + 3);
       // Use exponential distribution to favor more recent comments
-      const replyIndex = Math.floor(Math.pow(replyRandom, 2) * commentIds.length);
+      const replyIndex = Math.floor(replyRandom ** 2 * commentIds.length);
       repliesToId = commentIds[Math.min(replyIndex, commentIds.length - 1)];
     }
 
@@ -494,4 +494,44 @@ export const seed = async (db: PrismaClient) => {
     });
     postReactionCount++;
   }
+
+  // Notifications for austinMember
+  await db.notification.createMany({
+    data: [
+      {
+        id: createId(),
+        memberId: austinMember.id,
+        subject: "New post in Bruno and Fabia",
+        body: 'Bruno posted "Chungus Discussion Thread" in Bruno and Fabia.',
+        notificationType: "new-circle-post",
+        avatar: "brunoprofile.jpg",
+        redirectUrl: `/teams/${BRUNO_AND_FABIA_TEAM_ID}/posts/${brunoFabiaPostId}`,
+        data: { postId: brunoFabiaPostId, teamId: BRUNO_AND_FABIA_TEAM_ID },
+        tags: ["post"],
+      },
+      {
+        id: createId(),
+        memberId: austinMember.id,
+        subject: "Fabia mentioned you",
+        body: 'Fabia mentioned you in a comment on "Chungus Discussion Thread".',
+        notificationType: "mention",
+        avatar: "fabiaprofile.jpg",
+        redirectUrl: `/teams/${BRUNO_AND_FABIA_TEAM_ID}/posts/${brunoFabiaPostId}`,
+        data: { postId: brunoFabiaPostId, teamId: BRUNO_AND_FABIA_TEAM_ID },
+        tags: ["mention"],
+        isRead: true,
+      },
+      {
+        id: createId(),
+        memberId: austinMember.id,
+        subject: "You were added to Frens",
+        body: "Bruno added you to the Frens team.",
+        notificationType: "added-to-circle",
+        avatar: "brunoprofile.jpg",
+        redirectUrl: `/teams/${FRENS_TEAM_ID}`,
+        data: { teamId: FRENS_TEAM_ID },
+        tags: ["team"],
+      },
+    ],
+  });
 };
