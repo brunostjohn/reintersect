@@ -2,14 +2,16 @@ import type { PrismaClient } from "../generatedClient/client";
 import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
+export const BRUNO_RE_USER_ID = "cmao46f7y0000slj3wzgzqbb3";
 export const FABIA_USER_ID = "cip2h67zdjue6z1hpm229ilo";
 export const AUSTIN_USER_ID = "cmao5w8gb0000slryuzgzh5fi";
 
 export const REINTERSECT_ORG_ID = "cmanzrqqm0000slrsjhj9jy3h";
 
 export const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
+export const BRUNO_RE_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb4";
 export const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
-export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fi";
+export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fz";
 
 export const BRUNO_TEAM_ID = "cmdofvr1g000bslkaqrebubdg";
 export const FABIA_TEAM_ID = "cmdofvr1v000jslkanldmtyyl";
@@ -67,7 +69,7 @@ export const seed = async (db: PrismaClient) => {
 
   const bruno = await db.user.create({
     data: {
-      id: "cmao5r0yt0000sldml15grfup",
+      id: BRUNO_USER_ID,
       name: "Bruno St John",
       email: "brunost.john@icloud.com",
       emailVerified: true,
@@ -79,7 +81,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabia = await db.user.create({
     data: {
-      id: "cip2h67zdjue6z1hpm229ilo",
+      id: FABIA_USER_ID,
       name: "Fabia Becaus",
       email: "fabia@reintersect.com",
       image: "fabiaprofile.jpg",
@@ -91,7 +93,7 @@ export const seed = async (db: PrismaClient) => {
 
   const brunoRe = await db.user.create({
     data: {
-      id: "cmao46f7y0000slj3wzgzqbb2",
+      id: BRUNO_RE_USER_ID,
       name: "Bruno St John",
       email: "bruno@reintersect.com",
       image: "brunoprofile.jpg",
@@ -103,8 +105,8 @@ export const seed = async (db: PrismaClient) => {
 
   const austin = await db.user.create({
     data: {
-      id: "cmao5w8gb0000slryuzgzh5fi",
-      name: "Austin",
+      id: AUSTIN_USER_ID,
+      name: "Austin Powers",
       email: "t3hnoobcentral@gmail.com",
       emailVerified: true,
       image: "evanprofile.jpg",
@@ -115,6 +117,7 @@ export const seed = async (db: PrismaClient) => {
 
   await db.member.create({
     data: {
+      id: BRUNO_RE_MEMBER_ID,
       organizationId: reintersect.id,
       userId: brunoRe.id,
       role: "admin",
@@ -123,7 +126,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabiaMember = await db.member.create({
     data: {
-      id: "g3fqi8eda9sbsg1jd437idum",
+      id: FABIA_MEMBER_ID,
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
@@ -133,7 +136,7 @@ export const seed = async (db: PrismaClient) => {
 
   const austinMember = await db.member.create({
     data: {
-      id: "cmao5w8gb0000slryuzgzh5fi",
+      id: AUSTIN_MEMBER_ID,
       organizationId: reintersect.id,
       userId: austin.id,
       subtitle: "Founding Engineer",
@@ -143,7 +146,7 @@ export const seed = async (db: PrismaClient) => {
 
   const brunoMember = await db.member.create({
     data: {
-      id: "cmao46f7y0000slj3wzgzqbb2",
+      id: BRUNO_MEMBER_ID,
       organizationId: reintersect.id,
       userId: bruno.id,
       subtitle: "CTO / Co-founder",

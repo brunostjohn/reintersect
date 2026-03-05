@@ -37,7 +37,7 @@ class UnreadCommentsStore {
       parentComments,
       Array.filter(
         (comment) =>
-          comment.authorId !== this.#auth.userId &&
+          comment.authorId !== this.#auth.memberId &&
           comment.createdAt > (this.#post.subscribers?.lastSeenReplyTime ?? 0),
       ),
       Array.length,
@@ -49,7 +49,7 @@ class UnreadCommentsStore {
         Array.filter(
           Record.get(childrenByParentId, parent.id).pipe(Option.getOrElse(() => [])),
           (child) =>
-            child.authorId !== this.#auth.userId &&
+            child.authorId !== this.#auth.memberId &&
             child.createdAt > (parent.subscribers?.lastSeenSubreplyTime ?? 0),
         ),
       ),
