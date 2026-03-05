@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUp } from "@reintersect/ui/icons";
+  import { ArrowUp, Paperclip } from "@reintersect/ui/icons";
   import { Button, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
   import { isMac } from "$lib/hooks";
@@ -7,12 +7,13 @@
 
   interface Props {
     onSend?: () => void;
+    onAttachFile?: () => void;
     isFocused: boolean;
     readyToSend: boolean;
     class?: string;
   }
 
-  const { onSend, isFocused, readyToSend, class: className }: Props = $props();
+  const { onSend, onAttachFile, isFocused, readyToSend, class: className }: Props = $props();
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused) {
@@ -28,14 +29,15 @@
 
 <svelte:window on:keydown={handleKeyDown} />
 
-<div class={cn("mt-auto flex items-center gap-2", className)}>
-  <!-- <Button
-      variant="ghost"
-      class="text-muted-foreground hover:text-primary h-6 w-6 rounded-full"
-      size="icon"
-    >
-      <Paperclip />
-    </Button> -->
+<div class={cn("mt-auto flex w-full items-center justify-between gap-2", className)}>
+  <Button
+    variant="ghost"
+    class="h-6 w-6 rounded-full text-muted-foreground hover:text-primary"
+    size="icon"
+    onclick={onAttachFile}
+  >
+    <Paperclip />
+  </Button>
   <Tooltip.Root delayDuration={700}>
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipProps })}

@@ -8,6 +8,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zero";
   import { useDebounce } from "runed";
+  import { invariant } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -43,6 +44,12 @@
     editorRef?.blurEditor();
     isEmpty = true;
   };
+
+  const attachFile = () => {
+    const editor = editorRef?.get();
+    invariant(editor, "editor not found");
+    editor!.commands.attachFile();
+  };
 </script>
 
 <!-- <div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4"> -->
@@ -60,6 +67,7 @@
   />
   <CreateNewPostReplyActions
     onSend={handleSend}
+    onAttachFile={attachFile}
     {isFocused}
     readyToSend={!isEmpty}
     class="ml-auto"

@@ -12,6 +12,7 @@
   import { useDebounce } from "runed";
   import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "@reintersect/ui/utils";
+  import { invariant } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
@@ -48,6 +49,12 @@
 
     editorRef?.clearContent();
   };
+
+  const attachFile = () => {
+    const editor = editorRef?.get();
+    invariant(editor, "editor not found");
+    editor!.commands.attachFile();
+  };
 </script>
 
 <div
@@ -69,6 +76,11 @@
       onContentChange={updateReadyToSend}
       bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions onSend={handleSend} {isFocused} {readyToSend} class="pl-1" />
+    <CreateNewThreadReplyActions
+      onSend={handleSend}
+      onAttachFile={attachFile}
+      {isFocused}
+      {readyToSend}
+    />
   </div>
 </div>
