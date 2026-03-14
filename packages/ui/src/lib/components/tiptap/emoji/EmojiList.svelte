@@ -41,7 +41,7 @@
       return true;
     }
 
-    if (props.event.key === "Enter") {
+    if (props.event.key === "Enter" || props.event.key === "Tab") {
       props.event.preventDefault();
       props.event.stopPropagation();
 
