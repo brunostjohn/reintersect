@@ -115,8 +115,9 @@ export default {
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
       endpoint: process.env.AWS_ENDPOINT,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      region: "weur",
+      region: "auto",
       omitAcl: true,
+      s3ForcePathStyle: true,
     }),
   ],
   hooks: {

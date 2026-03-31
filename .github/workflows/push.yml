@@ -407,16 +407,16 @@ jobs:
       matrix:
         os:
           [
-            blacksmith-4vcpu-windows-2025,
+            blacksmith-32vcpu-windows-2025,
             warp-macos-26-arm64-6x,
-            blacksmith-4vcpu-ubuntu-2404,
+            blacksmith-32vcpu-ubuntu-2404,
           ]
         include:
-          - os: blacksmith-4vcpu-windows-2025
+          - os: blacksmith-32vcpu-windows-2025
             platform: win32
           - os: warp-macos-26-arm64-6x
             platform: darwin
-          - os: blacksmith-4vcpu-ubuntu-2404
+          - os: blacksmith-32vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -463,7 +463,7 @@ jobs:
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           pnpm turbo run publish --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-4vcpu-windows-2025' }}
+        if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -500,7 +500,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Cache Flatpak dependencies 💾
-        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
+        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
         uses: awalsh128/cache-apt-pkgs-action@latest
         with:
           packages: elfutils flatpak flatpak-builder
@@ -511,7 +511,7 @@ jobs:
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
+        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
         env:
           APP_RELEASE_TYPE: prod
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
