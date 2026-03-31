@@ -2,7 +2,7 @@ import { Headers, HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@eff
 import { Drizzle } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Effect, Option, pipe, Schema } from "effect";
+import { Duration, Effect, Option, pipe, Schema } from "effect";
 import { Api, FullAuthData, PartialAuthData } from "@/api";
 import { UnauthorizedError } from "@/errors";
 import {
@@ -96,6 +96,15 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             }),
           );
 
+        const subsCached = yield* redis
+          .get(`reintersect::{sessionData}::subsCached::${org.id}`)
+          .pipe(
+            Effect.map(Option.fromNullable),
+            Effect.map(
+              Option.andThen((v) => JSON.parse(v) as Effect.Effect.Success<typeof subEffect>),
+            ),
+          );
+
         const featurebaseEffect = GetFeaturebaseJWT().pipe(
           Effect.provideService(CurrentOrgAndMember, orgMemberSessionUser.value),
           Effect.onError((e) => Effect.log("Error getting featurebase", { cause: e })),
@@ -110,9 +119,27 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         );
 
         const [featurebase, intercom, meilisearch, { subscriptions, activeSubscription }] =
-          yield* Effect.all([featurebaseEffect, intercomEffect, meilisearchEffect, subEffect], {
-            concurrency: "unbounded",
-          });
+          yield* Effect.all(
+            [
+              featurebaseEffect,
+              intercomEffect,
+              meilisearchEffect,
+              Option.isSome(subsCached) ? Effect.succeed(subsCached.value) : subEffect,
+            ],
+            {
+              concurrency: "unbounded",
+            },
+          );
+
+        if (Option.isSome(subsCached)) {
+          yield* redis.set(
+            `reintersect::{sessionData}::subsCached::${org.id}`,
+            JSON.stringify({ subscriptions, activeSubscription }),
+            {
+              expire: Duration.days(1),
+            },
+          );
+        }
 
         return yield* HttpServerResponse.schemaJson(FullAuthData)(
           {
