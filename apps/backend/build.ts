@@ -8,7 +8,7 @@ const commitHash =
 
 await Bun.build({
   outdir: "app-dist",
-  sourcemap: "linked",
+  sourcemap: "external",
   minify: true,
   entrypoints: ["./src/index.ts"],
   target: "bun",
