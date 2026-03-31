@@ -3,6 +3,7 @@ import { Drizzle } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Option, pipe, Schema } from "effect";
+import { parse, stringify } from "superjson";
 import { Api, FullAuthData, PartialAuthData } from "@/api";
 import { UnauthorizedError } from "@/errors";
 import {
@@ -112,7 +113,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         const subsCached = yield* redis
           .get(`reintersect::{sessionData}::subsCached::${org.id}`)
           .pipe(
-            Effect.map((v) => (v ? JSON.parse(v) : null)),
+            Effect.map((v) => (v ? parse(v) : null)),
             Effect.map(Option.fromNullable),
             Effect.andThen(
               Option.match({
@@ -120,6 +121,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
                 onSome: (v) =>
                   Schema.decodeUnknown(SubsCachedSchema)(v).pipe(
                     Effect.map(Option.some),
+                    Effect.tapError((e) =>
+                      Effect.logError("Failed to decode subs cached", { cause: e }),
+                    ),
                     Effect.catchTag("ParseError", () => Effect.succeed(Option.none<SubsCached>())),
                   ),
               }),
@@ -161,7 +165,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
 
           yield* redis.set(
             `reintersect::{sessionData}::subsCached::${org.id}`,
-            JSON.stringify({ subscriptions, activeSubscription }),
+            stringify({ subscriptions, activeSubscription }),
             {
               expire: Duration.days(1),
             },
