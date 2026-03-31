@@ -7,4 +7,4 @@ WORKDIR /prod/background-jobs
 ARG APP_ENV=production
 ENV APP_ENV=${APP_ENV}
 EXPOSE 3001
-CMD ["bun", "run", "app-dist/index.js"]
+CMD ["bun", "run", "/prod/background-jobs/app-dist/index.js"]
