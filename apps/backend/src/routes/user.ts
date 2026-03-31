@@ -41,7 +41,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         // and yeah you guessed it we getting the token here
         const setCookie = pipe(response.headers, Headers.get("Set-Cookie"));
 
-        yield* Effect.log("Set-Cookie", {
+        yield* Effect.logDebug("Set-Cookie", {
           setCookie,
           headers: response?.headers,
           cookies: response?.cookies,
@@ -75,7 +75,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
               status: 200,
             },
           ).pipe(
-            Effect.onError((e) => Effect.log("Error getting auth data", { cause: e })),
+            Effect.onError((e) => Effect.logError("Error getting auth data", { cause: e })),
             Effect.mapError(() => new GenericError({ message: "Failed to encode auth data" })),
           );
         }
@@ -92,6 +92,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
               const activeSub = subs.find((sub) => sub.status === "active");
               const pastDueSub = subs.find((sub) => sub.status === "past_due");
               const sub = activeSub ?? pastDueSub;
+
               return { subscriptions: subs, activeSubscription: sub };
             }),
           );
