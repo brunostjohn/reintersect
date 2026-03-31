@@ -115,6 +115,7 @@ jobs:
                 serviceId: $serviceId,
                 environmentId: $environmentId,
                 input: {
+                  region: "us-east-1",
                   source: {
                     image: $image
                   }
@@ -254,6 +255,7 @@ jobs:
                 serviceId: $serviceId,
                 environmentId: $environmentId,
                 input: {
+                  region: "us-east-1",
                   source: {
                     image: $image
                   }
