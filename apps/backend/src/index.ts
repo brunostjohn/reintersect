@@ -118,7 +118,7 @@ const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPC
         : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
-      maxAge: Duration.days(1).pipe(Duration.toMillis),
+      maxAge: Duration.hours(2).pipe(Duration.toMillis),
     }),
   ),
 );
