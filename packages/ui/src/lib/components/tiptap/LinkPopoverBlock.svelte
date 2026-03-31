@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { Separator } from "$lib/components/ui";
-  import { Copy, ExternalLink, Unlink } from "lucide-svelte";
+  import Copy from "@lucide/svelte/icons/copy";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Unlink from "@lucide/svelte/icons/unlink";
   import { tick } from "svelte";
-  import ToolbarButton from "./ToolbarButton.svelte";
+  import ToolbarButton from "$lib/components/tiptap/ToolbarButton.svelte";
+  import { Separator } from "$lib/components/ui";
 
   interface LinkPopoverBlockProps {
     url: string;
@@ -39,7 +41,8 @@
       tooltip="Edit link"
       onclick={onEdit}
       class="w-fit text-nowrap px-2"
-      disableTooltip>Edit link</ToolbarButton
+      disableTooltip
+      >Edit link</ToolbarButton
     >
     <Separator orientation="vertical" />
     <ToolbarButton tooltip="Open link in a new tab" onclick={handleOpenLink}>

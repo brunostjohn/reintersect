@@ -4,8 +4,8 @@ import { expoSQLiteStoreProvider } from "@rocicorp/zero/expo-sqlite";
 import { captureException } from "@sentry/react-native";
 import { Platform } from "react-native";
 import { Text } from "@/components/ui/text";
-import { auth } from "./auth";
-import { ZERO_URL } from "./constants";
+import { auth } from "@/lib/auth";
+import { ZERO_URL } from "@/lib/constants";
 
 export const ZeroProvider = ({ children }: { children: React.ReactNode }) => {
   const { data: sessionData, error: sessionError } = auth.useSession();

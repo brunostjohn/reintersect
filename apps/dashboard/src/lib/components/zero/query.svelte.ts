@@ -14,17 +14,24 @@ import type {
   TTL,
   Zero,
 } from "@reintersect/database/zero";
-import type { Z } from "./Z.svelte";
-import { addContextToQuery } from "@reintersect/database/zero";
+import type { Z } from "$lib/components/zero/Z.svelte";
+import { addContextToQuery, asQueryInternals } from "@reintersect/database/zero/internals";
 import { extract, watch } from "runed";
 import { getContext } from "svelte";
-import { ZERO_CONTEXT_KEY } from "./useZero";
-import { createSvelteViewFactory, type SvelteView } from "./viewFactory.svelte";
+import { ZERO_CONTEXT_KEY } from "$lib/components/zero/useZero";
+import { createSvelteViewFactory, type SvelteView } from "$lib/components/zero/viewFactory.svelte";
 
 export function useZeroGeneric<
-  S extends Schema = DefaultSchema,
+  S extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  } = DefaultSchema,
   MD extends CustomMutatorDefs | undefined = undefined,
-  C = DefaultContext,
+  C extends { readonly memberId: string; readonly orgId: string; readonly userId: string } = {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  },
 >(): Z<S, MD, C> {
   const zero = getContext(ZERO_CONTEXT_KEY);
   if (zero === undefined) {
@@ -45,8 +52,9 @@ export type MaybeQueryGetter<
   TContext = DefaultContext,
 > =
   | QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>
-  | ((ctx: TContext) => QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>)
-  | (() => QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>);
+  | ((
+      ctx: TContext,
+    ) => QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext> | undefined);
 
 const emptyArray: unknown[] = [];
 const defaultSnapshots = {
@@ -58,26 +66,44 @@ function getDefaultSnapshot<TReturn>(singular: boolean): QueryResult<TReturn> {
   return (singular ? defaultSnapshots.singular : defaultSnapshots.plural) as QueryResult<TReturn>;
 }
 
+/**
+ * A query wrapper that provides a consistent interface for querying data from Zero.
+ * @see {@link useZeroQuery}
+ *
+ * @example
+ * ```ts
+ * const postsInCircleQuery = useZeroQuery((ctx) =>
+ *   queries.circles.postsInCircle({ memberId: ctx.memberId, circleSlug: data.slug })
+ * );
+ * ```
+ */
 export class Query<
   TTable extends keyof TSchema["tables"] & string,
   TInput extends ReadonlyJSONValue | undefined,
   TOutput extends ReadonlyJSONValue | undefined,
-  TSchema extends Schema = DefaultSchema,
+  TSchema extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  } = DefaultSchema,
   TReturn = PullRow<TTable, TSchema>,
-  TContext = DefaultContext,
+  TContext extends {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 > {
   #query_impl: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext> | undefined;
   #q: QueryDef<TTable, TSchema, TReturn> | undefined;
   #qi: QueryInternals<TTable, TSchema, TReturn> | undefined;
+  #queryArgs: ReadonlyJSONValue | undefined;
+  #queryName: string | undefined;
   #options: MaterializeOptions | undefined;
   #id: string;
   #hash: string;
   #refetchKey = $state<number>(0);
   #view = $state<SvelteView>();
   #firstTTL: TTL | undefined;
-  #zero:
-    | Z<TSchema, undefined, TContext>
-    | { current: Zero<TSchema, undefined, TContext>; get clientID(): string };
+  #zero: Z<TSchema, undefined, TContext>;
   #zeroOverride: Zero<TSchema, undefined, TContext> | undefined;
 
   constructor(
@@ -89,17 +115,26 @@ export class Query<
     this.#zeroOverride = $derived(zeroOverride ? extract(zeroOverride) : undefined);
     this.#zero = $derived(
       zeroOverride
-        ? {
+        ? ({
             current: this.#zeroOverride!,
             get clientID() {
               return extract(zeroOverride).clientID;
             },
-          }
+            // biome-ignore lint/complexity/useMaxParams: needs to match the internals
+            materialize: (query, refetch, options, queryArgs, queryName) =>
+              this.#zeroOverride!.materialize?.(
+                // @ts-expect-error - this is something for tests so idgaf
+                query,
+                createSvelteViewFactory(() => refetch()),
+                options,
+              ),
+            destroyView: (hash) => {},
+          } as Z<TSchema, undefined, TContext>)
         : (useZeroGeneric<TSchema, undefined, TContext>() as Z<TSchema, undefined, TContext>),
     );
     const ctx = contextGetter?.();
 
-    this.#id = $derived(this.#zero?.clientID);
+    this.#id = $derived(this.#zero?.clientID ?? "");
     this.#query_impl = $derived.by(() => {
       if (typeof query === "function") {
         const getter = query;
@@ -111,8 +146,19 @@ export class Query<
       return query;
     });
 
+    this.#queryArgs = $derived(
+      this.#query_impl && "args" in this.#query_impl ? this.#query_impl.args : undefined,
+    );
+    this.#queryName = $derived(
+      this.#query_impl && "query" in this.#query_impl && "queryName" in this.#query_impl.query
+        ? this.#query_impl.query.queryName
+        : undefined,
+    );
+
+    // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
     this.#q = $derived(this.#query_impl ? addContextToQuery(this.#query_impl, ctx) : undefined);
-    // this.#qi = $derived(this.#q ? asQueryInternals(this.#q) : undefined);
+    // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
+    this.#qi = $derived(this.#q ? asQueryInternals(this.#q) : undefined);
 
     // @ts-expect-error - hash is a method that exists. we erroring because the cast dont work
     this.#hash = $derived(this.#q ? this.#q.hash() : "");
@@ -121,19 +167,27 @@ export class Query<
 
     watch(
       [() => this.#hash, () => this.#refetchKey, () => this.#id, () => this.#zero.current],
-      ([_hash, _refetchKey, [id, prevId]]) => {
-        if (!this.#q || id === prevId || !this.#zero.current) return;
+      ([hash, _refetchKey, id], [prevHash, _prevRefetchKey, prevId]) => {
+        if (!(this.#q && this.#zero?.current)) return;
+        if (id === prevId && hash === prevHash) return;
 
-        this.#view = this.#zero.current?.materialize(
+        this.#view = this.#zero.materialize?.(
           this.#q,
-          createSvelteViewFactory(() => this.refetch()),
+          () => this.refetch(),
           this.#options,
+          this.#queryArgs,
+          this.#queryName,
         );
 
         return () => {
-          if (id === prevId) return;
+          if (id === prevId && hash === prevHash) return;
 
-          this.#view?.destroy();
+          this.#zero.destroyView?.(hash);
+
+          if (this.#zeroOverride && this.#view) {
+            this.#view?.destroy();
+          }
+
           this.#view = undefined;
         };
       },
@@ -147,26 +201,106 @@ export class Query<
     });
   }
 
+  /**
+   * Refetch the query.
+   */
   refetch() {
     this.#refetchKey++;
   }
 
+  /**
+   * The current result of the query.
+   * If the query returns an array, it will be an array with a length of 0 if the query is still loading.
+   * If the query returns a single value, it will be undefined if the query is still loading.
+   */
   get current() {
     return this.#view?.current as HumanReadable<TReturn>;
   }
 
+  /**
+   * The details of the query result. {@link complete}, {@link incomplete}, {@link errored}, {@link notFound}, {@link error}
+   * @see {@link QueryResultDetails}
+   */
   get details() {
     return this.#view?.details;
+  }
+
+  /**
+   * Has the query completed loading and returned a result?
+   */
+  get complete() {
+    return this.#view?.details?.type === "complete";
+  }
+
+  /**
+   * Is the query still loading?
+   * @warning This is not the same as a 404. This _could_ mean that there are results from the client, and the server is still loading.
+   */
+  get incomplete() {
+    return this.#view?.details?.type === "unknown";
+  }
+
+  /**
+   * Is the query still loading?
+   * @warning This is not the same as a 404. This _could_ mean that there are results from the client, and the server is still loading.
+   */
+  get loading() {
+    if (this.#view?.details?.type !== "unknown") return false;
+
+    if (Array.isArray(this.#view?.current) && this.#view?.current?.length === 0) return true;
+    if (!Array.isArray(this.#view?.current) && this.#view?.current === undefined) return true;
+
+    return false;
+  }
+
+  /**
+   * Is the query still loading additional data from the server?
+   * This means that the client has data, but the server is still loading.
+   */
+  get incompleteWithData() {
+    if (this.#view?.details?.type !== "unknown") return false;
+
+    if (Array.isArray(this.#view?.current) && this.#view?.current?.length > 0) return true;
+    if (!Array.isArray(this.#view?.current) && this.#view?.current !== undefined) return true;
+
+    return false;
+  }
+
+  /**
+   * Has the query completed and not found any results?
+   */
+  get notFound() {
+    if (this.#view?.details?.type !== "complete") return false;
+
+    if (Array.isArray(this.#view?.current) && this.#view?.current?.length === 0) return true;
+    if (!Array.isArray(this.#view?.current) && this.#view?.current === undefined) return true;
+
+    return false;
+  }
+
+  /**
+   * The error details if the query errored.
+   */
+  get error() {
+    if (this.#view?.details?.type !== "error") return undefined;
+    return this.#view?.details?.error;
   }
 }
 
 export const useZeroQueryWithContext = <
-  TSchema extends Schema,
+  TSchema extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  },
   TTable extends keyof TSchema["tables"] & string,
   TInput extends ReadonlyJSONValue | undefined,
   TOutput extends ReadonlyJSONValue | undefined,
   TReturn = PullRow<TTable, TSchema>,
-  TContext = DefaultContext,
+  TContext extends {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 >(
   query: MaybeQueryGetter<TTable, TInput, TOutput, TSchema, TReturn, TContext>,
   options?: MaybeGetter<MaterializeOptions>,

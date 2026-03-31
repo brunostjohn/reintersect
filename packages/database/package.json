@@ -3,9 +3,9 @@
   "type": "module",
   "files": [
     "generatedClient/**",
-    "generatedZero/**",
     "generatedDrizzle/**",
     "generatedEffect/**",
+    "generatedZero/**",
     "src/**"
   ],
   "exports": {
@@ -18,6 +18,11 @@
       "types": "./dist/src/zero/index.d.ts",
       "import": "./dist/src/zero/index.js",
       "require": "./dist/src/zero/index.js"
+    },
+    "./zero/internals": {
+      "types": "./dist/internals.d.ts",
+      "import": "./dist/internals.js",
+      "require": "./dist/internals.js"
     },
     "./zero/react": {
       "types": "./dist/src/zero/react.d.ts",
@@ -54,6 +59,11 @@
       "import": "./dist/src/drizzle/bun.mjs",
       "require": "./dist/src/drizzle/bun.mjs"
     },
+    "./drizzle/pg": {
+      "types": "./dist/src/drizzle/pg.d.mts",
+      "import": "./dist/src/drizzle/pg.mjs",
+      "require": "./dist/src/drizzle/pg.mjs"
+    },
     "./effect": {
       "types": "./dist/generatedEffect/index.d.mts",
       "import": "./dist/generatedEffect/index.mjs",
@@ -63,6 +73,7 @@
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
     "build": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown",
+    "codegen": "pnpm run build",
     "db:connect:dev": "basti connect database-dev",
     "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
@@ -82,44 +93,41 @@
     "db:seed:prod": "infisical run --env=prod -- prisma db seed",
     "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
-    "format": "prettier --write .",
-    "lint": "eslint . --ext .ts",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
     "zero-cache-dev": "zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
   },
-  "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@reintersect/prettier-config": "workspace:*",
+    "@prisma/client": "catalog:",
+    "@reintersect/drizzle-prisma-generator": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@rocicorp/zero": "catalog:",
     "@types/bun": "latest",
     "basti": "^1.7.1",
-    "cross-env": "^10.0.0",
+    "cross-env": "catalog:",
     "effect-prisma-generator": "0.7.1",
-    "eslint": "catalog:",
+
     "ioredis": "catalog:",
-    "prettier": "catalog:",
     "prisma": "catalog:",
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
-    "wait-on": "^9.0.1",
-    "@reintersect/drizzle-prisma-generator": "workspace:*",
-    "@rocicorp/zero": "catalog:"
+    "typescript": "catalog:",
+    "wait-on": "^9.0.1"
   },
   "peerDependencies": {
-    "@paralleldrive/cuid2": "catalog:",
-    "ioredis": "catalog:",
-    "typescript": "catalog:",
-    "@abcx3/prisma-bun-adapter": "catalog:",
+    "@effect/experimental": "catalog:",
     "@effect/platform": "catalog:",
     "@effect/sql": "catalog:",
-    "@effect/experimental": "catalog:",
     "@effect/sql-pg": "catalog:",
-    "effect": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "drizzle-orm": "catalog:",
-    "react": "catalog:"
+    "effect": "catalog:",
+    "ioredis": "catalog:",
+    "react": "catalog:",
+    "typescript": "catalog:"
   },
   "dependencies": {
-    "@prisma/client": "catalog:",
-    "@prisma/extension-accelerate": "catalog:",
-    "@reintersect/prisma-extension-redis": "workspace:*"
+    "@prisma/adapter-pg": "catalog:",
+    "@prisma/extension-accelerate": "catalog:"
   }
 }

@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { ZeroProvider } from "$lib/components/zero";
-  import { type ZeroOptions } from "@reintersect/database/zero";
+  import type { ZeroOptions } from "@reintersect/database/zero";
+  import type { Snippet } from "svelte";
   import { mutators, schema } from "@reintersect/backend/zero";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
-  import { type Snippet } from "svelte";
-  import { captureException } from "@sentry/sveltekit";
   import { dev } from "$lib/utils";
-  import { useAuthContext } from "../AuthGuard.svelte";
 
-  interface Props extends Omit<ZeroOptions, "schema" | "server" | "mutators" | "userID" | "auth"> {
+  interface Props
+    extends Omit<ZeroOptions, "schema" | "server" | "mutators" | "userID" | "auth" | "context"> {
     children: Snippet;
   }
 
@@ -25,16 +25,7 @@
     kvStore: kvStore ?? "idb",
     mutators: auth?.memberId && auth?.orgId && auth?.userId ? mutators : undefined,
     context: { memberId: auth.memberId, orgId: auth.orgId, userId: auth.userId },
-    onError: (msg, ...rest) => {
-      captureException(new Error(msg), {
-        extra: { restArray: rest },
-      });
-
-      if (dev) console.error(msg, rest);
-    },
   });
 </script>
 
-<ZeroProvider options={zeroOpts}>
-  {@render children?.()}
-</ZeroProvider>
+<ZeroProvider options={zeroOpts}> {@render children?.()} </ZeroProvider>

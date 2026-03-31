@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Tooltip, Button, cn, mergeProps } from "$lib/components/ui";
   import type { ComponentProps } from "svelte";
+  import { Button, cn, mergeProps, Tooltip } from "$lib/components/ui";
 
   interface Props extends ComponentProps<typeof Button> {
     tooltip: string;
@@ -25,7 +25,5 @@
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content side="bottom">
-    {tooltip}
-  </Tooltip.Content>
+  <Tooltip.Content side="bottom"> {tooltip} </Tooltip.Content>
 </Tooltip.Root>

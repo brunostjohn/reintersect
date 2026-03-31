@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { Sidebar } from "@reintersect/ui";
-  import { Settings, User, Users } from "@reintersect/ui/icons";
-  // import { CreditCard } from "@reintersect/ui/icons";
-  import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
-  import { onDestroy, type Component } from "svelte";
-  import { General, Members } from "./parts/organisation";
-  import { Profile } from "./parts/user";
-  import { useZeroQuery } from "$lib/components/zero";
+  import Settings from "@lucide/svelte/icons/settings";
+  import User from "@lucide/svelte/icons/user";
+  import Users from "@lucide/svelte/icons/users";
   import { queries } from "@reintersect/backend/zero";
-  import { WorkspaceProfile } from "./parts/user";
+  import { Sidebar } from "@reintersect/ui";
+  import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
+  import { type Component, onDestroy } from "svelte";
+  import { General, Members } from "$lib/components/ui/settings/parts/organisation";
+  import { Profile, WorkspaceProfile } from "$lib/components/ui/settings/parts/user";
+  import { useZeroQuery } from "$lib/components/zero";
+
   // import { Billing } from "./parts/organisation/billing";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 
   const data = $derived({
     user: {
@@ -44,8 +45,8 @@
 
   const allPossibleKeys = $derived(
     Object.keys(data).flatMap((key) =>
-      Object.keys(data[key].subsections).map((subsection) => `${key}.${subsection}`)
-    )
+      Object.keys(data[key].subsections).map((subsection) => `${key}.${subsection}`),
+    ),
   );
 
   const activeTab = $derived(
@@ -55,8 +56,8 @@
         .withDefault("user.profile")
         .withOptions({
           throttleMs: 1000,
-        })
-    )
+        }),
+    ),
   );
 
   onDestroy(() => {
@@ -66,19 +67,19 @@
   const ActiveTabComponent = $derived(
     data[activeTab.current?.split(".")[0] as DataKeys]?.subsections[
       activeTab.current?.split(".")[1] as DataSubsectionKeys
-    ]?.component
+    ]?.component,
   );
 </script>
 
 <Sidebar.Provider class="items-start">
   <Sidebar.Root collapsible="none" class="hidden md:flex">
     <Sidebar.Content>
-      {#each Object.entries(data) as [keySection, value] (keySection)}
+      {#each Object.entries(data) as [ keySection, value ] (keySection)}
         <Sidebar.Group>
           <Sidebar.GroupLabel class="font-semibold uppercase">{value.name}</Sidebar.GroupLabel>
           <Sidebar.GroupContent>
             <Sidebar.Menu>
-              {#each Object.entries(value.subsections) as [keySubsection, item] (keySubsection)}
+              {#each Object.entries(value.subsections) as [ keySubsection, item ] (keySubsection)}
                 <Sidebar.MenuItem>
                   <Sidebar.MenuButton
                     isActive={activeTab.current === `${keySection}.${keySubsection}`}
@@ -100,8 +101,6 @@
     </Sidebar.Content>
   </Sidebar.Root>
   <main class="flex h-full flex-1 flex-col overflow-hidden">
-    <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <ActiveTabComponent />
-    </div>
+    <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4"><ActiveTabComponent /></div>
   </main>
 </Sidebar.Provider>

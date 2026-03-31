@@ -1,12 +1,12 @@
 import { type Headers as EffectHeaders, HttpServerRequest } from "@effect/platform";
 import { Effect, Option } from "effect";
+import { auth } from "@/auth";
 import {
   BetterAuthError,
   UnauthorizedError,
   UserAlreadyInvitedToThisOrganisationError,
   UserIsAlreadyAMemberOfThisOrganisationError,
 } from "@/errors";
-import { auth } from "../auth";
 
 const effectHeadersToNormalHeaders = (headers: EffectHeaders.Headers) => {
   const record = headers as Record<string, string>;

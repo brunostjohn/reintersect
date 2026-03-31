@@ -8,13 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-view";
 import { cn } from "@/lib/utils";
 
-const Root = DialogPrimitive.Root;
-
-const Trigger = DialogPrimitive.Trigger;
-
-const Portal = DialogPrimitive.Portal;
-
-const Close = DialogPrimitive.Close;
+const { Root, Trigger, Portal, Close } = DialogPrimitive;
 
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
@@ -131,4 +125,4 @@ function Description({
   );
 }
 
-export { Root, Close, Content, Description, Footer, Header, Overlay, Portal, Title, Trigger };
+export { Close, Content, Description, Footer, Header, Overlay, Portal, Root, Title, Trigger };

@@ -63,5 +63,5 @@ function Root({ className, variant, asChild, ...props }: Props) {
   );
 }
 
-export { Root, badgeTextVariants as textVariants, badgeVariants as variants };
 export type { Props };
+export { badgeTextVariants as textVariants, badgeVariants as variants, Root };

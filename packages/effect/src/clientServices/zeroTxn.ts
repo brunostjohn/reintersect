@@ -1,0 +1,98 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+import type {
+  DeleteID,
+  HumanReadable,
+  InsertValue,
+  Schema as LiveSchema,
+  Query,
+  RunOptions,
+  TableSchema,
+  Transaction,
+  UpdateValue,
+  UpsertValue,
+  ZeroSchema,
+} from "@reintersect/database/zero";
+import type { ZeroTableCRUD } from "@reintersect/database/zero/internals";
+import { Context, Effect, Layer } from "effect";
+import { ZeroError } from "@/errors/zeroTxn";
+
+export type Location = "client" | "server";
+export type TransactionReason = "optimistic" | "rebase" | "authoritative";
+export type SchemaCRUD<S extends ZeroSchema> = {
+  [Table in keyof S["tables"]]: TableCRUD<S["tables"][Table]>;
+};
+export type TableCRUD<S extends TableSchema> = {
+  insert: (value: InsertValue<S>) => Effect.Effect<void>;
+  upsert: (value: UpsertValue<S>) => Effect.Effect<void>;
+  update: (value: UpdateValue<S>) => Effect.Effect<void>;
+  delete: (id: DeleteID<S>) => Effect.Effect<void>;
+};
+
+export class TransactionService extends Context.Tag("ZeroTransactionService")<
+  TransactionService,
+  {
+    location: Location;
+    clientID: string;
+    mutationID: number;
+    reason: TransactionReason;
+    mutate: SchemaCRUD<LiveSchema>;
+    run<TTable extends keyof LiveSchema["tables"], TReturn>(
+      query: Query<TTable, LiveSchema, TReturn>,
+      options?: RunOptions,
+    ): Effect.Effect<HumanReadable<TReturn>, ZeroError>;
+  }
+>() {}
+
+const isObjectMutator = (arg: unknown): arg is ZeroTableCRUD<TableSchema> =>
+  typeof arg === "object" &&
+  arg !== null &&
+  "insert" in arg &&
+  "upsert" in arg &&
+  "update" in arg &&
+  "delete" in arg;
+
+const wrapObjectMutator = (
+  mutator: ZeroTableCRUD<TableSchema>,
+  tableName: string,
+): TableCRUD<TableSchema> => ({
+  insert: (args: InsertValue<TableSchema>) =>
+    Effect.promise(async () => mutator.insert(args)).pipe(Effect.withSpan(`${tableName}.insert`)),
+  upsert: (args: UpsertValue<TableSchema>) =>
+    Effect.promise(async () => mutator.upsert(args)).pipe(Effect.withSpan(`${tableName}.upsert`)),
+  update: (args: UpdateValue<TableSchema>) =>
+    Effect.promise(async () => mutator.update(args)).pipe(Effect.withSpan(`${tableName}.update`)),
+  delete: (args: DeleteID<TableSchema>) =>
+    Effect.promise(async () => mutator.delete(args)).pipe(Effect.withSpan(`${tableName}.delete`)),
+});
+
+export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {
+  const recursiveCreateProxyMutator = (target: any) =>
+    new Proxy(target, {
+      get(target, key) {
+        if (isObjectMutator(target[key])) {
+          return wrapObjectMutator(target[key], key as string);
+        }
+        return recursiveCreateProxyMutator(target[key]);
+      },
+    });
+
+  const layer = Layer.succeed(TransactionService, {
+    location: tx.location,
+    clientID: tx.clientID,
+    mutationID: tx.mutationID,
+    reason: tx.reason,
+    mutate: recursiveCreateProxyMutator(tx.mutate),
+    run: (query, options) =>
+      Effect.tryPromise({
+        try: async () => await tx.run(query, options),
+        catch: (error) =>
+          new ZeroError({
+            originalError: error as Error,
+            message: error instanceof Error ? error.message : "Unknown error",
+          }),
+      }),
+  });
+
+  return layer;
+};

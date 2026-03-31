@@ -6,15 +6,24 @@
     "declaration": true,
     "declarationMap": true,
     "rootDir": ".",
-    "outDir": "dist"
+    "outDir": "dist",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    }
   },
   "include": [
     "src/**/*",
     "generatedClient/**/*",
     "generatedEffect/**/*",
     "seed/**/*",
-    "generatedDrizzle/**/*"
+    "generatedDrizzle/**/*",
+    "generatedZero/**/*"
   ],
-  "exclude": ["dist/**/*", "node_modules/**/*"],
-  "references": [{ "path": "../prisma-extension-redis" }]
+  "exclude": ["node_modules", "dist", ".turbo", "build"],
+  "references": [
+    {
+      "path": "../drizzle-prisma-generator"
+    }
+  ]
 }

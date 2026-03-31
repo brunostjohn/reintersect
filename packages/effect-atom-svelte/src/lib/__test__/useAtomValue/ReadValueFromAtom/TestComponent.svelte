@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { Atom } from "@effect-atom/atom";
+
   const atom = Atom.make(42);
 </script>
 

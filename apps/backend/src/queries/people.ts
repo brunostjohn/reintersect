@@ -1,125 +1,142 @@
-import { defineQuery, type QueryResultType } from "@reintersect/database/zero";
-import { type } from "arktype";
-import { builder } from "@/zero";
-import { activeMemberWithName, userHasName } from "./helpers";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import { hasName, isActive, isMember, isUser, paginate, WithPagination } from "@/zero/helpers";
 
 export const personQueries = {
   person: defineQuery(
-    type({
-      orgId: "string",
-      memberId: "string",
+    Schema.Struct({
+      memberId: Schema.String,
     }),
-    ({ args: { orgId, memberId } }) =>
+    ({ args: { memberId }, ctx }) =>
       builder.member
         .one()
-        .where("organizationId", "=", orgId)
+        .where("organizationId", "=", ctx.orgId)
         .where("deactivated", "=", false)
         .where("id", "=", memberId)
-        .whereExists("user", userHasName)
+        .whereExists("user", hasName)
         .related("user"),
   ),
   messagesWithPerson: defineQuery(
-    type({
-      memberId: "string",
-      personId: "string",
+    Schema.Struct({
+      personId: Schema.String,
     }),
-    ({ args: { memberId, personId } }) =>
+    ({ args: { personId }, ctx }) =>
       builder.memberChatMessage
         .where(({ or, and, cmp }) =>
           or(
-            and(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", personId)),
-            and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", memberId)),
+            and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
+            and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
           ),
         )
-        .whereExists("fromMember", activeMemberWithName)
-        .whereExists("toMember", activeMemberWithName)
+        .whereExists("fromMember", isActive)
+        .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
         .related("reactions", (q) => q.related("member", (q) => q.related("user")))
         .orderBy("createdAt", "asc"),
   ),
-  typersMembers: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-      typers: "string[]",
-    }),
-    ({ args: { memberId, orgId, typers } }) =>
-      builder.member
-        .whereExists("organization", (q) =>
-          q
-            .where("id", "=", orgId)
-            .whereExists("members", (q) =>
-              q
-                .where("id", "=", memberId)
-                .where("deactivated", "=", false)
-                .whereExists("user", userHasName),
+  messagesPaginated: defineQuery(
+    Schema.Struct({ personId: Schema.String }).pipe(WithPagination()),
+    ({ args: { personId, dir, start, limit }, ctx }) =>
+      paginate(
+        builder.memberChatMessage
+          .where(({ or, and, cmp }) =>
+            or(
+              and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
+              and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
             ),
+          )
+          .whereExists("fromMember", isActive)
+          .whereExists("toMember", isActive)
+          .related("fromMember", (q) => q.related("user"))
+          .related("toMember", (q) => q.related("user"))
+          .related("reactions", (q) => q.related("member", (q) => q.related("user"))),
+        { limit, dir, start },
+      ),
+  ),
+  oneSingularMessage: defineQuery(
+    Schema.Struct({ id: Schema.String, personId: Schema.String }),
+    ({ args: { id, personId }, ctx }) =>
+      builder.memberChatMessage
+        .where(({ or, and, cmp }) =>
+          or(
+            and(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", personId)),
+            and(cmp("fromMemberId", "=", personId), cmp("toMemberId", "=", ctx.memberId)),
+          ),
+        )
+        .where("id", "=", id)
+        .whereExists("fromMember", isActive)
+        .whereExists("toMember", isActive)
+        .related("fromMember", (q) => q.related("user"))
+        .related("toMember", (q) => q.related("user"))
+        .related("reactions", (q) => q.related("member", (q) => q.related("user")))
+        .one(),
+  ),
+  typersMembers: defineQuery(
+    Schema.Struct({
+      typers: Schema.Array(Schema.String),
+    }),
+    ({ args: { typers }, ctx }) =>
+      builder.member
+        .whereExists(
+          "organization",
+          (q) =>
+            q.where("id", "=", ctx.orgId).whereExists("members", isMember(ctx), { scalar: true }),
+          { scalar: true },
         )
         .where("id", "IN", typers)
         .related("user"),
   ),
-  myPeople: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-    }),
-    ({ args: { memberId, orgId } }) =>
-      builder.member
-        .where("organizationId", "=", orgId)
-        .where("id", "!=", memberId)
-        .where("deactivated", "=", false)
-        .whereExists("user", userHasName)
-        .related("user")
-        .related("fromConversations", (q) => q.where("toMemberId", "=", memberId))
-        .related("fromChatMessages", (msgQ) =>
-          msgQ.where("toMemberId", "=", memberId).orderBy("createdAt", "desc").limit(1).one(),
-        )
-        .orderBy("createdAt", "desc"),
+  myPeople: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.member
+      .where("organizationId", "=", ctx.orgId)
+      .where("id", "!=", ctx.memberId)
+      .where("deactivated", "=", false)
+      .whereExists("user", hasName)
+      .related("user")
+      .related("fromConversations", (q) => q.where("toMemberId", "=", ctx.memberId))
+      .related("fromChatMessages", (msgQ) =>
+        msgQ.where("toMemberId", "=", ctx.memberId).orderBy("createdAt", "desc").limit(1).one(),
+      )
+      .orderBy("createdAt", "desc"),
   ),
-  meMember: defineQuery(
-    type({
-      memberId: "string",
-    }),
-    ({ args: { memberId } }) =>
-      builder.member
-        .where("id", "=", memberId)
-        .where("deactivated", "=", false)
-        .whereExists("user", userHasName)
-        .related("user")
-        .one(),
+  meMember: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.member
+      .where("id", "=", ctx.memberId)
+      .where("deactivated", "=", false)
+      .whereExists("user", isUser(ctx), { scalar: true })
+      .related("user")
+      .one(),
   ),
   conversation: defineQuery(
-    type({
-      memberId: "string",
-      fromMemberId: "string",
+    Schema.Struct({
+      fromMemberId: Schema.String,
     }),
-    ({ args: { memberId, fromMemberId } }) => {
-      const query = builder.memberChatConversation
-        .where("toMemberId", "=", memberId)
+    ({ args: { fromMemberId }, ctx }) =>
+      builder.memberChatConversation
+        .where("toMemberId", "=", ctx.memberId)
         .where("fromMemberId", "=", fromMemberId)
-        .one();
-
-      return query;
-    },
+        .one(),
   ),
   conversations: defineQuery(
-    type({
-      fromOthers: "boolean?",
+    Schema.Struct({
+      fromOthers: Schema.optional(Schema.Boolean),
     }),
-    ({ args: { fromOthers }, ctx: { memberId } }) => {
+    ({ args: { fromOthers }, ctx }) => {
       const baseQuery = builder.memberChatConversation
-        .whereExists("fromMember", activeMemberWithName)
-        .whereExists("toMember", activeMemberWithName)
+        .whereExists("fromMember", isActive)
+        .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"));
 
       if (fromOthers) {
-        return baseQuery.where("toMemberId", "=", memberId);
+        return baseQuery.where("toMemberId", "=", ctx.memberId);
       }
 
       return baseQuery.where(({ or, cmp }) =>
-        or(cmp("fromMemberId", "=", memberId), cmp("toMemberId", "=", memberId)),
+        or(cmp("fromMemberId", "=", ctx.memberId), cmp("toMemberId", "=", ctx.memberId)),
       );
     },
   ),

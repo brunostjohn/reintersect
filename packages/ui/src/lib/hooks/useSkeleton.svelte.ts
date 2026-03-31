@@ -25,7 +25,7 @@ class SkeletonManager {
   }
 
   isAllowed(group: string) {
-    return this.state[group] || false;
+    return this.state[group];
   }
 }
 

@@ -2,7 +2,7 @@
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { Writable } from "svelte/store";
-  import { onMount, type Component } from "svelte";
+  import { type Component, onMount } from "svelte";
 
   interface Props {
     editor: Editor;
@@ -92,6 +92,7 @@
 >
   {#each items as item, index (item.title)}
     <button
+      type="button"
       class="flex w-full items-center gap-3 rounded-md p-2 hover:bg-muted/50 data-[active=true]:bg-muted/50"
       onclick={createCommand(item)}
       data-active={activeIndex === index}

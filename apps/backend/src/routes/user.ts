@@ -1,8 +1,10 @@
 import { Headers, HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
-import { Drizzle } from "@reintersect/effect-services";
+import { Drizzle } from "@reintersect/effect";
+import { GenericError } from "@reintersect/effect/errors";
+import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Option, pipe, Schema } from "effect";
 import { Api, FullAuthData, PartialAuthData } from "@/api";
-import { GenericError, UnauthorizedError } from "@/errors";
+import { UnauthorizedError } from "@/errors";
 import {
   CurrentOrgAndMember,
   type OrgAndMember,
@@ -10,7 +12,7 @@ import {
   SessionAndUser,
 } from "@/middleware";
 import { GetFeaturebaseJWT, GetIntercomJWT, GetMeilisearchJWT } from "@/routes/member";
-import { BetterAuth, RedisClientService } from "@/services";
+import { BetterAuth } from "@/services";
 
 export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
   handlers.handle(
@@ -80,7 +82,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
 
         const { org, member, session, user } = orgMemberSessionUser.value;
 
-        const { subscriptions, activeSubscription } = yield* auth.subscription
+        const subEffect = auth.subscription
           .list({
             customerType: "organization",
             referenceId: org.id,
@@ -94,18 +96,23 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             }),
           );
 
-        const featurebase = yield* GetFeaturebaseJWT().pipe(
+        const featurebaseEffect = GetFeaturebaseJWT().pipe(
           Effect.provideService(CurrentOrgAndMember, orgMemberSessionUser.value),
           Effect.onError((e) => Effect.log("Error getting featurebase", { cause: e })),
         );
-        const intercom = yield* GetIntercomJWT().pipe(
+        const intercomEffect = GetIntercomJWT().pipe(
           Effect.provideService(CurrentOrgAndMember, orgMemberSessionUser.value),
           Effect.onError((e) => Effect.log("Error getting intercom", { cause: e })),
         );
-        const meilisearch = yield* GetMeilisearchJWT().pipe(
+        const meilisearchEffect = GetMeilisearchJWT().pipe(
           Effect.provideService(CurrentOrgAndMember, orgMemberSessionUser.value),
           Effect.onError((e) => Effect.log("Error getting meilisearch", { cause: e })),
         );
+
+        const [featurebase, intercom, meilisearch, { subscriptions, activeSubscription }] =
+          yield* Effect.all([featurebaseEffect, intercomEffect, meilisearchEffect, subEffect], {
+            concurrency: "unbounded",
+          });
 
         return yield* HttpServerResponse.schemaJson(FullAuthData)(
           {

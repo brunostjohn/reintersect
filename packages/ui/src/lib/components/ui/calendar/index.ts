@@ -1,28 +1,28 @@
-import Root from "./calendar.svelte";
-import Cell from "./calendar-cell.svelte";
-import Day from "./calendar-day.svelte";
-import Grid from "./calendar-grid.svelte";
-import Header from "./calendar-header.svelte";
-import Months from "./calendar-months.svelte";
-import GridRow from "./calendar-grid-row.svelte";
-import Heading from "./calendar-heading.svelte";
-import GridBody from "./calendar-grid-body.svelte";
-import GridHead from "./calendar-grid-head.svelte";
-import HeadCell from "./calendar-head-cell.svelte";
-import NextButton from "./calendar-next-button.svelte";
-import PrevButton from "./calendar-prev-button.svelte";
+import Root from "$lib/components/ui/calendar/calendar.svelte";
+import Cell from "$lib/components/ui/calendar/calendar-cell.svelte";
+import Day from "$lib/components/ui/calendar/calendar-day.svelte";
+import Grid from "$lib/components/ui/calendar/calendar-grid.svelte";
+import GridBody from "$lib/components/ui/calendar/calendar-grid-body.svelte";
+import GridHead from "$lib/components/ui/calendar/calendar-grid-head.svelte";
+import GridRow from "$lib/components/ui/calendar/calendar-grid-row.svelte";
+import HeadCell from "$lib/components/ui/calendar/calendar-head-cell.svelte";
+import Header from "$lib/components/ui/calendar/calendar-header.svelte";
+import Heading from "$lib/components/ui/calendar/calendar-heading.svelte";
+import Months from "$lib/components/ui/calendar/calendar-months.svelte";
+import NextButton from "$lib/components/ui/calendar/calendar-next-button.svelte";
+import PrevButton from "$lib/components/ui/calendar/calendar-prev-button.svelte";
 
 export {
-  Day,
   Cell,
+  Day,
   Grid,
-  Header,
-  Months,
-  GridRow,
-  Heading,
   GridBody,
   GridHead,
+  GridRow,
   HeadCell,
+  Header,
+  Heading,
+  Months,
   NextButton,
   PrevButton,
   //

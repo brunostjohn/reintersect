@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cn } from "@reintersect/ui";
-  import PostPreviewTag from "./PostPreviewTag.svelte";
+  import PostPreviewTag from "$lib/components/home/PostPreviewTag.svelte";
 
   interface Props {
     author: {
@@ -22,7 +22,7 @@
 </script>
 
 <div class={cn("flex items-center gap-3 align-middle", { "opacity-50": seen })}>
-  <img src={author.image} alt={author.firstName} class="size-12 rounded-full" />
+  <img src={author.image} alt={author.firstName} class="size-12 rounded-full">
   <div>
     <div class="flex items-center gap-1 align-middle">
       {#each tags as tag}
@@ -38,9 +38,7 @@
           <p class="text-xs">{comments}</p>
         </div>
       {/if}
-      <p class="text-sm text-muted-foreground">
-        {author.firstName}: {content}
-      </p>
+      <p class="text-sm text-muted-foreground">{author.firstName}: {content}</p>
     </div>
   </div>
   <div class="ml-auto flex items-center gap-2 rounded-full border px-2 py-2 align-middle">

@@ -1,18 +1,20 @@
 <script lang="ts">
-  import { type Snippet } from "svelte";
-  import { Sidebar } from "@reintersect/ui";
-  import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
-  import { Composer, composerState } from "$lib/components/composer";
-  import Intercom from "$lib/components/Intercom.svelte";
-  import { AuthGuard, FeatureBaseSDK } from "$lib/components";
-  import FeatureBase from "$lib/components/FeatureBase.svelte";
+  import type { Snippet } from "svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import { ZeroInit } from "$lib/components/zero";
-  import ErrorBoundary from "./ErrorBoundary.svelte";
+  import { Sidebar } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import Tracker from "$lib/components/Tracker.svelte";
   import { page } from "$app/state";
-  import { TitleGuy, Notifier } from "$lib/components/ui";
+  import { AuthGuard, FeatureBaseSDK } from "$lib/components";
+  import { Composer, composerState } from "$lib/components/composer";
+  import FeatureBase from "$lib/components/FeatureBase.svelte";
+  import Intercom from "$lib/components/Intercom.svelte";
+  import Tracker from "$lib/components/Tracker.svelte";
+  import { Notifier, TitleGuy } from "$lib/components/ui";
+  import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
+  import { ZeroInit } from "$lib/components/zero";
+  import { DevToolsScreen } from "$lib/devtools";
+  import { dev } from "$lib/utils";
+  import ErrorBoundary from "./ErrorBoundary.svelte";
 
   interface Props {
     children: Snippet;
@@ -36,6 +38,9 @@
 
 <AuthGuard>
   <ZeroInit>
+    {#if dev}
+      <DevToolsScreen />
+    {/if}
     <TitleGuy />
     <Intercom />
     <FeatureBaseSDK />

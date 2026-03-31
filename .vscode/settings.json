@@ -30,9 +30,9 @@
   },
   "[svelte]": {
     "editor.codeActionsOnSave": {
-      "source.fixAll.eslint": "explicit"
+      "source.fixAll.biome": "explicit"
     },
-    "editor.defaultFormatter": "svelte.svelte-vscode"
+    "editor.defaultFormatter": "biomejs.biome"
   },
   "[toml]": {
     "editor.defaultFormatter": "biomejs.biome"
@@ -56,8 +56,6 @@
     "source.action.useSortedAttributes.biome": "explicit",
     "source.action.useSortedKeys.biome": "explicit",
     "source.fixAll.biome": "explicit",
-    "source.fixAll.eslint": "never",
-    "source.fixAll.prettier": "never",
     "source.organizeImports.biome": "explicit",
     "source.sortImports": "never",
     "source.organizeImports": "never",
@@ -69,10 +67,6 @@
   "editor.quickSuggestions": {
     "strings": "on"
   },
-  "eslint.options": {
-    "cache": true
-  },
-  "eslint.validate": ["svelte", "typescript", "typescriptreact"],
   "javascript.preferences.importModuleSpecifier": "non-relative",
   "json.schemas": [
     {
@@ -95,6 +89,7 @@
   "json.validate.enable": true,
   "json.schemaDownload.enable": true,
   "svelte.enable-ts-plugin": true,
+  "typescript.experimental.useTsgo": false,
   "typescript.enablePromptUseWorkspaceTsdk": true,
   "typescript.inlayHints.enumMemberValues.enabled": true,
   "typescript.inlayHints.functionLikeReturnTypes.enabled": true,
@@ -109,7 +104,20 @@
   "typescript.tsdk": "./node_modules/typescript/lib",
   "typescript.tsserver.maxTsServerMemory": 16384,
   "vitest.rootConfig": "./vitest.config.ts",
+  "vitest.disableWorkspaceWarning": true,
   "workbench.editor.customLabels.patterns": {
-    "**/routes/**/+*": "${dirname}/${filename}.${extname}"
+    "**/routes/**/+*": "${dirname}/${filename}.${extname}",
+    "**/mobile/app/**/*.tsx": "${dirname}/${filename}.${extname}"
+  },
+  "files.exclude": {
+    "**/.git": true,
+    "**/.svn": true,
+    "**/.hg": true,
+    "**/.DS_Store": true,
+    "**/Thumbs.db": true,
+    "**/.turbo": true,
+    "**/tsconfig.tsbuildinfo": true,
+    // "**/node_modules": true,
+    "**/.fast-check": true
   }
 }

@@ -1,6 +1,6 @@
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { filterFiles, type FileError, type FileValidationOptions } from "../image/utils";
+import { type FileError, type FileValidationOptions, filterFiles } from "../image/utils";
 
 type FileHandlePluginOptions = {
   key?: PluginKey;

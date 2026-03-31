@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleCheckBig } from "@reintersect/ui/icons";
+  import CircleCheckBig from "@lucide/svelte/icons/circle-check-big";
 </script>
 
 <div class="flex flex-col items-center justify-center gap-1 p-10 text-center text-muted-foreground">

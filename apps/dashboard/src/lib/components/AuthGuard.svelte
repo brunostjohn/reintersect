@@ -1,6 +1,6 @@
 <script module lang="ts">
+  import type { Subscription } from "$lib/components/authQuery";
   import { getContext } from "svelte";
-  import type { Subscription } from "./authQuery";
 
   export interface AuthContext {
     memberId: string;
@@ -11,8 +11,8 @@
     intercomHash: string | undefined;
     intercomToken: string | undefined;
     meilisearchToken: string | undefined;
-    activeSubscription: Subscription | undefined;
-    subscriptions: Subscription[] | undefined;
+    activeSubscription: Omit<Subscription, "limits"> | undefined;
+    subscriptions: Omit<Subscription, "limits">[] | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -21,13 +21,12 @@
 </script>
 
 <script lang="ts">
+  import { useDebounce, watch } from "runed";
+  import { onMount, type Snippet, setContext } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { dev } from "$lib/utils";
-  import { watch } from "runed";
-  import { onMount, setContext, type Snippet } from "svelte";
-  import { createAuthQuery } from "./authQuery";
-  import { useDebounce } from "runed";
 
   interface Props {
     children: Snippet;
@@ -86,8 +85,6 @@
       return;
     }
 
-
-
     if (!assertActiveSubscription()) {
       if (dev) console.warn("No active subscription found, redirecting to billing");
       goto(resolve("/auth/no-subscription"));
@@ -100,18 +97,18 @@
   }, 300);
 
   const assignAuthContext = () => {
-    if (authContext.memberId !== queryResult.data?.member?.id) {
-      // @ts-expect-error - this is fine
+    if (queryResult.data?.member?.id && authContext.memberId !== queryResult.data?.member?.id) {
       authContext.memberId = queryResult.data?.member?.id;
     }
 
-    if (authContext.orgId !== queryResult.data?.session?.activeOrganizationId) {
-      // @ts-expect-error - this is fine
+    if (
+      queryResult.data?.session?.activeOrganizationId &&
+      authContext.orgId !== queryResult.data?.session?.activeOrganizationId
+    ) {
       authContext.orgId = queryResult.data?.session?.activeOrganizationId;
     }
 
-    if (authContext.userId !== queryResult.data?.user?.id) {
-      // @ts-expect-error - this is fine
+    if (queryResult.data?.user?.id && authContext.userId !== queryResult.data?.user?.id) {
       authContext.userId = queryResult.data?.user?.id;
     }
 
@@ -135,7 +132,9 @@
       authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
 
+    // @ts-expect-error - this is fine
     authContext.activeSubscription = queryResult.data?.activeSubscription;
+    // @ts-expect-error - this is fine
     authContext.subscriptions = queryResult.data?.subscriptions;
 
     checkGuards();
@@ -156,7 +155,7 @@
       () => queryResult.data?.activeSubscription,
       () => queryResult.data?.subscriptions,
     ],
-    assignAuthContext
+    assignAuthContext,
   );
 
   onMount(() => {

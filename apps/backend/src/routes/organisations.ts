@@ -1,12 +1,14 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle } from "@reintersect/effect-services";
+import { Drizzle } from "@reintersect/effect";
+import { GenericError } from "@reintersect/effect/errors";
+import { PosthogService, S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { Api } from "@/api";
-import { DbError, GenericError } from "@/errors";
+import { DbError } from "@/errors";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { OrganisationRPC } from "@/rpc";
-import { BetterAuth, PosthogService, S3Service } from "@/services";
+import { BetterAuth } from "@/services";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 
 export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (handlers) =>
@@ -20,7 +22,7 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
         const auth = yield* BetterAuth;
 
         yield* auth.hasPermission({
-          permission: {
+          permissions: {
             organization: ["update"],
           },
         });

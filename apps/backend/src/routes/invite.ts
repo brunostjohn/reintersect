@@ -1,9 +1,15 @@
 import { KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import {
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  Stripe,
+} from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
-import { BetterAuth, MeilisearchService, PosthogService, Stripe } from "@/services";
+import { BetterAuth } from "@/services";
 
 export const InviteRPCLive = InviteRPC.toLayer(
   Effect.gen(function* () {
@@ -18,6 +24,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const kv = yield* KeyValueStore.KeyValueStore;
           const meilisearch = yield* MeilisearchService;
           const posthog = yield* PosthogService;
+          const redis = yield* RedisClientService;
 
           const { session, user } = yield* auth.session.get(headers);
 
@@ -117,6 +124,12 @@ export const InviteRPCLive = InviteRPC.toLayer(
               );
 
           yield* inviteAccept;
+
+          yield* redis
+            .delete(`reintersect::{meilisearchTokens}::${invite.inviterId}`)
+            .pipe(
+              Effect.mapError(() => new DbError({ message: "Failed to delete meilisearch token" })),
+            );
 
           const membersCount = yield* db.member
             .count({ where: { organizationId: invite.organizationId, deactivated: false } })

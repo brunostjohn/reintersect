@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button, Popover } from "@reintersect/ui";
-  import InviteMemberForm from "./inviteMemberForm.svelte";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+  import InviteMemberForm from "$lib/components/ui/settings/parts/organisation/membersTable/inviteMemberForm.svelte";
 
   interface Props {
     disabled?: boolean;

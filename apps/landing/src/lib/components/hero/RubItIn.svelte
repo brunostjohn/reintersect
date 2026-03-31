@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Files, WandSparkles } from "@reintersect/ui/icons";
+  import Files from "@lucide/svelte/icons/files";
+  import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
   import windowImage from "$lib/assets/charts.webp";
 </script>
 
@@ -14,8 +15,8 @@
       <div class="relative z-10 space-y-4 md:w-1/2">
         <p class="text-muted-foreground">
           <!-- Documents that create, update in the background so you have the most latest accurate information at your fingertips -->
-          We understand how important documents are to not lose or silo your teams' knowledge. Reintersect
-          Documents
+          We understand how important documents are to not lose or silo your teams' knowledge.
+          Reintersect Documents
           <span class="font-medium text-primary"
             >update themselves in the background so everyone in your teams can move fast with
             confidence</span
@@ -62,14 +63,14 @@
             alt="payments illustration dark"
             width={1207}
             height={929}
-          />
+          >
           <img
             src={windowImage}
             class="rounded-[12px] shadow dark:hidden"
             alt="payments illustration light"
             width={1207}
             height={929}
-          />
+          >
         </div>
       </div>
     </div>

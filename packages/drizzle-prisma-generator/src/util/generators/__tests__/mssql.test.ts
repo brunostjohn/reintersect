@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { generateMsSqlSchema } from "../mssql";
 import {
   allTypesModel,
   createMockOptions,
@@ -8,7 +7,8 @@ import {
   simpleUserModel,
   userModelWithPosts,
   userRoleModel,
-} from "./test-fixtures";
+} from "@/util/generators/__tests__/test-fixtures";
+import { generateMsSqlSchema } from "@/util/generators/mssql";
 
 describe("generateMsSqlSchema", () => {
   describe("basic table generation", () => {

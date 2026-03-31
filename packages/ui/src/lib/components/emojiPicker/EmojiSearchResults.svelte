@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { Emoji } from "./types";
-  import { emojiFrecency } from "./EmojiPicker.svelte";
+  import type { Emoji } from "$lib/components/emojiPicker/types";
+  import { emojiFrecency } from "$lib/components/emojiPicker/EmojiPicker.svelte";
 
   interface Props {
     searchResults: Emoji[];
@@ -12,7 +12,6 @@
 
   const handleClick = (emoji: Emoji) => {
     emojiFrecency.save({
-      // @ts-expect-error - this is fine
       searchQuery,
       selectedId: emoji.id,
     });
@@ -28,10 +27,12 @@
   <div class="grid max-w-fit grid-cols-9 px-2">
     {#each searchResults as emoji (emoji.id)}
       <button
+        type="button"
         onclick={() => handleClick(emoji)}
         class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
-        >{emoji.skins[0].native}</button
       >
+        {emoji.skins[0].native}
+      </button>
     {/each}
   </div>
 </div>

@@ -1,59 +1,60 @@
-import "./sentry";
+import "@/sentry";
 
 import { DevTools, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database/effect";
-import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect-services";
-import { captureException } from "@sentry/bun";
-import { Duration, Effect, Layer, Logger, LogLevel } from "effect";
-import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
-import { Api } from "./api";
-import { dev } from "./dev";
-import { LoggerLayer } from "./log";
+import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect";
 import {
-  AssetApiLive,
-  BetterAuth,
-  Health,
-  InviteRPCLive,
-  MCP,
-  MCPRoot,
-  MemberApiLive,
-  MemberRPCLive,
-  NotificationRPCLive,
-  OAuthAuthorizationServer,
-  OAuthProtectedResource,
-  OnboardingApiLive,
-  OrganisationApiLive,
-  OrganisationRPCLive,
-  PosthogProxy,
-  Rivet,
-  SentryProxy,
-  TeamApiLive,
-  UserApiLive,
-  WorkspaceApiLive,
-  WorkspaceRPCLive,
-  ZeroApiLive,
-} from "./routes";
-import { AllRPCs } from "./rpc";
-import { effectOpenTelemetry } from "./sentry";
-import {
-  BackgroundJobs,
-  BetterAuth as BetterAuthService,
   LivePrismaLayer,
   MeilisearchService,
-  Notifications,
   PosthogService,
   RedisClientService,
   RedisKeyValueStoreLayer,
   S3Service,
   Stripe,
   WaitTokens,
-  Zero,
-} from "./services";
+} from "@reintersect/effect/services";
+import { dev } from "@reintersect/effect/utils";
+import { captureException } from "@sentry/bun";
+import { Duration, Effect, Layer, Logger, LogLevel } from "effect";
+import { Api } from "@/api";
+import { LoggerLayer } from "@/log";
+import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
+import {
+  AssetApiLive,
+  BetterAuth,
+  Health,
+  InviteRPCLive,
+  //   MCP,
+  // MCPRoot,
+  MemberApiLive,
+  MemberRPCLive,
+  NotificationRPCLive,
+  // OAuthAuthorizationServer,
+  // OAuthProtectedResource,
+  OnboardingApiLive,
+  OrganisationApiLive,
+  OrganisationRPCLive,
+  PosthogProxy,
+  PostRPCLive,
+  Rivet,
+  RivetRoot,
+  SentryProxy,
+  TeamApiLive,
+  TestApiLive,
+  UserApiLive,
+  WorkspaceApiLive,
+  WorkspaceRPCLive,
+  ZeroApiLive,
+} from "@/routes";
+import { AllRPCs } from "@/rpc";
+import { effectOpenTelemetry } from "@/sentry";
+import { BetterAuth as BetterAuthService, Zero } from "@/services";
 
-export type { Auth } from "./auth";
-export { ac } from "./auth/acl";
+export type { Auth } from "@/auth";
+export { ac } from "@/auth/acl";
 
 const RPCLayer = AllRPCs.pipe(
   Layer.provide(
@@ -63,6 +64,7 @@ const RPCLayer = AllRPCs.pipe(
       MemberRPCLive,
       OrganisationRPCLive,
       NotificationRPCLive,
+      PostRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -83,6 +85,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       WorkspaceApiLive,
       ZeroApiLive,
       UserApiLive,
+      process.env.IN_PLAYWRIGHT ? TestApiLive : Layer.empty,
     ),
   ),
 );
@@ -96,11 +99,12 @@ const DocsRoute = dev
 
 const AdditionalRoutes = HttpLayerRouter.addAll([
   BetterAuth,
-  OAuthAuthorizationServer,
-  OAuthProtectedResource,
-  MCP,
-  MCPRoot,
+  // OAuthAuthorizationServer,
+  // OAuthProtectedResource,
+  // MCP,
+  // MCPRoot,
   Rivet,
+  RivetRoot,
   Health,
   PosthogProxy,
   SentryProxy,
@@ -123,7 +127,7 @@ const LayersLive = Layer.mergeAll(
   BunHttpServer.layer({
     port: process.env.IN_PLAYWRIGHT ? 3007 : 3000,
   }),
-  dev ? DevTools.layer() : Layer.empty,
+  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),

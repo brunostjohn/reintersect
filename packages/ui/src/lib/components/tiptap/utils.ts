@@ -1,6 +1,6 @@
 import type { Extensions, JSONContent } from "@tiptap/core";
-import type { UploadReturnType } from "./image/utils";
-import { randomId } from "./image/utils";
+import type { UploadReturnType } from "$lib/components/tiptap/image/utils";
+import { randomId } from "$lib/components/tiptap/image/utils";
 
 export const appendIf = (condition: boolean, ...args: Extensions) => {
   if (condition) {
@@ -137,7 +137,7 @@ export const hasInteractiveNode = (content: JSONContent) => {
   if (!content?.content) return false;
 
   for (const node of content.content) {
-    if (node.type && INTERACTIVE_NODES.includes(node.type)) {
+    if (node.type && INTERACTIVE_NODES.includes(node.type as (typeof INTERACTIVE_NODES)[number])) {
       return true;
     }
 

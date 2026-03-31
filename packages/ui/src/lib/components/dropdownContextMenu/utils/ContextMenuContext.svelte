@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { setContext } from "svelte";
   import type { Snippet } from "svelte";
+  import { setContext } from "svelte";
   import { contextMenuContextKey, triggerDropdownContextKey } from "./contextKeys";
 
   interface Props {

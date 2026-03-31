@@ -1,28 +1,26 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { queries } from "@reintersect/backend/zero";
+  import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import {
     getCoreRowModel,
     getPaginationRowModel,
     type PaginationState,
   } from "@tanstack/table-core";
-  import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import InvitePopover from "./invitePopover.svelte";
-  import { membersTableColumns } from "./index";
+  import { membersTableColumns } from "$lib/components/ui/settings/parts/organisation/membersTable/columns";
+  import InvitePopover from "$lib/components/ui/settings/parts/organisation/membersTable/invitePopover.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
 
-  const membersQuery = useZeroQuery((ctx) =>
+  const membersQuery = useZeroQuery(() =>
     queries.orgs.orgMembers({
-      memberId: ctx.memberId,
-      orgId: ctx.orgId,
       search: debouncedSearchValue.current.trim() || undefined,
-    })
+    }),
   );
 
   const members = $derived(membersQuery.current?.filter((member) => member?.user) ?? []);

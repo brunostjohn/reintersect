@@ -1,5 +1,5 @@
 import { Extension } from "@tiptap/core";
-import { useSuggestionState } from "./suggestionState.svelte";
+import { useSuggestionState } from "$lib/components/tiptap/suggestionState.svelte";
 
 export const ignoreEnter = Extension.create({
   name: "ignoreEnter",

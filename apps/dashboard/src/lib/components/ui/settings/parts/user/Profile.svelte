@@ -1,10 +1,10 @@
 <script lang="ts">
-  import ProfileForm from "./ProfileForm.svelte";
-  import SettingPartContainer from "../../SettingPartContainer.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
+  import ProfileForm from "$lib/components/ui/settings/parts/user/ProfileForm.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 </script>
 
 <SettingPartContainer title="Profile" description="This is how others will see you in Reintersect.">

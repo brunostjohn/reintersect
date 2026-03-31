@@ -1,15 +1,15 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
 import { and, desc, eq, inArray, Subscription } from "@reintersect/database/drizzle";
-import { Drizzle, type DrizzleService } from "@reintersect/effect-services/services";
+import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
 import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
+import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
 import { MemberSchema, OrgSchema } from "@/middleware/org/definition";
-import { BetterAuth, RedisClientService } from "@/services";
-import { AuthMiddlewareImpl } from "../auth/implementation";
-import { OrgMiddlewareImpl } from "../org/implementation";
-import { Paid, PaidMiddleware, PaidRpcMiddleware } from "./definition";
+import { OrgMiddlewareImpl } from "@/middleware/org/implementation";
+import { Paid, PaidMiddleware, PaidRpcMiddleware } from "@/middleware/paid/definition";
+import { BetterAuth } from "@/services";
 
 const cachedPaidSchema = Schema.Struct({
   paid: Schema.Boolean,
@@ -19,7 +19,7 @@ const cachedPaidSchema = Schema.Struct({
   user: UserSchema,
 });
 
-// biome-ignore lint/nursery/useMaxParams: middleware arguments
+// biome-ignore lint/complexity/useMaxParams: middleware arguments
 export const PaidMiddlewareImpl = (
   db: DrizzleService,
   redis: RedisClientService,

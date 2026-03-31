@@ -1,0 +1,40 @@
+{
+  "name": "@reintersect/emails",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsdown",
+    "codegen": "pnpm run build",
+    "dev": "email dev --dir src/ --port 4000",
+    "resend:setup": "email resend setup",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.30.0",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "types": "./dist/index.d.mts"
+    }
+  },
+  "devDependencies": {
+    "@typescript/native-preview": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "react-email": "catalog:",
+    "@react-email/components": "catalog:",
+    "@react-email/tailwind": "catalog:",
+    "@react-email/preview-server": "catalog:",
+    "@react-email/render": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
+  }
+}

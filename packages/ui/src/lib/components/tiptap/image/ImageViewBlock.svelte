@@ -6,22 +6,29 @@
 
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import { cn } from "$lib/utils";
-  import { Info, LoaderCircle, Trash } from "lucide-svelte";
+  import Info from "@lucide/svelte/icons/info";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Trash from "@lucide/svelte/icons/trash";
   import Zoom from "svelte-medium-image-zoom";
+  import { cn } from "$lib/utils";
   import "svelte-medium-image-zoom/dist/styles.css";
-  import { blobUrlToBase64, isUrl, type ElementDimensions, type ImageState } from "./utils";
-  import { useDragResize } from "./dragResize.svelte";
-  import { normalizeUploadResponse } from "../utils";
   import { DEV } from "esm-env";
-  import NodeViewWrapper from "../NodeViewWrapper.svelte";
   import {
     ActionButton,
     ActionWrapper,
     ImageActions,
     ImageOverlay,
     ResizeHandle,
-  } from "./components";
+  } from "$lib/components/tiptap/image/components";
+  import { useDragResize } from "$lib/components/tiptap/image/dragResize.svelte";
+  import {
+    blobUrlToBase64,
+    type ElementDimensions,
+    type ImageState,
+    isUrl,
+  } from "$lib/components/tiptap/image/utils";
+  import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
+  import { normalizeUploadResponse } from "$lib/components/tiptap/utils";
 
   const { editor, node, selected, updateAttributes }: NodeViewProps = $props();
 
@@ -70,7 +77,7 @@
   const containerMaxWidth = $derived(
     containerRef
       ? parseFloat(getComputedStyle(containerRef).getPropertyValue("--editor-width"))
-      : Infinity
+      : Infinity,
   );
 
   const isLink = $derived(isUrl(initialSrc));
@@ -122,7 +129,7 @@
     imageState.imageLoaded = true;
 
     // Update dragResize with actual image dimensions if they weren't set initially
-    if (!initialWidth || !initialHeight) {
+    if (!(initialWidth && initialHeight)) {
       dragResize.updateDimensions(() => ({
         width: initialDisplayWidth,
         height: initialDisplayHeight,
@@ -255,7 +262,7 @@
               alt={node.attrs.alt || ""}
               title={node.attrs.title || ""}
               id={node.attrs.id}
-            />
+            >
           </Zoom>
 
           {#if imageState.isServerUploading}
@@ -287,7 +294,7 @@
             </ActionWrapper>
           {/if}
 
-          {#if !dragResize.isResizing && !imageState.error && !imageState.isServerUploading}
+          {#if !(dragResize.isResizing || imageState.error || imageState.isServerUploading)}
             <ImageActions
               {shouldMerge}
               {isLink}

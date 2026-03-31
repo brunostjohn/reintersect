@@ -34,7 +34,7 @@ class Frecency {
    *   @prop selectedId - String representing the ID of the search result selected.
    */
   save({ searchQuery, selectedId }: SaveParams): void {
-    if (!selectedId || !this._localStorageEnabled) return;
+    if (!(selectedId && this._localStorageEnabled)) return;
 
     const now = Date.now();
 
@@ -108,12 +108,10 @@ class Frecency {
   ): void {
     if (!searchQuery) return;
 
-    const queries = frecency.queries;
+    const { queries } = frecency;
     if (!queries[searchQuery]) queries[searchQuery] = [];
 
-    const previousSelection = queries[searchQuery].find((selection) => {
-      return selection.id === selectedId;
-    });
+    const previousSelection = queries[searchQuery].find((selection) => selection.id === selectedId);
 
     // If this ID was not selected previously for this search query, we'll
     // create a new entry.
@@ -149,7 +147,7 @@ class Frecency {
     selectedId: string,
     now: number,
   ): void {
-    const selections = frecency.selections;
+    const { selections } = frecency;
     const previousSelection = selections[selectedId];
 
     // If this ID was not selected previously, we'll create a new entry.
@@ -185,7 +183,7 @@ class Frecency {
    * @param selectedId - ID of search result the user selected.
    */
   private _cleanUpOldIds(frecency: FrecencyData, selectedId: string): void {
-    const recentSelections = frecency.recentSelections;
+    const { recentSelections } = frecency;
 
     // If frecency already contains the selected ID, shift it to the front.
     if (recentSelections.includes(selectedId)) {
@@ -214,9 +212,9 @@ class Frecency {
       delete frecency.selections[idToRemove];
 
       Object.keys(selectionById.queries).forEach((query) => {
-        frecency.queries[query] = frecency.queries[query].filter((selection) => {
-          return selection.id !== idToRemove;
-        });
+        frecency.queries[query] = frecency.queries[query].filter(
+          (selection) => selection.id !== idToRemove,
+        );
 
         if (frecency.queries[query].length === 0) {
           delete frecency.queries[query];
@@ -260,9 +258,8 @@ class Frecency {
   private _getId(result: any): string {
     if (typeof this._idAttribute === "function") {
       return this._idAttribute(result);
-    } else {
-      return result[this._idAttribute];
     }
+    return result[this._idAttribute];
   }
 
   /**
@@ -281,9 +278,7 @@ class Frecency {
       const frecencyForQuery = searchQuery && this._frecency.queries[searchQuery];
 
       if (frecencyForQuery) {
-        const selection = frecencyForQuery.find((selection) => {
-          return selection.id === resultId;
-        });
+        const selection = frecencyForQuery.find((selection) => selection.id === resultId);
 
         if (selection) {
           (result as any)._frecencyScore = this._calculateScore(
@@ -296,15 +291,15 @@ class Frecency {
       }
 
       // Try calculating frecency score by sub-query match.
-      const subQueries = Object.keys(this._frecency.queries).filter((query) => {
-        return isSubQuery(searchQuery, query);
-      });
+      const subQueries = Object.keys(this._frecency.queries).filter((query) =>
+        isSubQuery(searchQuery, query),
+      );
 
       // Use for-loop to allow early-return.
       for (const subQuery of subQueries) {
-        const selection = this._frecency.queries[subQuery].find((selection) => {
-          return selection.id === resultId;
-        });
+        const selection = this._frecency.queries[subQuery].find(
+          (selection) => selection.id === resultId,
+        );
 
         if (selection) {
           // Reduce the score because this is not an exact query match.
@@ -354,6 +349,7 @@ class Frecency {
   }
 }
 
+// biome-ignore lint/style/noDefaultExport: api compatible with og frecency, idk what to tell u
 export default Frecency;
 export * from "./types";
 export * from "./utils";

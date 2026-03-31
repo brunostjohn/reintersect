@@ -1,37 +1,23 @@
-import { createId } from "@paralleldrive/cuid2";
-import { createHmac } from "crypto";
-import slugify from "slugify";
-import { createRedis, redis } from "./db";
-import { dev } from "./dev";
-import { Config, Effect, Redacted, Option } from "effect";
-import { PrismaService, PrismaConnectionError } from "@reintersect/database";
-import { PersistedFile } from "@effect/platform/Multipart";
-import { FileSystem } from "@effect/platform";
-import { S3Service } from "./services";
-import { GenericError, HashError, MeilisearchError } from "./errors";
-import { generateTenantToken } from "meilisearch/token";
+import type { PersistedFile } from "@effect/platform/Multipart";
 import type { TenantTokenGeneratorOptions } from "meilisearch";
+import { createHmac } from "node:crypto";
+import { FileSystem } from "@effect/platform";
+import { createId } from "@paralleldrive/cuid2";
+import { type PrismaConnectionError, PrismaService } from "@reintersect/database";
+import {
+  GenericError,
+  MeilisearchError,
+  MeilisearchGenericCause,
+} from "@reintersect/effect/errors";
+import { S3Service } from "@reintersect/effect/services";
+import { dev } from "@reintersect/effect/utils";
+import { Config, Effect, Option, Redacted } from "effect";
+import { generateTenantToken } from "meilisearch/token";
+import slugify from "slugify";
+import { HashError } from "@/errors";
+import { createRedis, redis } from "./db";
+
 export { dev };
-
-export * from "./effectUtils";
-
-const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon") => {
-  const subdomain = process.env.APP_STAGE as string;
-  if (subdomain === "production")
-    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
-  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
-};
-
-export const objectIf = <T>(expr: boolean, obj: T | undefined): T | undefined => {
-  if (!expr) return undefined;
-  return obj;
-};
-
-export const appUrl = dev
-  ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`
-  : resolveRootSubdomain("dashboard");
-
-export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
 
 export const createPubSub = async (channel: string, onError?: (err: Error) => void) => {
   const pub = redis;
@@ -153,29 +139,12 @@ export const generateMeilisearchToken = Effect.fn("utils.generateMeilisearchToke
 ) {
   return yield* Effect.tryPromise({
     try: async () => await generateTenantToken(options),
-    catch: (error) => new MeilisearchError({ originalError: Option.some(error) }),
+    catch: (error) =>
+      new MeilisearchError({
+        cause: new MeilisearchGenericCause({
+          originalError: Option.some(error),
+          message: "Failed to generate meilisearch token",
+        }),
+      }),
   });
 });
-
-export const validatePaid = async (orgId: string) => {
-  // TEMPORARILY DISABLED UNTIL MIGRATION IS COMPLETED
-  //
-  // const { result: subscription } = await db.subscription.findFirst({
-  //   where: {
-  //     referenceId: orgId,
-  //     status: {
-  //       in: ["active", "past_due"],
-  //     },
-  //   },
-  //   orderBy: {
-  //     createdAt: "desc",
-  //   },
-  //   take: 1,
-  // });
-
-  // if (!subscription) {
-  //   return new Response("Unauthorized", { status: 401 });
-  // }
-
-  return null;
-};

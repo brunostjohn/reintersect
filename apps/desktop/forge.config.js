@@ -41,7 +41,7 @@ export default {
       },
     ],
     osxNotarize:
-      process.env.CODESIGN_ME_DADDY === "1"
+      process.env.NOTARIZE_ME_DADDY === "1"
         ? {
             appleId: process.env.APPLE_ID,
             appleIdPassword: process.env.APPLE_PASSWORD,

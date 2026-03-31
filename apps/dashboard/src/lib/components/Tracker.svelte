@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import { setUser, getClient, type FeatureFlagsIntegration } from "@sentry/sveltekit";
+  import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
+  import { useZeroQuery } from "$lib/components/zero";
   import { posthog } from "$lib/posthog";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
-  const activeOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const activeOrg = useZeroQuery(() => queries.orgs.current());
 
   $effect(() => {
     if (meMemberQuery.current?.user) {

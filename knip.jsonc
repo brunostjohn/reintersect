@@ -27,9 +27,28 @@
       "project": ["src/**", "lib/**", "!lib/**/__test__/**"],
       "entry": ["src/routes/**/*.ts", "src/routes/**/*.svelte"]
     },
+    "apps/background-jobs": {
+      "project": ["src/**"],
+      "entry": ["src/index.ts"]
+    },
+    "apps/mobile": {
+      "entry": ["entry.js", "app/**/*.ts", "app/**/*.tsx"]
+    },
     // PACKAGES //
     "packages/database": {},
+    "packages/effect": {
+      "project": ["src/**"],
+      "entry": ["src/index.ts"]
+    },
+    "packages/emails": {
+      "project": ["src/**"],
+      "entry": ["src/index.ts"]
+    },
     "packages/frecency": {},
+    "packages/tiptap": {
+      "project": ["src/**"],
+      "entry": ["src/index.ts"]
+    },
     "packages/ui": {
       "ignore": [
         "src/lib/components/ui/**/*.ts",
@@ -39,7 +58,8 @@
     }
   },
   "ignoreWorkspaces": [
-    "packages/better-auth-electron",
+    "packages/bun-plugin-sentry",
+    "packages/drizzle-prisma-generator",
     "packages/effect-atom-svelte",
     "packages/rivetkit-effect",
     "packages/rivetkit-svelte",

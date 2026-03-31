@@ -1,21 +1,18 @@
 import { Rpc, RpcGroup, RpcSerialization, RpcServer } from "@effect/rpc";
-import { ResendError } from "@reintersect/effect-services/errors";
-import { Layer, Schema } from "effect";
 import {
-  BetterAuthError,
-  DbError,
   GenericError,
-  HashError,
-  InviteError,
   MeilisearchError,
   PosthogError,
   RedisError,
+  ResendError,
   S3Error,
   StripeError,
-  UnauthorizedError,
-} from "./errors";
-import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "./middleware/definitions";
-import { InviteSchema, NotificationSchema } from "./schema";
+} from "@reintersect/effect/errors";
+import { NotificationSchema } from "@reintersect/effect/schema";
+import { Layer, Schema } from "effect";
+import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
+import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
+import { HighCommentersSchema, InviteSchema } from "@/schema";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceGetInvite", {
@@ -88,7 +85,7 @@ export class MemberRPC extends RpcGroup.make(
       token: Schema.String,
       hash: Schema.String,
     }),
-    error: Schema.Union(GenericError, HashError, BetterAuthError, S3Error),
+    error: Schema.Union(GenericError, HashError, BetterAuthError, S3Error, DbError),
   }).middleware(OrgRpcMiddleware),
   Rpc.make("GetMeilisearchJWT", {
     success: Schema.Struct({
@@ -144,6 +141,16 @@ export class OrganisationRPC extends RpcGroup.make(
   }),
 ).middleware(OrgRpcMiddleware) {}
 
+export class PostRPC extends RpcGroup.make(
+  Rpc.make("GetHighCommenters", {
+    payload: {
+      postId: Schema.String,
+    },
+    success: HighCommentersSchema,
+    error: Schema.Union(DbError, GenericError, UnauthorizedError),
+  }),
+).middleware(OrgRpcMiddleware) {}
+
 export class NotificationsRPC extends RpcGroup.make(
   Rpc.make("ListenNotifications", {
     error: Schema.Union(RedisError, GenericError),
@@ -184,10 +191,17 @@ const NotificationsHttpProtocol = RpcServer.layerHttpRouter({
   disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const PostHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/post",
+  group: PostRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
   MemberHttpProtocol,
   OrganisationHttpProtocol,
   NotificationsHttpProtocol,
+  PostHttpProtocol,
 );

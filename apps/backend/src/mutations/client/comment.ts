@@ -1,21 +1,17 @@
-import { builder } from "@/zero";
 import { createId } from "@paralleldrive/cuid2";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import {
-  postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId,
-  activeTeamMemberHavingActiveMemberIdAndUserId,
-} from "@/zero/utils";
+import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "@/zero/helpers";
 
 export const commentClientMutators = {
   create: defineEffectMutator(
-    type({
-      content: "unknown.any",
-      postId: "string",
-      id: "string",
-      repliesToId: "string?",
+    Schema.Struct({
+      content: Schema.Any,
+      postId: Schema.String,
+      id: Schema.String,
+      repliesToId: Schema.optional(Schema.String),
     }),
     Effect.fn("comment.create.client")(function* ({
       args: { postId, content, id, repliesToId },
@@ -26,10 +22,7 @@ export const commentClientMutators = {
       const team = yield* tx
         .run(
           builder.team
-            .whereExists(
-              "teamMembers",
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
-            )
+            .whereExists("teamMembers", isActiveTeamMemberBySession({ memberId, userId, orgId }))
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
@@ -44,11 +37,21 @@ export const commentClientMutators = {
         repliesToId,
       });
 
+      const commentCountOld = yield* tx
+        .run(builder.teamMessageBoardPost.where("id", "=", postId).one())
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.andThen(Option.map((post) => post.commentCount)),
+        );
+
+      yield* tx.mutate.teamMessageBoardPost.update({
+        id: postId,
+        commentCount: commentCountOld + 1,
+      });
+
       const teamMember = yield* tx
         .run(
-          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember,
-          )
+          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
             .where("teamId", "=", team.id)
             .one(),
         )
@@ -62,10 +65,7 @@ export const commentClientMutators = {
           .run(
             builder.teamMessageBoardPostCommentThreadSubscriber
               .where("commentId", "=", repliesToId)
-              .whereExists(
-                "teamMember",
-                activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
-              )
+              .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId }))
               .one(),
           )
           .pipe(Effect.map(Option.fromNullable));
@@ -94,10 +94,7 @@ export const commentClientMutators = {
         .run(
           builder.teamMessageBoardPostSubscriber
             .where("postId", "=", postId)
-            .whereExists(
-              "teamMember",
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
-            )
+            .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId }))
             .one(),
         )
         .pipe(Effect.map(Option.fromNullable));
@@ -114,8 +111,8 @@ export const commentClientMutators = {
   ),
 
   delete: defineEffectMutator(
-    type({
-      id: "string",
+    Schema.Struct({
+      id: Schema.String,
     }),
     Effect.fn("comment.delete.client")(function* ({
       args: { id },
@@ -129,14 +126,7 @@ export const commentClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", id)
-            .whereExists(
-              "post",
-              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
-                memberId,
-                userId,
-                orgId,
-              }),
-            )
+            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
             .one(),
         )
         .pipe(
@@ -149,14 +139,26 @@ export const commentClientMutators = {
       yield* tx.mutate.teamMessageBoardPostComment.delete({
         id,
       });
+
+      const commentCountOld = yield* tx
+        .run(builder.teamMessageBoardPost.where("id", "=", comment.postId).one())
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.andThen(Option.map((post) => post.commentCount)),
+        );
+
+      yield* tx.mutate.teamMessageBoardPost.update({
+        id: comment.postId,
+        commentCount: commentCountOld - 1,
+      });
     }),
   ),
 
   subscribeThread: defineEffectMutator(
-    type({
-      commentId: "string",
-      id: "string",
-      receiveNotifications: "boolean",
+    Schema.Struct({
+      commentId: Schema.String,
+      id: Schema.String,
+      receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("comment.subscribeThread.client")(function* ({
       args: { commentId, id, receiveNotifications },
@@ -169,14 +171,7 @@ export const commentClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", commentId)
-            .whereExists(
-              "post",
-              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
-                memberId,
-                userId,
-                orgId,
-              }),
-            )
+            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
             .related("post")
             .one(),
         )
@@ -204,7 +199,7 @@ export const commentClientMutators = {
 
       yield* Option.match(subscriberMaybe, {
         onSome: Effect.fn("comment.subscribeThread.onSome.client")(function* (subscriber) {
-          if (subscriber.receiveNotifications == receiveNotifications) return Effect.succeed(true);
+          if (subscriber.receiveNotifications === receiveNotifications) return Effect.succeed(true);
 
           yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.update({
             id: subscriber.id,
@@ -214,9 +209,7 @@ export const commentClientMutators = {
         onNone: Effect.fn("comment.subscribeThread.onNone.client")(function* () {
           const teamMember = yield* tx
             .run(
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-                builder.teamMember,
-              )
+              isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
                 .where("teamId", "=", postTeamId)
                 .one(),
             )
@@ -233,8 +226,8 @@ export const commentClientMutators = {
     }),
   ),
   markAsRead: defineEffectMutator(
-    type({
-      commentId: "string",
+    Schema.Struct({
+      commentId: Schema.String,
     }),
     Effect.fn("comment.markAsRead.client")(function* ({
       args: { commentId },
@@ -255,9 +248,7 @@ export const commentClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember,
-          )
+          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
             .where("teamId", "=", post.teamId)
             .one(),
         )

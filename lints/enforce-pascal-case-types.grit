@@ -1,0 +1,28 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Enforce PascalCase for type aliases, interfaces, and classes.
+// Suppress per-line with: // biome-ignore plugin/enforce-pascal-case-types: <reason>
+or {
+  // Type aliases: type myType = ... (should be type MyType = ...)
+  `type $name = $_` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Type alias names must be PascalCase", severity="error")
+  },
+  // Interfaces — GritQL can't match interface as a code snippet so we use the CST node.
+  // The span covers the whole declaration since we can't extract the name field.
+  TsInterfaceDeclaration() as $decl where {
+    $decl <: r"(?s)interface\s+[a-z_].*",
+    register_diagnostic(span=$decl, message="Interface names must be PascalCase", severity="error")
+  },
+  // Classes: class myClass { ... }
+  `class $name { $_ }` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Class names must be PascalCase", severity="error")
+  },
+  // Classes with extends: class myClass extends Foo { ... }
+  `class $name extends $_ { $_ }` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Class names must be PascalCase", severity="error")
+  }
+}

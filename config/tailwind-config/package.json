@@ -2,6 +2,9 @@
   "name": "@reintersect/tailwind-config",
   "module": "index.ts",
   "type": "module",
+  "scripts": {
+    "typecheck:ci": "tsc --noEmit"
+  },
   "peerDependencies": {
     "typescript": "catalog:"
   },

@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import { toast } from "svelte-sonner";
-  import { cn } from "$lib/utils";
-  import NodeViewWrapper from "../../NodeViewWrapper.svelte";
-  import { formatFileSize } from "../utils";
-  import FileActions from "./FileActions.svelte";
   import { DEV } from "esm-env";
+  import { toast } from "svelte-sonner";
+  import FileActions from "$lib/components/tiptap/file/components/FileActions.svelte";
+  import { formatFileSize } from "$lib/components/tiptap/file/utils";
+  import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
+  import { cn } from "$lib/utils";
 
   const { node, selected }: NodeViewProps = $props();
 
@@ -20,7 +20,7 @@
     const response = await fetch(src);
     if (!response.ok) throw new Error("Failed to fetch image");
     const blob = await response.blob();
-    const extension = blob.type.split(/\/|\+/)[1];
+    const [, extension] = blob.type.split(/\/|\+/);
     return { blob, extension };
   };
 
@@ -29,8 +29,9 @@
 
   const handleDataUrl = (src: string) => {
     const [header, base64Data] = src.split(",");
-    const mimeType = header.split(":")[1].split(";")[0];
-    const extension = mimeType.split("/")[1];
+    const [, mimeType] = header.split(":");
+    const [cleanMimeType] = mimeType.split(";");
+    const [, extension] = cleanMimeType.split("/");
     const byteCharacters = atob(base64Data);
     const byteArray = new Uint8Array(byteCharacters.length);
 
@@ -42,7 +43,7 @@
     return { blob, extension };
   };
 
-  const savefile = async (blob: Blob, name: string, extension: string) => {
+  const savefile = (blob: Blob, name: string, extension: string) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -85,9 +86,7 @@
     <div class="flex flex-col items-start gap-1">
       <div class="file-name">{title}</div>
 
-      <div class="file-size text-xs text-muted-foreground">
-        {fileSize}
-      </div>
+      <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
     </div>
   </div>
 </NodeViewWrapper>

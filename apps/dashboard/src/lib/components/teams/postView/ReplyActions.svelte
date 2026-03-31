@@ -1,22 +1,22 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries, mutators } from "@reintersect/backend/zero";
-  import ReplyActionButtonWithTooltip from "./ReplyActionButtonWithTooltip.svelte";
-  import { Ellipsis, ReplyIcon, SmilePlus } from "@reintersect/ui/icons";
-  import ReactionPicker from "./ReactionPicker.svelte";
-  import { Popover, DropdownContextMenu } from "@reintersect/ui";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
-  import { useZero } from "$lib/components/zero";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import ReplyIcon from "@lucide/svelte/icons/reply";
+  import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { DropdownContextMenu, Popover } from "@reintersect/ui";
   import { fade } from "svelte/transition";
+  import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
+  import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     reply:
-      | Omit<
-          NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number],
-          "replies"
-        >
-      | NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
     hovering: boolean;
     onReplyClick?: () => void;
     dropdownOpen: boolean;
@@ -44,7 +44,7 @@
         emoji: e.skins[0].native,
         commentId: reply.id,
         id: createId(),
-      })
+      }),
     );
   };
 </script>
@@ -77,6 +77,7 @@
           reversePropsOrder
           icon={Ellipsis}
           tooltip="More options"
+          {...testIdProps("replyMoreOptions")}
           {...dropdownProps}
         />
       {/snippet}

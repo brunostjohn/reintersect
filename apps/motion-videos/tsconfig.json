@@ -6,8 +6,16 @@
     "declaration": true,
     "declarationMap": true,
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "src",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "remotion.config.ts", "postcss.config.js"]
+  "exclude": ["node_modules", "dist", ".turbo", "build"],
+  "references": [
+    {
+      "path": "../../config/tailwind-config"
+    }
+  ]
 }

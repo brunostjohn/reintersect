@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { generateMySqlSchema } from "../mysql";
 import {
   allTypesModel,
   createMockOptions,
@@ -10,7 +9,8 @@ import {
   userModelWithPosts,
   userRoleModel,
   userWithRoleModel,
-} from "./test-fixtures";
+} from "@/util/generators/__tests__/test-fixtures";
+import { generateMySqlSchema } from "@/util/generators/mysql";
 
 describe("generateMySqlSchema", () => {
   describe("basic table generation", () => {

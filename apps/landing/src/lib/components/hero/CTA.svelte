@@ -1,6 +1,8 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Mail from "@lucide/svelte/icons/mail";
+  import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
   import { Button } from "@reintersect/ui";
-  import { LoaderCircle, Mail, SendHorizonal } from "@reintersect/ui/icons";
   import { fade } from "svelte/transition";
 
   let email = $state("");
@@ -57,7 +59,7 @@
             class="h-14 w-full bg-transparent pl-12 focus:outline-none"
             type="email"
             bind:value={email}
-          />
+          >
 
           <div class="md:pr-1.5 lg:pr-0">
             <Button

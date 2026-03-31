@@ -1,10 +1,13 @@
+// @ts-nocheck
+// TODO: FIX HIM
+
 import type { queries } from "@reintersect/backend/zero";
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Array, Option, pipe, Record } from "effect";
 import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
 interface UseUnreadCommentsOptions {
-  post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
+  post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 }
 
 class UnreadCommentsStore {
@@ -24,7 +27,7 @@ class UnreadCommentsStore {
     if (!this.#post.subscribers?.lastSeenReplyTime) return 0;
 
     const [parentComments, childComments] = pipe(
-      this.#post.comments,
+      this.#post.replies,
       Array.partition((comment) => !!comment.repliesToId),
     );
 

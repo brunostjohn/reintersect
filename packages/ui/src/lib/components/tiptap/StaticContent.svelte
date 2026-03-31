@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { useStaticDocument } from "$lib/hooks/useStaticDocument.svelte";
-  import type { ExtensionType } from "./extensions";
-  import type { ExtensionConfig } from "./extensions";
-  import { getAllContexts } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import type { ExtensionConfig, ExtensionType } from "$lib/components/tiptap/extensions";
+  import { getAllContexts } from "svelte";
+  import { useStaticDocument } from "$lib/hooks/useStaticDocument.svelte";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;

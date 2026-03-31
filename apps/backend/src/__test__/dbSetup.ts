@@ -1,4 +1,4 @@
-import { generateDbInitSql } from "./dbSetupHelpers";
+import { generateDbInitSql } from "@/__test__/dbSetupHelpers";
 
 export async function setup() {
   console.log("🔧 Setting up test environment...");

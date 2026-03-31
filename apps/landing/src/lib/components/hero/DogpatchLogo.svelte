@@ -14,6 +14,7 @@
   viewBox="0 0 696 208.8"
   fill="currentColor"
 >
+  <title>Dogpatch</title>
   <defs>
     <style>
       .cls-1,

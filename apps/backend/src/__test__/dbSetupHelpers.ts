@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
 import { exec } from "node:child_process";
-import { promisify } from "node:util";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { cwd } from "node:process";
-import { tmpdir } from "node:os";
+import { promisify } from "node:util";
 
 const execAsync = promisify(exec);
 

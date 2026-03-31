@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Toggle, Tooltip } from "@reintersect/ui";
-  import type { Snippet } from "svelte";
+  import type { Tiptap } from "@reintersect/ui/tiptap";
   import type { Editor } from "@tiptap/core";
-  import type { Tiptap } from "@reintersect/ui";
+  import type { Snippet } from "svelte";
+  import { Toggle, Tooltip } from "@reintersect/ui";
 
   interface Props {
     // LUCIDE HAVENT UPDATED THEIR FUCKING TYPES YET JESUS FUCK ITS BEEN MONTHS
@@ -58,7 +58,7 @@
   const optionKey = "⌥";
 
   const modifier = $derived(
-    (command ? commandKey : "") + (shift ? shiftKey : "") + (option ? optionKey : "")
+    (command ? commandKey : "") + (shift ? shiftKey : "") + (option ? optionKey : ""),
   );
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const modifierKey = $derived(modifier + key);

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Toggle, Tooltip } from "$lib/components/ui";
   import type { Component } from "svelte";
+  import { Toggle, Tooltip } from "$lib/components/ui";
 
   interface Props {
     label: string;

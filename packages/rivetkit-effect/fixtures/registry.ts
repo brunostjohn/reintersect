@@ -1,6 +1,6 @@
+import { counter } from "@fixtures/counter";
+import { simple } from "@fixtures/simple";
 import { setup } from "rivetkit";
-import { counter } from "./counter";
-import { simple } from "./simple";
 
 export const registry = setup({
   use: { counter, simple },

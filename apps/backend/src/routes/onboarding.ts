@@ -1,10 +1,12 @@
-import { uploadUserImage } from "@/utils";
 import { HttpApiBuilder } from "@effect/platform";
-import { Api } from "@/api";
-import { Effect, Option } from "effect";
-import { GenericError, UnauthorizedError } from "@/errors";
-import { BetterAuth, PosthogService } from "@/services";
 import { PrismaService } from "@reintersect/database";
+import { GenericError } from "@reintersect/effect/errors";
+import { PosthogService } from "@reintersect/effect/services";
+import { Effect, Option } from "effect";
+import { Api } from "@/api";
+import { UnauthorizedError } from "@/errors";
+import { BetterAuth } from "@/services";
+import { uploadUserImage } from "@/utils";
 
 export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handlers) =>
   handlers.handle(
@@ -17,7 +19,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
 
         const { session, user } = yield* auth.session.get();
 
-        if (!user || !session) {
+        if (!(user && session)) {
           return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
         }
 

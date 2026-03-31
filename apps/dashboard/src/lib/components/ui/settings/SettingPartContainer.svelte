@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Separator } from "@reintersect/ui";
   import type { Snippet } from "svelte";
+  import { Separator } from "@reintersect/ui";
 
   interface Props {
     title?: string;

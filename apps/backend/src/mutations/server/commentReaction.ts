@@ -1,15 +1,14 @@
+import { assertCuid } from "@reintersect/effect/utils";
+import { Effect, Schema } from "effect";
+import { commentReactionClientMutators } from "@/mutations/client/commentReaction";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { type } from "arktype";
-import { Effect } from "effect";
-import { assertCuid } from "@/effectUtils";
-import { commentReactionClientMutators } from "../client";
 
 export const commentReactionServerMutators = {
   create: defineServerEffectMutator(
-    type({
-      emoji: "string",
-      commentId: "string",
-      id: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      commentId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("commentReaction.create.server")(function* ({
       args: { emoji, commentId, id },

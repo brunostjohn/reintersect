@@ -1,7 +1,7 @@
-import { default as pino, transport } from "pino";
-import { dev } from "./dev";
+import { dev } from "@reintersect/effect/utils";
 import { Logger } from "effect";
-import { env } from "./env";
+import { default as pino, transport } from "pino";
+import { env } from "@/env";
 
 export const log = pino(
   dev

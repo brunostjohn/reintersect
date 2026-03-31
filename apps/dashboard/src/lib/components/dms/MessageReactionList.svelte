@@ -1,9 +1,12 @@
 <script lang="ts">
-  import type { MessagesWithPersonResult } from "@reintersect/backend/zero";
-  import MessageReaction from "./MessageReaction.svelte";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import MessageReaction from "$lib/components/dms/MessageReaction.svelte";
 
   interface Props {
-    reactions: MessagesWithPersonResult[number]["reactions"];
+    reactions: NonNullable<
+      NonNullable<QueryResultType<typeof queries.people.messagesPaginated>>[number]["reactions"]
+    >;
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
     messageId: string;
@@ -22,13 +25,18 @@
 
         return acc;
       },
-      {} as Record<string, MessagesWithPersonResult[number]["reactions"][number][]>
-    )
+      {} as Record<
+        string,
+        NonNullable<
+          NonNullable<QueryResultType<typeof queries.people.messagesPaginated>>[number]["reactions"]
+        >[number][]
+      >,
+    ),
   );
 </script>
 
 <div class="flex flex-wrap items-center gap-1 pb-2 pt-1">
-  {#each Object.entries(groupedReactions) as [emoji, reactions] (emoji)}
+  {#each Object.entries(groupedReactions) as [ emoji, reactions ] (emoji)}
     <MessageReaction
       {reactions}
       {emoji}

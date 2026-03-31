@@ -1,24 +1,28 @@
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { assertCuid } from "@/effectUtils";
-import { teamMemberClientMutators } from "@/mutations/client";
-import { BackgroundJobs, Notifications, PosthogService } from "@/services";
-import { CreateTeamMemberDeleteKey } from "@/worker/notifications/utils";
-import { builder } from "@/zero";
+import {
+  BackgroundJobs,
+  CreateTeamMemberDeleteKey,
+  Notifications,
+} from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { PosthogService, RedisClientService } from "@reintersect/effect/services";
+import { assertCuid } from "@reintersect/effect/utils";
+import { Effect, Option, Schema } from "effect";
+import { teamMemberClientMutators } from "@/mutations/client/teamMember";
+import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { TransactionService } from "@/zero/effect/txnService";
 
 export const teamMemberServerMutators = {
   add: defineServerEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
-      id: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
       const notify = yield* Notifications;
+      const redis = yield* RedisClientService;
 
       yield* Effect.log(
         { teamSlug, memberId, id, addedBy: ctx.memberId, orgId: ctx.orgId },
@@ -35,6 +39,9 @@ export const teamMemberServerMutators = {
 
       if (team.pipe(Option.isSome)) {
         const teamData = yield* team;
+
+        yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
+        yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
         yield* notify("added-to-circle", {
           payload: {
@@ -62,14 +69,15 @@ export const teamMemberServerMutators = {
     }),
   ),
   remove: defineServerEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
     }),
     Effect.fn("teamMember.remove.server")(function* ({ args: { teamSlug, memberId }, ctx }) {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
       const schedule = yield* BackgroundJobs;
+      const redis = yield* RedisClientService;
 
       yield* Effect.log(
         { teamSlug, memberId, removedBy: ctx.memberId, orgId: ctx.orgId },
@@ -86,6 +94,9 @@ export const teamMemberServerMutators = {
 
       if (team.pipe(Option.isSome)) {
         const teamData = yield* team;
+
+        yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
+        yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
         yield* schedule("remove-notifications", {
           payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
@@ -109,10 +120,10 @@ export const teamMemberServerMutators = {
     }),
   ),
   updateRole: defineServerEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
-      role: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
+      role: Schema.String,
     }),
     Effect.fn("teamMember.updateRole.server")(function* ({
       args: { teamSlug, memberId, role },

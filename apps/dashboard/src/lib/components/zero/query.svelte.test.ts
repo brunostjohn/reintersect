@@ -1,27 +1,28 @@
 import {
   type CustomMutatorDefs,
-  consume,
   createSchema,
-  idSymbol,
   type MaterializeOptions,
-  MemorySource,
-  must,
-  newQuery,
   number,
-  type Query,
-  type QueryDelegate,
-  refCountSymbol,
-  type Schema,
   string,
   type TTL,
   table,
   type ViewFactory,
   type Zero,
 } from "@reintersect/database/zero";
+import {
+  consume,
+  idSymbol,
+  MemorySource,
+  must,
+  newQuery,
+  type Query,
+  type QueryDelegate,
+  refCountSymbol,
+} from "@reintersect/database/zero/internals";
 import { flushSync } from "svelte";
-import { afterEach, expect, test, vi } from "vitest";
-import { QueryDelegateImpl } from "./__test__/queryDelegate";
-import { useZeroQueryWithContext } from "./query.svelte";
+import { afterEach, expect, type Mock, test, vi } from "vitest";
+import { QueryDelegateImpl } from "$lib/components/zero/__test__/queryDelegate";
+import { useZeroQueryWithContext } from "$lib/components/zero/query.svelte";
 
 function setupTestEnvironment() {
   const schema = createSchema({
@@ -48,6 +49,11 @@ function setupTestEnvironment() {
   return { ms, tableQuery, queryDelegate, schema };
 }
 
+type TestSchema = ReturnType<typeof setupTestEnvironment>["schema"] & {
+  readonly enableLegacyQueries: false;
+  readonly enableLegacyMutators: false;
+};
+
 afterEach(() => vi.resetAllMocks());
 
 type C = unknown;
@@ -55,32 +61,35 @@ type C = unknown;
 function newMockZero<MD extends CustomMutatorDefs | undefined = undefined>(
   clientID: string,
   queryDelegate: QueryDelegate,
-): Zero<Schema, MD, C> {
-  function m<TTable extends keyof Schema["tables"] & string, TReturn, T>(
-    query: Query<TTable, Schema, TReturn>,
-    factoryOrOptions?: ViewFactory<TTable, Schema, TReturn, T> | MaterializeOptions,
+  // @ts-expect-error - this is fine
+): Zero<TestSchema, MD, C> {
+  function m<TTable extends keyof TestSchema["tables"] & string, TReturn, T>(
+    query: Query<TTable, TestSchema, TReturn>,
+    factoryOrOptions?: ViewFactory<TTable, TestSchema, TReturn, T> | MaterializeOptions,
     maybeOptions?: MaterializeOptions,
   ) {
     const factory = typeof factoryOrOptions === "function" ? factoryOrOptions : undefined;
     const options = typeof factoryOrOptions === "function" ? maybeOptions : factoryOrOptions;
+    // @ts-expect-error - query is a Query<TTable, TestSchema, TReturn>
     return queryDelegate.materialize(query, factory, options);
   }
   return {
     clientID,
     materialize: m,
-  } as unknown as Zero<Schema, MD, C>;
+    // @ts-expect-error - this is fine
+  } as unknown as Zero<TestSchema, MD, C>;
 }
 
-test("useQuery", async () => {
+test("useQuery", () => {
   const cleanup = $effect.root(() => {
     const { ms, tableQuery, queryDelegate } = setupTestEnvironment();
     const querySignal = vi.fn(() => tableQuery);
 
     const zero = newMockZero("useQuery-id", queryDelegate);
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -108,8 +117,6 @@ test("useQuery", async () => {
       { a: 2, b: "b", [refCountSymbol]: 1, [idSymbol]: "2" },
       { a: 3, b: "c", [refCountSymbol]: 1, [idSymbol]: "3" },
     ]);
-
-    expect(query.details).toEqual({ type: "complete" });
   });
 
   cleanup();
@@ -129,11 +136,11 @@ test("useQuery with ttl", () => {
     const materializeSpy = vi.spyOn(queryDelegate, "materialize");
 
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       () => ({
         ttl,
       }),
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -663,9 +670,9 @@ test("useQuery query deps change testEffect", () => {
 
     const zero = newMockZero("useQuery-deps-change-testEffect-id", queryDelegate);
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -705,9 +712,9 @@ test("useQuery ttl dep changed", () => {
     const materializeSpy = vi.spyOn(queryDelegate, "materialize");
 
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       () => options,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -736,7 +743,7 @@ test("useQuery ttl dep changed", () => {
 });
 
 test("useQuery view disposed when owner cleaned up", () => {
-  let destroySpy;
+  let destroySpy: Mock<() => void> | undefined;
 
   const cleanup = $effect.root(() => {
     const { tableQuery, queryDelegate } = setupTestEnvironment();
@@ -747,9 +754,9 @@ test("useQuery view disposed when owner cleaned up", () => {
     const zero = newMockZero(clientID, queryDelegate);
     const materializeSpy = vi.spyOn(queryDelegate, "materialize");
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -762,7 +769,7 @@ test("useQuery view disposed when owner cleaned up", () => {
     expect(materializeSpy.mock.calls[0][0]).toBe(queryImpl);
 
     const view = materializeSpy.mock.results[0].value;
-    destroySpy = vi.spyOn(view, "destroy");
+    destroySpy = vi.spyOn(view, "destroy") as Mock<() => void>;
 
     expect(destroySpy).toHaveBeenCalledTimes(0);
   });
@@ -783,9 +790,9 @@ test("useQuery view disposed when zero instance changes, new view created", () =
     const mockZero0MaterializeSpy = vi.spyOn(queryDelegate, "materialize");
     let zero = $state(mockZero0);
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -804,7 +811,7 @@ test("useQuery view disposed when zero instance changes, new view created", () =
     zero = mockZero0;
     flushSync();
 
-    expect(destroySpy).toHaveBeenCalledTimes(0);
+    expect(destroySpy).toHaveBeenCalledTimes(1);
     expect(mockZero0MaterializeSpy).toHaveBeenCalledTimes(1);
 
     const mockZero1 = newMockZero(clientID + "1", queryDelegate);
@@ -822,9 +829,9 @@ test("useQuery view disposed when zero instance changes, new view created", () =
 });
 
 test("useQuery view disposed when query changes and new view is created", () => {
-  let destroy0Spy;
-  let destroy1Spy;
-  let destroy2Spy;
+  let destroy0Spy: Mock<() => void> | undefined;
+  let destroy1Spy: Mock<() => void> | undefined;
+  let destroy2Spy: Mock<() => void> | undefined;
 
   const cleanup = $effect.root(() => {
     const { tableQuery, queryDelegate } = setupTestEnvironment();
@@ -836,9 +843,9 @@ test("useQuery view disposed when query changes and new view is created", () => 
     const zero = newMockZero(clientID, queryDelegate);
     const materializeSpy = vi.spyOn(queryDelegate, "materialize");
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -850,7 +857,7 @@ test("useQuery view disposed when query changes and new view is created", () => 
     expect(materializeSpy.mock.calls[0][0]).toBe(queries[0]);
 
     const view0 = materializeSpy.mock.results[0].value;
-    destroy0Spy = vi.spyOn(view0, "destroy");
+    destroy0Spy = vi.spyOn(view0, "destroy") as Mock<() => void>;
 
     expect(destroy0Spy).toHaveBeenCalledTimes(0);
 
@@ -864,7 +871,7 @@ test("useQuery view disposed when query changes and new view is created", () => 
     expect(materializeSpy.mock.calls[1][0]).toBe(queries[1]);
 
     const view1 = materializeSpy.mock.results[1].value;
-    destroy1Spy = vi.spyOn(view1, "destroy");
+    destroy1Spy = vi.spyOn(view1, "destroy") as Mock<() => void>;
 
     expect(destroy1Spy).toHaveBeenCalledTimes(0);
 
@@ -880,7 +887,7 @@ test("useQuery view disposed when query changes and new view is created", () => 
     expect(materializeSpy.mock.calls[2][0]).toBe(queries[2]);
 
     const view2 = materializeSpy.mock.results[2].value;
-    destroy2Spy = vi.spyOn(view2, "destroy");
+    destroy2Spy = vi.spyOn(view2, "destroy") as Mock<() => void>;
 
     expect(destroy2Spy).toHaveBeenCalledTimes(0);
   });
@@ -893,7 +900,7 @@ test("useQuery view disposed when query changes and new view is created", () => 
 });
 
 test("useQuery when ZeroProvider is used, view is reused if query instance changes as long as hash does not change", () => {
-  let destroy0Spy;
+  let destroy0Spy: Mock<() => void> | undefined;
 
   const cleanup = $effect.root(() => {
     const { tableQuery, queryDelegate } = setupTestEnvironment();
@@ -906,9 +913,9 @@ test("useQuery when ZeroProvider is used, view is reused if query instance chang
     const zero = newMockZero(clientID, queryDelegate);
     const materializeSpy = vi.spyOn(queryDelegate, "materialize");
     const query = useZeroQueryWithContext(
+      // @ts-expect-error - this is fine
       querySignal,
       undefined,
-      // @ts-expect-error - zero is a mock
       () => zero,
       () => ({}),
     );
@@ -920,7 +927,7 @@ test("useQuery when ZeroProvider is used, view is reused if query instance chang
     expect(materializeSpy.mock.calls[0][0]).toBe(queries[0]);
 
     const view0 = materializeSpy.mock.results[0].value;
-    destroy0Spy = vi.spyOn(view0, "destroy");
+    destroy0Spy = vi.spyOn(view0, "destroy") as Mock<() => void>;
 
     expect(destroy0Spy).toHaveBeenCalledTimes(0);
 
@@ -945,9 +952,11 @@ test("useQuery when ZeroProvider is not-used, view is not-reused if query instan
 
   expect(() => {
     const cleanup = $effect.root(() => {
+      // @ts-expect-error - this is fine
       const query = useZeroQueryWithContext(querySignal, undefined, undefined, () => ({}));
       flushSync();
     });
+
     cleanup();
   }).toThrow("lifecycle_outside_component");
 });

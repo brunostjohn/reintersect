@@ -1,13 +1,13 @@
-import Root from "./avatar.svelte";
-import Image from "./avatar-image.svelte";
-import Fallback from "./avatar-fallback.svelte";
+import Root from "$lib/components/ui/avatar/avatar.svelte";
+import Fallback from "$lib/components/ui/avatar/avatar-fallback.svelte";
+import Image from "$lib/components/ui/avatar/avatar-image.svelte";
 
 export {
-  Root,
-  Image,
   Fallback,
+  Fallback as AvatarFallback,
+  Image,
+  Image as AvatarImage,
+  Root,
   //
   Root as Avatar,
-  Image as AvatarImage,
-  Fallback as AvatarFallback,
 };

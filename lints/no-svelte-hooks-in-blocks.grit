@@ -1,0 +1,79 @@
+or {
+  `if ($condition) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside if blocks, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `if ($condition) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside if blocks, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `if ($condition) { $body } else { $elseBody }` where {
+    or {
+      $body <: contains `$fn($args)` where {
+        $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+        register_diagnostic(span=$fn, message="Don't call hooks inside if blocks, they should be called at the top level of your component or constructor", severity="error")
+      },
+      $elseBody <: contains `$fn($args)` where {
+        $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+        register_diagnostic(span=$fn, message="Don't call hooks inside else blocks, they should be called at the top level of your component or constructor", severity="error")
+      }
+    }
+  },
+  `if ($condition) { $body } else { $elseBody }` where {
+    or {
+      $body <: contains `watch.pre($args)` where {
+        register_diagnostic(message="Don't call hooks inside if blocks, they should be called at the top level of your component or constructor", severity="error")
+      },
+      $elseBody <: contains `watch.pre($args)` where {
+        register_diagnostic(message="Don't call hooks inside else blocks, they should be called at the top level of your component or constructor", severity="error")
+      }
+    }
+  },
+  `for ($init; $condition; $update) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside for loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `for ($init; $condition; $update) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside for loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `for ($item of $iterable) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside for...of loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `for ($item of $iterable) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside for...of loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `for ($item in $iterable) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside for...in loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `for ($item in $iterable) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside for...in loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `while ($condition) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside while loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `while ($condition) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside while loops, they should be called at the top level of your component or constructor", severity="error")
+    }
+  }
+}

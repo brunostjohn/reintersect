@@ -9,6 +9,4 @@
   }: WithElementRef<HTMLAttributes<HTMLLIElement>> = $props();
 </script>
 
-<li bind:this={ref} data-sidebar="menu-sub-item" {...restProps}>
-  {@render children?.()}
-</li>
+<li bind:this={ref} data-sidebar="menu-sub-item" {...restProps}>{@render children?.()}</li>

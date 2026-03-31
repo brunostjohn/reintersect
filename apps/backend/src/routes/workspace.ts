@@ -1,6 +1,7 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle } from "@reintersect/effect-services";
+import { Drizzle } from "@reintersect/effect";
+import { PosthogService } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { DbError, InviteError } from "@/errors";
@@ -12,7 +13,7 @@ import {
   PaidMiddlewareLive,
 } from "@/middleware";
 import { WorkspaceRPC } from "@/rpc";
-import { BetterAuth, PosthogService } from "@/services";
+import { BetterAuth } from "@/services";
 import { genOrgSlug, uploadOrgImage } from "@/utils";
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
@@ -90,7 +91,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const db = yield* PrismaService;
 
           yield* auth.hasPermission({
-            permission: {
+            permissions: {
               organization: ["update"],
             },
           });
@@ -140,7 +141,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const posthog = yield* PosthogService;
 
           yield* auth.hasPermission({
-            permission: {
+            permissions: {
               organization: ["update"],
             },
           });

@@ -1,8 +1,8 @@
+import type { Notification as NotificationType } from "@reintersect/effect/schema";
 import { tipc } from "@egoist/tipc/main";
-import type { NotificationsResult } from "@reintersect/backend/zero";
-import { app, nativeImage, Notification } from "electron";
+import { app, Notification, nativeImage } from "electron";
 import { z } from "zod";
-import { openUrl } from ".";
+import { windowRef } from "@/windowRef";
 
 const t = tipc.create();
 
@@ -20,10 +20,7 @@ const newCirclePostSchema = z.object({
   workflow: z.literal("new-circle-post"),
 });
 
-const resolveTitleSubtitle = ({
-  data,
-  subject,
-}: Pick<NotificationsResult[number], "data" | "subject">) => {
+const resolveTitleSubtitle = ({ data, subject }: Pick<NotificationType, "data" | "subject">) => {
   const newCirclePost = newCirclePostSchema.safeParse(data);
 
   if (newCirclePost.success) {
@@ -44,7 +41,7 @@ const resolveTitleSubtitle = ({
 // normal ipc isn't type safe at all so this is a way to make it less of a mess.
 export const router = {
   notify: t.procedure
-    .input<NotificationsResult[number]>()
+    .input<NotificationType>()
     .action(async ({ input: { avatar: avatarUrl, body, subject, data, redirectUrl } }) => {
       const avatar = await getAvatarIfExists(avatarUrl);
       const { title, subtitle } = resolveTitleSubtitle({ data, subject });
@@ -59,7 +56,7 @@ export const router = {
       notification.once("click", () => {
         notification.close();
         if (redirectUrl) {
-          openUrl(redirectUrl);
+          windowRef.current?.webContents.send("requestNavigate", redirectUrl);
         }
       });
 
@@ -71,13 +68,14 @@ export const router = {
         success: true,
       };
     }),
+  // biome-ignore lint/suspicious/useAwait: tipc requires an async action
   setBadgeCount: t.procedure.input<number>().action(async ({ input }) => {
     if (input === 0) {
-      app.dock.setBadge("");
+      app.dock?.setBadge("");
       return;
     }
 
-    app.dock.setBadge(input.toString());
+    app.dock?.setBadge(input.toString());
   }),
 };
 

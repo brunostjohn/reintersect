@@ -22,6 +22,7 @@ jobs:
       - name: Comment PR
         uses: thollander/actions-comment-pull-request@v3
         with:
+          comment-tag: prod-warning
           message: |
             # FUCKING DANGEROUS 🚨
 
@@ -31,194 +32,124 @@ jobs:
 
             Avoid fucking up production please.
 
-  # check-migrations:
-  #   name: Check migrations 📝
-  #   runs-on: ubuntu-latest
-  #   if: ${{ !github.event.pull_request.draft }}
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #       name: Checkout 🔍
-  #     - name: Configure dev AWS credentials 🔑
-  #       uses: aws-actions/configure-aws-credentials@v1
-  #       with:
-  #         aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID_DEV }}
-  #         aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY_DEV }}
-  #         aws-region: eu-west-1
-  #     - name: Cache Turbo 💾
-  #       uses: actions/cache@v4
-  #       with:
-  #         path: .turbo
-  #         key: ${{ runner.os }}-turbo-${{ github.sha }}
-  #         restore-keys: |
-  #           ${{ runner.os }}-turbo-
-  #     - uses: oven-sh/setup-bun@v2
-  #       name: Install Bun 🍯
-  #     - name: Install Node 🌍
-  #       uses: actions/setup-node@v4
-  #       with:
-  #         node-version: "24.2.0"
-  #     - name: Enable Corepack 🧳
-  #       run: |
-  #         npm install -g corepack
-  #         corepack enable
-  #     - name: Get pnpm store directory 📁
-  #       shell: bash
-  #       run: |
-  #         echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-  #     - uses: actions/cache@v3
-  #       name: Setup pnpm cache 💾
-  #       with:
-  #         path: ${{ env.STORE_PATH }}
-  #         key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-  #         restore-keys: |
-  #           ${{ runner.os }}-pnpm-store-
-  #     - name: Install dependencies 📦
-  #       run: pnpm install
-  #     - uses: JarvusInnovations/background-action@v1
-  #       name: Connect to database 🔗
-  #       with:
-  #         run: |
-  #           pnpm basti connect database-dev-noprofile &
-  #         wait-on: |
-  #           tcp:localhost:5432
-  #         tail: true
-  #         log-output-resume: stderr
-  #         wait-for: 5m
-  #         log-output: stderr,stdout
-  #         log-output-if: failure
-  #         working-directory: packages/database
-  #     - name: Check migrations 📝
-  #       run: pnpm turbo run db:migrate:check
-  #       env:
-  #         DATABASE_URL: postgres://postgres:${{ secrets.DATABASE_DEV_PASSWORD }}@localhost:5432/reintersect
+  check-migrations:
+    name: Check if migrations have been generated 📝
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    if: ${{ !github.event.pull_request.draft }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - uses: oven-sh/setup-bun@v2
+        name: Install Bun 🍯
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Run a Postgres container 🐘
+        run: docker run -d --rm --name postgres-migrations -p 5437:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=postgres postgres:16
+      - name: Wait for Postgres to be ready 🐘
+        run: until docker exec postgres-migrations pg_isready -U postgres; do sleep 1; done
+      - name: Run existing migrations 📝
+        run: cd packages/database && pnpm prisma migrate deploy
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5437/postgres
+      - name: Check if migrations are up to date 📝
+        id: check-migrations
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5437/postgres
+          PRISMA_HIDE_UPDATE_MESSAGE: 1
+        run: |
+          set +e
+          cd packages/database
+          DIFF_OUTPUT="$(pnpm prisma migrate diff --from-config-datasource --to-schema ./prisma 2>&1)"
+          set -e
+          printf '%s\n' "$DIFF_OUTPUT" | grep -v '^Loaded Prisma config from' | sed '/./,$!d' > "$GITHUB_WORKSPACE/migration-diff.txt"
+          if printf '%s\n' "$DIFF_OUTPUT" | grep -q 'No difference detected'; then
+            exit 0
+          fi
+          exit 1
+      - name: Prepare migration failure comment 📝
+        id: migration-failure-comment
+        if: failure() && steps.check-migrations.conclusion == 'failure'
+        run: |
+          DELIM="MIGRATION_COMMENT_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_EOF"
+          {
+            echo "body<<$DELIM"
+            echo '# ‼️ Migrations are not up to date 🚨'
+            echo ''
+            echo "You need to update migrations before merging this PR. If you don't, you might break staging/production."
+            echo ''
+            echo '### `prisma migrate diff` (schema vs. applied migrations)'
+            echo ''
+            echo '```sql'
+            cat "$GITHUB_WORKSPACE/migration-diff.txt"
+            echo '```'
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+      - name: Warn if migrations are not up to date 🔔
+        if: failure() && steps.check-migrations.conclusion == 'failure'
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: migrations
+          message: ${{ steps.migration-failure-comment.outputs.body }}
+      - name: Be okay with the migrations 🔔
+        if: success() && steps.check-migrations.conclusion == 'success'
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: migrations
+          message: |
+            # ✅ Migrations are up to date 🔔
+            Migrations are up to date. You can merge this PR.
+      - name: Stop Postgres container 🐘
+        if: always()
+        run: docker stop postgres-migrations
 
   lint:
     name: Lint 📝
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     permissions:
       contents: read
-    #   pull-requests: write
+      pull-requests: write
+      checks: write
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         name: Checkout 🔍
-      - name: Cache Turbo 💾
-        uses: actions/cache@v4
+      - uses: mongolyy/reviewdog-action-biome@v1
+        name: Lint and check format 📝
         with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
-      - uses: oven-sh/setup-bun@v2
-        name: Install Bun 🍯
-      - name: Install Node 🌍
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-          corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - name: Lint 📝
-        uses: tj-actions/eslint-changed-files@v25
-        with:
-          config_path: "./eslint.config.js"
-          extra_args: "--max-warnings=0"
-  check-format:
-    name: Check Format 📝
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    permissions:
-      contents: read
-    #   pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-        name: Checkout 🔍
-      - name: Cache Turbo 💾
-        uses: actions/cache@v4
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
-      - uses: oven-sh/setup-bun@v2
-        name: Install Bun 🍯
-      - name: Install Node 🌍
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-          corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - uses: EPMatt/reviewdog-action-prettier@v1
-        with:
+          github_token: ${{ secrets.github_token }}
           reporter: github-pr-review
-          level: warning
-          fail_on_error: true
+          fail_level: error
+          biome_flags: --skip-parse-errors
+
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}
     runs-on: blacksmith-32vcpu-ubuntu-2404
     steps:
-      - name: Free up space 🧹
-        run: |
-          set +e
-          echo "=============================================================================="
-          echo "Freeing up disk space on CI system"
-          echo "=============================================================================="
-
-          echo "Listing 100 largest packages"
-          dpkg-query -Wf '${Installed-Size}\t${Package}\n' | sort -n | tail -n 100
-          df -h
-          echo "Removing large packages"
-          sudo apt-get remove -y '^ghc-8.*'
-          sudo apt-get remove -y '^dotnet-.*'
-          sudo apt-get remove -y '^llvm-.*'
-          sudo apt-get remove -y 'php.*'
-          sudo apt-get remove -y libclang-common-18-dev
-          sudo apt-get remove -y ieee-data
-          sudo apt-get remove -y azure-cli google-cloud-sdk hhvm google-chrome-stable firefox powershell mono-devel
-          sudo apt-get autoremove -y
-          sudo apt-get clean
-          df -h
-          echo "Removing large directories"
-          # deleting 15GB
-          rm -rf /usr/share/dotnet/
-          df -h
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         name: Checkout 🔍
-      - name: Cache Turbo 💾
-        uses: actions/cache@v4
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
       - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:
@@ -257,6 +188,7 @@ jobs:
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm build
+
   build-desktop:
     name: Build Desktop App 💻
     if: ${{ !github.event.pull_request.draft }}
@@ -265,19 +197,16 @@ jobs:
       matrix:
         os:
           [
-            blacksmith-4vcpu-windows-2025,
-            macos-latest,
-            macos-15-intel,
-            blacksmith-4vcpu-ubuntu-2404,
+            blacksmith-32vcpu-windows-2025,
+            warp-macos-26-arm64-6x,
+            blacksmith-32vcpu-ubuntu-2404,
           ]
         include:
-          - os: blacksmith-4vcpu-windows-2025
+          - os: blacksmith-32vcpu-windows-2025
             platform: win32
-          - os: macos-latest
+          - os: warp-macos-26-arm64-6x
             platform: darwin
-          - os: macos-15-intel
-            platform: darwin
-          - os: blacksmith-4vcpu-ubuntu-2404
+          - os: blacksmith-32vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -300,6 +229,27 @@ jobs:
         name: Install Bun 🍯
       - name: Install dependencies 📦
         run: pnpm install
+      - name: Install Apple codesigning certificate 🔑
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+
+          # import certificate and provisioning profile from secrets
+          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
+
+          # create temporary keychain
+          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+
+          # import certificate to keychain
+          security import $CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+          security list-keychain -d user -s $KEYCHAIN_PATH
       - name: Build Desktop - Windows 🪟
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -311,9 +261,10 @@ jobs:
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-4vcpu-windows-2025' }}
-      - name: Build Desktop - MacOS arm64 🍎
+        if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
+      - name: Build Desktop - macOS universal 🍎
         env:
+          CODESIGN_ME_DADDY: 1
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
@@ -322,28 +273,21 @@ jobs:
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
-          pnpm turbo run make:macos:arm64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-latest' }}
-      - name: Build Desktop - MacOS x64 🍎
-        env:
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
-          TURBO_TELEMETRY_DISABLED: 1
-          DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
-        run: |
-          export NODE_OPTIONS="--max_old_space_size=4096"
-          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
-          pnpm turbo run make:macos:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-15-intel' }}
+          pnpm turbo run make:macos --filter=@reintersect/desktop
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+      - name: Cache Flatpak dependencies 💾
+        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: elfutils flatpak flatpak-builder
+          version: 1.0
       - name: Build Desktop - Linux x64 🐧
         run: |
           export NODE_OPTIONS="--max_old_space_size=4096"
-          sudo apt update && sudo apt install -y elfutils flatpak flatpak-builder
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
+        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
@@ -351,3 +295,382 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           TURBO_TELEMETRY_DISABLED: 1
           DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
+      - name: Clean up keychain 🧹
+        if: ${{ always() && matrix.os == 'warp-macos-26-arm64-6x' }}
+        run: |
+          security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
+
+  run-unit-tests:
+    name: Run unit tests 🧪
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Login to Infisical 🔐
+        run: |
+          echo "INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)" >> $GITHUB_ENV
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+      - name: Run tests 🧪
+        run: pnpm test:ci
+        env:
+          GITHUB_ACTIONS: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Publish Test Results
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        if: always()
+        with:
+          files: test-results/*.xml
+
+  setup-e2e-shards:
+    name: Setup e2e shards 🔢
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      shardIndexes: ${{ steps.set-shards.outputs.shardIndexes }}
+      shardTotal: ${{ steps.set-shards.outputs.shardTotal }}
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Count test files and set shards 🔢
+        id: set-shards
+        run: |
+          SHARD_TOTAL=$(find apps/dashboard -name "*.spec.ts" | wc -l | tr -d ' ')
+          echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
+          SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
+          echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
+
+  run-e2e-tests:
+    name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
+    needs: [setup-e2e-shards]
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: ${{ fromJson(needs.setup-e2e-shards.outputs.shardIndexes) }}
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Login to Infisical 🔐
+        run: |
+          echo "INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)" >> $GITHUB_ENV
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+      - name: Cache Playwright system dependencies 💾
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: >-
+            xvfb fonts-noto-color-emoji fonts-unifont libfontconfig1 libfreetype6
+            xfonts-cyrillic xfonts-scalable fonts-liberation fonts-ipafont-gothic
+            fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf
+            libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64
+            libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64
+            libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1
+            libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+            libavcodec60 libcairo-gobject2 libgdk-pixbuf-2.0-0 libgtk-3-0t64
+            libpangocairo-1.0-0 libx11-xcb1 libxcb-shm0 libxcursor1 libxi6 libxrender1
+            gstreamer1.0-libav gstreamer1.0-plugins-bad gstreamer1.0-plugins-base
+            gstreamer1.0-plugins-good libicu74 libatomic1 libepoxy0 libevent-2.1-7t64
+            libflite1 libgles2 libgstreamer-gl1.0-0 libgstreamer-plugins-bad1.0-0
+            libgstreamer-plugins-base1.0-0 libgstreamer1.0-0 libgtk-4-1
+            libharfbuzz-icu0 libharfbuzz0b libhyphen0 libjpeg-turbo8 liblcms2-2
+            libmanette-0.2-0 libopus0 libpng16-16t64 libsecret-1-0 libvpx9
+            libwayland-client0 libwayland-egl1 libwayland-server0 libwebp7
+            libwebpdemux2 libwoff1 libxml2 libxslt1.1 libx264-164 libavif16
+            libenchant-2-2
+          version: 1.0
+      - name: Cache Playwright browsers 💾
+        id: cache-playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-browsers-
+      - name: Set up Playwright 🎭
+        if: steps.cache-playwright.outputs.cache-hit != 'true'
+        run: cd apps/dashboard && pnpm playwright install
+      - name: Run e2e tests 🧪
+        run: pnpm e2e:ci:sharded
+        env:
+          GITHUB_ACTIONS: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
+          PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Upload blob report to GitHub Actions Artifacts 📦
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: apps/dashboard/blob-report
+          retention-days: 1
+
+  merge-e2e-reports:
+    name: Merge e2e reports 📊
+    if: ${{ !cancelled() }}
+    needs: [run-e2e-tests]
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Download blob reports from GitHub Actions Artifacts 📥
+        uses: actions/download-artifact@v4
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+      - name: Merge into JSON Report 📊
+        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm playwright merge-reports --reporter json ../../all-blob-reports
+        working-directory: apps/dashboard
+      - name: Generate report summary 📝
+        if: always()
+        uses: daun/playwright-report-summary@v3
+        id: playwright-report-summary
+        with:
+          report-file: apps/dashboard/e2e-report.json
+          create-comment: false
+      - name: Create comment on PR 🔔
+        if: always()
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: e2e
+          message: ${{ steps.playwright-report-summary.outputs.summary }}
+
+  discover-projects:
+    name: Discover projects 🔍
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: ${{ !github.event.pull_request.draft }}
+    outputs:
+      svelte-paths: ${{ steps.detect.outputs.svelte_paths }}
+      ts-projects: ${{ steps.detect.outputs.ts_projects }}
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Detect Svelte and TypeScript projects 🔍
+        id: detect
+        run: |
+          # --- Svelte projects ---
+          # Every directory with svelte.config.js, plus packages/tiptap (hardcoded exception)
+          svelte_dirs=""
+          for cfg in $(find apps packages -maxdepth 2 -name 'svelte.config.js' | sort); do
+            dir="./$(dirname "$cfg")"
+            svelte_dirs="${svelte_dirs}${dir}"$'\n'
+          done
+          # Add tiptap as a hardcoded Svelte exception (has Svelte components but no svelte.config.js)
+          if [ -d "packages/tiptap" ] && ! echo "$svelte_dirs" | grep -q './packages/tiptap'; then
+            svelte_dirs="${svelte_dirs}./packages/tiptap"$'\n'
+          fi
+          # Trim trailing newline and output
+          svelte_dirs="$(echo "$svelte_dirs" | sed '/^$/d')"
+          echo "Detected Svelte projects:"
+          echo "$svelte_dirs"
+          {
+            echo "svelte_paths<<SVELTE_EOF"
+            echo "$svelte_dirs"
+            echo "SVELTE_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          # --- TypeScript projects (non-Svelte, non-root, non-database) ---
+          # Find all tsconfig.json under apps/ and packages/, excluding:
+          #   - the repo root tsconfig.json
+          #   - directories that have svelte.config.js (pure Svelte projects)
+          #   - packages/database (generated code)
+          # Note: packages/tiptap IS included here (it's in both)
+          ts_projects="[]"
+          for tsconfig in $(find apps packages -maxdepth 2 -name 'tsconfig.json' | sort); do
+            dir="$(dirname "$tsconfig")"
+            # Skip excluded directories
+            if [ "$dir" = "packages/database" ]; then
+              continue
+            fi
+            # Skip directories with svelte.config.js (they use svelte-check instead)
+            # Exception: packages/tiptap is in both
+            if [ -f "$dir/svelte.config.js" ] && [ "$dir" != "packages/tiptap" ]; then
+              continue
+            fi
+            ts_projects=$(echo "$ts_projects" | jq -c --arg p "$tsconfig" '. + [$p]')
+          done
+          echo "Detected TypeScript projects:"
+          echo "$ts_projects" | jq .
+          echo "ts_projects=$ts_projects" >> "$GITHUB_OUTPUT"
+
+  svelte-typechecks:
+    name: Svelte typechecks 📝
+    needs: [discover-projects]
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Make JSONs 📝
+        run: pnpm make-jsons
+        working-directory: packages/ui
+      - name: Typecheck Svelte projects 📝
+        uses: reintersect/svelte-check-action@main
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          failOnError: true
+          paths: ${{ needs.discover-projects.outputs.svelte-paths }}
+
+  typescript-typechecks:
+    name: TypeScript typechecks 📝
+    needs: [discover-projects]
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJson(needs.discover-projects.outputs.ts-projects) }}
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Typecheck ${{ matrix.project }} 📝
+        uses: EPMatt/reviewdog-action-tsc@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          reporter: github-pr-review
+          level: error
+          fail_level: error
+          filter_mode: added
+          tsc_flags: "--noEmit --project ${{ matrix.project }}"

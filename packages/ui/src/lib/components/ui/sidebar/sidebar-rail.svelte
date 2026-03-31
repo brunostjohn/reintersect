@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import { useSidebar } from "$lib/components/ui/sidebar/context.svelte.js";
   import { cn } from "$lib/utils.js";
-  import { useSidebar } from "./context.svelte.js";
 
   let {
     ref = $bindable(null),
@@ -16,6 +16,7 @@
 
 <button
   bind:this={ref}
+  type="button"
   data-sidebar="rail"
   aria-label="Toggle Sidebar"
   tabIndex={-1}

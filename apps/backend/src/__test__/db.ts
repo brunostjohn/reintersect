@@ -1,14 +1,21 @@
-import { PGlite, Transaction } from "@electric-sql/pglite";
-import { PrismaClient, PrismaService } from "@reintersect/database";
-import { PrismaClientService } from "@reintersect/database";
+import { PGlite, type Transaction } from "@electric-sql/pglite";
+import {
+  PrismaClient,
+  PrismaClientService,
+  PrismaService,
+  seed as seedPrisma,
+} from "@reintersect/database";
+import { schema } from "@reintersect/database/zero";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
-import { zeroPglite, ZQLDatabase } from "./pgliteZero";
-import { schema } from "@/zero";
-import { getSchemaSql } from "./dbSetupHelpers";
-import { seed as seedPrisma } from "@reintersect/database";
+import { getSchemaSql } from "@/__test__/dbSetupHelpers";
+import { type ZQLDatabase, zeroPglite } from "@/__test__/pgliteZero";
 
-export const setupPglite = () => {
+export const setupPglite = (): {
+  pglite: PGlite;
+  adapter: PrismaPGlite;
+  prisma: PrismaClient;
+} => {
   const pglite = new PGlite();
   const adapter = new PrismaPGlite(pglite);
   const prisma = new PrismaClient({
@@ -77,19 +84,19 @@ export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
   );
 
 export {
-  seed,
-  BRUNO_USER_ID,
-  FABIA_USER_ID,
-  AUSTIN_USER_ID,
-  REINTERSECT_ORG_ID,
-  BRUNO_MEMBER_ID,
-  FABIA_MEMBER_ID,
   AUSTIN_MEMBER_ID,
-  BRUNO_TEAM_ID,
-  FABIA_TEAM_ID,
   AUSTIN_TEAM_ID,
-  FRENS_TEAM_ID,
+  AUSTIN_USER_ID,
   BRUNO_AND_FABIA_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_TEAM_ID,
+  FABIA_USER_ID,
+  FRENS_TEAM_ID,
+  REINTERSECT_ORG_ID,
+  seed,
   testPostId,
 } from "@reintersect/database";
 
@@ -104,12 +111,16 @@ export const ZeroPgLiteTestLayer = Layer.effect(
   ZeroPgLiteTestService,
   Effect.gen(function* () {
     const pglite = yield* PgliteTestService;
-    const db = zeroPglite(schema, pglite.pglite);
+    const db = zeroPglite(
+      { ...schema, enableLegacyQueries: false, enableLegacyMutators: false },
+      pglite.pglite,
+    );
     return { db };
   }),
 );
 
-export const createDbProvider = (pglite: PGlite) => zeroPglite(schema, pglite);
+export const createDbProvider = (pglite: PGlite) =>
+  zeroPglite({ ...schema, enableLegacyQueries: false, enableLegacyMutators: false }, pglite);
 
 export const createAllDbsLayer = ({ seed }: { seed: boolean }) => {
   const pgliteLayer = createTestPgliteLayer(new PGlite());

@@ -1,15 +1,11 @@
 <script lang="ts">
+  import { queries } from "@reintersect/backend/zero";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
 
-  const meMemberQuery = useZeroQuery((auth) =>
-    queries.people.meMember({ memberId: auth.memberId })
-  );
-  const orgsQuery = useZeroQuery((auth) =>
-    queries.orgs.myOrgs({ userId: auth.userId, memberId: auth.memberId })
-  );
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const orgsQuery = useZeroQuery(() => queries.orgs.myOrgs());
 
   const auth = useAuthContext();
 
@@ -17,13 +13,15 @@
 
   $effect(() => {
     if (
-      !meMemberQuery.current ||
-      !meMemberQuery.current?.user?.id ||
-      !meMemberQuery.current?.user?.email ||
-      !meMemberQuery.current?.user?.firstName ||
-      !meMemberQuery.current?.user?.lastName ||
-      !auth.featurebaseToken ||
-      !auth.featurebaseHash ||
+      !(
+        meMemberQuery.current &&
+        meMemberQuery.current?.user?.id &&
+        meMemberQuery.current?.user?.email &&
+        meMemberQuery.current?.user?.firstName &&
+        meMemberQuery.current?.user?.lastName &&
+        auth.featurebaseToken &&
+        auth.featurebaseHash
+      ) ||
       featurebaseIsIdentified
     ) {
       return;

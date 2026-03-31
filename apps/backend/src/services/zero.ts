@@ -16,7 +16,6 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
   effect: Effect.gen(function* () {
     yield* Effect.logTrace("zero.init");
 
-    // const db = yield* PrismaClientService;
     const txn = zeroDrizzle(schema, drizzle);
 
     return {
@@ -35,6 +34,7 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                 transact(async (tx, name, args) => {
                   const mutator = mustGetMutator(serverMutators, name);
 
+                  // @ts-expect-error - it doesn't need more arguments, no idea why you think this
                   return await mutator.fn({ args, tx, ctx });
                 }),
               query,

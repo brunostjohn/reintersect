@@ -1,0 +1,112 @@
+diff --git a/dist/mod.d.mts b/dist/mod.d.mts
+index d5aaf1d14297c2390ca68184cde2b0d8afda0125..39318ccb460180329e4547588d93576060541386 100644
+--- a/dist/mod.d.mts
++++ b/dist/mod.d.mts
+@@ -3,9 +3,9 @@ import { Registry, AnyActorDefinition } from 'rivetkit';
+ import { ExtractActorsFromRegistry, ActorHandle, ActorConn, ActorConnStatus, Client } from 'rivetkit/client';
+ export { ActorConnStatus } from 'rivetkit/client';
+ 
+-type AnyActorRegistry = Registry<any>;
++export type AnyActorRegistry = Registry<any>;
+ 
+-interface ActorStateReference<AD extends AnyActorDefinition> {
++export interface ActorStateReference<AD extends AnyActorDefinition> {
+     /**
+      * The unique identifier for the actor.
+      * This is a hash generated from the actor's options.
+@@ -64,13 +64,13 @@ interface ActorStateReference<AD extends AnyActorDefinition> {
+         noCreate?: boolean;
+     };
+ }
+-interface InternalRivetKitStore<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>> {
++export interface InternalRivetKitStore<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>> {
+     actors: Record<string, ActorStateReference<Actors>>;
+ }
+ /**
+  * Options for configuring a actor in RivetKit.
+  */
+-interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyof ExtractActorsFromRegistry<Registry>> {
++export interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyof ExtractActorsFromRegistry<Registry>> {
+     /**
+      * Typesafe name of the actor.
+      * This should match the actor's name in the app's actor definitions.
+@@ -103,14 +103,14 @@ interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyo
+      */
+     noCreate?: boolean;
+ }
+-type ActorsStateDerived<Registry extends AnyActorRegistry, WorkerName extends keyof ExtractActorsFromRegistry<Registry>> = Derived<Omit<InternalRivetKitStore<Registry, ExtractActorsFromRegistry<Registry>>["actors"][string], "handle" | "connection"> & {
++export type ActorsStateDerived<Registry extends AnyActorRegistry, WorkerName extends keyof ExtractActorsFromRegistry<Registry>> = Derived<Omit<InternalRivetKitStore<Registry, ExtractActorsFromRegistry<Registry>>["actors"][string], "handle" | "connection"> & {
+     handle: ActorHandle<ExtractActorsFromRegistry<Registry>[WorkerName]> | null;
+     connection: ActorConn<ExtractActorsFromRegistry<Registry>[WorkerName]> | null;
+     /** @deprecated Use `connStatus === "connected"` instead */
+     isConnected: boolean;
+ }>;
+-type AnyActorOptions = ActorOptions<AnyActorRegistry, any>;
+-interface CreateRivetKitOptions<Registry extends AnyActorRegistry> {
++export type AnyActorOptions = ActorOptions<AnyActorRegistry, any>;
++export interface CreateRivetKitOptions<Registry extends AnyActorRegistry> {
+     hashFunction?: (opts: ActorOptions<Registry, any>) => string;
+ }
+ declare function createRivetKit<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>>(client: Client<Registry>, createOpts?: CreateRivetKitOptions<Registry>): {
+@@ -129,4 +129,4 @@ declare function createRivetKit<Registry extends AnyActorRegistry, Actors extend
+     store: Store<InternalRivetKitStore<Registry, Actors>, (cb: InternalRivetKitStore<Registry, Actors>) => InternalRivetKitStore<Registry, Actors>>;
+ };
+ 
+-export { type ActorOptions, type ActorsStateDerived, type AnyActorOptions, type AnyActorRegistry, type CreateRivetKitOptions, createRivetKit };
++export { createRivetKit };
+diff --git a/dist/mod.d.ts b/dist/mod.d.ts
+index d5aaf1d14297c2390ca68184cde2b0d8afda0125..39318ccb460180329e4547588d93576060541386 100644
+--- a/dist/mod.d.ts
++++ b/dist/mod.d.ts
+@@ -3,9 +3,9 @@ import { Registry, AnyActorDefinition } from 'rivetkit';
+ import { ExtractActorsFromRegistry, ActorHandle, ActorConn, ActorConnStatus, Client } from 'rivetkit/client';
+ export { ActorConnStatus } from 'rivetkit/client';
+ 
+-type AnyActorRegistry = Registry<any>;
++export type AnyActorRegistry = Registry<any>;
+ 
+-interface ActorStateReference<AD extends AnyActorDefinition> {
++export interface ActorStateReference<AD extends AnyActorDefinition> {
+     /**
+      * The unique identifier for the actor.
+      * This is a hash generated from the actor's options.
+@@ -64,13 +64,13 @@ interface ActorStateReference<AD extends AnyActorDefinition> {
+         noCreate?: boolean;
+     };
+ }
+-interface InternalRivetKitStore<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>> {
++export interface InternalRivetKitStore<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>> {
+     actors: Record<string, ActorStateReference<Actors>>;
+ }
+ /**
+  * Options for configuring a actor in RivetKit.
+  */
+-interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyof ExtractActorsFromRegistry<Registry>> {
++export interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyof ExtractActorsFromRegistry<Registry>> {
+     /**
+      * Typesafe name of the actor.
+      * This should match the actor's name in the app's actor definitions.
+@@ -103,14 +103,14 @@ interface ActorOptions<Registry extends AnyActorRegistry, ActorName extends keyo
+      */
+     noCreate?: boolean;
+ }
+-type ActorsStateDerived<Registry extends AnyActorRegistry, WorkerName extends keyof ExtractActorsFromRegistry<Registry>> = Derived<Omit<InternalRivetKitStore<Registry, ExtractActorsFromRegistry<Registry>>["actors"][string], "handle" | "connection"> & {
++export type ActorsStateDerived<Registry extends AnyActorRegistry, WorkerName extends keyof ExtractActorsFromRegistry<Registry>> = Derived<Omit<InternalRivetKitStore<Registry, ExtractActorsFromRegistry<Registry>>["actors"][string], "handle" | "connection"> & {
+     handle: ActorHandle<ExtractActorsFromRegistry<Registry>[WorkerName]> | null;
+     connection: ActorConn<ExtractActorsFromRegistry<Registry>[WorkerName]> | null;
+     /** @deprecated Use `connStatus === "connected"` instead */
+     isConnected: boolean;
+ }>;
+-type AnyActorOptions = ActorOptions<AnyActorRegistry, any>;
+-interface CreateRivetKitOptions<Registry extends AnyActorRegistry> {
++export type AnyActorOptions = ActorOptions<AnyActorRegistry, any>;
++export interface CreateRivetKitOptions<Registry extends AnyActorRegistry> {
+     hashFunction?: (opts: ActorOptions<Registry, any>) => string;
+ }
+ declare function createRivetKit<Registry extends AnyActorRegistry, Actors extends ExtractActorsFromRegistry<Registry>>(client: Client<Registry>, createOpts?: CreateRivetKitOptions<Registry>): {
+@@ -129,4 +129,4 @@ declare function createRivetKit<Registry extends AnyActorRegistry, Actors extend
+     store: Store<InternalRivetKitStore<Registry, Actors>, (cb: InternalRivetKitStore<Registry, Actors>) => InternalRivetKitStore<Registry, Actors>>;
+ };
+ 
+-export { type ActorOptions, type ActorsStateDerived, type AnyActorOptions, type AnyActorRegistry, type CreateRivetKitOptions, createRivetKit };
++export { createRivetKit };

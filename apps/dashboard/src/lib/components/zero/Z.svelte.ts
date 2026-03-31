@@ -1,39 +1,90 @@
 import {
   type ConnectionState,
   type CustomMutatorDefs,
-  type DefaultContext,
   type DefaultSchema,
+  type MaterializeOptions,
+  type MutateRequest,
+  type MutatorResultDetails,
+  type PullRow,
+  type Query,
+  type ReadonlyJSONValue,
   type Schema,
   Zero,
   type ZeroOptions,
+  type ZeroSchema,
 } from "@reintersect/database/zero";
+import { asQueryInternals } from "@reintersect/database/zero/internals";
+import fjsh from "fast-json-stable-hash";
+import { Hashery } from "hashery";
 import { watch } from "runed";
+import { SvelteMap } from "svelte/reactivity";
+import { dev } from "$app/environment";
+import { createSvelteViewFactory, type SvelteView } from "$lib/components/zero/viewFactory.svelte";
 
 export class Z<
-  TSchema extends Schema = DefaultSchema,
+  TSchema extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  } = DefaultSchema,
   MD extends CustomMutatorDefs | undefined = undefined,
-  C = DefaultContext,
+  C extends { readonly memberId: string; readonly orgId: string; readonly userId: string } = {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  },
 > {
   #zero: Zero<TSchema, MD, C> | null = $state(null);
-  #online = $state<ConnectionState>();
-  #onlineUnsubscribe?: () => void;
+  #connection = $state<ConnectionState>();
+  #connectionOverride = $state<ConnectionState | null>(null);
+
+  #connectionUnsubscribe?: () => void;
+  #views = new SvelteMap<
+    string,
+    { queryArgs: ReadonlyJSONValue | undefined; queryName: string | undefined; view: SvelteView }
+  >();
+  #mutationMap = new SvelteMap<
+    string,
+    {
+      args: ReadonlyJSONValue;
+      timestamp: number;
+      mutatorName: string;
+      hash: string;
+      serverResult: MutatorResultDetails | null;
+      clientResult: MutatorResultDetails | null;
+      clientTime: number | null;
+      serverTime: number | null;
+    }
+  >();
+
+  get __views() {
+    return this.#views;
+  }
+
+  get __mutationMap() {
+    return this.#mutationMap;
+  }
 
   constructor(z_options: () => ZeroOptions<TSchema, MD, C>) {
-    this.#zero = new Zero<TSchema, MD, C>(z_options());
+    this.build(z_options());
 
     watch(
       [z_options, () => z_options().context, () => z_options().schema, () => z_options().mutators],
       () => {
-        this.build(z_options());
+        if (!this.#zero) this.build(z_options());
         return () => this.close();
       },
     );
   }
 
+  connect() {
+    this.#zero?.connection.connect();
+  }
+
   close() {
     if (this.#zero) {
-      this.#onlineUnsubscribe?.();
+      this.#connectionUnsubscribe?.();
       this.#zero.close();
+      this.#views.clear();
       this.#zero = null;
     }
   }
@@ -42,10 +93,73 @@ export class Z<
     return this.#zero?.query;
   }
 
-  get mutate() {
-    return (
-      this.#zero?.mutate ?? (() => ({ server: Promise.resolve({}), client: Promise.resolve({}) }))
-    );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  mutate(mr: MutateRequest<any, TSchema, C, any>) {
+    if (!this.#zero)
+      return {
+        server: Promise.resolve({} as MutatorResultDetails),
+        client: Promise.resolve({} as MutatorResultDetails),
+      };
+
+    if (dev) {
+      const hashery = new Hashery();
+
+      const stringified = fjsh.stringify(mr.args);
+      const hash = hashery.toHashSync(`${mr.mutator.mutatorName}-${stringified}`);
+
+      const mutateLogEntry = {
+        mutatorName: mr.mutator.mutatorName,
+        args: mr.args,
+        hash,
+        timestamp: Date.now(),
+        serverResult: null as MutatorResultDetails | null,
+        clientResult: null as MutatorResultDetails | null,
+        clientTime: null as number | null,
+        serverTime: null as number | null,
+      };
+
+      this.#mutationMap.set(mutateLogEntry.hash, mutateLogEntry);
+
+      const timeNow = performance.now();
+      const { client, server } = this.#zero.mutate(mr);
+
+      const newClient = client.then((data) => {
+        mutateLogEntry.clientResult = data;
+        mutateLogEntry.clientTime = performance.now() - timeNow;
+        this.#mutationMap.set(mutateLogEntry.hash, mutateLogEntry);
+        return data;
+      });
+
+      const newServer = server.then((data) => {
+        mutateLogEntry.serverResult = data;
+        mutateLogEntry.serverTime = performance.now() - timeNow;
+        this.#mutationMap.set(mutateLogEntry.hash, mutateLogEntry);
+        return data;
+      });
+
+      return { server: newServer, client: newClient };
+    }
+
+    if (
+      dev &&
+      this.#connectionOverride &&
+      (this.#connectionOverride.name === "disconnected" ||
+        this.#connectionOverride.name === "needs-auth" ||
+        this.#connectionOverride.name === "error" ||
+        this.#connectionOverride.name === "closed")
+    ) {
+      const deets: MutatorResultDetails = {
+        type: "error",
+        error: {
+          type: "zero",
+          message: "Offline",
+        },
+      };
+
+      return { server: Promise.resolve(deets), client: Promise.resolve(deets) };
+    }
+
+    return this.#zero.mutate(mr);
   }
 
   get clientID(): string | undefined {
@@ -56,10 +170,39 @@ export class Z<
     return this.#zero?.userID;
   }
 
-  get online(): ConnectionState | undefined {
-    return this.#online;
+  get connection(): ConnectionState | undefined {
+    if (this.#connectionOverride) {
+      return this.#connectionOverride;
+    }
+    return this.#connection;
   }
 
+  get __connectionOverriden(): boolean {
+    return this.#connectionOverride !== null;
+  }
+
+  __setConnectionOverride(connection: ConnectionState | null) {
+    this.#connectionOverride = connection;
+  }
+
+  get connecting() {
+    return this.connection?.name === "connecting";
+  }
+  get connected() {
+    return this.connection?.name === "connected";
+  }
+
+  get disconnected() {
+    return this.connection?.name === "disconnected";
+  }
+
+  get errored() {
+    return this.connection?.name === "error" || this.connection?.name === "needs-auth";
+  }
+
+  get closed() {
+    return this.connection?.name === "closed";
+  }
   /**
    * @deprecated Use direct accessors or methods instead. ie z.query, z?.mutate, z.build
    */
@@ -67,15 +210,67 @@ export class Z<
     return this.#zero;
   }
 
+  materialize<
+    TTable extends keyof TSchema["tables"] & string,
+    TInput extends ReadonlyJSONValue | undefined,
+    TOutput extends ReadonlyJSONValue | undefined,
+    TSchema extends ZeroSchema,
+    TReturn = PullRow<TTable, TSchema>,
+    // biome-ignore lint/complexity/useMaxParams: needs to match the internals
+  >(
+    query: Query<TTable, TSchema, TReturn>,
+    refetch: () => void,
+    options?: MaterializeOptions,
+    queryArgs?: ReadonlyJSONValue,
+    queryName?: string,
+  ): SvelteView {
+    // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
+    const internals = asQueryInternals(query);
+    const hash = internals.hash();
+
+    const viewMaybe = this.#views.get(hash);
+
+    if (viewMaybe) {
+      viewMaybe.view.ref();
+      this.#views.set(hash, { queryArgs, queryName, view: viewMaybe.view });
+      return viewMaybe.view;
+    }
+
+    const view = this.#zero?.materialize<SvelteView, TTable, TInput, TOutput, TReturn>?.(
+      // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
+      query,
+      createSvelteViewFactory(() => refetch()),
+      options,
+    );
+
+    if (!view) throw new Error("Failed to materialize query");
+
+    view.ref();
+    this.#views.set(hash, { queryArgs, queryName, view });
+
+    return view;
+  }
+
+  destroyView(hash: string) {
+    const view = this.#views.get(hash);
+    if (!view) return;
+    view.view.unref();
+
+    if (view.view.refCount === 0) {
+      view.view.destroy();
+      this.#views.delete(hash);
+    }
+  }
+
   build(z_options: ZeroOptions<TSchema, MD, C>) {
-    // Clean up previous subscription if it exists
-    this.#onlineUnsubscribe?.();
+    // Clean up previous zero client if it exists
+    this.close();
     // Create new Zero instance
     this.#zero = new Zero<TSchema, MD, C>(z_options);
 
-    // Subscribe to online status changes
-    this.#onlineUnsubscribe = this.#zero.connection.state.subscribe((online) => {
-      this.#online = online;
+    // Subscribe to connection status changes
+    this.#connectionUnsubscribe = this.#zero.connection.state.subscribe((connection) => {
+      this.#connection = connection;
     });
   }
 }

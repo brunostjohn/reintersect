@@ -1,0 +1,9 @@
+// Ban Data.TaggedError in favor of Schema.TaggedError.
+// Schema.TaggedError produces errors that can be serialised across boundaries
+// (e.g. HTTP responses, RPC, worker messages). Data.TaggedError cannot, and
+// using it leads to painful refactors later.
+// Suppress per-line with: // biome-ignore plugin/no-data-tagged-error: <reason>
+
+`Data.TaggedError($args)` as $call where {
+  register_diagnostic(span=$call, message="Use Schema.TaggedError instead of Data.TaggedError. Schema.TaggedError errors are serialisable; Data.TaggedError errors are not.", severity="error")
+}

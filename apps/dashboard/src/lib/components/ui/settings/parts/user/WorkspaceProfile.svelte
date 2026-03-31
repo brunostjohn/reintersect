@@ -1,10 +1,10 @@
 <script lang="ts">
-  import WorkspaceProfileForm from "./WorkspaceProfileForm.svelte";
+  import { queries } from "@reintersect/backend/zero";
+  import WorkspaceProfileForm from "$lib/components/ui/settings/parts/user/WorkspaceProfileForm.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 </script>
 
 <SettingPartContainer

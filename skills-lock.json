@@ -1,10 +1,30 @@
 {
   "version": 1,
   "skills": {
+    "knip": {
+      "source": "brianlovin/claude-config",
+      "sourceType": "github",
+      "computedHash": "89f3a78088109045afc77e09c93a28b6cc4cb51ae00e789091e9991a180e39db"
+    },
+    "playwright-best-practices": {
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github",
+      "computedHash": "320eaf861e3a0a923bfaad0726cb311a3fe30093378f8d26c89b9c5ae5c42b35"
+    },
+    "rivetkit": {
+      "source": "rivet-dev/skills",
+      "sourceType": "github",
+      "computedHash": "935d0f8b5ce29143a59609773fcab6e288b6aceee18fa9cfcc8d575a17f2cdfc"
+    },
+    "rivetkit-client-javascript": {
+      "source": "rivet-dev/skills",
+      "sourceType": "github",
+      "computedHash": "ebbce37823cbc46aae8e0b513da09038daf845870aab5fe3bcd4a1a56de5ac70"
+    },
     "turborepo": {
       "source": "vercel/turborepo",
       "sourceType": "github",
-      "computedHash": "836dfb7eca36cdde9025631062cff658cf37f359db7013c988d815d50225dc4d"
+      "computedHash": "dc86117ee72b88307bbb7a88aa144ef786e48d1097d1c656c977119d6eec2a8f"
     }
   }
 }

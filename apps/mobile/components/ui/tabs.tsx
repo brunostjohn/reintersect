@@ -66,4 +66,4 @@ function Content({
   );
 }
 
-export { Root, Content, List, Trigger };
+export { Content, List, Root, Trigger };

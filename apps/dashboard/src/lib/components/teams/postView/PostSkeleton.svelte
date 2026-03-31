@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Skeleton, Separator } from "@reintersect/ui";
+  import { Separator, Skeleton } from "@reintersect/ui";
 </script>
 
 <!-- <SkeletonContext group="messageBoardPostView" timeToShowMs={1000}> -->
@@ -7,9 +7,7 @@
   <!-- Header skeleton -->
   <div class="sticky top-0 z-10">
     <div class="relative h-full w-full p-4 px-8">
-      <div class="relative z-30 mx-auto max-w-screen-xl px-8">
-        <Skeleton class="h-6 w-64" />
-      </div>
+      <div class="relative z-30 mx-auto max-w-screen-xl px-8"><Skeleton class="h-6 w-64" /></div>
     </div>
   </div>
 
@@ -75,9 +73,7 @@
     <!-- Create reply skeleton -->
     <div class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
       <Skeleton class="h-20 w-full rounded" />
-      <div class="ml-auto">
-        <Skeleton class="h-8 w-16" />
-      </div>
+      <div class="ml-auto"><Skeleton class="h-8 w-16" /></div>
     </div>
   </div>
 </div>

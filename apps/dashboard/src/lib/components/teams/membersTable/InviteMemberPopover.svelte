@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { Button, Popover, Command, Avatar } from "@reintersect/ui";
-  import { Debounced } from "runed";
-  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators, queries } from "@reintersect/backend/zero";
+  import { Avatar, Button, Command, Popover } from "@reintersect/ui";
+  import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+  import { Debounced } from "runed";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { mutators } from "@reintersect/backend/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
 
   interface Props {
     disabled?: boolean;
@@ -21,27 +20,25 @@
   let search = $state("");
 
   const searchValue = new Debounced(() => search, 500);
-  const orgMembersQuery = useZeroQuery((ctx) =>
+  const orgMembersQuery = useZeroQuery(() =>
     queries.orgs.orgMembers({
-      memberId: ctx.memberId,
-      orgId: ctx.orgId,
       search: searchValue.current,
-    })
+    }),
   );
 
-  const membersInCircleQuery = useZeroQuery((ctx) =>
-    queries.circles.members({ memberId: ctx.memberId, circleSlug: slug, searchValue: undefined })
+  const membersInCircleQuery = useZeroQuery(() =>
+    queries.circles.members({ circleSlug: slug, searchValue: undefined }),
   );
   const isFetchingMembersNotInCircle = $derived(
-    !orgMembersQuery.current && !membersInCircleQuery.current
+    !(orgMembersQuery.current || membersInCircleQuery.current),
   );
 
   const membersNotInCircle = $derived(
     orgMembersQuery.current?.filter(
       (user) =>
         user.user &&
-        !membersInCircleQuery.current?.some((member) => member.member?.userId === user.userId)
-    )
+        !membersInCircleQuery.current?.some((member) => member.member?.userId === user.userId),
+    ),
   );
   const z = useZero();
 
@@ -51,7 +48,7 @@
         teamSlug: slug,
         memberId,
         id: createId(),
-      })
+      }),
     );
 
     try {
@@ -111,9 +108,7 @@
                     {member.user?.firstName}
                     {member.user?.lastName}
                   </span>
-                  <span class="text-xs text-muted-foreground">
-                    {member.user?.email}
-                  </span>
+                  <span class="text-xs text-muted-foreground"> {member.user?.email} </span>
                 </div>
               </Command.Item>
             {/each}

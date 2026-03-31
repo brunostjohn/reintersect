@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { generateSQLiteSchema } from "../sqlite";
 import {
   allTypesModel,
   createMockOptions,
@@ -8,7 +7,8 @@ import {
   simpleUserModel,
   userModelWithPosts,
   userRoleModel,
-} from "./test-fixtures";
+} from "@/util/generators/__tests__/test-fixtures";
+import { generateSQLiteSchema } from "@/util/generators/sqlite";
 
 describe("generateSQLiteSchema", () => {
   describe("basic table generation", () => {

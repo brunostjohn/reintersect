@@ -1,5 +1,5 @@
-import { type MaybeGetter, extract } from "runed";
 import type * as AtomRef from "@effect-atom/atom/AtomRef";
+import { extract, type MaybeGetter } from "runed";
 import { createSubscriber } from "svelte/reactivity";
 
 export class AtomRefPropValueStore<A, K extends keyof A> {
@@ -17,7 +17,7 @@ export class AtomRefPropValueStore<A, K extends keyof A> {
         const off = this.#refProp.subscribe(update);
 
         return () => off();
-      })
+      }),
     );
   }
 
@@ -30,5 +30,5 @@ export class AtomRefPropValueStore<A, K extends keyof A> {
 
 export const useAtomRefPropValue = <A, K extends keyof A>(
   ref: MaybeGetter<AtomRef.AtomRef<A>>,
-  prop: MaybeGetter<K>
+  prop: MaybeGetter<K>,
 ): AtomRefPropValueStore<A, K> => new AtomRefPropValueStore(ref, prop);

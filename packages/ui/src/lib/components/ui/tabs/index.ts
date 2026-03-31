@@ -1,18 +1,18 @@
 import { Tabs as TabsPrimitive } from "bits-ui";
-import Content from "./tabs-content.svelte";
-import List from "./tabs-list.svelte";
-import Trigger from "./tabs-trigger.svelte";
+import Content from "$lib/components/ui/tabs/tabs-content.svelte";
+import List from "$lib/components/ui/tabs/tabs-list.svelte";
+import Trigger from "$lib/components/ui/tabs/tabs-trigger.svelte";
 
 const { Root } = TabsPrimitive;
 
 export {
-  Root,
   Content,
+  Content as TabsContent,
   List,
-  Trigger,
+  List as TabsList,
+  Root,
   //
   Root as Tabs,
-  Content as TabsContent,
-  List as TabsList,
+  Trigger,
   Trigger as TabsTrigger,
 };

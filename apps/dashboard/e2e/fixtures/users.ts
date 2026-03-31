@@ -1,0 +1,82 @@
+import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { waitForCircleSidebar } from "$e2e/fixtures/circles";
+import { test as base } from "$e2e/fixtures/extendedTest";
+import { createTestUser } from "$e2e/fixtures/testUser";
+
+export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  await page.goto("/auth");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await page.waitForURL("/auth/otp");
+  await page.locator("[data-pin-input-input]").fill("111111");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await page.waitForURL("/");
+
+  return page;
+};
+
+type TestUser = { email: string; firstName: string; lastName: string };
+
+export const test = base.extend<{
+  adminContext: BrowserContext;
+  adminPage: Page;
+  userContext: BrowserContext;
+  userPage: Page;
+  testUser: TestUser;
+  testUserContext: BrowserContext;
+  testUserPage: Page;
+}>({
+  adminContext: async ({ browser }, use) => {
+    const context = await browser.newContext({ storageState: "e2e/.auth/admin.json" });
+    await use(context);
+    await context.close();
+  },
+  adminPage: async ({ adminContext }, use) => {
+    const page = await adminContext.newPage();
+    await page.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(page);
+    await use(page);
+  },
+  userContext: async ({ browser }, use) => {
+    const context = await browser.newContext({ storageState: "e2e/.auth/user.json" });
+    await use(context);
+    await context.close();
+  },
+  userPage: async ({ userContext }, use) => {
+    const page = await userContext.newPage();
+    await page.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(page);
+    await use(page);
+  },
+  // biome-ignore lint/correctness/noEmptyPattern: Playwright fixture with no dependencies
+  testUser: async ({}, use) => {
+    const user = await createTestUser();
+    await use(user);
+  },
+  testUserContext: async ({ browser, testUser }, use) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(testUser.email);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForURL("/auth/otp");
+    await page.locator("[data-pin-input-input]").fill("111111");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL("/");
+
+    await use(context);
+    await context.close();
+  },
+  testUserPage: async ({ testUserContext }, use) => {
+    const page = await testUserContext.newPage();
+    await page.goto("/", { waitUntil: "load" });
+    await waitForCircleSidebar(page);
+    await use(page);
+  },
+});

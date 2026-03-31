@@ -11,9 +11,7 @@ import { cn } from "@/lib/utils";
 
 type Option = SelectPrimitive.Option;
 
-const Root = SelectPrimitive.Root;
-
-const Group = SelectPrimitive.Group;
+const { Root, Group } = SelectPrimitive;
 
 function Value({
   ref,
@@ -244,16 +242,16 @@ function NativeScrollView({ className, ...props }: React.ComponentProps<typeof S
 }
 
 export {
-  NativeScrollView,
-  Root,
   Content,
   Group,
   Item,
   Label,
+  NativeScrollView,
+  type Option,
+  Root,
   ScrollDownButton,
   ScrollUpButton,
   Separator,
   Trigger,
   Value,
-  type Option,
 };

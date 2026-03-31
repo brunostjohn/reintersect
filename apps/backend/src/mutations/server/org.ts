@@ -1,17 +1,16 @@
-import { orgClientMutators } from "@/mutations/client";
-import { defineServerEffectMutator } from "@/zero/effect/server";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { PosthogService, Stripe } from "@/services";
-import { builder } from "@/zero";
-import { TransactionService } from "@/zero/effect/txnService";
-import { NoActionsOnYourselfException } from "@/zero/effect/errors";
 import { PrismaService } from "@reintersect/database";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { PosthogService, RedisClientService, Stripe } from "@reintersect/effect/services";
+import { Effect, Option, Schema } from "effect";
+import { orgClientMutators } from "@/mutations/client/org";
+import { builder } from "@/zero/builder";
+import { NoActionsOnYourselfException } from "@/zero/effect/errors";
+import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(
-    type({
-      memberId: "string",
+    Schema.Struct({
+      memberId: Schema.String,
     }),
     Effect.fn("org.removeMember.server")(function* ({
       args: { memberId: removedMemberId },
@@ -21,6 +20,7 @@ export const orgServerMutators = {
       const tx = yield* TransactionService;
       const stripe = yield* Stripe;
       const db = yield* PrismaService;
+      const redis = yield* RedisClientService;
 
       if (removedMemberId === memberId) {
         return yield* Effect.fail(
@@ -72,6 +72,8 @@ export const orgServerMutators = {
         ctx: { memberId, orgId, ...restCtx },
       });
 
+      yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
+
       const {
         items: {
           data: [subItem],
@@ -102,9 +104,9 @@ export const orgServerMutators = {
     }),
   ),
   setMemberRole: defineServerEffectMutator(
-    type({
-      memberId: "string",
-      role: "string",
+    Schema.Struct({
+      memberId: Schema.String,
+      role: Schema.String,
     }),
     Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
       const posthog = yield* PosthogService;

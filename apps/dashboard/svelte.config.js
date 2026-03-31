@@ -3,8 +3,6 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
-  // Consult https://svelte.dev/docs/kit/integrations
-  // for more information about preprocessors
   preprocess: vitePreprocess(),
   compilerOptions: {
     sourcemap: true,
@@ -12,13 +10,91 @@ const config = {
 
   vitePlugin: {
     inspector: true,
+    dynamicCompileOptions: process.env.VITE_PLAYWRIGHT
+      ? ({ compileOptions }) => ({
+          ...compileOptions,
+          dev: true,
+        })
+      : undefined,
   },
 
   kit: {
-    // adapter: process.env.CF_PAGES ? adapterCloudflare() : adapterStatic({ fallback: "index.html" }),
     adapter: adapterStatic({ fallback: "index.html" }),
     version: {
       pollInterval: 10 * 1000,
+    },
+    typescript: {
+      config: (c) => {
+        c.extends = ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"];
+
+        c.compilerOptions.types = [];
+
+        c.compilerOptions.composite = true;
+
+        c.compilerOptions.declaration = true;
+
+        c.compilerOptions.declarationMap = true;
+
+        c.compilerOptions.noEmit = false;
+
+        c.compilerOptions.emitDeclarationOnly = true;
+
+        c.compilerOptions.paths = {
+          ...c.compilerOptions.paths,
+          "$e2e/*": ["../e2e/*"],
+        };
+
+        c.plugins = [
+          {
+            name: "@effect/language-service",
+          },
+          {
+            name: "typescript-svelte-plugin",
+          },
+        ];
+
+        c.references = [
+          {
+            path: "../../../config/tailwind-config",
+          },
+          {
+            path: "../../../packages/database",
+          },
+          {
+            path: "../../../packages/effect-atom-svelte",
+          },
+          {
+            path: "../../../packages/frecency",
+          },
+          {
+            path: "../../../packages/rivetkit-svelte",
+          },
+          {
+            path: "../../../packages/ui",
+          },
+          {
+            path: "../../../packages/effect",
+          },
+          {
+            path: "../../../apps/backend",
+          },
+          {
+            path: "../../../apps/desktop",
+          },
+        ];
+
+        c.exclude = [
+          ...c.exclude,
+          "../node_modules",
+          "../dist",
+          "../.turbo",
+          "../build",
+          "../playwright-report",
+          "../vite.config.ts",
+        ];
+
+        c.include = [...c.include, "../scripts/generateEmojiColourMaps.ts", "../e2e/**/*.ts"];
+      },
     },
   },
 };

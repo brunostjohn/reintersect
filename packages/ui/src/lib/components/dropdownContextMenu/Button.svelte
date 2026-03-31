@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Button } from "$lib/components/ui";
   import type { Snippet } from "svelte";
-  import { Ellipsis } from "lucide-svelte";
-  import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { getContext } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
+  import { Button } from "$lib/components/ui";
   import { createNonPropagatingHandler } from "$lib/utils";
+  import { dropdownOrContextMenuContextKey, triggerDropdownContextKey } from "./utils/contextKeys";
 
   interface Props {
     child?: Snippet<[{ props: Record<string, unknown> }]>;
@@ -17,14 +17,14 @@
   let { child: childMaybe, children, ref = $bindable(null), class: className }: Props = $props();
 
   const ctx = getContext<{ triggerElement: HTMLButtonElement | null }>(
-    dropdownOrContextMenuContextKey
+    dropdownOrContextMenuContextKey,
   );
 
   const triggerDropdown = getContext<() => void | undefined>(triggerDropdownContextKey);
 
   if (!ctx) {
     console.error(
-      "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>."
+      "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>.",
     );
   }
 
@@ -35,7 +35,7 @@
     [createAttachmentKey()]: (node: HTMLButtonElement) => {
       if (!ctx) {
         throw new Error(
-          "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>."
+          "DropdownContextMenu.Button must be used inside a DropdownContextMenu.Root component. Please wrap your button in <DropdownContextMenu.Root> and <DropdownContextMenu.Area>.",
         );
       }
       ctx.triggerElement = node;

@@ -8,11 +8,7 @@ import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-vie
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-const Root = AlertDialogPrimitive.Root;
-
-const Trigger = AlertDialogPrimitive.Trigger;
-
-const Portal = AlertDialogPrimitive.Portal;
+const { Root, Trigger, Portal } = AlertDialogPrimitive;
 
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
@@ -141,7 +137,6 @@ function Cancel({
 }
 
 export {
-  Root,
   Action,
   Cancel,
   Content,
@@ -150,6 +145,7 @@ export {
   Header,
   Overlay,
   Portal,
+  Root,
   Title,
   Trigger,
 };

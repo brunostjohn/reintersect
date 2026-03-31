@@ -6,6 +6,7 @@ import {
   MemberRPC,
   NotificationsRPC,
   OrganisationRPC,
+  PostRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { AtomRpc } from "@reintersect/effect-atom-svelte";
@@ -104,9 +105,29 @@ export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>(
   },
 ) {}
 
+const PostRPCProtocol = RpcClient.layerProtocolHttp({
+  url: `${API_URL}/rpc/post`,
+}).pipe(
+  Layer.provide([
+    FetchHttpClient.layer.pipe(
+      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
+    ),
+    RpcSerialization.layerNdjson,
+  ]),
+);
+
+export class PostRPCClient extends Effect.Service<PostRPCClient>()(
+  "@reintersect/dashboard/effect/rpc/PostRPCClient",
+  {
+    scoped: RpcClient.make(PostRPC),
+    dependencies: [PostRPCProtocol],
+  },
+) {}
+
 export const RPCClient = Layer.mergeAll(
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
+  PostRPCClient.Default,
 );

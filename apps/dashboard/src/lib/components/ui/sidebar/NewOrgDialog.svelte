@@ -1,6 +1,6 @@
 <script lang="ts">
+  import PlusCircle from "@lucide/svelte/icons/plus-circle";
   import { Dialog, Dropdown } from "@reintersect/ui";
-  import { PlusCircle } from "@reintersect/ui/icons";
   import { OrganisationForm } from "$lib/components/onboarding";
 
   interface Props {
@@ -22,9 +22,7 @@
     {/snippet}
   </Dialog.Trigger>
   <Dialog.Content>
-    <Dialog.Header>
-      <Dialog.Title>Create new workspace</Dialog.Title>
-    </Dialog.Header>
+    <Dialog.Header> <Dialog.Title>Create new workspace</Dialog.Title> </Dialog.Header>
     <OrganisationForm
       renderInCard={false}
       onDone={() => {

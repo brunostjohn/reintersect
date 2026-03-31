@@ -1,6 +1,7 @@
 <script lang="ts">
-  const { snippet, text } = $props();
   import "../../tiptap.css";
+
+  const { snippet, text } = $props();
 </script>
 
 {#if text}

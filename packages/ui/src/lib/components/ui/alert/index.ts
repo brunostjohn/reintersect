@@ -1,15 +1,14 @@
-import Root from "./alert.svelte";
-import Description from "./alert-description.svelte";
-import Title from "./alert-title.svelte";
+import Root from "$lib/components/ui/alert/alert.svelte";
+import Description from "$lib/components/ui/alert/alert-description.svelte";
+import Title from "$lib/components/ui/alert/alert-title.svelte";
 
-export { alertVariants, type AlertVariant } from "./alert.svelte";
-
+export { type AlertVariant, alertVariants } from "$lib/components/ui/alert/alert.svelte";
 export {
-  Root,
   Description,
-  Title,
+  Description as AlertDescription,
+  Root,
   //
   Root as Alert,
-  Description as AlertDescription,
+  Title,
   Title as AlertTitle,
 };

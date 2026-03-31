@@ -128,14 +128,14 @@
         {#each links as link, index (index)}
           <div class="space-y-4 text-sm">
             <span class="block font-medium">{link.group}</span>
-            {#each link.items as item}
+            <!-- {#each link.items as item, index (index)}
               <a
                 href={item.href}
                 class="block text-muted-foreground duration-150 hover:text-primary"
               >
                 <span>{item.title}</span>
               </a>
-            {/each}
+            {/each} -->
           </div>
         {/each}
       </div>

@@ -1,10 +1,10 @@
-import * as Registry from "@effect-atom/atom/Registry";
-import { Effect, Exit, Cause } from "effect";
 import type * as Atom from "@effect-atom/atom/Atom";
 import type * as Result from "@effect-atom/atom/Result";
+import * as Registry from "@effect-atom/atom/Registry";
+import { Cause, Effect, Exit } from "effect";
 import { extract, type MaybeGetter } from "runed";
+import { mountAtom } from "$lib/hooks/mountAtom.svelte";
 import { registryContext } from "$lib/registry";
-import { mountAtom } from "./mountAtom.svelte";
 
 export const flattenExit = <A, E>(exit: Exit.Exit<A, E>): A => {
   if (Exit.isSuccess(exit)) return exit.value;

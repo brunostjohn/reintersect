@@ -114,6 +114,7 @@ export const fileToBase64 = (file: File | Blob): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
+// biome-ignore lint/complexity/useMaxParams: refactor ts later
 const validateFileOrBase64 = <T extends FileInput>(
   input: File | string,
   options: FileValidationOptions,
@@ -157,6 +158,7 @@ const isBase64 = (str: string): boolean => {
   if (str.startsWith("data:")) {
     const matches = str.match(/^data:[^;]+;base64,(.+)$/);
     if (matches && matches[1]) {
+      // biome-ignore lint/style/noParameterAssign: i dont remember why this is assigned to, im going to fix this down the line
       [, str] = matches;
     } else {
       return false;

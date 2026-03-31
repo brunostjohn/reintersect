@@ -1,5 +1,5 @@
-import { actor } from "rivetkit";
 import { Action } from "@reintersect/rivetkit-effect";
+import { actor } from "rivetkit";
 
 export const counter = actor({
   state: {

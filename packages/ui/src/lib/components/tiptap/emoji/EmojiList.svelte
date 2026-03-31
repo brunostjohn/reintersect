@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { type EmojiItem } from "@tiptap/extension-emoji";
-  import { Command, type CommandRef } from "$lib/components/ui";
+  import type { EmojiItem } from "@tiptap/extension-emoji";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-  import { emojiFrecency } from "./suggestion";
+  import type { Command as CommandPrimitive } from "bits-ui";
+  import { emojiFrecency } from "$lib/components/tiptap/emoji/suggestion";
+  import { Command } from "$lib/components/ui";
 
   interface Props {
     items: EmojiItem[];
@@ -13,7 +14,7 @@
 
   const { items, command, query, maxResults = 20 }: Props = $props();
 
-  let commandRef: CommandRef = $state(null)!;
+  let commandRef: CommandPrimitive.Root = $state(null)!;
 
   const selectItem = (index: number) => {
     const item = items[index];

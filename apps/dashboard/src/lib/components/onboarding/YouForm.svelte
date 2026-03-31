@@ -1,23 +1,22 @@
 <script lang="ts">
-  import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { effectClient, effect } from "sveltekit-superforms/adapters";
-  import { defaults, superForm } from "sveltekit-superforms/client";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { YouFormSchema, type YouForm } from "./youFormSchema";
-  import { goto } from "$app/navigation";
-  import { auth } from "$lib/authClient";
-  import { resolve } from "$app/paths";
-  import LogoOnly from "../LogoOnly.svelte";
-  import { onMount } from "svelte";
-  import { useTitle } from "$lib/hooks";
-  import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect, Option, Schema } from "effect";
+  import { onMount } from "svelte";
+  import { effect, effectClient } from "sveltekit-superforms/adapters";
+  import { defaults, superForm } from "sveltekit-superforms/client";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { auth, handleSignOut } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
-  import { handleSignOut } from "$lib/authClient";
-  import { ArrowLeftIcon } from "@reintersect/ui/icons";
+  import LogoOnly from "$lib/components/LogoOnly.svelte";
+  import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
+  import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
+  import { useTitle } from "$lib/hooks";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -53,19 +52,17 @@
         await qc.invalidateQueries({ queryKey: ["authContext"] });
         await qc.refetchQueries({ queryKey: ["authContext"] });
       },
-      onError: async (e) => {
+      onError: (e) => {
         captureException(e);
       },
-    })
+    }),
   );
- 
+
   const authQuery = createAuthQuery();
-  
 
   const signOut = async () => {
     await handleSignOut(qc);
   };
-
 
   const getInviteMutation = createMutation(() =>
     eq.mutationOptions({
@@ -78,7 +75,7 @@
       onError: (e) => {
         captureException(e);
       },
-    })
+    }),
   );
 
   const bye = async (orgs?: unknown[] | null) => {
@@ -142,9 +139,8 @@
 
   onMount(() =>
     formData.subscribe((data) => {
-      firstName = data.firstName;
-      lastName = data.lastName;
-    })
+      ({ firstName, lastName } = data);
+    }),
   );
 
   const handleCropped = async (url: string) => {
@@ -177,9 +173,7 @@
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key youMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
-            <ImageCropper.UploadTrigger>
-              <ImageCropper.Preview />
-            </ImageCropper.UploadTrigger>
+            <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
               <ImageCropper.Cropper />
               <ImageCropper.Controls>
@@ -226,15 +220,21 @@
         type="submit"
       >
         {#if $delayed}
-          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+          <LoaderCircle class="size-4 animate-spin" />
+          Please wait...
         {:else}
           Continue
         {/if}
       </Form.Button>
 
       <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
-      <button type="button" class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md" onclick={signOut}>
-        <ArrowLeftIcon class="size-4" /> not {authQuery.data?.user?.email}?
+        <button
+          type="button"
+          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          onclick={signOut}
+        >
+          <ArrowLeftIcon class="size-4" />
+          not {authQuery.data?.user?.email}?
         </button>
       </div>
 

@@ -11,7 +11,7 @@ export const splitter = <T>({ originalGetter, originalSetter, onchange }: Splitt
 
   $effect.pre(() => {
     const snapshot = $state.snapshot<T>(originalGetter());
-    if (skip == true) {
+    if (skip === true) {
       skip = false;
       return;
     }

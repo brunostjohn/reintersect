@@ -1,9 +1,9 @@
 import {
+  createTable,
   type RowData,
   type TableOptions,
   type TableOptionsResolved,
   type TableState,
-  createTable,
 } from "@tanstack/table-core";
 
 /**
@@ -41,15 +41,15 @@ export function createSvelteTable<TData extends RowData>(options: TableOptions<T
       mergeOptions: (defaultOptions: TableOptions<TData>, options: Partial<TableOptions<TData>>) =>
         mergeObjects(defaultOptions, options),
     },
-    options
+    options,
   );
 
   const table = createTable(resolvedOptions);
   let state = $state<Partial<TableState>>(table.initialState);
 
   function updateOptions() {
-    table.setOptions((prev) =>
-      mergeObjects(prev, options, {
+    table.setOptions((prev) => {
+      return mergeObjects(prev, options, {
         state: mergeObjects(state, options.state || {}),
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,8 +59,8 @@ export function createSvelteTable<TData extends RowData>(options: TableOptions<T
 
           options.onStateChange?.(updater);
         },
-      })
-    );
+      });
+    });
   }
 
   updateOptions();
@@ -83,18 +83,15 @@ function mergeObjects<T, U, V, W>(source: T, source1: U, source2: V, source3: W)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mergeObjects(...sources: any): any {
   const target = {};
-
   for (let i = 0; i < sources.length; i++) {
     let source = sources[i];
     if (typeof source === "function") source = source();
     if (source) {
       const descriptors = Object.getOwnPropertyDescriptors(source);
-
       for (const key in descriptors) {
         if (key in target) continue;
         Object.defineProperty(target, key, {
           enumerable: true,
-
           get() {
             for (let i = sources.length - 1; i >= 0; i--) {
               let s = sources[i];

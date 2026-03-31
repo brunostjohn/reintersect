@@ -20,7 +20,7 @@
       // Increases the hit area of the button on mobile.
       "after:absolute after:-inset-2 after:md:hidden",
       "group-data-[collapsible=icon]:hidden",
-      className
+      className,
     ),
     "data-sidebar": "group-action",
     ...restProps,
@@ -30,7 +30,5 @@
 {#if child}
   {@render child({ props: propObj })}
 {:else}
-  <button bind:this={ref} {...propObj}>
-    {@render children?.()}
-  </button>
+  <button bind:this={ref} type="button" {...propObj}>{@render children?.()}</button>
 {/if}

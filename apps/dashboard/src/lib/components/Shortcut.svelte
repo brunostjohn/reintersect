@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { ArrowBigUp, ChevronUp, CornerDownLeft, Option, Command } from "@reintersect/ui/icons";
+  import ArrowBigUp from "@lucide/svelte/icons/arrow-big-up";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import Command from "@lucide/svelte/icons/command";
+  import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
+  import Option from "@lucide/svelte/icons/option";
   import { cn } from "@reintersect/ui";
 
   interface Props {
@@ -35,7 +39,11 @@
   const OptionKey = Option;
   const EnterKey = CornerDownLeft;
 
-  const keysString = $derived(keys ? (Array.isArray(keys) ? keys.join("+") : keys) : "");
+  const keysString = $derived.by(() => {
+    if (!keys) return "";
+    if (Array.isArray(keys)) return keys.join("+");
+    return keys;
+  });
 </script>
 
 <div

@@ -1,24 +1,24 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries, mutators } from "@reintersect/backend/zero";
-  import { DropdownContextMenu, AlertDialog } from "@reintersect/ui";
-  import { LinkIcon, ReplyIcon, Trash, Bell, BellOff } from "@reintersect/ui/icons";
+  import Bell from "@lucide/svelte/icons/bell";
+  import BellOff from "@lucide/svelte/icons/bell-off";
+  import LinkIcon from "@lucide/svelte/icons/link";
+  import ReplyIcon from "@lucide/svelte/icons/reply";
+  import Trash from "@lucide/svelte/icons/trash";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZero } from "$lib/components/zero";
   import { useCommentSubscription } from "$lib/hooks";
 
   interface Props {
     reply:
-      | NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]
-      | NonNullable<
-          NonNullable<
-            QueryResultType<typeof queries.posts.thisPost>
-          >["comments"][number]["replies"][number]
-        >;
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
     isSubReply?: boolean;
     teamSlug: string;
     onReplySelect?: () => void;
-    parentComment?: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    parentComment?: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
   const {
@@ -26,21 +26,17 @@
     isSubReply = false,
     teamSlug,
     onReplySelect = () => {},
-    parentComment,
+    parentComment: _parentComment,
   }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
 
   const reply = $derived(
-    maybeReply as NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]
+    maybeReply as NonNullable<QueryResultType<typeof queries.replies.replies>>[number],
   );
   const subreply = $derived(
-    maybeReply as NonNullable<
-      NonNullable<
-        QueryResultType<typeof queries.posts.thisPost>
-      >["comments"][number]["replies"][number]
-    >
+    maybeReply as NonNullable<QueryResultType<typeof queries.replies.replies>>[number],
   );
 
   const canDeleteReply = $derived(reply.author?.user?.id === auth.userId);
@@ -52,7 +48,7 @@
     const { client } = z.mutate(
       mutators.comment.delete({
         id: isSubReply ? subreply.id : reply.id,
-      })
+      }),
     );
 
     await client;
@@ -61,14 +57,14 @@
   };
 
   const commentIdToSubscribe = $derived(
-    isSubReply && subreply.repliesToId ? subreply.repliesToId : reply.id
+    isSubReply && subreply.repliesToId ? subreply.repliesToId : reply.id,
   );
 
   const subscription = useCommentSubscription(() => ({ commentId: commentIdToSubscribe }));
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(
-      `${window.location.origin}/circles/${teamSlug}/conversation/${reply.postId}#reply-${isSubReply ? subreply.repliesToId : reply.id}${isSubReply ? `-subreply-${subreply.id}` : ""}`
+      `${window.location.origin}/circles/${teamSlug}/conversation/${reply.postId}#reply-${isSubReply ? subreply.repliesToId : reply.id}${isSubReply ? `-subreply-${subreply.id}` : ""}`,
     );
   };
 
@@ -92,7 +88,8 @@
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-        onclick={handleDelete}>Delete my reply</AlertDialog.Action
+        onclick={handleDelete}
+        >Delete my reply</AlertDialog.Action
       >
     </AlertDialog.Footer>
   </AlertDialog.Content>

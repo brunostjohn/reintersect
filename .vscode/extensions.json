@@ -4,7 +4,6 @@
     "biomejs.biome",
     "hashicorp.terraform",
     "esbenp.prettier-vscode",
-    "rvest.vs-code-prettier-eslint",
     "yoavbls.pretty-ts-errors",
     "Prisma.prisma",
     "svelte.svelte-vscode",
@@ -13,6 +12,7 @@
     "github.vscode-github-actions",
     "vitest.explorer",
     "arktypeio.arkdark",
-    "expo.vscode-expo-tools"
+    "expo.vscode-expo-tools",
+    "typescriptteam.native-preview"
   ]
 }

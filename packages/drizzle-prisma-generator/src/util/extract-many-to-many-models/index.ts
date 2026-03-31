@@ -1,5 +1,5 @@
 import type { DMMF } from "@prisma/generator-helper";
-import { UnReadonlyDeep } from "../un-readonly-deep";
+import type { UnReadonlyDeep } from "@/util/un-readonly-deep";
 
 /*
 Credit where credit is due:
@@ -42,6 +42,7 @@ const generateModels = (
     uniqueFields: [],
     uniqueIndexes: [],
     fields: generateJoinFields([manyFirst, manySecond], models),
+    schema: null,
   });
 
   return generateModels(

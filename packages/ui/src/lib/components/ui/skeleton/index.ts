@@ -1,3 +1,4 @@
-import Skeleton from "./skeleton.svelte";
-import SkeletonContext from "./skeleton-context.svelte";
+import Skeleton from "$lib/components/ui/skeleton/skeleton.svelte";
+import SkeletonContext from "$lib/components/ui/skeleton/skeleton-context.svelte";
+
 export { Skeleton, SkeletonContext };

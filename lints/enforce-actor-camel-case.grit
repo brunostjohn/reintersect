@@ -1,0 +1,8 @@
+// Enforce camelCase for Rivet actor definitions.
+// Actors created with actor() must be exported as camelCase const.
+// Suppress per-line with: // biome-ignore plugin/enforce-actor-camel-case: <reason>
+
+`const $name = actor($args)` where {
+  $name <: not r"^[a-z][a-zA-Z0-9]*$",
+  register_diagnostic(span=$name, message="Rivet actor names must be camelCase", severity="error")
+}

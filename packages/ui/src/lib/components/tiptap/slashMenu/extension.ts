@@ -1,11 +1,11 @@
-import { Editor, Extension, type Range } from "@tiptap/core";
+import { type Editor, Extension, type Range } from "@tiptap/core";
 import Suggestion, { type SuggestionKeyDownProps } from "@tiptap/suggestion";
-import tippy, { type Instance } from "tippy.js";
-import { mount, unmount, type Component } from "svelte";
 import Fuse from "fuse.js";
+import { type Component, mount, unmount } from "svelte";
 import { writable } from "svelte/store";
-import SlashMenu from "./SlashMenu.svelte";
-import { blocks } from "./blocks";
+import tippy, { type Instance } from "tippy.js";
+import { blocks } from "$lib/components/tiptap/slashMenu/blocks";
+import SlashMenu from "$lib/components/tiptap/slashMenu/SlashMenu.svelte";
 
 export const SlashCommandExtension = Extension.create({
   name: "SlashCommand",
@@ -64,7 +64,27 @@ export const SlashCommandExtension = Extension.create({
               }
 
               popup = tippy(document.body, {
-                getReferenceClientRect: props.clientRect,
+                getReferenceClientRect: () =>
+                  props.clientRect?.() ?? {
+                    right: 0,
+                    bottom: 0,
+                    left: 0,
+                    top: 0,
+                    width: 0,
+                    height: 0,
+                    x: 0,
+                    y: 0,
+                    toJSON: () => ({
+                      right: 0,
+                      bottom: 0,
+                      left: 0,
+                      top: 0,
+                      width: 0,
+                      height: 0,
+                      x: 0,
+                      y: 0,
+                    }),
+                  },
                 appendTo: () => document.body,
                 content: container,
                 showOnCreate: true,
@@ -94,7 +114,27 @@ export const SlashCommandExtension = Extension.create({
               queryStore.set(props.query);
 
               popup?.setProps({
-                getReferenceClientRect: props.clientRect,
+                getReferenceClientRect: () =>
+                  props.clientRect?.() ?? {
+                    right: 0,
+                    bottom: 0,
+                    left: 0,
+                    top: 0,
+                    width: 0,
+                    height: 0,
+                    x: 0,
+                    y: 0,
+                    toJSON: () => ({
+                      right: 0,
+                      bottom: 0,
+                      left: 0,
+                      top: 0,
+                      width: 0,
+                      height: 0,
+                      x: 0,
+                      y: 0,
+                    }),
+                  },
               });
             },
 

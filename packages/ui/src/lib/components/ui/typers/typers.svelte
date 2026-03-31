@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { Array, pipe } from "effect";
   import * as Avatar from "$lib/components/ui/avatar/index.js";
   import { cn } from "$lib/utils.js";
 
   interface TypingMember {
     id: string;
-    firstName: string;
-    lastName: string;
-    image?: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    image?: string | null;
   }
 
   let {
@@ -22,7 +23,13 @@
   const isPlural = $derived(memberCount > 1);
   const displayText = $derived(isPlural ? "are typing" : "is typing");
   const maxAvatarsToShow = 3;
-  const avatarsToShow = $derived(members.slice(0, maxAvatarsToShow));
+  const avatarsToShow = $derived(
+    pipe(
+      members,
+      Array.filter(({ firstName, lastName }) => !!firstName && !!lastName),
+      Array.take(maxAvatarsToShow),
+    ),
+  );
   const remainingCount = $derived(memberCount - maxAvatarsToShow);
 </script>
 
@@ -36,7 +43,7 @@
         <Avatar.Root class="h-6 w-6 border-2 border-background">
           <Avatar.Image src={member.image} alt={`${member.firstName} ${member.lastName}`} />
           <Avatar.Fallback class="text-xs">
-            {member.firstName.charAt(0).toUpperCase()}{member.lastName.charAt(0).toUpperCase()}
+            {member.firstName!.charAt(0).toUpperCase()}{member.lastName!.charAt(0).toUpperCase()}
           </Avatar.Fallback>
         </Avatar.Root>
       {/each}

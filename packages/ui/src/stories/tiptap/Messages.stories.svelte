@@ -58,9 +58,7 @@
     <div class="flex w-full max-w-6xl flex-row gap-4">
       <div class="flex-1 rounded-lg border p-4">
         <h3 class="mb-2 text-sm font-semibold text-muted-foreground">Editable</h3>
-        <div class="min-h-[200px]">
-          <Tiptap type="messages" bind:json={messagesContent} />
-        </div>
+        <div class="min-h-[200px]"><Tiptap type="messages" bind:json={messagesContent} /></div>
       </div>
       <div class="flex-1 rounded-lg border bg-muted/30 p-4">
         <h3 class="mb-2 text-sm font-semibold text-muted-foreground">Read Only (synced)</h3>

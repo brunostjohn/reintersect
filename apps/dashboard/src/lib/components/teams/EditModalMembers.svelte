@@ -1,7 +1,7 @@
 <script lang="ts">
-  import SettingPartContainer from "../ui/settings/SettingPartContainer.svelte";
-  import type { EditModalChildProps } from "./editModalTypes";
-  import { MembersTable } from "./membersTable";
+  import type { EditModalChildProps } from "$lib/components/teams/editModalTypes";
+  import { MembersTable } from "$lib/components/teams/membersTable";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
 
   const { slug }: EditModalChildProps = $props();
 </script>

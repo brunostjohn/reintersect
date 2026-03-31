@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/** biome-ignore-all lint/style/noNestedTernary: they built it like ts */
 import type {
   AnyViewFactory,
   Change,
@@ -11,12 +11,16 @@ import type {
   Query,
   QueryErrorDetails,
   QueryResultDetails,
-  Schema,
   Stream,
   TTL,
-  ViewChange,
+  ZeroSchema,
 } from "@reintersect/database/zero";
-import { applyChange, idSymbol, skipYields } from "@reintersect/database/zero";
+import {
+  applyChange,
+  idSymbol,
+  skipYields,
+  type ViewChange,
+} from "@reintersect/database/zero/internals";
 
 export type State = [Entry, QueryResultDetails];
 
@@ -80,6 +84,8 @@ export class SvelteView implements Output {
   readonly #retry: () => void;
 
   #state = $state<State>();
+  #overridenState = $state<State>();
+  #overriden = $state(false);
 
   // Optimization: if the store is currently empty we build up
   // the view on a plain old JS object stored at #builderRoot, and return
@@ -93,6 +99,9 @@ export class SvelteView implements Output {
   #pendingChanges: ViewChange[] = [];
   readonly #updateTTL: (ttl: TTL) => void;
 
+  #refCount = $state(0);
+
+  // biome-ignore lint/complexity/useMaxParams: needs to match the internals
   constructor(
     input: Input,
     onTransactionCommit: (cb: () => void) => void,
@@ -253,11 +262,68 @@ export class SvelteView implements Output {
   };
 
   get current() {
+    if (this.#overriden) {
+      return this.#overridenState?.[0]?.[""];
+    }
+
     return this.#state?.[0]?.[""];
   }
 
   get details() {
+    if (this.#overriden) {
+      return this.#overridenState?.[1];
+    }
+
     return this.#state?.[1];
+  }
+
+  get refCount() {
+    return this.#refCount;
+  }
+
+  get overriden() {
+    return this.#overriden;
+  }
+
+  ref() {
+    this.#refCount++;
+  }
+
+  unref() {
+    this.#refCount--;
+  }
+
+  overrideLoading() {
+    this.#overridenState = [this.#createEmptyRoot(), { type: "unknown" }];
+    this.#overriden = true;
+  }
+
+  overrideIncomplete() {
+    this.#overridenState = [this.#state?.[0] ?? this.#createEmptyRoot(), { type: "unknown" }];
+    this.#overriden = true;
+  }
+
+  overrideError() {
+    this.#overridenState = [
+      this.#createEmptyRoot(),
+      this.#makeError({
+        error: "app",
+        message: "Fake error",
+        id: "fake-error",
+        name: "Fake error",
+      }),
+    ];
+    this.#overriden = true;
+  }
+
+  overrideEmpty() {
+    this.#overridenState = [this.#createEmptyRoot(), { type: "complete" }];
+    this.#overriden = true;
+  }
+
+  resetToOriginal() {
+    this.#overriden = false;
+    this.#overridenState = undefined;
   }
 }
 
@@ -308,8 +374,9 @@ function isEmptyRoot(entry: Entry) {
 export function createSvelteViewFactory(retry?: () => void) {
   function svelteViewFactory<
     TTable extends keyof TSchema["tables"] & string,
-    TSchema extends Schema,
+    TSchema extends ZeroSchema,
     TReturn,
+    // biome-ignore lint/complexity/useMaxParams: no control over this
   >(
     _query: Query<TTable, TSchema, TReturn>,
     input: Input,

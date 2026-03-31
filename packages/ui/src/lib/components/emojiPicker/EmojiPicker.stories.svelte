@@ -1,8 +1,8 @@
 <script lang="ts" module>
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import EmojiPicker from "./EmojiPicker.svelte";
-  import { Tooltip, Popover, Button, Toaster } from "../ui";
   import { toast } from "svelte-sonner";
+  import EmojiPicker from "$lib/components/emojiPicker/EmojiPicker.svelte";
+  import { Button, Popover, Toaster, Tooltip } from "$lib/components/ui";
 
   const { Story } = defineMeta({
     title: "EmojiPicker",
@@ -16,15 +16,11 @@
 </script>
 
 <Story name="Default" asChild>
-  <Tooltip.Provider>
-    <EmojiPicker />
-  </Tooltip.Provider>
+  <Tooltip.Provider> <EmojiPicker /> </Tooltip.Provider>
 </Story>
 
 <Story name="In Card" asChild>
-  <Tooltip.Provider>
-    <EmojiPicker renderInCard />
-  </Tooltip.Provider>
+  <Tooltip.Provider> <EmojiPicker renderInCard /> </Tooltip.Provider>
 </Story>
 
 <Story name="In Popover" asChild>

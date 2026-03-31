@@ -1,12 +1,15 @@
+import type { queries } from "@reintersect/backend/zero";
+import type { QueryResultType } from "@reintersect/database/zero";
 import type { ColumnDef } from "@tanstack/table-core";
 import { renderComponent } from "@reintersect/ui";
+import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";
+import RoleSelect from "$lib/components/teams/membersTable/RoleSelect.svelte";
 import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.svelte";
-import RoleSelect from "./RoleSelect.svelte";
-import DataTableActions from "./DataTableActions.svelte";
-import type { CircleMembersResult } from "@reintersect/backend/zero";
 import { wrapApollo } from "$lib/utils";
 
-export const membersTableColumns = (slug: string): ColumnDef<CircleMembersResult[number]>[] => [
+export const membersTableColumns = (
+  slug: string,
+): ColumnDef<QueryResultType<typeof queries.circles.members>[number]>[] => [
   {
     accessorKey: "user",
     header: "User",

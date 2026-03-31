@@ -3,24 +3,28 @@ import type { TokenSearchRules } from "meilisearch";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle } from "@reintersect/effect-services";
-import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
-import { sign } from "jsonwebtoken";
-import { Api } from "@/api";
-import { sendOrgInviteEmail } from "@/emails";
-import { BetterAuthError, DbError, GenericError, MeilisearchError } from "@/errors";
-import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
-import { MemberRPC } from "@/rpc";
+import { Drizzle, Resend } from "@reintersect/effect";
 import {
-  BetterAuth,
+  GenericError,
+  MeilisearchError,
+  MeilisearchGenericCause,
+} from "@reintersect/effect/errors";
+import {
   MeilisearchService,
   PosthogService,
   RedisClientService,
   S3Service,
-} from "@/services";
+} from "@reintersect/effect/services";
+import { appUrl, assert } from "@reintersect/effect/utils";
+import { createOrgInviteEmail } from "@reintersect/emails";
+import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
+import { sign } from "jsonwebtoken";
+import { Api } from "@/api";
+import { BetterAuthError, DbError } from "@/errors";
+import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
+import { MemberRPC } from "@/rpc";
+import { BetterAuth } from "@/services";
 import {
-  appUrl,
-  assert,
   createFeaturebaseHash,
   createIntercomHash,
   generateMeilisearchToken,
@@ -260,19 +264,38 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
   function* (_?: unknown, { headers }: { headers?: EffectHeaders.Headers } = {}) {
     const { user } = yield* CurrentOrgAndMember;
-    const auth = yield* BetterAuth;
     const { getFile } = yield* S3Service;
+    const db = yield* Drizzle;
+    const redis = yield* RedisClientService;
+
+    const featurebaseCached = yield* redis.get(`reintersect::{featurebaseTokens}::${user.id}`).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.mapError(() => new DbError({ message: "Failed to get featurebase token" })),
+    );
+
+    if (Option.isSome(featurebaseCached)) {
+      const { hash, token } = yield* Effect.sync(() => JSON.parse(featurebaseCached.value));
+
+      return { hash, token };
+    }
+
+    const members = yield* db.query.Member.findMany({
+      where: {
+        userId: user.id,
+        deactivated: false,
+      },
+      with: {
+        organization: true,
+      },
+    }).pipe(
+      Effect.andThen(Array.map(({ organization }) => Option.fromNullable(organization))),
+      Effect.andThen(Array.filter(Option.isSome)),
+      Effect.andThen(Array.map(({ value }) => value)),
+      Effect.mapError(() => new DbError({ message: "Failed to get companies" })),
+    );
 
     const userData = {
-      companies: yield* auth.organisation.list(headers).pipe(
-        Effect.andThen(
-          Array.map(({ id, name, createdAt }) => ({
-            createdAt: createdAt.toISOString(),
-            id,
-            name,
-          })),
-        ),
-      ),
+      companies: members,
       email: user.email,
       name: `${user.firstName} ${user.lastName}`,
       profilePicture: user.image ? yield* getFile({ cdn: "apollo", key: user.image }) : undefined,
@@ -289,6 +312,12 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     });
 
     const hash = yield* createFeaturebaseHash(user.id);
+
+    yield* redis
+      .set(`reintersect::{featurebaseTokens}::${user.id}`, JSON.stringify({ hash, token }), {
+        expire: Duration.days(30),
+      })
+      .pipe(Effect.mapError(() => new DbError({ message: "Failed to set featurebase token" })));
 
     return { hash, token };
   },
@@ -328,34 +357,50 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
     const { member, org } = yield* CurrentOrgAndMember;
     const db = yield* Drizzle;
     const meilisearch = yield* MeilisearchService;
+    const redis = yield* RedisClientService;
 
-    const circles = yield* db.query.TeamMember.findMany({
+    const tokenCached = yield* redis.get(`reintersect::{meilisearchTokens}::${member.id}`).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.mapError(() => new DbError({ message: "Failed to get meilisearch token" })),
+    );
+
+    if (Option.isSome(tokenCached)) {
+      return { token: tokenCached.value };
+    }
+
+    const circlesIds = yield* db.query.TeamMember.findMany({
       where: {
         memberId: member.id,
+        disabled: false,
       },
-    }).pipe(Effect.mapError(() => new DbError({ message: "Failed to get circles" })));
+    }).pipe(
+      Effect.mapError(() => new DbError({ message: "Failed to get circles" })),
+      Effect.andThen(Array.map(({ teamId }) => teamId)),
+    );
 
     const searchRules = {
       circles: {
-        filter: `orgId = "${org.id}" AND id IN [${circles.map(({ teamId }) => teamId).join(", ")}]`,
+        filter: `orgId = "${org.id}" AND id IN [${circlesIds.join(", ")}]`,
       },
       comments: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ teamId }) => teamId).join(", ")}]`,
+        filter: `orgId = "${org.id}" AND teamId IN [${circlesIds.join(", ")}]`,
       },
       members: {
         filter: `orgId = "${org.id}"`,
       },
       posts: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circles.map(({ teamId }) => teamId).join(", ")}]`,
+        filter: `orgId = "${org.id}" AND teamId IN [${circlesIds.join(", ")}]`,
       },
     } satisfies TokenSearchRules;
 
-    const { results: keys } = yield* meilisearch
-      .getKeys({
+    const cachedKeys = yield* Effect.cached(
+      meilisearch.getKeys({
         limit: 20,
         offset: 0,
-      })
-      .pipe(Effect.cached, Effect.flatten);
+      }),
+    );
+
+    const { results: keys } = yield* cachedKeys;
 
     const searchKey = keys.find(
       ({ name, actions }) =>
@@ -367,7 +412,12 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
 
     if (!searchKey) {
       return yield* Effect.fail(
-        new MeilisearchError({ originalError: Option.some(new Error("Search key not found")) }),
+        new MeilisearchError({
+          cause: new MeilisearchGenericCause({
+            message: "Search key not found",
+            originalError: Option.none(),
+          }),
+        }),
       );
     }
 
@@ -377,6 +427,12 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30),
       searchRules,
     });
+
+    yield* redis
+      .set(`reintersect::{meilisearchTokens}::${member.id}`, token, {
+        expire: Duration.days(30),
+      })
+      .pipe(Effect.mapError(() => new DbError({ message: "Failed to set meilisearch token" })));
 
     return { token };
   },
@@ -434,10 +490,11 @@ export const MemberRPCLive = MemberRPC.toLayer(
           const posthog = yield* PosthogService;
           const db = yield* PrismaService;
           const redis = yield* RedisClientService;
+          const resend = yield* Resend;
 
           yield* auth.hasPermission(
             {
-              permission: { member: ["create"] },
+              permissions: { member: ["create"] },
             },
             headers,
           );
@@ -571,11 +628,15 @@ export const MemberRPCLive = MemberRPC.toLayer(
                       userFirstName: user.firstName,
                     });
 
-                    yield* sendOrgInviteEmail({
-                      email,
-                      url,
-                      inviterName: user.firstName!,
-                      organizationName: org.name,
+                    yield* resend.emails.send({
+                      from: "Reintersect <hello@reintersect.com>",
+                      to: email,
+                      subject: `${user.firstName!} has invited you to join ${org.name} on Reintersect.`,
+                      react: createOrgInviteEmail({
+                        url,
+                        inviterName: user.firstName!,
+                        organizationName: org.name,
+                      }),
                     });
 
                     yield* posthog.capture({

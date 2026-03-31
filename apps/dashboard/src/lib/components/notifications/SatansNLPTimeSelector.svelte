@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ContextMenu } from "@reintersect/ui";
-  import { useDebounce } from "runed";
   import { parseDate } from "chrono-node";
+  import { useDebounce } from "runed";
 
   interface Props {
     onParsed?: (date: Date | null) => void;
@@ -37,6 +37,6 @@
       e.stopPropagation();
       parseDebounced((e.target as HTMLInputElement).value);
     }}
-  />
+  >
 </div>
 <ContextMenu.Separator />

@@ -1,0 +1,108 @@
+{
+  "name": "@reintersect/effect",
+  "version": "1.0.0",
+  "description": "",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.mjs"
+    },
+    "./services": {
+      "types": "./dist/services/index.d.mts",
+      "import": "./dist/services/index.mjs",
+      "require": "./dist/services/index.mjs"
+    },
+    "./clientServices": {
+      "types": "./dist/clientServices/index.d.mts",
+      "import": "./dist/clientServices/index.mjs",
+      "require": "./dist/clientServices/index.mjs"
+    },
+    "./errors": {
+      "types": "./dist/non-services/errors/index.d.mts",
+      "import": "./dist/non-services/errors/index.mjs",
+      "require": "./dist/non-services/errors/index.mjs"
+    },
+    "./types": {
+      "types": "./dist/non-services/types/index.d.mts",
+      "import": "./dist/non-services/types/index.mjs",
+      "require": "./dist/non-services/types/index.mjs"
+    },
+    "./utils": {
+      "types": "./dist/utils/index.d.mts",
+      "import": "./dist/utils/index.mjs",
+      "require": "./dist/utils/index.mjs"
+    },
+    "./schema": {
+      "types": "./dist/non-services/schema/index.d.mts",
+      "import": "./dist/non-services/schema/index.mjs",
+      "require": "./dist/non-services/schema/index.mjs"
+    },
+    "./test": {
+      "types": "./dist/testFixtures/index.d.mts",
+      "import": "./dist/testFixtures/index.mjs",
+      "require": "./dist/testFixtures/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@typescript/native-preview": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/pg": "catalog:",
+    "meilisearch": "catalog:",
+    "posthog-node": "catalog:",
+    "@sentry/node": "catalog:",
+    "@abcx3/prisma-bun-adapter": "catalog:",
+    "ioredis": "catalog:",
+    "@effect/platform": "catalog:",
+    "effect": "catalog:",
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
+    "stripe": "catalog:",
+    "pino": "catalog:",
+    "@axiomhq/pino": "catalog:",
+    "@sentry/core": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
+    "@effect/ai": "catalog:",
+    "@effect/ai-openai": "catalog:",
+    "@effect/ai-anthropic": "catalog:",
+    "@effect/ai-openrouter": "catalog:"
+  },
+  "peerDependencies": {
+    "@effect/sql": "catalog:",
+    "@effect/experimental": "catalog:",
+    "@effect/platform": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "effect": "catalog:",
+    "pg": "catalog:",
+    "ioredis": "catalog:",
+    "meilisearch": "catalog:",
+    "posthog-node": "catalog:",
+    "@sentry/node": "catalog:",
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
+    "stripe": "catalog:",
+    "@abcx3/prisma-bun-adapter": "catalog:",
+    "@prisma/adapter-pg": "catalog:",
+    "pino": "catalog:",
+    "@axiomhq/pino": "catalog:",
+    "@paralleldrive/cuid2": "catalog:"
+  },
+  "dependencies": {
+    "@reintersect/database": "workspace:*",
+    "resend": "catalog:",
+    "expo-server-sdk": "catalog:"
+  }
+}

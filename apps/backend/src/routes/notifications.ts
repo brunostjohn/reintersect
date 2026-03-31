@@ -1,9 +1,9 @@
+import { type Notification, NotificationSchema } from "@reintersect/effect/schema";
+import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Mailbox, pipe, Queue, Schema, Stream } from "effect";
-import { NotificationsRPC } from "@/rpc";
-import { RedisClientService } from "@/services";
-import { CurrentOrgAndMember } from "@/middleware";
-import { Notification, NotificationSchema } from "@/schema";
 import { parse } from "superjson";
+import { CurrentOrgAndMember } from "@/middleware";
+import { NotificationsRPC } from "@/rpc";
 
 export const NotificationRPCLive = NotificationsRPC.toLayer(
   Effect.gen(function* () {
@@ -28,7 +28,7 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
             Stream.fromQueue(queue),
             Stream.tap((event) =>
               Effect.gen(function* () {
-                yield* Effect.logDebug(`New notification received`, { event });
+                yield* Effect.logDebug("New notification received", { event });
 
                 const notification = yield* Schema.decodeUnknown(NotificationSchema)(parse(event));
 
@@ -39,7 +39,7 @@ export const NotificationRPCLive = NotificationsRPC.toLayer(
                 yield* mailbox.offer(notification);
               }).pipe(
                 Effect.onError((cause) =>
-                  Effect.logError(`Error in notifications.listenNotifications.stream`, { cause }),
+                  Effect.logError("Error in notifications.listenNotifications.stream", { cause }),
                 ),
                 Effect.withSpan("notifications.listenNotifications.stream.offer"),
               ),

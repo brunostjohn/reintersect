@@ -11,9 +11,9 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { Decoration, DecorationSource } from "@tiptap/pm/view";
 import type { Component } from "svelte";
 import { type Editor, getRenderedAttributes, NodeView } from "@tiptap/core";
-import { type Contexts, TIPTAP_NODE_VIEW } from "./context";
-import { SvelteRenderer } from "./SvelteRenderer.svelte";
-import { invariant } from "./utils";
+import { type Contexts, TIPTAP_NODE_VIEW } from "$lib/components/tiptap/context";
+import { SvelteRenderer } from "$lib/components/tiptap/SvelteRenderer.svelte";
+import { invariant } from "$lib/components/tiptap/utils";
 
 interface RendererUpdateProps {
   oldNode: ProseMirrorNode;
@@ -116,7 +116,7 @@ class SvelteNodeView extends NodeView<
   override get dom() {
     invariant(
       this.renderer.dom.firstElementChild?.hasAttribute("data-node-view-wrapper"),
-      "Please use the NodeViewWrapper component for your node view."
+      "Please use the NodeViewWrapper component for your node view.",
     );
 
     return this.renderer.dom;
@@ -156,7 +156,7 @@ class SvelteNodeView extends NodeView<
   update(
     node: ProseMirrorNode,
     decorations: readonly Decoration[],
-    innerDecorations: DecorationSource
+    innerDecorations: DecorationSource,
   ): boolean {
     const updateProps = (props: Partial<NodeViewProps>) => {
       this.renderer.updateProps(props);
@@ -254,10 +254,11 @@ class SvelteNodeView extends NodeView<
 const SvelteNodeViewRenderer =
   (
     component: Component<NodeViewProps>,
-    contexts: Contexts,
-    options?: Partial<SvelteNodeViewRendererOptions>
+    contexts: Contexts | undefined,
+    options?: Partial<SvelteNodeViewRendererOptions>,
   ): NodeViewRenderer =>
   (props): SvelteNodeView =>
     new SvelteNodeView(component, props, { ...options, context: contexts });
 
+// biome-ignore lint/style/noDefaultExport: i dont remember why this is default exported. im going to fix this down the line
 export default SvelteNodeViewRenderer;

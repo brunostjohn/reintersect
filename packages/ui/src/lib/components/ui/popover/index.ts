@@ -1,18 +1,16 @@
 import { Popover as PopoverPrimitive } from "bits-ui";
-import Content from "./popover-content.svelte";
+import Content from "$lib/components/ui/popover/popover-content.svelte";
 
-const { Root } = PopoverPrimitive;
-const { Trigger } = PopoverPrimitive;
-const { Close } = PopoverPrimitive;
+const { Root, Trigger, Close } = PopoverPrimitive;
 
 export {
-  Root,
-  Content,
-  Trigger,
   Close,
+  Close as PopoverClose,
+  Content,
+  Content as PopoverContent,
+  Root,
   //
   Root as Popover,
-  Content as PopoverContent,
+  Trigger,
   Trigger as PopoverTrigger,
-  Close as PopoverClose,
 };

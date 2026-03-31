@@ -32,6 +32,7 @@ model TeamMessageBoardPost {
   author             Member                          @relation(fields: [authorId], references: [id], onDelete: Cascade)
   resolutionId       String?                         @unique
   resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id])
+  commentCount       Int                             @default(0)
 
   comments    TeamMessageBoardPostComment[]
   subscribers TeamMessageBoardPostSubscriber[]

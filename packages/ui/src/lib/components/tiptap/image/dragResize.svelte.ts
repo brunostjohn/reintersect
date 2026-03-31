@@ -38,7 +38,7 @@ export class DragResize {
       width: Math.max(this.#getFn().initialWidth ?? this.#getFn().minWidth, this.#getFn().minWidth),
       height: Math.max(
         this.#getFn().initialHeight ?? this.#getFn().minHeight,
-        this.#getFn().minHeight
+        this.#getFn().minHeight,
       ),
     };
     this.#initialDimensions = this.#dimensions;
@@ -64,7 +64,7 @@ export class DragResize {
           this.#getFn().contentWidth
             ? finalWidth() * aspectRatio()
             : (this.#getFn().contentHeight ?? this.#getFn().minHeight),
-          this.#getFn().minHeight
+          this.#getFn().minHeight,
         ),
       };
     };
@@ -110,8 +110,8 @@ export class DragResize {
       this.#getFn().minWidth,
       Math.min(
         this.#getFn().contentWidth ?? this.#getFn().minWidth,
-        (this.#getFn().gridInterval / 100) * maxAllowedWidth
-      )
+        (this.#getFn().gridInterval / 100) * maxAllowedWidth,
+      ),
     );
     return Math.min(maxAllowedWidth, Math.max(proposedWidth, effectiveMinWidth));
   }
@@ -124,7 +124,7 @@ export class DragResize {
     this.#initialDimensions = {
       width: Math.max(
         this.#widthConstraint(this.#dimensions!.width, this.#getFn().maxWidth),
-        this.#getFn().minWidth
+        this.#getFn().minWidth,
       ),
       height: Math.max(this.#dimensions!.height, this.#getFn().minHeight),
     };

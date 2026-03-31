@@ -1,0 +1,13 @@
+or {
+  `$fn($args)` where {
+    $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+    $filename <: not includes ".svelte.ts",
+    $filename <: not includes ".test.ts",
+    register_diagnostic(span=$fn, message="Svelte hooks should only be used in .svelte.ts files, not .ts files", severity="error")
+  },
+  `watch.pre($args)` where {
+    $filename <: not includes ".svelte.ts",
+    $filename <: not includes ".test.ts",
+    register_diagnostic(message="Svelte hooks should only be used in .svelte.ts files, not .ts files", severity="error")
+  }
+}

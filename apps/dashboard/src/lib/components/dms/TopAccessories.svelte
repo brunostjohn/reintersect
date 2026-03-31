@@ -1,17 +1,15 @@
 <script lang="ts">
-  import {
-    Bold,
-    Italic,
-    Strikethrough,
-    Code,
-    List,
-    ListOrdered,
-    CodeSquare,
-  } from "@reintersect/ui/icons";
+  import type { Tiptap } from "@reintersect/ui/tiptap";
+  import Bold from "@lucide/svelte/icons/bold";
+  import Code from "@lucide/svelte/icons/code";
+  import CodeSquare from "@lucide/svelte/icons/code-square";
+  import Italic from "@lucide/svelte/icons/italic";
+  import List from "@lucide/svelte/icons/list";
+  import ListOrdered from "@lucide/svelte/icons/list-ordered";
+  import Strikethrough from "@lucide/svelte/icons/strikethrough";
   import { Separator } from "@reintersect/ui";
-  import StyleToggle from "./StyleToggle.svelte";
-  import type { Tiptap } from "@reintersect/ui";
-  import Link from "./Link.svelte";
+  import Link from "$lib/components/dms/Link.svelte";
+  import StyleToggle from "$lib/components/dms/StyleToggle.svelte";
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;
@@ -74,7 +72,8 @@
     getActive={(editor) => editor?.isActive("bulletList")}
     onToggle={({ editor }) => {
       editor.chain().focus().toggleBulletList().run();
-    }}>List</StyleToggle
+    }}
+    >List</StyleToggle
   >
   <StyleToggle
     icon={ListOrdered}

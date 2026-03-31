@@ -4,8 +4,8 @@ import { eq, Waitlist } from "@reintersect/database/drizzle";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { z } from "zod";
-import { drizzle } from "../db";
-import { log } from "../log";
+import { drizzle } from "@/db";
+import { log } from "@/log";
 
 export const waitlistPlugin = () =>
   ({

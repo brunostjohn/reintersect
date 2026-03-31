@@ -1,80 +1,44 @@
-import { defineQuery, type QueryResultType } from "@reintersect/database/zero";
-import { type } from "arktype";
-import { builder } from "@/zero";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import { hasAccess, myPostSub, postReactions } from "@/zero/helpers";
 
 export const postQueries = {
   thisPost: defineQuery(
-    type({
-      memberId: "string",
-      postId: "string",
+    Schema.Struct({
+      postId: Schema.String,
     }),
-    ({ args: { memberId, postId } }) =>
+    ({ args: { postId }, ctx }) =>
       builder.teamMessageBoardPost
-        .whereExists("team", (q) =>
-          q.whereExists("teamMembers", (q) =>
-            q.where("memberId", "=", memberId).where("disabled", "=", false),
-          ),
-        )
+        .whereExists("team", hasAccess(ctx), { scalar: true })
         .where("id", "=", postId)
-        .related("comments", (q) =>
-          q
-            .related("author", (q) => q.related("user"))
-            .related("reactions", (q) =>
-              q.related("createdByTeamMember", (q) =>
-                q.related("member", (q) => q.related("user")),
-              ),
-            )
-            .related("subscribers", (q) =>
-              q
-                .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-                .one()
-                .related("teamMember", (q) => q.where("memberId", "=", memberId).one()),
-            )
-            .related("replies", (q) =>
-              q
-                .related("author", (q) => q.related("user"))
-                .orderBy("createdAt", "asc")
-                .related("reactions", (q) =>
-                  q.related("createdByTeamMember", (q) =>
-                    q.related("member", (q) => q.related("user")),
-                  ),
-                ),
-            )
-            .orderBy("createdAt", "asc"),
-        )
-        .related("reactions", (q) =>
-          q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user"))),
-        )
+        .related("reactions", postReactions)
         .related("author", (q) => q.related("user").one())
-        .related("subscribers", (q) =>
-          q
-            .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-            .one()
-            .related("teamMember", (q) => q.where("memberId", "=", memberId).one()),
-        )
+        .related("subscribers", myPostSub(ctx))
         .related("team")
         .one(),
   ),
   isSubscribed: defineQuery(
-    type({
-      postId: "string",
+    Schema.Struct({
+      postId: Schema.String,
     }),
-    ({ args: { postId }, ctx: { memberId } }) =>
+    ({ args: { postId }, ctx }) =>
       builder.teamMessageBoardPostSubscriber
         .where("postId", "=", postId)
-        .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-        .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
+        .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
+        .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
         .one(),
   ),
   isSubscribedToComment: defineQuery(
-    type({
-      commentId: "string",
+    Schema.Struct({
+      commentId: Schema.String,
     }),
-    ({ args: { commentId }, ctx: { memberId } }) =>
+    ({ args: { commentId }, ctx }) =>
       builder.teamMessageBoardPostCommentThreadSubscriber
         .where("commentId", "=", commentId)
-        .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-        .related("teamMember", (q) => q.where("memberId", "=", memberId).one())
+        .whereExists("teamMember", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
+        .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one())
         .one(),
   ),
 };

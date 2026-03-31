@@ -1,48 +1,54 @@
 import {
   type Change,
-  consume,
   createSchema,
-  createSilentLogContext,
   type EntryList,
   type Input,
+  number,
+  type PrimaryKey,
+  type Query,
+  type SchemaValue,
+  type Source,
+  string,
+  table,
+} from "@reintersect/database/zero";
+import {
+  consume,
+  createSilentLogContext,
   idSymbol,
   Join,
   type LogConfig,
   MemorySource,
   MemoryStorage,
-  number,
-  type PrimaryKey,
-  type Query,
   refCountSymbol,
-  type SchemaValue,
-  type Source,
   type SourceSchema,
-  string,
   stringCompare,
   Take,
-  table,
   testLogConfig,
   unreachable,
-} from "@reintersect/database/zero";
+} from "@reintersect/database/zero/internals";
 import { flushSync } from "svelte";
 import { expect, test, vi } from "vitest";
+import { createSvelteViewFactory, SvelteView } from "$lib/components/zero/viewFactory.svelte";
 import { resolver } from "../../../../../../node_modules/.pnpm/@rocicorp+resolver@1.0.2/node_modules/@rocicorp/resolver/out/resolver";
-import { createSvelteViewFactory, SvelteView } from "./viewFactory.svelte";
 
-export type SourceFactory = (
+// biome-ignore lint/nursery/useMaxParams: internals
+type SourceFactory = (
   lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
   primaryKey: PrimaryKey,
+  // @ts-expect-error - infer ts
 ) => Source;
 
-export const createSource: SourceFactory = (
+// biome-ignore lint/nursery/useMaxParams: internals
+const createSource: SourceFactory = (
   lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
   primaryKey: PrimaryKey,
+  // @ts-expect-error - who gaf
 ): Source => {
   const { sourceFactory } = globalThis as {
     sourceFactory?: SourceFactory;

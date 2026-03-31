@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeftIcon } from "lucide-react-native";
-import { useColorScheme, View } from "react-native";
+import { useColorScheme } from "nativewind";
+import { View } from "react-native";
 import { Logo } from "@/components/icons";
 import { Button, Text } from "@/components/ui";
 import { THEME } from "@/lib";
 
 export default function Waitlist() {
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const router = useRouter();
   const { alreadyOnWaitlist: alreadyOnWaitlistParam } = useLocalSearchParams<{
     alreadyOnWaitlist?: string;

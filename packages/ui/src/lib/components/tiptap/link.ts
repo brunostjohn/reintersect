@@ -1,6 +1,6 @@
-import TiptapLink from "@tiptap/extension-link";
 import type { EditorView } from "@tiptap/pm/view";
 import { getMarkRange, mergeAttributes } from "@tiptap/core";
+import TiptapLink from "@tiptap/extension-link";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 
 export const Link = TiptapLink.extend({
@@ -23,13 +23,13 @@ export const Link = TiptapLink.extend({
     ];
   },
 
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ HTMLAttributes }: { HTMLAttributes: Record<string, string> }) {
     return ["a", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
   },
 
   addOptions() {
     return {
-      ...this.parent?.(),
+      ...("parent" in this && typeof this.parent === "function" ? this.parent() : {}),
       openOnClick: false,
       HTMLAttributes: {
         class: "link",
@@ -41,7 +41,7 @@ export const Link = TiptapLink.extend({
     const { editor } = this;
 
     return [
-      ...(this.parent?.() || []),
+      ...("parent" in this && typeof this.parent === "function" ? this.parent() : []),
       new Plugin({
         props: {
           handleKeyDown: (_: EditorView, event: KeyboardEvent) => {
@@ -89,4 +89,5 @@ export const Link = TiptapLink.extend({
   },
 });
 
+// biome-ignore lint/style/noDefaultExport: i dont remember why this is default exported. im going to fix this down the line
 export default Link;

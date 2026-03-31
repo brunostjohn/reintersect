@@ -1,11 +1,11 @@
-import { renderToHTMLString } from "@tiptap/static-renderer";
 import type { JSONContent } from "@tiptap/core";
-import {
-  getExtensions,
-  type ExtensionType,
-  type ExtensionConfig,
-} from "$lib/components/tiptap/extensions/extensions";
 import type { Contexts } from "$lib/components/tiptap/context";
+import { renderToHTMLString } from "@tiptap/static-renderer";
+import {
+  type ExtensionConfig,
+  type ExtensionType,
+  getExtensions,
+} from "$lib/components/tiptap/extensions/extensions";
 
 export interface StaticDocumentConfig {
   content: JSONContent;

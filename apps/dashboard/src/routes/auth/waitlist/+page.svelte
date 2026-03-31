@@ -1,11 +1,11 @@
 <script lang="ts">
   import { Button, cn } from "@reintersect/ui";
-  import { LogoOnly } from "$lib/components";
-  import { resolve } from "$app/paths";
-  import { page } from "$app/state";
-  import { useTitle } from "$lib/hooks";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { LogoOnly } from "$lib/components";
+  import { useTitle } from "$lib/hooks";
 
   const pageState = page.state as
     | { email: string; alreadyOnWaitlist?: boolean; invitationExists?: boolean }
@@ -43,13 +43,14 @@
         <p class="text-sm text-muted-foreground">
           {#if alreadyOnWaitlist}
             <strong>{email ?? "you"}</strong>
-            {email ? "is" : "are"} already on our waitlist. We'll notify you when your account is ready.
+            {email ? "is" : "are"}
+            already on our waitlist. We'll notify you when your account is ready.
           {:else}
-            We've added <strong>{email ?? "you"}</strong> to our waitlist. We'll notify you when your
-            account is ready.
+            We've added <strong>{email ?? "you"}</strong> to our waitlist. We'll notify you when
+            your account is ready.
           {/if}
-          <br />
-          <br />
+          <br>
+          <br>
           If you've received an invitation, use it to skip the wait and get started!
         </p>
       </div>

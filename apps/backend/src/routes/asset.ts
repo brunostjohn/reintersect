@@ -1,10 +1,11 @@
 import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { Drizzle } from "@reintersect/effect-services";
+import { Drizzle } from "@reintersect/effect";
+import { GetFileCause, S3Error } from "@reintersect/effect/errors";
+import { S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
-import { DbError, GetFileCause, MemberHasNoAccessToAssetError, S3Error } from "@/errors";
+import { DbError, MemberHasNoAccessToAssetError } from "@/errors";
 import { CurrentOrgAndMember, OrgMiddlewareLive } from "@/middleware";
-import { S3Service } from "@/services";
 
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
   function* ({ memberId, assetId }: { memberId: string; assetId: string }) {

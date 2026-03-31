@@ -1,8 +1,9 @@
 import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
+import { RedisError } from "@reintersect/effect/errors";
 import { Context, Schema } from "effect";
-import { BetterAuthError, DbError, RedisError, UnauthorizedError } from "@/errors";
-import { SessionSchema, UserSchema } from "../auth/definition";
+import { BetterAuthError, DbError, UnauthorizedError } from "@/errors";
+import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
 
 export const OrgSchema = Schema.Struct({
   id: Schema.String,

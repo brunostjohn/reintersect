@@ -1,8 +1,8 @@
 import { HttpLayerRouter, HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
+// import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from "better-auth/plugins";
 import { Effect } from "effect";
 import { auth } from "@/auth";
-import { mcp } from "@/mcp";
+// import { mcp } from "@/mcp";
 import { registry } from "@/rivet";
 
 export const BetterAuth = HttpLayerRouter.route(
@@ -19,63 +19,76 @@ export const BetterAuth = HttpLayerRouter.route(
   ),
 );
 
-export const OAuthAuthorizationServer = HttpLayerRouter.route(
-  "*",
-  "/.well-known/oauth-authorization-server",
-  Effect.fn("oauth-authorization-server.route")(
-    function* (request) {
-      const webReq = yield* HttpServerRequest.toWeb(request);
-      const oauthAuthorizationServerRes = yield* Effect.promise(
-        async () => await oAuthDiscoveryMetadata(auth)(webReq),
-      );
-      return HttpServerResponse.fromWeb(oauthAuthorizationServerRes);
-    },
-    Effect.onError((e) =>
-      Effect.logError("Failed to handle oauth-authorization-server.route", { cause: e }),
-    ),
-  ),
-);
+// export const OAuthAuthorizationServer = HttpLayerRouter.route(
+//   "*",
+//   "/.well-known/oauth-authorization-server",
+//   Effect.fn("oauth-authorization-server.route")(
+//     function* (request) {
+//       const webReq = yield* HttpServerRequest.toWeb(request);
+//       const oauthAuthorizationServerRes = yield* Effect.promise(
+//         async () => await oAuthDiscoveryMetadata(auth)(webReq),
+//       );
+//       return HttpServerResponse.fromWeb(oauthAuthorizationServerRes);
+//     },
+//     Effect.onError((e) =>
+//       Effect.logError("Failed to handle oauth-authorization-server.route", { cause: e }),
+//     ),
+//   ),
+// );
 
-export const OAuthProtectedResource = HttpLayerRouter.route(
-  "*",
-  "/.well-known/oauth-protected-resource",
-  Effect.fn("oauth-protected-resource.route")(
-    function* (request) {
-      const webReq = yield* HttpServerRequest.toWeb(request);
-      const oauthProtectedResourceRes = yield* Effect.promise(
-        async () => await oAuthProtectedResourceMetadata(auth)(webReq),
-      );
-      return HttpServerResponse.fromWeb(oauthProtectedResourceRes);
-    },
-    Effect.onError((e) =>
-      Effect.logError("Failed to handle oauth-protected-resource.route", { cause: e }),
-    ),
-  ),
-);
+// export const OAuthProtectedResource = HttpLayerRouter.route(
+//   "*",
+//   "/.well-known/oauth-protected-resource",
+//   Effect.fn("oauth-protected-resource.route")(
+//     function* (request) {
+//       const webReq = yield* HttpServerRequest.toWeb(request);
+//       const oauthProtectedResourceRes = yield* Effect.promise(
+//         async () => await oAuthProtectedResourceMetadata(auth)(webReq),
+//       );
+//       return HttpServerResponse.fromWeb(oauthProtectedResourceRes);
+//     },
+//     Effect.onError((e) =>
+//       Effect.logError("Failed to handle oauth-protected-resource.route", { cause: e }),
+//     ),
+//   ),
+// );
 
-export const MCP = HttpLayerRouter.route(
-  "*",
-  "/mcp/*",
-  Effect.fn("mcp.route")(
-    function* (request) {
-      const webReq = yield* HttpServerRequest.toWeb(request);
-      const mcpRes = yield* Effect.promise(async () => await mcp(webReq));
-      return HttpServerResponse.fromWeb(mcpRes);
-    },
-    Effect.onError((e) => Effect.logError("Failed to handle mcp.route", { cause: e })),
-  ),
-);
+// export const MCP = HttpLayerRouter.route(
+//   "*",
+//   "/mcp/*",
+//   Effect.fn("mcp.route")(
+//     function* (request) {
+//       const webReq = yield* HttpServerRequest.toWeb(request);
+//       const mcpRes = yield* Effect.promise(async () => await mcp(webReq));
+//       return HttpServerResponse.fromWeb(mcpRes);
+//     },
+//     Effect.onError((e) => Effect.logError("Failed to handle mcp.route", { cause: e })),
+//   ),
+// );
 
-export const MCPRoot = HttpLayerRouter.route(
+// export const MCPRoot = HttpLayerRouter.route(
+//   "*",
+//   "/mcp",
+//   Effect.fn("mcp-root.route")(
+//     function* (request) {
+//       const webReq = yield* HttpServerRequest.toWeb(request);
+//       const mcpRootRes = yield* Effect.promise(async () => await mcp(webReq));
+//       return HttpServerResponse.fromWeb(mcpRootRes);
+//     },
+//     Effect.onError((e) => Effect.logError("Failed to handle mcp-root.route", { cause: e })),
+//   ),
+// );
+
+export const RivetRoot = HttpLayerRouter.route(
   "*",
-  "/mcp",
-  Effect.fn("mcp-root.route")(
+  "/rivet",
+  Effect.fn("rivet-root.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
-      const mcpRootRes = yield* Effect.promise(async () => await mcp(webReq));
-      return HttpServerResponse.fromWeb(mcpRootRes);
+      const rivetRootRes = yield* Effect.promise(async () => await registry.handler(webReq));
+      return HttpServerResponse.fromWeb(rivetRootRes);
     },
-    Effect.onError((e) => Effect.logError("Failed to handle mcp-root.route", { cause: e })),
+    Effect.onError((e) => Effect.logError("Failed to handle rivet-root.route", { cause: e })),
   ),
 );
 

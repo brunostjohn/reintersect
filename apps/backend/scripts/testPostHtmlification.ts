@@ -1,9 +1,9 @@
-import { generateHTML } from "@tiptap/html/server";
+import type { JSONContent } from "@tiptap/core";
+import { writeFileSync } from "node:fs";
 import { getExtensions } from "@reintersect/ui/extensions";
-import { examplePost, examplePost2 } from "./examplePost";
-import { writeFileSync } from "fs";
-import { JSONContent } from "@tiptap/core";
+import { generateHTML } from "@tiptap/html/server";
 import { NodeHtmlMarkdown } from "node-html-markdown";
+import { examplePost, examplePost2 } from "./examplePost";
 
 const generate = (content: JSONContent) =>
   generateHTML(

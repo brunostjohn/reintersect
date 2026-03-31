@@ -1,11 +1,12 @@
 <script lang="ts">
+  import Bell from "@lucide/svelte/icons/bell";
+  import BellOff from "@lucide/svelte/icons/bell-off";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Tooltip } from "@reintersect/ui";
-  import { Bell, BellOff, LoaderCircle } from "@reintersect/ui/icons";
-  import { useZeroQuery, useZero } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { useAuthContext } from "../AuthGuard.svelte";
-  import { mutators } from "@reintersect/backend/zero";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory, testIdProps } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -15,13 +16,12 @@
 
   const auth = useAuthContext();
 
-  const teamMemberQuery = useZeroQuery((ctx) =>
-    queries.circles.meMember({ memberId: ctx.memberId, teamSlug })
-  );
+  const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
 
   const subscribed = $derived(teamMemberQuery.current?.subscribed);
 
   const Icon = $derived(subscribed ? Bell : BellOff);
+  const ariaLabel = $derived(subscribed ? "Unsubscribe from circle" : "Subscribe to circle");
   const z = useZero();
   let isPending = $state(false);
   const handleClick = async () => {
@@ -30,13 +30,13 @@
           mutators.teamMember.unsubscribe({
             teamSlug,
             memberId: auth.memberId,
-          })
+          }),
         )
       : z.mutate(
           mutators.teamMember.subscribe({
             teamSlug,
             memberId: auth.memberId,
-          })
+          }),
         );
 
     try {
@@ -60,6 +60,7 @@
         variant="outline"
         disabled={!teamMemberQuery.current || isPending}
         onclick={handleClick}
+        aria-label={ariaLabel}
       >
         {#if !teamMemberQuery.current || isPending}
           <LoaderCircle class="animate-spin" />

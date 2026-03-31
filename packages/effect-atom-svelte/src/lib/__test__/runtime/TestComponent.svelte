@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { useAtomValue } from "$lib/hooks";
   import { Result } from "@effect-atom/atom";
-  import { numberAtom } from "./defs";
+  import { numberAtom } from "$lib/__test__/runtime/defs";
+  import { useAtomValue } from "$lib/hooks";
 
   const value = useAtomValue(numberAtom, () => Result.getOrThrow);
 </script>

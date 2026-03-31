@@ -1,11 +1,11 @@
+import type * as Atom from "@effect-atom/atom/Atom";
+import type * as Result from "@effect-atom/atom/Result";
+import type { Exit } from "effect";
+import type { MaybeGetter } from "runed";
+import { mountAtom } from "$lib/hooks/mountAtom.svelte";
+import { setAtom } from "$lib/hooks/setAtom";
+import { type UseStoreStore, useStore } from "$lib/hooks/useStore.svelte";
 import { registryContext } from "$lib/registry/context";
-import { type MaybeGetter } from "runed";
-import { mountAtom } from "./mountAtom.svelte";
-import { setAtom } from "./setAtom";
-import * as Atom from "@effect-atom/atom/Atom";
-import * as Result from "@effect-atom/atom/Result";
-import { Exit } from "effect";
-import { useStore, type UseStoreStore } from "./useStore.svelte";
 
 export const useAtom = <R, W, const Mode extends "value" | "promise" | "promiseExit" = never>(
   atom: MaybeGetter<Atom.Writable<R, W>>,

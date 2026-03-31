@@ -1,16 +1,22 @@
+/// <reference types="@better-auth/core" />
+/// <reference types="@better-fetch/fetch" />
+/// <reference types="better-call" />
+/// <reference types="@better-auth/sso" />
+
 import type { Auth } from "@reintersect/backend/auth";
 import type { QueryClient } from "@tanstack/svelte-query";
+import type { AccessControl } from "better-auth/plugins/access";
+import { apiKeyClient } from "@better-auth/api-key/client";
+import { electronProxyClient } from "@better-auth/electron/proxy";
 import { passkeyClient } from "@better-auth/passkey/client";
 import { ssoClient } from "@better-auth/sso/client";
 import { stripeClient } from "@better-auth/stripe/client";
-import { ac } from "@reintersect/backend/acl";
+import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
-import { electronProxyClient } from "@reintersect/better-auth-electron/proxy";
 import { dropAllDatabases } from "@reintersect/database/zero";
 import { captureException, withScope } from "@sentry/sveltekit";
 import {
   adminClient,
-  apiKeyClient,
   customSessionClient,
   emailOTPClient,
   inferAdditionalFields,
@@ -23,8 +29,8 @@ import { createAuthClient } from "better-auth/svelte";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { API_URL } from "$lib/constants";
 import { PUBLIC_GOOGLE_ONETAP_CLIENT_ID } from "$env/static/public";
-import { API_URL } from "./constants";
 
 export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
@@ -36,7 +42,12 @@ export const auth = createAuthClient({
     }),
     emailOTPClient(),
     organizationClient({
-      ac,
+      ac: ac as AccessControl,
+      roles: {
+        admin: adminRole,
+        member: memberRole,
+        owner: ownerRole,
+      },
     }),
     adminClient(),
     magicLinkClient(),

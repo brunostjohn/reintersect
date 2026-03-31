@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { IsMounted } from "runed";
+  import { onMount } from "svelte";
+
   let canvas: HTMLCanvasElement = $state(null)!;
 
   const isMounted = new IsMounted();
@@ -10,6 +11,7 @@
     if (!context) return;
     let time = 0;
 
+    // biome-ignore lint/complexity/useMaxParams: deal with it
     const color = (x: number, y: number, r: number, g: number, b: number) => {
       context.fillStyle = `rgb(${r}, ${g}, ${b})`;
       context.fillRect(x, y, 10, 10);
@@ -20,7 +22,7 @@
 
     const G = (x: number, y: number, time: number) =>
       Math.floor(
-        192 + 64 * Math.sin((x * x * Math.cos(time / 4) + y * y * Math.sin(time / 3)) / 300)
+        192 + 64 * Math.sin((x * x * Math.cos(time / 4) + y * y * Math.sin(time / 3)) / 300),
       );
 
     const B = (x: number, y: number, time: number) =>
@@ -28,8 +30,8 @@
         192 +
           64 *
             Math.sin(
-              5 * Math.sin(time / 9) + ((x - 100) * (x - 100) + (y - 100) * (y - 100)) / 1100
-            )
+              5 * Math.sin(time / 9) + ((x - 100) * (x - 100) + (y - 100) * (y - 100)) / 1100,
+            ),
       );
 
     const startAnimation = () => {

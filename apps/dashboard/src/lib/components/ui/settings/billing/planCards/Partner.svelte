@@ -1,7 +1,7 @@
 <script lang="ts">
+  import Palette from "@lucide/svelte/icons/palette";
   import { Card } from "@reintersect/ui";
-  import { Palette } from "@reintersect/ui/icons";
-  import { LaserFlow } from "./laserFlow";
+  import { LaserFlow } from "$lib/components/ui/settings/billing/planCards/laserFlow";
 </script>
 
 <Card.Root class="relative overflow-hidden">
@@ -15,18 +15,12 @@
     color="#9068F7"
   />
   <Card.Header>
-    <Card.Title class="flex items-center gap-2">
-      <Palette />Atelier
-    </Card.Title>
+    <Card.Title class="flex items-center gap-2"> <Palette />Atelier </Card.Title>
     <Card.Description class="max-w-[65%]">
       Beyond prices. Beyond tiers. Some partnerships transcend terms. The Atelier programme exists
       for those shaping Reintersect itself - by invitation, by trust, by design.
     </Card.Description>
   </Card.Header>
-  <Card.Content>
-    <p class="text-5xl font-bold">On us.</p>
-  </Card.Content>
-  <Card.Footer>
-    <p class="text-sm text-primary/50">Exempt from billing.</p>
-  </Card.Footer>
+  <Card.Content> <p class="text-5xl font-bold">On us.</p> </Card.Content>
+  <Card.Footer> <p class="text-sm text-primary/50">Exempt from billing.</p> </Card.Footer>
 </Card.Root>

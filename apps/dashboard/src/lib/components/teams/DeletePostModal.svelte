@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { Button, Dialog, Dropdown } from "@reintersect/ui";
-  import { LoaderCircle, Trash } from "@reintersect/ui/icons";
-  import { useZero } from "$lib/components/zero";
-  import { toast } from "svelte-sonner";
-  import { dev } from "$lib/utils";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Trash from "@lucide/svelte/icons/trash";
   import { mutators } from "@reintersect/backend/zero";
+  import { Button, Dialog, Dropdown } from "@reintersect/ui";
+  import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { useZero } from "$lib/components/zero";
+  import { dev } from "$lib/utils";
 
   interface Props {
     postId: string;
@@ -28,7 +29,7 @@
         mutators.post.delete({
           postId,
           teamSlug,
-        })
+        }),
       );
 
       await client;
@@ -78,7 +79,8 @@
       {/if}
       <Button variant="destructive" onclick={handleDelete} disabled={isPending}>
         {#if isPending}
-          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+          <LoaderCircle class="size-4 animate-spin" />
+          Please wait...
         {:else}
           Delete
         {/if}

@@ -1,20 +1,23 @@
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { assertCuid } from "@/effectUtils";
-import { commentClientMutators } from "@/mutations/client";
-import { BackgroundJobs, MeilisearchService, Notifications, PosthogService } from "@/services";
-import { CreateReplyDeleteKey } from "@/worker/notifications/utils";
-import { builder } from "@/zero";
+import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import {
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+} from "@reintersect/effect/services";
+import { assertCuid } from "@reintersect/effect/utils";
+import { Effect, Option, Schema } from "effect";
+import { commentClientMutators } from "@/mutations/client/comment";
+import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { TransactionService } from "@/zero/effect/txnService";
-import { postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId } from "@/zero/utils";
+import { inAccessibleTeamBySession } from "@/zero/helpers";
 
 export const commentServerMutators = {
   subscribeThread: defineServerEffectMutator(
-    type({
-      commentId: "string",
-      id: "string",
-      receiveNotifications: "boolean",
+    Schema.Struct({
+      commentId: Schema.String,
+      id: Schema.String,
+      receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("comment.subscribeThread.server")(function* ({ args: { id, ...restArgs }, ctx }) {
       yield* assertCuid(id);
@@ -22,14 +25,22 @@ export const commentServerMutators = {
     }),
   ),
   delete: defineServerEffectMutator(
-    type({
-      id: "string",
+    Schema.Struct({
+      id: Schema.String,
     }),
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
+      const redis = yield* RedisClientService;
+      const tx = yield* TransactionService;
+
+      const comment = yield* tx
+        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
+        .pipe(Effect.andThen(Option.fromNullable));
 
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
+
+      yield* redis.delete(`reintersect::posts::high-commenters::${comment.postId}`);
 
       yield* schedule("remove-notifications", {
         payload: { deleteKey: CreateReplyDeleteKey(id) },
@@ -41,11 +52,11 @@ export const commentServerMutators = {
     }),
   ),
   create: defineServerEffectMutator(
-    type({
-      id: "string",
-      postId: "string",
-      content: "unknown.any",
-      repliesToId: "string?",
+    Schema.Struct({
+      id: Schema.String,
+      postId: Schema.String,
+      content: Schema.Any,
+      repliesToId: Schema.optional(Schema.String),
     }),
     Effect.fn("comment.create.server")(function* ({
       args: { id, postId, content, repliesToId },
@@ -55,6 +66,7 @@ export const commentServerMutators = {
       const posthog = yield* PosthogService;
       const schedule = yield* BackgroundJobs;
       const notify = yield* Notifications;
+      const redis = yield* RedisClientService;
 
       yield* assertCuid(id);
 
@@ -63,9 +75,11 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* redis.delete(`reintersect::posts::high-commenters::${postId}`);
+
       const post = yield* tx
         .run(
-          postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
+          inAccessibleTeamBySession({
             memberId,
             userId,
             orgId,

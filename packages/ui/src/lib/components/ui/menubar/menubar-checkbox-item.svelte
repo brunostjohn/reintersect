@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Menubar as MenubarPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import { Check, Minus } from "lucide-svelte";
   import type { Snippet } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
+  import Minus from "@lucide/svelte/icons/minus";
+  import { Menubar as MenubarPrimitive, type WithoutChildrenOrChild } from "bits-ui";
   import { cn } from "$lib/utils.js";
 
   let {

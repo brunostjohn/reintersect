@@ -1,46 +1,9 @@
-import type { App } from "@reintersect/backend";
-import type { EdenTreatyInferInput, EdenTreatyInferOutput } from "@ap0nia/eden";
-import { treaty } from "@elysiajs/eden";
-import SuperJSON, { stringify, parse } from "superjson";
-import { API_URL } from "./constants";
-import { dev } from "$lib/utils";
-import { dehydrate, hydrate, QueryClient, QueryCache, MutationCache } from "@tanstack/svelte-query";
-import { EdenClient, loggerLink, httpBatchSubscriptionLink } from "@ap0nia/eden";
-import { defaultLogger, printConsoleWelcomeMessage } from "./logger";
 import { captureException, startSpan, withScope } from "@sentry/sveltekit";
+import { dehydrate, hydrate, MutationCache, QueryCache, QueryClient } from "@tanstack/svelte-query";
+import { parse, stringify } from "superjson";
 import { onMount, setContext } from "svelte";
-
-export const edenRaw = treaty<App>(API_URL, {
-  fetcher: async (url, options) => {
-    try {
-      if (options && options?.body) {
-        // Check if body is FormData (includes File objects)
-        if (options.body instanceof FormData) {
-          // Don't process FormData as it isn't stringifiable
-        } else {
-          // Only process JSON bodies
-          const bodyRead = JSON.parse(options.body as string);
-          options.body = stringify(bodyRead);
-        }
-      }
-    } catch (error) {
-      if (dev) console.warn("Failed to stringify body", error);
-    }
-
-    if (options) {
-      options.credentials = "include";
-    }
-
-    return fetch(url, options);
-  },
-  onResponse: async (response) => {
-    const text = await response.text();
-    return parse(text);
-  },
-});
-
-export type InferInput = EdenTreatyInferInput<App>;
-export type InferOutput = EdenTreatyInferOutput<App>;
+import { printConsoleWelcomeMessage } from "$lib/logger";
+import { dev } from "$lib/utils";
 
 export const createQueryClients = () => {
   const MAX_AGE = 1000 * 60 * 60 * 24;
@@ -106,42 +69,6 @@ export const createQueryClients = () => {
         });
       },
     }),
-  });
-
-  const edenClient = new EdenClient<App>({
-    links: [
-      loggerLink({
-        logger: defaultLogger({
-          colorMode: "css",
-          withContext: true,
-        }),
-        enabled: (opts) => {
-          if (dev && typeof window !== "undefined") {
-            return true;
-          }
-
-          if (
-            opts.direction === "down" &&
-            opts.result &&
-            "error" in opts.result &&
-            opts.result.error
-          ) {
-            captureException(opts.result);
-            return false;
-          }
-
-          return false;
-        },
-      }),
-      httpBatchSubscriptionLink({
-        endpoint: `${API_URL}/batch`,
-        transformer: SuperJSON,
-        types: false,
-        stream: true,
-        // @ts-expect-error - this is fine
-        fetcher: (url, options) => fetch(url, { ...options, credentials: "include" }),
-      }),
-    ],
   });
 
   setContext("$$_queryClient", queryClient);
@@ -216,6 +143,5 @@ export const createQueryClients = () => {
   return {
     queryClient,
     unload,
-    edenClient,
   };
 };

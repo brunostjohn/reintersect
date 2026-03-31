@@ -4,20 +4,18 @@ import { useZero, useZeroQuery } from "$lib/components/zero";
 
 export class UseOfflineOrUnpaidStore {
   #connectionState = $state<ConnectionState>({ name: "connected" });
-  #subscriptionsQuery = useZeroQuery((ctx) =>
-    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId }),
-  );
+  #subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
   #isUnpaid = $derived(this.#subscriptionsQuery.current?.status === "cancelled");
 
   constructor() {
     const z = useZero();
 
     $effect(() => {
-      const unsub = z.current.connection.state.subscribe((state) => {
+      const unsub = z.current?.connection.state.subscribe((state) => {
         this.#connectionState = state;
       });
 
-      return () => unsub();
+      return () => unsub?.();
     });
   }
 

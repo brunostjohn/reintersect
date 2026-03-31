@@ -1,26 +1,28 @@
 import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
+import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect-services";
-import { type Effect, Layer, Logger, ManagedRuntime } from "effect";
-import { dev } from "./dev";
-import { LoggerLayer } from "./log";
-import { effectOpenTelemetry } from "./sentry";
-import { BackgroundJobs } from "./services/backgroundJobs";
-import { MeilisearchService } from "./services/meilisearch";
-import { Notifications } from "./services/notifications";
-import { PosthogService } from "./services/posthog";
-import { LivePrismaLayer } from "./services/prisma";
-import { RedisClientService } from "./services/redis";
-import { RedisKeyValueStoreLayer } from "./services/redisKeyValueStore";
-import { S3Service } from "./services/s3";
-import { Stripe } from "./services/stripe";
-import { WaitTokens } from "./services/waitTokens";
-
-export * from "./effectUtils";
+import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect";
+import {
+  LivePrismaLayer,
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  RedisKeyValueStoreLayer,
+  S3Service,
+  Stripe,
+  WaitTokens,
+} from "@reintersect/effect/services";
+import { dev } from "@reintersect/effect/utils";
+// biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
+import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Stream } from "effect";
+// biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
+import { NodeInspectSymbol } from "effect/Inspectable";
+import { LoggerLayer } from "@/log";
+import { effectOpenTelemetry } from "@/sentry";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
-  dev ? DevTools.layer() : Layer.empty,
+  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),

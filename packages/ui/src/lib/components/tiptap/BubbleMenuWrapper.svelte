@@ -1,8 +1,8 @@
 <script lang="ts">
+  import type { HTMLAttributes } from "svelte/elements";
   import { BubbleMenuPlugin, type BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import { onMount } from "svelte";
   import Portal from "svelte-portal";
-  import type { HTMLAttributes } from "svelte/elements";
 
   type Optional<T, K extends keyof T> = Pick<Partial<T>, K> & Omit<T, K>;
 
@@ -17,13 +17,14 @@
     editor,
     updateDelay,
     shouldShow = null,
-    tippyOptions,
+    // this doesn't exist anymore, gotta fix
+    // tippyOptions,
     children,
     ...rest
   }: BubbleMenuProps = $props();
 
   let menuElement: HTMLDivElement | null = $state(null);
-  let renderChildren = $state(false);
+  // let renderChildren = $state(false);
 
   onMount(() => {
     if (!editor) return;
@@ -40,19 +41,19 @@
       element,
       pluginKey,
       shouldShow,
-      tippyOptions: {
-        ...tippyOptions,
-        onHidden: (i) => {
-          // slightly mid trick to force the children to be rendered
-          renderChildren = false;
-          tippyOptions?.onHidden?.(i);
-        },
-        onShow: (i) => {
-          // slightly mid trick to force the children to be rendered
-          renderChildren = true;
-          tippyOptions?.onShow?.(i);
-        },
-      },
+      // tippyOptions: {
+      //   ...tippyOptions,
+      //   onHidden: (i) => {
+      //     // slightly mid trick to force the children to be rendered
+      //     renderChildren = false;
+      //     tippyOptions?.onHidden?.(i);
+      //   },
+      //   onShow: (i) => {
+      //     // slightly mid trick to force the children to be rendered
+      //     renderChildren = true;
+      //     tippyOptions?.onShow?.(i);
+      //   },
+      // },
     });
 
     editor.registerPlugin(plugin);
@@ -76,9 +77,9 @@
 {#if menuElement}
   <Portal target={menuElement}>
     <div {...rest}>
-      {#if renderChildren}
-        {@render children?.()}
-      {/if}
+      <!-- {#if renderChildren} -->
+      {@render children?.()}
+      <!-- {/if} -->
     </div>
   </Portal>
 {/if}

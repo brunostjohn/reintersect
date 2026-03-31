@@ -8,7 +8,7 @@ import type { Failure } from "effect/Exit";
 import type { MutatorDefinitionEffect } from "@/zero/effect/client";
 import { Effect } from "effect";
 import { assert } from "vitest";
-import { ZeroPgLiteTestService } from "./db";
+import { ZeroPgLiteTestService } from "@/__test__/db";
 
 export const runMutator = Effect.fn("runMutator")(function* <
   TContext = DefaultContext,
@@ -48,7 +48,8 @@ export const runMutator = Effect.fn("runMutator")(function* <
         cause.cause !== null &&
         "_tag" in cause.cause &&
         cause.cause._tag === "Fail";
-      if (!causeFailure) console.log(JSON.stringify(cause, null, 2));
+      if (!causeFailure)
+        console.log("CAUSE IS NOT A FAILURE, TEST BROKEN", error, JSON.stringify(cause, null, 2));
 
       assert(
         typeof cause.cause === "object" &&

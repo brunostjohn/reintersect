@@ -2,92 +2,42 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    "refresh:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build", "@reintersect/ui#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID",
-        "IN_GHA"
-      ]
-    },
-    "email": {
-      "persistent": true
-    },
-    "build:worker": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
-      "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
-    },
     "dev": {
       "persistent": true,
       "env": ["APP_ENV"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
-    },
-    "dev:worker": {
-      "persistent": true,
-      "env": ["APP_ENV"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
+      "dependsOn": [
+        "^codegen",
+        "@reintersect/background-jobs#codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ]
     },
     "dev:zero": {
       "persistent": true,
-      "dependsOn": ["^build"]
+      "dependsOn": [
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ]
     },
     "build": {
-      "dependsOn": ["^build", "@reintersect/backend#build:worker"],
-      "outputs": ["dist/**"],
+      "dependsOn": [
+        "codegen",
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ],
+      "outputs": ["app-dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "RAILWAY_GIT_COMMIT_SHA"]
     },
-    "deploy:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "INFISICAL_CLIENT_ID",
-        "INFISICAL_CLIENT_SECRET",
-        "NODE_OPTIONS",
-        "NOVU_SECRET_KEY",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID",
-        "RETOOL_RPC_TOKEN",
-        "RETOOL_RPC_RESOURCE_ID",
-        "IN_GHA"
-      ]
-    },
-    "refresh:prod": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID",
-        "IN_GHA"
-      ]
-    },
-    "deploy:prod": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "INFISICAL_CLIENT_ID",
-        "INFISICAL_CLIENT_SECRET",
-        "NODE_OPTIONS",
-        "NOVU_SECRET_KEY",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID",
-        "RETOOL_RPC_TOKEN",
-        "RETOOL_RPC_RESOURCE_ID",
-        "IN_GHA"
-      ]
+    "codegen": {
+      "dependsOn": [
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ],
+      "outputs": ["dist/**"],
+      "env": ["DATABASE_URL"]
     }
   }
 }

@@ -1,7 +1,7 @@
-import { DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
-import { s } from "../escape";
-import { extractManyToManyModels } from "../extract-many-to-many-models";
-import { UnReadonlyDeep } from "../un-readonly-deep";
+import type { UnReadonlyDeep } from "@/util/un-readonly-deep";
+import { type DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
+import { s } from "@/util/escape";
+import { extractManyToManyModels } from "@/util/extract-many-to-many-models";
 
 const mssqlImports = new Set<string>();
 const drizzleImports = new Set<string>([]);
@@ -42,9 +42,12 @@ const prismaToDrizzleType = (type: string, columnDbName: string) => {
 };
 
 const addColumnModifiers = (field: DMMF.Field, column: string) => {
-  if (field.isRequired) column = column + `.notNull()`;
-  if (field.isId) column = column + `.primaryKey()`;
-  if (field.isUnique) column = column + `.unique()`;
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isRequired) column = column + ".notNull()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isId) column = column + ".primaryKey()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isUnique) column = column + ".unique()";
 
   if (field.hasDefaultValue && field.default !== undefined) {
     const defVal = field.default;
@@ -54,9 +57,10 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
       case "string":
       case "symbol":
       case "boolean":
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${JSON.stringify(defVal)})`;
         break;
-      case "object":
+      case "object": {
         if (Array.isArray(defVal)) {
           throw new GeneratorError("MSSQL doesn't support array defaults");
         }
@@ -67,22 +71,26 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         };
 
         if (value.name === "now") {
-          column = column + `.defaultGetDate()`;
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
+          column = column + ".defaultGetDate()";
           break;
         }
 
         if (value.name === "autoincrement") {
-          column = column + `.identity({ seed: 1, increment: 1 })`;
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
+          column = column + ".identity({ seed: 1, increment: 1 })";
           break;
         }
 
         if (value.name === "dbgenerated") {
-          const dbGeneratedValue = value.args[0];
+          const [dbGeneratedValue] = value.args;
 
           if (dbGeneratedValue) {
+            // biome-ignore lint/style/noParameterAssign: im not fucking with this
             column = column + `.default(sql\`${s(dbGeneratedValue as unknown as string, "`")}\`)`;
           } else {
-            column = column + `.default(sql\`NEWID()\`)`;
+            // biome-ignore lint/style/noParameterAssign: im not fucking with this
+            column = column + ".default(sql`NEWID()`)";
           }
 
           drizzleImports.add("sql");
@@ -90,7 +98,8 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         }
 
         if (/^uuid\([0-9]*\)$/.test(value.name)) {
-          column = column + `.default(sql\`NEWSEQUENTIALID()\`)`;
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
+          column = column + ".default(sql`NEWSEQUENTIALID()`)";
 
           drizzleImports.add("sql");
           break;
@@ -99,15 +108,18 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         const stringified = `${value.name}${
           value.args.length
             ? "(" + value.args.map((e) => String(e)).join(", ") + ")"
-            : value.name.endsWith(")")
+            : // biome-ignore lint/style/noNestedTernary: im not fucking with this
+              value.name.endsWith(")")
               ? ""
               : "()"
         }`;
         const sequel = `sql\`${s(stringified, "`")}\``;
 
         drizzleImports.add("sql");
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${sequel})`;
         break;
+      }
     }
   }
 
@@ -142,7 +154,7 @@ export const generateMsSqlSchema = (options: GeneratorOptions): string => {
   const tablesWithRelations = new Set<string>();
 
   for (const schemaTable of modelsWithImplicit) {
-    if (!schemaTable.name || !schemaTable.fields?.length) continue;
+    if (!(schemaTable.name && schemaTable.fields?.length)) continue;
 
     const tableDbName = s(schemaTable.dbName ?? schemaTable.name);
 
@@ -274,29 +286,30 @@ export const generateMsSqlSchema = (options: GeneratorOptions): string => {
         return `\t\t${field.name}: r.one.${field.type}({\n\t\t\tfrom: r.${schemaTable.name}.${
           field.relationFromFields[0]
         },\n\t\t\tto: r.${field.type}.${field.relationToFields![0]}\n\t\t})`;
-      } else {
-        const relatedModel = modelsWithImplicit.find((m) => m.name === field.type);
-        if (!relatedModel) {
-          return `\t\t${field.name}: r.many.${field.type}()`;
-        }
-
-        const reverseField = relatedModel.fields.find(
-          (f) =>
-            f.type === schemaTable.name &&
-            f.relationFromFields?.length &&
-            f.relationName === field.relationName,
-        );
-
-        if (
-          !reverseField ||
-          !reverseField.relationFromFields?.length ||
-          !reverseField.relationToFields?.length
-        ) {
-          return `\t\t${field.name}: r.many.${field.type}()`;
-        }
-
-        return `\t\t${field.name}: r.many.${field.type}({\n\t\t\tfrom: r.${field.type}.${reverseField.relationFromFields[0]},\n\t\t\tto: r.${schemaTable.name}.${reverseField.relationToFields[0]}\n\t\t})`;
       }
+      const relatedModel = modelsWithImplicit.find((m) => m.name === field.type);
+      if (!relatedModel) {
+        return `\t\t${field.name}: r.many.${field.type}()`;
+      }
+
+      const reverseField = relatedModel.fields.find(
+        (f) =>
+          f.type === schemaTable.name &&
+          f.relationFromFields?.length &&
+          f.relationName === field.relationName,
+      );
+
+      if (
+        !(
+          reverseField &&
+          reverseField.relationFromFields?.length &&
+          reverseField.relationToFields?.length
+        )
+      ) {
+        return `\t\t${field.name}: r.many.${field.type}()`;
+      }
+
+      return `\t\t${field.name}: r.many.${field.type}({\n\t\t\tfrom: r.${field.type}.${reverseField.relationFromFields[0]},\n\t\t\tto: r.${schemaTable.name}.${reverseField.relationToFields[0]}\n\t\t})`;
     });
 
     rqb[schemaTable.name] = rqbRelation;
@@ -307,9 +320,7 @@ export const generateMsSqlSchema = (options: GeneratorOptions): string => {
   if (Object.keys(rqb).length > 0) {
     const schemaObjectEntries = Array.from(tablesWithRelations).join(", ");
     const relationsBody = Object.entries(rqb)
-      .map(([tableName, relations]) => {
-        return `\t${tableName}: {\n${relations.join(",\n")}\n\t}`;
-      })
+      .map(([tableName, relations]) => `\t${tableName}: {\n${relations.join(",\n")}\n\t}`)
       .join(",\n");
 
     relationsOutput = `export const relations = defineRelations({ ${schemaObjectEntries} }, (r) => ({\n${relationsBody}\n}));`;

@@ -1,16 +1,13 @@
-import {
-  Heading1,
-  Heading2,
-  Heading3,
-  List,
-  ListOrdered,
-  Quote,
-  Code,
-  SeparatorHorizontal,
-} from "lucide-svelte";
-
 import type { Editor, Range } from "@tiptap/core";
 import type { Component } from "svelte";
+import Code from "@lucide/svelte/icons/code";
+import Heading1 from "@lucide/svelte/icons/heading-1";
+import Heading2 from "@lucide/svelte/icons/heading-2";
+import Heading3 from "@lucide/svelte/icons/heading-3";
+import List from "@lucide/svelte/icons/list";
+import ListOrdered from "@lucide/svelte/icons/list-ordered";
+import Quote from "@lucide/svelte/icons/quote";
+import SeparatorHorizontal from "@lucide/svelte/icons/separator-horizontal";
 
 interface Block {
   title: string;

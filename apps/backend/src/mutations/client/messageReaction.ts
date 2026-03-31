@@ -1,16 +1,15 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
 import { AlreadyExistsException } from "@/zero/effect/errors";
 
 export const messageReactionClientMutators = {
   create: defineEffectMutator(
-    type({
-      emoji: "string",
-      messageId: "string",
-      id: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      messageId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("messageReaction.create.client")(function* ({
       args: { emoji, messageId, id },
@@ -73,9 +72,9 @@ export const messageReactionClientMutators = {
     }),
   ),
   delete: defineEffectMutator(
-    type({
-      emoji: "string",
-      messageId: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      messageId: Schema.String,
     }),
     Effect.fn("messageReaction.delete.client")(function* ({
       args: { emoji, messageId },

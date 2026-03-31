@@ -1,7 +1,9 @@
+import { existsSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
-import { writeFile } from "fs/promises";
-import { existsSync } from "fs";
+
+const isCI = !!process.env.GITHUB_ACTIONS;
 
 const initTasks = async () => {
   if (existsSync("./src/lib/emojiIndex.json") && existsSync("./src/lib/emojiPickerIndex.json"))
@@ -27,7 +29,7 @@ const initTasks = async () => {
   await writeFile("./src/lib/emojiPickerIndex.json", pickerIndexStringified);
 };
 
-if (!process.env.KNIP_RUNNING && !process.env.VITEST) {
+if (!(process.env.KNIP_RUNNING || process.env.VITEST)) {
   initTasks().catch((e) => {
     console.error("SOME SHIT IS FUCKED UP!", e);
     process.exit(1);
@@ -39,6 +41,14 @@ export default defineConfig({
     environment: "jsdom",
     watch: false,
     include: ["src/**/*.test.ts"],
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/ui.xml" } : undefined,
+    coverage: {
+      enabled: isCI && !!process.env.CI_USE_COVERAGE,
+      provider: "v8",
+      reporter: ["json"],
+      reportsDirectory: "./coverage",
+    },
   },
   resolve: process.env.VITEST
     ? {

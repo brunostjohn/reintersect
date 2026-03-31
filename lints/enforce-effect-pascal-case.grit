@@ -1,0 +1,50 @@
+// Enforce PascalCase for exported Effect-TS domain values:
+//   - Layer.* (mergeAll, effect, succeed, etc.)
+//   - HttpApiGroup.* (make, etc.)
+//   - Schema.Struct definitions
+//   - RpcServer.* (layerHttpRouter, etc.)
+//   - createJob, makeRpc, createNotification factories
+// Only applies to exported declarations. Local variables are not checked.
+// Suppress per-line with: // biome-ignore plugin/enforce-effect-pascal-case: <reason>
+or {
+  // export const name = Layer.something(...)
+  `export const $name = Layer.$_($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Layer values must be PascalCase", severity="error")
+  },
+  // export const name = Layer.something(...).pipe(...)
+  `export const $name = Layer.$_($args).pipe($piped)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Layer values must be PascalCase", severity="error")
+  },
+  // export const name = HttpApiGroup.something(...)
+  `export const $name = HttpApiGroup.$_($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="HttpApiGroup values must be PascalCase", severity="error")
+  },
+  // export const name = Schema.Struct(...)
+  `export const $name = Schema.Struct($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Schema.Struct values must be PascalCase", severity="error")
+  },
+  // export const name = RpcServer.something(...)
+  `export const $name = RpcServer.$_($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="RpcServer values must be PascalCase", severity="error")
+  },
+  // export const name = createJob(...)
+  `export const $name = createJob($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="createJob values must be PascalCase", severity="error")
+  },
+  // export const name = makeRpc(...)
+  `export const $name = makeRpc($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="makeRpc values must be PascalCase", severity="error")
+  },
+  // export const name = createNotification(...)
+  `export const $name = createNotification($args)` where {
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="createNotification values must be PascalCase", severity="error")
+  }
+}

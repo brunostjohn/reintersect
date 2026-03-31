@@ -1,4 +1,4 @@
-import { DMMF, GeneratorOptions } from "@prisma/generator-helper";
+import type { DMMF, GeneratorOptions } from "@prisma/generator-helper";
 
 /**
  * Creates a mock GeneratorOptions object for testing
@@ -80,6 +80,7 @@ export function createMockOptions(
 export const simpleUserModel: DMMF.Model = {
   name: "User",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "id",
@@ -154,6 +155,7 @@ export const simpleUserModel: DMMF.Model = {
 export const postModel: DMMF.Model = {
   name: "Post",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "id",
@@ -250,6 +252,7 @@ export const userModelWithPosts: DMMF.Model = {
 export const userRoleModel: DMMF.Model = {
   name: "UserRole",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "userId",
@@ -310,6 +313,7 @@ export const userRoleModel: DMMF.Model = {
 export const productModel: DMMF.Model = {
   name: "Product",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "id",
@@ -385,6 +389,7 @@ export const roleEnum: DMMF.DatamodelEnum = {
 export const userWithRoleModel: DMMF.Model = {
   name: "User",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "id",
@@ -443,6 +448,7 @@ export const userWithRoleModel: DMMF.Model = {
 export const allTypesModel: DMMF.Model = {
   name: "AllTypes",
   dbName: null,
+  schema: null,
   fields: [
     {
       name: "id",

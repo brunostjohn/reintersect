@@ -1,7 +1,7 @@
+import type { UnReadonlyDeep } from "@/util/un-readonly-deep";
+import { type DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
 import { s } from "@/util/escape";
 import { extractManyToManyModels } from "@/util/extract-many-to-many-models";
-import { UnReadonlyDeep } from "@/util/un-readonly-deep";
-import { type DMMF, GeneratorError, type GeneratorOptions } from "@prisma/generator-helper";
 
 const sqliteImports = new Set<string>(["sqliteTable"]);
 const drizzleImports = new Set<string>([]);
@@ -41,9 +41,12 @@ const prismaToDrizzleType = (type: string, colDbName: string) => {
 };
 
 const addColumnModifiers = (field: DMMF.Field, column: string) => {
-  if (field.isRequired) column = column + `.notNull()`;
-  if (field.isId) column = column + `.primaryKey()`;
-  if (field.isUnique) column = column + `.unique()`;
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isRequired) column = column + ".notNull()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isId) column = column + ".primaryKey()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
+  if (field.isUnique) column = column + ".unique()";
 
   if (field.hasDefaultValue && field.default !== undefined) {
     const defVal = field.default;
@@ -53,10 +56,12 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
       case "string":
       case "symbol":
       case "boolean":
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${JSON.stringify(defVal)})`;
         break;
-      case "object":
+      case "object": {
         if (Array.isArray(defVal)) {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + `.default([${defVal.map((e) => JSON.stringify(e)).join(", ")}])`;
           break;
         }
@@ -67,6 +72,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         };
 
         if (value.name === "now") {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + `.default(sql\`DATE('now')\`)`;
           break;
         }
@@ -76,6 +82,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         }
 
         if (value.name === "dbgenerated") {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + `.default(sql\`${s(value.args[0], "`")}\`)`;
 
           drizzleImports.add("sql");
@@ -83,7 +90,8 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         }
 
         if (/^uuid\([0-9]*\)$/.test(value.name)) {
-          column = column + `.default(sql\`uuid()\`)`;
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
+          column = column + ".default(sql`uuid()`)";
 
           drizzleImports.add("sql");
           break;
@@ -92,15 +100,18 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         const stringified = `${value.name}${
           value.args.length
             ? "(" + value.args.map((e) => String(e)).join(", ") + ")"
-            : value.name.endsWith(")")
+            : // biome-ignore lint/style/noNestedTernary: im not fucking with this
+              value.name.endsWith(")")
               ? ""
               : "()"
         }`;
         const sequel = `sql\`${s(stringified, "`")}\``;
 
         drizzleImports.add("sql");
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${sequel})`;
         break;
+      }
     }
   }
 
@@ -241,29 +252,30 @@ export const generateSQLiteSchema = (options: GeneratorOptions) => {
         return `\t\t${field.name}: r.one.${field.type}({\n\t\t\tfrom: r.${schemaTable.name}.${
           field.relationFromFields[0]
         },\n\t\t\tto: r.${field.type}.${field.relationToFields![0]}\n\t\t})`;
-      } else {
-        const relatedModel = modelsWithImplicit.find((m) => m.name === field.type);
-        if (!relatedModel) {
-          return `\t\t${field.name}: r.many.${field.type}()`;
-        }
-
-        const reverseField = relatedModel.fields.find(
-          (f) =>
-            f.type === schemaTable.name &&
-            f.relationFromFields?.length &&
-            f.relationName === field.relationName,
-        );
-
-        if (
-          !reverseField ||
-          !reverseField.relationFromFields?.length ||
-          !reverseField.relationToFields?.length
-        ) {
-          return `\t\t${field.name}: r.many.${field.type}()`;
-        }
-
-        return `\t\t${field.name}: r.many.${field.type}({\n\t\t\tfrom: r.${field.type}.${reverseField.relationFromFields[0]},\n\t\t\tto: r.${schemaTable.name}.${reverseField.relationToFields[0]}\n\t\t})`;
       }
+      const relatedModel = modelsWithImplicit.find((m) => m.name === field.type);
+      if (!relatedModel) {
+        return `\t\t${field.name}: r.many.${field.type}()`;
+      }
+
+      const reverseField = relatedModel.fields.find(
+        (f) =>
+          f.type === schemaTable.name &&
+          f.relationFromFields?.length &&
+          f.relationName === field.relationName,
+      );
+
+      if (
+        !(
+          reverseField &&
+          reverseField.relationFromFields?.length &&
+          reverseField.relationToFields?.length
+        )
+      ) {
+        return `\t\t${field.name}: r.many.${field.type}()`;
+      }
+
+      return `\t\t${field.name}: r.many.${field.type}({\n\t\t\tfrom: r.${field.type}.${reverseField.relationFromFields[0]},\n\t\t\tto: r.${schemaTable.name}.${reverseField.relationToFields[0]}\n\t\t})`;
     });
 
     rqb[schemaTable.name] = rqbRelation;
@@ -274,9 +286,7 @@ export const generateSQLiteSchema = (options: GeneratorOptions) => {
   if (Object.keys(rqb).length > 0) {
     const schemaObjectEntries = Array.from(tablesWithRelations).join(", ");
     const relationsBody = Object.entries(rqb)
-      .map(([tableName, relations]) => {
-        return `\t${tableName}: {\n${relations.join(",\n")}\n\t}`;
-      })
+      .map(([tableName, relations]) => `\t${tableName}: {\n${relations.join(",\n")}\n\t}`)
       .join(",\n");
 
     relationsOutput = `export const relations = defineRelations({ ${schemaObjectEntries} }, (r) => ({\n${relationsBody}\n}));`;

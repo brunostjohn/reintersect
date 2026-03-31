@@ -1,18 +1,17 @@
-import { type } from "arktype";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
 
 export const searchesClientMutators = {
   create: defineEffectMutator(
-    type({
-      query: "string",
-      id: "string",
-      postId: "string?",
-      circleId: "string?",
-      memberId: "string?",
-      type: "string",
+    Schema.Struct({
+      query: Schema.String,
+      id: Schema.String,
+      postId: Schema.optional(Schema.String),
+      circleId: Schema.optional(Schema.String),
+      memberId: Schema.optional(Schema.String),
+      type: Schema.String,
     }),
     Effect.fn("searches.create.client")(function* ({
       args: { query, id, postId, circleId, memberId: searchMemberId, type: searchType },
@@ -34,8 +33,8 @@ export const searchesClientMutators = {
     }),
   ),
   delete: defineEffectMutator(
-    type({
-      id: "string",
+    Schema.Struct({
+      id: Schema.String,
     }),
     Effect.fn("searches.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
       const tx = yield* TransactionService;

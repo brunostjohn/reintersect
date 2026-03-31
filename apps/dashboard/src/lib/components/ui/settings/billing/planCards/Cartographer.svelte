@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Card } from "@reintersect/ui";
-  import { Telescope } from "@reintersect/ui/icons";
-  import { LightPillar } from "./lightPillar";
   import type { Subscription } from "$lib/components/authQuery";
+  import Telescope from "@lucide/svelte/icons/telescope";
+  import { Card } from "@reintersect/ui";
+  import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
 
   interface Props {
     isAnnual: boolean;
-    sub: Subscription;
+    sub: Omit<Subscription, "limits">;
   }
 
   const { isAnnual, sub }: Props = $props();
@@ -29,9 +29,7 @@
 <Card.Root class="relative overflow-hidden">
   <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
   <Card.Header>
-    <Card.Title class="flex items-center gap-2">
-      <Telescope />Cartographer
-    </Card.Title>
+    <Card.Title class="flex items-center gap-2"> <Telescope />Cartographer </Card.Title>
     <Card.Description class="max-w-[70%]">
       Everything. Unlimited. At the rate reserved for those who arrived first. The Cartographer
       programme is how we build the next decade of human potential - together.
@@ -43,9 +41,5 @@
       ><span class="text-sm">/seat</span>
     </p>
   </Card.Content>
-  <Card.Footer>
-    <p class="text-sm text-primary/50">
-      {billingText}
-    </p>
-  </Card.Footer>
+  <Card.Footer> <p class="text-sm text-primary/50">{billingText}</p> </Card.Footer>
 </Card.Root>

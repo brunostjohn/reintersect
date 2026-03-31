@@ -1,12 +1,11 @@
-import { getPrismaClient } from "../src";
+import { PrismaPg } from "@prisma/adapter-pg";
 import Redis from "ioredis";
+import { PrismaClient } from "@/src";
 
-// eslint-disable-next-line turbo/no-undeclared-env-vars
-export const { prisma: db } = getPrismaClient(
-  process.env.DATABASE_URL!,
-  undefined,
-  undefined,
-  true,
-);
+export const db = new PrismaClient({
+  adapter: new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+  }),
+});
 
 export const redis = new Redis(`redis://localhost:${process.env.IN_PLAYWRIGHT ? 6377 : 6379}`);

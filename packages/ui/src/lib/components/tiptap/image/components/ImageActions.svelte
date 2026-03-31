@@ -1,5 +1,9 @@
 <script lang="ts" module>
-  import { Scaling, Download, ClipboardCopy, Link2, Ellipsis } from "lucide-svelte";
+  import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
+  import Download from "@lucide/svelte/icons/download";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Link2 from "@lucide/svelte/icons/link-2";
+  import Scaling from "@lucide/svelte/icons/scaling";
 
   const ACTIONS = [
     {
@@ -33,10 +37,10 @@
 </script>
 
 <script lang="ts">
+  import ActionButton from "$lib/components/tiptap/image/components/ActionButton.svelte";
+  import ActionWrapper from "$lib/components/tiptap/image/components/ActionWrapper.svelte";
   import { Dropdown } from "$lib/components/ui";
   import { cn } from "$lib/utils";
-  import ActionWrapper from "./ActionWrapper.svelte";
-  import ActionButton from "./ActionButton.svelte";
 
   interface ImageActionsProps {
     shouldMerge?: boolean;
@@ -65,9 +69,7 @@
     <Dropdown.Root bind:open={isOpen}>
       <Dropdown.Trigger>
         {#snippet child({ props })}
-          <ActionButton {...props} tooltip="Open menu">
-            <Ellipsis class="size-4" />
-          </ActionButton>
+          <ActionButton {...props} tooltip="Open menu"> <Ellipsis class="size-4" /> </ActionButton>
         {/snippet}
       </Dropdown.Trigger>
       <Dropdown.Content class="w-56" align="end">

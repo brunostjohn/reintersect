@@ -1,18 +1,18 @@
 import { Accordion as AccordionPrimitive } from "bits-ui";
-import Content from "./accordion-content.svelte";
-import Item from "./accordion-item.svelte";
-import Trigger from "./accordion-trigger.svelte";
+import Content from "$lib/components/ui/accordion/accordion-content.svelte";
+import Item from "$lib/components/ui/accordion/accordion-item.svelte";
+import Trigger from "$lib/components/ui/accordion/accordion-trigger.svelte";
 
 const { Root } = AccordionPrimitive;
 
 export {
-  Root,
   Content,
+  Content as AccordionContent,
   Item,
-  Trigger,
+  Item as AccordionItem,
+  Root,
   //
   Root as Accordion,
-  Content as AccordionContent,
-  Item as AccordionItem,
+  Trigger,
   Trigger as AccordionTrigger,
 };

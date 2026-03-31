@@ -1,10 +1,11 @@
 import { defineQueries } from "@reintersect/database/zero";
-import { circleQueries } from "./circles";
-import { mySearches } from "./mySearches";
-import { notifications } from "./notifications";
-import { orgQueries } from "./orgs";
-import { personQueries } from "./people";
-import { postQueries } from "./posts";
+import { circleQueries } from "@/queries/circles";
+import { mySearches } from "@/queries/mySearches";
+import { notificationQueries } from "@/queries/notifications";
+import { orgQueries } from "@/queries/orgs";
+import { personQueries } from "@/queries/people";
+import { postQueries } from "@/queries/posts";
+import { repliesQueries } from "@/queries/replies";
 
 export const queries = defineQueries({
   circles: circleQueries,
@@ -12,5 +13,6 @@ export const queries = defineQueries({
   people: personQueries,
   posts: postQueries,
   searches: mySearches,
-  notifications: notifications,
+  notifications: notificationQueries,
+  replies: repliesQueries,
 });

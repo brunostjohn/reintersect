@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { generatePgSchema } from "../pg";
 import {
   allTypesModel,
   createMockOptions,
@@ -10,7 +9,8 @@ import {
   userModelWithPosts,
   userRoleModel,
   userWithRoleModel,
-} from "./test-fixtures";
+} from "@/util/generators/__tests__/test-fixtures";
+import { generatePgSchema } from "@/util/generators/pg";
 
 describe("generatePgSchema", () => {
   describe("basic table generation", () => {

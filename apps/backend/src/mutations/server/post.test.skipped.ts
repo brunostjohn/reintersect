@@ -1,18 +1,16 @@
-import { Effect, Exit } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
+  REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { createId } from "@paralleldrive/cuid2";
-
+import { IdError } from "@reintersect/effect/errors";
+import { AssertPostIdValidError } from "@reintersect/tiptap/errors";
+import { Effect, Exit } from "effect";
 import { createAllDbsLayer, runMutator } from "@/__test__";
-
-import { postServerMutators } from "./post";
-import { IdError } from "@/effectUtils";
-import { AssertPostIdValidError } from "@/postUtils";
+import { postServerMutators } from "@/mutations/server/post";
 
 describe("[zero.server] post.subscribeComments", () => {
   it.effect(

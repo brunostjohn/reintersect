@@ -6,9 +6,9 @@
 </script>
 
 <script lang="ts" generics="T extends Record<string, unknown>, U extends _FormPath<T>">
-  import * as FormPrimitive from "formsnap";
-  import type { WithoutChildren, WithElementRef } from "bits-ui";
+  import type { WithElementRef, WithoutChildren } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import * as FormPrimitive from "formsnap";
   import { cn } from "$lib/utils.js";
 
   let {

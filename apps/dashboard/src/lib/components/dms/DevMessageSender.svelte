@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "@reintersect/ui";
   import { createId } from "@paralleldrive/cuid2";
-  import { onDestroy } from "svelte";
   import { mutators } from "@reintersect/backend/zero";
+  import { Button } from "@reintersect/ui";
+  import { onDestroy } from "svelte";
   import { useZero } from "$lib/components/zero";
 
   interface Props {
@@ -55,7 +55,7 @@
           },
           toMemberId,
           id: createId(),
-        })
+        }),
       );
 
       message.client.catch((e) => {
@@ -85,10 +85,14 @@
   });
 </script>
 
-<Button
-  class="absolute right-10 top-20 z-10"
-  onclick={handleSendMultipleMessages}
-  disabled={isSendingMessages}
->
-  {isSendingMessages ? (timeoutId ? "Waiting..." : "Sending...") : "Send Auto Messages"}
+<Button onclick={handleSendMultipleMessages} disabled={isSendingMessages}>
+  {#if isSendingMessages}
+    {#if timeoutId}
+      Waiting...
+    {:else}
+      Sending...
+    {/if}
+  {:else}
+    Send Auto Messages
+  {/if}
 </Button>

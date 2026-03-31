@@ -1,0 +1,19 @@
+diff --git a/types/react-query.d.ts b/types/react-query.d.ts
+index 91bd018bed44a39063ee3ff393ba04de674e0f9c..cbf50569eb160c1840210c59ee1627add1d5c000 100644
+--- a/types/react-query.d.ts
++++ b/types/react-query.d.ts
+@@ -24,3 +24,4 @@ export type UtilsFromRouter<Router extends RouterType> = {
+         removeQueryCache: (variables: P) => void;
+     } : never;
+ };
++export * from "./types";
+\ No newline at end of file
+diff --git a/types/renderer.d.ts b/types/renderer.d.ts
+index f7a8c462962b634ffed9636f0f2701a5053bf52e..5a58d19102b0ed9a140d91912b2e942f62d653af 100644
+--- a/types/renderer.d.ts
++++ b/types/renderer.d.ts
+@@ -7,3 +7,4 @@ export declare const createEventHandlers: <T extends RendererHandlers>({ on, sen
+     on: (channel: string, handler: (event: IpcRendererEvent, ...args: any[]) => void) => () => void;
+     send: IpcRenderer["send"];
+ }) => RendererHandlersListener<T>;
++export * from "./types";

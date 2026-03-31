@@ -1,11 +1,11 @@
 import type { Editor } from "@tiptap/core";
-import { toast } from "svelte-sonner";
-import { fileToBase64 } from "../image/utils";
-import { invariant } from "../utils";
 import { DEV } from "esm-env";
+import { toast } from "svelte-sonner";
+import { fileToBase64 } from "$lib/components/tiptap/image/utils";
+import { invariant } from "$lib/components/tiptap/utils";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
-  files.forEach(async (file) => {
+  files.forEach((file) => {
     processFile(editor, file, pos);
   });
 };
@@ -40,7 +40,7 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
       return;
     }
 
-    handleGenericFile(editor, file, pos);
+    void handleGenericFile(editor, file, pos);
   } catch (err) {
     if (err instanceof Error) {
       toast.error("File processing error", {

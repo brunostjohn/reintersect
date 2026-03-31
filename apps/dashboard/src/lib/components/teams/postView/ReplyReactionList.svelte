@@ -1,21 +1,19 @@
 <script lang="ts">
-  import ReplyReaction from "./ReplyReaction.svelte";
-  import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import ReactionPicker from "./ReactionPicker.svelte";
-  import { Button, Popover, Tooltip } from "@reintersect/ui";
-  import { SmilePlus } from "@reintersect/ui/icons";
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
-  import { mergeProps } from "@reintersect/ui/utils";
-  import { cn } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import { createId } from "@paralleldrive/cuid2";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { Button, cn, Popover, Tooltip } from "@reintersect/ui";
+  import { mergeProps } from "@reintersect/ui/utils";
+  import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
+  import ReplyReaction from "$lib/components/teams/postView/ReplyReaction.svelte";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
-    reply: Omit<
-      NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number],
-      "replies"
-    >;
+    reply:
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]
+      | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
     class?: string;
   }
 
@@ -23,11 +21,11 @@
 
   const z = useZero();
 
-  const reactMutate = async (emoji: string) => {
+  const reactMutate = (emoji: string) => {
     z.mutate(mutators.commentReaction.create({ emoji, commentId: reply.id, id: createId() }));
   };
 
-  const unreactMutate = async (emoji: string) => {
+  const unreactMutate = (emoji: string) => {
     z.mutate(mutators.commentReaction.delete({ emoji, commentId: reply.id }));
   };
 
@@ -42,11 +40,9 @@
       },
       {} as Record<
         string,
-        NonNullable<
-          QueryResultType<typeof queries.posts.thisPost>
-        >["comments"][number]["reactions"][number][]
-      >
-    )
+        NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["reactions"][number][]
+      >,
+    ),
   );
 
   const reactionsList = $derived(Object.entries(groupedReactions));
@@ -57,7 +53,7 @@
         emoji: emoji.skins[0].native,
         commentId: reply.id,
         id: createId(),
-      })
+      }),
     );
   };
 
@@ -95,7 +91,7 @@
 {#if reactionsList.length > 0}
   <!-- {#if showReactions} -->
   <div class={cn("flex items-start gap-2 px-4", className)} bind:this={reactionListRef}>
-    {#each reactionsList as [emoji, reactions] (emoji)}
+    {#each reactionsList as [ emoji, reactions ] (emoji)}
       <ReplyReaction {reactions} {emoji} onReact={reactMutate} onUnreact={unreactMutate} />
     {/each}
 
@@ -120,9 +116,7 @@
                 </Button>
               {/snippet}
             </Tooltip.Trigger>
-            <Tooltip.Content>
-              <p>Add a reaction</p>
-            </Tooltip.Content>
+            <Tooltip.Content> <p>Add a reaction</p> </Tooltip.Content>
           {/snippet}
         </Popover.Trigger>
       </ReactionPicker>
@@ -135,5 +129,5 @@
     {/if}
     <!-- {/if} -->
   </div>
-  <!-- {/if} -->
+<!-- {/if} -->
 {/if}

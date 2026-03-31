@@ -1,10 +1,10 @@
-import Root from "./radio-group.svelte";
-import Item from "./radio-group-item.svelte";
+import Root from "$lib/components/ui/radio-group/radio-group.svelte";
+import Item from "$lib/components/ui/radio-group/radio-group-item.svelte";
 
 export {
-  Root,
   Item,
+  Item as RadioGroupItem,
+  Root,
   //
   Root as RadioGroup,
-  Item as RadioGroupItem,
 };

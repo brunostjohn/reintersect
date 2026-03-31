@@ -1,10 +1,17 @@
-import { defineConfig } from "vitest/config";
-import { resolve } from "path";
 import { cpus } from "node:os";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
 
 const maxThreads = Math.max(1, cpus().length - 1);
+const isCI = !!process.env.GITHUB_ACTIONS;
 
 export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      "@": resolve(__dirname, "src"),
+    },
+  },
   test: {
     pool: "threads",
     poolOptions: {
@@ -14,6 +21,7 @@ export default defineConfig({
         isolate: true,
       },
     },
+    watch: false,
 
     globalSetup: "./src/__test__/dbSetup.ts",
 
@@ -22,8 +30,8 @@ export default defineConfig({
       include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
     },
 
-    testTimeout: 15000,
-    hookTimeout: 10000,
+    testTimeout: isCI ? 60_000 : 15_000,
+    hookTimeout: 10_000,
 
     include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
     exclude: [
@@ -38,13 +46,19 @@ export default defineConfig({
     ],
 
     environment: "node",
+
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/backend.xml" } : undefined,
+
+    coverage: {
+      enabled: isCI && !!process.env.CI_USE_COVERAGE,
+      provider: "v8",
+      reporter: ["json"],
+      reportsDirectory: "./coverage",
+      reportOnFailure: true,
+    },
   },
   build: {
     sourcemap: true,
-  },
-  resolve: {
-    alias: {
-      "@": resolve(__dirname, "src"),
-    },
   },
 });

@@ -1,13 +1,12 @@
+import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
-import { HttpApiBuilder } from "@effect/platform";
-import { Api } from "@/api";
-import { Effect, Option, Layer } from "effect";
-import { CurrentPaid } from "@/middleware";
 import { PrismaService } from "@reintersect/database";
-import { DbError, GenericError, NotFoundError } from "@/errors";
-import { MeilisearchService, PosthogService, S3Service } from "@/services";
-import { FileSystem } from "@effect/platform";
-import { PaidMiddlewareLive } from "@/middleware";
+import { GenericError, NotFoundError } from "@reintersect/effect/errors";
+import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
+import { Effect, Layer, Option } from "effect";
+import { Api } from "@/api";
+import { DbError } from "@/errors";
+import { CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,

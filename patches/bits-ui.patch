@@ -1,0 +1,9 @@
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index 1ab5682e7e3aa9b24ce926a89af908eda4422dfa..cbfbce6bc7965d83ce2a278ae9f5fa8e6ca00a2a 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -38,3 +38,4 @@ export type * from "./bits/toggle-group/types.js";
+ export type * from "./bits/toolbar/types.js";
+ export type * from "./bits/tooltip/types.js";
+ export type { PortalProps } from "./bits/utilities/portal/types.js";
++export type * from "./internal/types.js";

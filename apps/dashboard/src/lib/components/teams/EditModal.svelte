@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { Button, Tooltip, mergeProps, Dialog } from "@reintersect/ui";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import { Button, Dialog, mergeProps, Tooltip } from "@reintersect/ui";
   import { parseAsBoolean, parseAsStringLiteral, useQueryState } from "nuqs-svelte";
-  import { Pencil } from "@reintersect/ui/icons";
+  import { testIdProps } from "$lib/utils";
+  // biome-ignore lint/correctness/noUnusedImports: biome bug
   import EditModalContents, { PAGES } from "./EditModalContents.svelte";
 
   interface Props {
@@ -21,8 +23,8 @@
   const currentPage = useQueryState(
     "editPage",
     parseAsStringLiteral<keyof typeof PAGES>(
-      Object.keys(PAGES) as (keyof typeof PAGES)[]
-    ).withDefault("general")
+      Object.keys(PAGES) as (keyof typeof PAGES)[],
+    ).withDefault("general"),
   );
 
   const popoverOpen = useQueryState("invite", parseAsBoolean.withDefault(false));
@@ -40,16 +42,14 @@
   <Dialog.Trigger>
     {#snippet child({ props: dialogProps })}
       <Tooltip.Root delayDuration={700}>
-        <Tooltip.Trigger>
+        <Tooltip.Trigger {...testIdProps("circleEditSettingsTrigger")}>
           {#snippet child({ props: tooltipProps })}
             <Button {...mergeProps(tooltipProps, dialogProps)} variant="outline">
               <Pencil />
             </Button>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content>
-          <p>{name} Settings</p>
-        </Tooltip.Content>
+        <Tooltip.Content> <p>{name} Settings</p> </Tooltip.Content>
       </Tooltip.Root>
     {/snippet}
   </Dialog.Trigger>

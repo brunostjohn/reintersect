@@ -1,20 +1,16 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
-import {
-  activeTeamMemberHavingActiveMemberIdAndUserId,
-  postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId,
-} from "@/zero/utils";
 import { AlreadyExistsException, NotAllowedException } from "@/zero/effect/errors";
+import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "@/zero/helpers";
 
 export const commentReactionClientMutators = {
   create: defineEffectMutator(
-    type({
-      emoji: "string",
-      commentId: "string",
-      id: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      commentId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("commentReaction.create.client")(function* ({
       args: { emoji, commentId, id },
@@ -26,14 +22,7 @@ export const commentReactionClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", commentId)
-            .whereExists(
-              "post",
-              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
-                memberId,
-                userId,
-                orgId,
-              }),
-            )
+            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
             .related("post")
             .one(),
         )
@@ -46,7 +35,7 @@ export const commentReactionClientMutators = {
             .where("emoji", "=", emoji)
             .whereExists(
               "createdByTeamMember",
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
+              isActiveTeamMemberBySession({ memberId, userId, orgId }),
             )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),
@@ -63,9 +52,7 @@ export const commentReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember,
-          )
+          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
             .where("teamId", "=", comment.post!.teamId)
             .one(),
         )
@@ -82,9 +69,9 @@ export const commentReactionClientMutators = {
     }),
   ),
   delete: defineEffectMutator(
-    type({
-      emoji: "string",
-      commentId: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      commentId: Schema.String,
     }),
     Effect.fn("commentReaction.delete.client")(function* ({
       args: { emoji, commentId },
@@ -96,14 +83,7 @@ export const commentReactionClientMutators = {
         .run(
           builder.teamMessageBoardPostComment
             .where("id", "=", commentId)
-            .whereExists(
-              "post",
-              postHavingTeamWithActiveTeamMemberWithActiveMemberIdAndUserId({
-                memberId,
-                userId,
-                orgId,
-              }),
-            )
+            .whereExists("post", inAccessibleTeamBySession({ memberId, userId, orgId }))
             .related("post")
             .one(),
         )
@@ -111,9 +91,7 @@ export const commentReactionClientMutators = {
 
       const teamMember = yield* tx
         .run(
-          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember,
-          )
+          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
             .where("teamId", "=", comment.post!.teamId)
             .one(),
         )
@@ -133,7 +111,7 @@ export const commentReactionClientMutators = {
             .where("emoji", "=", emoji)
             .whereExists(
               "createdByTeamMember",
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
+              isActiveTeamMemberBySession({ memberId, userId, orgId }),
             )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),

@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { ContextMenu, Dropdown } from "@reintersect/ui";
-  import { Archive, ArchiveRestore, BellDot, BellMinus } from "@reintersect/ui/icons";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries, mutators } from "@reintersect/backend/zero";
+  import Archive from "@lucide/svelte/icons/archive";
+  import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
+  import BellDot from "@lucide/svelte/icons/bell-dot";
+  import BellMinus from "@lucide/svelte/icons/bell-minus";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { ContextMenu, Dropdown } from "@reintersect/ui";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
 
   interface Props {
     variant: "dropdown" | "context-menu";
-    notification: NonNullable<QueryResultType<typeof queries.notifications>>[number];
+    notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
   }
 
   const z = useZero();
@@ -25,7 +28,7 @@
     BellDot,
     "Mark as unread"
   )}
-{:else if !notification.isSnoozed && !notification.isArchived}
+{:else if !(notification.isSnoozed || notification.isArchived)}
   {@render item(
     variant,
     () => {

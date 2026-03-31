@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Search, X } from "lucide-svelte";
+  import Search from "@lucide/svelte/icons/search";
+  import X from "@lucide/svelte/icons/x";
   import { Input, Tooltip } from "../ui";
 
   interface Props {
@@ -29,6 +30,7 @@
             {#snippet child({ props })}
               <button
                 {...props}
+                type="button"
                 class="aspect-square rounded-md p-1 transition-all hover:bg-muted"
                 onclick={() => (value = "")}
               >

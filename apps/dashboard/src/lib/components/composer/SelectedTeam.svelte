@@ -1,12 +1,10 @@
 <script lang="ts">
+  import X from "@lucide/svelte/icons/x";
+  import { queries } from "@reintersect/backend/zero";
   import { Skeleton } from "@reintersect/ui";
-  import { X } from "@reintersect/ui/icons";
-
+  import { untrack } from "svelte";
   import { slide } from "svelte/transition";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-
-  import { untrack } from "svelte";
 
   interface Props {
     slug: string;
@@ -16,9 +14,7 @@
 
   const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
 
-  const teamQuery = useZeroQuery((ctx) =>
-    queries.circles.thisCircle({ memberId: ctx.memberId, orgId: ctx.orgId, circleSlug: slug })
-  );
+  const teamQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
 
   $effect(() => {
     if (!teamQuery.current) {
@@ -52,6 +48,7 @@
 <div class="mx-4 mt-2">
   {#if teamQuery.current}
     <button
+      type="button"
       class="flex items-center rounded-full border px-4 py-2 outline-muted-foreground"
       onmouseenter={() => (hover = true)}
       onmouseleave={() => (hover = false)}
@@ -63,9 +60,7 @@
       <p class="pointer-events-none">{teamQuery.current.name}</p>
 
       {#if hover}
-        <div class="ml-2 size-4" transition:slide={{ axis: "x" }}>
-          <X class="size-4" />
-        </div>
+        <div class="ml-2 size-4" transition:slide={{ axis: "x" }}><X class="size-4" /></div>
       {/if}
     </button>
   {:else}

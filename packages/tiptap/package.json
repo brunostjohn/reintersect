@@ -1,0 +1,81 @@
+{
+  "name": "@reintersect/tiptap",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "svelte-package": "svelte-package -i src/svelte -o dist/svelte",
+    "build": "tsdown && pnpm run svelte-package",
+    "codegen": "pnpm run build",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "types": "./dist/index.d.mts"
+    },
+    "./svelte": {
+      "import": "./dist/svelte/index.js",
+      "svelte": "./dist/svelte/index.js",
+      "types": "./dist/svelte/index.d.ts"
+    },
+    "./utils": {
+      "import": "./dist/utils/index.mjs",
+      "types": "./dist/utils/index.d.mts"
+    },
+    "./isomorphic": {
+      "import": "./dist/isomorphic/index.mjs",
+      "types": "./dist/isomorphic/index.d.mts"
+    },
+    "./react-native": {
+      "import": "./src/react-native/index.ts",
+      "types": "./src/react-native/index.ts"
+    },
+    "./markdown": {
+      "import": "./dist/markdown/index.mjs",
+      "types": "./dist/markdown/index.d.mts"
+    },
+    "./server": {
+      "import": "./dist/server/index.mjs",
+      "types": "./dist/server/index.d.mts"
+    },
+    "./errors": {
+      "import": "./dist/errors/index.mjs",
+      "types": "./dist/errors/index.d.mts"
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "packageManager": "pnpm@10.30.0",
+  "peerDependencies": {
+    "@reintersect/ui": "workspace:*",
+    "effect": "catalog:",
+    "slugify": "catalog:",
+    "@tiptap/core": "catalog:"
+  },
+  "devDependencies": {
+    "@typescript/native-preview": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@tiptap/core": "catalog:",
+    "@reintersect/effect": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+
+    "tsdown": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@effect/language-service": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "esm-env": "catalog:",
+    "remove-markdown": "catalog:",
+    "node-html-markdown": "catalog:",
+    "effect": "catalog:",
+    "slugify": "catalog:"
+  },
+  "dependencies": {
+    "@tiptap/html": "catalog:"
+  }
+}

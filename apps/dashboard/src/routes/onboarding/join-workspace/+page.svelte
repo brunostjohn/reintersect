@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { page } from "$app/state";
-  import { LogoOnly } from "$lib/components";
+  import { Avatar, Button } from "@reintersect/ui";
+  import { captureException } from "@sentry/sveltekit";
+  import { createMutation, createQuery } from "@tanstack/svelte-query";
+  import { Effect, Option } from "effect";
+  import { onMount } from "svelte";
+  import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { onMount } from "svelte";
-  import { createMutation, createQuery } from "@tanstack/svelte-query";
-  import { useTitle } from "$lib/hooks";
-  import { Avatar, Button } from "@reintersect/ui";
-  import { dev } from "$lib/utils";
-  import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
+  import { page } from "$app/state";
   import { auth } from "$lib/authClient";
+  import { LogoOnly } from "$lib/components";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
-  import { Effect, Option } from "effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
+  import { useTitle } from "$lib/hooks";
+  import { dev } from "$lib/utils";
 
   const inviteId =
     page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
@@ -26,11 +26,11 @@
 
         return yield* rpc.WorkspaceGetInvite({ id: inviteId as string });
       }),
-    })
+    }),
   );
 
   onMount(() => {
-    if (!inviteId && !dev) {
+    if (!(inviteId || dev)) {
       goto(resolve("/"));
     }
   });
@@ -77,7 +77,7 @@
         captureException(e);
         toast.error("Failed to join workspace");
       },
-    })
+    }),
   );
 
   const handleJoin = () => {
@@ -106,7 +106,8 @@
             class="size-16"
           />
           <Avatar.Fallback class="size-16 text-xl">
-            {(inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}{(
+            {(inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}
+            {(
               inviteQuery.data?.inviterLastName ?? "Someone"
             )
               .charAt(0)
@@ -124,8 +125,10 @@
       <div class="mb-6 flex flex-col gap-2">
         <div class="text-center text-sm">
           <p class="text-sm">
-            <b>{inviteQuery.data?.inviterFirstName ?? "Someone"}</b> invited you to join
-            <b>{inviteQuery.data?.orgName ?? "a workspace"}</b> on Reintersect.
+            <b>{inviteQuery.data?.inviterFirstName ?? "Someone"}</b>
+            invited you to join
+            <b>{inviteQuery.data?.orgName ?? "a workspace"}</b>
+            on Reintersect.
           </p>
         </div>
       </div>
@@ -133,7 +136,8 @@
       <div class="flex w-full flex-col gap-2">
         <Button
           class="bg-brand-600 text-primary transition-colors hover:bg-brand-700"
-          onclick={handleJoin}>Join {inviteQuery.data?.orgName ?? "their workspace"}</Button
+          onclick={handleJoin}
+          >Join {inviteQuery.data?.orgName ?? "their workspace"}</Button
         >
         <Button variant="ghost" onclick={handleCreateOwn}>Create my own</Button>
       </div>

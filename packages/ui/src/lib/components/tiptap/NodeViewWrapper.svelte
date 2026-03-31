@@ -1,9 +1,8 @@
 <script lang="ts" generics="T extends keyof SvelteHTMLElements = 'div'">
-  import { getContext, onMount, tick } from "svelte";
   import type { SvelteHTMLElements } from "svelte/elements";
-
-  import { TIPTAP_NODE_VIEW } from "./context";
-  import type { TiptapNodeViewContext } from "./types";
+  import type { TiptapNodeViewContext } from "$lib/components/tiptap/types";
+  import { getContext } from "svelte";
+  import { TIPTAP_NODE_VIEW } from "$lib/components/tiptap/context";
 
   type Props = SvelteHTMLElements[T] & {
     as?: T;
@@ -13,13 +12,6 @@
   let { as = "div" as T, children, element = $bindable(), ...rest }: Props = $props();
 
   const { onDragStart } = getContext<TiptapNodeViewContext>(TIPTAP_NODE_VIEW);
-
-  onMount(async () => {
-    await tick();
-    if (element) {
-      element.style.whiteSpace = "normal";
-    }
-  });
 </script>
 
 <svelte:element
@@ -27,6 +19,7 @@
   bind:this={element}
   data-node-view-wrapper=""
   role="none"
+  style="white-space: normal;"
   {...rest}
   ondragstart={onDragStart}
 >

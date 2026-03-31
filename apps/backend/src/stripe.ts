@@ -1,6 +1,7 @@
-import Stripe, { type HttpClientInterface } from "stripe";
 import { startSpan } from "@sentry/node";
-import { env } from "./env";
+// @ts-expect-error - stripe changed something, im not fixin it yet
+import Stripe, { type HttpClientInterface } from "stripe";
+import { env } from "@/env";
 
 export type RequestHeaders = Record<string, string | number | string[]>;
 export type ResponseHeaderValue = string | string[];
@@ -16,9 +17,7 @@ export function parseHttpHeaderAsString<K extends keyof RequestHeaders>(
 }
 
 export function parseHeadersForFetch(headers: RequestHeaders): [string, string][] {
-  return Object.entries(headers).map(([key, value]) => {
-    return [key, parseHttpHeaderAsString(value)];
-  });
+  return Object.entries(headers).map(([key, value]) => [key, parseHttpHeaderAsString(value)]);
 }
 
 type FetchWithTimeout = (url: string, init: RequestInit, timeout: number) => Promise<Response>;
@@ -47,6 +46,7 @@ export class FetchHttpClient implements HttpClientInterface {
             "You must provide a fetch implementation.",
         );
       }
+      // biome-ignore lint/style/noParameterAssign: stripe wants this, again
       fetchFn = globalThis.fetch;
     }
 
@@ -109,9 +109,8 @@ export class FetchHttpClient implements HttpClientInterface {
         // We catch this case to normalise all timeout errors
         if ((err as { name: string }).name === "AbortError") {
           throw FetchHttpClient.makeTimeoutError();
-        } else {
-          throw err;
         }
+        throw err;
       } finally {
         if (timeoutId) {
           clearTimeout(timeoutId);
@@ -125,6 +124,7 @@ export class FetchHttpClient implements HttpClientInterface {
     return "fetch";
   }
 
+  // biome-ignore lint/complexity/useMaxParams: stripe provided interface, no control over the parameters
   async makeRequest(
     host: string,
     port: string,
@@ -135,7 +135,8 @@ export class FetchHttpClient implements HttpClientInterface {
     protocol: string,
     timeout: number,
   ): Promise<Stripe.HttpClientResponse> {
-    return startSpan({ op: "http.client", name: `${method} ${path}` }, async (span) => {
+    // @ts-expect-error - some weird shit but it works so whatever
+    return await startSpan({ op: "http.client", name: `${method} ${path}` }, async (span) => {
       const isInsecureConnection = protocol === "http";
 
       const url = new URL(path, `${isInsecureConnection ? "http" : "https"}://${host}`);
@@ -145,7 +146,7 @@ export class FetchHttpClient implements HttpClientInterface {
       // even when it is empty. Without this, some JS runtimes (eg. Deno) will
       // inject a second Content-Length header. See https://github.com/stripe/stripe-node/issues/1519
       // for more details.
-      const methodHasPayload = method == "POST" || method == "PUT" || method == "PATCH";
+      const methodHasPayload = method === "POST" || method === "PUT" || method === "PATCH";
       const body = requestData || (methodHasPayload ? "" : undefined);
 
       span.setAttribute("http.request.method", method);
@@ -213,6 +214,7 @@ export class FetchHttpClientResponse implements HttpClientResponseInterface {
     return this._res.body;
   }
 
+  // biome-ignore lint/suspicious/noExplicitAny: stripe provided interface, no control over the return type
   toJSON(): Promise<any> {
     return this._res.json();
   }
@@ -222,7 +224,7 @@ export class FetchHttpClientResponse implements HttpClientResponseInterface {
     // JS object to meet the HttpClient interface.
     const headersObj: ResponseHeaders = {};
     for (const entry of headers) {
-      if (!Array.isArray(entry) || entry.length != 2) {
+      if (!Array.isArray(entry) || entry.length !== 2) {
         throw new Error(
           "Response objects produced by the fetch function given to FetchHttpClient do not have an iterable headers map. Response#headers should be an iterable object.",
         );

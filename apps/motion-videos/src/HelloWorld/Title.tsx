@@ -1,6 +1,6 @@
-import * as React from "react";
+import type * as React from "react";
 import { spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { FONT_FAMILY } from "./constants";
+import { FONT_FAMILY } from "@/HelloWorld/constants";
 
 const title: React.CSSProperties = {
   fontFamily: FONT_FAMILY,

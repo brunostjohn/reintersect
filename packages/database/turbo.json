@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "db:generate": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"],
       "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
       "outputs": [
@@ -21,7 +21,7 @@
         "generatedDrizzle/**",
         "generatedEffect/**"
       ],
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:deploy:prod": {
@@ -32,12 +32,12 @@
         "generatedEffect/**"
       ],
       "cache": false,
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["^build"]
+      "dependsOn": ["^codegen"]
     },
     "db:migrate:check": {
       "cache": false,
@@ -51,10 +51,29 @@
       "cache": false,
       "env": ["DATABASE_URL"]
     },
+    "codegen": {
+      "outputs": ["dist/**"],
+      "inputs": [
+        "src/**/*",
+        "tsdown.config.ts",
+        "generatedClient/**",
+        "generatedEffect/**",
+        "generatedZero/**",
+        "generatedDrizzle/**"
+      ],
+      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
+    },
     "build": {
       "outputs": ["dist/**"],
-      "inputs": ["src/**/*", "tsdown.config.ts"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
+      "inputs": [
+        "src/**/*",
+        "tsdown.config.ts",
+        "generatedClient/**",
+        "generatedEffect/**",
+        "generatedZero/**",
+        "generatedDrizzle/**"
+      ],
+      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
     }
   }
 }

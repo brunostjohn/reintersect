@@ -9,7 +9,7 @@
  * @return Whether str is a by-word prefix match of query.
  */
 export function isSubQuery(str?: string, query?: string): boolean {
-  if (!str || !query) return false;
+  if (!(str && query)) return false;
 
   // Split the string into words and order reverse-alphabetically.
   const searchStrings = str
@@ -26,9 +26,7 @@ export function isSubQuery(str?: string, query?: string): boolean {
     // Ignore extra whitespace.
     if (searchString === "") continue;
 
-    const match = queryStrings.find((queryString) => {
-      return queryString.startsWith(searchString);
-    });
+    const match = queryStrings.find((queryString) => queryString.startsWith(searchString));
 
     if (!match) return false;
 

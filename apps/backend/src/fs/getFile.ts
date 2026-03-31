@@ -1,8 +1,8 @@
-import { startSpan } from "@sentry/node";
-import { env } from "../env";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { s3Client } from "./uploadFile";
+import { startSpan } from "@sentry/node";
+import { env } from "@/env";
+import { s3Client } from "@/fs/uploadFile";
 
 export interface GetFileOptions<K> {
   key?: K;

@@ -1,14 +1,13 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { TransactionService } from "@/zero/effect/txnService";
-import { Effect, Option } from "effect";
-import { type } from "arktype";
-import { builder } from "@/zero";
 
 export const notificationsClientMutators = {
   changeReadStatus: defineEffectMutator(
-    type({
-      id: "string",
-      isRead: "boolean",
+    Schema.Struct({
+      id: Schema.String,
+      isRead: Schema.Boolean,
     }),
     Effect.fn("notifications.changeReadStatus.client")(function* ({
       args: { id, isRead },
@@ -24,9 +23,9 @@ export const notificationsClientMutators = {
     }),
   ),
   changeArchivedStatus: defineEffectMutator(
-    type({
-      id: "string",
-      isArchived: "boolean",
+    Schema.Struct({
+      id: Schema.String,
+      isArchived: Schema.Boolean,
     }),
     Effect.fn("notifications.changeArchivedStatus.client")(function* ({
       args: { id, isArchived },

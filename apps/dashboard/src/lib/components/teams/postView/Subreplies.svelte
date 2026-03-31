@@ -1,18 +1,15 @@
 <script lang="ts">
+  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries } from "@reintersect/backend/zero";
   import { Separator } from "@reintersect/ui";
-
-  import Subreply from "./Subreply.svelte";
+  import Subreply from "$lib/components/teams/postView/Subreply.svelte";
 
   interface Props {
-    replies: NonNullable<
-      NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]["replies"]
-    >;
+    replies: NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"];
     handleReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
-    parentComment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    parentComment: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
   const {

@@ -1,18 +1,16 @@
-import { Effect, Exit, Option } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
-  PrismaService,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-
 import { createAllDbsLayer, runMutator } from "@/__test__";
-
-import { notificationsClientMutators } from "./notifications";
+import { notificationsClientMutators } from "@/mutations/client/notifications";
 
 describe("[zero.client] notifications.changeReadStatus", () => {
   it.effect(

@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { Sidebar, Dialog, mergeProps } from "@reintersect/ui";
-  import { Settings } from "@reintersect/ui/icons";
+  import Settings from "@lucide/svelte/icons/settings";
+  import { Dialog, mergeProps, Sidebar } from "@reintersect/ui";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-  import SettingsDialogContent from "./SettingsDialogContent.svelte";
+  import SettingsDialogContent from "$lib/components/ui/settings/SettingsDialogContent.svelte";
 
   const isSettingsOpen = useQueryState(
     "settings",
     parseAsBoolean.withDefault(false).withOptions({
       throttleMs: 1000,
-    })
+    }),
   );
 </script>
 
@@ -18,7 +18,7 @@
       <Dialog.Root bind:open={isSettingsOpen.current}>
         <Dialog.Trigger>
           {#snippet child({ props: dialogProps })}
-            <button {...mergeProps(dialogProps, sidebarProps)}>
+            <button {...mergeProps(dialogProps, sidebarProps)} type="button">
               <Settings />
               <span>Settings</span>
             </button>

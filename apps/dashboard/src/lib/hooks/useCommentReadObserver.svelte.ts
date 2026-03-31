@@ -4,12 +4,10 @@ import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { invariant } from "$lib/utils";
 
-type ReplyType = NonNullable<
-  NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]
->;
+type ReplyType = NonNullable<NonNullable<QueryResultType<typeof queries.replies.replies>>[number]>;
 
 type SubreplyType = NonNullable<
-  NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number]["replies"][number]
+  NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number]
 >;
 
 type UseCommentReadObserverOptions =

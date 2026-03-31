@@ -1,13 +1,16 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
-import { Duration, Effect, Layer } from "effect";
+import { RedisClientService } from "@reintersect/effect/services";
+import { Duration, Effect, Layer, Option } from "effect";
+import fjsh from "fast-json-stable-hash";
 import { Api } from "@/api";
+import { DbError } from "@/errors";
 import {
   CurrentOrgAndMember,
   CurrentPaid,
   OrgMiddlewareLive,
   PaidMiddlewareLive,
 } from "@/middleware";
-import { RedisClientService, Zero } from "@/services";
+import { Zero } from "@/services";
 
 export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
   handlers
@@ -59,13 +62,18 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
             json,
           });
 
-          // const queries = yield* redis
-          //   .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`)
-          //   .pipe(Effect.map(Option.fromNullable));
+          const jsonHash = yield* Effect.sync(() => fjsh.hash(json, "sha256"));
 
-          // if (Option.isSome(queries)) {
-          //   return yield* Effect.sync(() => JSON.parse(queries.value));
-          // }
+          const queriesCached = yield* redis
+            .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`)
+            .pipe(
+              Effect.map(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Failed to get queries" })),
+            );
+
+          if (Option.isSome(queriesCached)) {
+            return yield* Effect.sync(() => JSON.parse(queriesCached.value));
+          }
 
           const newQueries = yield* zero
             .handleQueryRequest(json, {
@@ -85,7 +93,7 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
           const newQueriesString = yield* Effect.sync(() => JSON.stringify(newQueries));
 
           yield* redis.set(
-            `reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}`,
+            `reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`,
             newQueriesString,
             {
               expire: Duration.hours(1),

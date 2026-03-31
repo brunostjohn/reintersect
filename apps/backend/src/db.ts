@@ -1,13 +1,12 @@
 import type { ClusterOptions, RedisOptions, Redis as RedisType } from "ioredis";
-import { RedisClient as BunRedisClient, SQL } from "bun";
-import { type AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { type Logger, relations, upstashCache } from "@reintersect/database/drizzle";
-import { drizzleBun } from "@reintersect/database/drizzle/bun";
-import SuperJSON from "superjson";
-import { dev } from "./dev";
-import { env } from "./env";
-import { getFile } from "./fs";
-import { log } from "./log";
+import { RedisClient as BunRedisClient } from "bun";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { type DefaultArgs, type GlobalOmitConfig, PrismaClient } from "@reintersect/database";
+import { type Logger, relations } from "@reintersect/database/drizzle";
+import { drizzlePg } from "@reintersect/database/drizzle/pg";
+import { dev } from "@reintersect/effect/utils";
+import { Pool } from "pg";
+import { env } from "@/env";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -20,29 +19,11 @@ export const redis = createRedis();
 
 export const bunRedis = new BunRedisClient(env.REDIS_URL);
 
-const auto: AutoCacheConfig = false;
-const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  env.DATABASE_URL,
-  {
-    ttl: 60,
-    stale: 30,
-    auto,
-    logger: log,
-    transformer: {
-      deserialize: (data) => SuperJSON.parse(data),
-      serialize: (data) => SuperJSON.stringify(data),
-    },
-    type: "JSON",
-    cacheKey: {
-      case: CacheCase.CAMEL_CASE,
-      delimiter: "::",
-      prefix: "reintersect",
-    },
-  },
-  redis,
-  false,
-  dev,
-);
+export const prisma: PrismaClient<never, GlobalOmitConfig, DefaultArgs> = new PrismaClient({
+  adapter: new PrismaPg({
+    connectionString: env.DATABASE_URL,
+  }),
+});
 
 class DrizzleCustomLogger implements Logger {
   logQuery(query: string, params: unknown[]): void {
@@ -50,35 +31,9 @@ class DrizzleCustomLogger implements Logger {
   }
 }
 
-const bunSql = new SQL(env.DATABASE_URL);
-export const drizzle = drizzleBun({
-  client: bunSql,
+const pool = new Pool({ connectionString: env.DATABASE_URL });
+export const drizzle = drizzlePg({
+  client: pool,
   relations,
-  cache: upstashCache({
-    url: env.UPSTASH_REDIS_REST_URL,
-    token: env.UPSTASH_REDIS_REST_TOKEN,
-  }),
   logger: dev ? new DrizzleCustomLogger() : undefined,
-});
-
-export { dbUnextended };
-
-export { LivePrismaLayer } from "./services";
-
-export const db = dbExtended!.$extends({
-  name: "imageUrl",
-  result: {
-    user: {
-      imageUrl: {
-        needs: { image: true },
-        compute: ({ image }) => (image ? getFile({ key: image }) : null),
-      },
-    },
-    organization: {
-      logoUrl: {
-        needs: { logo: true },
-        compute: ({ logo }) => (logo ? getFile({ key: logo }) : null),
-      },
-    },
-  },
 });

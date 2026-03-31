@@ -1,14 +1,26 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { cn } from "@reintersect/ui";
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let className: any = "";
-  export { className as class };
-  export let reverse: boolean = false;
-  export let duration: number = 20;
-  export let delay: number = 0;
-  export let radius: number = 50;
-  export let path: boolean = true;
+  interface Props {
+    class?: string;
+    reverse?: boolean;
+    duration?: number;
+    delay?: number;
+    radius?: number;
+    path?: boolean;
+    children?: Snippet;
+  }
+
+  const {
+    class: className = "",
+    reverse = false,
+    duration = 20,
+    delay = 0,
+    radius = 50,
+    path = true,
+    children,
+  }: Props = $props();
 </script>
 
 {#if path}
@@ -17,6 +29,7 @@
     version="1.1"
     class="pointer-events-none absolute inset-0 h-full w-full"
   >
+    <title>Orbiting Circles</title>
     <circle
       class="stroke-black/10 stroke-1 dark:stroke-white/10"
       cx="50%"
@@ -36,6 +49,6 @@
       className
     )}
   >
-    <slot></slot>
+    {@render children?.()}
   </div>
 {/if}

@@ -1,9 +1,8 @@
-import * as Atom from "@effect-atom/atom/Atom";
 import type * as Registry from "@effect-atom/atom/Registry";
-import { type MaybeGetter, extract } from "runed";
-
+import * as Atom from "@effect-atom/atom/Atom";
+import { extract, type MaybeGetter } from "runed";
 import { registryContext } from "$lib/registry";
-import { useStore, type UseStoreStore } from "./useStore.svelte";
+import { type UseStoreStore, useStore } from "./useStore.svelte";
 
 export class UseSingleAtomValueStore<A> {
   #atom: Atom.Atom<A>;
@@ -49,12 +48,12 @@ export function useAtomValue<A>(atom: MaybeGetter<Atom.Atom<A>>): UseSingleAtomV
 
 export function useAtomValue<A, B, F extends Getter<(_: A) => B> | undefined>(
   atom: MaybeGetter<Atom.Atom<A>>,
-  f: F
+  f: F,
 ): UseMappedAtomValueStore<A, ReturnType<ReturnType<NonNullable<F>>>>;
 
 export function useAtomValue<A, B, F extends Getter<(_: A) => B> | undefined>(
   atom: MaybeGetter<Atom.Atom<A>>,
-  f?: F
+  f?: F,
 ): F extends undefined
   ? UseSingleAtomValueStore<A>
   : UseMappedAtomValueStore<A, ReturnType<ReturnType<NonNullable<F>>>> {

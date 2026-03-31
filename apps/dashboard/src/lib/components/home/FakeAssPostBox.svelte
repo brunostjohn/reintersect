@@ -1,7 +1,7 @@
 <script>
   import { Button } from "@reintersect/ui";
-  import { UserAvatar } from "../ui";
   import { composerState } from "$lib/components/composer";
+  import { UserAvatar } from "$lib/components/ui";
 </script>
 
 <Button

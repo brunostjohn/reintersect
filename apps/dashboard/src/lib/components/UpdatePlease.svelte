@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { updated } from "$app/state";
   import { toast } from "svelte-sonner";
+  import { updated } from "$app/state";
 
   $effect(() => {
     if (updated.current) {

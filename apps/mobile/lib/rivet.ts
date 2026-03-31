@@ -1,3 +1,6 @@
+/// <reference types="@rivetkit/framework-base" />
+/// <reference types="rivetkit" />
+
 import type { Registry } from "@reintersect/backend/rivet";
 import { API_URL } from "@lib/constants";
 import { createRivetKit } from "@rivetkit/react";

@@ -1,21 +1,24 @@
 <script lang="ts">
-  import { Avatar, Skeleton, SkeletonContext, cn } from "@reintersect/ui";
-  import { Tiptap } from "@reintersect/ui/tiptap";
-  import { useTitle, useTyping } from "$lib/hooks";
-  import { useDebounce } from "runed";
   import type { PageProps } from "./$types";
-  import { BottomAccessories, MessageDisplay, TopAccessories } from "$lib/components/dms";
-
-  import { onMount, tick } from "svelte";
-  import { Sticker } from "@reintersect/ui/icons";
-  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
-
-  import { fly } from "svelte/transition";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { mutators, queries } from "@reintersect/backend/zero";
-  import { standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators, queries } from "@reintersect/backend/zero";
+  import { cn } from "@reintersect/ui";
+  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { useDebounce } from "runed";
+  import { onMount, tick } from "svelte";
+  import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import {
+    BottomAccessories,
+    MessageDisplay,
+    MessagePartner,
+    MessagesNotFound,
+    TopAccessories,
+  } from "$lib/components/dms";
+  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useTitle, useTyping } from "$lib/hooks";
+  import { standardErrorHandlerFactory } from "$lib/utils";
 
   const { data }: PageProps = $props();
 
@@ -24,12 +27,10 @@
 
   const auth = useAuthContext();
 
-  const personQuery = useZeroQuery((ctx) =>
-    queries.people.person({ orgId: ctx.orgId, memberId: toMemberId })
-  );
+  const personQuery = useZeroQuery(() => queries.people.person({ memberId: toMemberId }));
 
   const typers = useTyping();
-  const activeTypers = $derived(typers.getTypers().filter((typer) => typer != auth.memberId));
+  const activeTypers = $derived(typers.getTypers().filter((typer) => typer !== auth.memberId));
 
   const handleSendMessage = async () => {
     if (editor?.isContentEmpty()) return;
@@ -43,7 +44,7 @@
         content: trimmedContent,
         toMemberId,
         id: createId(),
-      })
+      }),
     );
 
     try {
@@ -72,40 +73,6 @@
       handleSendMessage();
     }
   };
-
-  //let getSocket = $state(() => edenRaw.message({ toMemberId }).listen.subscribe());
-
-  // watch(
-  //   () => toMemberId,
-  //   () => {
-  //     typers.clear();
-  //     getSocket = () => edenRaw.message({ toMemberId }).listen.subscribe();
-  //   }
-  // );
-
-  // const socket = useEdenWebSocket(
-  //   () => getSocket,
-  //   () => ({
-  //     onMessage: async (_, { data: { type, ...rest } }) => {
-  //       if (type !== "message" || !("message" in rest)) return;
-  //       const message = rest.message as string;
-
-  //       if (message.length === 0) return;
-
-  //       // the types here are comically bad so i'll fix it in the silliest way possible
-  //       const parsedMessage = SuperJSON.parse(message) as Parameters<
-  //         Parameters<ReturnType<typeof getSocket>["subscribe"]>[0]
-  //       >[0]["data"];
-  //       if (!parsedMessage || typeof parsedMessage !== "object" || !("type" in parsedMessage))
-  //         return;
-
-  //       if (parsedMessage.type === "typing" || parsedMessage.type === "endTyping") {
-  //         typers.update({ userId: parsedMessage.memberId, type: parsedMessage.type });
-  //         return;
-  //       }
-  //     },
-  //   })
-  // );
 
   const untype = useDebounce(() => {
     if (hasSentTyping) {
@@ -157,55 +124,11 @@
   <div
     class="absolute left-0 right-0 top-0 z-10 flex w-full items-center gap-2 border-b p-4 backdrop-blur-md backdrop-brightness-50 backdrop-saturate-150"
   >
-    {#if personQuery.current}
-      <Avatar.Root class="size-10">
-        <Avatar.Image
-          src={wrapApollo(personQuery.current.user?.image)}
-          alt={`${personQuery.current.user?.firstName} ${personQuery.current.user?.lastName}`}
-        />
-        <Avatar.Fallback class="text-sm">
-          {personQuery.current.user?.firstName?.charAt(
-            0
-          )}{personQuery.current.user?.lastName?.charAt(0)}
-        </Avatar.Fallback>
-      </Avatar.Root>
-      <div>
-        <p class="mb-1 text-xl font-semibold leading-none">
-          {personQuery.current.user?.firstName}
-          {personQuery.current.user?.lastName}
-        </p>
-        {#if personQuery.current.subtitle}
-          <p class="text-sm leading-none text-muted-foreground">{personQuery.current.subtitle}</p>
-        {/if}
-      </div>
-    {:else}
-      <Skeleton class="size-8 rounded-full" />
-      <Skeleton class="h-4 w-24" />
-    {/if}
+    <MessagePartner memberId={toMemberId} />
   </div>
 
-  {#if personQuery?.details?.type === "complete" && !personQuery.current}
-    <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-      <Sticker class="size-10 text-muted-foreground" />
-      <p class="max-w-sm text-center text-muted-foreground">
-        This person does not exist or has been deleted.
-      </p>
-    </div>
-  {:else if !personQuery.current}
-    <div class="relative flex w-full flex-col">
-      <SkeletonContext group="people-conversation-skeleton" timeToShowMs={1000}>
-        {#each Array(5) as _, i (i)}
-          <div class="flex items-start gap-3 px-4 py-3">
-            <Skeleton class="size-8 flex-shrink-0 rounded-full" />
-            <div class="flex flex-1 flex-col gap-2">
-              <Skeleton class="h-4 w-1/3 rounded" />
-              <Skeleton class="h-3 w-2/3 rounded" />
-              <Skeleton class="h-3 w-1/2 rounded" />
-            </div>
-          </div>
-        {/each}
-      </SkeletonContext>
-    </div>
+  {#if personQuery.notFound}
+    <MessagesNotFound />
   {:else}
     <MessageDisplay
       id={toMemberId}

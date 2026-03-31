@@ -1,46 +1,52 @@
-import { defineQuery, type QueryResultType } from "@reintersect/database/zero";
-import { type } from "arktype";
-import { builder } from "@/zero";
-import { userHasName } from "./helpers";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import {
+  bySlug,
+  hasName,
+  isMember,
+  isTeamMember,
+  myPostSub,
+  paginateOptional,
+  postReactions,
+  WithPagination,
+} from "@/zero/helpers";
 
 export const circleQueries = {
   byId: defineQuery(
-    type({
-      circleId: "string",
-      memberId: "string",
+    Schema.Struct({
+      circleId: Schema.String,
     }),
-    ({ args: { circleId, memberId } }) =>
+    ({ args: { circleId }, ctx }) =>
       builder.team
         .where("id", "=", circleId)
-        .whereExists("teamMembers", (q) =>
-          q
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .whereExists("member", (q) => q.where("deactivated", "=", false)),
-        )
+        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
         .one(),
   ),
   members: defineQuery(
-    type({
-      memberId: "string",
-      circleSlug: "string",
-      searchValue: "string | undefined",
+    Schema.Struct({
+      circleSlug: Schema.String,
+      searchValue: Schema.UndefinedOr(Schema.String),
     }),
-    ({ args: { memberId, circleSlug, searchValue } }) =>
+    ({ args: { circleSlug, searchValue }, ctx }) =>
       builder.teamMember
-        .whereExists("team", (q) =>
-          q.where("slug", "=", circleSlug).whereExists("teamMembers", (q) =>
-            q
-              .where("memberId", "=", memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", (q) => q.where("deactivated", "=", false)),
-          ),
+        .whereExists(
+          "team",
+          (q) =>
+            bySlug(
+              ctx,
+              circleSlug,
+            )(q).whereExists("teamMembers", isTeamMember(ctx), {
+              scalar: true,
+            }),
+          { scalar: true },
         )
         .where("disabled", "=", false)
         .related("member", (q) =>
-          (searchValue?.trim()?.length ?? 0) > 0
-            ? q.related("user", (q) =>
-                q
+          q.related("user", (q) =>
+            (searchValue?.trim()?.length ?? 0) > 0
+              ? q
                   .where(({ or, cmp }) =>
                     or(
                       cmp("firstName", "ILIKE", `%${searchValue}%`),
@@ -49,101 +55,108 @@ export const circleQueries = {
                     ),
                   )
                   .where("firstName", "!=", "null")
-                  .where("lastName", "!=", "null"),
-              )
-            : q.related("user"),
+                  .where("lastName", "!=", "null")
+              : q,
+          ),
         )
         .orderBy("createdAt", "desc"),
   ),
   findBySlug: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-      teamSlug: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
     }),
-    ({ args: { memberId, orgId, teamSlug } }) =>
+    ({ args: { teamSlug }, ctx }) =>
       builder.team
         .where("slug", "=", teamSlug)
-        .where("orgId", "=", orgId)
-        .whereExists("teamMembers", (q) =>
-          q
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .whereExists("member", (q) =>
-              q.where("deactivated", "=", false).whereExists("user", userHasName),
-            ),
+        .where("orgId", "=", ctx.orgId)
+        .whereExists(
+          "teamMembers",
+          (q) =>
+            q
+              .where("memberId", "=", ctx.memberId)
+              .where("disabled", "=", false)
+              .whereExists("member", isMember(ctx), { scalar: true }),
+          { scalar: true },
         )
         .one(),
   ),
   meMember: defineQuery(
-    type({
-      memberId: "string",
-      teamSlug: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
     }),
-    ({ args: { memberId, teamSlug } }) =>
+    ({ args: { teamSlug }, ctx }) =>
       builder.teamMember
-        .where("memberId", "=", memberId)
-        .whereExists("team", (q) => q.where("slug", "=", teamSlug))
+        .where("memberId", "=", ctx.memberId)
+        .whereExists("team", bySlug(ctx, teamSlug), { scalar: true })
         .one(),
   ),
-  myCircles: defineQuery(
-    type({
-      memberId: "string",
-    }),
-    ({ args: { memberId } }) =>
-      builder.teamMember
-        .where("memberId", "=", memberId)
-        .where("disabled", "=", false)
-        .whereExists("member", (q) => q.where("deactivated", "=", false))
-        .where("teamId", "!=", "null")
-        .orderBy("createdAt", "desc")
-        .related("team"),
+  myCircles: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.teamMember
+      .where("memberId", "=", ctx.memberId)
+      .where("disabled", "=", false)
+      .whereExists(
+        "member",
+        (q) => q.where("id", "=", ctx.memberId).where("deactivated", "=", false),
+        { scalar: true },
+      )
+      .where("teamId", "!=", "null")
+      .orderBy("createdAt", "desc")
+      .related("team"),
   ),
   postsInCircle: defineQuery(
-    type({
-      memberId: "string",
-      circleSlug: "string",
+    Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
+    ({ args: { circleSlug, limit, start, dir }, ctx }) =>
+      paginateOptional(
+        builder.teamMessageBoardPost
+          .whereExists(
+            "team",
+            (q) =>
+              bySlug(
+                ctx,
+                circleSlug,
+              )(q).whereExists("teamMembers", isTeamMember(ctx), {
+                scalar: true,
+              }),
+            { scalar: true },
+          )
+          .related("reactions", postReactions)
+          .related("author", (q) => q.related("user").one())
+          .related("subscribers", myPostSub(ctx)),
+        { limit, dir, start },
+      ),
+  ),
+  postById: defineQuery(
+    Schema.Struct({
+      circleSlug: Schema.String,
+      id: Schema.String,
     }),
-    ({ args: { memberId, circleSlug } }) =>
+    ({ args: { circleSlug, id }, ctx }) =>
       builder.teamMessageBoardPost
-        .whereExists("team", (q) =>
-          q
-            .whereExists("teamMembers", (q) =>
-              q.where("memberId", "=", memberId).where("disabled", "=", false),
-            )
-            .where("slug", "=", circleSlug),
+        .whereExists(
+          "team",
+          (q) =>
+            bySlug(
+              ctx,
+              circleSlug,
+            )(q).whereExists("teamMembers", isTeamMember(ctx), {
+              scalar: true,
+            }),
+          { scalar: true },
         )
-        .orderBy("createdAt", "desc")
-        .related("comments", (q) =>
-          q
-            .related("author", (q) => q.related("user"))
-            .related("subscribers", (q) =>
-              q
-                .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-                .one()
-                .related("teamMember", (q) => q.where("memberId", "=", memberId).one()),
-            ),
-        )
-        .related("reactions", (q) =>
-          q.related("createdByTeamMember", (q) => q.related("member", (q) => q.related("user"))),
-        )
+        .related("reactions", postReactions)
         .related("author", (q) => q.related("user").one())
-        .related("subscribers", (q) =>
-          q
-            .whereExists("teamMember", (q) => q.where("memberId", "=", memberId))
-            .one()
-            .related("teamMember", (q) => q.where("memberId", "=", memberId).one()),
-        ),
+        .related("subscribers", myPostSub(ctx))
+        .where("id", "=", id)
+        .one(),
   ),
   searchMembersNotInCircle: defineQuery(
-    type({
-      memberId: "string",
-      circleSlug: "string",
-      searchValue: "string?",
+    Schema.Struct({
+      circleSlug: Schema.String,
+      searchValue: Schema.optional(Schema.String),
     }),
-    ({ args: { memberId, circleSlug, searchValue } }) =>
+    ({ args: { circleSlug, searchValue }, ctx }) =>
       builder.member
-        .where("id", "!=", memberId)
+        .where("id", "!=", ctx.memberId)
         .where("deactivated", "=", false)
         .whereExists("user", (q) =>
           (searchValue?.trim()?.length ?? 0) > 0
@@ -154,14 +167,17 @@ export const circleQueries = {
                   cmp("email", "ILIKE", `%${searchValue}%`),
                 ),
               )
-            : userHasName(q),
+            : hasName(q),
         )
         .where(({ not, exists }) =>
           not(
-            exists("teamMember", (q) =>
-              q
-                .whereExists("team", (q) => q.where("slug", "=", circleSlug))
-                .where("disabled", "=", false),
+            exists(
+              "teamMember",
+              (q) =>
+                q
+                  .whereExists("team", bySlug(ctx, circleSlug), { scalar: true })
+                  .where("disabled", "=", false),
+              { scalar: true },
             ),
           ),
         )
@@ -169,27 +185,20 @@ export const circleQueries = {
         .orderBy("createdAt", "desc"),
   ),
   thisCircle: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-      circleSlug: "string",
+    Schema.Struct({
+      circleSlug: Schema.String,
     }),
-    ({ args: { memberId, orgId, circleSlug } }) =>
+    ({ args: { circleSlug }, ctx }) =>
       builder.team
         .where("slug", "=", circleSlug)
-        .where("orgId", "=", orgId)
-        .whereExists("teamMembers", (q) =>
-          q
-            .where("memberId", "=", memberId)
-            .where("disabled", "=", false)
-            .whereExists("member", (q) => q.where("deactivated", "=", false)),
-        )
+        .where("orgId", "=", ctx.orgId)
+        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
         .related("teamMembers", (q) =>
           q
             .where("disabled", "=", false)
             .whereExists("member", (q) => q.where("deactivated", "=", false))
             .related("member", (q) => q.related("user").one())
-            .where("memberId", "!=", memberId)
+            .where("memberId", "!=", ctx.memberId)
             .orderBy("createdAt", "desc"),
         )
         .one(),

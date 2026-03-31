@@ -1,20 +1,18 @@
 <script lang="ts">
+  import type { PageProps } from "./$types";
+  import Sticker from "@lucide/svelte/icons/sticker";
+  import { queries } from "@reintersect/backend/zero";
+  import { getExtensions } from "@reintersect/ui/extensions";
+  import { generateHTML, type JSONContent } from "@tiptap/core";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
   import { useTitle } from "$lib/hooks";
   import { dev } from "$lib/utils";
-  import { queries } from "@reintersect/backend/zero";
-  import { getExtensions } from "@reintersect/ui/extensions";
-  import { Sticker } from "@reintersect/ui/icons";
-  import { generateHTML, type JSONContent } from "@tiptap/core";
-  import type { PageProps } from "./$types";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
 
-  const thisPostQuery = useZeroQuery((ctx) =>
-    queries.posts.thisPost({ memberId: ctx.memberId, postId: postId })
-  );
+  const thisPostQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
 
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {
@@ -27,7 +25,7 @@
             smallerHeadings: true,
             disableDragHandle: true,
             disableDefaultExtensions: false,
-          })
+          }),
         ).replace(/<[^>]+>/g, "");
 
         titleStore.title = `${html} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;

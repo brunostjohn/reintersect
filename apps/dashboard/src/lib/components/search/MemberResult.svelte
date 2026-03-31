@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { type Search } from "@reintersect/backend/zero";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import User from "@lucide/svelte/icons/user";
+  import { Avatar, Command } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { Command } from "@reintersect/ui";
-  import { User, ChevronRight } from "@reintersect/ui/icons";
-  import { Avatar } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    item: Search[number];
+    item: NonNullable<QueryResultType<typeof queries.searches>>[number];
   }
 
   const { item }: Props = $props();

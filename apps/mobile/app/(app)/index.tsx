@@ -12,18 +12,24 @@ export default function Index() {
   const { data: org } = auth.useActiveOrganization();
   const { data: member } = auth.useActiveMember();
 
-  const [circles] = useQuery(queries.circles.myCircles({ memberId: member?.id ?? "" }));
-  const [people] = useQuery(
-    queries.people.myPeople({ memberId: member?.id ?? "", orgId: org?.id ?? "" }),
+  const [circles] = useQuery(queries.circles.myCircles());
+  const [people] = useQuery(queries.people.myPeople());
+  const [notifications] = useQuery(
+    queries.notifications.paginated({
+      dir: "backward",
+      limit: 100,
+      isRead: false,
+    }),
   );
-  const [notifications] = useQuery(queries.notifications({ memberId: member?.id ?? "" }));
 
   const teamNotificationCounts = useMemo(
     () =>
       notifications
         ?.filter(({ isRead }) => !isRead)
+        // @ts-expect-error - this exists
         .filter(({ data: { tags } }) => tags?.includes("circles"))
         .reduce(
+          // @ts-expect-error - this exists
           (acc, { data: { circleId } }) => {
             if (circleId) {
               acc[circleId as string] = (acc[circleId as string] || 0) + 1;
@@ -39,8 +45,10 @@ export default function Index() {
     () =>
       notifications
         ?.filter(({ isRead }) => !isRead)
+        // @ts-expect-error - this exists
         .filter(({ data: { tags } }) => tags?.includes("people"))
         .reduce(
+          // @ts-expect-error - this exists
           (acc, { data: { personId } }) => {
             if (personId) {
               acc[personId as string] = (acc[personId as string] || 0) + 1;

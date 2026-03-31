@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
   import { ContextMenu, Dropdown } from "$lib/components/ui";
-  import { whichOne } from "./utils/validateContext";
 
   const contextOrDropdown = whichOne();
 </script>

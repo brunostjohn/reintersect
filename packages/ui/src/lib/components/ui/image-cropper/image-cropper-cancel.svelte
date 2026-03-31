@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { WithoutChildren } from "bits-ui";
-  import { Trash2 } from "lucide-svelte";
-  import { type ButtonProps, Button } from "$lib/components/ui/button";
-  import { useImageCropperCancel } from "./image-cropper.svelte.js";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { Button, type ButtonProps } from "$lib/components/ui/button";
+  import { useImageCropperCancel } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
 
   const {
     variant = "outline",

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Logo, TeamMember, Testimonial, Waitlist } from "$lib/components";
-  import { FabiaSignature, BrunoSignature, PowersSignature } from "$lib/components/signatures";
-  import { Section, Heading, Paragraph, Highlight } from "$lib/components/typography";
+  import { BrunoSignature, FabiaSignature, PowersSignature } from "$lib/components/signatures";
+  import { Heading, Highlight, Paragraph, Section } from "$lib/components/typography";
 </script>
 
 <main
@@ -24,10 +24,12 @@
 
     <svelte:boundary>
       <Waitlist />
-      {#snippet failed(_, reset)}
+      {#snippet failed(_e: unknown, reset: () => void)}
         <div class="flex w-full flex-row items-center justify-center gap-2">
           <p class="mr-auto text-red-500">Failed to add to waitlist.</p>
-          <button class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}> Try again </button>
+          <button type="button" class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}>
+            Try again
+          </button>
         </div>
       {/snippet}
     </svelte:boundary>
@@ -65,8 +67,8 @@
     </Paragraph>
 
     <Paragraph>
-      That dread you feel when you open Slack on a Monday morning is <Highlight>not</Highlight> a personal
-      failing. It's a design failure.
+      That dread you feel when you open Slack on a Monday morning is <Highlight>not</Highlight> a
+      personal failing. It's a design failure.
     </Paragraph>
   </Section>
 
@@ -102,15 +104,14 @@
     </Paragraph>
 
     <Paragraph>
-      The best work still comes from <Highlight>humans, together</Highlight> - not scattered across channels,
-      but moving in circles that keep them close. You can grow and stay whole. Build something massive
-      and still feel like yourselves.
+      The best work still comes from <Highlight>humans, together</Highlight> - not scattered across
+      channels, but moving in circles that keep them close. You can grow and stay whole. Build
+      something massive and still feel like yourselves.
     </Paragraph>
 
     <Paragraph>
-      That's what Reintersect means. The people you build with should <Highlight
-        >never stop crossing paths</Highlight
-      >.
+      That's what Reintersect means. The people you build with should
+      <Highlight>never stop crossing paths</Highlight>.
     </Paragraph>
   </Section>
 
@@ -118,9 +119,10 @@
     <Heading asElement="h2">Reintersect is that belief, made real.</Heading>
 
     <Paragraph>
-      It's something built from first principles. <Highlight>Circles instead of channels</Highlight
-      >. Conversations instead of chats. Your team's thinking - alive, structured, compounding.
-      Without anyone becoming the communication janitor.
+      It's something built from first principles.
+      <Highlight>Circles instead of channels</Highlight>. Conversations instead of chats. Your
+      team's thinking - alive, structured, compounding. Without anyone becoming the communication
+      janitor.
     </Paragraph>
 
     <Paragraph>
@@ -148,9 +150,8 @@
       Different stages. Different industries. Different continents. YC founders and teams of ten
       moving faster than companies of a hundred. None of them know each other, but all of them found
       us the same way. Through the same pain. The same exhaustion. The same realization that
-      something fundamental was broken. What they discovered inside was the same too: <Highlight
-        >it doesn't have to be this way</Highlight
-      >. And now it isn't.
+      something fundamental was broken. What they discovered inside was the same too:
+      <Highlight>it doesn't have to be this way</Highlight>. And now it isn't.
     </Paragraph>
 
     <!-- <Testimonial name="Konstantin Wohlwend" titleAndCompany="Co-founder, Stack Auth (YC S24)">
@@ -230,17 +231,15 @@
     <Heading asElement="h2">The way we work is ready to change.</Heading>
 
     <Paragraph>
-      We are an atelier in San Francisco, California. Small. Obsessive. <Highlight
-        >Unreasonable about craft</Highlight
-      >. Backed by Jeff Dean, Leah Culver, and others who've spent their lives shaping how the world
-      builds.
+      We are an atelier in San Francisco, California. Small. Obsessive.
+      <Highlight>Unreasonable about craft</Highlight>. Backed by Jeff Dean, Leah Culver, and others
+      who've spent their lives shaping how the world builds.
     </Paragraph>
 
     <Paragraph>
       The next decade belongs to those who refuse to be devoured by productivity theatre. Who guard
-      their depth. And who never forgot that the best work comes from <Highlight
-        >humans, together</Highlight
-      >.
+      their depth. And who never forgot that the best work comes from
+      <Highlight>humans, together</Highlight>.
     </Paragraph>
 
     <Paragraph>
@@ -259,10 +258,12 @@
 
     <svelte:boundary>
       <Waitlist />
-      {#snippet failed(_, reset)}
+      {#snippet failed(_e: unknown, reset: () => void)}
         <div class="flex w-full flex-row items-center justify-center gap-2">
           <p class="mr-auto text-red-500">Failed to add to waitlist.</p>
-          <button class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}> Try again </button>
+          <button type="button" class="w-fit rounded-md bg-red-300 px-4 py-2" onclick={reset}>
+            Try again
+          </button>
         </div>
       {/snippet}
     </svelte:boundary>

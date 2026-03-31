@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { Effect } from "effect";
 import type { ActorContext } from "rivetkit";
+import { Effect } from "effect";
 
 interface QueueReceiveOptions {
   count?: number;

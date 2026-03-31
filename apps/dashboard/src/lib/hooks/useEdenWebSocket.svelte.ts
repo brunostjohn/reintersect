@@ -9,10 +9,10 @@
 
 import type { Treaty } from "@elysiajs/eden";
 import type { EdenWS } from "@elysiajs/eden/treaty";
+import type { InputSchema, MaybeArray } from "elysia";
 import { watch } from "runed";
 import { onDestroy } from "svelte";
 import { dev } from "$lib/utils";
-import type { InputSchema, MaybeArray } from "elysia";
 
 type ExtractSchema<WS> = WS extends EdenWS<infer Schema> ? Schema : never;
 
@@ -60,7 +60,7 @@ class EdenWebSocket<
   #onErrorHandler = $derived(this.#getOptions().onError ?? (() => {}));
 
   #heartbeatMessage = $derived(
-    this.#getOptions().heartbeatMessage ?? ({ type: "heartbeat" } as HeartbeatMessage)
+    this.#getOptions().heartbeatMessage ?? ({ type: "heartbeat" } as HeartbeatMessage),
   );
 
   #heartbeatInterval = $derived(this.#getOptions().heartbeatInterval ?? 1000);
@@ -75,7 +75,7 @@ class EdenWebSocket<
 
   #heartbeatIntervalId = $state<ReturnType<typeof setInterval> | undefined>(undefined);
 
-  #closedCleanly: boolean = false;
+  #closedCleanly = false;
 
   #lastPingSentAt = $state<number>(Date.now());
 
@@ -119,7 +119,7 @@ class EdenWebSocket<
 
   constructor(
     getEdenWs: () => () => WS,
-    options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>
+    options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>,
   ) {
     this.#getEdenWs = getEdenWs();
     this.#getOptions = options;
@@ -136,7 +136,7 @@ class EdenWebSocket<
           return;
         }
         this.#createWebSocket();
-      }
+      },
     );
 
     watch(
@@ -149,13 +149,13 @@ class EdenWebSocket<
             this.#ws,
             this.#heartbeatInterval,
             this.#heartbeatTimeout,
-            this.#heartbeatMessage
+            this.#heartbeatMessage,
           );
           this.#cleanupFunctions.push(cleanup);
         } else {
           this.#clearHeartbeatInterval();
         }
-      }
+      },
     );
 
     onDestroy(() => {
@@ -167,7 +167,7 @@ class EdenWebSocket<
       this.#dispatchUnlisteners();
       this.#cleanupFunctions = [];
       this.#closedCleanly = true;
-      if (!this.#ws || !this.#ws.ws) return;
+      if (!(this.#ws && this.#ws.ws)) return;
       if (this.#ws.ws.readyState === WebSocket.OPEN) {
         this.#ws.close();
       }
@@ -177,7 +177,7 @@ class EdenWebSocket<
   #scheduleHeartbeat(ws: WS, interval: number, timeout: number, message: HeartbeatMessage) {
     this.#heartbeatIntervalId = setInterval(
       () => this.#handleHeartbeat(ws, interval, timeout, message),
-      interval / 10
+      interval / 10,
     );
 
     return () => {
@@ -201,7 +201,7 @@ class EdenWebSocket<
       return;
     }
 
-    if (!this.#ws || !this.#ws.ws) {
+    if (!(this.#ws && this.#ws.ws)) {
       return;
     }
 
@@ -212,7 +212,7 @@ class EdenWebSocket<
     if (timeSinceLastHeartbeatResponse >= timeout) {
       if (dev)
         console.warn(
-          `Heartbeat timed out, closing connection, last message received ${timeSinceLastHeartbeatResponse}ms ago, last ping sent ${this.#lastPingSentAt}ms ago, interval: ${interval}ms, timeout: ${timeout}ms, missed by ${timeSinceLastHeartbeatResponse - timeout}ms`
+          `Heartbeat timed out, closing connection, last message received ${timeSinceLastHeartbeatResponse}ms ago, last ping sent ${this.#lastPingSentAt}ms ago, interval: ${interval}ms, timeout: ${timeout}ms, missed by ${timeSinceLastHeartbeatResponse - timeout}ms`,
         );
       ws.close();
       return;
@@ -229,7 +229,7 @@ class EdenWebSocket<
         if (dev)
           console.error(
             "Heartbeat failed, closing connection",
-            err instanceof Error ? err.message : err
+            err instanceof Error ? err.message : err,
           );
         this.#closeAndReopen();
       }
@@ -257,7 +257,7 @@ class EdenWebSocket<
           this.#ws,
           this.#heartbeatInterval,
           this.#heartbeatTimeout,
-          this.#heartbeatMessage
+          this.#heartbeatMessage,
         );
         this.#cleanupFunctions.push(cleanup);
       } else {
@@ -274,7 +274,7 @@ class EdenWebSocket<
     const createWebSocketCb =
       <T extends Treaty.OnMessage<SchemaResponse> | Event | CloseEvent | ErrorEvent>(
         cb: (ws: WS, data: T) => void,
-        ws: WS
+        ws: WS,
       ) =>
       (data: T) => {
         cb(ws, data);
@@ -379,6 +379,6 @@ export const useEdenWebSocket = <
   HeartbeatMessage extends object = {},
 >(
   getEdenWs: () => () => WS,
-  options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>
+  options: () => EdenWebSocketOptions<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>,
 ) =>
   new EdenWebSocket<WS, Schema, SchemaBody, SchemaResponse, HeartbeatMessage>(getEdenWs, options);

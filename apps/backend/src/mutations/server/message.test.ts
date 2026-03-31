@@ -1,16 +1,14 @@
-import { Effect, Exit } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-
+import { IdError } from "@reintersect/effect/utils";
+import { Effect, Exit } from "effect";
 import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
-
-import { messageServerMutators } from "./message";
-import { IdError } from "@/effectUtils";
+import { messageServerMutators } from "@/mutations/server/message";
 
 describe("[zero.server] message.create", () => {
   it.effect(

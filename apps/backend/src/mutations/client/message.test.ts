@@ -1,18 +1,16 @@
-import { Effect, Exit, Option } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
-  PrismaService,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { createId } from "@paralleldrive/cuid2";
+import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-
 import { createAllDbsLayer, runMutator } from "@/__test__";
-
-import { messageClientMutators } from "./message";
+import { messageClientMutators } from "@/mutations/client/message";
 import { NotAllowedException } from "@/zero/effect/errors";
 
 describe("[zero.client] message.create", () => {

@@ -104,6 +104,7 @@ function Button({ className, variant, size, ...props }: ButtonProps) {
   );
 }
 
+export type { ButtonProps as Props, ButtonProps };
 export {
   Button,
   buttonTextVariants as textVariants,
@@ -111,4 +112,3 @@ export {
   buttonVariants as variants,
   buttonVariants,
 };
-export type { ButtonProps as Props, ButtonProps };

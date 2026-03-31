@@ -1,11 +1,10 @@
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import StaticItems from "./StaticItems.svelte";
-  import Teams from "./Teams.svelte";
-  // import Favourites from "./Favourites.svelte";
-  import People from "./People.svelte";
-  import OrgPickerHeader from "./OrgPickerHeader.svelte";
-  import UserFooter from "./UserFooter.svelte";
+  import OrgPickerHeader from "$lib/components/ui/sidebar/OrgPickerHeader.svelte";
+  import People from "$lib/components/ui/sidebar/people/People.svelte";
+  import StaticItems from "$lib/components/ui/sidebar/StaticItems.svelte";
+  import Teams from "$lib/components/ui/sidebar/teams/Teams.svelte";
+  import UserFooter from "$lib/components/ui/sidebar/UserFooter.svelte";
 </script>
 
 <Sidebar.Root

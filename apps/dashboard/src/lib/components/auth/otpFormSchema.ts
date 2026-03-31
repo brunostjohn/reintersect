@@ -8,6 +8,6 @@ export const OTPFormSchema = Schema.Struct({
     Schema.maxLength(6),
     Schema.filter((s) => /^\d+$/.test(s)),
   ),
-});
+}).pipe(Schema.mutable);
 
 export type OTPForm = Schema.Schema.Type<typeof OTPFormSchema>;

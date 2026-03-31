@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ComponentProps, Snippet } from "svelte";
-  import { Toggle, Tooltip, toggleVariants } from "$lib/components/ui";
+  import { type Toggle, Tooltip, toggleVariants } from "$lib/components/ui";
   import { cn, mergeProps } from "$lib/utils";
 
   interface ToolbarButtonProps extends Omit<ComponentProps<typeof Toggle>, "children"> {
@@ -26,8 +26,9 @@
 
 {#if disableTooltip}
   <button
+    type="button"
     class={cn(
-      toggleVariants({ variant: "base" }) as string,
+      toggleVariants({ variant: "default" }) as string,
       "size-8 p-0",
       { "bg-accent": isActive },
       className
@@ -41,8 +42,9 @@
     <Tooltip.Trigger>
       {#snippet child({ props: childProps })}
         <button
+          type="button"
           class={cn(
-            toggleVariants({ variant: "base" }),
+            toggleVariants({ variant: "default" }),
             "size-8 p-0",
             { "bg-accent": isActive },
             className

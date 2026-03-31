@@ -1,14 +1,13 @@
 import { ContextMenu as ContextMenuPrimitive } from "bits-ui";
-
-import Item from "./context-menu-item.svelte";
-import GroupHeading from "./context-menu-group-heading.svelte";
-import Content from "./context-menu-content.svelte";
-import Shortcut from "./context-menu-shortcut.svelte";
-import RadioItem from "./context-menu-radio-item.svelte";
-import Separator from "./context-menu-separator.svelte";
-import SubContent from "./context-menu-sub-content.svelte";
-import SubTrigger from "./context-menu-sub-trigger.svelte";
-import CheckboxItem from "./context-menu-checkbox-item.svelte";
+import CheckboxItem from "$lib/components/ui/context-menu/context-menu-checkbox-item.svelte";
+import Content from "$lib/components/ui/context-menu/context-menu-content.svelte";
+import GroupHeading from "$lib/components/ui/context-menu/context-menu-group-heading.svelte";
+import Item from "$lib/components/ui/context-menu/context-menu-item.svelte";
+import RadioItem from "$lib/components/ui/context-menu/context-menu-radio-item.svelte";
+import Separator from "$lib/components/ui/context-menu/context-menu-separator.svelte";
+import Shortcut from "$lib/components/ui/context-menu/context-menu-shortcut.svelte";
+import SubContent from "$lib/components/ui/context-menu/context-menu-sub-content.svelte";
+import SubTrigger from "$lib/components/ui/context-menu/context-menu-sub-trigger.svelte";
 
 const { Sub } = ContextMenuPrimitive;
 const { Root } = ContextMenuPrimitive;
@@ -17,33 +16,33 @@ const { Group } = ContextMenuPrimitive;
 const { RadioGroup } = ContextMenuPrimitive;
 
 export {
-  Sub,
-  Root,
-  Item,
-  GroupHeading,
-  Group,
-  Trigger,
-  Content,
-  Shortcut,
-  Separator,
-  RadioItem,
-  SubContent,
-  SubTrigger,
-  RadioGroup,
   CheckboxItem,
+  CheckboxItem as ContextMenuCheckboxItem,
+  Content,
+  Content as ContextMenuContent,
+  Group,
+  Group as ContextMenuGroup,
+  GroupHeading,
+  GroupHeading as ContextMenuGroupHeading,
+  Item,
+  Item as ContextMenuItem,
+  RadioGroup,
+  RadioGroup as ContextMenuRadioGroup,
+  RadioItem,
+  RadioItem as ContextMenuRadioItem,
+  Root,
   //
   Root as ContextMenu,
-  Sub as ContextMenuSub,
-  Item as ContextMenuItem,
-  GroupHeading as ContextMenuGroupHeading,
-  Group as ContextMenuGroup,
-  Content as ContextMenuContent,
-  Trigger as ContextMenuTrigger,
-  Shortcut as ContextMenuShortcut,
-  RadioItem as ContextMenuRadioItem,
+  Separator,
   Separator as ContextMenuSeparator,
-  RadioGroup as ContextMenuRadioGroup,
+  Shortcut,
+  Shortcut as ContextMenuShortcut,
+  Sub,
+  Sub as ContextMenuSub,
+  SubContent,
   SubContent as ContextMenuSubContent,
+  SubTrigger,
   SubTrigger as ContextMenuSubTrigger,
-  CheckboxItem as ContextMenuCheckboxItem,
+  Trigger,
+  Trigger as ContextMenuTrigger,
 };

@@ -1,5 +1,13 @@
-import { Activity, MapPin, Leaf, Utensils, UserRound, Box, Component, Flag } from "lucide-svelte";
-import type { Category } from "./types";
+import type { Component as SvelteComponent } from "svelte";
+import type { Category } from "$lib/components/emojiPicker/types";
+import Activity from "@lucide/svelte/icons/activity";
+import Box from "@lucide/svelte/icons/box";
+import Component from "@lucide/svelte/icons/component";
+import Flag from "@lucide/svelte/icons/flag";
+import Leaf from "@lucide/svelte/icons/leaf";
+import MapPin from "@lucide/svelte/icons/map-pin";
+import UserRound from "@lucide/svelte/icons/user-round";
+import Utensils from "@lucide/svelte/icons/utensils";
 
 export const getEmojiCategoryPrettyName = ({ id }: Category) => {
   switch (id) {
@@ -25,20 +33,20 @@ export const getEmojiCategoryPrettyName = ({ id }: Category) => {
 export const getEmojiCategoryIcon = ({ id }: Category) => {
   switch (id) {
     case "people":
-      return UserRound;
+      return UserRound as SvelteComponent;
     case "nature":
-      return Leaf;
+      return Leaf as SvelteComponent;
     case "foods":
-      return Utensils;
+      return Utensils as SvelteComponent;
     case "activity":
-      return Activity;
+      return Activity as SvelteComponent;
     case "places":
-      return MapPin;
+      return MapPin as SvelteComponent;
     case "objects":
-      return Box;
+      return Box as SvelteComponent;
     case "symbols":
-      return Component;
+      return Component as SvelteComponent;
     case "flags":
-      return Flag;
+      return Flag as SvelteComponent;
   }
 };

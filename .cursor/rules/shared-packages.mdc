@@ -8,7 +8,6 @@ alwaysApply: true
 
 - [packages/ui/](mdc:packages/ui/) - Shared UI components and design system
 - [packages/database/](mdc:packages/database/) - Prisma schema and database utilities
-- [packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/) - Redis caching extension
 
 ## UI Package ([packages/ui/](mdc:packages/ui/))
 
@@ -24,55 +23,6 @@ alwaysApply: true
 - Includes database migrations
 - Provides database utilities and helpers
 - Used by both backend and any other apps that need database access
-
-## Redis Extension ([packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/))
-
-- Custom Prisma extension for Redis caching
-- Includes tests and examples
-- Provides caching utilities for database operations
-
-## Package Management
-
-- Use `workspace:*` in package.json to reference local packages
-- Use `catalog:` for shared dependencies across the monorepo
-- Build shared packages before using them in apps
-- Follow semantic versioning for package releases
-
-## Development Workflow
-
-- Build UI package first: `cd packages/ui && pnpm build`
-- Install dependencies in root: `pnpm install`
-- Use Turbo for managing build dependencies
-- Test changes across all consuming apps
-
-# Shared Packages Conventions
-
-## Package Structure
-
-- [packages/ui/](mdc:packages/ui/) - Shared UI components and design system
-- [packages/database/](mdc:packages/database/) - Prisma schema and database utilities
-- [packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/) - Redis caching extension
-
-## UI Package ([packages/ui/](mdc:packages/ui/))
-
-- Contains reusable UI components used across all apps
-- Follows a component library pattern
-- Includes Storybook for component documentation
-- Uses Tailwind CSS for styling
-- Exports components through index files
-
-## Database Package ([packages/database/](mdc:packages/database/))
-
-- Contains the shared Prisma schema
-- Includes database migrations
-- Provides database utilities and helpers
-- Used by both backend and any other apps that need database access
-
-## Redis Extension ([packages/prisma-extension-redis/](mdc:packages/prisma-extension-redis/))
-
-- Custom Prisma extension for Redis caching
-- Includes tests and examples
-- Provides caching utilities for database operations
 
 ## Package Management
 

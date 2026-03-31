@@ -1,21 +1,20 @@
 <script lang="ts">
-  import { Avatar, Tooltip, Timestamp } from "@reintersect/ui";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import MessageGroupActions from "./MessageGroupActions.svelte";
-  import type { MessagesWithPersonResult } from "@reintersect/backend/zero";
-  import MessageReactionList from "./MessageReactionList.svelte";
-  import { wrapApollo } from "$lib/utils";
-  import { useStaticDocument } from "@reintersect/ui";
-  import { getAllContexts } from "svelte";
-  import NewMessageIndicator from "./NewMessageIndicator.svelte";
+  import { Avatar, Timestamp, Tooltip } from "@reintersect/ui";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
+  import MessageGroupActions from "$lib/components/dms/MessageGroupActions.svelte";
+  import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
+  import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    prevMessage: MessagesWithPersonResult[number] | null;
-    nextMessage: MessagesWithPersonResult[number] | null;
+    prevMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
+    nextMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
     isFirstMessage: boolean;
     isLastMessage: boolean;
-    message: MessagesWithPersonResult[number];
+    message: NonNullable<QueryResultType<typeof queries.people.oneSingularMessage>>;
     createReaction: (messageId: string, reaction: string) => void;
     removeReaction: (messageId: string, reaction: string) => void;
     isFirstNewMessage: boolean;
@@ -32,17 +31,14 @@
     isFirstNewMessage,
   }: Props = $props();
 
-  const isFullMessage = $derived(
-    isLastMessage ||
-      message.fromMemberId !== prevMessage?.fromMemberId ||
-      message.createdAt - prevMessage?.createdAt > 10000
-  );
+  const previousNotSameUser = $derived(message.fromMemberId !== prevMessage?.fromMemberId);
+  const previousTimeDiff = $derived((prevMessage?.createdAt ?? 0) - message.createdAt);
+  const isFullMessage = $derived(isLastMessage || previousNotSameUser || previousTimeDiff > 10_000);
 
+  const nextNotSameUser = $derived(message.fromMemberId !== nextMessage?.fromMemberId);
+  const nextTimeDiff = $derived(message.createdAt - (nextMessage?.createdAt ?? 0));
   const isNextFullMessage = $derived(
-    nextMessage
-      ? message.fromMemberId !== nextMessage.fromMemberId ||
-          nextMessage.createdAt - message.createdAt > 10000
-      : false
+    nextMessage ? nextNotSameUser || nextTimeDiff > 10_000 : false,
   );
 
   let mouseInTooltip = $state(false);
@@ -50,8 +46,6 @@
   let emojiPickerOpen = $state(false);
   const triggerOpenActions = $derived(mouseInTooltip || mouseInTrigger || emojiPickerOpen);
   let tooltipTrigger = $state<HTMLDivElement | null>(null);
-
-  const contexts = getAllContexts();
 </script>
 
 <div

@@ -1,21 +1,21 @@
 <script lang="ts">
+  import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "@reintersect/ui";
   import { watch } from "runed";
+  import { on } from "svelte/events";
   import {
     Color,
+    Mesh,
+    OrthographicCamera,
+    PlaneGeometry,
     Scene,
+    ShaderMaterial,
     Vector2,
     Vector3,
-    OrthographicCamera,
     WebGLRenderer,
-    ShaderMaterial,
-    Mesh,
-    PlaneGeometry,
   } from "three";
-  import { on } from "svelte/events";
-  import { fragmentShader as fragment } from "./fragmentShader";
-  import { vertexShader } from "./vertexShader";
-  import type { HTMLAttributes } from "svelte/elements";
+  import { fragmentShader as fragment } from "$lib/components/ui/settings/billing/planCards/lightPillar/fragmentShader";
+  import { vertexShader } from "$lib/components/ui/settings/billing/planCards/lightPillar/vertexShader";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     topColor?: string;
@@ -90,7 +90,7 @@
       () => canvas,
     ],
     () => {
-      if (!webglSupported || !canvasContainer || !canvas) return;
+      if (!(webglSupported && canvasContainer && canvas)) return;
 
       const width = canvasContainer.clientWidth;
       const height = canvasContainer.clientHeight;
@@ -99,7 +99,7 @@
       const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
       const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-        navigator.userAgent
+        navigator.userAgent,
       );
       const isLowEndDevice =
         isMobile || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
@@ -134,7 +134,7 @@
 
       const settings = qualitySettings[effectiveQuality] || qualitySettings.medium;
 
-      let renderer;
+      let renderer: WebGLRenderer;
       try {
         renderer = new WebGLRenderer({
           antialias: false,
@@ -260,7 +260,7 @@
           material.uniforms.uResolution.value.set(newWidth, newHeight);
           material.uniforms.uPillarOffset.value = calculateOffset(
             canvasContainer.clientWidth,
-            canvasContainer.clientHeight
+            canvasContainer.clientHeight,
           );
         }, 150);
       };
@@ -279,7 +279,7 @@
         material.dispose();
         geometry.dispose();
       };
-    }
+    },
   );
 </script>
 
@@ -294,5 +294,5 @@
     <canvas bind:this={canvas} class="pointer-events-none h-full w-full"></canvas>
   </div>
 {:else}
-  <!-- fallback -->
+<!-- fallback -->
 {/if}

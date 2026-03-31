@@ -49,4 +49,4 @@ function Footer({ className, ...props }: ViewProps & React.RefAttributes<View>) 
   return <View className={cn("flex flex-row items-center px-6", className)} {...props} />;
 }
 
-export { Root, Content, Description, Footer, Header, Title };
+export { Content, Description, Footer, Header, Root, Title };

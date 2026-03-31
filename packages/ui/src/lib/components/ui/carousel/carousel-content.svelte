@@ -1,8 +1,8 @@
 <script lang="ts">
-  import emblaCarouselSvelte from "embla-carousel-svelte";
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { getEmblaContext } from "./context.js";
+  import emblaCarouselSvelte from "embla-carousel-svelte";
+  import { getEmblaContext } from "$lib/components/ui/carousel/context.js";
   import { cn } from "$lib/utils.js";
 
   let {

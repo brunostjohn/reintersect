@@ -1,0 +1,21 @@
+// Enforce camelCase for Zero query and mutation member names.
+// Object members defined with defineEffectMutator, defineServerEffectMutator,
+// and defineQuery must use camelCase keys.
+// Suppress per-line with: // biome-ignore plugin/enforce-zero-camel-case: <reason>
+or {
+  // { MemberName: defineEffectMutator(...) }
+  `$key: defineEffectMutator($args)` where {
+    $key <: not r"^[a-z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$key, message="Mutator member names must be camelCase", severity="error")
+  },
+  // { MemberName: defineServerEffectMutator(...) }
+  `$key: defineServerEffectMutator($args)` where {
+    $key <: not r"^[a-z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$key, message="Server mutator member names must be camelCase", severity="error")
+  },
+  // { MemberName: defineQuery(...) }
+  `$key: defineQuery($args)` where {
+    $key <: not r"^[a-z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$key, message="Query member names must be camelCase", severity="error")
+  }
+}

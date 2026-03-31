@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Card, Avatar } from "@reintersect/ui";
+  import { Avatar, Card } from "@reintersect/ui";
 </script>
 
 <section class="py-16 md:py-32">
@@ -21,7 +21,7 @@
             alt="Nike Logo"
             height="24"
             width="auto"
-          />
+          >
         </Card.Header>
         <Card.Content>
           <blockquote class="grid h-full grid-rows-[1fr_auto] gap-6">

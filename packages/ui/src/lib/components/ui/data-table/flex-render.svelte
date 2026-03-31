@@ -23,7 +23,7 @@
     context: TContext;
   };
 
-  const { content, context }: Props = $props();
+  let { content, context }: Props = $props();
 </script>
 
 {#if typeof content === "string"}

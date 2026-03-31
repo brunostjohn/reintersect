@@ -1,14 +1,22 @@
 <script lang="ts">
-  import { Virtualizer, VList } from "virtua/svelte";
-  import { Sticker } from "@reintersect/ui/icons";
-  import MessageGroup from "./MessageGroup.svelte";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { mutators } from "@reintersect/backend/zero";
-  import { useDebounce, watch } from "runed";
-  import { IsIdle } from "runed";
-  import DevMessageSender from "./DevMessageSender.svelte";
-  import { dev } from "$lib/utils";
+  /// TODO VIRTUALIZER HELL
+  /// https://stackblitz.com/edit/vitejs-vite-e28dau?file=src%2FVirtualList.tsx
+
+  import type { Virtualizer } from "virtua/svelte";
+  import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Sticker from "@lucide/svelte/icons/sticker";
+  import { mutators, queries } from "@reintersect/backend/zero";
+  import { IsIdle, useDebounce, watch } from "runed";
+  import MessageGroup from "$lib/components/dms/MessageGroup.svelte";
+  import MessageGroupSkeleton from "$lib/components/dms/MessageGroupSkeleton.svelte";
+  import {
+    useZero,
+    useZeroQuery,
+    ZeroVirtualizer,
+    type ZeroVirtualizerRef,
+  } from "$lib/components/zero";
+
   interface Props {
     id: string;
     name: string;
@@ -18,15 +26,16 @@
 
   const { id, name, createReaction, removeReaction }: Props = $props();
   const z = useZero();
-  const messagesWithPersonQuery = useZeroQuery((ctx) =>
-    queries.people.messagesWithPerson({ memberId: ctx.memberId, personId: id })
-  );
 
-  const conversationQuery = useZeroQuery((ctx) =>
-    queries.people.conversation({ memberId: ctx.memberId, fromMemberId: id })
-  );
+  const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
 
+  let containerRef = $state<HTMLDivElement | undefined>();
   let list = $state<ReturnType<typeof Virtualizer> | undefined>();
+
+  let zeroVirtualizer = $state<ZeroVirtualizerRef>();
+  const itemsCount = $derived(zeroVirtualizer?.getTotalItems());
+  const items = $derived(zeroVirtualizer?.getItems());
+
   let shouldStickToBottom = $state(true);
 
   const isIdle = new IsIdle({ timeout: 5000 });
@@ -39,10 +48,9 @@
   }, 300);
 
   export const scrollToBottom = () => {
-    if (!list || !messagesWithPersonQuery.current || messagesWithPersonQuery.current.length === 0)
-      return;
+    if (!itemsCount) return;
 
-    list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
+    list?.scrollToIndex(itemsCount - 1, {
       align: "end",
     });
 
@@ -60,11 +68,11 @@
   let messagesWithPersonQueryLengthOld = $state(0);
 
   $effect(() => {
-    if (!messagesWithPersonQuery.current || !list || !shouldStickToBottom) return;
-    if (messagesWithPersonQuery.current.length === messagesWithPersonQueryLengthOld) return;
+    if (!(itemsCount && list && shouldStickToBottom)) return;
+    if (itemsCount === messagesWithPersonQueryLengthOld) return;
 
-    messagesWithPersonQueryLengthOld = messagesWithPersonQuery.current.length;
-    list.scrollToIndex(messagesWithPersonQuery.current.length - 1, {
+    messagesWithPersonQueryLengthOld = itemsCount;
+    list.scrollToIndex(itemsCount - 1, {
       align: "end",
     });
 
@@ -72,11 +80,9 @@
       markMessagesAsRead();
     }
 
-    if (messagesWithPersonQuery.current.length === 0) return;
+    if (itemsCount === 0) return;
 
-    const lastMessageFromSelf =
-      messagesWithPersonQuery?.current[messagesWithPersonQuery.current.length - 1].toMemberId ===
-      id;
+    const lastMessageFromSelf = items?.[(itemsCount ?? 0) - 1]?.toMemberId === id;
 
     if (lastMessageFromSelf) {
       firstNewMessageIndex = null;
@@ -89,24 +95,26 @@
 
   let firstNewMessageIndex = $state<number | null>(null);
   let checkedForNewMessages = $state(false);
+
   watch(
     () => isIdle.current,
     () => {
       if (shouldStickToBottom && !isIdle.current && document.hasFocus()) {
         markMessagesAsRead();
       }
-    }
+    },
   );
 
   $effect(() => {
+    const items = zeroVirtualizer?.getTotalItems();
+
     if (checkedForNewMessages) return;
-    if (!messagesWithPersonQuery.current || !conversationQuery.current) return;
+    if (!(items && conversationQuery.current)) return;
     if ((conversationQuery.current?.unreadCount ?? 0) === 0) {
       firstNewMessageIndex = null;
     }
 
-    firstNewMessageIndex =
-      messagesWithPersonQuery.current?.length - (conversationQuery.current?.unreadCount ?? 0);
+    firstNewMessageIndex = (items ?? 0) - (conversationQuery.current?.unreadCount ?? 0);
     checkedForNewMessages = true;
   });
 
@@ -117,76 +125,102 @@
       scrolledToFirstNewMessage = false;
       checkedForNewMessages = false;
       messagesWithPersonQueryLengthOld = 0;
-    }
+    },
   );
+
   watch(
-    () => [
-      scrolledToFirstNewMessage,
-      messagesWithPersonQuery.current,
-      conversationQuery.current,
-      list,
-    ],
+    () => [scrolledToFirstNewMessage, itemsCount, conversationQuery.current, list],
     () => {
-      if (!messagesWithPersonQuery.current || !conversationQuery.current || !list) return;
+      if (!(itemsCount && conversationQuery.current && list)) return;
 
       if (!conversationQuery.current?.unreadCount) return;
       if (scrolledToFirstNewMessage) return;
 
-      firstNewMessageIndex =
-        messagesWithPersonQuery.current?.length - (conversationQuery.current?.unreadCount ?? 0);
+      firstNewMessageIndex = itemsCount - (conversationQuery.current?.unreadCount ?? 0);
 
       scrolledToFirstNewMessage = true;
       list.scrollToIndex(firstNewMessageIndex, {
         align: "center",
       });
-    }
+    },
   );
 </script>
 
 <div class="relative h-full w-full">
-  {#if messagesWithPersonQuery.current}
-    {#if messagesWithPersonQuery.current.length === 0}
-      <div
-        class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
-      >
+  <div
+    class="z-0 flex h-full max-h-full min-h-full w-full max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden ![overflow-anchor:none]"
+    bind:this={containerRef}
+  >
+    <ZeroVirtualizer
+      getSingleQuery={(msgId) => queries.people.oneSingularMessage({ id: msgId, personId: id })}
+      toStartRow={(message) => message}
+      getPageQuery={(limit, start, dir) =>
+        queries.people.messagesPaginated({
+          personId: id,
+          limit,
+          start,
+          dir,
+        })}
+      getRowKey={(message) => message?.id ?? ""}
+      scrollRef={containerRef}
+      basePageSize={100}
+      onscroll={handleScroll}
+      loadMoreWhenScrolledByPercentage={0.85}
+      reverse
+      containerless
+      bind:ref={list}
+      bind:this={zeroVirtualizer}
+    >
+      {#snippet beforeItems()}
+        <div class="flex-grow"></div>
+      {/snippet}
+      {#snippet children(message, index, nextMessage, prevMessage)}
+        <MessageGroup
+          {message}
+          {createReaction}
+          {removeReaction}
+          {prevMessage}
+          {nextMessage}
+          isFirstMessage={!nextMessage}
+          isLastMessage={!prevMessage}
+          isFirstNewMessage={index === firstNewMessageIndex && message.fromMemberId === id}
+        />
+      {/snippet}
+
+      {#snippet loadingMoreItems()}
+        <div class="flex items-center justify-center gap-2 py-4 pt-10 text-muted-foreground">
+          <LoaderCircle class="size-5 animate-spin" />
+        </div>
+      {/snippet}
+
+      {#snippet skeleton()}
+        <div class="flex flex-col gap-4">
+          {#each Array(3) as _, i (i)}
+            <MessageGroupSkeleton />
+          {/each}
+        </div>
+      {/snippet}
+
+      {#snippet empty()}
+        <div
+          class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
+        >
+          <div class="flex h-[400px] flex-col items-center justify-center gap-2">
+            <Sticker class="size-10 text-muted-foreground" />
+            <p class="max-w-sm text-center text-muted-foreground">
+              This is the start of your conversation with {name}. Why not send them a message?
+            </p>
+          </div>
+        </div>
+      {/snippet}
+      {#snippet error(error)}
         <div class="flex h-[400px] flex-col items-center justify-center gap-2">
-          <Sticker class="size-10 text-muted-foreground" />
+          <CircleAlert class="size-10 text-muted-foreground" />
           <p class="max-w-sm text-center text-muted-foreground">
-            This is the start of your conversation with {name}. Why not send them a message?
+            There was an error loading messages.
           </p>
         </div>
-      </div>
-    {:else}
-      <div
-        class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden"
-      >
-        <VList
-          data={messagesWithPersonQuery.current}
-          getKey={(message) => message?.id ?? ""}
-          bind:this={list}
-          onscroll={handleScroll}
-        >
-          {#snippet children(message, index)}
-            {#if message}
-              <MessageGroup
-                {message}
-                {createReaction}
-                {removeReaction}
-                prevMessage={index > 0 ? messagesWithPersonQuery.current[index - 1] : null}
-                nextMessage={index < messagesWithPersonQuery.current.length - 1
-                  ? messagesWithPersonQuery.current[index + 1]
-                  : null}
-                isLastMessage={index === 0}
-                isFirstMessage={index === messagesWithPersonQuery.current.length - 1}
-                isFirstNewMessage={index === firstNewMessageIndex && message.fromMemberId === id}
-              />
-            {/if}
-          {/snippet}
-        </VList>
-      </div>
-    {/if}
-  {/if}
-  {#if dev}
-    <DevMessageSender toMemberId={id} />
-  {/if}
+      {/snippet}
+    </ZeroVirtualizer>
+  </div>
 </div>

@@ -31,7 +31,5 @@
       </Button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content>
-    {tooltip}
-  </Tooltip.Content>
+  <Tooltip.Content> {tooltip} </Tooltip.Content>
 </Tooltip.Root>

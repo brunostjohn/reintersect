@@ -1,15 +1,18 @@
 <script lang="ts">
-  import { type MessagesWithPersonResult } from "@reintersect/backend/zero";
-  import { useEmojiColour } from "$lib/hooks";
-  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useEmojiColour } from "$lib/hooks";
+  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
 
   interface Props {
     emoji: string;
-    reactions: MessagesWithPersonResult[number]["reactions"][number][];
+    reactions: NonNullable<
+      NonNullable<QueryResultType<typeof queries.people.messagesPaginated>>[number]["reactions"]
+    >[number][];
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
   }
@@ -19,7 +22,7 @@
   const auth = useAuthContext();
 
   const isReacted = $derived(
-    reactions.some((reaction) => reaction?.member?.user?.id === auth.userId)
+    reactions.some((reaction) => reaction?.member?.user?.id === auth.userId),
   );
 
   let userClicked = $state(false);
@@ -43,6 +46,7 @@
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <button
+        type="button"
         {...mergeProps(props, { onclick: createNonPropagatingHandler(handleClick) })}
         class:bg-muted-foreground={colourStore.isLoading}
         class:bg-opacity-20={colourStore.isLoading && !isReacted}
@@ -63,13 +67,9 @@
             )}
             aria-hidden="true"
           ></div>
-          <p class="relative leading-none">
-            {emoji}
-          </p>
+          <p class="relative leading-none">{emoji}</p>
           <div class="relative">
-            <p class="relative leading-none text-transparent">
-              {reactions.length}
-            </p>
+            <p class="relative leading-none text-transparent">{reactions.length}</p>
             {#key reactions.length}
               <p
                 class="absolute inset-0 leading-none text-muted-foreground"
@@ -80,8 +80,8 @@
               </p>
             {/key}
           </div>
-        </div></button
-      >
+        </div>
+      </button>
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Content>

@@ -1,5 +1,5 @@
-import type { Contexts } from "../context";
-import type { TiptapProps } from "../Tiptap.svelte";
+import type { Contexts } from "$lib/components/tiptap/context";
+import type { TiptapProps } from "$lib/components/tiptap/Tiptap.svelte";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -7,12 +7,13 @@ import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
-import { EditorIdExtension } from "../editorIdExtension";
-import { emojiSuggestion } from "../emoji";
-import { FileHandler, File as FileNode } from "../file";
-import { HandleFileInsertion, HandleFilePaste } from "../file/handers";
-import { Image } from "../image";
-import { SlashCommandExtension } from "../slashMenu";
+import { EditorIdExtension } from "$lib/components/tiptap/editorIdExtension";
+import { emojiSuggestion } from "$lib/components/tiptap/emoji";
+import { FileHandler, File as FileNode } from "$lib/components/tiptap/file";
+import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/file/handers";
+import { ignoreCmdEnter } from "$lib/components/tiptap/ignoreCmdEnter";
+import { Image } from "$lib/components/tiptap/image";
+import { SlashCommandExtension } from "$lib/components/tiptap/slashMenu";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -71,5 +72,6 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
+    ignoreCmdEnter,
   ];
 };

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import MessageBoardPostReaction from "./Reaction.svelte";
-  import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import { createId } from "@paralleldrive/cuid2";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import MessageBoardPostReaction from "$lib/components/teams/postView/Reaction.svelte";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -13,11 +13,11 @@
 
   const z = useZero();
 
-  const reactMutate = async (emoji: string) => {
+  const reactMutate = (emoji: string) => {
     z.mutate(mutators.postReaction.create({ emoji, postId: post.id, id: createId() }));
   };
 
-  const unreactMutate = async (emoji: string) => {
+  const unreactMutate = (emoji: string) => {
     z.mutate(mutators.postReaction.delete({ emoji, postId: post.id }));
   };
 
@@ -33,11 +33,11 @@
       {} as Record<
         string,
         NonNullable<QueryResultType<typeof queries.posts.thisPost>>["reactions"][number][]
-      >
-    )
+      >,
+    ),
   );
 </script>
 
-{#each Object.entries(groupedReactions) as [emoji, reaction] (emoji)}
+{#each Object.entries(groupedReactions) as [ emoji, reaction ] (emoji)}
   <MessageBoardPostReaction {emoji} {reaction} onReact={reactMutate} onUnreact={unreactMutate} />
 {/each}

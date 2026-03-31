@@ -7,6 +7,7 @@ import {
 
 let stripe: Awaited<ReturnType<typeof loadStripe>> = null;
 
+// biome-ignore lint/nursery/noFloatingPromises: a little bit jank but we need it to be loaded
 loadStripe(dev ? PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV : PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD).then(
   (newStripe) => {
     stripe = newStripe;

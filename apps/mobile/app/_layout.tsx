@@ -28,8 +28,8 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { useColorScheme } from "nativewind";
 import { useEffect } from "react";
-import { useColorScheme } from "react-native";
 import { dev } from "@/lib";
 import { auth } from "@/lib/auth";
 
@@ -44,16 +44,26 @@ init({
 SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
-  const colorScheme = useColorScheme();
-  const { data: session ,isPending: isSessionPending, isRefetching: isSessionRefetching } = auth.useSession();
-  const { data: orgs, isPending: isOrgPending, isRefetching: isOrgRefetching } = auth.useListOrganizations();
+  const { colorScheme } = useColorScheme();
+
+  const {
+    data: session,
+    isPending: isSessionPending,
+    isRefetching: isSessionRefetching,
+  } = auth.useSession();
+  const {
+    data: orgs,
+    isPending: isOrgPending,
+    isRefetching: isOrgRefetching,
+  } = auth.useListOrganizations();
 
   // @ts-expect-error - this exists
   const activeOrganizationId = session?.session?.activeOrganizationId;
 
   const isLoggedIn = !!session;
-  // @ts-expect-error - this exists
-  const hasFinishedOnboardingYou = !!session?.user.firstName && !!session?.user.lastName || isSessionPending;
+  const hasFinishedOnboardingYou =
+    // @ts-expect-error - this exists
+    (!!session?.user.firstName && !!session?.user.lastName) || isSessionPending;
   const hasFinishedOnboardingWorkspace = orgs?.length !== 0 || isOrgPending;
   const hasPickedOrganization = activeOrganizationId !== null || isOrgPending;
 

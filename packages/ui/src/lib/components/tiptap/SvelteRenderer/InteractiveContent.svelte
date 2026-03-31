@@ -1,38 +1,51 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "$lib/components/tiptap";
-  import { renderToSvelteComponent } from "./svelteStaticRenderer";
-  import { getAllContexts } from "svelte";
-  import type { ExtensionType, ExtensionConfig } from "../extensions";
-  import { getExtensions } from "../extensions";
-  import { Render } from "@humanspeak/svelte-render";
-  import "../tiptap.css";
+  import type { JSONContent, Mark, Node } from "@tiptap/core";
+  import type { ExtensionConfig, ExtensionType } from "$lib/components/tiptap/extensions";
+  import { type ComponentRenderConfig, Render } from "@humanspeak/svelte-render";
+  import { type Component, getAllContexts } from "svelte";
+  import { getExtensions } from "$lib/components/tiptap/extensions";
+  import { renderToSvelteComponent } from "$lib/components/tiptap/SvelteRenderer/svelteStaticRenderer";
+  import "$lib/components/tiptap/tiptap.css";
+  import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
 
-  interface props {
+  interface Props {
     content: JSONContent | null;
     type: ExtensionType;
     config: ExtensionConfig;
     class?: string;
   }
 
-  let { content, type, config, class: className }: props = $props();
+  const { content, type, config, class: className }: Props = $props();
 
   const renderer = $derived(
-    renderToSvelteComponent({
-      content,
-      type,
-      extensions: getExtensions(type, getAllContexts(), {
-        editable: false,
-        ...config,
-      }),
-      options: {
-        editable: false,
-        ...config,
-      },
-    })
+    content
+      ? renderToSvelteComponent({
+          content,
+          type,
+          extensions: getExtensions(type, getAllContexts(), {
+            editable: false,
+            ...config,
+          }),
+          options: {
+            editable: false,
+            ...config,
+          } as Partial<
+            TiptapStaticRendererOptions<
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-object-type
+              ComponentRenderConfig<Component<any, {}, string>>,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              Mark<any, any>,
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              Node<any, any>
+            >
+          >,
+        })
+      : null,
   );
 </script>
 
 <div class="tiptapEditor tiptap ProseMirror empty-p-line-breaks {className}">
-  <Render of={renderer} />
+  {#if renderer}
+    <Render of={renderer} />
+  {/if}
 </div>

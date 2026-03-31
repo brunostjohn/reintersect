@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  import { NotificationsRPCClient } from "$lib/effect/rpc";
+  import type { Notification as NotificationType } from "@reintersect/effect/schema";
   import { Effect, Stream } from "effect";
-  import type { Notification } from "@reintersect/backend/schema";
+  import { NotificationsRPCClient } from "$lib/effect/rpc";
 
   const notificationSubscriptionAtom = NotificationsRPCClient.runtime.fn(() =>
     Effect.gen(function* () {
@@ -12,35 +12,38 @@
       Effect.map((stream) =>
         stream.pipe(
           // Cap event accumulation at 100 to prevent memory growth in long sessions
-          Stream.scan<Notification[], Notification>([], (acc, event) => {
+          Stream.scan([] as NotificationType[], (acc, event) => {
             const updated = [...acc, event];
             return updated.length > 100 ? updated.slice(-100) : updated;
-          })
-        )
+          }),
+        ),
       ),
-      Stream.unwrap
-    )
+      Stream.unwrap,
+    ),
   );
 </script>
 
 <script lang="ts">
-  import { useIsDesktop } from "$lib/hooks";
-  import { desktop } from "$lib/desktopClient";
-  import { toast } from "svelte-sonner";
-  import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
-  import type { QueryResultType } from "@reintersect/database/zero";
-  import { IsIdle } from "runed";
-  import { useWindowFocus } from "$lib/hooks";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import { DASHBOARD_URL } from "$lib/constants";
-  import { goto } from "$app/navigation";
-  import { useAtom, Result } from "@reintersect/effect-atom-svelte";
+  import { Result, useAtom } from "@reintersect/effect-atom-svelte";
+  import { IsIdle } from "runed";
   import { onMount } from "svelte";
+  import { toast } from "svelte-sonner";
+  import { goto } from "$app/navigation";
+  import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { DASHBOARD_URL } from "$lib/constants";
+  import { desktop } from "$lib/desktopClient";
+  import { useIsDesktop, useWindowFocus } from "$lib/hooks";
   import { dev } from "$lib/utils";
 
-  const notificationsQuery = useZeroQuery((ctx) =>
-    queries.notifications({ memberId: ctx.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery(() =>
+    queries.notifications.paginated({
+      isRead: false,
+      isArchived: false,
+      dir: "backward",
+      limit: 100,
+    }),
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
 
@@ -56,9 +59,7 @@
   const z = useZero();
   const isIdle = new IsIdle({ timeout: 1000 });
 
-  const sendLocalNotification = (
-    notification: QueryResultType<typeof queries.notifications>[number]
-  ) => {
+  const sendLocalNotification = (notification: NotificationType) => {
     // @ts-expect-error - class component hell
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
@@ -73,9 +74,7 @@
     });
   };
 
-  const sendSystemNotification = (
-    notification: QueryResultType<typeof queries.notifications>[number]
-  ) => {
+  const sendSystemNotification = (notification: NotificationType) => {
     if (!("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
 
@@ -92,15 +91,11 @@
     };
   };
 
-  const sendDesktopNotification = async (
-    notification: QueryResultType<typeof queries.notifications>[number]
-  ) => {
+  const sendDesktopNotification = async (notification: NotificationType) => {
     await desktop.notify(notification);
   };
 
-  const weDoneGotANotification = async (
-    notification: QueryResultType<typeof queries.notifications>[number]
-  ) => {
+  const weDoneGotANotification = async (notification: NotificationType) => {
     if (isDesktop.current) {
       await sendDesktopNotification(notification);
       return;
@@ -125,8 +120,7 @@
 
       if (dev) console.log("NEW NOTIFY EVENT!", res);
 
-      // @ts-expect-error - this is a hack to get the type to work
-      weDoneGotANotification(res);
+      weDoneGotANotification(res as NotificationType);
 
       return event;
     });

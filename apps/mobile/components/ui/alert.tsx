@@ -75,4 +75,4 @@ function Description({
   );
 }
 
-export { Root, Description, Title };
+export { Description, Root, Title };

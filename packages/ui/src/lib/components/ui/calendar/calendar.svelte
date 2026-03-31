@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Calendar as CalendarPrimitive, type WithoutChildrenOrChild } from "bits-ui";
-  import * as Calendar from "./index.js";
   import { cn } from "$lib/utils.js";
+  import * as Calendar from "./index.js";
 
   let {
     ref = $bindable(null),
@@ -32,24 +32,20 @@ get along, so we shut typescript up by casting `value` to `never`.
       <Calendar.NextButton />
     </Calendar.Header>
     <Calendar.Months>
-      {#each months as month}
+      {#each months as month (month)}
         <Calendar.Grid>
           <Calendar.GridHead>
             <Calendar.GridRow class="flex">
-              {#each weekdays as weekday}
-                <Calendar.HeadCell>
-                  {weekday.slice(0, 2)}
-                </Calendar.HeadCell>
+              {#each weekdays as weekday (weekday)}
+                <Calendar.HeadCell> {weekday.slice(0, 2)} </Calendar.HeadCell>
               {/each}
             </Calendar.GridRow>
           </Calendar.GridHead>
           <Calendar.GridBody>
-            {#each month.weeks as weekDates}
+            {#each month.weeks as weekDates (weekDates)}
               <Calendar.GridRow class="mt-2 w-full">
-                {#each weekDates as date}
-                  <Calendar.Cell {date} month={month.value}>
-                    <Calendar.Day />
-                  </Calendar.Cell>
+                {#each weekDates as date (date)}
+                  <Calendar.Cell {date} month={month.value}> <Calendar.Day /> </Calendar.Cell>
                 {/each}
               </Calendar.GridRow>
             {/each}

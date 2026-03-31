@@ -8,6 +8,7 @@ import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { effectIntegration } from "@reintersect/effect/utils";
 import { bunServerIntegration } from "@sentry/bun";
 import * as Sentry from "@sentry/node";
 import {
@@ -18,9 +19,8 @@ import {
 } from "@sentry/node";
 import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
 import { sentryIntegration } from "posthog-node";
-import { env } from "./env";
-import { posthog } from "./posthog";
-import { effectIntegration } from "./utils/effectSentry";
+import { env } from "@/env";
+import { posthog } from "@/posthog";
 
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
@@ -28,7 +28,6 @@ const prismaInstrumentation =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? undefined
     : new PrismaInstrumentation({
-        middleware: true,
         enabled: true,
       });
 
@@ -77,10 +76,11 @@ const client =
           }),
           zodErrorsIntegration(),
           postgresIntegration(),
+          // @ts-expect-error - monorepo type resolution skill issue, this works fine
           effectIntegration,
         ],
         environment:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production"
+          process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
             ? "production"
             : "development",
         release: process.env.RAILWAY_GIT_COMMIT_SHA ?? "unspecified",
@@ -100,7 +100,7 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
       : [
           new BatchSpanProcessor(new OTLPTraceExporter({})),
           new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter),
+          new BatchSpanProcessor(traceExporter!),
         ],
   sampler: process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentrySampler(client!) : undefined,
   instrumentations:

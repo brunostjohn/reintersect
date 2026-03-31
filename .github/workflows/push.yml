@@ -297,31 +297,6 @@ jobs:
     name: Deploy monorepo 🚀
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      # - name: Free up space 🧹
-      #   run: |
-      #     set +e
-      #     echo "=============================================================================="
-      #     echo "Freeing up disk space on CI system"
-      #     echo "=============================================================================="
-
-      #     echo "Listing 100 largest packages"
-      #     dpkg-query -Wf '${Installed-Size}\t${Package}\n' | sort -n | tail -n 100
-      #     df -h
-      #     echo "Removing large packages"
-      #     sudo apt-get remove -y '^ghc-8.*'
-      #     sudo apt-get remove -y '^dotnet-.*'
-      #     sudo apt-get remove -y '^llvm-.*'
-      #     sudo apt-get remove -y 'php.*'
-      #     sudo apt-get remove -y libclang-common-18-dev
-      #     sudo apt-get remove -y ieee-data
-      #     sudo apt-get remove -y azure-cli google-cloud-sdk hhvm google-chrome-stable firefox powershell mono-devel
-      #     sudo apt-get autoremove -y
-      #     sudo apt-get clean
-      #     df -h
-      #     echo "Removing large directories"
-      #     # deleting 15GB
-      #     rm -rf /usr/share/dotnet/
-      #     df -h
       - uses: actions/checkout@v4
         name: Checkout 🔍
       - uses: oven-sh/setup-bun@v2
@@ -438,15 +413,12 @@ jobs:
           [
             blacksmith-4vcpu-windows-2025,
             warp-macos-26-arm64-6x,
-            macos-15-intel,
             blacksmith-4vcpu-ubuntu-2404,
           ]
         include:
           - os: blacksmith-4vcpu-windows-2025
             platform: win32
           - os: warp-macos-26-arm64-6x
-            platform: darwin
-          - os: macos-15-intel
             platform: darwin
           - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
@@ -470,7 +442,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' || matrix.os == 'macos-15-intel' }}
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
@@ -508,14 +480,15 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
-      - name: Publish to S3 - MacOS arm64 🍎
+      - name: Publish to S3 - MacOS Universal 🍎
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
-          pnpm turbo run publish:macos:arm64 --filter=@reintersect/desktop
+          pnpm turbo run publish:macos --filter=@reintersect/desktop
         if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
         env:
           CODESIGN_ME_DADDY: 1
+          NOTARIZE_ME_DADDY: 1
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -530,31 +503,14 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
-      - name: Publish to S3 - MacOS x64 🍎
-        run: |
-          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
-          export NODE_OPTIONS="--max_old_space_size=4096"
-          pnpm turbo run publish:macos:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'macos-15-intel' }}
-        env:
-          APP_RELEASE_TYPE: prod
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          TURBO_TELEMETRY_DISABLED: 1
-          CODESIGN_ME_DADDY: 1
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
-          DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
+      - name: Cache Flatpak dependencies 💾
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: elfutils flatpak flatpak-builder
+          version: 1.0
       - name: Publish to S3 - Linux x64 🐧
         run: |
-          sudo apt update && sudo apt install -y elfutils flatpak flatpak-builder
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
@@ -573,6 +529,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Clean up keychain 🧹
-        if: ${{ matrix.os == 'macos-latest' || matrix.os == 'macos-15-intel' }}
+        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
         run: |
           security delete-keychain $RUNNER_TEMP/app-signing.keychain-db

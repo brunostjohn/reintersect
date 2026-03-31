@@ -1,16 +1,17 @@
 <script lang="ts">
-  import { Search, LoaderCircle } from "@reintersect/ui/icons";
-  import { Meilisearch, type Hit, type MultiSearchQueryWithFederation } from "meilisearch";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
-  import { onMount } from "svelte";
-  import { resource } from "runed";
-  import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
   import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Search from "@lucide/svelte/icons/search";
   import { Command } from "@reintersect/ui";
+  import { type Hit, Meilisearch, type MultiSearchQueryWithFederation } from "meilisearch";
+  import { resource } from "runed";
+  import { onMount } from "svelte";
   import { crossfade, fade } from "svelte/transition";
-  import { MEILISEARCH_URL } from "$lib/constants";
   import { VList } from "virtua/svelte";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
+  import { MEILISEARCH_URL } from "$lib/constants";
+  import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
 
   const authContext = useAuthContext();
 
@@ -20,7 +21,7 @@
           host: MEILISEARCH_URL,
           apiKey: authContext.meilisearchToken,
         })
-      : undefined
+      : undefined,
   );
 
   let search = $state("");
@@ -104,7 +105,7 @@
         },
         {
           signal,
-        }
+        },
       );
 
       if (!results) throw new Error("Failed to search");
@@ -114,7 +115,7 @@
     {
       debounce: 80,
       lazy: true,
-    }
+    },
   );
 
   const moveToggleBy = (offset: number) => {
@@ -128,13 +129,13 @@
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.key === "ArrowLeft") {
+    if (!(e.metaKey || e.ctrlKey || e.altKey) && e.shiftKey && e.key === "ArrowLeft") {
       e.preventDefault();
       e.stopPropagation();
       moveToggleBy(-1);
     }
 
-    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.shiftKey && e.key === "ArrowRight") {
+    if (!(e.metaKey || e.ctrlKey || e.altKey) && e.shiftKey && e.key === "ArrowRight") {
       e.preventDefault();
       e.stopPropagation();
       moveToggleBy(1);
@@ -168,7 +169,7 @@
             bind:value={search}
             bind:this={searchBox}
             onkeydown={handleKeyDown}
-          />
+          >
         {/snippet}
       </Command.Input>
     </div>

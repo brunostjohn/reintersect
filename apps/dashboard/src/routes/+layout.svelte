@@ -1,19 +1,21 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
+  import type { LayoutProps } from "./$types";
+  import { partytownSnippet } from "@qwik.dev/partytown/integration";
+  import { RegistryProvider } from "@reintersect/effect-atom-svelte";
+  import { Toaster, Tooltip } from "@reintersect/ui";
   // import { RenderScan } from "svelte-render-scan";
   import { QueryClientProvider } from "@tanstack/svelte-query";
-  import { Toaster, Tooltip } from "@reintersect/ui";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
-  import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
   import { onMount } from "svelte";
-  import { posthog, createQueryClients } from "$lib";
   import { afterNavigate, goto } from "$app/navigation";
-  import { useIsDesktop } from "$lib/hooks";
-  import { dev } from "$lib/utils";
-  import type { LayoutProps } from "./$types";
+  import { page } from "$app/state";
   import { UpdatePlease } from "$lib/components";
   import UrScreenSmallBestie from "$lib/components/UrScreenSmallBestie.svelte";
-  import { RegistryProvider } from "@reintersect/effect-atom-svelte";
+  import { DevToolsScreen, DevToolsTrigger } from "$lib/devtools";
+  import { useIsDesktop } from "$lib/hooks";
+  import { dev } from "$lib/utils";
+  import { createQueryClients, posthog } from "$lib";
 
   const { children }: LayoutProps = $props();
 
@@ -33,7 +35,7 @@
     };
   });
 
-  const { queryClient, unload, edenClient } = createQueryClients();
+  const { queryClient, unload } = createQueryClients();
 
   onMount(() => {
     setTimeout(() => {
@@ -43,6 +45,15 @@
     }, 500);
   });
 </script>
+
+<svelte:head>
+  <script>
+    partytown = {
+      forward: ["Intercom", "Featurebase"],
+    };
+  </script>
+  {@html '<script>' + partytownSnippet() + '</script>'}
+</svelte:head>
 
 <!-- {#if dev}
   <RenderScan />
@@ -59,7 +70,12 @@
         <UrScreenSmallBestie />
         {@render children()}
         {#if dev}
-          <SvelteQueryDevtools buttonPosition="bottom-right" />
+          <DevToolsTrigger />
+
+          {#if !page.route.id?.startsWith("/(app)")}
+            <DevToolsScreen />
+          {/if}
+        <!-- <SvelteQueryDevtools buttonPosition="bottom-right" /> -->
         {/if}
       </RegistryProvider>
     </QueryClientProvider>

@@ -6,19 +6,25 @@
   "scripts": {
     "run": "pnpm run build && cd ../prisma-testbench && npx prisma generate dev && code ./src/db/schema.ts",
     "build": "tsdown",
+    "codegen": "pnpm run build",
     "b": "pnpm build",
     "pack": "(cd dist && npm pack --pack-destination ..) && rm -f package.tgz && mv *.tgz package.tgz",
     "publish": "npm publish package.tgz",
     "test": "vitest run",
+    "test:ci": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "lint": "dprint check --list-different",
-    "prepare": "pnpm build"
+    "prepare": "pnpm build",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
   },
   "license": "Apache-2.0",
   "devDependencies": {
+    "@typescript/native-preview": "catalog:",
     "@arethetypeswrong/cli": "^0.15.3",
     "@types/node": "^20.12.7",
+    "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "dprint": "^0.45.1",
     "prisma": "catalog:",

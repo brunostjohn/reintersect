@@ -1,0 +1,18 @@
+import { defineConfig } from "vitest/config";
+
+const isCI = !!process.env.GITHUB_ACTIONS;
+
+export default defineConfig({
+  test: {
+    include: ["src/**/*.test.ts"],
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/tiptap.xml" } : undefined,
+    coverage: {
+      enabled: isCI && !!process.env.CI_USE_COVERAGE,
+      provider: "v8",
+      reporter: ["json"],
+      reportsDirectory: "./coverage",
+      reportOnFailure: true,
+    },
+  },
+});

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { useTippy } from "$lib/hooks";
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
   import { Command, type CommandRef } from "@reintersect/ui";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { useTippy } from "$lib/hooks";
 
   interface Props {
     onSelect: (slug: string) => void;
@@ -23,7 +23,7 @@
 
   let show = $state(false);
   $effect(() => {
-    if (!ref.current || !contentRef) return;
+    if (!(ref.current && contentRef)) return;
 
     if (inputContent.trim().length < 1 && show) {
       ref.current.hide();
@@ -36,7 +36,7 @@
     }
   });
 
-  const circlesQuery = useZeroQuery((ctx) => queries.circles.myCircles({ memberId: ctx.memberId }));
+  const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   let commandRef: CommandRef = $state(null)!;
 
@@ -59,7 +59,7 @@
 
       const allItems = commandRef.getValidItems();
       const selectedItem = allItems.find(
-        (item) => "commandItem" in item.dataset && "selected" in item.dataset
+        (item) => "commandItem" in item.dataset && "selected" in item.dataset,
       );
 
       selectedItem?.click();
@@ -83,7 +83,7 @@
   placeholder="Which Circle do you want to start a conversation in?"
   bind:value={inputContent}
   onkeydown={handleKeyDown}
-/>
+>
 
 <div
   bind:this={contentRef}
@@ -92,7 +92,7 @@
   <Command.Root loop bind:commandRef class="bg-opacity-50 backdrop-blur-lg backdrop-saturate-150">
     <Command.Input bind:value={inputContent} renderNothing>
       {#snippet child({ props })}
-        <input {...props} class="hidden" />
+        <input {...props} class="hidden">
       {/snippet}
     </Command.Input>
     <Command.List>

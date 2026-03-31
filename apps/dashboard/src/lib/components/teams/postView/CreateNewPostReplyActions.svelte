@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { ArrowUp, Paperclip } from "@reintersect/ui/icons";
-  import { Button, mergeProps, Tooltip } from "@reintersect/ui";
+  import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
+  import { Button, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
   import { isMac } from "$lib/hooks";
-  import { cn } from "@reintersect/ui";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     onSend?: () => void;
@@ -45,6 +46,7 @@
           {...mergeProps(tooltipProps, {
             onclick: handleSend,
           })}
+          {...testIdProps("sendReplyButton")}
           class="aspect-square h-6 w-6 rounded-full border border-brand-500 bg-brand-600 text-white hover:border-brand-600 hover:bg-brand-700"
           size="icon"
           disabled={!readyToSend}

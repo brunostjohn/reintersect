@@ -1,5 +1,5 @@
+import type { ColourMap } from "$lib/../../../scripts/generateEmojiColourMaps";
 import { watch } from "runed";
-import type { ColourMap } from "../../../scripts/generateEmojiColourMaps";
 
 const fetchStore = async () => {
   const { default: emojiMaps } = await import("../../../scripts/emojiMaps.json");
@@ -14,13 +14,13 @@ class EmojiColourStore {
   constructor() {}
 
   fetchIt() {
-    if (this.#storePromise) {
+    if (this.#storePromise !== null) {
       return this.#storePromise;
     }
 
     this.#storePromise = fetchStore();
 
-    this.#storePromise.then((store) => {
+    void this.#storePromise.then((store) => {
       this.#storeMemo = store;
     });
   }
@@ -56,13 +56,13 @@ class LocalEmojiColourStore {
       this.#opts = opts();
     });
 
-    this.#globalStore.fetchIt();
+    void this.#globalStore.fetchIt();
 
     watch(
       () => this.#globalStore.isFetched,
       () => {
         this.#emojiColours = this.#globalStore.getColour(this.#opts?.emoji || "");
-      }
+      },
     );
   }
 
@@ -101,6 +101,5 @@ interface EmojiColourStoreOptions {
   emoji: string;
 }
 
-export const useEmojiColour = (opts: () => EmojiColourStoreOptions) => {
-  return new LocalEmojiColourStore(opts, emojiColourStore);
-};
+export const useEmojiColour = (opts: () => EmojiColourStoreOptions) =>
+  new LocalEmojiColourStore(opts, emojiColourStore);

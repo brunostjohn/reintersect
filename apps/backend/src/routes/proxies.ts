@@ -1,10 +1,10 @@
 import {
+  Headers as EffectHeaders,
+  HttpBody,
+  HttpClient,
   HttpLayerRouter,
   HttpServerRequest,
   HttpServerResponse,
-  Headers as EffectHeaders,
-  HttpClient,
-  HttpBody,
 } from "@effect/platform";
 import { Effect, Option, pipe } from "effect";
 
@@ -77,8 +77,7 @@ export const SentryProxy = HttpLayerRouter.route(
         return HttpServerResponse.text("Invalid DSN", { status: 400 });
       }
 
-      const dsnProjectId = dsnParts[3];
-      const dsnReqUrl = dsnParts[2];
+      const [, dsnProjectId, dsnReqUrl] = dsnParts;
 
       const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
 

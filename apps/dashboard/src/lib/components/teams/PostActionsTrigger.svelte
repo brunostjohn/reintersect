@@ -1,16 +1,15 @@
 <script lang="ts">
-  import { Button, mergeProps, Dropdown, Tooltip } from "@reintersect/ui";
-  import { Ellipsis } from "@reintersect/ui/icons";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { Button, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 </script>
 
 <Dropdown.Trigger>
   {#snippet child({ props: dropdownProps })}
     <Tooltip.Root delayDuration={500}>
-      <Tooltip.Trigger>
+      <Tooltip.Trigger {...testIdProps("postActionsTrigger")}>
         {#snippet child({ props: tooltipProps })}
           <Button
-            {...testIdProps("postActionsTrigger")}
             {...mergeProps(tooltipProps, dropdownProps)}
             variant="ghost"
             class="group size-8 rounded-full p-1"

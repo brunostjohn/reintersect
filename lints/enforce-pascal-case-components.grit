@@ -1,0 +1,37 @@
+// Enforce PascalCase for React/TSX component names.
+// A component is a function (declaration or const arrow) whose name starts with uppercase
+// and whose body contains JSX. camelCase names returning JSX are allowed (factories/helpers).
+// Suppress per-line with: // biome-ignore plugin/enforce-pascal-case-components: <reason>
+or {
+  // Function declarations containing JSX with uppercase name that isn't PascalCase
+  // e.g. function My_Component() { return <div /> }
+  `function $name($args) { $body }` where {
+    $body <: contains or {
+      `<$_ $...>$...</$_>`,
+      `<$_ $.../>`
+    },
+    $name <: r"^[A-Z].*",
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="React component names must be PascalCase", severity="error")
+  },
+  // Arrow functions assigned to const, containing JSX, uppercase name not PascalCase
+  `const $name = ($args) => { $body }` where {
+    $body <: contains or {
+      `<$_ $...>$...</$_>`,
+      `<$_ $.../>`
+    },
+    $name <: r"^[A-Z].*",
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="React component names must be PascalCase", severity="error")
+  },
+  // Arrow functions with expression body returning JSX
+  `const $name = ($args) => $body` where {
+    $body <: contains or {
+      `<$_ $...>$...</$_>`,
+      `<$_ $.../>`
+    },
+    $name <: r"^[A-Z].*",
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="React component names must be PascalCase", severity="error")
+  }
+}

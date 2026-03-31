@@ -1,38 +1,30 @@
+/// <reference types="@simplewebauthn/server" />
+/// <reference types="@better-auth/core" />
+/// <reference types="@better-fetch/fetch" />
+/// <reference types="better-call" />
+
 import { randomInt } from "node:crypto";
+import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
-import { passkey } from "@better-auth/passkey";
-import { sso } from "@better-auth/sso";
 import { stripe as stripePlugin } from "@better-auth/stripe";
-import { electron } from "@reintersect/better-auth-electron";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { eq, Organization, Waitlist } from "@reintersect/database/drizzle";
+import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import {
-  admin,
-  apiKey,
-  createAuthMiddleware,
-  customSession,
-  emailOTP,
-  magicLink,
-  mcp,
-  oneTap,
-  organization,
-  twoFactor,
-} from "better-auth/plugins";
-import { Effect } from "effect";
+import { createAuthMiddleware } from "better-auth/api";
+import { customSession, emailOTP, organization } from "better-auth/plugins";
+import { Duration, Effect } from "effect";
+import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
+import { secondaryStorage } from "@/auth/redisStorage";
+import { waitlistPlugin } from "@/auth/waitlist";
+import { drizzle, prisma } from "@/db";
 import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
-import { BackgroundJobs } from "@/services";
-import { dbUnextended, drizzle } from "../db";
-import { sendMagicLinkEmail } from "../emails";
-import { getFile } from "../fs";
-import { log } from "../log";
-import { stripe } from "../stripe";
-import { appUrl, backendUrl, dev } from "../utils";
-import { ac, adminRole, memberRole, ownerRole } from "./acl";
-import { secondaryStorage } from "./redisStorage";
-import { waitlistPlugin } from "./waitlist";
+import { getFile } from "@/fs";
+import { log } from "@/log";
+import { stripe } from "@/stripe";
 
 export type Auth = typeof auth;
 
@@ -51,54 +43,22 @@ const STATIC_CODE_USERS = [
 ];
 
 export const auth = betterAuth({
-  database: prismaAdapter(dbUnextended, {
+  database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
   experimental: {
     joins: false,
   },
   secondaryStorage,
-  // socialProviders: {
-  //   google: {
-  //     clientId: env.GOOGLE_CLIENT_ID,
-  //     clientSecret: env.GOOGLE_CLIENT_SECRET,
-  //   },
-  //   microsoft: {
-  //     clientId: env.MICROSOFT_CLIENT_ID,
-  //     clientSecret: env.MICROSOFT_CLIENT_SECRET,
-  //   },
-  // },
   plugins: [
-    // oidcProvider({
-    //   loginPage: `${appUrl}/auth/openid`,
-    //   useJWTPlugin: true,
-    //   consentPage: `${appUrl}/auth/openid/consent`,
-    // }),
     expo(),
-    electron(),
     waitlistPlugin(),
-    mcp({
-      loginPage: `${appUrl}/auth/mcp`,
-      resource: `${backendUrl}/mcp`,
-      oidcConfig: {
-        loginPage: `${appUrl}/auth/mcp`,
-        consentPage: `${appUrl}/auth/mcp/consent`,
-        useJWTPlugin: true,
-        schema: {
-          oauthApplication: {
-            modelName: "OAuthApplication",
-          },
-          oauthAccessToken: {
-            modelName: "OAuthAccessToken",
-          },
-          oauthConsent: {
-            modelName: "OAuthConsent",
-          },
-        },
-      },
-    }),
     customSession(async ({ user, session }) => {
-      const orgId = session.activeOrganizationId as string | undefined;
+      const orgId =
+        session && "activeOrganizationId" in session
+          ? (session.activeOrganizationId as string)
+          : undefined;
+
       if (!orgId) {
         return {
           session,
@@ -134,10 +94,8 @@ export const auth = betterAuth({
         member: memberRole,
         owner: ownerRole,
       },
-      organizationCreation: {
-        disabled: false,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        afterCreate: async ({ organization, member, user }, request) =>
+      organizationHooks: {
+        afterCreateOrganization: async ({ organization, member, user }) =>
           startSpan({ op: "auth.hooks.organisation", name: "afterCreate" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
             span.setAttribute("organization.name", organization.name);
@@ -163,9 +121,8 @@ export const auth = betterAuth({
             if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
             if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
           }),
-      },
-      organizationDeletion: {
-        beforeDelete: async ({ organization }) =>
+        beforeDeleteOrganization: async ({ organization }) =>
+          // biome-ignore lint/suspicious/useAwait: better auth demands this
           startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
             span.setAttribute("organization.name", organization.name);
@@ -262,6 +219,7 @@ export const auth = betterAuth({
             log.debug("Not allowed");
             return false;
           }),
+        // biome-ignore lint/suspicious/useAwait: better auth demands this
         getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
           return {
             params: {
@@ -273,33 +231,6 @@ export const auth = betterAuth({
         },
       },
     }),
-    admin(),
-    magicLink({
-      disableSignUp: false,
-      sendMagicLink: async ({ email, url, token }) => {
-        addBreadcrumb({
-          message: "Sending magic link",
-          data: { email, url, token },
-        });
-
-        if (dev) {
-          log.debug({ email, url, token });
-          return;
-        }
-
-        try {
-          await sendMagicLinkEmail(email, url);
-        } catch (error) {
-          captureException(error);
-          log.error({ error, email, url, token }, "Failed to send magic link");
-        }
-      },
-    }),
-    twoFactor(),
-    oneTap(),
-    passkey(),
-    sso(),
-    apiKey(),
     emailOTP({
       disableSignUp: false,
       generateOTP: ({ email }) => {
@@ -348,37 +279,39 @@ export const auth = betterAuth({
           }
         }
 
-        try {
-          await Effect.gen(function* () {
-            const schedule = yield* BackgroundJobs;
+        await Effect.gen(function* () {
+          const schedule = yield* BackgroundJobs;
 
-            yield* Effect.log("Sending verification OTP to background jobs");
+          yield* Effect.log("Sending verification OTP to background jobs");
 
-            yield* schedule("send-verification-otp", {
-              payload: {
-                email,
-                otp,
-              },
-            });
-          }).pipe(
-            Effect.onError((error) =>
-              Effect.gen(function* () {
-                yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
-                  cause: error,
-                });
-                yield* Effect.sync(() => captureException(error));
-              }),
-            ),
-
-            ReintersectRuntime.runPromise,
-          );
-        } catch (error) {
-          captureException(error);
-          log.error({ error, email, otp, type }, "Failed to send verification OTP");
-        }
+          yield* schedule("send-verification-otp", {
+            payload: {
+              email,
+              otp,
+            },
+          });
+        }).pipe(
+          Effect.onError((error) =>
+            Effect.gen(function* () {
+              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+                cause: error,
+              });
+              yield* Effect.sync(() => captureException(error));
+            }),
+          ),
+          Effect.catchAll((e) =>
+            Effect.gen(function* () {
+              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+                cause: e,
+              });
+              yield* Effect.sync(() => captureException(e));
+            }),
+          ),
+          ReintersectRuntime.runPromise,
+        );
       },
     }),
-    // emailHarmony({}),
+    electron(),
   ],
   emailAndPassword: {
     enabled: false,
@@ -435,29 +368,13 @@ export const auth = betterAuth({
   },
   logger: {
     level: dev ? "debug" : "error",
-    // log: (level, message, ...args) => {
-    //   if (level === "debug") {
-    //     log.debug("error" in args ? args.error : args, `Auth: ${message}`);
-    //   } else if (level === "info") {
-    //     log.info("error" in args ? args.error : args, `Auth: ${message}`);
-    //   } else if (level === "warn") {
-    //     log.warn("error" in args ? args.error : args, `Auth: ${message}`);
-    //   } else if (level === "error") {
-    //     const maybeError = "error" in args ? args.error : args;
-    //     const maybeErrorCtx =
-    //       "ctx" in args && typeof args.ctx === "object" && args.ctx !== null && "error" in args.ctx
-    //         ? args.ctx.error
-    //         : args;
-    //     // log.error(maybeError ?? maybeErrorCtx ?? args, `Auth: ${message}`);
-    //   }
-    // },
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 365,
-    updateAge: 60 * 60 * 3,
+    expiresIn: Duration.days(365).pipe(Duration.toSeconds),
+    updateAge: Duration.hours(3).pipe(Duration.toSeconds),
     cookieCache: {
       enabled: true,
-      maxAge: 60 * 60 * 24 * 365,
+      maxAge: Duration.days(7).pipe(Duration.toSeconds),
     },
   },
   databaseHooks: {
@@ -503,7 +420,7 @@ export const auth = betterAuth({
         try {
           const { user } = ctx.context.returned as { user: { image: string | null } };
 
-          if (user && user.image) {
+          if (user?.image) {
             const url = await getFile({ key: user.image });
 
             return {
@@ -526,5 +443,3 @@ export const auth = betterAuth({
     ),
   },
 });
-
-export const betterAuthView = (context: Context) => auth.handler(context.request);

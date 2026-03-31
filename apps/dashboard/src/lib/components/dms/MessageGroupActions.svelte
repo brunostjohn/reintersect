@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { createNonPropagatingHandler } from "$lib/utils";
-  import { Smile } from "@reintersect/ui/icons";
-  import MessageBoardPostReactionPicker from "../teams/MessageBoardPostReactionPicker.svelte";
+  import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import Smile from "@lucide/svelte/icons/smile";
   import { Button, cn, mergeProps, Popover } from "@reintersect/ui";
-  import { type Emoji } from "@reintersect/ui/emojiPicker";
+  import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
+  import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
     messageId: string;

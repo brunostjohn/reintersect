@@ -1,5 +1,5 @@
-import { watch } from "runed";
 import type { Attachment } from "svelte/attachments";
+import { watch } from "runed";
 import { SvelteSet } from "svelte/reactivity";
 
 interface ScrollSpyOptions {

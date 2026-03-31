@@ -1,5 +1,5 @@
-import { type ExtensionConfig, type JSONContent, generateHTML } from "@tiptap/core";
 import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
+import { type ExtensionConfig, generateHTML, type JSONContent } from "@tiptap/core";
 
 export const convertToMarkdown = (
   content: JSONContent,

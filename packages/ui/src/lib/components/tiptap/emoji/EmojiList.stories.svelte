@@ -1,8 +1,8 @@
 <script module>
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { emojis } from "@tiptap/extension-emoji";
   import { EmojiList } from "$lib/components/tiptap/emoji";
   import { TooltipProvider } from "$lib/components/ui/tooltip";
-  import { emojis } from "@tiptap/extension-emoji";
 
   const { Story } = defineMeta({
     title: "Editor/EmojiList",
@@ -12,7 +12,5 @@
 </script>
 
 <Story name="Default" asChild>
-  <TooltipProvider>
-    <EmojiList items={emojis} />
-  </TooltipProvider>
+  <TooltipProvider> <EmojiList items={emojis} command={() => {}} query="" /> </TooltipProvider>
 </Story>

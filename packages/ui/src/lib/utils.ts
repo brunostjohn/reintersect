@@ -1,7 +1,6 @@
+import type { ReadableBox, WritableBox } from "svelte-toolbelt";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-
-import type { ReadableBox, WritableBox } from "svelte-toolbelt";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -27,5 +26,5 @@ export const createNonPropagatingHandler =
     e.stopImmediatePropagation();
     e.stopPropagation();
     e.preventDefault();
-    fn(e);
+    void fn(e);
   };

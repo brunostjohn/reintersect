@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID } from "$env/static/public";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID } from "$env/static/public";
   import { Cartographer, Partner } from "./planCards";
 
   const auth = useAuthContext();

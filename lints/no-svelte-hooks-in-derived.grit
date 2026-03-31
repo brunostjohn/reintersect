@@ -1,0 +1,26 @@
+or {
+  `$derived($body)` where {
+    $derived <: r"^\$derived$",
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside $derived, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$derived($body)` where {
+    $derived <: r"^\$derived$",
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside $derived, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$derived.by($callback)` where {
+    $callback <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside $derived.by, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$derived.by($callback)` where {
+    $callback <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside $derived.by, they should be called at the top level of your component or constructor", severity="error")
+    }
+  }
+}

@@ -4,20 +4,19 @@
   "tasks": {
     "build": {
       "dependsOn": [
-        "@reintersect/ui#build",
-        "@reintersect/frecency#build",
-        "@reintersect/database#build",
-        "@reintersect/better-auth-electron#build",
-        "@reintersect/effect-atom-svelte#build",
-        "@reintersect/rivetkit-svelte#build",
-        "@reintersect/rivetkit-effect#build",
+        "@reintersect/ui#codegen",
+        "@reintersect/frecency#codegen",
+        "@reintersect/database#codegen",
+        "@reintersect/effect-atom-svelte#codegen",
+        "@reintersect/rivetkit-svelte#codegen",
+        "@reintersect/rivetkit-effect#codegen",
         "@reintersect/backend#codegen"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": ["VERCEL", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
     },
     "deploy:dev": {
-      "dependsOn": ["^build", "@reintersect/dashboard#build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "env": [
         "VERCEL",
         "SENTRY_AUTH_TOKEN",
@@ -28,7 +27,7 @@
       ]
     },
     "deploy:prod": {
-      "dependsOn": ["^build", "@reintersect/dashboard#build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "env": [
         "VERCEL",
         "SENTRY_AUTH_TOKEN",
@@ -40,13 +39,32 @@
     },
     "dev": {
       "dependsOn": [
-        "@reintersect/ui#build",
-        "@reintersect/frecency#build",
-        "@reintersect/database#build",
-        "@reintersect/better-auth-electron#build",
-        "@reintersect/effect-atom-svelte#build",
-        "@reintersect/rivetkit-svelte#build",
-        "@reintersect/rivetkit-effect#build",
+        "@reintersect/ui#codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen",
+        "@reintersect/effect-atom-svelte#codegen",
+        "@reintersect/rivetkit-svelte#codegen",
+        "@reintersect/backend#codegen"
+      ],
+      "persistent": true
+    },
+    "e2e": {
+      "dependsOn": [
+        "@reintersect/ui#codegen",
+        "@reintersect/database#codegen",
+        "@reintersect/effect-atom-svelte#codegen",
+        "@reintersect/rivetkit-svelte#codegen",
+        "@reintersect/rivetkit-effect#codegen",
+        "@reintersect/backend#codegen"
+      ]
+    },
+    "e2e:ui": {
+      "dependsOn": [
+        "@reintersect/ui#codegen",
+        "@reintersect/database#codegen",
+        "@reintersect/effect-atom-svelte#codegen",
+        "@reintersect/rivetkit-svelte#codegen",
+        "@reintersect/rivetkit-effect#codegen",
         "@reintersect/backend#codegen"
       ],
       "persistent": true

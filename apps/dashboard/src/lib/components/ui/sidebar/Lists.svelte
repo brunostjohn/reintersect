@@ -1,6 +1,6 @@
 <script lang="ts">
+  import Plus from "@lucide/svelte/icons/plus";
   import { Sidebar } from "@reintersect/ui";
-  import { Plus } from "@reintersect/ui/icons";
 
   const items = [
     {

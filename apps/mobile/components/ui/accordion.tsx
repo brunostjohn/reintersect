@@ -142,4 +142,4 @@ function Content({
   );
 }
 
-export { Root, Content, Item, Trigger };
+export { Content, Item, Root, Trigger };

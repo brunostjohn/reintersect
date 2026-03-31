@@ -1,29 +1,28 @@
 <script lang="ts">
-  import { workflowIdToIconMap } from "./NotificationItem.svelte";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import Bell from "@lucide/svelte/icons/bell";
   import { cn } from "@reintersect/ui/utils";
-  import { Bell } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { DASHBOARD_URL } from "$lib/constants";
   import { createEventDispatcher } from "svelte";
-  import type { NotificationsResult } from "@reintersect/backend/zero";
+  import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
+  import { DASHBOARD_URL } from "$lib/constants";
 
   const dispatch = createEventDispatcher();
 
   interface Props {
-    notification: NotificationsResult[number];
+    notification: QueryResultType<typeof queries.notifications.list>[number];
   }
 
   const { notification }: Props = $props();
 
   const Icon = $derived(
-    workflowIdToIconMap[(notification?.data as Record<string, unknown>)?.workflow ?? ""]
+    workflowIdToIconMap[(notification?.data as Record<string, string>)?.workflow ?? ""],
   );
 
   let toastParent = $state<HTMLDivElement>();
 
-  const getToastParent = () => {
-    return toastParent?.parentElement;
-  };
+  const getToastParent = () => toastParent?.parentElement;
 
   const isParentSwiping = () => {
     const parent = getToastParent();
@@ -44,9 +43,10 @@
       {#if notification.avatar}
         <!-- svelte-ignore a11y_missing_attribute -->
         <img
+          alt="Profile"
           src={notification.avatar}
           class="size-12 min-h-12 min-w-12 rounded-full bg-opacity-100"
-        />
+        >
 
         {#if Icon}
           <div
@@ -79,9 +79,7 @@
         <p class="mb-1 text-lg font-semibold leading-tight">{notification.subject}</p>
       </div>
       <div class="flex items-center gap-2 align-middle">
-        <p class="max-w-screen-md text-sm text-muted-foreground">
-          {notification.body}
-        </p>
+        <p class="max-w-screen-md text-sm text-muted-foreground">{notification.body}</p>
       </div>
     </div>
   </div>

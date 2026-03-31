@@ -47,9 +47,13 @@ const prismaToDrizzleType = (type: string, colDbName: string, defVal?: string) =
 };
 
 const addColumnModifiers = (field: DMMF.Field, column: string) => {
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
   if (field.isList) column = column + ".array()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
   if (field.isRequired) column = column + ".notNull()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
   if (field.isId) column = column + ".primaryKey()";
+  // biome-ignore lint/style/noParameterAssign: im not fucking with this
   if (field.isUnique) column = column + ".unique()";
 
   if (field.hasDefaultValue && field.default !== undefined) {
@@ -60,10 +64,12 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
       case "string":
       case "symbol":
       case "boolean":
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${JSON.stringify(defVal)})`;
         break;
       case "object": {
         if (Array.isArray(defVal)) {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + `.default([${defVal.map((e) => JSON.stringify(e)).join(", ")}])`;
           break;
         }
@@ -74,6 +80,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         };
 
         if (value.name === "now") {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + ".defaultNow()";
           break;
         }
@@ -83,6 +90,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         }
 
         if (value.name === "dbgenerated") {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + `.default(sql\`${s(value.args[0], "`")}\`)`;
 
           drizzleImports.add("sql");
@@ -90,6 +98,7 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         }
 
         if (/^uuid\([0-9]*\)$/.test(value.name)) {
+          // biome-ignore lint/style/noParameterAssign: im not fucking with this
           column = column + ".default(sql`uuid()`)";
 
           drizzleImports.add("sql");
@@ -99,13 +108,15 @@ const addColumnModifiers = (field: DMMF.Field, column: string) => {
         const stringified = `${value.name}${
           value.args.length
             ? "(" + value.args.map((e) => String(e)).join(", ") + ")"
-            : value.name.endsWith(")")
+            : // biome-ignore lint/style/noNestedTernary: im not fucking with this
+              value.name.endsWith(")")
               ? ""
               : "()"
         }`;
         const sequel = `sql\`${s(stringified, "`")}\``;
 
         drizzleImports.add("sql");
+        // biome-ignore lint/style/noParameterAssign: im not fucking with this
         column = column + `.default(${sequel})`;
         break;
       }

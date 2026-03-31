@@ -3,14 +3,16 @@
 </script>
 
 <script lang="ts">
-  import { createLowlight, all } from "lowlight";
-  import { toHtml } from "hast-util-to-html";
-  import { ClipboardCopy, Loader2, Check } from "lucide-svelte";
-  import { Tooltip, Button, cn, mergeProps } from "$lib/components/ui";
-  import { useAsyncAction } from "$lib/hooks";
+  import Check from "@lucide/svelte/icons/check";
+  import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
+  import Loader2 from "@lucide/svelte/icons/loader-2";
   import { captureException } from "@sentry/sveltekit";
-  import { DEV } from "esm-env";
   import { match } from "arktype";
+  import { DEV } from "esm-env";
+  import { toHtml } from "hast-util-to-html";
+  import { all, createLowlight } from "lowlight";
+  import { Button, cn, mergeProps, Tooltip } from "$lib/components/ui";
+  import { useAsyncAction } from "$lib/hooks";
 
   interface Props {
     language?: string | null;
@@ -48,7 +50,7 @@
 
   const isLanguageRegistered = (lang: string) => {
     const languages = lowlight.listLanguages();
-    return languages.includes(lang) || lowlight.registered?.(lang) || false;
+    return languages.includes(lang) || lowlight.registered?.(lang);
   };
 
   const highlightedHTML = $derived.by(() => {
@@ -81,7 +83,7 @@
   };
 
   const codeClass = $derived(() => {
-    if (!language || !languageClassPrefix) {
+    if (!(language && languageClassPrefix)) {
       return null;
     }
     return `${languageClassPrefix}${language}`;
@@ -92,7 +94,8 @@
 <pre
   class="group/node-codeblock relative"
   onmouseenter={() => (isHovering = true)}
-  onmouseleave={() => (isHovering = false)}><div
+  onmouseleave={() => (isHovering = false)}
+><div
     class={cn(
       "absolute right-3 top-3 flex flex-row rounded px-0.5 opacity-0 group-hover/node-codeblock:opacity-100",
       "border-[0.5px] border-opacity-10 bg-background bg-opacity-75 backdrop-blur-xl backdrop-saturate-150"

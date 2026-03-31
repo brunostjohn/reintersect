@@ -1,18 +1,18 @@
+import type { Editor } from "@tiptap/core";
 import type { ImageOptions } from "@tiptap/extension-image";
+import type { Attrs } from "@tiptap/pm/model";
+import type { Contexts } from "$lib/components/tiptap/context";
 import { Image as TiptapImage } from "@tiptap/extension-image";
 import { ReplaceStep } from "@tiptap/pm/transform";
-import type { Attrs } from "@tiptap/pm/model";
-import type { Editor } from "@tiptap/core";
+import ImageViewBlock from "$lib/components/tiptap/image/ImageViewBlock.svelte";
 import {
-  filterFiles,
-  randomId,
   type FileError,
   type FileValidationOptions,
+  filterFiles,
+  randomId,
   type UploadReturnType,
-} from "./utils";
-import SvelteNodeViewRenderer from "../SvelteNodeViewRenderer.svelte";
-import ImageViewBlock from "./ImageViewBlock.svelte";
-import type { Contexts } from "../context";
+} from "$lib/components/tiptap/image/utils";
+import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 
 type ImageAction = "download" | "copyImage" | "copyLink";
 
@@ -37,7 +37,7 @@ export interface CustomImageOptions
   copyLink?: (props: ImageActionProps, options: CustomImageOptions) => Promise<void>;
   onValidationError?: (errors: FileError[]) => void;
   onToggle?: (editor: Editor, files: File[], pos: number) => void;
-  contexts: Contexts;
+  contexts?: Contexts;
 }
 
 declare module "@tiptap/core" {
@@ -71,8 +71,9 @@ const handleError = (
 
 const handleDataUrl = (src: string): { blob: Blob; extension: string } => {
   const [header, base64Data] = src.split(",");
-  const mimeType = header.split(":")[1].split(";")[0];
-  const extension = mimeType.split("/")[1];
+  const [, mimeType] = header.split(":");
+  const [cleanMimeType] = mimeType.split(";");
+  const [, extension] = cleanMimeType.split("/");
   const byteCharacters = atob(base64Data);
   const byteArray = new Uint8Array(byteCharacters.length);
 
@@ -87,14 +88,14 @@ const handleImageUrl = async (src: string): Promise<{ blob: Blob; extension: str
   const response = await fetch(src);
   if (!response.ok) throw new Error("Failed to fetch image");
   const blob = await response.blob();
-  const extension = blob.type.split(/\/|\+/)[1];
+  const [, extension] = blob.type.split(/\/|\+/);
   return { blob, extension };
 };
 
 const fetchImageBlob = async (src: string): Promise<{ blob: Blob; extension: string }> =>
   src.startsWith("data:") ? handleDataUrl(src) : handleImageUrl(src);
 
-const saveImage = async (blob: Blob, name: string, extension: string): Promise<void> => {
+const saveImage = (blob: Blob, name: string, extension: string): void => {
   const imageURL = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = imageURL;
@@ -147,8 +148,14 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
   atom: true,
 
   addOptions() {
+    const parent = this.parent?.();
+
     return {
-      ...this.parent?.(),
+      ...parent,
+      allowBase64: parent?.allowBase64 ?? false,
+      HTMLAttributes: parent?.HTMLAttributes ?? {},
+      resize: parent?.resize ?? false,
+      inline: parent?.inline ?? false,
       allowedMimeTypes: [],
       maxFileSize: 0,
       uploadFn: undefined,

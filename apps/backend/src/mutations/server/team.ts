@@ -1,14 +1,13 @@
-import { type } from "arktype";
-import { Effect, Option } from "effect";
+import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
+import { assert, assertCuid } from "@reintersect/effect/utils";
+import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
-import { assert, assertCuid } from "@/effectUtils";
-import { teamClientMutators } from "@/mutations/client";
-import { BackgroundJobs, MeilisearchService, PosthogService, S3Service } from "@/services";
-import { CreateTeamDeleteKey } from "@/worker/notifications/utils";
-import { builder } from "@/zero";
+import { teamClientMutators } from "@/mutations/client/team";
+import { builder } from "@/zero/builder";
 import { InvalidArgumentException } from "@/zero/effect/errors";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { TransactionService } from "@/zero/effect/txnService";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]*$/.test(str);
 
@@ -24,12 +23,12 @@ const isEmoji = (str: string) => {
 
 export const teamServerMutators = {
   create: defineServerEffectMutator(
-    type({
-      id: "string",
-      teamMemberId: "string",
-      slug: "string",
-      name: "string",
-      emoji: "string",
+    Schema.Struct({
+      id: Schema.String,
+      teamMemberId: Schema.String,
+      slug: Schema.String,
+      name: Schema.String,
+      emoji: Schema.String,
     }),
     Effect.fn("team.create.server")(function* ({
       args: { id, teamMemberId, slug, name, emoji },
@@ -84,8 +83,8 @@ export const teamServerMutators = {
     }),
   ),
   delete: defineServerEffectMutator(
-    type({
-      slug: "string",
+    Schema.Struct({
+      slug: Schema.String,
     }),
     Effect.fn("team.delete.server")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;

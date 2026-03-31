@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Search } from "@reintersect/backend/zero";
-  import CircleResult from "./CircleResult.svelte";
-  import MemberResult from "./MemberResult.svelte";
-  import PostResult from "./PostIdResult.svelte";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import CircleResult from "$lib/components/search/CircleResult.svelte";
+  import MemberResult from "$lib/components/search/MemberResult.svelte";
+  import PostResult from "$lib/components/search/PostIdResult.svelte";
 
   interface Props {
-    item: Search[number];
+    item: NonNullable<QueryResultType<typeof queries.searches>>[number];
   }
 
   const { item }: Props = $props();

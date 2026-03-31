@@ -1,21 +1,16 @@
 <script lang="ts">
-  import { boot, shutdown, update, Intercom } from "@intercom/messenger-js-sdk";
+  import { boot, shutdown, update } from "@intercom/messenger-js-sdk";
+  import { queries } from "@reintersect/backend/zero";
   import { onMount } from "svelte";
-  import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
+  import { PUBLIC_INTERCOM_APP_ID } from "$env/static/public";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
-  const activeOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const activeOrg = useZeroQuery(() => queries.orgs.current());
   const auth = useAuthContext();
 
   onMount(() => {
-    Intercom({
-      app_id: PUBLIC_INTERCOM_APP_ID,
-      hide_default_launcher: true,
-    });
-
     boot({
       app_id: PUBLIC_INTERCOM_APP_ID,
       hide_default_launcher: true,
@@ -34,7 +29,7 @@
 
           created_at: meMemberQuery.current.user.createdAt,
 
-          session_duration: 86400000,
+          session_duration: 86_400_000,
 
           intercom_user_jwt: auth.intercomToken,
           company: {
@@ -44,7 +39,7 @@
             created_at: activeOrg.current?.createdAt,
           },
         }
-      : undefined
+      : undefined,
   );
   $effect(() => {
     if (intercomUser && auth.intercomToken && meMemberQuery.current?.user)
@@ -55,3 +50,41 @@
       }
   });
 </script>
+
+<svelte:head>
+  <script type="text/partytown">
+    (() => {
+      var w = window;
+      var ic = w.Intercom;
+      if (typeof ic === "function") {
+        ic("reattach_activator");
+        ic("update", w.intercomSettings);
+      } else {
+        var d = document;
+        var i = function () {
+          i.c(arguments);
+        };
+        i.q = [];
+        i.c = (args) => {
+          i.q.push(args);
+        };
+        w.Intercom = i;
+        var l = () => {
+          var s = d.createElement("script");
+          s.type = "text/javascript";
+          s.async = true;
+          s.src = "https://widget.intercom.io/widget/vxq786hb";
+          var x = d.getElementsByTagName("script")[0];
+          x.parentNode.insertBefore(s, x);
+        };
+        if (document.readyState === "complete") {
+          l();
+        } else if (w.attachEvent) {
+          w.attachEvent("onload", l);
+        } else {
+          w.addEventListener("load", l, false);
+        }
+      }
+    })();
+  </script>
+</svelte:head>

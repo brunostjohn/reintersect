@@ -1,20 +1,21 @@
 <script lang="ts">
+  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import { Tiptap } from "@reintersect/ui/tiptap";
-  import CreateNewPostReplyActions from "./CreateNewPostReplyActions.svelte";
   import type { JSONContent } from "@tiptap/core";
+  import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import { useDebounce } from "runed";
+  import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
+  import { useZero } from "$lib/components/zero";
   import { invariant } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+    ref?: HTMLDivElement;
   }
 
-  const { post }: Props = $props();
+  let { post, ref = $bindable() }: Props = $props();
 
   let isFocused = $state(false);
   let isEmpty = $state(true);
@@ -37,7 +38,7 @@
         content: editorRef?.getTrimmedContent() as JSONContent,
         postId: post.id,
         id: createId(),
-      })
+      }),
     );
 
     editorRef?.clearContent();
@@ -52,25 +53,25 @@
   };
 </script>
 
-<!-- <div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4"> -->
-<div class="-mt-2 flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
-  <Tiptap
-    type="comments"
-    fuckYourPadding
-    placeholder="Leave a reply..."
-    onFocusChange={(focus) => {
+<div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4" bind:this={ref}>
+  <div class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
+    <Tiptap
+      type="comments"
+      fuckYourPadding
+      placeholder="Leave a reply..."
+      onFocusChange={(focus) => {
       isFocused = focus;
       previousIsEmpty = isEmpty;
     }}
-    onContentChange={updateReadyToSend}
-    bind:this={editorRef}
-  />
-  <CreateNewPostReplyActions
-    onSend={handleSend}
-    onAttachFile={attachFile}
-    {isFocused}
-    readyToSend={!isEmpty}
-    class="ml-auto"
-  />
+      onContentChange={updateReadyToSend}
+      bind:this={editorRef}
+    />
+    <CreateNewPostReplyActions
+      onSend={handleSend}
+      onAttachFile={attachFile}
+      {isFocused}
+      readyToSend={!isEmpty}
+      class="ml-auto"
+    />
+  </div>
 </div>
-<!-- </div> -->

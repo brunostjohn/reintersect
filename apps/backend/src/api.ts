@@ -6,22 +6,23 @@ import {
   HttpApiSchema,
   Multipart,
 } from "@effect/platform";
-import { Schema } from "effect";
-import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
-import { AssertionError } from "./effectUtils";
 import {
-  BetterAuthError,
-  DbError,
+  AssertionError,
   GenericError,
-  HashError,
   MeilisearchError,
-  MemberHasNoAccessToAssetError,
   NotFoundError,
   PosthogError,
   RedisError,
   S3Error,
+} from "@reintersect/effect/errors";
+import { Schema } from "effect";
+import {
+  BetterAuthError,
+  DbError,
+  HashError,
+  MemberHasNoAccessToAssetError,
   UnauthorizedError,
-} from "./errors";
+} from "@/errors";
 import {
   AuthMiddleware,
   MemberSchema,
@@ -30,7 +31,8 @@ import {
   PaidMiddleware,
   SessionSchema,
   UserSchema,
-} from "./middleware/definitions";
+} from "@/middleware/definitions";
+import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
@@ -306,7 +308,22 @@ export const UserApi = HttpApiGroup.make("User").add(
     .addError(MeilisearchError),
 );
 
-export const Api = HttpApi.make("Api")
+export const TestApi = HttpApiGroup.make("Test").add(
+  HttpApiEndpoint.post("createTestMember", "/test/create-member")
+    .setPayload(
+      Schema.Struct({
+        email: Schema.String,
+        firstName: Schema.String,
+        lastName: Schema.String,
+        organizationId: Schema.String,
+      }),
+    )
+    .addSuccess(Schema.Struct({ email: Schema.String }))
+    .addError(UnauthorizedError)
+    .addError(GenericError),
+);
+
+const BaseApi = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
   .add(MemberApi)
@@ -315,3 +332,7 @@ export const Api = HttpApi.make("Api")
   .add(TeamApi)
   .add(ZeroApi)
   .add(UserApi);
+
+// Evil: im coming back for you!
+export const Api =
+  typeof process !== "undefined" && process?.env?.IN_PLAYWRIGHT ? BaseApi.add(TestApi) : BaseApi;

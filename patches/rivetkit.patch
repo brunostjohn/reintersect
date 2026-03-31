@@ -1,46 +1,134 @@
-diff --git a/dist/tsup/chunk-Q6W7RJJP.js b/dist/tsup/chunk-Q6W7RJJP.js
-index a4cd71847320a9a138766de5d2a09e99abe110a6..5f71a469084b2a27a956918c25d9e101e9847b0d 100644
---- a/dist/tsup/chunk-Q6W7RJJP.js
-+++ b/dist/tsup/chunk-Q6W7RJJP.js
-@@ -3597,7 +3597,12 @@ var ScheduleManager = class {
- };
+diff --git a/dist/tsup/config-BiNoIHRs.d.cts b/dist/tsup/config-BiNoIHRs.d.cts
+index 8f21546adee7f45bef59a63152ffa7582911461d..0670a70639a8755878489b7bbec5427fe12b854b 100644
+--- a/dist/tsup/config-BiNoIHRs.d.cts
++++ b/dist/tsup/config-BiNoIHRs.d.cts
+@@ -1,10 +1,10 @@
+ import { SqliteVfs } from '@rivetkit/sqlite-vfs';
  
- // src/actor/instance/state-manager.ts
--import { idToStr } from "@rivetkit/engine-runner";
-+export function idToStr(id) {
-+	const bytes = new Uint8Array(id);
-+	return Array.from(bytes)
-+		.map((byte) => byte.toString(16).padStart(2, "0"))
-+		.join("");
-+}
- import onChange from "@rivetkit/on-change";
- var StateManager = class {
-   #actor;
-diff --git a/dist/tsup/chunk-XXGJCOL6.js b/dist/tsup/chunk-XXGJCOL6.js
-index ec5915da9cf1f8a9581ed556e2c6cf4e27684c74..c5a0093c3d3e4658cfaea0e861aae4e19397d90d 100644
---- a/dist/tsup/chunk-XXGJCOL6.js
-+++ b/dist/tsup/chunk-XXGJCOL6.js
-@@ -18,15 +18,6 @@ async function importWebSocket() {
-     if (typeof WebSocket !== "undefined") {
-       _WebSocket = WebSocket;
-     } else {
--      try {
--        const moduleName = "ws";
--        const ws = await import(
--          /* webpackIgnore: true */
--          moduleName
--        );
--        _WebSocket = ws.default;
--        logger().debug("using websocket from npm");
--      } catch {
-         _WebSocket = class MockWebSocket {
-           constructor() {
-             throw new Error(
-@@ -35,7 +26,6 @@ async function importWebSocket() {
-           }
-         };
-         logger().debug("using mock websocket");
--      }
-     }
-     return _WebSocket;
-   })();
+-type AnyDatabaseProvider = DatabaseProvider<any> | undefined;
++export type AnyDatabaseProvider = DatabaseProvider<any> | undefined;
+ /**
+  * Context provided to database providers for creating database clients
+  */
+-interface DatabaseProviderContext {
++export interface DatabaseProviderContext {
+     /**
+      * Actor ID
+      */
+@@ -34,7 +34,7 @@ interface DatabaseProviderContext {
+      */
+     sqliteVfs?: SqliteVfs;
+ }
+-type DatabaseProvider<DB extends RawAccess> = {
++export type DatabaseProvider<DB extends RawAccess> = {
+     /**
+      * Creates a new database client for the actor.
+      * The result is passed to the actor context as `c.db`.
+@@ -57,16 +57,16 @@ type DatabaseProvider<DB extends RawAccess> = {
+ /**
+  * Raw database client with basic exec method
+  */
+-interface RawDatabaseClient {
++export interface RawDatabaseClient {
+     exec: <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]> | TRow[];
+ }
+ /**
+  * Drizzle database client interface (will be extended by drizzle-orm types)
+  */
+-interface DrizzleDatabaseClient {
++export interface DrizzleDatabaseClient {
+ }
+-type ExecuteFunction = <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]>;
+-type RawAccess = {
++export type ExecuteFunction = <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]>;
++export type RawAccess = {
+     /**
+      * Executes a raw SQL query.
+      */
+diff --git a/dist/tsup/config-BiNoIHRs.d.ts b/dist/tsup/config-BiNoIHRs.d.ts
+index 8f21546adee7f45bef59a63152ffa7582911461d..0670a70639a8755878489b7bbec5427fe12b854b 100644
+--- a/dist/tsup/config-BiNoIHRs.d.ts
++++ b/dist/tsup/config-BiNoIHRs.d.ts
+@@ -1,10 +1,10 @@
+ import { SqliteVfs } from '@rivetkit/sqlite-vfs';
+ 
+-type AnyDatabaseProvider = DatabaseProvider<any> | undefined;
++export type AnyDatabaseProvider = DatabaseProvider<any> | undefined;
+ /**
+  * Context provided to database providers for creating database clients
+  */
+-interface DatabaseProviderContext {
++export interface DatabaseProviderContext {
+     /**
+      * Actor ID
+      */
+@@ -34,7 +34,7 @@ interface DatabaseProviderContext {
+      */
+     sqliteVfs?: SqliteVfs;
+ }
+-type DatabaseProvider<DB extends RawAccess> = {
++export type DatabaseProvider<DB extends RawAccess> = {
+     /**
+      * Creates a new database client for the actor.
+      * The result is passed to the actor context as `c.db`.
+@@ -57,16 +57,16 @@ type DatabaseProvider<DB extends RawAccess> = {
+ /**
+  * Raw database client with basic exec method
+  */
+-interface RawDatabaseClient {
++export interface RawDatabaseClient {
+     exec: <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]> | TRow[];
+ }
+ /**
+  * Drizzle database client interface (will be extended by drizzle-orm types)
+  */
+-interface DrizzleDatabaseClient {
++export interface DrizzleDatabaseClient {
+ }
+-type ExecuteFunction = <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]>;
+-type RawAccess = {
++export type ExecuteFunction = <TRow extends Record<string, unknown> = Record<string, unknown>>(query: string, ...args: unknown[]) => Promise<TRow[]>;
++export type RawAccess = {
+     /**
+      * Executes a raw SQL query.
+      */
+diff --git a/dist/tsup/config-Qj-zLJPc.d.ts b/dist/tsup/config-Qj-zLJPc.d.ts
+index 6a4ee429185ad665a346968adb4b6f985bccd867..746c5d90c3ca068a1dbf33a6175b908587b6c29f 100644
+--- a/dist/tsup/config-Qj-zLJPc.d.ts
++++ b/dist/tsup/config-Qj-zLJPc.d.ts
+@@ -2602,4 +2602,5 @@ declare const DocActorConfigSchema: z$1.ZodObject<{
+     }, z$1.core.$strip>>;
+ }, z$1.core.$strip>;
+ 
++export * from "./config-BiNoIHRs";
+ export { DocRunnerConfigSchema as $, type ActorDriver as A, BeforeActionResponseContext as B, type Client as C, ConnContext as D, type Encoding as E, type ConnContextOf as F, ConnInitContext as G, type ConnInitContextOf as H, ConnectContext as I, type ConnectContextOf as J, CreateConnStateContext as K, type CreateConnStateContextOf as L, CreateContext as M, type CreateContextOf as N, CreateVarsContext as O, type CreateVarsContextOf as P, type QueueSchemaConfig as Q, type RegistryConfig as R, DestroyContext as S, type DestroyContextOf as T, DisconnectContext as U, type DisconnectContextOf as V, DocActorConfigSchema as W, DocActorOptionsSchema as X, DocConfigureRunnerPoolSchema as Y, DocInspectorConfigSchema as Z, DocRegistryConfigSchema as _, type AnyConn as a, ActorInstance as a$, DocServerlessConfigSchema as a0, type FetchHandler as a1, type InspectorUnsubscribe as a2, type LegacyStartServerOutput as a3, RUN_FUNCTION_CONFIG_SYMBOL as a4, Registry as a5, type RegistryActors as a6, type RegistryConfigInput as a7, RegistryConfigSchema as a8, RequestContext as a9, test as aA, type ActorAccessor as aB, type ActorActionFunction as aC, ActorClientError as aD, type ActorConn as aE, ActorConnDisposed as aF, ActorConnRaw as aG, type ActorConnStatus as aH, ActorError as aI, type ActorHandle as aJ, ActorHandleRaw as aK, ClientRaw as aL, type ConnectionStateCallback as aM, type CreateOptions as aN, type CreateRequest as aO, type EventUnsubscribe as aP, type ExtractActorsFromRegistry as aQ, type ExtractRegistryFromClient as aR, type GetOptions as aS, type GetWithIdOptions as aT, InternalError as aU, MalformedResponseMessage as aV, ManagerError as aW, type QueryOptions as aX, type Region as aY, type StatusChangeCallback as aZ, type ManagerDriver as a_, type RequestContextOf as aa, type RunConfig as ab, RunConfigSchema as ac, RunContext as ad, type RunContextOf as ae, type RunInspectorConfig as af, type ServerlessHandler as ag, SleepContext as ah, type SleepContextOf as ai, StateChangeContext as aj, type StateChangeContextOf as ak, type TestConfig as al, TestConfigSchema as am, type Type as an, WakeContext as ao, type WakeContextOf as ap, WebSocketContext as aq, type WebSocketContextOf as ar, type WorkflowInspectorConfig as as, buildActorNames as at, createClientWithDriver as au, getRunFunction as av, getRunInspectorConfig as aw, getRunMetadata as ax, lookupInRegistry as ay, setup as az, type AnyActorInstance as b, type ActorOutput as b0, type CreateInput as b1, type GetForIdInput as b2, type GetOrCreateWithKeyInput as b3, type GetWithKeyInput as b4, type ListActorsInput as b5, type ManagerDisplayInformation as b6, type ManagerDriverBuilder as b7, type ActorDriverBuilder as b8, type QueueFilterName as b9, type QueueNextOptions as ba, type QueueResultMessageForName as bb, type QueueNextBatchOptions as bc, type InferSchemaMap as bd, type InferDatabaseClient as be, type InferEventArgs as bf, type EventSchemaConfig as c, type Actions as d, type ActorConfigInput as e, ActorDefinition as f, event as g, ActionContext as h, type ActionContextOf as i, type ActorConfig as j, ActorConfigSchema as k, ActorContext as l, type ActorContextOf as m, type ActorKey as n, ActorKv as o, type ActorQuery as p, queue as q, type ActorTypes as r, ActorsSchema as s, type AnyActorDefinition as t, type AnyClient as u, type AuthIntent as v, type BeforeActionResponseContextOf as w, BeforeConnectContext as x, type BeforeConnectContextOf as y, Conn as z };
+diff --git a/dist/tsup/config-iPj5l1bL.d.cts b/dist/tsup/config-iPj5l1bL.d.cts
+index f536624018f87ea47953aa37b7f9ae58fe789f1b..050d3d0828c0088eebbe80567648d35b9fbd7969 100644
+--- a/dist/tsup/config-iPj5l1bL.d.cts
++++ b/dist/tsup/config-iPj5l1bL.d.cts
+@@ -2602,4 +2602,5 @@ declare const DocActorConfigSchema: z$1.ZodObject<{
+     }, z$1.core.$strip>>;
+ }, z$1.core.$strip>;
+ 
++export * from "./config-BiNoIHRs";
+ export { DocRunnerConfigSchema as $, type ActorDriver as A, BeforeActionResponseContext as B, type Client as C, ConnContext as D, type Encoding as E, type ConnContextOf as F, ConnInitContext as G, type ConnInitContextOf as H, ConnectContext as I, type ConnectContextOf as J, CreateConnStateContext as K, type CreateConnStateContextOf as L, CreateContext as M, type CreateContextOf as N, CreateVarsContext as O, type CreateVarsContextOf as P, type QueueSchemaConfig as Q, type RegistryConfig as R, DestroyContext as S, type DestroyContextOf as T, DisconnectContext as U, type DisconnectContextOf as V, DocActorConfigSchema as W, DocActorOptionsSchema as X, DocConfigureRunnerPoolSchema as Y, DocInspectorConfigSchema as Z, DocRegistryConfigSchema as _, type AnyConn as a, ActorInstance as a$, DocServerlessConfigSchema as a0, type FetchHandler as a1, type InspectorUnsubscribe as a2, type LegacyStartServerOutput as a3, RUN_FUNCTION_CONFIG_SYMBOL as a4, Registry as a5, type RegistryActors as a6, type RegistryConfigInput as a7, RegistryConfigSchema as a8, RequestContext as a9, test as aA, type ActorAccessor as aB, type ActorActionFunction as aC, ActorClientError as aD, type ActorConn as aE, ActorConnDisposed as aF, ActorConnRaw as aG, type ActorConnStatus as aH, ActorError as aI, type ActorHandle as aJ, ActorHandleRaw as aK, ClientRaw as aL, type ConnectionStateCallback as aM, type CreateOptions as aN, type CreateRequest as aO, type EventUnsubscribe as aP, type ExtractActorsFromRegistry as aQ, type ExtractRegistryFromClient as aR, type GetOptions as aS, type GetWithIdOptions as aT, InternalError as aU, MalformedResponseMessage as aV, ManagerError as aW, type QueryOptions as aX, type Region as aY, type StatusChangeCallback as aZ, type ManagerDriver as a_, type RequestContextOf as aa, type RunConfig as ab, RunConfigSchema as ac, RunContext as ad, type RunContextOf as ae, type RunInspectorConfig as af, type ServerlessHandler as ag, SleepContext as ah, type SleepContextOf as ai, StateChangeContext as aj, type StateChangeContextOf as ak, type TestConfig as al, TestConfigSchema as am, type Type as an, WakeContext as ao, type WakeContextOf as ap, WebSocketContext as aq, type WebSocketContextOf as ar, type WorkflowInspectorConfig as as, buildActorNames as at, createClientWithDriver as au, getRunFunction as av, getRunInspectorConfig as aw, getRunMetadata as ax, lookupInRegistry as ay, setup as az, type AnyActorInstance as b, type ActorOutput as b0, type CreateInput as b1, type GetForIdInput as b2, type GetOrCreateWithKeyInput as b3, type GetWithKeyInput as b4, type ListActorsInput as b5, type ManagerDisplayInformation as b6, type ManagerDriverBuilder as b7, type ActorDriverBuilder as b8, type QueueFilterName as b9, type QueueNextOptions as ba, type QueueResultMessageForName as bb, type QueueNextBatchOptions as bc, type InferSchemaMap as bd, type InferDatabaseClient as be, type InferEventArgs as bf, type EventSchemaConfig as c, type Actions as d, type ActorConfigInput as e, ActorDefinition as f, event as g, ActionContext as h, type ActionContextOf as i, type ActorConfig as j, ActorConfigSchema as k, ActorContext as l, type ActorContextOf as m, type ActorKey as n, ActorKv as o, type ActorQuery as p, queue as q, type ActorTypes as r, ActorsSchema as s, type AnyActorDefinition as t, type AnyClient as u, type AuthIntent as v, type BeforeActionResponseContextOf as w, BeforeConnectContext as x, type BeforeConnectContextOf as y, Conn as z };
+diff --git a/dist/tsup/mod.d.cts b/dist/tsup/mod.d.cts
+index adc050dccb917772d912976685aa007f0fafc74e..7d8c02efe9fc391e4925a78e3cf5160a63cb87a3 100644
+--- a/dist/tsup/mod.d.cts
++++ b/dist/tsup/mod.d.cts
+@@ -123,4 +123,5 @@ type CreateFileSystemDriverOptionsInput = z.input<typeof CreateFileSystemDriverO
+ declare function createFileSystemDriver(opts?: CreateFileSystemDriverOptionsInput): DriverConfig;
+ declare function createMemoryDriver(): DriverConfig;
+ 
++export * from "./config-BiNoIHRs";
+ export { Actions, ActorConfigInput, ActorDefinition, type ActorRouter, AnyActorInstance, AnyConn, DriverConfig, Encoding, InlineWebSocketAdapter, RegistryConfig, type UniversalErrorEvent, type UniversalEvent, type UniversalEventSource, type UniversalMessageEvent, actor, createActorRouter, createEngineDriver, createFileSystemDriver, createMemoryDriver, event, queue, routeWebSocket };
+diff --git a/dist/tsup/mod.d.ts b/dist/tsup/mod.d.ts
+index 11f0e14dc14d1a824f86b48c5f16905c01eb8abe..addfbd37c62c91597ca91ca39fafe34231548dcf 100644
+--- a/dist/tsup/mod.d.ts
++++ b/dist/tsup/mod.d.ts
+@@ -123,4 +123,5 @@ type CreateFileSystemDriverOptionsInput = z.input<typeof CreateFileSystemDriverO
+ declare function createFileSystemDriver(opts?: CreateFileSystemDriverOptionsInput): DriverConfig;
+ declare function createMemoryDriver(): DriverConfig;
+ 
++export * from "./config-BiNoIHRs";
+ export { Actions, ActorConfigInput, ActorDefinition, type ActorRouter, AnyActorInstance, AnyConn, DriverConfig, Encoding, InlineWebSocketAdapter, RegistryConfig, type UniversalErrorEvent, type UniversalEvent, type UniversalEventSource, type UniversalMessageEvent, actor, createActorRouter, createEngineDriver, createFileSystemDriver, createMemoryDriver, event, queue, routeWebSocket };

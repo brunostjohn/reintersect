@@ -192,7 +192,8 @@ Use `<script lang="ts" module>` for exports that should be available at module l
 
 ```svelte
 <script lang="ts" module>
-  import { Pencil, Users } from "@reintersect/ui/icons";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Users from "@lucide/svelte/icons/users";
   import EditModalGeneral from "./EditModalGeneral.svelte";
   import EditModalMembers from "./EditModalMembers.svelte";
 

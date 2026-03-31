@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { auth } from "$lib/authClient";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
   import { Button } from "@reintersect/ui";
-  import { LoaderCircle, SquareArrowOutUpRight } from "@reintersect/ui/icons";
   import { createMutation } from "@tanstack/svelte-query";
+  import { auth } from "$lib/authClient";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 
   const ctx = useAuthContext();

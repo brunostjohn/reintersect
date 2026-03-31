@@ -1,5 +1,4 @@
 import type {
-  DefaultContext,
   DefaultSchema,
   PullRow,
   QueryOrQueryRequest,
@@ -17,7 +16,11 @@ interface PrefetchOptions<
   TTable extends keyof TSchema["tables"] & string,
   TSchema extends Schema = DefaultSchema,
   TReturn = PullRow<TTable, TSchema>,
-  TContext = DefaultContext,
+  TContext extends {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 > {
   queries: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>;
   ttl?: TTL;
@@ -27,9 +30,16 @@ export class PrefetchStore<
   TInput extends ReadonlyJSONValue | undefined,
   TOutput extends ReadonlyJSONValue | undefined,
   TTable extends keyof TSchema["tables"] & string,
-  TSchema extends Schema = DefaultSchema,
+  TSchema extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  } = DefaultSchema,
   TReturn = PullRow<TTable, TSchema>,
-  TContext = DefaultContext,
+  TContext extends {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 > {
   #options: PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>;
   #completeResolved: boolean | undefined = false;
@@ -40,25 +50,28 @@ export class PrefetchStore<
     this.#options = $derived(extract(options));
     const z = useZeroGeneric<TSchema, undefined>();
 
-    // $effect(() => {
-    //   const { cleanup, complete } = z.current.preload(this.#options.queries, {
-    //     ttl: this.#options.ttl,
-    //   });
+    $effect(() => {
+      if (!z.current) return;
 
-    //   let effectDone = false;
+      // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
+      const { cleanup, complete } = z.current?.preload(this.#options.queries, {
+        ttl: this.#options.ttl,
+      }) ?? { cleanup: () => {}, complete: Promise.resolve() };
 
-    //   this.#completeResolved = false;
-    //   complete.then(() => {
-    //     if (effectDone) return;
-    //     this.#completeResolved = true;
-    //   });
+      let effectDone = false;
 
-    //   return () => {
-    //     effectDone = true;
-    //     this.#completeResolved = undefined;
-    //     cleanup();
-    //   };
-    // });
+      this.#completeResolved = false;
+      complete.then(() => {
+        if (effectDone) return;
+        this.#completeResolved = true;
+      });
+
+      return () => {
+        effectDone = true;
+        this.#completeResolved = undefined;
+        cleanup();
+      };
+    });
   }
 
   get complete() {
@@ -74,9 +87,16 @@ export const usePrefetch = <
   TInput extends ReadonlyJSONValue | undefined,
   TOutput extends ReadonlyJSONValue | undefined,
   TTable extends keyof TSchema["tables"] & string,
-  TSchema extends Schema = DefaultSchema,
+  TSchema extends Schema & {
+    readonly enableLegacyQueries: false;
+    readonly enableLegacyMutators: false;
+  } = DefaultSchema,
   TReturn = PullRow<TTable, TSchema>,
-  TContext = DefaultContext,
+  TContext extends {
+    readonly memberId: string;
+    readonly orgId: string;
+    readonly userId: string;
+  } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 >(
   options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>,
 ) => new PrefetchStore<TInput, TOutput, TTable, TSchema, TReturn, TContext>(options);

@@ -1,26 +1,28 @@
 <script lang="ts">
+  /** biome-ignore-all lint/suspicious/noBitwiseOperators: webgl shit */
+
+  import type { HTMLAttributes } from "svelte/elements";
   import { cn } from "@reintersect/ui";
   import { watch } from "runed";
-  import type { HTMLAttributes } from "svelte/elements";
+  import { on } from "svelte/events";
   import {
+    BufferAttribute,
     BufferGeometry,
+    Clock,
+    type IUniform,
+    Mesh,
+    NormalBlending,
     OrthographicCamera,
+    RawShaderMaterial,
     Scene,
     SRGBColorSpace,
-    WebGLRenderer,
-    BufferAttribute,
+    Vector2,
     Vector3,
     Vector4,
-    RawShaderMaterial,
-    NormalBlending,
-    Mesh,
-    Clock,
-    Vector2,
-    type IUniform,
+    WebGLRenderer,
   } from "three";
-  import { vertexShader } from "./vertexShader";
-  import { fragmentShader } from "./fragmentShader";
-  import { on } from "svelte/events";
+  import { fragmentShader } from "$lib/components/ui/settings/billing/planCards/laserFlow/fragmentShader";
+  import { vertexShader } from "$lib/components/ui/settings/billing/planCards/laserFlow/vertexShader";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -91,12 +93,12 @@
         .split("")
         .map((x) => x + x)
         .join("");
-    const n = parseInt(c, 16) || 0xffffff;
+    const n = parseInt(c, 16) || 0xff_ff_ff;
     return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
   };
 
   watch([() => dpr, () => canvas, () => container], () => {
-    if (!canvas || !container) return;
+    if (!(canvas && container)) return;
 
     renderer = new WebGLRenderer({
       antialias: false,
@@ -117,7 +119,7 @@
     renderer.setPixelRatio(currentDpr);
     renderer.shadowMap.enabled = false;
     renderer.outputColorSpace = SRGBColorSpace;
-    renderer.setClearColor(0x000000, 1);
+    renderer.setClearColor(0x00_00_00, 1);
 
     const scene = new Scene();
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -125,7 +127,7 @@
     const geometry = new BufferGeometry();
     geometry.setAttribute(
       "position",
-      new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
+      new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3),
     );
 
     uniforms = {
@@ -175,7 +177,7 @@
     const mouseSmooth = new Vector2(0, 0);
 
     const setSizeNow = () => {
-      if (!container || !renderer || !canvas) return;
+      if (!(container && renderer && canvas)) return;
 
       const w = container.clientWidth || 1;
       const h = container.clientHeight || 1;
@@ -184,7 +186,7 @@
       const last = lastSize;
       const sizeChanged = Math.abs(w - last.width) > 0.5 || Math.abs(h - last.height) > 0.5;
       const dprChanged = Math.abs(pr - last.dpr) > 0.01;
-      if (!sizeChanged && !dprChanged) {
+      if (!(sizeChanged || dprChanged)) {
         return;
       }
 
@@ -213,7 +215,7 @@
       ([entry]) => {
         inView = entry?.isIntersecting ?? true;
       },
-      { root: null, threshold: 0 }
+      { root: null, threshold: 0 },
     );
     io.observe(container);
 
@@ -386,7 +388,7 @@
 
       const { r, g, b } = hexToRGB(color || "#FFFFFF");
       uniforms.uColor.value.set(r, g, b);
-    }
+    },
   );
 </script>
 

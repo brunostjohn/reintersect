@@ -1,27 +1,31 @@
 <script lang="ts">
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import { useTitleOverride } from "$lib/hooks";
-  import { useIsDesktop } from "$lib/hooks";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { useIsDesktop, useTitleOverride } from "$lib/hooks";
 
-  const notificationsQuery = useZeroQuery((ctx) =>
-    queries.notifications({ memberId: ctx.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery(() =>
+    queries.notifications.paginated({
+      isRead: false,
+      isArchived: false,
+      dir: "backward",
+      limit: 100,
+    }),
   );
   const conversationsQuery = useZeroQuery((ctx) =>
-    queries.people.conversations({ fromOthers: true })
+    queries.people.conversations({ fromOthers: true }),
   );
   const unreadConversationMessages = $derived(
-    conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0
+    conversationsQuery.current?.reduce((acc, { unreadCount }) => acc + (unreadCount ?? 0), 0) ?? 0,
   );
-  const unreadCount = $derived(
-    unreadConversationMessages + (notificationsQuery.current?.length ?? 0)
-  );
+  const unreadNotificationsCount = $derived(notificationsQuery.current?.length ?? 0);
+  const unreadCount = $derived(unreadConversationMessages + unreadNotificationsCount);
+  const unreadCountLabel = $derived(unreadNotificationsCount >= 100 ? "99+" : String(unreadCount));
 
   const isDesktop = useIsDesktop();
   const titleStore = useTitleOverride();
 
   const prependNotificationCount = (text: string) =>
-    unreadCount > 0 && !isDesktop.current ? `(${unreadCount}) ${text}` : text;
+    unreadCount > 0 && !isDesktop.current ? `(${unreadCountLabel}) ${text}` : text;
 
   const title = $derived.by(() => {
     if (titleStore.hasTitle) {
@@ -32,6 +36,4 @@
   });
 </script>
 
-<svelte:head>
-  <title>{title}</title>
-</svelte:head>
+<svelte:head> <title>{title}</title> </svelte:head>

@@ -1,16 +1,14 @@
-import { Effect, Exit } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
+  REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-
+import { IdError } from "@reintersect/effect/utils";
+import { Effect, Exit } from "effect";
 import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
-
-import { postReactionServerMutators } from "./postReaction";
-import { IdError } from "@/effectUtils";
+import { postReactionServerMutators } from "@/mutations/server/postReaction";
 
 describe("[zero.server] postReaction.create", () => {
   it.effect(

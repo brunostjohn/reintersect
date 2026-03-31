@@ -1,18 +1,19 @@
 <script lang="ts">
-  import { goto } from "$app/navigation";
-  import { createNonPropagatingHandler } from "$lib/utils";
-  import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
-  import { type Emoji } from "@reintersect/ui/emojiPicker";
-  import { MessageCircle, SmilePlus } from "@reintersect/ui/icons";
-  import MessageBoardPostReactionPicker from "./MessageBoardPostReactionPicker.svelte";
-  import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import { resolve } from "$app/paths";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import MessageCircle from "@lucide/svelte/icons/message-circle";
+  import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import { createId } from "@paralleldrive/cuid2";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
-    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
+    post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
     onSubmitReaction?: (e: Emoji) => void;
     viewingInfinite?: boolean;
@@ -38,14 +39,14 @@
   };
 
   const z = useZero();
-  const handleSubmitReaction = async (e: Emoji) => {
+  const handleSubmitReaction = (e: Emoji) => {
     reactionPickerOpen = false;
     z.mutate(
       mutators.postReaction.create({
         emoji: e.skins[0].native,
         postId: post.id,
         id: createId(),
-      })
+      }),
     );
     onSubmitReaction?.(e);
   };
@@ -79,9 +80,7 @@
       </Tooltip.Trigger>
     {/if}
     {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}>
-        {@render replyContent()}
-      </Tooltip.Portal>
+      <Tooltip.Portal to={document.body}> {@render replyContent()} </Tooltip.Portal>
     {:else if !hideReply}
       {@render replyContent()}
     {/if}
@@ -114,9 +113,7 @@
       {/snippet}
     </Tooltip.Trigger>
     {#if viewingInfinite}
-      <Tooltip.Portal to={document.body}>
-        {@render reactionContent()}
-      </Tooltip.Portal>
+      <Tooltip.Portal to={document.body}> {@render reactionContent()} </Tooltip.Portal>
     {:else}
       {@render reactionContent()}
     {/if}

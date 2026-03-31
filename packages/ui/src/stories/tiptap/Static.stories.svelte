@@ -11,8 +11,8 @@
 
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { TooltipProvider } from "$lib/components/ui/tooltip";
   import MaybeStaticContent from "$lib/components/tiptap/MaybeStaticContent.svelte";
+  import { TooltipProvider } from "$lib/components/ui/tooltip";
 
   const samplePostContent: JSONContent = {
     type: "doc",
@@ -117,9 +117,7 @@
     <div class="flex w-full max-w-6xl flex-row gap-4">
       <div class="flex-1 rounded-lg border p-4">
         <h3 class="mb-2 text-sm font-semibold text-muted-foreground">Tiptap Editor</h3>
-        <div class="min-h-[200px]">
-          <Tiptap type="posts" bind:json={postsContent} />
-        </div>
+        <div class="min-h-[200px]"><Tiptap type="posts" bind:json={postsContent} /></div>
       </div>
       <div class="flex-1 rounded-lg border p-4">
         {#if forceEdit}
@@ -139,8 +137,11 @@
       <div class="mt-4 flex justify-end">
         <button
           class="max-h-10 rounded-md bg-blue-500 px-4 py-2 text-white"
-          onclick={() => (forceEdit = !forceEdit)}>Force Edit Mode</button
+          type="button"
+          onclick={() => (forceEdit = !forceEdit)}
         >
+          Force Edit Mode
+        </button>
       </div>
     </div>
 

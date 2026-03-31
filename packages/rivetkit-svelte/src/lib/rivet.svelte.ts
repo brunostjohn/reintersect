@@ -1,12 +1,13 @@
 // Requires Svelte 5 and runes enabled
-import { useStore } from "@tanstack/svelte-store";
+
+import type { Client, ExtractActorsFromRegistry } from "rivetkit/client";
 import {
+  type ActorOptions,
   type AnyActorRegistry,
   type CreateRivetKitOptions,
-  type ActorOptions,
   createRivetKit as createVanillaRivetKit,
 } from "@rivetkit/framework-base";
-import type { Client, ExtractActorsFromRegistry } from "rivetkit/client";
+import { useStore } from "@tanstack/svelte-store";
 
 export { createClient } from "rivetkit/client";
 
@@ -17,11 +18,11 @@ export { createClient } from "rivetkit/client";
  */
 export function createRivetKit<Registry extends AnyActorRegistry>(
   client: Client<Registry>,
-  opts: CreateRivetKitOptions<Registry> = {}
+  opts: CreateRivetKitOptions<Registry> = {},
 ) {
   const { getOrCreateActor } = createVanillaRivetKit<Registry, ExtractActorsFromRegistry<Registry>>(
     client,
-    opts
+    opts,
   );
 
   /**
@@ -32,7 +33,7 @@ export function createRivetKit<Registry extends AnyActorRegistry>(
    * @returns An object containing the actor's state and a method to listen for events.
    */
   function useActor<ActorName extends keyof ExtractActorsFromRegistry<Registry>>(
-    opts: ActorOptions<Registry, ActorName>
+    opts: ActorOptions<Registry, ActorName>,
   ) {
     const actor = $derived(getOrCreateActor<ActorName>(opts));
     const { mount, state } = $derived(actor);

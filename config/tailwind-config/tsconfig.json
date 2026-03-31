@@ -1,20 +1,15 @@
 {
   "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
   "compilerOptions": {
-    // Enable latest features
     "lib": ["ESNext", "DOM"],
     "target": "ESNext",
     "module": "ESNext",
     "moduleDetection": "force",
     "jsx": "react-jsx",
     "allowJs": true,
-
-    // Bundler mode
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
-
-    // Project references settings
     "composite": true,
     "declaration": true,
     "declarationMap": true,
@@ -22,16 +17,13 @@
     "emitDeclarationOnly": true,
     "rootDir": ".",
     "outDir": "dist",
-
-    // Best practices
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
-
-    // Some stricter flags (disabled by default)
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
   },
-  "include": ["*.js", "*.ts"]
+  "include": ["*.js", "*.ts"],
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
 }
