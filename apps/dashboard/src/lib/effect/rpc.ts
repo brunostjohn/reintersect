@@ -105,13 +105,11 @@ export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>(
   },
 ) {}
 
-const PostRPCProtocol = RpcClient.layerProtocolHttp({
-  url: `${API_URL}/rpc/post`,
+const PostRPCProtocol = RpcClient.layerProtocolSocket({
+  retryTransientErrors: true,
 }).pipe(
   Layer.provide([
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-    ),
+    BrowserSocket.layerWebSocket(`${API_URL}/wsrpc/post`),
     RpcSerialization.layerNdjson,
   ]),
 );

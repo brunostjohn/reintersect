@@ -29,9 +29,9 @@
     queries: queries.people.messagesPaginated({
       personId: id,
       dir: "backward",
-      limit: 140,
+      limit: 100,
     }),
-    ttl: "10m",
+    ttl: "5m",
   }));
 
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));

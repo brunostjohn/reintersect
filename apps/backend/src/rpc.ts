@@ -191,10 +191,12 @@ const NotificationsHttpProtocol = RpcServer.layerHttpRouter({
   disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
-const PostHttpProtocol = RpcServer.layerHttpRouter({
-  path: "/rpc/post",
+const PostWsProtocol = RpcServer.layerHttpRouter({
+  path: "/wsrpc/post",
   group: PostRPC,
-  protocol: "http",
+  protocol: "websocket",
+  spanPrefix: "ws",
+  disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
 export const AllRPCs = Layer.mergeAll(
@@ -203,5 +205,5 @@ export const AllRPCs = Layer.mergeAll(
   MemberHttpProtocol,
   OrganisationHttpProtocol,
   NotificationsHttpProtocol,
-  PostHttpProtocol,
+  PostWsProtocol,
 );
