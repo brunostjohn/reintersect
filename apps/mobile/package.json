@@ -40,6 +40,7 @@
     "@effect/rpc": "catalog:",
     "@effect/sql": "catalog:",
     "@effect/sql-pg": "catalog:",
+    "@sentry/effect": "catalog:",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/vector-icons": "^15.0.3",
     "@hookform/resolvers": "^5.2.2",

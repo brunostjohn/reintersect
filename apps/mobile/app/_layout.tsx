@@ -30,16 +30,12 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "nativewind";
 import { useEffect } from "react";
-import { dev } from "@/lib";
 import { auth } from "@/lib/auth";
+import { sentryOptions } from "@/lib/sentry";
 
 const queryClient = new QueryClient();
 
-init({
-  dsn: process.env.EXPO_SENTRY_DSN,
-  sendDefaultPii: true,
-  environment: dev ? "development" : "production",
-});
+init(sentryOptions);
 
 SplashScreen.preventAutoHideAsync();
 

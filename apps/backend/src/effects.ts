@@ -19,7 +19,7 @@ import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Strea
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "@/log";
-import { effectOpenTelemetry } from "@/sentry";
+import { effectOpenTelemetry, SentryLayer } from "@/sentry";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
   dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
@@ -36,6 +36,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
+  SentryLayer,
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

@@ -23,7 +23,7 @@ import {
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, Logger, type Scope } from "effect";
-import { effectOpenTelemetry } from "@/instrument";
+import { effectOpenTelemetry, SentryLayer } from "@/instrument";
 
 const log = createLog();
 
@@ -57,6 +57,7 @@ export const MainLive: Layer.Layer<
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
+  SentryLayer,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

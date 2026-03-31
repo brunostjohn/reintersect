@@ -11,6 +11,7 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 import { effectIntegration } from "@reintersect/effect/utils";
 import { bunServerIntegration } from "@sentry/bun";
+import { effectLayer as sentryEffectLayer } from "@sentry/effect";
 import * as Sentry from "@sentry/node";
 import {
   postgresIntegration,
@@ -19,6 +20,7 @@ import {
   zodErrorsIntegration,
 } from "@sentry/node";
 import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
+import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
 import { posthog } from "@/posthog";
@@ -43,10 +45,11 @@ const traceExporter =
         },
       });
 
-const client =
+// @ts-expect-error - monorepo type resolution skill issue, this works fine
+const sentryOptions: Sentry.NodeOptions =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : Sentry.init({
+    ? {}
+    : {
         dsn: env.SENTRY_DSN,
         skipOpenTelemetrySetup: true,
         tracesSampleRate: 1.0,
@@ -77,7 +80,6 @@ const client =
           }),
           zodErrorsIntegration(),
           postgresIntegration(),
-          // @ts-expect-error - monorepo type resolution skill issue, this works fine
           effectIntegration,
         ],
         environment:
@@ -89,7 +91,10 @@ const client =
           console.error(error, "A Sentry error occurred");
         },
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
-      });
+      };
+
+const client =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : Sentry.init(sentryOptions);
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
@@ -119,5 +124,8 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
   contextManager:
     process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryContextManager() : undefined,
 }));
+
+export const SentryLayer =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT ? Layer.empty : sentryEffectLayer(sentryOptions);
 
 if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) Sentry.validateOpenTelemetrySetup();

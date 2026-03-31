@@ -7,6 +7,5 @@
   "*.?(s)css": "biome check --write --skip-parse-errors",
   "*.html": "biome check --write --skip-parse-errors",
   "*.md": "biome check --write --skip-parse-errors",
-  "*.json": "biome check --write --skip-parse-errors",
-  "*.yaml": "biome check --write --skip-parse-errors"
+  "*.json": "biome check --write --skip-parse-errors"
 }

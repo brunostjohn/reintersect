@@ -57,6 +57,7 @@
     "@ai-sdk/openai": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/cloudfront-signer": "catalog:",
+    "@sentry/effect": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@effect/cluster": "catalog:",
     "@effect/experimental": "catalog:",

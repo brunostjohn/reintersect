@@ -91,6 +91,7 @@
     "@tiptap/core": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
     "@tiptap/pm": "catalog:",
+    "@sentry/effect": "catalog:",
     "@types/cli-progress": "^3.11.6",
     "@types/deep-equal": "^1.0.4",
     "@types/electron": "^1.6.12",
