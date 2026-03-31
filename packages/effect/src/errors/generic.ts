@@ -5,6 +5,7 @@ export class GenericError extends Schema.TaggedError<GenericError>("GenericError
   "GenericError",
   {
     message: Schema.String,
+    cause: Schema.optional(Schema.Unknown),
   },
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
@@ -21,6 +22,7 @@ export class BadRequestError extends Schema.TaggedError<BadRequestError>("BadReq
   "BadRequestError",
   {
     message: Schema.String,
+    cause: Schema.optional(Schema.Unknown),
   },
   HttpApiSchema.annotations({ status: 400 }),
 ) {}

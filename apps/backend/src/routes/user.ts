@@ -12,7 +12,14 @@ import {
   SessionAndUser,
 } from "@/middleware";
 import { GetFeaturebaseJWT, GetIntercomJWT, GetMeilisearchJWT } from "@/routes/member";
+import { SubscriptionSchema } from "@/schema";
 import { BetterAuth } from "@/services";
+
+const SubsCachedSchema = Schema.Struct({
+  subscriptions: Schema.Array(SubscriptionSchema),
+  activeSubscription: Schema.optional(SubscriptionSchema),
+});
+type SubsCached = typeof SubsCachedSchema.Type;
 
 export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
   handlers.handle(
@@ -52,7 +59,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         }
 
         const sessionUser = yield* Schema.decodeUnknown(SessionAndUser)(json).pipe(
-          Effect.mapError(() => new GenericError({ message: "Failed to decode session" })),
+          Effect.mapError(
+            (e) => new GenericError({ message: "Failed to decode session", cause: e }),
+          ),
         );
 
         const orgMemberSessionUser = yield* OrgMiddlewareImpl(db, redis, kv, () =>
@@ -76,7 +85,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             },
           ).pipe(
             Effect.onError((e) => Effect.logError("Error getting auth data", { cause: e })),
-            Effect.mapError(() => new GenericError({ message: "Failed to encode auth data" })),
+            Effect.mapError(
+              (e) => new GenericError({ message: "Failed to encode auth data", cause: e }),
+            ),
           );
         }
 
@@ -100,10 +111,22 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         const subsCached = yield* redis
           .get(`reintersect::{sessionData}::subsCached::${org.id}`)
           .pipe(
+            Effect.map((v) => (v ? JSON.parse(v) : null)),
             Effect.map(Option.fromNullable),
-            Effect.map(
-              Option.andThen((v) => JSON.parse(v) as Effect.Effect.Success<typeof subEffect>),
+            Effect.andThen(
+              Option.match({
+                onNone: () => Effect.succeed(Option.none<SubsCached>()),
+                onSome: (v) =>
+                  Schema.decodeUnknown(SubsCachedSchema)(v).pipe(
+                    Effect.map(Option.some),
+                    Effect.catchTag("ParseError", () => Effect.succeed(Option.none<SubsCached>())),
+                  ),
+              }),
             ),
+            Effect.mapError(
+              (e) => new GenericError({ message: "Failed to decode subs cached", cause: e }),
+            ),
+            Effect.tapError((e) => Effect.logError("Failed to decode subs cached", { cause: e })),
           );
 
         const featurebaseEffect = GetFeaturebaseJWT().pipe(
@@ -164,7 +187,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
           },
         ).pipe(
           Effect.onError((e) => Effect.log("Error getting auth data", { cause: e })),
-          Effect.mapError(() => new GenericError({ message: "Failed to encode auth data" })),
+          Effect.mapError(
+            (e) => new GenericError({ message: "Failed to encode auth data", cause: e }),
+          ),
         );
       },
       Effect.onError((e) => Effect.logError("Failed to handle user.getAuthData", { cause: e })),
