@@ -113,6 +113,7 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         const subsCached = yield* redis
           .get(`reintersect::{sessionData}::subsCached::${org.id}`)
           .pipe(
+            Effect.withSpan("getCachedSubs"),
             Effect.map((v) => (v ? parse(v) : null)),
             Effect.map(Option.fromNullable),
             Effect.andThen(

@@ -1,4 +1,5 @@
 import { type Headers as EffectHeaders, KeyValueStore } from "@effect/platform";
+import { sql } from "@reintersect/database/drizzle";
 import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError } from "@/errors";
@@ -16,6 +17,12 @@ export const OrgMiddlewareImpl = (
     function* ({ headers }: { headers?: EffectHeaders.Headers } = {}) {
       const { session, user } = yield* authMiddleware({ headers });
 
+      if (!session.activeOrganizationId) {
+        return yield* Effect.fail(
+          new UnauthorizedError({ message: "No active organization found" }),
+        );
+      }
+
       const orgCachedStore = kv.forSchema(OrgAndMember);
       const orgCached = yield* orgCachedStore
         .get(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
@@ -30,27 +37,38 @@ export const OrgMiddlewareImpl = (
         return orgCached.value;
       }
 
-      const org = yield* db.query.Organization.findFirst({
-        where: {
-          id: session.activeOrganizationId,
-        },
-        with: {
-          members: {
+      const prepared = yield* Effect.cached(
+        Effect.succeed(
+          db.query.Organization.findFirst({
             where: {
-              userId: user.id,
+              id: sql.placeholder("orgId"),
             },
-          },
-        },
-      }).pipe(
-        Effect.andThen(Option.fromNullable),
-        Effect.mapError(
-          (error) =>
-            new UnauthorizedError({
-              message: "Failed to find organization",
-              cause: error,
-            }),
+            with: {
+              members: {
+                where: {
+                  userId: sql.placeholder("userId"),
+                },
+              },
+            },
+          }).prepare(),
         ),
-      );
+      ).pipe(Effect.flatten);
+
+      const org = yield* prepared
+        .execute({
+          orgId: session.activeOrganizationId,
+          userId: user.id,
+        })
+        .pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(
+            (error) =>
+              new UnauthorizedError({
+                message: "Failed to find organization",
+                cause: error,
+              }),
+          ),
+        );
 
       yield* Effect.logTrace("Organization and member found", { org, member: org.members[0]! });
 

@@ -45,9 +45,10 @@ const STATIC_CODE_USERS = [
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
+    transaction: true,
   }),
   experimental: {
-    joins: false,
+    joins: true,
   },
   secondaryStorage,
   plugins: [

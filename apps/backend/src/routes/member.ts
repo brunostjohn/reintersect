@@ -3,6 +3,7 @@ import type { TokenSearchRules } from "meilisearch";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { sql } from "@reintersect/database/drizzle";
 import { Drizzle, Resend } from "@reintersect/effect";
 import {
   GenericError,
@@ -279,20 +280,30 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
       return { hash, token };
     }
 
-    const members = yield* db.query.Member.findMany({
-      where: {
+    const prepared = yield* Effect.cached(
+      Effect.succeed(
+        db.query.Member.findMany({
+          where: {
+            userId: sql.placeholder("userId"),
+            deactivated: false,
+          },
+          with: {
+            organization: true,
+          },
+        }),
+      ),
+    ).pipe(Effect.flatten);
+
+    const members = yield* prepared
+      .execute({
         userId: user.id,
-        deactivated: false,
-      },
-      with: {
-        organization: true,
-      },
-    }).pipe(
-      Effect.andThen(Array.map(({ organization }) => Option.fromNullable(organization))),
-      Effect.andThen(Array.filter(Option.isSome)),
-      Effect.andThen(Array.map(({ value }) => value)),
-      Effect.mapError(() => new DbError({ message: "Failed to get companies" })),
-    );
+      })
+      .pipe(
+        Effect.andThen(Array.map(({ organization }) => Option.fromNullable(organization))),
+        Effect.andThen(Array.filter(Option.isSome)),
+        Effect.andThen(Array.map(({ value }) => value)),
+        Effect.mapError(() => new DbError({ message: "Failed to get companies" })),
+      );
 
     const userData = {
       companies: members,
@@ -368,15 +379,25 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       return { token: tokenCached.value };
     }
 
-    const circlesIds = yield* db.query.TeamMember.findMany({
-      where: {
+    const prepared = yield* Effect.cached(
+      Effect.succeed(
+        db.query.TeamMember.findMany({
+          where: {
+            memberId: sql.placeholder("memberId"),
+            disabled: false,
+          },
+        }),
+      ),
+    ).pipe(Effect.flatten);
+
+    const circlesIds = yield* prepared
+      .execute({
         memberId: member.id,
-        disabled: false,
-      },
-    }).pipe(
-      Effect.mapError(() => new DbError({ message: "Failed to get circles" })),
-      Effect.andThen(Array.map(({ teamId }) => teamId)),
-    );
+      })
+      .pipe(
+        Effect.andThen(Array.map(({ teamId }) => teamId)),
+        Effect.mapError(() => new DbError({ message: "Failed to get circles" })),
+      );
 
     const searchRules = {
       circles: {

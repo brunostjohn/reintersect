@@ -5,6 +5,7 @@ import {
   eq,
   Member,
   ne,
+  sql,
   Team,
   TeamMessageBoardPostComment,
   User,
@@ -50,79 +51,126 @@ export const PostRPCLive = PostRPC.toLayer(
           );
         }
 
-        // validate that the user is allowed to view the post
-        const post = yield* db.query.TeamMessageBoardPost.findFirst({
-          where: {
-            id: postId,
-            team: {
-              orgId: org.id,
-            },
-          },
-        }).pipe(
-          Effect.mapError(() => new DbError({ message: "Failed to get post" })),
-          Effect.andThen(Option.fromNullable),
-          Effect.catchTags({
-            NoSuchElementException: () =>
-              Effect.fail(new UnauthorizedError({ message: "Post not found" })),
-          }),
-        );
+        const postPrepared = yield* Effect.cached(
+          Effect.succeed(
+            db.query.TeamMessageBoardPost.findFirst({
+              where: {
+                id: sql.placeholder("postId"),
+                team: {
+                  orgId: sql.placeholder("orgId"),
+                },
+              },
+            }),
+          ),
+        ).pipe(Effect.flatten);
 
-        const teamMember = yield* db.query.TeamMember.findFirst({
-          where: {
+        // validate that the user is allowed to view the post
+        const post = yield* postPrepared
+          .execute({
+            postId,
+            orgId: org.id,
+          })
+          .pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get post" })),
+            Effect.andThen(Option.fromNullable),
+            Effect.catchTags({
+              NoSuchElementException: () =>
+                Effect.fail(new UnauthorizedError({ message: "Post not found" })),
+            }),
+          );
+
+        const teamMemberPrepared = yield* Effect.cached(
+          Effect.succeed(
+            db.query.TeamMember.findFirst({
+              where: {
+                memberId: sql.placeholder("memberId"),
+                teamId: sql.placeholder("teamId"),
+                team: {
+                  orgId: sql.placeholder("orgId"),
+                },
+              },
+            }),
+          ),
+        ).pipe(Effect.flatten);
+
+        const teamMember = yield* teamMemberPrepared
+          .execute({
             memberId: member.id,
             teamId: post.teamId,
-            team: {
-              orgId: org.id,
-            },
-            disabled: false,
-          },
-        }).pipe(
-          Effect.mapError(() => new DbError({ message: "Failed to get team member" })),
-          Effect.andThen(Option.fromNullable),
-          Effect.catchTags({
-            NoSuchElementException: () =>
-              Effect.fail(new UnauthorizedError({ message: "Team member not found" })),
-          }),
-        );
-
-        yield* db.query.Member.findFirst({
-          where: {
-            id: teamMember.memberId,
-            deactivated: false,
-          },
-        }).pipe(
-          Effect.mapError(() => new DbError({ message: "Failed to get member" })),
-          Effect.andThen(Option.fromNullable),
-          Effect.catchTags({
-            NoSuchElementException: () =>
-              Effect.fail(new UnauthorizedError({ message: "Member not found" })),
-          }),
-        );
-
-        const highCommenters = yield* db
-          .select({
-            count: count(TeamMessageBoardPostComment.authorId),
-            authorId: TeamMessageBoardPostComment.authorId,
-            firstName: User.firstName,
-            lastName: User.lastName,
-            image: User.image,
+            orgId: org.id,
           })
-          .from(TeamMessageBoardPostComment)
-          .innerJoin(Member, eq(Member.id, TeamMessageBoardPostComment.authorId))
-          .innerJoin(User, eq(User.id, Member.userId))
-          .innerJoin(Team, eq(Team.id, post.teamId))
-          .where(
-            and(
-              eq(TeamMessageBoardPostComment.postId, postId),
-              ne(User.firstName, "null"),
-              ne(User.lastName, "null"),
-              ne(Member.deactivated, true),
-              eq(Team.orgId, org.id),
-            ),
-          )
-          .groupBy(TeamMessageBoardPostComment.authorId, User.firstName, User.lastName, User.image)
-          .orderBy(desc(count(TeamMessageBoardPostComment.authorId)))
-          .limit(3)
+          .pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get team member" })),
+            Effect.andThen(Option.fromNullable),
+            Effect.catchTags({
+              NoSuchElementException: () =>
+                Effect.fail(new UnauthorizedError({ message: "Team member not found" })),
+            }),
+          );
+
+        const memberPrepared = yield* Effect.cached(
+          Effect.succeed(
+            db.query.Member.findFirst({
+              where: {
+                id: sql.placeholder("memberId"),
+                deactivated: false,
+              },
+            }),
+          ),
+        ).pipe(Effect.flatten);
+
+        yield* memberPrepared
+          .execute({
+            memberId: teamMember.memberId,
+          })
+          .pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+            Effect.andThen(Option.fromNullable),
+            Effect.catchTags({
+              NoSuchElementException: () =>
+                Effect.fail(new UnauthorizedError({ message: "Member not found" })),
+            }),
+          );
+
+        const highCommentersPrepared = yield* Effect.cached(
+          Effect.succeed(
+            db
+              .select({
+                count: count(TeamMessageBoardPostComment.authorId),
+                authorId: TeamMessageBoardPostComment.authorId,
+                firstName: User.firstName,
+                lastName: User.lastName,
+                image: User.image,
+              })
+              .from(TeamMessageBoardPostComment)
+              .innerJoin(Member, eq(Member.id, TeamMessageBoardPostComment.authorId))
+              .innerJoin(User, eq(User.id, Member.userId))
+              .innerJoin(Team, eq(Team.id, post.teamId))
+              .where(
+                and(
+                  eq(TeamMessageBoardPostComment.postId, sql.placeholder("postId")),
+                  ne(User.firstName, "null"),
+                  ne(User.lastName, "null"),
+                  ne(Member.deactivated, true),
+                  eq(Team.orgId, sql.placeholder("orgId")),
+                ),
+              )
+              .groupBy(
+                TeamMessageBoardPostComment.authorId,
+                User.firstName,
+                User.lastName,
+                User.image,
+              )
+              .orderBy(desc(count(TeamMessageBoardPostComment.authorId)))
+              .limit(3),
+          ),
+        ).pipe(Effect.flatten);
+
+        const highCommenters = yield* highCommentersPrepared
+          .execute({
+            postId,
+            orgId: org.id,
+          })
           .pipe(
             Effect.onError((e) => Effect.logError("Failed to get high commenters", e)),
             Effect.mapError(() => new DbError({ message: "Failed to get high commenters" })),

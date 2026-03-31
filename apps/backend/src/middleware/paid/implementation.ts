@@ -1,6 +1,6 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
-import { and, desc, eq, inArray, Subscription } from "@reintersect/database/drizzle";
+import { and, desc, eq, inArray, Subscription, sql } from "@reintersect/database/drizzle";
 import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
@@ -41,21 +41,32 @@ export const PaidMiddlewareImpl = (
         return paidCached.value;
       }
 
-      yield* db
-        .select()
-        .from(Subscription)
-        .where(
-          and(
-            eq(Subscription.referenceId, org.id),
-            inArray(Subscription.status, ["active", "past_due"]),
-          ),
-        )
-        .orderBy(desc(Subscription.createdAt))
-        .limit(1)
+      const prepared = yield* Effect.cached(
+        Effect.succeed(
+          db
+            .select()
+            .from(Subscription)
+            .where(
+              and(
+                eq(Subscription.referenceId, sql.placeholder("orgId")),
+                inArray(Subscription.status, ["active", "past_due"]),
+              ),
+            )
+            .orderBy(desc(Subscription.createdAt))
+            .limit(1)
+            .prepare(),
+        ),
+      ).pipe(Effect.flatten);
+
+      yield* prepared
+        .execute({
+          orgId: org.id,
+          userId: user.id,
+        })
         .pipe(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(
-            () =>
+            (error) =>
               new UnpaidError({
                 message: "Failed to find subscription",
               }),
