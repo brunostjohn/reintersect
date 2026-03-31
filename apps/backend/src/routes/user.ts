@@ -132,7 +132,9 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             },
           );
 
-        if (Option.isSome(subsCached)) {
+        if (Option.isNone(subsCached)) {
+          yield* Effect.logDebug("Setting subs cached", { subscriptions, activeSubscription });
+
           yield* redis.set(
             `reintersect::{sessionData}::subsCached::${org.id}`,
             JSON.stringify({ subscriptions, activeSubscription }),
