@@ -128,6 +128,7 @@
   },
   "dependencies": {
     "pino": "catalog:",
-    "@axiomhq/pino": "catalog:"
+    "@axiomhq/pino": "catalog:",
+    "ioredis": "catalog:"
   }
 }
