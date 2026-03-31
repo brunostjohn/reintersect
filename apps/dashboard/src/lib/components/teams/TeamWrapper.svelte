@@ -30,7 +30,7 @@
   const bannerUrl = $derived(
     thisCircleQuery.current?.image
       ? getRedirectUrl("banner", thisCircleQuery.current?.image)
-      : undefined,
+      : `https://avatar.vercel.sh/${slug}`,
   );
 
   const canEdit = $derived(
