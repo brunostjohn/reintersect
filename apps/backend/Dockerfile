@@ -7,4 +7,4 @@ WORKDIR /prod/backend
 ARG APP_ENV=production
 ENV APP_ENV=${APP_ENV}
 EXPOSE 3000
-CMD ["bun", "run", "dist/server/index.js"]
+CMD ["bun", "run", "app-dist/index.js"]
