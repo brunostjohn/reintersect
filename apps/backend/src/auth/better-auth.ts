@@ -8,7 +8,7 @@ import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
 import { stripe as stripePlugin } from "@better-auth/stripe";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { eq, Organization, Waitlist } from "@reintersect/database/drizzle";
+import { eq, Organization, sql, Waitlist } from "@reintersect/database/drizzle";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
@@ -16,10 +16,11 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
 import { customSession, emailOTP, organization } from "better-auth/plugins";
 import { Duration, Effect } from "effect";
+import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
 import { secondaryStorage } from "@/auth/redisStorage";
 import { waitlistPlugin } from "@/auth/waitlist";
-import { drizzle, prisma } from "@/db";
+import { bunRedis, drizzle, prisma } from "@/db";
 import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
 import { getFile } from "@/fs";
@@ -41,6 +42,26 @@ const STATIC_CODE_USERS = [
   "demo@ycombinator.com",
   "demo2@ycombinator.com",
 ];
+
+const preparedMember = drizzle.query.Member.findFirst({
+  where: {
+    userId: sql.placeholder("userId"),
+  },
+}).prepare();
+
+const preparedMemberWithOrg = drizzle.query.Member.findFirst({
+  where: {
+    userId: sql.placeholder("userId"),
+    organizationId: sql.placeholder("organizationId"),
+  },
+}).prepare();
+
+const preparedOrganization = drizzle.query.Member.findFirst({
+  where: {
+    organizationId: sql.placeholder("organizationId"),
+    userId: sql.placeholder("userId"),
+  },
+}).prepare();
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -68,12 +89,28 @@ export const auth = betterAuth({
       }
 
       try {
-        const member = await drizzle.query.Member.findFirst({
-          where: {
-            organizationId: orgId,
-            userId: user.id,
-          },
+        const cachedMember = await bunRedis.get(
+          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
+        );
+        const cachedMemberParsed = cachedMember ? parse<{ id: string }>(cachedMember) : null;
+
+        if (cachedMemberParsed) {
+          return {
+            session: { ...session, activeMemberId: cachedMemberParsed.id },
+            user,
+          };
+        }
+        const member = await preparedMemberWithOrg.execute({
+          userId: user.id,
+          organizationId: orgId,
         });
+
+        await bunRedis.set(
+          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
+          stringify({ id: member?.id }),
+          "EX",
+          Duration.days(7).pipe(Duration.toSeconds),
+        );
 
         return {
           session: { ...session, activeMemberId: member?.id },
@@ -192,17 +229,47 @@ export const auth = betterAuth({
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);
 
-            const org = await drizzle.query.Member.findFirst({
-              where: {
-                organizationId: referenceId,
-                userId: user.id,
-              },
+            const cachedOrg = await bunRedis.get(
+              `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
+            );
+            const cachedOrgParsed = cachedOrg
+              ? parse<{ id: string; role: string }>(cachedOrg)
+              : null;
+
+            if (cachedOrgParsed) {
+              span.setAttribute("org.id", cachedOrgParsed.id);
+              span.setAttribute("org.role", cachedOrgParsed.role);
+
+              if (cachedOrgParsed.role === "admin" || cachedOrgParsed.role === "owner") {
+                log.debug("Admin or owner, allowed");
+                return true;
+              }
+
+              if (action === "list-subscription") {
+                // allow members to list their subscription
+                return true;
+              }
+
+              log.debug("Not allowed");
+              return false;
+            }
+
+            const org = await preparedOrganization.execute({
+              organizationId: referenceId,
+              userId: user.id,
             });
 
             if (!org) {
               log.warn({ user, referenceId, action }, "User not found in organization");
               return false;
             }
+
+            await bunRedis.set(
+              `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
+              stringify({ id: org?.id, role: org?.role }),
+              "EX",
+              Duration.days(7).pipe(Duration.toSeconds),
+            );
 
             span.setAttribute("org.id", org?.id);
             span.setAttribute("org.role", org?.role);
@@ -386,10 +453,8 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
-            const member = await drizzle.query.Member.findFirst({
-              where: {
-                userId: session.userId,
-              },
+            const member = await preparedMember.execute({
+              userId: session.userId,
             });
 
             span.setAttribute("organization.id", member?.organizationId);
