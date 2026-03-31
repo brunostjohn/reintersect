@@ -40,7 +40,8 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
                 response: HttpServerResponse.fromWeb(await r.clone()),
                 json: await r.json(),
               }),
-              catch: (error) => new GenericError({ message: "Failed to get session" }),
+              catch: (error) =>
+                new GenericError({ message: "Failed to get session", cause: error }),
             }),
           ),
         );
