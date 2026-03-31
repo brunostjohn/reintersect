@@ -18,7 +18,7 @@ import {
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
-import { Duration, Effect, Layer, Logger, LogLevel } from "effect";
+import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "@/api";
 import { LoggerLayer } from "@/log";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
@@ -118,7 +118,7 @@ const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPC
         : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
-      maxAge: Duration.hours(2).pipe(Duration.toSeconds),
+      maxAge: 7200,
     }),
   ),
 );
