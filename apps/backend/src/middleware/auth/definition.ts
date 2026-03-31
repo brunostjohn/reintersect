@@ -5,7 +5,7 @@ import { BetterAuthError, UnauthorizedError } from "@/errors";
 
 export const SessionSchema = Schema.Struct({
   userId: Schema.String,
-  activeOrganizationId: Schema.optional(Schema.String),
+  activeOrganizationId: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
 });
 
 export const UserSchema = Schema.Struct({
