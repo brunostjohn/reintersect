@@ -120,15 +120,16 @@ catalog:
   '@rocicorp/logger': 5.4.0
   '@rocicorp/resolver': 1.0.2
   '@rocicorp/zero': 0.26.1
-  '@sentry/bun': 10.19.0
+  '@sentry/bun': 10.46.0
   '@sentry/bundler-plugin-core': 4.6.1
-  '@sentry/core': 10.19.0
-  '@sentry/node': 10.19.0
+  '@sentry/core': 10.46.0
+  '@sentry/effect': 10.46.0
+  '@sentry/node': 10.46.0
   'cross-env': ^10.0.0
-  '@sentry/opentelemetry': 10.19.0
+  '@sentry/opentelemetry': 10.46.0
   '@sentry/opentelemetry-node': ^7.114.0
-  '@sentry/profiling-node': 10.19.0
-  '@sentry/sveltekit': 10.39.0
+  '@sentry/profiling-node': 10.46.0
+  '@sentry/sveltekit': 10.46.0
   '@sinclair/typebox': 0.34.41
   '@standard-schema/spec': 1.0.0
   '@sveltejs/adapter-auto': 7.0.1
