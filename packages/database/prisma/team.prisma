@@ -14,8 +14,8 @@ model Team {
 
   @@index([id])
   @@index([slug])
-  @@index([orgId])
   @@index([slug, orgId])
+  @@index([orgId])
 }
 
 model TeamMessageBoardPost {
@@ -40,6 +40,8 @@ model TeamMessageBoardPost {
   searchedFor SearchQuery[]
 
   @@index([id])
+  @@index([teamId, createdAt(sort: Desc)])
+  @@index([authorId, createdAt(sort: Desc)])
 }
 
 model TeamMessageBoardPostResolution {
@@ -69,9 +71,9 @@ model TeamMessageBoardPostSubscriber {
 
   @@index([id])
   @@index([postId])
-  @@index([teamMemberId])
-  @@index([postId, teamMemberId])
   @@index([lastSeenReplyId])
+  @@index([postId, teamMemberId])
+  @@index([teamMemberId])
 }
 
 model TeamMessageBoardPostComment {
@@ -97,6 +99,10 @@ model TeamMessageBoardPostComment {
 
   @@index([id])
   @@index([postId])
+  @@index([postId, repliesToId, createdAt(sort: Asc)])
+  @@index([postId, createdAt(sort: Asc)])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@index([repliesToId, createdAt(sort: Asc)])
 }
 
 model TeamMessageBoardPostCommentThreadSubscriber {
@@ -112,9 +118,9 @@ model TeamMessageBoardPostCommentThreadSubscriber {
 
   @@index([id])
   @@index([commentId])
-  @@index([teamMemberId])
-  @@index([commentId, teamMemberId])
   @@index([lastSeenSubreplyId])
+  @@index([commentId, teamMemberId])
+  @@index([teamMemberId])
 }
 
 model TeamMessageBoardPostCommentResolution {
@@ -163,6 +169,9 @@ model TeamMember {
   @@index([teamId])
   @@index([memberId])
   @@index([teamId, memberId])
+  @@index([teamId, disabled, createdAt(sort: Desc)])
+  @@index([memberId, disabled])
+  @@index([teamId, memberId, disabled])
 }
 
 enum TeamRole {
