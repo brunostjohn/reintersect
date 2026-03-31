@@ -5,8 +5,6 @@ export const env = createValidatedEnv(
   Schema.Struct({
     DATABASE_URL: Schema.String,
     REDIS_URL: Schema.String,
-    UPSTASH_REDIS_REST_URL: Schema.String,
-    UPSTASH_REDIS_REST_TOKEN: Schema.String,
     APP_ENV: Schema.String.pipe(
       Schema.propertySignature,
       Schema.withConstructorDefault(() => "development"),

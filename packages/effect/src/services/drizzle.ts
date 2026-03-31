@@ -4,12 +4,12 @@ import type { ConfigError } from "effect/ConfigError";
 import type { Scope } from "effect/Scope";
 import { PgClient } from "@effect/sql-pg";
 import {
+  bunRedisCache,
   EffectCache,
   EffectLogger,
   PgDrizzle,
   relations,
   type schema,
-  upstashCache,
 } from "@reintersect/database/drizzle";
 import { Config, Context, Redacted } from "effect";
 import * as Effect from "effect/Effect";
@@ -49,13 +49,11 @@ export class Drizzle extends Context.Tag("@reintersect/effect/services/drizzle")
 export const DrizzleLive = Layer.effect(
   Drizzle,
   Effect.gen(function* () {
-    const url = yield* Config.redacted("UPSTASH_REDIS_REST_URL");
-    const token = yield* Config.redacted("UPSTASH_REDIS_REST_TOKEN");
+    const redisUrl = yield* Config.redacted("REDIS_URL");
+    const { RedisClient } = yield* Effect.promise(() => import("bun"));
+    const redis = new RedisClient(Redacted.value(redisUrl));
 
-    const cache = upstashCache({
-      url: Redacted.value(url),
-      token: Redacted.value(token),
-    });
+    const cache = bunRedisCache({ redis, global: true });
 
     return yield* PgDrizzle.make<typeof schema, typeof relations>({ relations }).pipe(
       Effect.provide(EffectLogger.layer),
