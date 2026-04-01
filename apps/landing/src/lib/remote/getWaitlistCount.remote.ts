@@ -9,6 +9,6 @@ export const getWaitlistCount = effectQuery(
 
     const count = yield* db.waitlist.count({});
 
-    return count + 107;
+    return count + 407;
   }),
 );
