@@ -6,7 +6,7 @@
     delay?: number;
   }
 
-  const { children, delay = 100 }: Props = $props();
+  const { children, delay = 800 }: Props = $props();
 
   let visible = $state(false);
 

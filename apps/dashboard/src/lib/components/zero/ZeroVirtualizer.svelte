@@ -201,7 +201,7 @@ Example usage:
     basePageSize = 20,
     containerless = false,
     itemSize,
-    delayLoaders = Duration.millis(100),
+    delayLoaders = Duration.millis(800),
     error,
     skeleton,
     loadingFirstItems,
