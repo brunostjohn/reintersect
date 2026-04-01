@@ -98,7 +98,23 @@ export const Rivet = HttpLayerRouter.route(
   Effect.fn("rivet.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
-      const rivetRes = yield* Effect.promise(async () => await registry.handler(webReq));
+      const transformedReq = yield* Effect.sync(
+        () =>
+          new Request(webReq.url.replace("/rivet", "/"), {
+            method: webReq.method,
+            keepalive: webReq.keepalive,
+            headers: webReq.headers,
+            body: webReq.body,
+            redirect: webReq.redirect,
+            integrity: webReq.integrity,
+            signal: null,
+            credentials: webReq.credentials,
+            mode: webReq.mode,
+            referrer: webReq.referrer,
+            referrerPolicy: webReq.referrerPolicy,
+          }),
+      );
+      const rivetRes = yield* Effect.promise(async () => await registry.handler(transformedReq));
       return HttpServerResponse.fromWeb(rivetRes);
     },
     Effect.onError((e) => Effect.logError("Failed to handle rivet.route", { cause: e })),
