@@ -13,7 +13,7 @@ import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { customSession, emailOTP, organization } from "better-auth/plugins";
 import { Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
@@ -453,6 +453,19 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
+            const lastOrg = await bunRedis.get(
+              `reintersect::{better-auth}::lastOrg::${session.userId}`,
+            );
+
+            if (lastOrg) {
+              return {
+                data: {
+                  ...session,
+                  activeOrganizationId: lastOrg,
+                },
+              };
+            }
+
             const member = await preparedMember.execute({
               userId: session.userId,
             });
@@ -474,6 +487,23 @@ export const auth = betterAuth({
       startSpan({ op: "auth.middleware", name: "provideImage" }, async (span) => {
         span.setAttribute("http.request.method", ctx.request?.method);
         span.setAttribute("internal.service", "better-auth");
+
+        if (
+          ctx.path === "/organization/set-active" &&
+          ctx.body &&
+          "organizationId" in ctx.body &&
+          typeof ctx.body.organizationId === "string" &&
+          ctx.context.returned
+        ) {
+          const { organizationId } = ctx.body;
+          const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
+
+          if (!user?.id) return;
+
+          await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
+
+          return ctx.context.returned;
+        }
 
         if (ctx.path !== "/get-session") {
           return;
