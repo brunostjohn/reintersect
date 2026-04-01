@@ -1,3 +1,4 @@
+import type { createReactiveContext } from "$lib/hooks/createReactiveContext.svelte";
 import {
   type AsyncActionOptions,
   type AsyncActionStatus,
@@ -8,5 +9,5 @@ import { useSkeleton } from "$lib/hooks/useSkeleton.svelte";
 import { useStaticDocument } from "$lib/hooks/useStaticDocument.svelte";
 import { useTimestamp } from "$lib/hooks/useTimestamp.svelte";
 
-export type { AsyncActionOptions, AsyncActionStatus };
+export type { AsyncActionOptions, AsyncActionStatus, createReactiveContext };
 export { useAsyncAction, useDerivedWithDtor, useSkeleton, useStaticDocument, useTimestamp };
