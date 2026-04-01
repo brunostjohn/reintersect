@@ -1971,6 +1971,9 @@ importers:
       botid:
         specifier: ^1.5.10
         version: 1.5.10(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react@19.2.3)
+      ioredis:
+        specifier: 'catalog:'
+        version: 5.2.2
       resend:
         specifier: 'catalog:'
         version: 6.9.1(@react-email/render@2.0.4(react-dom@19.2.3(react@19.2.3))(react@19.2.3))
@@ -1986,7 +1989,7 @@ importers:
     devDependencies:
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)

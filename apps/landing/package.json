@@ -42,7 +42,6 @@
     "@vitest/coverage-v8": "catalog:",
     "autoprefixer": "catalog:",
     "effect": "catalog:",
-
     "fuse.js": "catalog:",
     "jsdom": "catalog:",
     "mode-watcher": "catalog:",
@@ -68,6 +67,7 @@
     "resend": "catalog:",
     "svelte-meta-tags": "catalog:",
     "torph": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "ioredis": "catalog:"
   }
 }
