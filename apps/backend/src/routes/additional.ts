@@ -85,7 +85,25 @@ export const RivetRoot = HttpLayerRouter.route(
   Effect.fn("rivet-root.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
-      const rivetRootRes = yield* Effect.promise(async () => await registry.handler(webReq));
+      const transformedReq = yield* Effect.sync(
+        () =>
+          new Request(webReq.url.replace("/rivet", "/"), {
+            method: webReq.method,
+            keepalive: webReq.keepalive,
+            headers: webReq.headers,
+            body: webReq.body,
+            redirect: webReq.redirect,
+            integrity: webReq.integrity,
+            signal: null,
+            credentials: webReq.credentials,
+            mode: webReq.mode,
+            referrer: webReq.referrer,
+            referrerPolicy: webReq.referrerPolicy,
+          }),
+      );
+      const rivetRootRes = yield* Effect.promise(
+        async () => await registry.handler(transformedReq),
+      );
       return HttpServerResponse.fromWeb(rivetRootRes);
     },
     Effect.onError((e) => Effect.logError("Failed to handle rivet-root.route", { cause: e })),
