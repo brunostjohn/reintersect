@@ -81,29 +81,11 @@ export const BetterAuth = HttpLayerRouter.route(
 
 export const RivetRoot = HttpLayerRouter.route(
   "*",
-  "/rivet",
+  "/api/rivet",
   Effect.fn("rivet-root.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
-      const transformedReq = yield* Effect.sync(
-        () =>
-          new Request(webReq.url.replace("/rivet", "/"), {
-            method: webReq.method,
-            keepalive: webReq.keepalive,
-            headers: webReq.headers,
-            body: webReq.body,
-            redirect: webReq.redirect,
-            integrity: webReq.integrity,
-            signal: null,
-            credentials: webReq.credentials,
-            mode: webReq.mode,
-            referrer: webReq.referrer,
-            referrerPolicy: webReq.referrerPolicy,
-          }),
-      );
-      const rivetRootRes = yield* Effect.promise(
-        async () => await registry.handler(transformedReq),
-      );
+      const rivetRootRes = yield* Effect.promise(async () => await registry.handler(webReq));
       return HttpServerResponse.fromWeb(rivetRootRes);
     },
     Effect.onError((e) => Effect.logError("Failed to handle rivet-root.route", { cause: e })),
@@ -112,27 +94,11 @@ export const RivetRoot = HttpLayerRouter.route(
 
 export const Rivet = HttpLayerRouter.route(
   "*",
-  "/rivet/*",
+  "/api/rivet/*",
   Effect.fn("rivet.route")(
     function* (request) {
       const webReq = yield* HttpServerRequest.toWeb(request);
-      const transformedReq = yield* Effect.sync(
-        () =>
-          new Request(webReq.url.replace("/rivet", "/"), {
-            method: webReq.method,
-            keepalive: webReq.keepalive,
-            headers: webReq.headers,
-            body: webReq.body,
-            redirect: webReq.redirect,
-            integrity: webReq.integrity,
-            signal: null,
-            credentials: webReq.credentials,
-            mode: webReq.mode,
-            referrer: webReq.referrer,
-            referrerPolicy: webReq.referrerPolicy,
-          }),
-      );
-      const rivetRes = yield* Effect.promise(async () => await registry.handler(transformedReq));
+      const rivetRes = yield* Effect.promise(async () => await registry.handler(webReq));
       return HttpServerResponse.fromWeb(rivetRes);
     },
     Effect.onError((e) => Effect.logError("Failed to handle rivet.route", { cause: e })),
