@@ -1,5 +1,5 @@
 import { adminAc } from "better-auth/plugins/organization/access";
-import { ac } from "./permissions";
+import { ac } from "@/auth/acl/permissions";
 
 export const adminRole = ac.newRole({
   ...adminAc.statements,

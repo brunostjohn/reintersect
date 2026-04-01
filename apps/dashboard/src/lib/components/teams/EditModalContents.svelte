@@ -1,17 +1,19 @@
 <script lang="ts" module>
-  import { Pencil, Users } from "@reintersect/ui/icons";
-  import EditModalGeneral from "./EditModalGeneral.svelte";
-  import EditModalMembers from "./EditModalMembers.svelte";
+import type { Component } from "svelte";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Users from "@lucide/svelte/icons/users";
+  import EditModalGeneral from "$lib/components/teams/EditModalGeneral.svelte";
+  import EditModalMembers from "$lib/components/teams/EditModalMembers.svelte";
 
   export const PAGES = {
     general: {
       name: "General",
-      icon: Pencil,
+      icon: Pencil as Component,
       contents: EditModalGeneral,
     },
     members: {
       name: "Members",
-      icon: Users,
+      icon: Users as Component,
       contents: EditModalMembers,
     },
   } as const;
@@ -51,6 +53,7 @@
                   {#snippet child({ props })}
                     <button
                       {...props}
+                      type="button"
                       onclick={() => (currentPage.current = name as keyof typeof PAGES)}
                     >
                       <Icon />

@@ -1,8 +1,8 @@
 diff --git a/dist/index.mjs b/dist/index.mjs
-index cda92b312e46b71c9d5dffa7a75569574a8117fa..750613a2b65858d2fe682d68a6ab8f0fe204d1ae 100644
+index 10cead742ed0f2900e52a1970f8e35ed5b961649..2116cd7f2c845faea9ff65b4016778409069a597 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -47,7 +47,7 @@ async function getPlanByName(options, name) {
+@@ -62,7 +62,7 @@ async function getPlanByName(options, name) {
  * Checks if a subscription is in an available state (active or trialing)
  */
  function isActiveOrTrialing(sub) {
@@ -11,16 +11,3 @@ index cda92b312e46b71c9d5dffa7a75569574a8117fa..750613a2b65858d2fe682d68a6ab8f0f
  }
  /**
  * Check if a subscription is scheduled to be canceled (DB subscription object)
-diff --git a/src/utils.ts b/src/utils.ts
-index fe3352ba07b9076a782d669b602e7ef48d71441f..1b0854ce733a3973be8d2a7bebeafeb6dc7874e2 100644
---- a/src/utils.ts
-+++ b/src/utils.ts
-@@ -41,7 +41,7 @@ export async function getPlanByName(options: StripeOptions, name: string) {
- export function isActiveOrTrialing(
- 	sub: Subscription | Stripe.Subscription,
- ): boolean {
--	return sub.status === "active" || sub.status === "trialing";
-+	return sub.status === "active" || sub.status === "trialing" || sub.status === "past_due";
- }
- 
- /**

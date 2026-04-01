@@ -1,27 +1,38 @@
 import {
   HttpApi,
-  HttpApiGroup,
   HttpApiEndpoint,
+  HttpApiError,
+  HttpApiGroup,
   HttpApiSchema,
   Multipart,
-  HttpApiError,
 } from "@effect/platform";
-import { Schema } from "effect";
-import { AuthMiddleware, OrgMiddleware, PaidMiddleware } from "./middleware/definitions";
 import {
-  DbError,
+  AssertionError,
   GenericError,
-  MemberHasNoAccessToAssetError,
-  NotFoundError,
-  HashError,
-  UnauthorizedError,
-  BetterAuthError,
-  PosthogError,
-  S3Error,
   MeilisearchError,
-} from "./errors";
-import { UserSchema } from "./middleware/definitions";
-import { AssertionError } from "./effectUtils";
+  NotFoundError,
+  PosthogError,
+  RedisError,
+  S3Error,
+} from "@reintersect/effect/errors";
+import { Schema } from "effect";
+import {
+  BetterAuthError,
+  DbError,
+  HashError,
+  MemberHasNoAccessToAssetError,
+  UnauthorizedError,
+} from "@/errors";
+import {
+  AuthMiddleware,
+  MemberSchema,
+  OrgMiddleware,
+  OrgSchema,
+  PaidMiddleware,
+  SessionSchema,
+  UserSchema,
+} from "@/middleware/definitions";
+import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
@@ -263,11 +274,65 @@ export const ZeroApi = HttpApiGroup.make("Zero")
       .middleware(OrgMiddleware),
   );
 
-export const Api = HttpApi.make("Api")
+export const PartialAuthData = Schema.Struct({
+  _tag: Schema.Literal("Partial"),
+  session: SessionSchema,
+  user: UserSchema,
+});
+
+export const FullAuthData = Schema.Struct({
+  _tag: Schema.Literal("Full"),
+  session: SessionSchema,
+  user: UserSchema,
+  org: OrgSchema,
+  member: MemberSchema,
+  featurebase: TokenSchema,
+  intercom: TokenHashSchema,
+  meilisearch: TokenSchema,
+  subscriptions: Schema.Array(SubscriptionSchema),
+  activeSubscription: Schema.optional(SubscriptionSchema),
+});
+
+export const AuthData = Schema.Union(PartialAuthData, FullAuthData);
+
+export const UserApi = HttpApiGroup.make("User").add(
+  HttpApiEndpoint.get("getAuthData", "/user/auth-data")
+    .addSuccess(AuthData)
+    .addError(BetterAuthError)
+    .addError(GenericError)
+    .addError(DbError)
+    .addError(RedisError)
+    .addError(UnauthorizedError)
+    .addError(HashError)
+    .addError(S3Error)
+    .addError(MeilisearchError),
+);
+
+export const TestApi = HttpApiGroup.make("Test").add(
+  HttpApiEndpoint.post("createTestMember", "/test/create-member")
+    .setPayload(
+      Schema.Struct({
+        email: Schema.String,
+        firstName: Schema.String,
+        lastName: Schema.String,
+        organizationId: Schema.String,
+      }),
+    )
+    .addSuccess(Schema.Struct({ email: Schema.String }))
+    .addError(UnauthorizedError)
+    .addError(GenericError),
+);
+
+const BaseApi = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
   .add(MemberApi)
   .add(OnboardingApi)
   .add(OrganisationApi)
   .add(TeamApi)
-  .add(ZeroApi);
+  .add(ZeroApi)
+  .add(UserApi);
+
+// Evil: im coming back for you!
+export const Api =
+  typeof process !== "undefined" && process?.env?.IN_PLAYWRIGHT ? BaseApi.add(TestApi) : BaseApi;

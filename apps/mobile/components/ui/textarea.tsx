@@ -1,7 +1,7 @@
 import { Platform, TextInput, type TextInputProps } from "react-native";
 import { cn } from "@/lib/utils";
 
-function Root({
+function Textarea({
   className,
   multiline = true,
   numberOfLines = Platform.select({ web: 2, native: 8 }), // On web, numberOfLines also determines initial height. On native, it determines the maximum height.
@@ -27,4 +27,4 @@ function Root({
   );
 }
 
-export { Root };
+export { Textarea };

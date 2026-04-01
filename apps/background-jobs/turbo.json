@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "dev": {
+      "persistent": true,
+      "dependsOn": [
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ]
+    },
+    "build": {
+      "dependsOn": [
+        "codegen",
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ],
+      "outputs": ["app-dist/**"],
+      "env": ["SENTRY_AUTH_TOKEN"]
+    },
+    "codegen": {
+      "dependsOn": [
+        "^codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/database#codegen"
+      ],
+      "outputs": ["dist/**"]
+    }
+  }
+}

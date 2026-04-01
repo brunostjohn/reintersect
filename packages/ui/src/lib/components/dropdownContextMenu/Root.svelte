@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { Dropdown, ContextMenu } from "$lib/components/ui";
   import type { Snippet } from "svelte";
   import { setContext } from "svelte";
-
-  import DropdownMenuContext from "./utils/DropdownMenuContext.svelte";
-  import ContextMenuContext from "./utils/ContextMenuContext.svelte";
+  import ContextMenuContext from "$lib/components/dropdownContextMenu/utils/ContextMenuContext.svelte";
   import {
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
-  } from "./utils/contextKeys";
+  } from "$lib/components/dropdownContextMenu/utils/contextKeys";
+  import DropdownMenuContext from "$lib/components/dropdownContextMenu/utils/DropdownMenuContext.svelte";
+  import { ContextMenu, Dropdown } from "$lib/components/ui";
 
   interface Props {
     children?: Snippet;
@@ -61,9 +60,7 @@
   }}
   {dir}
 >
-  <DropdownMenuContext>
-    {@render children?.()}
-  </DropdownMenuContext>
+  <DropdownMenuContext> {@render children?.()} </DropdownMenuContext>
 </Dropdown.Root>
 
 <ContextMenu.Root

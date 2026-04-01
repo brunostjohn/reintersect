@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { cn, toggleVariants, Tooltip } from "@reintersect/ui";
-  import type { Snippet } from "svelte";
+  import type { Tiptap } from "@reintersect/ui/tiptap";
   import type { Editor } from "@tiptap/core";
-  import type { Tiptap } from "@reintersect/ui";
+  import type { Snippet } from "svelte";
+  import { cn, Tooltip, toggleVariants } from "@reintersect/ui";
 
   interface Props {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +32,7 @@
   const optionKey = "⌥";
 
   const modifier = $derived(
-    (command ? commandKey : "") + (shift ? shiftKey : "") + (option ? optionKey : "")
+    (command ? commandKey : "") + (shift ? shiftKey : "") + (option ? optionKey : ""),
   );
   const modifierKey = $derived(modifier + key);
 </script>
@@ -41,9 +41,10 @@
   <Tooltip.Trigger>
     {#snippet child({ props })}
       <button
+        type="button"
         {...props}
         class={cn(
-          toggleVariants({ variant: "ghost" }),
+          toggleVariants({ variant: "outline" }),
           "hover:bg-opacity-50 data-[state=on]:bg-opacity-50"
         )}
         onclick={() => {
@@ -58,8 +59,6 @@
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
     <p>{@render children()}</p>
-    <span class="rounded-md bg-muted px-2 py-1 text-xs">
-      {modifierKey}
-    </span>
+    <span class="rounded-md bg-muted px-2 py-1 text-xs"> {modifierKey} </span>
   </Tooltip.Content>
 </Tooltip.Root>

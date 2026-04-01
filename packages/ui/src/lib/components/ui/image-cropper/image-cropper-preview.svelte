@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Upload } from "lucide-svelte";
+  import type { ImageCropperPreviewProps } from "$lib/components/ui/image-cropper/types";
+  import Upload from "@lucide/svelte/icons/upload";
   import * as Avatar from "$lib/components/ui/avatar";
-  import type { ImageCropperPreviewProps } from "./types";
-  import { useImageCropperPreview } from "./image-cropper.svelte.js";
+  import { useImageCropperPreview } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
   import { cn } from "$lib/utils";
 
   const { child, class: className }: ImageCropperPreviewProps = $props();

@@ -1,5 +1,7 @@
+/// <reference types="@rn-primitives/types" />
+
 import * as AspectRatioPrimitive from "@rn-primitives/aspect-ratio";
 
-const Root = AspectRatioPrimitive.Root;
+const AspectRatio = AspectRatioPrimitive.Root;
 
-export { Root };
+export { AspectRatio };

@@ -1,0 +1,30 @@
+import { defineConfig } from "tsdown";
+
+export default defineConfig({
+  entry: ["src/index.ts"],
+  clean: false,
+  tsconfig: "./tsconfig.json",
+  dts: { enabled: true, sourcemap: true },
+  sourcemap: true,
+  inlineOnly: [
+    "react",
+    "@react-email/body",
+    "@react-email/button",
+    "prismjs",
+    "@react-email/code-block",
+    "@react-email/code-inline",
+    "@react-email/container",
+    "@react-email/font",
+    "@react-email/head",
+    "@react-email/heading",
+    "@react-email/hr",
+    "@react-email/html",
+    "@react-email/img",
+    "@react-email/link",
+    "@react-email/preview",
+    "@react-email/section",
+    "@react-email/text",
+    "tailwindcss",
+    "@react-email/tailwind",
+  ],
+});

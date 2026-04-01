@@ -1,8 +1,8 @@
 <script lang="ts" module>
-  import type { FuseIndex, default as FuseType } from "fuse.js";
-  import emojiIndexJson from "$lib/emojiPickerIndex.json" with { type: "json" };
-  import emojisJson from "./emojiData.json" with { type: "json" };
+  import type { FuseIndex, FuseIndexRecords, default as FuseType } from "fuse.js";
   import Frecency from "@reintersect/frecency";
+  import emojisJson from "$lib/components/emojiPicker/emojiData.json" with { type: "json" };
+  import emojiIndexJson from "$lib/emojiPickerIndex.json" with { type: "json" };
 
   const indexMemo = { current: null } as { current: FuseIndex<Emoji> | null };
   const emojisMemo = { current: null } as { current: EmojiMartData | null };
@@ -11,7 +11,9 @@
 
   const getIndex = () => {
     if (indexMemo.current) return indexMemo.current as FuseIndex<Emoji>;
-    const index = Fuse.parseIndex(emojiIndexJson as any);
+    const index = Fuse.parseIndex(
+      emojiIndexJson as unknown as { keys: readonly string[]; records: FuseIndexRecords },
+    );
     indexMemo.current = index;
     return index;
   };
@@ -46,34 +48,34 @@
         includeScore: true,
         minMatchCharLength: 1,
       },
-      getIndex()
+      getIndex(),
     );
-    emojiFuseMemo.current = fuse;
+    emojiFuseMemo.current = fuse as FuseType<Emoji>;
     return fuse;
   };
 
-  export const emojiFrecency = new Frecency<Emoji>({
+  export const emojiFrecency = new Frecency({
     key: "emoji",
   });
 </script>
 
 <script lang="ts">
-  import { Card } from "../ui";
-  import EmojiCategory from "./EmojiCategory.svelte";
-  import EmojiCategoryButton from "./EmojiCategoryButton.svelte";
-  import EmojiSearch from "./EmojiSearch.svelte";
-  import type { Emoji, EmojiMartData } from "./types";
-  import { setContext } from "svelte";
-  import { useScrollSpy } from "./scrollSpy.svelte";
-  import { crossfade, fade } from "svelte/transition";
+  import type { Emoji, EmojiMartData } from "$lib/components/emojiPicker/types";
   import Fuse from "fuse.js";
   import { Debounced } from "runed";
-  import EmojiSearchResults from "./EmojiSearchResults.svelte";
-  import RecentEmoji from "./RecentEmoji.svelte";
+  import { setContext } from "svelte";
+  import { crossfade, fade } from "svelte/transition";
+  import EmojiCategory from "$lib/components/emojiPicker/EmojiCategory.svelte";
+  import EmojiCategoryButton from "$lib/components/emojiPicker/EmojiCategoryButton.svelte";
+  import EmojiSearch from "$lib/components/emojiPicker/EmojiSearch.svelte";
+  import EmojiSearchResults from "$lib/components/emojiPicker/EmojiSearchResults.svelte";
+  import RecentEmoji from "$lib/components/emojiPicker/RecentEmoji.svelte";
+  import { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
+  import { Card } from "$lib/components/ui";
 
   interface Props {
     emojis?: EmojiMartData;
-    emojiIndex?: any;
+    emojiIndex?: FuseIndex<Emoji>;
     renderInCard?: boolean;
     onSelect?: (emoji: Emoji) => void;
   }
@@ -110,19 +112,25 @@
             includeScore: true,
             minMatchCharLength: 1,
           },
-          emojiIndex ? Fuse.parseIndex(emojiIndex) : getIndex()
-        )
+          emojiIndex
+            ? Fuse.parseIndex(
+                emojiIndex as unknown as { keys: readonly string[]; records: FuseIndexRecords },
+              )
+            : getIndex(),
+        ),
   );
 
   const searchResults = $derived(
     debouncedSearchValue.current
       ? fuse.search(debouncedSearchValue.current).map((result) => result.item)
-      : []
+      : [],
   );
 
   const sortedSearchResults = $derived(
-    // @ts-expect-error - this is fine
-    emojiFrecency.sort({ searchQuery: debouncedSearchValue.current, results: searchResults })
+    emojiFrecency.sort({
+      searchQuery: debouncedSearchValue.current,
+      results: searchResults as Emoji[],
+    }),
   );
 
   const onSelect = (emoji: Emoji) => {
@@ -147,9 +155,7 @@
 </script>
 
 {#if renderInCard}
-  <Card.Root class="w-fit">
-    {@render picker()}
-  </Card.Root>
+  <Card.Root class="w-fit"> {@render picker()} </Card.Root>
 {:else}
   {@render picker()}
 {/if}

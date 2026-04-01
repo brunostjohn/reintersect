@@ -51,4 +51,4 @@ function Icon({ as: IconComponent, className, size = 14, ...props }: IconProps) 
   );
 }
 
-export { Icon as Root, Icon };
+export { Icon };

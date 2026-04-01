@@ -1,35 +1,29 @@
-import { builder } from "@/zero";
-import { memberClientMutators } from "@/mutations/client";
-import { assert } from "@/effectUtils";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { MeilisearchService, S3Service } from "@reintersect/effect/services";
+import { assert } from "@reintersect/effect/utils";
+import { Effect, Option, Schema } from "effect";
+import { memberClientMutators } from "@/mutations/client/member";
+import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { Effect, Option } from "effect";
-import { type } from "arktype";
-import { TransactionService } from "@/zero/effect/txnService";
-import { activeMemberHavingActiveUserId } from "@/zero/utils";
-import { S3Service, MeilisearchService } from "@/services";
+import { isActiveMemberByUserId } from "@/zero/helpers";
 
 export const memberServerMutators = {
   updateProfile: defineServerEffectMutator(
-    type({
-      firstName: "string?",
-      lastName: "string?",
-      subtitle: "string?",
+    Schema.Struct({
+      firstName: Schema.optional(Schema.String),
+      lastName: Schema.optional(Schema.String),
+      subtitle: Schema.optional(Schema.String),
     }),
     Effect.fn("member.updateProfile.server")(function* ({
       args: { firstName, lastName, subtitle },
-      ctx: { memberId, userId, orgId, ...restCtx },
+      ctx,
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
       const { getFile } = yield* S3Service;
 
       const memberProfile = yield* tx
-        .run(
-          activeMemberHavingActiveUserId({ userId, orgId })(builder.member)
-            .where("id", "=", memberId)
-            .related("user", (q) => q.one())
-            .one(),
-        )
+        .run(isActiveMemberByUserId(ctx)(builder.member).related("user").one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* assert(!!memberProfile.user, "User not found");
@@ -47,7 +41,7 @@ export const memberServerMutators = {
           lastName: trimmedLastName,
           subtitle: trimmedSubtitle,
         },
-        ctx: { memberId, userId, orgId, ...restCtx },
+        ctx,
       });
 
       // Compute the effective values for Meilisearch indexing
@@ -62,7 +56,9 @@ export const memberServerMutators = {
         firstName: effectiveFirstName,
         lastName: effectiveLastName,
         subtitle: effectiveSubtitle ?? undefined,
-        avatar: yield* getFile({ key: memberProfile.user!.image }),
+        avatar: memberProfile.user!.image
+          ? yield* getFile({ key: memberProfile.user!.image })
+          : undefined,
         orgId: memberProfile.organizationId,
         createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
         name,

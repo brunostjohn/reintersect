@@ -1,20 +1,22 @@
 <script lang="ts">
-  import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
-  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
-  import { defaults, superForm } from "sveltekit-superforms/client";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { OrganisationFormSchema, type OrganisationForm } from "./organisationFormSchema";
-  import { eq, APIClient } from "$lib/effect";
-  import { auth } from "$lib/authClient";
+  import { Effect, Option, Schema } from "effect";
+  import { toast } from "svelte-sonner";
+  import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
+  import { defaults, superForm } from "sveltekit-superforms/client";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { auth, handleSignOut } from "$lib/authClient";
+  import { createAuthQuery } from "$lib/components/authQuery";
+  import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
-  import { Effect, Option, Schema } from "effect";
+  import { type OrganisationForm, OrganisationFormSchema } from "./organisationFormSchema";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -24,6 +26,9 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
+
+  const authQuery = createAuthQuery();
+
   const createOrgMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["createOrg"],
@@ -43,7 +48,7 @@
         captureException(e);
         toast.error("Failed to create workspace");
       },
-    })
+    }),
   );
   const form = superForm(defaults(effectAdapter(OrganisationFormSchema.pipe(Schema.mutable))), {
     SPA: true,
@@ -68,6 +73,10 @@
       if (!renderInCard) onDone();
     },
   });
+
+  const signOut = async () => {
+    await handleSignOut(qc);
+  };
 
   const { form: formData, enhance, delayed } = form;
 
@@ -104,9 +113,7 @@
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key createOrgMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>
-            <ImageCropper.UploadTrigger>
-              <ImageCropper.Preview />
-            </ImageCropper.UploadTrigger>
+            <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
               <ImageCropper.Cropper />
               <ImageCropper.Controls>
@@ -140,12 +147,23 @@
         type="submit"
       >
         {#if $delayed}
-          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+          <LoaderCircle class="size-4 animate-spin" />
+          Please wait...
         {:else}
           Continue
         {/if}
       </Form.Button>
 
+      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+        <button
+          type="button"
+          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          onclick={signOut}
+        >
+          <ArrowLeftIcon class="size-4" />
+          not {authQuery.data?.user?.email}?
+        </button>
+      </div>
       <!-- <div
     class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
   >

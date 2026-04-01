@@ -4,7 +4,7 @@
 
   const { Story } = defineMeta({
     title: "DropdownContextMenu",
-    component: DropdownContextMenu,
+    component: DropdownContextMenu.Root,
     tags: ["autodocs"],
   });
 </script>

@@ -1,19 +1,20 @@
 <script lang="ts">
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import UploadIcon from "@lucide/svelte/icons/upload";
+  import { mutators } from "@reintersect/backend/zero";
+  import { Form, ImageCropper, Input } from "@reintersect/ui";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
+  import { useDebounce } from "runed";
+  import { fade } from "svelte/transition";
   import { superForm } from "sveltekit-superforms";
   import { effectClient } from "sveltekit-superforms/adapters";
-  import { useDebounce } from "runed";
-  import { Form, ImageCropper, Input } from "@reintersect/ui";
+  import { WorkspaceFormSchema } from "$lib/components/ui/settings/parts/organisation/workspaceFormSchema";
   import { useZero } from "$lib/components/zero";
-  import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
-  import { fade } from "svelte/transition";
-  import { WorkspaceFormSchema } from "./workspaceFormSchema";
-  import { mutators } from "@reintersect/backend/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
-  import { createMutation } from "@tanstack/svelte-query";
-  import type { QueryResultType } from "@rocicorp/zero";
   import { APIClient, eq } from "$lib/effect";
-  import { Effect } from "effect";
+  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
 
   interface Props {
     thisOrg: NonNullable<QueryResultType<typeof queries.orgs.thisOrg>>;
@@ -23,7 +24,8 @@
   const z = useZero();
   const form = superForm(
     // this is fine bc we display this only after thats loaded and this form is used to mutate this
-    { name: thisOrg.name },
+    // svelte-ignore state_referenced_locally
+    { name: thisOrg.name ?? "" },
     {
       validators: effectClient(WorkspaceFormSchema),
       SPA: true,
@@ -36,7 +38,7 @@
         const { client, server } = z.mutate(
           mutators.org.update({
             name: $formData.name,
-          })
+          }),
         );
 
         try {
@@ -47,7 +49,7 @@
 
         server.catch(standardErrorHandlerFactory("Failed to update workspace"));
       },
-    }
+    },
   );
   const { form: formData, enhance, delayed } = form;
 
@@ -65,7 +67,7 @@
           withResponse: true,
         });
       }),
-    })
+    }),
   );
 
   const handleCropped = async (url: string) => {

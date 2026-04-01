@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { RegistryProvider } from "$lib/registry";
-  import TestComponent from "./TestComponent.svelte";
   import { Atom } from "@effect-atom/atom";
-  import { runtime, TheNumber } from "./defs";
   import { Layer } from "effect";
+  import { runtime, TheNumber } from "$lib/__test__/runtime/defs";
+  import TestComponent from "$lib/__test__/runtime/TestComponent.svelte";
+  import { RegistryProvider } from "$lib/registry";
 </script>
 
 <RegistryProvider

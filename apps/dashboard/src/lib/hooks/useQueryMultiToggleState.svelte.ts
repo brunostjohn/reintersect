@@ -1,8 +1,8 @@
 import {
-  parseAsBoolean,
-  useQueryStates,
   type ParserBuilder,
+  parseAsBoolean,
   type UseQueryStatesReturn,
+  useQueryStates,
 } from "nuqs-svelte";
 
 class MultiToggleState<const Names extends readonly string[]> {
@@ -23,7 +23,7 @@ class MultiToggleState<const Names extends readonly string[]> {
         toggles.map((toggleName) => [
           toggleName,
           parseAsBoolean.withDefault(toggleName === defaultToggle),
-        ])
+        ]),
       ) as {
         [key in Names[number]]: Omit<ParserBuilder<boolean>, "parseServerSide"> & {
           readonly defaultValue: boolean;
@@ -32,7 +32,7 @@ class MultiToggleState<const Names extends readonly string[]> {
       },
       {
         throttleMs: 1000,
-      }
+      },
     );
   }
 
@@ -48,7 +48,7 @@ class MultiToggleState<const Names extends readonly string[]> {
     if (value) {
       this.#queryStates.set(
         // @ts-expect-error shut the fuck up
-        Object.fromEntries(this.#toggles.map((toggleName) => [toggleName, toggleName === toggle]))
+        Object.fromEntries(this.#toggles.map((toggleName) => [toggleName, toggleName === toggle])),
       );
       return;
     }
@@ -57,8 +57,8 @@ class MultiToggleState<const Names extends readonly string[]> {
       this.#queryStates.set(
         // @ts-expect-error shut the fuck up
         Object.fromEntries(
-          this.#toggles.map((toggleName) => [toggleName, toggleName === this.#defaultToggle])
-        )
+          this.#toggles.map((toggleName) => [toggleName, toggleName === this.#defaultToggle]),
+        ),
       );
     }
   }
@@ -66,7 +66,7 @@ class MultiToggleState<const Names extends readonly string[]> {
 
 export const useQueryMultiToggleState = <const Names extends readonly string[]>(
   defaultToggle: Names[number],
-  toggles: Names
+  toggles: Names,
 ) => new MultiToggleState(defaultToggle, toggles);
 
 export type { MultiToggleState };

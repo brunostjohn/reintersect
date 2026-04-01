@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertTriangle } from "@reintersect/ui/icons";
+  import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
 
   interface Props {
     cancelWhen: string;

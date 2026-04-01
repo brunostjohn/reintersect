@@ -1,18 +1,21 @@
 <script lang="ts">
-  import { LogoOnly } from "$lib/components";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Telescope from "@lucide/svelte/icons/telescope";
   import { Button, Card, Tabs } from "@reintersect/ui";
-  import { ArrowLeftIcon, LoaderCircle, Telescope } from "@reintersect/ui/icons";
-  import { resolve } from "$app/paths";
-  import { auth } from "$lib/authClient";
   import { captureException } from "@sentry/sveltekit";
+  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { auth, handleSignOut } from "$lib/authClient";
+  import { LogoOnly } from "$lib/components";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { goto } from "$app/navigation";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
+  const qc = useQueryClient();
 
   const handleSubscribe = async () => {
     const { data, error: orgError } = await auth.organization.getActiveMember();
@@ -57,15 +60,17 @@
 
     goto(resolve("/auth/pick-org"));
   };
+
+  const signOut = async () => {
+    await handleSignOut(qc);
+  };
 </script>
 
 {#snippet cartographerCard()}
   <Card.Root class="relative mt-2 overflow-hidden">
     <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
     <Card.Header>
-      <Card.Title class="flex items-center gap-2">
-        <Telescope />Cartographer
-      </Card.Title>
+      <Card.Title class="flex items-center gap-2"> <Telescope />Cartographer </Card.Title>
       <Card.Description class="max-w-[70%]">
         Everything. Unlimited. At the rate reserved for those who arrived first. The Cartographer
         programme is how we build the next decade of human potential - together.
@@ -73,8 +78,8 @@
     </Card.Header>
     <Card.Content>
       <p>
-        <sup class="text-2xl font-semibold">$</sup><span class="text-5xl font-bold"
-          >{annual ? 100 : 10}</span
+        <sup class="text-2xl font-semibold">$</sup
+        ><span class="text-5xl font-bold">{annual ? 100 : 10}</span
         ><span class="text-sm">/seat</span>
       </p>
     </Card.Content>
@@ -119,10 +124,11 @@
       </Button>
       <button
         type="button"
-        class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+        class="mx-auto mt-8 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
         onclick={() => handleUseDifferentWorkspace()}
       >
-        <ArrowLeftIcon class="size-4" /> Use different workspace
+        <ArrowLeftIcon class="size-4" />
+        Use different workspace or sign out
       </button>
     </div>
   </div>

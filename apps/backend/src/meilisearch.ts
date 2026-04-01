@@ -1,6 +1,6 @@
-import { JsonValue } from "@reintersect/database";
+import type { JsonValue } from "@reintersect/database";
 import { Meilisearch } from "meilisearch";
-import { env } from "./env";
+import { env } from "@/env";
 
 export type MeiliIndexName = keyof MeiliIndexByName;
 
@@ -96,5 +96,3 @@ export const meili = new Meilisearch({
   host: process.env.MEILISEARCH_URL,
   apiKey: process.env.APP_STAGE === "local-dev" ? "masterKey" : env.MEILISEARCH_MASTER_KEY,
 });
-
-export * from "./services/meilisearch";

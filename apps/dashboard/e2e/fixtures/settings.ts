@@ -1,0 +1,141 @@
+import type { Page } from "@playwright/test";
+import { resolve } from "node:path";
+import { expect } from "@playwright/test";
+
+/** Waits for the debounced mutation to persist */
+export const waitForSave = async (page: Page) => {
+  await page.waitForTimeout(2000);
+};
+
+/** Clicks the Settings button in the sidebar and returns a function to navigate back. */
+export const openSettings = async (page: Page, toPage?: string) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL("/settings");
+
+  if (toPage) {
+    await page.getByRole("link", { name: toPage, exact: true }).click();
+  }
+
+  return {
+    closeSettings: async () => {
+      await page.getByRole("button", { name: "Back to app" }).click();
+      await expect(page).toHaveURL("/");
+    },
+  };
+};
+
+export const setProfileNames = async (page: Page, firstName: string, lastName: string) => {
+  const { closeSettings } = await openSettings(page);
+  await page.getByLabel("First Name").fill(firstName);
+  await page.getByLabel("Last Name").fill(lastName);
+  await waitForSave(page);
+  await closeSettings();
+  await expect(
+    page.locator("[data-sidebar='footer'] p.text-sm.font-medium", {
+      hasText: `${firstName} ${lastName}`,
+    }),
+  ).toBeVisible();
+};
+
+export const setProfileImage = async (page: Page, image: string) => {
+  const userAvatar = page.locator("[data-sidebar='footer'] img[data-avatar-image]");
+  const startingSrc = await userAvatar.getAttribute("src").catch(() => null);
+
+  const { closeSettings } = await openSettings(page, "Profile");
+  const fileInput = page.locator('input[type="file"][accept="image/*"]');
+  await fileInput.setInputFiles(resolve(image));
+  const cropButton = page.getByRole("button", { name: "Crop" });
+  await expect(cropButton).toBeVisible();
+  await cropButton.click();
+  await expect(cropButton).toBeHidden();
+  await waitForSave(page);
+
+  const settingsAvatar = page.locator("img[data-avatar-image]").first();
+  await expect(settingsAvatar).toHaveAttribute("src", /.+/);
+  const settingsSrc = await settingsAvatar.getAttribute("src");
+  expect(settingsSrc).not.toBe(startingSrc);
+
+  await closeSettings();
+  await expect(userAvatar).toHaveAttribute("src", /.+/);
+};
+
+export const setSubTitle = async (page: Page, subtitle: string) => {
+  const { closeSettings } = await openSettings(page, "Workspace Profile");
+  const subtitleInput = page.getByLabel("Subtitle");
+  const previousSubtitle = await subtitleInput.inputValue();
+  await subtitleInput.fill(subtitle);
+  await waitForSave(page);
+  await closeSettings();
+
+  const sidebarSubtitle = page.locator("[data-sidebar='footer'] p.text-xs.text-muted-foreground");
+
+  if (subtitle) {
+    await expect(sidebarSubtitle.filter({ hasText: subtitle })).toBeVisible();
+  } else {
+    await expect(sidebarSubtitle.filter({ hasText: previousSubtitle })).not.toBeVisible();
+  }
+};
+
+/** Opens the workspace members settings page and waits for the table to load.
+ *  Navigates to `/` first if the page isn't already there. */
+export const openWorkspaceMembers = async (page: Page) => {
+  await page.goto("/", { waitUntil: "load" });
+  const { closeSettings } = await openSettings(page, "Members");
+
+  await expect(page.getByText("Fetching members...")).not.toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+
+  return { closeSettings };
+};
+
+/** Finds a member row in the workspace members table by matching text. */
+export const findMemberRow = (page: Page, text: string) =>
+  page.getByRole("row").filter({ hasText: text });
+
+/** Filters the members table by typing into the search input. */
+export const filterMembers = async (page: Page, query: string) => {
+  const searchInput = page.getByPlaceholder("Filter emails...");
+  await searchInput.fill(query);
+  await expect(page.getByRole("table").locator("tbody tr").first()).toBeVisible();
+};
+
+/** Changes a workspace member's role via the role select dropdown in the members table. */
+export const setWorkspaceMemberRole = async ({
+  page,
+  memberText,
+  role,
+}: {
+  page: Page;
+  memberText: string;
+  role: "Admin" | "Member";
+}) => {
+  const row = findMemberRow(page, memberText);
+  await expect(row).toBeVisible();
+
+  const roleCell = row.getByRole("cell").nth(2);
+  await roleCell.locator("button").first().click();
+
+  await page.getByRole("option", { name: role }).click();
+
+  await expect(roleCell.locator("button").first()).toContainText(role);
+};
+
+/** Removes a workspace member via the actions dropdown in the members table. */
+export const removeWorkspaceMember = async ({
+  page,
+  memberText,
+}: {
+  page: Page;
+  memberText: string;
+}) => {
+  const row = findMemberRow(page, memberText);
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: "Open menu" }).click();
+
+  await page.getByText("Remove member").click();
+
+  await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+
+  await expect(row).not.toBeVisible();
+};

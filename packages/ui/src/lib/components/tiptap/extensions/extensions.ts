@@ -1,9 +1,9 @@
-import type { TiptapProps } from "../Tiptap.svelte";
-import { getMessagesExtensions } from "./messages";
-import { getPostsExtensions } from "./posts";
-import { getCommentsExtensions } from "./comments";
-import { getTitleExtensions } from "./title";
-import type { Contexts } from "../context";
+import type { Contexts } from "$lib/components/tiptap/context";
+import type { TiptapProps } from "$lib/components/tiptap/Tiptap.svelte";
+import { getCommentsExtensions } from "$lib/components/tiptap/extensions/comments";
+import { getMessagesExtensions } from "$lib/components/tiptap/extensions/messages";
+import { getPostsExtensions } from "$lib/components/tiptap/extensions/posts";
+import { getTitleExtensions } from "$lib/components/tiptap/extensions/title";
 
 type ExtensionConfig = Omit<TiptapProps, "type"> & {
   bubbleMenuContainer?: HTMLElement;
@@ -20,8 +20,7 @@ const extensionCallbacks = {
   title: getTitleExtensions,
 } as const;
 
-export const getExtensions = (type: ExtensionType, contexts: Contexts, config: ExtensionConfig) => {
-  return extensionCallbacks[type]({ ...config, type, contexts });
-};
+export const getExtensions = (type: ExtensionType, contexts: Contexts, config: ExtensionConfig) =>
+  extensionCallbacks[type]({ ...config, type, contexts });
 
-export type { ExtensionConfig, ExtensionType, ExtensionCallback };
+export type { ExtensionCallback, ExtensionConfig, ExtensionType };

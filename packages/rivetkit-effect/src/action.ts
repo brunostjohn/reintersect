@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { Effect } from "effect";
-import type { ActorContext, ActionContext } from "rivetkit";
 import type { YieldWrap } from "effect/Utils";
-import { ActorContextTag } from "./actor";
+import type { ActionContext, ActorContext } from "rivetkit";
+import { Effect } from "effect";
+import { ActorContextTag } from "@/actor";
 
-export * from "./actor";
+export * from "@/actor";
 
 export const getConn = <TState, TConnParams, TConnState, TVars, TInput>(
   c: ActionContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,

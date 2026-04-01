@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { ArchiveRestore, BellDot } from "@reintersect/ui/icons";
-  import NotificationFilterToggle from "./NotificationFilterToggle.svelte";
+  import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
+  import BellDot from "@lucide/svelte/icons/bell-dot";
+  import NotificationFilterToggle from "$lib/components/notifications/NotificationFilterToggle.svelte";
 
   interface Props {
     snoozed?: boolean;
@@ -50,7 +51,15 @@
       snoozed = false;
       archived = false;
     }}
-    queryFn={(res) => res.filter((notification) => !notification.isRead).length}
+    queryFn={(res) => {
+      const found = res.filter((notification) => !notification.isRead).length;
+
+      if (found >= 100) {
+        return "99+";
+      }
+
+      return String(found);
+    }}
   />
   <NotificationFilterToggle
     icon={ArchiveRestore}
@@ -61,6 +70,14 @@
       snoozed = false;
       unread = false;
     }}
-    queryFn={(res) => res.filter((notification) => notification.isArchived).length}
+    queryFn={(res) => {
+      const found = res.filter((notification) => notification.isArchived).length;
+
+      if (found >= 100) {
+        return "99+";
+      }
+
+      return String(found);
+    }}
   />
 </div>

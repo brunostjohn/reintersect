@@ -1,6 +1,6 @@
 <script lang="ts">
-  import * as FormPrimitive from "formsnap";
   import type { WithoutChild } from "bits-ui";
+  import * as FormPrimitive from "formsnap";
   import { cn } from "$lib/utils.js";
 
   let {
@@ -23,7 +23,7 @@
     {#if childrenProp}
       {@render childrenProp({ errors, errorProps })}
     {:else}
-      {#each errors as error}
+      {#each errors as error (error)}
         <div {...errorProps} class={cn(errorClasses)}>{error}</div>
       {/each}
     {/if}

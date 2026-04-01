@@ -7,7 +7,6 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 
 const prismaInstrumentation = new PrismaInstrumentation({
-  middleware: true,
   enabled: true,
 });
 

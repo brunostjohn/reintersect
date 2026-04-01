@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  import { Download, Link2 } from "lucide-svelte";
+  import Download from "@lucide/svelte/icons/download";
+  import Link2 from "@lucide/svelte/icons/link-2";
 
   type ActionTypes = "onDownload" | "onCopyLink";
   type ActionDef = {
@@ -26,8 +27,8 @@
 </script>
 
 <script lang="ts">
-  import ActionWrapper from "./ActionWrapper.svelte";
-  import ActionButton from "./ActionButton.svelte";
+  import ActionButton from "$lib/components/tiptap/file/components/ActionButton.svelte";
+  import ActionWrapper from "$lib/components/tiptap/file/components/ActionWrapper.svelte";
 
   type FileActionsProps = {
     [key in ActionTypes]: () => void;

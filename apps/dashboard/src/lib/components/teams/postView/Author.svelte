@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zero";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { HTMLAttributes } from "svelte/elements";
   import { Avatar, cn } from "@reintersect/ui";
   import { wrapApollo } from "$lib/utils";
-  import type { HTMLAttributes } from "svelte/elements";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
   }
 
   const { post, ...props }: Props = $props();

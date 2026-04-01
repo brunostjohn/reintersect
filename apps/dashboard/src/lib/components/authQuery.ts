@@ -1,11 +1,9 @@
 import type { Member } from "@reintersect/database";
-import { captureException } from "@sentry/sveltekit";
 import { createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
 import { auth } from "$lib/authClient";
-import { eq, MemberRPCClient } from "$lib/effect";
+import { APIClient, eq, MemberRPCClient } from "$lib/effect";
 import { BetterAuthClientError } from "$lib/effect/errors";
-import { dev } from "$lib/utils";
 
 export type Subscription = Effect.Effect.Success<ReturnType<typeof getSubs>>[number];
 
@@ -93,14 +91,22 @@ export const createAuthQuery = () =>
       refetchIntervalInBackground: true,
       refetchInterval: 20 * 1000,
       queryFn: Effect.fnUntraced(function* () {
-        const sesh = yield* wrapBetterAuth("Failed to get session", (client) =>
-          client.getSession({
-            fetchOptions: { throw: true },
+        const client = yield* APIClient;
+
+        const authData = yield* client.User.getAuthData().pipe(
+          Effect.catchTags({
+            BetterAuthError: () =>
+              Effect.succeed({
+                _tag: "Nothing" as const,
+              }),
+            GenericError: () => Effect.succeed({ _tag: "Nothing" as const }),
+            UnauthorizedError: () => Effect.succeed({ _tag: "Nothing" as const }),
           }),
         );
 
-        if (!(sesh && sesh.session)) {
+        if (authData._tag === "Nothing") {
           return {
+            _tag: "Nothing" as const,
             session: undefined,
             member: undefined,
             intercomHash: undefined,
@@ -110,38 +116,30 @@ export const createAuthQuery = () =>
           };
         }
 
-        const { session, ...rest } = sesh;
+        if (authData._tag === "Partial") {
+          return {
+            _tag: "Partial" as const,
+            session: authData.session,
+            user: authData.user,
+          };
+        }
 
-        // @ts-expect-error - this exists
-        const orgId = session.activeOrganizationId as string;
+        if (authData._tag === "Full") {
+          return {
+            _tag: "Full" as const,
+            session: authData.session,
+            user: authData.user,
+            member: authData.member,
+            intercomHash: authData.intercom.hash,
+            intercomToken: authData.intercom.token,
+            featurebaseToken: authData.featurebase.token,
+            meilisearchToken: authData.meilisearch.token,
+            activeSubscription: authData.activeSubscription,
+            subscriptions: authData.subscriptions,
+          };
+        }
 
-        return yield* getSessionExtras(orgId).pipe(
-          Effect.map(({ member, ...hashes }) => ({
-            ...rest,
-            member,
-            ...hashes,
-            session,
-          })),
-          Effect.catchAll((error) =>
-            Effect.gen(function* () {
-              yield* Effect.sync(() => captureException(error));
-              if (dev) console.error(error);
-
-              return {
-                ...rest,
-                session,
-                member: undefined,
-                intercomHash: undefined,
-                intercomToken: undefined,
-                featurebaseHash: undefined,
-                featurebaseToken: undefined,
-                meilisearchToken: undefined,
-                activeSubscription: undefined,
-                subscriptions: undefined,
-              };
-            }),
-          ),
-        );
+        throw new Error("Invalid auth data");
       }),
     }),
   );

@@ -1,18 +1,23 @@
-import { testLogConfig } from "../../../../../node_modules/@rocicorp/zero/out/otel/src/test-log-config";
-import { assert } from "../../../../../node_modules/@rocicorp/zero/out/shared/src/asserts";
-import {
-  deepEqual,
-  type ReadonlyJSONValue,
-} from "../../../../../node_modules/@rocicorp/zero/out/shared/src/json";
-import { createSilentLogContext } from "../../../../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
-import type { AST } from "../../../../../node_modules/@rocicorp/zero/out/zero-protocol/src/ast";
-import type { Source } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/source";
-import type { CustomQueryID } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/named";
-import { QueryDelegateBase } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate-base";
 import type {
-  CommitListener,
-  GotCallback,
-} from "../../../../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
+  AST,
+  CustomQueryID,
+  PrimaryKey,
+  ReadonlyJSONValue,
+  SchemaValue,
+  Source,
+  TTL,
+} from "@reintersect/database/zero";
+import {
+  assert,
+  type CommitListener,
+  createSilentLogContext,
+  deepEqual,
+  type GotCallback,
+  type LogConfig,
+  MemorySource,
+  QueryDelegateBase,
+  testLogConfig,
+} from "@reintersect/database/zero/internals";
 import {
   commentSchema,
   issueLabelSchema,
@@ -21,25 +26,25 @@ import {
   revisionSchema,
   userSchema,
 } from "./schemas";
-import type { PrimaryKey, SchemaValue, TTL } from "@rocicorp/zero";
-import type { LogContext } from "@rocicorp/logger";
-import type { LogConfig } from "../../../../../node_modules/@rocicorp/zero/out/otel/src/log-options";
-import { MemorySource } from "../../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
 
-export type SourceFactory = (
-  lc: LogContext,
+// biome-ignore lint/nursery/useMaxParams: zero internals, no control over this
+type SourceFactory = (
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
   primaryKey: PrimaryKey,
+  // @ts-expect-error - infer ts
 ) => Source;
 
-export const createSource: SourceFactory = (
-  lc: LogContext,
+// biome-ignore lint/nursery/useMaxParams: zero internals, no control over this
+const createSource: SourceFactory = (
+  lc: any,
   logConfig: LogConfig,
   tableName: string,
   columns: Record<string, SchemaValue>,
   primaryKey: PrimaryKey,
+  // @ts-expect-error - who gaf
 ): Source => {
   const { sourceFactory } = globalThis as {
     sourceFactory?: SourceFactory;
@@ -60,6 +65,7 @@ type Entry = {
   ttl: TTL;
 };
 export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
+  // @ts-expect-error - infer ts
   readonly #sources: Record<string, Source> = makeSources();
   readonly #commitListeners: Set<CommitListener> = new Set();
 
@@ -74,6 +80,7 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
     sources = makeSources(),
     callGot = false,
   }: {
+    // @ts-expect-error - infer ts
     sources?: Record<string, Source> | undefined;
     callGot?: boolean | undefined;
     context?: TContext | undefined;
@@ -135,7 +142,7 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
 
   updateServerQuery(ast: AST, ttl: TTL): void {
     const query = this.addedServerQueries.find(({ ast: otherAST }) => deepEqual(otherAST, ast));
-    assert(query);
+    assert(query, "Query not found");
     query.ttl = ttl;
   }
 
@@ -144,10 +151,11 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
       ({ name, args }) =>
         name === customQueryID.name && (args === undefined || deepEqual(args, customQueryID.args)),
     );
-    assert(query);
+    assert(query, "Query not found");
     query.ttl = ttl;
   }
 
+  // @ts-expect-error - infer ts
   getSource(name: string): Source {
     return this.#sources[name];
   }

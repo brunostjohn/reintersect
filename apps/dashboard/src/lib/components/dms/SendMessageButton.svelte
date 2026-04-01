@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { SendHorizonal } from "@reintersect/ui/icons";
+  import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
   import { Button, Tooltip } from "@reintersect/ui";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     readyToSend: boolean;
@@ -15,6 +16,7 @@
     {#snippet child({ props })}
       <Button
         {...props}
+        {...testIdProps("sendMessageButton")}
         class="ml-auto h-8 w-8 rounded-full bg-[#9068f7aa] text-white transition-all hover:bg-[#9068f7ff]"
         disabled={!readyToSend}
         onclick={onSendMessage}

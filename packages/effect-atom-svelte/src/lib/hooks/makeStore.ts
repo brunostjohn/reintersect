@@ -1,6 +1,6 @@
+import type * as Registry from "@effect-atom/atom/Registry";
 import * as Atom from "@effect-atom/atom/Atom";
-import * as Registry from "@effect-atom/atom/Registry";
-import { storeRegistry, type AtomStore } from "./storeRegistry";
+import { type AtomStore, storeRegistry } from "./storeRegistry";
 
 export const makeStore = <A>(registry: Registry.Registry, atom: Atom.Atom<A>): AtomStore<A> => {
   let stores = storeRegistry.get(registry);

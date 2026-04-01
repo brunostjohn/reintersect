@@ -2,7 +2,7 @@ import * as LabelPrimitive from "@rn-primitives/label";
 import { Platform } from "react-native";
 import { cn } from "@/lib/utils";
 
-function Root({
+function Label({
   className,
   onPress,
   onLongPress,
@@ -38,4 +38,4 @@ function Root({
   );
 }
 
-export { Root };
+export { Label };

@@ -75,6 +75,11 @@ export default {
             title: "Reverts",
             emoji: "🗑",
           },
+          ui: {
+            description: "Changes to the UI and design",
+            title: "UI and Design",
+            emoji: "🎨",
+          },
         },
       },
       scope: {

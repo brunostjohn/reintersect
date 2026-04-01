@@ -2,6 +2,8 @@ import { defineConfig } from "tsdown";
 
 export default defineConfig({
   entry: ["src/index.ts"],
+  clean: false,
   tsconfig: "./tsconfig.json",
-  dts: true,
+  dts: { enabled: true, sourcemap: true },
+  sourcemap: true,
 });

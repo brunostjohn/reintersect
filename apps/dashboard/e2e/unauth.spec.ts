@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 test.describe("unauthenticated", () => {
   test("home should redirect to the auth page", async ({ page }) => {

@@ -2,7 +2,7 @@
   // import { eden } from "$lib/backendClient";
   // import { Logomark } from "$lib/components";
 
-  import SettingPartContainer from "../../../SettingPartContainer.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
 
   // const billingQuery = eden.organisation.billing.get.createQuery();
 </script>

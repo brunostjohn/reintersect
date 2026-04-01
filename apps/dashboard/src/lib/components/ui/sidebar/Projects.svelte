@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Sidebar, Dialog } from "@reintersect/ui";
-  import { Plus } from "@reintersect/ui/icons";
-  import ProjectCollapsible from "./ProjectCollapsible.svelte";
+  import Plus from "@lucide/svelte/icons/plus";
+  import { Dialog, Sidebar } from "@reintersect/ui";
+  import ProjectCollapsible from "$lib/components/ui/sidebar/ProjectCollapsible.svelte";
 
   const items = [
     {
@@ -27,9 +27,7 @@
         </Sidebar.GroupAction>
       {/snippet}
     </Dialog.Trigger>
-    <Dialog.Content>
-      <Dialog.Title>Add Project</Dialog.Title>
-    </Dialog.Content>
+    <Dialog.Content> <Dialog.Title>Add Project</Dialog.Title> </Dialog.Content>
   </Dialog.Root>
   <Sidebar.GroupContent>
     <Sidebar.Menu>

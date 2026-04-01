@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Paperclip } from "@reintersect/ui/icons";
-  import type { Tiptap } from "@reintersect/ui";
-  import SendMessageButton from "./SendMessageButton.svelte";
-  import ActionTrigger from "./ActionTrigger.svelte";
+  import type { Tiptap } from "@reintersect/ui/tiptap";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
+  import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
+  import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
 
   interface Props {
     editorRef: ReturnType<typeof Tiptap> | null;

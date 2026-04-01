@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-export const loginFormSchema = Schema.Struct({
+export const LoginFormSchema = Schema.Struct({
   email: Schema.String.annotations({
     default: "",
   }).pipe(
@@ -26,4 +26,4 @@ export const loginFormSchema = Schema.Struct({
   ),
 });
 
-export type LoginFormSchema = Schema.Schema.Type<typeof loginFormSchema>;
+export type LoginFormSchemaType = Schema.Schema.Type<typeof LoginFormSchema>;

@@ -1,13 +1,13 @@
 <script lang="ts">
+  import { cn } from "$lib/utils.js";
   import {
     type CarouselAPI,
     type CarouselProps,
     type EmblaContext,
     setEmblaContext,
   } from "./context.js";
-  import { cn } from "$lib/utils.js";
 
-  const {
+  let {
     opts = {},
     plugins = [],
     setApi = () => {},
@@ -17,7 +17,7 @@
     ...restProps
   }: CarouselProps = $props();
 
-  const carouselState = $state<EmblaContext>({
+  let carouselState = $state<EmblaContext>({
     api: undefined,
     scrollPrev,
     scrollNext,

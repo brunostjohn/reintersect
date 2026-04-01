@@ -18,7 +18,5 @@
   )}
   {...restProps}
 >
-  <div class="pb-4 pt-0">
-    {@render children?.()}
-  </div>
+  <div class="pb-4 pt-0">{@render children?.()}</div>
 </AccordionPrimitive.Content>

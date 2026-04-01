@@ -1,9 +1,11 @@
 import type { BetterAuthPlugin } from "better-auth";
+import { createId } from "@paralleldrive/cuid2";
+import { eq, Waitlist } from "@reintersect/database/drizzle";
 import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { z } from "zod";
-import { db } from "../db";
-import { log } from "../log";
+import { drizzle } from "@/db";
+import { log } from "@/log";
 
 export const waitlistPlugin = () =>
   ({
@@ -28,7 +30,7 @@ export const waitlistPlugin = () =>
             span.setAttribute("email", email);
 
             try {
-              const { result: existingInvitation } = await db.invitation.findFirst({
+              const existingInvitation = await drizzle.query.Invitation.findFirst({
                 where: {
                   email,
                 },
@@ -36,7 +38,7 @@ export const waitlistPlugin = () =>
 
               const invitationExists = !!existingInvitation;
 
-              const { result: existingUser } = await db.user.findUnique({
+              const existingUser = await drizzle.query.User.findFirst({
                 where: { email },
               });
 
@@ -50,9 +52,11 @@ export const waitlistPlugin = () =>
                 };
               }
 
-              const { result: existingWaitlist } = await db.waitlist.findFirst({
-                where: { email },
-              });
+              const [existingWaitlist] = await drizzle
+                .select()
+                .from(Waitlist)
+                .where(eq(Waitlist.email, email))
+                .limit(1);
 
               if (existingWaitlist) {
                 span.setAttribute("action", "already_in_waitlist");
@@ -65,11 +69,10 @@ export const waitlistPlugin = () =>
                 };
               }
 
-              const { result: waitlist } = await db.waitlist.create({
-                data: {
-                  email,
-                },
-              });
+              const [waitlist] = await drizzle
+                .insert(Waitlist)
+                .values({ id: createId(), email, updatedAt: new Date(), createdAt: new Date() })
+                .returning();
 
               span.setAttribute("waitlist.id", waitlist.id);
               span.setAttribute("action", "created");

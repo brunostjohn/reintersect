@@ -1,7 +1,7 @@
 <script lang="ts">
+  import type { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
+  import type { Emoji, EmojiMartData } from "$lib/components/emojiPicker/types";
   import { getContext } from "svelte";
-  import type { Emoji, EmojiMartData } from "./types";
-  import type { useScrollSpy } from "./scrollSpy.svelte";
 
   interface Props {
     emoji: EmojiMartData;
@@ -11,7 +11,7 @@
   const { emoji, onSelect }: Props = $props();
 
   const emojiPickerScrollSpy = getContext<{ current: ReturnType<typeof useScrollSpy> }>(
-    "emojiPickerScrollSpy"
+    "emojiPickerScrollSpy",
   );
 
   const emojiStore = $derived(emojiPickerScrollSpy.current);
@@ -37,9 +37,12 @@
   <div class="grid max-w-fit grid-cols-9 px-2">
     {#each recentEmoji as emoji (emoji.id)}
       <button
+        type="button"
         class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
-        onclick={() => handleClick(emoji)}>{emoji.skins[0].native}</button
+        onclick={() => handleClick(emoji)}
       >
+        {emoji.skins[0].native}
+      </button>
     {/each}
   </div>
 </div>

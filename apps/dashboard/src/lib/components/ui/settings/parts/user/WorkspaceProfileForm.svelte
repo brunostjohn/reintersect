@@ -1,15 +1,15 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { mutators, type queries } from "@reintersect/backend/zero";
   import { Form, Input } from "@reintersect/ui";
+  import { useDebounce } from "runed";
+  import { fade } from "svelte/transition";
   import { superForm } from "sveltekit-superforms";
   import { effectClient } from "sveltekit-superforms/adapters";
-  import { useDebounce } from "runed";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import { fade } from "svelte/transition";
-  import { WorkspaceProfileFormSchema } from "./profileFormSchema";
+  import { WorkspaceProfileFormSchema } from "$lib/components/ui/settings/parts/user/profileFormSchema";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { mutators, queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
 
   interface Props {
     query: QueryResultType<typeof queries.people.meMember>;
@@ -23,7 +23,8 @@
 
   const form = superForm(
     {
-      subtitle: query?.subtitle,
+      // svelte-ignore state_referenced_locally
+      subtitle: query?.subtitle ?? "",
     },
     {
       validators: effectClient(WorkspaceProfileFormSchema),
@@ -39,7 +40,7 @@
         const { client, server } = zero.mutate(
           mutators.member.updateProfile({
             subtitle: $formData.subtitle ?? "",
-          })
+          }),
         );
 
         try {
@@ -51,7 +52,7 @@
 
         server.catch(standardErrorHandlerFactory("Failed to update profile"));
       },
-    }
+    },
   );
   const { form: formData, enhance, delayed } = form;
 

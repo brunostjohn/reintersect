@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { HTMLLiAttributes } from "svelte/elements";
   import type { WithElementRef } from "bits-ui";
+  import type { HTMLLiAttributes } from "svelte/elements";
 
   let {
     ref = $bindable(null),
@@ -9,6 +9,4 @@
   }: WithElementRef<HTMLLiAttributes> = $props();
 </script>
 
-<li bind:this={ref} {...restProps}>
-  {@render children?.()}
-</li>
+<li bind:this={ref} {...restProps}>{@render children?.()}</li>

@@ -1,10 +1,12 @@
-import SuperJSON from "superjson";
-import { getFile } from "./fs";
-import { dev } from "./dev";
-import { log } from "./log";
-import { AutoCacheConfig, CacheCase, getPrismaClient } from "@reintersect/database";
-import { ClusterOptions, RedisOptions, type Redis as RedisType } from "ioredis";
-import { env } from "./env";
+import type { ClusterOptions, RedisOptions, Redis as RedisType } from "ioredis";
+import { RedisClient as BunRedisClient } from "bun";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { type DefaultArgs, type GlobalOmitConfig, PrismaClient } from "@reintersect/database";
+import { type Logger, relations } from "@reintersect/database/drizzle";
+import { drizzlePg } from "@reintersect/database/drizzle/pg";
+import { dev } from "@reintersect/effect/utils";
+import { Pool } from "pg";
+import { env } from "@/env";
 
 // stupid fucking otel
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,48 +17,23 @@ export const getRedisClient = (options?: RedisOptions | string | ClusterOptions)
 export const createRedis = () => getRedisClient(env.REDIS_URL);
 export const redis = createRedis();
 
-const auto: AutoCacheConfig = false;
-const { extendedPrisma: dbExtended, prisma: dbUnextended } = getPrismaClient(
-  env.DATABASE_URL,
-  {
-    ttl: 60,
-    stale: 30,
-    auto,
-    logger: log,
-    transformer: {
-      deserialize: (data) => SuperJSON.parse(data),
-      serialize: (data) => SuperJSON.stringify(data),
-    },
-    type: "JSON",
-    cacheKey: {
-      case: CacheCase.CAMEL_CASE,
-      delimiter: "::",
-      prefix: "reintersect",
-    },
-  },
-  redis,
-  false,
-  dev,
-);
+export const bunRedis = new BunRedisClient(env.REDIS_URL);
 
-export { dbUnextended };
+export const prisma: PrismaClient<never, GlobalOmitConfig, DefaultArgs> = new PrismaClient({
+  adapter: new PrismaPg({
+    connectionString: env.DATABASE_URL,
+  }),
+});
 
-export { LivePrismaLayer } from "./services";
+class DrizzleCustomLogger implements Logger {
+  logQuery(query: string, params: unknown[]): void {
+    //log.debug({ query, params }, "Drizzle query");
+  }
+}
 
-export const db = dbExtended!.$extends({
-  name: "imageUrl",
-  result: {
-    user: {
-      imageUrl: {
-        needs: { image: true },
-        compute: ({ image }) => (image ? getFile({ key: image }) : null),
-      },
-    },
-    organization: {
-      logoUrl: {
-        needs: { logo: true },
-        compute: ({ logo }) => (logo ? getFile({ key: logo }) : null),
-      },
-    },
-  },
+const pool = new Pool({ connectionString: env.DATABASE_URL });
+export const drizzle = drizzlePg({
+  client: pool,
+  relations,
+  logger: dev ? new DrizzleCustomLogger() : undefined,
 });

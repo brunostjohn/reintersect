@@ -8,37 +8,13 @@
   "ui": "tui",
   "tasks": {
     "codegen": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"],
+      "dependsOn": ["^codegen"],
+      "outputs": ["dist/**", "dist-extensions/**"],
       "env": ["DATABASE_URL"]
-    },
-    "refresh:prod": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "IN_GHA",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID"
-      ]
-    },
-    "refresh:dev": {
-      "dependsOn": ["^build", "@reintersect/backend#build"],
-      "env": [
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "CLOUDFLARE_API_TOKEN",
-        "CLOUDFLARE_ACCOUNT_ID",
-        "IN_GHA"
-      ]
     },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
-      "dependsOn": ["@reintersect/prisma-extension-redis#build", "^build"],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:prod": {
@@ -59,7 +35,7 @@
       "dependsOn": ["@reintersect/database#db:generate", "@reintersect/database#db:push"]
     },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["codegen", "^codegen"],
       "outputs": [
         ".svelte-kit/**",
         "dist/**",
@@ -71,7 +47,7 @@
       "env": [
         "SENTRY_AUTH_TOKEN",
         "RESEND_API_KEY",
-        "CF_PAGES",
+        "VERCEL",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
         "RAILWAY_GIT_COMMIT_SHA"
@@ -80,9 +56,8 @@
     "deploy:prod": {
       "dependsOn": [
         "@reintersect/database#db:migrate:deploy:prod",
-        "^build",
-        "@reintersect/backend#build",
-        "@reintersect/backend#build:worker"
+        "^codegen",
+        "@reintersect/backend#build"
       ],
       "env": [
         "CLOUDFLARE_API_TOKEN",
@@ -106,9 +81,8 @@
     "deploy:dev": {
       "dependsOn": [
         "@reintersect/database#db:migrate:deploy:prod",
-        "^build",
-        "@reintersect/backend#build",
-        "@reintersect/backend#build:worker"
+        "^codegen",
+        "@reintersect/backend#build"
       ],
       "env": [
         "CLOUDFLARE_API_TOKEN",
@@ -130,11 +104,10 @@
       ]
     },
     "db:generate": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
-      "dependsOn": ["@reintersect/prisma-extension-redis#build"]
+      "outputs": ["generatedClient/**", "generatedZero/**"]
     },
     "make": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "APP_RELEASE_TYPE",
@@ -147,26 +120,8 @@
         "APP_BUCKET"
       ]
     },
-    "make:macos:arm64": {
-      "dependsOn": ["^build"],
-      "outputs": ["out/**"],
-      "env": [
-        "APP_RELEASE_TYPE",
-        "SENTRY_AUTH_TOKEN",
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV",
-        "CODESIGN_ME_DADDY",
-        "APPLE_ID",
-        "APPLE_PASSWORD",
-        "APPLE_TEAM_ID",
-        "DATABASE_URL",
-        "APP_BUCKET"
-      ]
-    },
-    "make:macos:x64": {
-      "dependsOn": ["^build"],
+    "make:macos": {
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "APP_RELEASE_TYPE",
@@ -184,7 +139,7 @@
       ]
     },
     "package": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "APP_RELEASE_TYPE",
@@ -199,8 +154,8 @@
         "APP_BUCKET"
       ]
     },
-    "package:macos:arm64": {
-      "dependsOn": ["^build"],
+    "package:macos": {
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "APP_RELEASE_TYPE",
@@ -211,24 +166,12 @@
         "APPLE_ID",
         "APPLE_PASSWORD",
         "APPLE_TEAM_ID",
-        "DATABASE_URL",
-        "APP_BUCKET"
-      ]
-    },
-    "package:macos:x64": {
-      "dependsOn": ["^build"],
-      "outputs": ["out/**"],
-      "env": [
-        "APP_RELEASE_TYPE",
-        "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV",
         "DATABASE_URL",
         "APP_BUCKET"
       ]
     },
     "publish": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "INFISICAL_TOKEN",
@@ -244,11 +187,12 @@
         "DATABASE_URL",
         "APP_BUCKET",
         "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY"
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
       ]
     },
-    "publish:macos:arm64": {
-      "dependsOn": ["^build"],
+    "publish:macos": {
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "INFISICAL_TOKEN",
@@ -264,31 +208,12 @@
         "DATABASE_URL",
         "APP_BUCKET",
         "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY"
-      ]
-    },
-    "publish:macos:x64": {
-      "dependsOn": ["^build"],
-      "outputs": ["out/**"],
-      "env": [
-        "INFISICAL_TOKEN",
-        "INFISICAL_PROJECT_ID",
-        "APP_RELEASE_TYPE",
-        "SENTRY_AUTH_TOKEN",
-        "NODE_OPTIONS",
-        "APP_DEPLOYMENT_ENV",
-        "CODESIGN_ME_DADDY",
-        "APPLE_ID",
-        "APPLE_PASSWORD",
-        "APPLE_TEAM_ID",
-        "DATABASE_URL",
-        "APP_BUCKET",
-        "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY"
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
       ]
     },
     "publish:linux:x64": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "INFISICAL_TOKEN",
@@ -300,11 +225,12 @@
         "DATABASE_URL",
         "APP_BUCKET",
         "AWS_ACCESS_KEY_ID",
-        "AWS_SECRET_ACCESS_KEY"
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT"
       ]
     },
     "make:linux:x64": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
         "INFISICAL_TOKEN",
@@ -317,20 +243,73 @@
         "DATABASE_URL"
       ]
     },
-    "dev": {
-      "dependsOn": ["^build"],
-      "persistent": true,
-      "cache": false
+    "sync": {
+      "dependsOn": ["^codegen"],
+      "outputs": [".svelte-kit/**"]
     },
-    "dev:worker": {
-      "dependsOn": ["^build"],
+    "typecheck": {
+      "dependsOn": ["^codegen"]
+    },
+    "typecheck:ci": {
+      "dependsOn": ["codegen", "^codegen"]
+    },
+    "dev": {
+      "dependsOn": ["^codegen"],
       "persistent": true,
       "cache": false
     },
     "dev:zero": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen"],
       "persistent": true,
       "cache": false
+    },
+    "test": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false,
+      "passThroughEnv": ["GITHUB_TOKEN", "GITHUB_ACTIONS"]
+    },
+    "test:ci": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false,
+      "passThroughEnv": [
+        "GITHUB_TOKEN",
+        "GITHUB_ACTIONS",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID"
+      ]
+    },
+    "e2e": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false
+    },
+    "e2e:ci": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "GITHUB_TOKEN",
+        "GITHUB_ACTIONS",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID"
+      ]
+    },
+    "e2e:ci:sharded": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false,
+      "passThroughEnv": [
+        "CI",
+        "GITHUB_TOKEN",
+        "GITHUB_ACTIONS",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "PLAYWRIGHT_SHARD_INDEX",
+        "PLAYWRIGHT_SHARD_TOTAL"
+      ]
+    },
+    "e2e:ui": {
+      "dependsOn": ["codegen", "^codegen"],
+      "cache": false,
+      "persistent": true
     }
   }
 }

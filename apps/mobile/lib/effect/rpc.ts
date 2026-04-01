@@ -8,6 +8,7 @@ import {
   MemberRPC,
   NotificationsRPC,
   OrganisationRPC,
+  PostRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { Effect, Layer } from "effect";
@@ -138,9 +139,27 @@ export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>(
   },
 ) {}
 
+const PostRPCProtocol = RpcClient.layerProtocolSocket({
+  retryTransientErrors: true,
+}).pipe(
+  Layer.provide([
+    BrowserSocket.layerWebSocket(`${API_URL}/wsrpc/post`),
+    RpcSerialization.layerNdjson,
+  ]),
+);
+
+export class PostRPCClient extends Effect.Service<PostRPCClient>()(
+  "@reintersect/dashboard/effect/rpc/PostRPCClient",
+  {
+    scoped: RpcClient.make(PostRPC),
+    dependencies: [PostRPCProtocol],
+  },
+) {}
+
 export const RPCClient = Layer.mergeAll(
   WorkspaceRPCClient.Default,
   InviteRPCClient.Default,
   MemberRPCClient.Default,
   OrganisationRPCClient.Default,
+  PostRPCClient.Default,
 );

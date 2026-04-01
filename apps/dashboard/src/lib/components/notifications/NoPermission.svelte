@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Card, Button } from "@reintersect/ui";
-  import { Bell } from "@reintersect/ui/icons";
+  import Bell from "@lucide/svelte/icons/bell";
+  import { Button, Card } from "@reintersect/ui";
 
   interface Props {
     dismiss: () => void;

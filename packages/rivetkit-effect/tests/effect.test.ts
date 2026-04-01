@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { registry } from "@fixtures/registry";
 import { setupTest } from "rivetkit/test";
-import { registry } from "../fixtures/registry";
+import { describe, expect, test } from "vitest";
 
 describe("Effect-wrapped actors", () => {
   describe("simple actor without Effect", () => {

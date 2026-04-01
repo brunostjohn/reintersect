@@ -1,0 +1,24 @@
+or {
+  `$condition ? $consequent : $alternate` where {
+    or {
+      $consequent <: contains `$fn($args)` where {
+        $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+        register_diagnostic(span=$fn, message="Don't call hooks inside ternary expressions, they should be called at the top level of your component or constructor", severity="error")
+      },
+      $alternate <: contains `$fn($args)` where {
+        $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+        register_diagnostic(span=$fn, message="Don't call hooks inside ternary expressions, they should be called at the top level of your component or constructor", severity="error")
+      }
+    }
+  },
+  `$condition ? $consequent : $alternate` where {
+    or {
+      $consequent <: contains `watch.pre($args)` where {
+        register_diagnostic(message="Don't call hooks inside ternary expressions, they should be called at the top level of your component or constructor", severity="error")
+      },
+      $alternate <: contains `watch.pre($args)` where {
+        register_diagnostic(message="Don't call hooks inside ternary expressions, they should be called at the top level of your component or constructor", severity="error")
+      }
+    }
+  }
+}

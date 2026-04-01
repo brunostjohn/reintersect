@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Card } from "@reintersect/ui";
-  import AnimatedGradient from "./AnimatedGradient.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import { BrunoSignature, FabiaSignature } from ".";
+  import { Card } from "@reintersect/ui";
+  import { BrunoSignature, FabiaSignature } from "$lib/components";
+  import AnimatedGradient from "$lib/components/AnimatedGradient.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 </script>
 
 <Card.Root class="relative mb-2 overflow-hidden rounded-lg">

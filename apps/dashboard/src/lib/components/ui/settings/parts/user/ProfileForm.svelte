@@ -1,19 +1,25 @@
 <script lang="ts">
-  import { Form, Input, ImageCropper } from "@reintersect/ui";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import UploadIcon from "@lucide/svelte/icons/upload";
+  import { mutators } from "@reintersect/backend/zero";
+  import { Form, ImageCropper, Input } from "@reintersect/ui";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
+  import { useDebounce } from "runed";
+  import { fade } from "svelte/transition";
   import { superForm } from "sveltekit-superforms";
   import { effectClient } from "sveltekit-superforms/adapters";
-  import { useDebounce } from "runed";
-  import { LoaderCircle, UploadIcon } from "@reintersect/ui/icons";
-  import { fade } from "svelte/transition";
-  import { ProfileFormSchema } from "./profileFormSchema";
+  import { ProfileFormSchema } from "$lib/components/ui/settings/parts/user/profileFormSchema";
   import { useZero } from "$lib/components/zero";
-  import { standardErrorHandler, standardErrorHandlerFactory, wrapApollo } from "$lib/utils";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { mutators } from "@reintersect/backend/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import type { QueryResultType } from "@rocicorp/zero";
   import { APIClient, eq } from "$lib/effect";
-  import { Effect } from "effect";
+  import {
+    standardErrorHandler,
+    standardErrorHandlerFactory,
+    testIdProps,
+    wrapApollo,
+  } from "$lib/utils";
 
   interface Props {
     query: QueryResultType<typeof queries.people.meMember>;
@@ -26,8 +32,9 @@
   let hasError = $state(false);
 
   const form = superForm(
+    // all of these are fine bc we display this only after thats loaded and this form is used to mutate this
+    // svelte-ignore state_referenced_locally
     {
-      // all of these are fine bc we display this only after thats loaded and this form is used to mutate this
       firstName: query?.user?.firstName,
       lastName: query?.user?.lastName,
       email: query?.user?.email,
@@ -47,7 +54,7 @@
           mutators.member.updateProfile({
             firstName: $formData.firstName ?? "",
             lastName: $formData.lastName ?? "",
-          })
+          }),
         );
 
         try {
@@ -59,7 +66,7 @@
 
         server.catch(standardErrorHandlerFactory("Failed to update profile"));
       },
-    }
+    },
   );
   const { form: formData, enhance, delayed } = form;
 
@@ -76,7 +83,7 @@
           withResponse: true,
         });
       }),
-    })
+    }),
   );
 
   const handleCropped = async (url: string) => {
@@ -85,12 +92,12 @@
     await imageUpdateMutation.mutateAsync(file);
   };
 
-  const debouncedInput = useDebounce(() => form.submit(), 1000);
+  const debouncedInput = useDebounce(() => form.submit(), 500);
 </script>
 
 <div class="flex flex-row items-center justify-start gap-4 pb-4 align-middle">
   {#key hasError}
-    <div class="relative">
+    <div class="relative" {...testIdProps("profile-image-preview")}>
       <ImageCropper.Root
         src={wrapApollo(query?.user?.image)}
         onCropped={handleCropped}

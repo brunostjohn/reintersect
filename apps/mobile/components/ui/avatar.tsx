@@ -35,4 +35,4 @@ function Fallback({
   );
 }
 
-export { Root, Fallback, Image };
+export { Fallback, Image, Root };

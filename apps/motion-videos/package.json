@@ -4,15 +4,16 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "build": "remotion bundle",
-    "format": "prettier --write .",
+    "build:videos": "remotion bundle",
+    "format": "biome format --write .",
     "studio": "remotion studio",
-    "upgrade": "remotion upgrade"
+    "upgrade": "remotion upgrade",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "prettier": "@reintersect/prettier-config",
   "dependencies": {
     "@remotion/animated-emoji": "catalog:",
     "@remotion/animation-utils": "catalog:",
@@ -43,12 +44,13 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@reintersect/prettier-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
+    "@babel/parser": "^7.29.0",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "@types/web": "catalog:",
-    "prettier": "catalog:",
     "typescript": "catalog:"
   }
 }

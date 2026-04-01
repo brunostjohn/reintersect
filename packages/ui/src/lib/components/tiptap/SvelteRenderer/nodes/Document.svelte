@@ -1,8 +1,7 @@
 <script lang="ts">
-    const { children } = $props();
-    import "../../tiptap.css";
-  </script>
-  
-  <div class="">
-    {@render children?.()}
-  </div>
+  import "../../tiptap.css";
+
+  const { children } = $props();
+</script>
+
+<div class="">{@render children?.()}</div>

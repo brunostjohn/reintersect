@@ -1,0 +1,37 @@
+or {
+  `$effect($body)` where {
+    $effect <: r"^\$effect$",
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside $effect, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$effect($body)` where {
+    $effect <: r"^\$effect$",
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside $effect, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$effect.pre($callback)` where {
+    $callback <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside $effect.pre, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$effect.pre($callback)` where {
+    $callback <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside $effect.pre, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$effect.root($callback)` where {
+    $callback <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Don't call hooks inside $effect.root, they should be called at the top level of your component or constructor", severity="error")
+    }
+  },
+  `$effect.root($callback)` where {
+    $callback <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Don't call hooks inside $effect.root, they should be called at the top level of your component or constructor", severity="error")
+    }
+  }
+}

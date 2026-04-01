@@ -1,7 +1,6 @@
-import { dirname } from "node:path";
+import { cp, glob, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cp, glob, readFile, rm, writeFile } from "fs/promises";
-import { join, resolve } from "path";
 import { FuseV1Options, FuseVersion } from "@electron/fuses";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 import { MakerFlatpak } from "@electron-forge/maker-flatpak";
@@ -13,12 +12,10 @@ import { PublisherS3 } from "@electron-forge/publisher-s3";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const resolveRootSubdomain = (resource) => {
-  const subdomain = process.env.APP_BUCKET;
-  if (subdomain === "prod") return `https://${resource}.cdn.reintersect.com`;
-  return `https://${subdomain}.${resource}.cdn-internal.corp.reintersect.com`;
-};
-const UPDATE_BASE_URL = resolveRootSubdomain("hermes");
+const UPDATE_BASE_URL =
+  process.env.APP_BUCKET === "prod"
+    ? "https://desktop.reintersect.com"
+    : "https://dev.desktop-internal.corp.reintersect.com";
 
 const ignoreRegexpFromHell =
   /.*(@reintersect|@electron|@types|@infisical|infisical|eslint|prettier|tsx|electron-forge|electron-builder|electron-packager|\.eslintrc\.js|\.eslintignore|\.gitignore|\.git|\.infisical.json|\.prettierignore|forge\.config\.ts|README\.md|tsconfig\.json|turbo\.json|vite\.config\.ts|.*\.ts|\.vite-temp|vite|package\.prod\.json|forge\.config\.js|iconsets|appdmg|egoist|zod).*/;
@@ -44,7 +41,7 @@ export default {
       },
     ],
     osxNotarize:
-      process.env.CODESIGN_ME_DADDY === "1"
+      process.env.NOTARIZE_ME_DADDY === "1"
         ? {
             appleId: process.env.APPLE_ID,
             appleIdPassword: process.env.APPLE_PASSWORD,
@@ -112,13 +109,15 @@ export default {
   publishers: [
     new PublisherS3({
       bucket:
-        process.env.APP_BUCKET === "prod"
-          ? "reintersect-backend-production-hermesbucketbucket-mnnhvdbh"
-          : "reintersect-backend-dev-hermesbucketbucket-bdtbekrz",
+        process.env.APP_BUCKET === "prod" ? "prod-reintersect-desktop" : "dev-reintersect-desktop",
       public: true,
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      endpoint: process.env.AWS_ENDPOINT,
       keyResolver: (filename, platform, arch) => `${platform}/${arch}/${filename}`,
-      region: "eu-west-1",
+      region: "auto",
       omitAcl: true,
+      s3ForcePathStyle: true,
     }),
   ],
   hooks: {

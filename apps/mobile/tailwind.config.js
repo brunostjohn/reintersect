@@ -3,11 +3,27 @@ const { hairlineWidth } = require("nativewind/theme");
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: "class",
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./App.tsx"],
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["Inter", "sans-serif"],
+      },
       colors: {
+        brand: {
+          50: "#f5f3ff",
+          100: "#ece9fe",
+          200: "#dcd6fe",
+          300: "#c2b5fd",
+          400: "#a48bfa",
+          500: "#9068f7",
+          600: "#773aed",
+          700: "#6828d9",
+          800: "#5721b6",
+          900: "#491d95",
+          950: "#2c1065",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

@@ -1,28 +1,28 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zero";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { Avatar } from "@reintersect/ui";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
   import { fly } from "svelte/transition";
+  import { eq, PostRPCClient } from "$lib/effect";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    post: NonNullable<ThisPostResult>;
+    post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
   }
 
   const { post }: Props = $props();
 
-  const highCommenters = $derived(
-    Object.values(
-      post.comments.reduce(
-        (acc, comment) => {
-          if (!acc[comment.authorId]) {
-            acc[comment.authorId] = [];
-          }
-          acc[comment.authorId].push(comment);
-          return acc;
-        },
-        {} as Record<string, NonNullable<ThisPostResult>["comments"][number][]>
-      )
-    ).sort((a, b) => b.length - a.length)
+  const highCommentersQuery = createQuery(() =>
+    eq.queryOptions({
+      queryKey: ["highCommenters", post.id, post.commentCount],
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* PostRPCClient;
+
+        return yield* client.GetHighCommenters({ postId: post.id });
+      }),
+    }),
   );
 </script>
 
@@ -30,29 +30,27 @@
   class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-1.5 border-muted-foreground/20"
 >
   <div class="flex items-center -space-x-2">
-    {#each highCommenters as commenters (commenters[0].authorId)}
-      <Avatar.Root class="size-4">
-        <Avatar.Image
-          src={wrapApollo(commenters[0]?.author?.user?.image)}
-          alt={commenters?.[0]?.author?.user?.firstName}
-        />
-        <Avatar.Fallback class="text-[0.4rem]">
-          {commenters?.[0]?.author?.user?.firstName?.[0]}{commenters?.[0]?.author?.user
-            ?.lastName?.[0]}
-        </Avatar.Fallback>
-      </Avatar.Root>
-    {/each}
+    {#if highCommentersQuery.data}
+      {#each highCommentersQuery.data as commenter (commenter.authorId)}
+        <Avatar.Root class="size-4">
+          <Avatar.Image src={wrapApollo(commenter.image)} alt={commenter.firstName} />
+          <Avatar.Fallback class="text-[0.4rem]">
+            {commenter.firstName?.[0]}{commenter.lastName?.[0]}
+          </Avatar.Fallback>
+        </Avatar.Root>
+      {/each}
+    {/if}
   </div>
   <div class="relative">
     <p class="text-sm text-transparent">
-      {post.comments.length} <span class="text-muted-foreground">replies</span>
+      {post.commentCount} <span class="text-muted-foreground">replies</span>
     </p>
-    {#key post.comments.length}
+    {#key post.commentCount}
       <p
         class="absolute inset-0 text-nowrap text-sm text-muted-foreground"
         transition:fly={{ y: 10, duration: 100 }}
       >
-        {post.comments.length}
+        {post.commentCount}
       </p>
     {/key}
   </div>

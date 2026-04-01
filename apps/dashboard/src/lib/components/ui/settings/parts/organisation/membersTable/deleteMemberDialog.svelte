@@ -1,9 +1,9 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { mutators } from "@reintersect/backend/zero";
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     id: string;
@@ -21,7 +21,7 @@
     const { client, server } = z.mutate(
       mutators.org.removeMember({
         memberId: id,
-      })
+      }),
     );
 
     isMutating = true;

@@ -1,27 +1,52 @@
-import { defineQuery, type QueryResultType } from "@rocicorp/zero";
-import { builder } from "@/zero";
-import { type } from "arktype";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import { paginate, WithPagination } from "@/zero/helpers";
 
-export const notifications = defineQuery(
-  type({
-    memberId: "string",
-    isRead: "boolean?",
-    isArchived: "boolean?",
-  }),
-  ({ args: { memberId, isRead, isArchived } }) => {
-    if (isRead) {
+export const notificationQueries = {
+  list: defineQuery(
+    Schema.Struct({
+      isRead: Schema.optional(Schema.Boolean),
+      isArchived: Schema.optional(Schema.Boolean),
+    }),
+    ({ args: { isRead, isArchived }, ctx }) => {
+      if (isRead) {
+        return builder.notification
+          .where("memberId", "=", ctx.memberId)
+          .where("isArchived", "=", isArchived ?? false)
+          .orderBy("createdAt", "desc");
+      }
+
       return builder.notification
-        .where("memberId", "=", memberId)
+        .where("memberId", "=", ctx.memberId)
+        .where("isRead", "=", isRead ?? false)
         .where("isArchived", "=", isArchived ?? false)
         .orderBy("createdAt", "desc");
-    }
+    },
+  ),
+  byId: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    builder.notification.where("id", "=", id).where("memberId", "=", ctx.memberId).one(),
+  ),
+  paginated: defineQuery(
+    Schema.Struct({
+      isRead: Schema.optional(Schema.Boolean),
+      isArchived: Schema.optional(Schema.Boolean),
+    }).pipe(WithPagination()),
+    ({ args: { isRead, isArchived, dir, start, limit }, ctx }) => {
+      const query = isRead
+        ? builder.notification
+            .where("memberId", "=", ctx.memberId)
+            .where("isArchived", "=", isArchived ?? false)
+        : builder.notification
+            .where("memberId", "=", ctx.memberId)
+            .where("isRead", "=", isRead ?? false)
+            .where("isArchived", "=", isArchived ?? false);
 
-    return builder.notification
-      .where("memberId", "=", memberId)
-      .where("isRead", "=", isRead ?? false)
-      .where("isArchived", "=", isArchived ?? false)
-      .orderBy("createdAt", "desc");
-  },
-);
+      return paginate(query, { limit, dir, start });
+    },
+  ),
+};
 
-export type NotificationsResult = QueryResultType<typeof notifications>;
+export type NotificationsResult = QueryResultType<typeof notificationQueries.list>;
+export type NotificationsPaginatedResult = QueryResultType<typeof notificationQueries.paginated>;

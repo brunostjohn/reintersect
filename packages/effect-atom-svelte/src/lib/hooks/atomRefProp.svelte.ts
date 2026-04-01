@@ -1,5 +1,5 @@
-import { type MaybeGetter, extract } from "runed";
 import type * as AtomRef from "@effect-atom/atom/AtomRef";
+import { extract, type MaybeGetter } from "runed";
 
 export class AtomRefPropStore<A, K extends keyof A> {
   #ref: AtomRef.AtomRef<A>;
@@ -19,5 +19,5 @@ export class AtomRefPropStore<A, K extends keyof A> {
 
 export const useAtomRefProp = <A, K extends keyof A>(
   ref: MaybeGetter<AtomRef.AtomRef<A>>,
-  prop: MaybeGetter<K>
+  prop: MaybeGetter<K>,
 ): AtomRefPropStore<A, K> => new AtomRefPropStore(ref, prop);

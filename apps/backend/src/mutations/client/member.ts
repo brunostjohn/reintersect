@@ -1,16 +1,14 @@
-import { Effect, Option } from "effect";
-import { type } from "arktype";
-
-import { builder } from "@/zero";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { TransactionService } from "@/zero/effect/txnService";
 
 export const memberClientMutators = {
   updateProfile: defineEffectMutator(
-    type({
-      firstName: "string?",
-      lastName: "string?",
-      subtitle: "string?",
+    Schema.Struct({
+      firstName: Schema.optional(Schema.String),
+      lastName: Schema.optional(Schema.String),
+      subtitle: Schema.optional(Schema.String),
     }),
     Effect.fn("member.updateProfile.client")(function* ({
       args: { firstName, lastName, subtitle },

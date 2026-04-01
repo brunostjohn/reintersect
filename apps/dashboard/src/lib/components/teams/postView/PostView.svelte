@@ -1,26 +1,24 @@
 <script lang="ts">
-  import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { Button, Separator, Timestamp } from "@reintersect/ui";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import ReactionList from "./ReactionList.svelte";
-  import Actions from "./Actions.svelte";
-  import Header from "./Header.svelte";
-  import Author from "./Author.svelte";
-  import CreateNewPostReply from "./CreateNewPostReply.svelte";
-  import PostActionsDropdown from "../PostActionsDropdown.svelte";
-  import { testIdProps } from "$lib/utils";
-  import { DropdownContextMenu } from "@reintersect/ui";
-  import PostPreviewDropdownActions from "../PostPreviewDropdownActions.svelte";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
-  import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
-  import Reply from "./Reply.svelte";
-  import { useResizeObserver } from "runed";
-  import ReplyCounter from "./ReplyCounter.svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { useZero } from "$lib/components/zero";
-  import { mutators } from "@reintersect/backend/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
+  import { mutators, queries } from "@reintersect/backend/zero";
+  import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
+  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
+  import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
+  import Actions from "$lib/components/teams/postView/Actions.svelte";
+  import Author from "$lib/components/teams/postView/Author.svelte";
+  import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
+  import Header from "$lib/components/teams/postView/Header.svelte";
+  import ReactionList from "$lib/components/teams/postView/ReactionList.svelte";
+  import Reply from "$lib/components/teams/postView/Reply.svelte";
+  import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
+  import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import { useZero, ZeroVirtualizer } from "$lib/components/zero";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -29,52 +27,38 @@
 
   const { post, teamSlug }: Props = $props();
 
-  let postViewRef = $state<HTMLElement | undefined>(undefined);
-  let headerRef = $state<HTMLDivElement | undefined>(undefined);
-  let list = $state<VirtualizerHandle | null>(null);
-
-  let postViewHeight = $state(postViewRef?.clientHeight ?? 0);
-
-  const marginHeight = $derived(Math.max(0, (postViewHeight ?? 0) - (list?.getScrollSize() ?? 0)));
-
-  useResizeObserver(
-    () => postViewRef,
-    ([entry]) => {
-      postViewHeight = entry.target.clientHeight ?? 0;
-    }
-  );
-
   const auth = useAuthContext();
+
   const isSubscribed = $derived(
     post.subscribers?.teamMember?.memberId === auth.memberId &&
-      post.subscribers?.receiveNotifications
+      post.subscribers?.receiveNotifications,
   );
 
   const z = useZero();
 
-  const handleSubscribe = async () => {
+  const handleSubscribe = () => {
     z.mutate(
       mutators.post.subscribeComments({
         postId: post.id,
         id: createId(),
         receiveNotifications: true,
-      })
+      }),
     );
   };
-  const handleUnsubscribe = async () => {
+  const handleUnsubscribe = () => {
     z.mutate(
       mutators.post.subscribeComments({
         postId: post.id,
         id: createId(),
         receiveNotifications: false,
-      })
+      }),
     );
   };
 </script>
 
-<Header {post} {teamSlug} bind:ref={headerRef} />
+<Header {post} {teamSlug} />
 
-<div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pb-3 pt-4" bind:this={postViewRef}>
+<div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pb-3 pt-4">
   <div class="flex items-center justify-between">
     <Author {post} />
     <div class="ml-auto flex items-center gap-2">
@@ -83,7 +67,7 @@
         <DropdownContextMenu.Area>
           <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
         </DropdownContextMenu.Area>
-        <PostPreviewDropdownActions {post} {teamSlug} />
+        <PostPreviewDropdownActions {post} {teamSlug} redirectToCircleAfterDelete />
       </DropdownContextMenu.Root>
     </div>
   </div>
@@ -117,7 +101,7 @@
 
   <Separator />
 
-  <div class="-mb-4 flex items-center gap-3">
+  <div class="-mb-2 flex items-center gap-3">
     <p class="text-lg font-semibold">Activity</p>
 
     <ReplyCounter {post} />
@@ -135,19 +119,31 @@
       {/if}
     </Button>
   </div>
-
-  <Virtualizer
-    data={post.comments?.filter((comment) => !comment.repliesToId)}
-    getKey={(reply) => reply.id}
-    overscan={3}
-    scrollRef={document.getElementById("main-content") as HTMLElement}
-    startMargin={marginHeight}
-    bind:this={list}
-  >
-    {#snippet children(reply)}
-      <Reply {reply} {teamSlug} />
-    {/snippet}
-  </Virtualizer>
-
-  <CreateNewPostReply {post} />
 </div>
+
+<ZeroVirtualizer
+  scrollRef="mainContent"
+  getSingleQuery={(id) => queries.replies.replyById({ id })}
+  toStartRow={(row) => row}
+  getPageQuery={(limit, start, dir) =>
+    queries.replies.replies({ limit, start, dir, postId: post.id })}
+  getRowKey={(row) => row.id}
+  itemSize={300}
+>
+  {#snippet children(reply)}
+    <Reply {reply} {teamSlug} />
+  {/snippet}
+  {#snippet loadingMoreItems()}
+    <div class="flex items-center justify-center gap-2 py-4 pt-10 text-muted-foreground">
+      <LoaderCircle class="size-5 animate-spin" />
+    </div>
+  {/snippet}
+  {#snippet skeleton()}
+    <div class="flex flex-col gap-4">
+      <ReplySkeleton />
+      <ReplySkeleton />
+    </div>
+  {/snippet}
+</ZeroVirtualizer>
+
+<CreateNewPostReply {post} />

@@ -1,21 +1,19 @@
-import { Effect, Exit, Option } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
-  BRUNO_USER_ID,
   testPostId,
-  FABIA_USER_ID,
-  FABIA_MEMBER_ID,
-  FRENS_TEAM_ID,
 } from "@reintersect/database";
-import { createId } from "@paralleldrive/cuid2";
-
-import { createAllDbsLayer, runMutator } from "@/__test__";
+import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-
-import { commentClientMutators } from "./comment";
+import { createAllDbsLayer, runMutator } from "@/__test__";
+import { commentClientMutators } from "@/mutations/client/comment";
 
 describe("[zero.client] comment.delete", () => {
   it.effect(

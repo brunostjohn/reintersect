@@ -1,6 +1,9 @@
 <script>
-  import { AlarmClock, CalendarSync, Circle, Eye } from "@reintersect/ui/icons";
-  import FilterChip from "./FilterChip.svelte";
+  import AlarmClock from "@lucide/svelte/icons/alarm-clock";
+  import CalendarSync from "@lucide/svelte/icons/calendar-sync";
+  import Circle from "@lucide/svelte/icons/circle";
+  import Eye from "@lucide/svelte/icons/eye";
+  import FilterChip from "$lib/components/home/FilterChip.svelte";
 </script>
 
 <div>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Popover, Button } from "@reintersect/ui";
-  import { EmojiPicker, type Emoji } from "@reintersect/ui/emojiPicker";
+  import { Button, Popover } from "@reintersect/ui";
+  import { type Emoji, EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { onMount } from "svelte";
 
   interface Props {
@@ -38,7 +38,8 @@
 <Popover.Root bind:open>
   <Popover.Trigger>
     {#snippet child({ props })}
-      <Button {...formProps} {...props} variant="outline" class="aspect-square w-10">{value}</Button
+      <Button {...formProps} {...props} variant="outline" class="aspect-square w-10"
+        >{value}</Button
       >
     {/snippet}
   </Popover.Trigger>

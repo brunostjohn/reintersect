@@ -11,6 +11,7 @@ const config = {
     experimental: {
       async: true,
     },
+    sourcemap: true,
   },
 
   vitePlugin: {
@@ -27,6 +28,48 @@ const config = {
 
     experimental: {
       remoteFunctions: true,
+    },
+
+    typescript: {
+      config: (c) => {
+        c.extends = ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"];
+
+        c.compilerOptions.types = [];
+
+        c.compilerOptions.composite = true;
+
+        c.compilerOptions.declaration = true;
+
+        c.compilerOptions.declarationMap = true;
+
+        c.compilerOptions.noEmit = false;
+
+        c.compilerOptions.emitDeclarationOnly = true;
+
+        c.references = [
+          {
+            path: "../../../packages/ui",
+          },
+          {
+            path: "../../../packages/effect",
+          },
+          {
+            path: "../../../packages/database",
+          },
+          {
+            path: "../../../config/tailwind-config",
+          },
+        ];
+
+        c.exclude = [
+          ...c.exclude,
+          "../node_modules",
+          "../dist",
+          "../.turbo",
+          "../build",
+          "../vite.config.ts",
+        ];
+      },
     },
   },
 };

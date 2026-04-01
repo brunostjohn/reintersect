@@ -1,32 +1,30 @@
-import { defineConfig, devices } from "@playwright/test";
 import { createRequire } from "node:module";
+import { defineConfig, devices } from "@playwright/test";
 
 const PIPE_STDIO = true;
 
 const require = createRequire(import.meta.url);
 
+const isSharded =
+  process.env.PLAYWRIGHT_SHARD_INDEX !== undefined &&
+  process.env.PLAYWRIGHT_SHARD_TOTAL !== undefined;
+
+const getReporter = () => {
+  if (isSharded) return "blob";
+  if (process.env.GITHUB_ACTIONS) return "json";
+  return "html";
+};
+
 const COMMON_BACKEND_ENV = {
-  AI_PROVIDER: "openrouter",
-  AI_KEY: process.env.AI_KEY!,
+  APP_ENV: "development",
+  DASHBOARD_URL: "http://localhost:5177",
   MEILISEARCH_URL: "http://localhost:7707",
+  REDIS_URL: "redis://localhost:6377",
+  BACKEND_URL: "http://localhost:3007",
+  WORKER_URL: "http://localhost:3008",
+  ZERO_CACHE_URL: "http://localhost:4747",
+  DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
   APP_STAGE: "local-dev",
-  MEILISEARCH_MASTER_KEY: "masterKey",
-  POSTHOG_API_TOKEN: process.env.POSTHOG_API_TOKEN!,
-  STRIPE_SECRET_KEY_V2: process.env.STRIPE_SECRET_KEY_V2!,
-  STRIPE_WEBHOOK_SECRET_V2: process.env.STRIPE_WEBHOOK_SECRET_V2!,
-  AXIOM_TOKEN: process.env.AXIOM_TOKEN!,
-  AXIOM_DATASET: "dev-reintersect-backend",
-  SENTRY_DSN: process.env.SENTRY_DSN!,
-  SENTRY_ORG: process.env.SENTRY_ORG!,
-  SENTRY_PROJECT_ID: process.env.SENTRY_PROJECT_ID!,
-  CLOUDFRONT_KEYPAIR_ID: process.env.CLOUDFRONT_KEYPAIR_ID!,
-  CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED: process.env.CLOUDFRONT_PRIVATE_KEY_BASE64_ENCODED!,
-  CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED: process.env.CLOUDFRONT_PUBLIC_KEY_BASE64_ENCODED!,
-  APOLLO_BUCKET_NAME: "apollo",
-  APHRODITE_BUCKET_NAME: "aphrodite",
-  RESEND_API_KEY: process.env.RESEND_API_KEY!,
-  FEATUREBASE_JWT_SECRET: process.env.FEATUREBASE_JWT_SECRET!,
-  FEATUREBASE_USER_HASH_KEY: process.env.FEATUREBASE_USER_HASH_KEY!,
 };
 
 export default defineConfig({
@@ -39,9 +37,9 @@ export default defineConfig({
   globalTeardown: process.env.KNIP_RUNNING
     ? undefined
     : require.resolve("./e2e/setup/global.teardown"),
-  reporter: "html",
+  reporter: getReporter(),
   use: {
-    baseURL: "http://localhost:5177",
+    baseURL: COMMON_BACKEND_ENV.DASHBOARD_URL,
     trace: "on-first-retry",
     screenshot: "on-first-failure",
     video: "on-first-retry",
@@ -54,7 +52,7 @@ export default defineConfig({
     {
       name: "authenticated chromium",
       testDir: "./e2e/authenticated",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
       dependencies: ["auth setup"],
     },
     {
@@ -120,7 +118,7 @@ export default defineConfig({
       stderr: PIPE_STDIO ? "pipe" : "ignore",
       gracefulShutdown: {
         signal: "SIGTERM",
-        timeout: 10000,
+        timeout: 120_000,
       },
     },
     {
@@ -130,9 +128,13 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120 * 1000,
       cwd: "./",
-      url: "http://localhost:5177/",
+      url: COMMON_BACKEND_ENV.DASHBOARD_URL,
       env: {
         VITE_PLAYWRIGHT: "true",
+      },
+      gracefulShutdown: {
+        signal: "SIGINT",
+        timeout: 120_000,
       },
     },
     {
@@ -141,35 +143,67 @@ export default defineConfig({
       cwd: "../backend",
       name: "backend",
       reuseExistingServer: false,
-      url: "http://localhost:3007/healthz",
+      url: `${COMMON_BACKEND_ENV.BACKEND_URL}/healthz`,
       stdout: PIPE_STDIO ? "pipe" : "ignore",
       stderr: PIPE_STDIO ? "pipe" : "ignore",
+      timeout: 120 * 1000,
       gracefulShutdown: {
-        signal: "SIGTERM",
-        timeout: 10000,
+        signal: "SIGINT",
+        timeout: 120_000,
       },
       env: {
         IN_PLAYWRIGHT: "true",
+        ...process.env,
         ...COMMON_BACKEND_ENV,
+        AXIOM_DATASET: "dev-reintersect-backend",
       },
     },
     {
       // worker
-      command: "bun run src/worker/index.ts",
-      cwd: "../backend",
+      command: "bun run src/index.ts",
+      cwd: "../background-jobs",
       name: "worker",
       reuseExistingServer: false,
-      url: "http://localhost:3008/healthz",
+      url: `${COMMON_BACKEND_ENV.WORKER_URL}/healthz`,
       stdout: PIPE_STDIO ? "pipe" : "ignore",
       stderr: PIPE_STDIO ? "pipe" : "ignore",
+      timeout: 120 * 1000,
       gracefulShutdown: {
-        signal: "SIGTERM",
-        timeout: 10000,
+        signal: "SIGINT",
+        timeout: 120_000,
       },
       env: {
         IN_PLAYWRIGHT: "true",
+        ...process.env,
         ...COMMON_BACKEND_ENV,
         REINTERSECT_WORKER: "1",
+        AXIOM_DATASET: "dev-reintersect-backend",
+      },
+    },
+    {
+      // zero cache
+      command: `pnpm prisma db push --accept-data-loss --force-reset && pnpm prisma db seed && pnpm exec zero-cache-dev --query-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries --mutate-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
+      cwd: "../../packages/database",
+      name: "zero cache",
+      reuseExistingServer: false,
+      url: `${COMMON_BACKEND_ENV.ZERO_CACHE_URL}/`,
+      stdout: PIPE_STDIO ? "pipe" : "ignore",
+      stderr: PIPE_STDIO ? "pipe" : "ignore",
+      timeout: 120 * 1000,
+      env: {
+        DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
+        IN_PLAYWRIGHT: "true",
+        ZERO_UPSTREAM_DB: "postgresql://postgres:postgres@localhost:5437/postgres",
+        ZERO_QUERY_FORWARD_COOKIES: "true",
+        ZERO_MUTATE_FORWARD_COOKIES: "true",
+        ZERO_QUERY_URL: `${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries`,
+        ZERO_MUTATE_URL: `${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
+        ZERO_REPLICA_FILE: "/tmp/e2e-test-sync-replica.db",
+        ZERO_PORT: "4747",
+      },
+      gracefulShutdown: {
+        signal: "SIGINT",
+        timeout: 120_000,
       },
     },
   ],

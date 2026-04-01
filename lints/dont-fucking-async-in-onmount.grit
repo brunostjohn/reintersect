@@ -1,0 +1,4 @@
+`$fn(async () => $body)` where {
+  $fn <: "onMount",
+  register_diagnostic(span=$fn, message="Don't use async onMounts, that's fucking psychotic", severity="error")
+}

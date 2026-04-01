@@ -1,14 +1,15 @@
 <script lang="ts">
+  import type { EditModalChildProps } from "$lib/components/teams/editModalTypes";
+  import Upload from "@lucide/svelte/icons/upload";
+  import UploadIcon from "@lucide/svelte/icons/upload";
   import { Avatar, ImageCropper } from "@reintersect/ui";
-  import { Upload, UploadIcon } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
-  import type { EditModalChildProps } from "./editModalTypes";
-  import DeleteCircleModal from "./DeleteCircleModal.svelte";
-  import { dev } from "$lib/utils";
-  import SettingPartContainer from "../ui/settings/SettingPartContainer.svelte";
   import { createMutation } from "@tanstack/svelte-query";
-  import { APIClient, eq } from "$lib/effect";
   import { Effect } from "effect";
+  import { toast } from "svelte-sonner";
+  import DeleteCircleModal from "$lib/components/teams/DeleteCircleModal.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
+  import { APIClient, eq } from "$lib/effect";
+  import { dev } from "$lib/utils";
 
   const { slug, name, imageUrl, onSuccess }: EditModalChildProps & { onSuccess: () => void } =
     $props();
@@ -27,7 +28,7 @@
           withResponse: true,
         });
       }),
-      onSuccess: async () => {
+      onSuccess: () => {
         toast.success("Banner updated");
         onSuccess();
       },
@@ -36,7 +37,7 @@
           description: dev ? JSON.stringify(e) : undefined,
         });
       },
-    })
+    }),
   );
   const mutate = (banner: File) => {
     teamMutation.mutateAsync(banner);

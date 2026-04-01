@@ -1,0 +1,10 @@
+`import $_ from $location` where {
+  $filename <: not includes "stories",
+  $filename <: not includes "viewFactory.svelte.test.ts",
+  $location <: not r"\"./.*types\"",
+  $location <: r"^['\"]\.\./.+",
+  $location <: not `"./ErrorBoundary.svelte"`,
+  $location <: not `"./scripts/generateEmojiColourMaps"`,
+  $location <: not includes `"./e2e"`,
+  register_diagnostic(span=$location, message="Use absolute imports, never relative imports", severity="error")
+}

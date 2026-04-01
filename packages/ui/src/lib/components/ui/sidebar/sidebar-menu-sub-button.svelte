@@ -25,7 +25,7 @@
       size === "sm" && "text-xs",
       size === "md" && "text-sm",
       "group-data-[collapsible=icon]:hidden",
-      className
+      className,
     ),
     "data-sidebar": "menu-sub-button",
     "data-size": size,
@@ -37,7 +37,5 @@
 {#if child}
   {@render child({ props: mergedProps })}
 {:else}
-  <a bind:this={ref} {...mergedProps}>
-    {@render children?.()}
-  </a>
+  <a bind:this={ref} {...mergedProps}> {@render children?.()} </a>
 {/if}

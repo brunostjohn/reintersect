@@ -11,13 +11,11 @@
   const { image, name, title, text }: Props = $props();
 </script>
 
-<div class="flex sm:flex-row flex-col sm:items-center gap-4">
+<div class="flex flex-col gap-4 sm:flex-row sm:items-center">
   {@render image?.()}
   <div>
-    <p class="text-base md:text-lg font-semibold">{name}</p>
-    <p class="mb-2 text-xs md:text-sm text-muted-foreground">{title}</p>
-    <p class="font-medium text-primary/90 text-sm md:text-base">
-      {@render text?.()}
-    </p>
+    <p class="text-base font-semibold md:text-lg">{name}</p>
+    <p class="mb-2 text-xs text-muted-foreground md:text-sm">{title}</p>
+    <p class="text-sm font-medium text-primary/90 md:text-base">{@render text?.()}</p>
   </div>
 </div>

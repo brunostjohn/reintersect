@@ -1,17 +1,16 @@
-import { mutators as clientMutators } from "@/zero";
-import { defineMutators } from "@rocicorp/zero";
-
-import { commentServerMutators } from "./comment";
-import { commentReactionServerMutators } from "./commentReaction";
-import { memberServerMutators } from "./member";
-import { messageServerMutators } from "./message";
-import { messageReactionServerMutators } from "./messageReaction";
-import { orgServerMutators } from "./org";
-import { postServerMutators } from "./post";
-import { postReactionServerMutators } from "./postReaction";
-import { searchesServerMutators } from "./searches";
-import { teamServerMutators } from "./team";
-import { teamMemberServerMutators } from "./teamMember";
+import { defineMutators } from "@reintersect/database/zero";
+import { clientMutators } from "@/mutations/client";
+import { commentServerMutators } from "@/mutations/server/comment";
+import { commentReactionServerMutators } from "@/mutations/server/commentReaction";
+import { memberServerMutators } from "@/mutations/server/member";
+import { messageServerMutators } from "@/mutations/server/message";
+import { messageReactionServerMutators } from "@/mutations/server/messageReaction";
+import { orgServerMutators } from "@/mutations/server/org";
+import { postServerMutators } from "@/mutations/server/post";
+import { postReactionServerMutators } from "@/mutations/server/postReaction";
+import { searchesServerMutators } from "@/mutations/server/searches";
+import { teamServerMutators } from "@/mutations/server/team";
+import { teamMemberServerMutators } from "@/mutations/server/teamMember";
 
 const __serverOverrides = {
   comment: commentServerMutators,

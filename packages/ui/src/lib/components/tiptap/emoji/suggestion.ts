@@ -1,13 +1,13 @@
 import type { EmojiItem } from "@tiptap/extension-emoji";
 import type { SuggestionOptions } from "@tiptap/suggestion";
-import index from "$lib/emojiIndex.json" with { type: "json" };
-import Fuse, { type FuseIndex } from "fuse.js";
-import { SvelteRenderer } from "../SvelteRenderer.svelte";
-import { EmojiList } from ".";
-import tippy, { type Instance } from "tippy.js";
 import type { ComponentProps } from "svelte";
 import Frecency from "@reintersect/frecency";
-import { useSuggestionState } from "../suggestionState.svelte";
+import Fuse, { type FuseIndex } from "fuse.js";
+import tippy, { type Instance } from "tippy.js";
+import { EmojiList } from "$lib/components/tiptap/emoji";
+import { SvelteRenderer } from "$lib/components/tiptap/SvelteRenderer.svelte";
+import { useSuggestionState } from "$lib/components/tiptap/suggestionState.svelte";
+import index from "$lib/emojiIndex.json" with { type: "json" };
 
 export const emojiFrecency = new Frecency({
   key: "emoji-picker",
@@ -63,10 +63,31 @@ export const emojiSuggestion = {
             query,
           },
           element: document.body,
+          context: new Map(),
         });
 
         popup = tippy(document.body, {
-          getReferenceClientRect: clientRect,
+          getReferenceClientRect: () =>
+            clientRect?.() ?? {
+              right: 0,
+              bottom: 0,
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              x: 0,
+              y: 0,
+              toJSON: () => ({
+                right: 0,
+                bottom: 0,
+                left: 0,
+                top: 0,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0,
+              }),
+            },
           appendTo: () => document.body,
           content: renderer.dom,
           showOnCreate: true,
@@ -81,17 +102,37 @@ export const emojiSuggestion = {
       onUpdate(props) {
         if (props.query.trim().length < 2) return;
 
-        if (!renderer || !popup) this?.onStart?.(props);
+        if (!(renderer && popup)) this?.onStart?.(props);
 
         renderer?.updateProps(props);
 
         popup?.setProps({
-          getReferenceClientRect: props.clientRect,
+          getReferenceClientRect: () =>
+            props.clientRect?.() ?? {
+              right: 0,
+              bottom: 0,
+              left: 0,
+              top: 0,
+              width: 0,
+              height: 0,
+              x: 0,
+              y: 0,
+              toJSON: () => ({
+                right: 0,
+                bottom: 0,
+                left: 0,
+                top: 0,
+                width: 0,
+                height: 0,
+                x: 0,
+                y: 0,
+              }),
+            },
         });
       },
 
       onKeyDown(props) {
-        if (!renderer || !popup) return false;
+        if (!(renderer && popup)) return false;
 
         if (props.event.key === "Escape") {
           popup.hide();

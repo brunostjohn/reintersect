@@ -6,24 +6,47 @@
   "main": ".vite/build/index.js",
   "type": "module",
   "scripts": {
-    "format": "prettier --write .",
-    "lint": "eslint .",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
     "make": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=%INFISICAL_TOKEN% -- electron-forge make",
     "make:dev": "electron-forge make",
     "make:linux:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=linux",
-    "make:macos:arm64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=arm64 --platform=darwin",
-    "make:macos:x64": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=x64 --platform=darwin",
+    "make:macos": "infisical run --env=prod --projectId=a5633f90-fcb9-4efe-adde-e5f4fc1cb163 --token=$INFISICAL_TOKEN -- electron-forge make --arch=universal --platform=darwin",
     "package": "electron-forge package",
-    "package:macos:arm64": "electron-forge package --arch=arm64 --platform=darwin",
-    "package:macos:x64": "electron-forge package --arch=x64 --platform=darwin",
+    "package:macos": "electron-forge package --arch=universal --platform=darwin",
     "publish": "electron-forge publish",
     "publish:linux:x64": "electron-forge publish --arch=x64 --platform=linux",
-    "publish:macos:arm64": "electron-forge publish --arch=arm64 --platform=darwin",
-    "publish:macos:x64": "electron-forge publish --arch=x64 --platform=darwin",
-    "start": "electron-forge start"
+    "publish:macos": "electron-forge publish --arch=universal --platform=darwin",
+    "start": "electron-forge start",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit",
+    "typecheck:ci": "tsc --noEmit",
+    "codegen": "tsdown"
   },
-  "prettier": "@reintersect/prettier-config",
+  "peerDependencies": {
+    "better-auth": "catalog:",
+    "better-call": "catalog:",
+    "@better-auth/passkey": "catalog:",
+    "@better-auth/sso": "catalog:",
+    "@better-auth/stripe": "catalog:",
+    "@better-auth/api-key": "catalog:",
+    "@better-fetch/fetch": "catalog:",
+    "@better-auth/core": "catalog:",
+    "@better-auth/electron": "catalog:",
+    "@reintersect/database": "workspace:*",
+    "@reintersect/backend": "workspace:*",
+    "@egoist/tipc": "catalog:"
+  },
   "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "@better-auth/api-key": "catalog:",
+    "@better-auth/electron": "catalog:",
+    "tsdown": "catalog:",
+    "@better-auth/passkey": "catalog:",
+    "@better-auth/sso": "catalog:",
+    "@better-auth/stripe": "catalog:",
     "@electron-forge/cli": "catalog:",
     "@electron-forge/maker-dmg": "catalog:",
     "@electron-forge/maker-flatpak": "catalog:",
@@ -37,18 +60,21 @@
     "@electron/fuses": "catalog:",
     "@infisical/cli": "catalog:",
     "@reintersect/backend": "workspace:*",
-    "@reintersect/better-auth-electron": "workspace:*",
-    "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sentry/vite-plugin": "^3.5.0",
     "@types/electron-squirrel-startup": "catalog:",
     "@types/tough-cookie": "^4.0.5",
+    "better-auth": "catalog:",
+    "better-call": "catalog:",
     "electron": "catalog:",
-    "eslint": "catalog:",
+
     "glob": "catalog:",
-    "prettier": "catalog:",
     "tsx": "catalog:",
-    "vite": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+
+    "@reintersect/database": "workspace:*"
   },
   "keywords": [],
   "author": {
@@ -60,16 +86,21 @@
     "@egoist/tipc": "catalog:",
     "@electron-toolkit/preload": "^3.0.2",
     "@sentry/electron": "^6.6.0",
+    "conf": "^15.1.0",
     "electron-serve": "^2.1.1",
     "electron-squirrel-startup": "catalog:",
     "electron-store": "^10.1.0",
     "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
-    "zod": "^4.0.17"
+    "zod": "^4.0.17",
+    "@reintersect/effect": "workspace:*"
   },
   "exports": {
     "./auth": {
       "types": "./src/auth.ts"
+    },
+    ".": {
+      "types": "./dist/exports.d.ts"
     }
   }
 }

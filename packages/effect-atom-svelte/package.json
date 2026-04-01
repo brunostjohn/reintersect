@@ -2,15 +2,20 @@
   "name": "@reintersect/effect-atom-svelte",
   "version": "0.0.1",
   "scripts": {
+    "sync": "svelte-kit sync",
     "build": "vite build && npm run prepack",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "codegen": "pnpm run build",
+    "check": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-    "format": "prettier --write .",
-    "lint": "eslint --ext .js,.ts,.svelte .",
+    "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
+    "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
     "prepack": "svelte-kit sync && svelte-package",
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests"
   },
   "files": [
     "dist",
@@ -32,10 +37,8 @@
   "peerDependencies": {
     "svelte": "catalog:"
   },
-  "prettier": "@reintersect/prettier-config",
   "devDependencies": {
     "@effect-atom/atom": "catalog:",
-    "@reintersect/prettier-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sveltejs/adapter-auto": "catalog:",
@@ -44,12 +47,14 @@
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@testing-library/svelte": "catalog:",
     "@types/scheduler": "^0.26.0",
+    "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "publint": "catalog:",
     "runed": "catalog:",
     "scheduler": "^0.27.0",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
+    "svelte-fast-check": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

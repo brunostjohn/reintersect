@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { dev } from "$lib/utils";
   import { Button } from "@reintersect/ui";
+  import { dev } from "$lib/utils";
 
   interface Props {
     error: unknown;

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
   import type { Snippet } from "svelte";
-
-  import LogoWithText from "../LogoWithText.svelte";
+  import { cn } from "@reintersect/ui";
+  import LogoWithText from "$lib/components/LogoWithText.svelte";
 
   interface Props {
     children: Snippet;
@@ -18,9 +17,7 @@
     >
       <LogoWithText class="h-8" />
       <!-- <p class="mt-auto text-6xl font-semibold text-white">Post your ideas into reality.</p> -->
-      <p class="mt-auto text-6xl font-semibold text-white">
-        Let's get ship <i>done</i>.
-      </p>
+      <p class="mt-auto text-6xl font-semibold text-white">Let's get ship <i>done</i>.</p>
     </div>
     <div class="flex w-1/2 items-center justify-center bg-background no-drag">
       {@render children()}

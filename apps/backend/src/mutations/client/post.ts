@@ -1,15 +1,14 @@
-import { builder } from "@/zero";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(
-    type({
-      postId: "string",
-      id: "string",
-      receiveNotifications: "boolean",
+    Schema.Struct({
+      postId: Schema.String,
+      id: Schema.String,
+      receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("post.subscribeComments.client")(function* ({
       args: { postId, id, receiveNotifications },
@@ -32,7 +31,7 @@ export const postClientMutators = {
 
       yield* Option.match(subscriberMaybe, {
         onSome: Effect.fn("post.subscribeComments.onSome.client")(function* (subscriber) {
-          if (subscriber.receiveNotifications == receiveNotifications) return Effect.succeed(true);
+          if (subscriber.receiveNotifications === receiveNotifications) return Effect.succeed(true);
 
           yield* tx.mutate.teamMessageBoardPostSubscriber.update({
             id: subscriber.id,
@@ -61,11 +60,11 @@ export const postClientMutators = {
     }),
   ),
   create: defineEffectMutator(
-    type({
-      title: "unknown.any",
-      content: "unknown.any",
-      teamSlug: "string",
-      id: "string",
+    Schema.Struct({
+      title: Schema.Any,
+      content: Schema.Any,
+      teamSlug: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("post.create.client")(function* ({
       args: { title, content, teamSlug, id },
@@ -99,15 +98,16 @@ export const postClientMutators = {
         content,
         teamId: team.id,
         authorId: memberId,
-        createdAt: new Date().getTime(),
-        updatedAt: new Date().getTime(),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        commentCount: 0,
       });
     }),
   ),
   delete: defineEffectMutator(
-    type({
-      postId: "string",
-      teamSlug: "string",
+    Schema.Struct({
+      postId: Schema.String,
+      teamSlug: Schema.String,
     }),
     Effect.fn("post.delete.client")(function* ({ args: { postId, teamSlug }, ctx: { memberId } }) {
       const tx = yield* TransactionService;

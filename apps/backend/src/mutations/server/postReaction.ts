@@ -1,15 +1,14 @@
-import { postReactionClientMutators } from "@/mutations/client";
+import { assertCuid } from "@reintersect/effect/utils";
+import { Effect, Schema } from "effect";
+import { postReactionClientMutators } from "@/mutations/client/postReaction";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { type } from "arktype";
-import { Effect } from "effect";
-import { assertCuid } from "@/effectUtils";
 
 export const postReactionServerMutators = {
   create: defineServerEffectMutator(
-    type({
-      emoji: "string",
-      postId: "string",
-      id: "string",
+    Schema.Struct({
+      emoji: Schema.String,
+      postId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("postReaction.create.server")(function* ({
       args: { emoji, postId, id },

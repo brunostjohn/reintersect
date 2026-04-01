@@ -1,20 +1,17 @@
 import { Tooltip as TooltipPrimitive } from "bits-ui";
-import Content from "./tooltip-content.svelte";
+import Content from "$lib/components/ui/tooltip/tooltip-content.svelte";
 
-const { Root } = TooltipPrimitive;
-const { Trigger } = TooltipPrimitive;
-const { Provider } = TooltipPrimitive;
-const { Portal } = TooltipPrimitive;
+const { Root, Trigger, Provider, Portal } = TooltipPrimitive;
 
 export {
-  Root,
-  Trigger,
   Content,
-  Provider,
+  Content as TooltipContent,
   Portal,
+  Provider,
+  Provider as TooltipProvider,
+  Root,
   //
   Root as Tooltip,
-  Content as TooltipContent,
+  Trigger,
   Trigger as TooltipTrigger,
-  Provider as TooltipProvider,
 };

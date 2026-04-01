@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { queries } from "@reintersect/backend/zero";
   import { Avatar, cn } from "@reintersect/ui";
   import { getContext } from "svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -14,11 +14,11 @@
   const { placeholderClass, imageClass, class: className }: Props = $props();
 
   const avatarColor = getContext("avatarColor");
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const initials = $derived(
     meMemberQuery.current?.user?.firstName && meMemberQuery.current?.user?.lastName
       ? `${meMemberQuery.current?.user?.firstName[0]}${meMemberQuery.current?.user?.lastName[0]}`
-      : ""
+      : "",
   );
 </script>
 

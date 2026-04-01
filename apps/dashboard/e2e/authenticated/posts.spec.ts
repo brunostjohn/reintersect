@@ -1,0 +1,148 @@
+import { expect } from "@playwright/test";
+import { addMemberToCircle, deleteCircle, makeCircle, makePost, test } from "$e2e/fixtures";
+
+test.describe("Creating & deleting posts", () => {
+  let circle = "";
+  let circleName = "";
+  let circleUrl = "";
+
+  const postTitle = "Test Post";
+  const postContent = "Test Content";
+
+  test.beforeAll(async ({ adminPage }) => {
+    ({ slug: circle, name: circleName, circleUrl } = await makeCircle({ page: adminPage }));
+    await addMemberToCircle({ page: adminPage, circleSlug: circle });
+  });
+
+  test.afterAll(async ({ adminPage }) => {
+    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  });
+
+  test("can create a post", async ({ adminPage }) => {
+    await makePost({ page: adminPage, circle, postTitle, postContent });
+  });
+
+  test("post is visible to another user", async ({ adminPage, userPage }) => {
+    const { title, deletePost } = await makePost({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+    });
+
+    await userPage.goto(circleUrl, { waitUntil: "load" });
+    await expect(userPage).toHaveURL(circleUrl);
+
+    await expect(userPage.getByText(title)).toBeVisible();
+
+    await deletePost();
+  });
+
+  test("post owner can delete a post from the post view", async ({ adminPage }) => {
+    const { title } = await makePost({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+    });
+
+    const postLinks = adminPage.getByRole("link");
+    const postLink = postLinks.filter({ hasText: title }).first();
+    await expect(postLink).toBeVisible();
+
+    await postLink.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
+
+    const postTitleOnPage = adminPage.getByTestId("postTitle").getByText(title);
+    await expect(postTitleOnPage).toBeVisible();
+
+    await adminPage.locator("svelte=PostActionsDropdown").click();
+
+    await adminPage.getByRole("menuitem", { name: /delete/i }).waitFor();
+    await adminPage.getByRole("menuitem", { name: /delete/i }).click();
+
+    await adminPage.getByRole("alertdialog").waitFor();
+    const confirmDeleteButton = adminPage
+      .locator("svelte=alert-dialog-action")
+      .filter({ hasText: /Delete/i })
+      .first();
+    await expect(confirmDeleteButton).toBeVisible();
+    await confirmDeleteButton.click();
+
+    await expect(adminPage).toHaveURL(circleUrl, { timeout: 10_000 });
+    await expect(adminPage.getByText(title)).not.toBeVisible();
+  });
+
+  test("post owner can delete a post from the circle page", async ({ adminPage }) => {
+    const { title } = await makePost({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+      redirectToCircleAfterCreate: true,
+    });
+
+    await expect(adminPage.getByText(title)).toBeVisible();
+
+    await adminPage
+      .locator("svelte=MessageBoardPostPreview")
+      .filter({ hasText: title })
+      .locator("svelte=PostActionsDropdown")
+      .click();
+
+    await adminPage.getByRole("menuitem", { name: /delete/i }).waitFor();
+    await adminPage.getByRole("menuitem", { name: /delete/i }).click();
+
+    await adminPage.getByRole("alertdialog").waitFor();
+    const confirmDeleteButton = adminPage
+      .locator("svelte=alert-dialog-action")
+      .filter({ hasText: /Delete/i })
+      .first();
+    await expect(confirmDeleteButton).toBeVisible();
+    await confirmDeleteButton.click();
+
+    await expect(adminPage).toHaveURL(circleUrl, { timeout: 10_000 });
+    await expect(adminPage.getByText(title)).not.toBeVisible();
+  });
+
+  test("non-owner cannot delete another user's post", async ({ adminPage, userPage }) => {
+    const { deletePost } = await makePost({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+    });
+
+    const postUrl = adminPage.url();
+    await userPage.goto(postUrl, { waitUntil: "load" });
+
+    await userPage.locator("svelte=PostActionsDropdown").click();
+
+    await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    await expect(userPage.getByRole("menuitem", { name: /delete/i })).not.toBeVisible();
+
+    await userPage.keyboard.press("Escape");
+
+    await deletePost();
+  });
+
+  test("breadcrumb navigates back to circle from post view", async ({ adminPage }) => {
+    const { title, deletePost } = await makePost({
+      page: adminPage,
+      circle,
+      postTitle,
+      postContent,
+    });
+
+    const breadcrumbNav = adminPage.getByRole("navigation", { name: /breadcrumb/i });
+    const circleLink = breadcrumbNav.getByRole("link").first();
+    await expect(circleLink).toBeVisible();
+    await circleLink.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`/circles/${circle}$`));
+    await expect(adminPage.getByText(title)).toBeVisible();
+
+    await deletePost();
+  });
+});

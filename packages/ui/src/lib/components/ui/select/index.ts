@@ -1,34 +1,32 @@
 import { Select as SelectPrimitive } from "bits-ui";
+import Content from "$lib/components/ui/select/select-content.svelte";
+import GroupHeading from "$lib/components/ui/select/select-group-heading.svelte";
+import Item from "$lib/components/ui/select/select-item.svelte";
+import ScrollDownButton from "$lib/components/ui/select/select-scroll-down-button.svelte";
+import ScrollUpButton from "$lib/components/ui/select/select-scroll-up-button.svelte";
+import Separator from "$lib/components/ui/select/select-separator.svelte";
+import Trigger from "$lib/components/ui/select/select-trigger.svelte";
 
-import GroupHeading from "./select-group-heading.svelte";
-import Item from "./select-item.svelte";
-import Content from "./select-content.svelte";
-import Trigger from "./select-trigger.svelte";
-import Separator from "./select-separator.svelte";
-import ScrollDownButton from "./select-scroll-down-button.svelte";
-import ScrollUpButton from "./select-scroll-up-button.svelte";
-
-const { Root } = SelectPrimitive;
-const { Group } = SelectPrimitive;
+const { Root, Group } = SelectPrimitive;
 
 export {
-  Root,
-  Group,
-  GroupHeading,
-  Item,
   Content,
-  Trigger,
-  Separator,
-  ScrollDownButton,
-  ScrollUpButton,
+  Content as SelectContent,
+  Group,
+  Group as SelectGroup,
+  GroupHeading,
+  GroupHeading as SelectGroupHeading,
+  Item,
+  Item as SelectItem,
+  Root,
   //
   Root as Select,
-  Group as SelectGroup,
-  GroupHeading as SelectGroupHeading,
-  Item as SelectItem,
-  Content as SelectContent,
-  Trigger as SelectTrigger,
-  Separator as SelectSeparator,
+  ScrollDownButton,
   ScrollDownButton as SelectScrollDownButton,
+  ScrollUpButton,
   ScrollUpButton as SelectScrollUpButton,
+  Separator,
+  Separator as SelectSeparator,
+  Trigger,
+  Trigger as SelectTrigger,
 };

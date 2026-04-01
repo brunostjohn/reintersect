@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
   import type { Snippet } from "svelte";
-  import { whichOne } from "./utils/validateContext";
+  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
+  import { ContextMenu, Dropdown } from "$lib/components/ui";
 
   const contextOrDropdown = whichOne();
 

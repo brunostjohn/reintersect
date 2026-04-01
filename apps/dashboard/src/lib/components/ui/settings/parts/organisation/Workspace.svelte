@@ -1,12 +1,10 @@
 <script lang="ts">
-  import SettingPartContainer from "../../SettingPartContainer.svelte";
-  import WorkspaceForm from "./WorkspaceForm.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
+  import WorkspaceForm from "$lib/components/ui/settings/parts/organisation/WorkspaceForm.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
 
-  const thisOrgQuery = useZeroQuery((ctx) =>
-    queries.orgs.thisOrg({ memberId: ctx.memberId, orgId: ctx.orgId })
-  );
+  const thisOrgQuery = useZeroQuery(() => queries.orgs.thisOrg());
 </script>
 
 <SettingPartContainer title="Workspace" description="Manage your workspace details.">

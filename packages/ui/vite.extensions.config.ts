@@ -1,6 +1,6 @@
+import { resolve } from "node:path";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
-import { resolve } from "path";
 
 export default defineConfig({
   build: {
@@ -13,9 +13,4 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: [svelte()],
-  resolve: {
-    alias: {
-      frecency: "node_modules/frecency/dist/browser",
-    },
-  },
 });

@@ -14,6 +14,8 @@ model MemberChatMessage {
   @@index([fromMemberId])
   @@index([toMemberId])
   @@index([fromMemberId, toMemberId])
+  @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
+  @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])
 }
 
 model MemberChatMessageReaction {
@@ -42,6 +44,9 @@ model MemberFavourite {
   updatedAt DateTime @updatedAt
 
   @@index([id])
+  @@index([ownerId])
+  @@index([personId])
+  @@index([teamId])
 }
 
 model MemberChatConversation {

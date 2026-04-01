@@ -1,6 +1,6 @@
+import type * as Atom from "@effect-atom/atom/Atom";
+import type * as Registry from "@effect-atom/atom/Registry";
 import { globalValue } from "effect/GlobalValue";
-import * as Registry from "@effect-atom/atom/Registry";
-import * as Atom from "@effect-atom/atom/Atom";
 
 export interface AtomStore<A> {
   readonly subscribe: (f: () => void) => () => void;

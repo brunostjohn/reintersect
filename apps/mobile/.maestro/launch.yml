@@ -1,0 +1,4 @@
+appId: com.reintersect.mobile
+---
+- launchApp
+- assertVisible: 'Reintersect'

@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { Input, Button, cn, Label, Form } from "@reintersect/ui";
-  import { toast } from "svelte-sonner";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { Button, cn, Form, Input, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
+  import { toast } from "svelte-sonner";
+  import { defaults, superForm } from "sveltekit-superforms";
+  import { effect, effectClient } from "sveltekit-superforms/adapters";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   // import { Google, Microsoft } from "$lib/components/icons";
   import { auth } from "$lib/authClient";
-  import { goto } from "$app/navigation";
-  import { dev } from "$lib/utils";
-  import { LogoOnly } from "..";
-  import { resolve } from "$app/paths";
-  import { superForm, defaults } from "sveltekit-superforms";
-  import { effect, effectClient } from "sveltekit-superforms/adapters";
-  import { loginFormSchema } from "./loginFormSchema";
+  import { LogoOnly } from "$lib/components";
+  import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
   import { useTitle } from "$lib/hooks";
+  import { dev } from "$lib/utils";
 
   interface Props {
     class?: string;
@@ -22,9 +22,9 @@
 
   const { class: className, overrideDescription, inviteId, ...props }: Props = $props();
 
-  const form = superForm(defaults(effect(loginFormSchema)), {
+  const form = superForm(defaults(effect(LoginFormSchema)), {
     SPA: true,
-    validators: effectClient(loginFormSchema),
+    validators: effectClient(LoginFormSchema),
     onUpdate: async ({ result: { type } }) => {
       if (type !== "success") return;
 
@@ -54,7 +54,7 @@
 
     const wasInvited = waitlistData.invitationExists && inviteId;
 
-    if (!waitlistData.allowedAccess && !wasInvited) {
+    if (!(waitlistData.allowedAccess || wasInvited)) {
       await goto("/auth/waitlist" as any, {
         state: {
           email: $formData.email as string,
@@ -96,9 +96,7 @@
           <span class="sr-only">Reintersect</span>
         </a>
         <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">
-          {overrideDescription ?? "It's good to see you."}
-        </div>
+        <div class="text-center text-sm">{overrideDescription ?? "It's good to see you."}</div>
       </div>
       <div class="flex flex-col gap-6">
         <div class="grid gap-3">
@@ -125,7 +123,8 @@
           disabled={$delayed}
         >
           {#if $delayed}
-            <LoaderCircle class="animate-spin" /> Working on it...
+            <LoaderCircle class="animate-spin" />
+            Working on it...
           {:else}
             Continue
           {/if}

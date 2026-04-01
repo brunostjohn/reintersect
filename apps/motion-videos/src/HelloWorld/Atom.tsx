@@ -19,6 +19,7 @@ export const Atom: React.FC<{
         transform: `scale(${scale})`,
       }}
     >
+      <title>Atom</title>
       <defs>
         <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor={color1} />

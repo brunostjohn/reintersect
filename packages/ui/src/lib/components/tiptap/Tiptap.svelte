@@ -23,17 +23,17 @@
 </script>
 
 <script lang="ts">
-  import { getAllContexts, tick, untrack } from "svelte";
-  import { Editor, type JSONContent } from "@tiptap/core";
-  import { cn } from "$lib/components/ui";
-  import BubbleMenuExt from "@tiptap/extension-bubble-menu";
-  import BubbleMenu from "./BubbleMenu.svelte";
-  import LinkBubbleMenu from "./LinkBubbleMenu.svelte";
-  import { getExtensions, type ExtensionType } from "./extensions";
-  import { appendIf, isEmptyContent, trimJsonContent } from "./utils";
-  import { splitter } from "./stateOriginSplitter.svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { Editor, type JSONContent } from "@tiptap/core";
+  import BubbleMenuExt from "@tiptap/extension-bubble-menu";
   import { PersistedState, watch } from "runed";
+  import { getAllContexts, tick, untrack } from "svelte";
+  import BubbleMenu from "$lib/components/tiptap/BubbleMenu.svelte";
+  import { type ExtensionType, getExtensions } from "$lib/components/tiptap/extensions";
+  import LinkBubbleMenu from "$lib/components/tiptap/LinkBubbleMenu.svelte";
+  import { splitter } from "$lib/components/tiptap/stateOriginSplitter.svelte";
+  import { appendIf, isEmptyContent, trimJsonContent } from "$lib/components/tiptap/utils";
+  import { cn } from "$lib/components/ui";
 
   let {
     class: className,
@@ -93,7 +93,7 @@
   export const getTrimmedContent = () => trimJsonContent(editor!.getJSON());
   export const isContentEmpty = () => isEmptyContent(editor!.getJSON());
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
-  export const clearContent = () => editor?.commands.setContent("", true);
+  export const clearContent = () => editor?.commands.setContent("");
   export const get = () => editor;
   export const isActive = (name: string) => editor?.isActive(name);
   export const isEmpty = () => editor?.isEmpty;
@@ -130,15 +130,17 @@
               options: {
                 strategy: "fixed",
               },
-            })
+            }),
           ),
         ],
         autofocus,
         editable,
         onTransaction: () => {
+          // biome-ignore lint/correctness/noSelfAssign: this is tiptap being tiptap
           editor = editor;
         },
         onUpdate: ({ editor }) => {
+          // biome-ignore lint/correctness/noSelfAssign: this is tiptap being tiptap
           editor = editor;
           editorSetContent(editor.getJSON());
           onContentChange(getContent()!);
@@ -169,9 +171,7 @@
 
 <div {...rest} class="w-full {className}">
   {#if !disableDefaultExtensions && editable && (type === "posts" || type === "comments") && !disableBubbleMenu}
-    <div tabindex="-1" bind:this={bubbleMenuContainer}>
-      <BubbleMenu {editor} />
-    </div>
+    <div tabindex="-1" bind:this={bubbleMenuContainer}><BubbleMenu {editor} /></div>
   {/if}
 
   {#if editable && editor && !disableLinkBubbleMenu}

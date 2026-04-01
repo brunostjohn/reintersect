@@ -1,9 +1,9 @@
-import type * as Registry from "@effect-atom/atom/Registry";
 import type * as Atom from "@effect-atom/atom/Atom";
-import { type MaybeGetter, extract } from "runed";
-import type { AtomStore } from "./storeRegistry";
-import { makeStore } from "./makeStore";
+import type * as Registry from "@effect-atom/atom/Registry";
+import type { AtomStore } from "$lib/hooks/storeRegistry";
+import { extract, type MaybeGetter } from "runed";
 import { createSubscriber } from "svelte/reactivity";
+import { makeStore } from "$lib/hooks/makeStore";
 
 export class UseStoreStore<A> {
   #atom: Atom.Atom<A>;
@@ -20,7 +20,7 @@ export class UseStoreStore<A> {
         const off = this.#store.subscribe(update);
 
         return () => off();
-      })
+      }),
     );
   }
 
@@ -37,5 +37,5 @@ export class UseStoreStore<A> {
 
 export const useStore = <A>(
   registry: Registry.Registry,
-  atom: MaybeGetter<Atom.Atom<A>>
+  atom: MaybeGetter<Atom.Atom<A>>,
 ): UseStoreStore<A> => new UseStoreStore(registry, atom);

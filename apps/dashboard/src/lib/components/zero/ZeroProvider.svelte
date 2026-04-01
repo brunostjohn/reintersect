@@ -5,29 +5,37 @@
     DefaultSchema,
     Schema,
     ZeroOptions,
-  } from "@rocicorp/zero";
+  } from "@reintersect/database/zero";
+  import type { Z as ZType } from "$lib/components/zero/Z.svelte";
   import { getContext, setContext } from "svelte";
-  import { Z } from "./Z.svelte";
-  import { watch } from "runed";
-  import { ZERO_CONTEXT_KEY } from "./useZero";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero/useZero";
 
   export function useZero<
-    S extends Schema = DefaultSchema,
+    S extends Schema & {
+      readonly enableLegacyQueries: false;
+      readonly enableLegacyMutators: false;
+    } = DefaultSchema,
     MD extends CustomMutatorDefs | undefined = undefined,
-    C = DefaultContext,
+    C extends { readonly memberId: string; readonly orgId: string; readonly userId: string } = {
+      readonly memberId: string;
+      readonly orgId: string;
+      readonly userId: string;
+    },
   >(): Z<S, MD, C> {
     const zero = getContext(ZERO_CONTEXT_KEY);
     if (zero === undefined) {
       throw new Error("useZero must be used within a ZeroProvider");
     }
-    return zero as Z<S, MD, C>;
+    return zero as ZType<S, MD, C>;
   }
 </script>
 
 <script
   lang="ts"
-  generics="S extends Schema = DefaultSchema, MD extends CustomMutatorDefs | undefined = undefined, C = DefaultContext"
+  generics="S extends Schema & { readonly enableLegacyQueries: false; readonly enableLegacyMutators: false; } = DefaultSchema, MD extends CustomMutatorDefs | undefined = undefined, C extends { readonly memberId: string; readonly orgId: string; readonly userId: string } = { readonly memberId: string; readonly orgId: string; readonly userId: string; }"
 >
+  import { Z } from "$lib/components/zero/Z.svelte";
+
   type Props = {
     init?: (zero: Z<S, MD, C>) => void;
     children?: import("svelte").Snippet;

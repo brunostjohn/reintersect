@@ -5,11 +5,11 @@ const { Trigger } = CollapsiblePrimitive;
 const { Content } = CollapsiblePrimitive;
 
 export {
-  Root,
   Content,
-  Trigger,
+  Content as CollapsibleContent,
+  Root,
   //
   Root as Collapsible,
-  Content as CollapsibleContent,
+  Trigger,
   Trigger as CollapsibleTrigger,
 };

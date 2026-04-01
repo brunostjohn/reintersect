@@ -1,9 +1,9 @@
-import { dev as svelteDev } from "$app/environment";
-import { toast } from "svelte-sonner";
 import { captureException } from "@sentry/sveltekit";
-import { API_URL } from "./constants";
+import { toast } from "svelte-sonner";
+import { dev as svelteDev } from "$app/environment";
+import { API_URL } from "$lib/constants";
 
-export const dev = svelteDev || import.meta.env.VITE_PLAYWRIGHT;
+export const dev = !!(svelteDev || import.meta.env.VITE_PLAYWRIGHT);
 
 export function invariant(condition: unknown, message?: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -19,7 +19,7 @@ export const createNonPropagatingHandler =
     e.stopImmediatePropagation();
     e.stopPropagation();
     e.preventDefault();
-    fn(e);
+    void fn(e);
   };
 
 export type TimeoutId = ReturnType<typeof setTimeout>;

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { box } from "svelte-toolbelt";
-  import { onDestroy } from "svelte";
+  import type { ImageCropperRootProps } from "$lib/components/ui/image-cropper/types";
   import { useId } from "bits-ui";
-  import { useImageCropperRoot } from "./image-cropper.svelte.js";
-  import type { ImageCropperRootProps } from "./types";
+  import { onDestroy } from "svelte";
+  import { box } from "svelte-toolbelt";
+  import { useImageCropperRoot } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
 
   let {
     id = useId(),
@@ -17,7 +17,7 @@
     id: box.with(() => id),
     src: box.with(
       () => src,
-      (v) => (src = v)
+      (v) => (src = v),
     ),
     onCropped,
   });
@@ -39,4 +39,4 @@
   accept="image/*"
   {id}
   style="display: none;"
-/>
+>

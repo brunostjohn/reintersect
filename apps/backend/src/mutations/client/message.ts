@@ -1,10 +1,9 @@
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { builder } from "@/zero";
-import { NotAllowedException } from "@/zero/effect/errors";
 import { createId } from "@paralleldrive/cuid2";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineEffectMutator } from "@/zero/effect/client";
+import { NotAllowedException } from "@/zero/effect/errors";
 
 type IncrementUnreadCountArgs = {
   fromMemberId: string;
@@ -75,10 +74,10 @@ const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* 
 
 export const messageClientMutators = {
   create: defineEffectMutator(
-    type({
-      content: "unknown.any",
-      toMemberId: "string",
-      id: "string",
+    Schema.Struct({
+      content: Schema.Any,
+      toMemberId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("message.create.client")(function* ({
       args: { content, toMemberId, id },
@@ -109,8 +108,8 @@ export const messageClientMutators = {
     }),
   ),
   readMessages: defineEffectMutator(
-    type({
-      fromMemberId: "string",
+    Schema.Struct({
+      fromMemberId: Schema.String,
     }),
     Effect.fn("message.readAllMessages.client")(function* ({
       args: { fromMemberId },
@@ -132,7 +131,7 @@ export const messageClientMutators = {
           .one(),
       );
 
-      if (!conversation || !newestMessage) {
+      if (!(conversation && newestMessage)) {
         return;
       }
 

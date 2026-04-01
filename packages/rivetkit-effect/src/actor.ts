@@ -1,8 +1,23 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { Context, Effect } from "effect";
-import type { ActorContext } from "rivetkit";
 import type { YieldWrap } from "effect/Utils";
+import type { ActorContext } from "rivetkit";
+import { Context, Effect } from "effect";
+
+interface SaveStateOptions {
+  /**
+   * Forces the state to be saved immediately. This function will return when the state has saved successfully.
+   */
+  immediate?: boolean;
+  /** Bypass ready check for stopping. */
+  allowStoppingState?: boolean;
+  /**
+   * Maximum time in milliseconds to wait before forcing a save.
+   *
+   * If a save is already scheduled to occur later than this deadline, it will be rescheduled earlier.
+   */
+  maxWait?: number;
+}
 
 // Context tag for accessing ActorContext within Effects
 export const ActorContextTag =
@@ -91,7 +106,7 @@ export const getQueue = <TState, TConnParams, TConnState, TVars, TInput>(
 
 export const saveState = <TState, TConnParams, TConnState, TVars, TInput>(
   c: ActorContext<TState, TConnParams, TConnState, TVars, TInput, undefined>,
-  opts: Parameters<typeof c.saveState>[0],
+  opts: SaveStateOptions,
 ): Effect.Effect<void, never, never> => Effect.promise(() => c.saveState(opts));
 
 export const waitUntil = <TState, TConnParams, TConnState, TVars, TInput, A = any, E = any>(

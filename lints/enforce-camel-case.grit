@@ -1,0 +1,38 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Enforce camelCase for let/var variables and function declarations.
+// Does NOT apply to:
+//   - types, interfaces, classes (PascalCase — see enforce-pascal-case-types)
+//   - exported const (may be PascalCase for Effect/Schema/Layer, or SCREAMING_SNAKE for primitives)
+//   - TSX components (PascalCase — see enforce-pascal-case-components)
+//   - destructured let/var (e.g. let { a, b }: T = $props(), let [x] = ...)
+// PascalCase function names are allowed (could be components or constructors).
+// Only flags names that are neither camelCase nor PascalCase (e.g. snake_case, SCREAMING_SNAKE).
+// Suppress per-line with: // biome-ignore plugin/enforce-camel-case: <reason>
+or {
+  // Function declarations with snake_case or otherwise invalid names
+  `function $name($args) { $body }` where {
+    $filename <: not includes "app.d.ts",
+    $name <: not r"^[a-z][a-zA-Z0-9]*$",
+    $name <: not r"^[A-Z][a-zA-Z0-9]*$",
+    $name <: not r"^_[a-z][a-zA-Z0-9]*$",
+    register_diagnostic(span=$name, message="Function names must be camelCase", severity="error")
+  },
+  // let/var declarations — GritQL can't match `let` as a code snippet,
+  // so we use the CST node with regex filtering.
+  // Excludes destructured bindings (let { ... } or let [ ... ]) and const.
+  // Excludes .d.ts declaration files.
+  JsVariableDeclaration() as $decl where {
+    $filename <: not includes "app.d.ts",
+    // Only let/var, not const
+    $decl <: r"^(?:let|var)\s.*",
+    // Not a destructured binding (let { ... } or let [ ... ])
+    $decl <: not r"^(?:let|var)\s+[\[{].*",
+    // Has a name that's not camelCase, not PascalCase, not _prefixed
+    $decl <: not r"^(?:let|var)\s+[a-z][a-zA-Z0-9]*\b.*",
+    $decl <: not r"^(?:let|var)\s+[A-Z][a-zA-Z0-9]*\b.*",
+    $decl <: not r"^(?:let|var)\s+_[a-z][a-zA-Z0-9]*\b.*",
+    register_diagnostic(span=$decl, message="let/var variable names must be camelCase", severity="error")
+  }
+}

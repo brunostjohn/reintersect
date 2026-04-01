@@ -10,65 +10,36 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@biomejs/biome": "2.3.14",
+    "@biomejs/biome": "2.4.10",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
     "@commitlint/types": "catalog:",
     "@effect/language-service": "catalog:",
-    "@eslint/eslintrc": "catalog:",
-    "@eslint/js": "catalog:",
     "@infisical/cli": "catalog:",
-    "@reintersect/prettier-config": "workspace:*",
-    "@remotion/eslint-plugin": "catalog:",
-    "@tanstack/eslint-plugin-query": "catalog:",
+    "@sveltejs/opencode": "^0.1.6",
+    "@turbo/gen": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "^20.16.1",
+    "bun": "1.3.3",
+    "checkly": "^7.7.0",
     "commitizen": "catalog:",
-    "eslint": "catalog:",
-    "eslint-config-expo": "^10.0.0",
-    "eslint-config-prettier": "catalog:",
-    "eslint-config-turbo": "catalog:",
-    "eslint-import-resolver-typescript": "catalog:",
-    "eslint-plugin-import-x": "catalog:",
-    "eslint-plugin-react": "catalog:",
-    "eslint-plugin-react-hooks": "catalog:",
-    "eslint-plugin-svelte": "catalog:",
-    "globals": "^16.2.0",
     "husky": "catalog:",
     "inquirer": "catalog:",
     "jiti": "^2.4.2",
     "knip": "^5.83.0",
     "lint-staged": "catalog:",
-    "prettier": "catalog:",
-    "prettier-plugin-eslint": "catalog:",
-    "prettier-plugin-package": "catalog:",
-    "prettier-plugin-svelte": "catalog:",
-    "prettier-plugin-tailwindcss": "catalog:",
+    "nyc": "18.0.0",
+    "ts-node": "^10.9.2",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:",
     "typescript-svelte-plugin": "catalog:",
     "vitest": "catalog:",
-    "wait-on": "^9.0.1"
+    "wait-on": "^9.0.1",
+    "@playwright/test": "catalog:"
   },
   "peerDependencies": {
     "typescript": "catalog:"
-  },
-  "pnpm": {
-    "overrides": {
-      "elysia": "catalog:",
-      "@elysiajs/eden": "catalog:",
-      "effect": "catalog:",
-      "unplugin": "3.0.0-beta.3",
-      "@tanstack/query-core": "catalog:"
-    },
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ],
-    "patchedDependencies": {
-      "@better-auth/stripe": "patches/@better-auth__stripe.patch"
-    }
   },
   "scripts": {
     "build": "turbo run build",
@@ -79,22 +50,32 @@
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
-    "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev dev:worker dev:zero",
+    "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev dev:zero",
     "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
-    "format": "biome format --write . && prettier --write \"**/*.{svelte,svelte.ts,svelte.js}\" || true",
-    "format:check": "prettier --check .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "knip": "KNIP_RUNNING=1 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres knip",
-    "lint": "eslint --fix --cache . && biome lint --write .",
-    "lint:check": "eslint . && biome lint .",
+    "lint": "biome lint --write .",
+    "lint:check": "biome lint .",
     "prepare": "husky || true",
     "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev",
-    "test:e2e": "cd ./apps/dashboard && pnpm e2e"
+    "e2e": "turbo run e2e",
+    "e2e:ci": "turbo run e2e:ci",
+    "e2e:ci:sharded": "turbo run e2e:ci:sharded",
+    "e2e:ui": "turbo run e2e:ui",
+    "typecheck": "turbo run typecheck --continue=dependencies-successful",
+    "typecheck:ci": "turbo run typecheck:ci --continue=dependencies-successful",
+    "codegen": "turbo run codegen",
+    "test": "turbo run test --continue=dependencies-successful",
+    "test:ci": "turbo run test:ci --continue=dependencies-successful",
+    "checkly:login": "checkly login",
+    "checkly:deploy": "checkly deploy",
+    "checkly:test": "checkly test"
   },
   "config": {
     "commitizen": {
       "path": "@commitlint/cz-commitlint"
     }
   },
-  "prettier": "@reintersect/prettier-config",
-  "packageManager": "pnpm@9.12.1+sha512.e5a7e52a4183a02d5931057f7a0dbff9d5e9ce3161e33fa68ae392125b79282a8a8a470a51dfc8a0ed86221442eb2fb57019b0990ed24fab519bf0e1bc5ccfc4"
+  "packageManager": "pnpm@10.30.0+sha512.2b5753de015d480eeb88f5b5b61e0051f05b4301808a82ec8b840c9d2adf7748eb352c83f5c1593ca703ff1017295bc3fdd3119abb9686efc96b9fcb18200937"
 }

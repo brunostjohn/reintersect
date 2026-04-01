@@ -1,5 +1,5 @@
-import { useZero } from "$lib/components/zero";
 import { watch } from "runed";
+import { useZero } from "$lib/components/zero";
 
 class ZeroOfflineStore {
   #isOnline = $state(true);
@@ -10,12 +10,12 @@ class ZeroOfflineStore {
     watch(
       () => z.current,
       () => {
-        const unsubscribe = z.current.onOnline((isOnline) => {
+        const unsubscribe = z.current?.onOnline((isOnline) => {
           this.#isOnline = isOnline;
         });
 
-        return () => unsubscribe();
-      }
+        return () => unsubscribe?.();
+      },
     );
   }
 

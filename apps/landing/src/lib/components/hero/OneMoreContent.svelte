@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Goal, HeartHandshake } from "@reintersect/ui/icons";
+  import Goal from "@lucide/svelte/icons/goal";
+  import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
 </script>
 
 <section class="py-16 md:py-32">
@@ -18,7 +19,8 @@
         </p>
         <p class="text-muted-foreground">
           From the earliest stages to global scale, we keep everyone in the loop, without
-          desensitising them to urgency. <span class="font-bold text-accent-foreground"
+          desensitising them to urgency.
+          <span class="font-bold text-accent-foreground"
             >Scaling is hard, but it doesn't have to be messy.</span
           >
         </p>

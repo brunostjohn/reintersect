@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { random, useVideoConfig } from "remotion";
 
-const getCircumferenceOfArc = (rx: number, ry: number) => {
-  return Math.PI * 2 * Math.sqrt((rx * rx + ry * ry) / 2);
-};
+const getCircumferenceOfArc = (rx: number, ry: number) =>
+  Math.PI * 2 * Math.sqrt((rx * rx + ry * ry) / 2);
 
 const rx = 135;
 const ry = 300;
@@ -32,6 +31,7 @@ export const Arc: React.FC<{
         transform: `rotate(${rotation * rotateProgress}deg)`,
       }}
     >
+      <title>Arc</title>
       <defs>
         <linearGradient id={gradientId} x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor={color1} />

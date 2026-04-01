@@ -1,7 +1,7 @@
 import * as SeparatorPrimitive from "@rn-primitives/separator";
 import { cn } from "@/lib/utils";
 
-function Root({
+function Separator({
   className,
   orientation = "horizontal",
   decorative = true,
@@ -21,4 +21,4 @@ function Root({
   );
 }
 
-export { Root };
+export { Separator };

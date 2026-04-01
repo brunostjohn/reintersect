@@ -1,9 +1,7 @@
+/// <reference types="@rn-primitives/types" />
+
 import * as CollapsiblePrimitive from "@rn-primitives/collapsible";
 
-const Root = CollapsiblePrimitive.Root;
+const { Root, Trigger, Content } = CollapsiblePrimitive;
 
-const Trigger = CollapsiblePrimitive.Trigger;
-
-const Content = CollapsiblePrimitive.Content;
-
-export { Root, Trigger, Content };
+export { Content, Root, Trigger };

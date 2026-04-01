@@ -1,20 +1,20 @@
 <script lang="ts">
-  import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { Tiptap } from "@reintersect/ui/tiptap";
-
-  import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
-  import CreateNewThreadReplyActions from "./CreateNewThreadReplyActions.svelte";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { useZero } from "$lib/components/zero";
+  import type { HTMLAttributes } from "svelte/elements";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { useDebounce } from "runed";
-  import type { HTMLAttributes } from "svelte/elements";
+  import { Tiptap } from "@reintersect/ui/tiptap";
   import { cn } from "@reintersect/ui/utils";
+  import { useDebounce } from "runed";
+  import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
+  import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { invariant } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
-    reply: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
     class?: string;
   }
 
@@ -43,10 +43,16 @@
         postId: reply.postId,
         id: createId(),
         repliesToId: reply.id,
-      })
+      }),
     );
 
     editorRef?.clearContent();
+  };
+
+  const attachFile = () => {
+    const editor = editorRef?.get();
+    invariant(editor, "editor not found");
+    editor!.commands.attachFile();
   };
 </script>
 
@@ -69,6 +75,11 @@
       onContentChange={updateReadyToSend}
       bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions onSend={handleSend} {isFocused} {readyToSend} class="pl-1" />
+    <CreateNewThreadReplyActions
+      onSend={handleSend}
+      onAttachFile={attachFile}
+      {isFocused}
+      {readyToSend}
+    />
   </div>
 </div>

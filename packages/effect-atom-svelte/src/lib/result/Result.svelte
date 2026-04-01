@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  import type { Snippet } from "svelte";
   import type { Result } from "@effect-atom/atom";
+  import type { Snippet } from "svelte";
 
   interface OnFailureProps<V, E> extends ResultProps<V, E> {
     onFailure: Snippet<[Result.Failure<V, E>]>;

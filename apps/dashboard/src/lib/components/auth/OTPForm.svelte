@@ -1,23 +1,24 @@
 <script lang="ts">
-  import { InputOTP, Button, cn, Label, Form } from "@reintersect/ui";
-  import { onMount, tick } from "svelte";
-  import { ArrowLeftIcon, LoaderCircle } from "@reintersect/ui/icons";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { Button, cn, Form, InputOTP, Label } from "@reintersect/ui";
+  import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { auth } from "$lib/authClient";
-  import { page } from "$app/state";
+  import { Effect } from "effect";
+  import { onMount, tick } from "svelte";
+  import { toast } from "svelte-sonner";
+  import { superForm } from "sveltekit-superforms";
+  import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
+  import { defaults } from "sveltekit-superforms/client";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { LogoOnly } from "..";
-  import { dev } from "$lib/utils";
-  import { superForm } from "sveltekit-superforms";
-  import { defaults } from "sveltekit-superforms/client";
-  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
-  import { OTPFormSchema } from "./otpFormSchema";
-  import { captureException } from "@sentry/sveltekit";
-  import { toast } from "svelte-sonner";
-  import { useTitle } from "$lib/hooks";
+  import { page } from "$app/state";
+  import { auth } from "$lib/authClient";
+  import { LogoOnly } from "$lib/components";
+  import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
   import { eq, InviteRPCClient } from "$lib/effect";
-  import { Effect } from "effect";
+  import { useTitle } from "$lib/hooks";
+  import { dev } from "$lib/utils";
 
   interface Props {
     class?: string;
@@ -40,9 +41,19 @@
       } catch (error) {
         form.reset();
         captureException(error);
+        const canErrorDoText =
+          error && typeof error === "object" && "message" in error ? error.message : "No message";
+        const canErrorDoStatus =
+          error && typeof error === "object" && "status" in error ? error.status : "No status";
+        const canErrorDoStatusText =
+          error && typeof error === "object" && "statusText" in error
+            ? error.statusText
+            : "No status text";
+        const canErrorDoCode =
+          error && typeof error === "object" && "code" in error ? error.code : "No code";
         toast.error("Something went wrong.", {
           description: dev
-            ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
+            ? `Message: ${canErrorDoText}\n\nStatus code: ${canErrorDoStatus}\n\nStatus text: ${canErrorDoStatusText}\n\nError code: ${canErrorDoCode}`
             : "We've encountered an error. Please try again.",
         });
       }
@@ -71,7 +82,7 @@
 
         return yield* client.AcceptInvite({ id });
       }),
-    })
+    }),
   );
 
   const genericErrorHandler = async (error: {
@@ -102,7 +113,7 @@
         window.localStorage.removeItem("reintersect::pendingInviteId");
         window.localStorage.setItem(
           "reintersect::acceptedRecentInvite",
-          result.invitation.organizationId
+          result.invitation.organizationId,
         );
       }
 
@@ -151,7 +162,7 @@
     const acceptedInvite = await handleAcceptInvite(inviteId);
 
     // @ts-expect-error - this exists
-    if (!sessionData.user.firstName || !sessionData.user.lastName) {
+    if (!(sessionData.user.firstName && sessionData.user.lastName)) {
       await goto(resolve("/onboarding/you"));
       return;
     }
@@ -194,7 +205,7 @@
   };
 
   onMount(() => {
-    if (!dev && !page.state.email) {
+    if (!(dev || page.state.email)) {
       goto(resolve("/auth"));
       return;
     }
@@ -270,7 +281,8 @@
           disabled={$delayed}
         >
           {#if $delayed}
-            <LoaderCircle class="animate-spin" /> Working on it...
+            <LoaderCircle class="animate-spin" />
+            Working on it...
           {:else}
             Sign in
           {/if}
@@ -280,7 +292,8 @@
           href={resolve("/auth")}
           class="mx-auto flex w-fit items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
         >
-          <ArrowLeftIcon class="size-4" /> Go back
+          <ArrowLeftIcon class="size-4" />
+          Go back
         </a>
       </div>
     </div>

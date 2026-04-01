@@ -1,51 +1,48 @@
 import { Menubar as MenubarPrimitive } from "bits-ui";
-import Root from "./menubar.svelte";
-import CheckboxItem from "./menubar-checkbox-item.svelte";
-import Content from "./menubar-content.svelte";
-import Item from "./menubar-item.svelte";
-import GroupHeading from "./menubar-group-heading.svelte";
-import RadioItem from "./menubar-radio-item.svelte";
-import Separator from "./menubar-separator.svelte";
-import Shortcut from "./menubar-shortcut.svelte";
-import SubContent from "./menubar-sub-content.svelte";
-import SubTrigger from "./menubar-sub-trigger.svelte";
-import Trigger from "./menubar-trigger.svelte";
+import Root from "$lib/components/ui/menubar/menubar.svelte";
+import CheckboxItem from "$lib/components/ui/menubar/menubar-checkbox-item.svelte";
+import Content from "$lib/components/ui/menubar/menubar-content.svelte";
+import GroupHeading from "$lib/components/ui/menubar/menubar-group-heading.svelte";
+import Item from "$lib/components/ui/menubar/menubar-item.svelte";
+import RadioItem from "$lib/components/ui/menubar/menubar-radio-item.svelte";
+import Separator from "$lib/components/ui/menubar/menubar-separator.svelte";
+import Shortcut from "$lib/components/ui/menubar/menubar-shortcut.svelte";
+import SubContent from "$lib/components/ui/menubar/menubar-sub-content.svelte";
+import SubTrigger from "$lib/components/ui/menubar/menubar-sub-trigger.svelte";
+import Trigger from "$lib/components/ui/menubar/menubar-trigger.svelte";
 
-const { Menu } = MenubarPrimitive;
-const { Group } = MenubarPrimitive;
-const { Sub } = MenubarPrimitive;
-const { RadioGroup } = MenubarPrimitive;
+const { Menu, Group, Sub, RadioGroup } = MenubarPrimitive;
 
 export {
-  Root,
   CheckboxItem,
+  CheckboxItem as MenubarCheckboxItem,
   Content,
-  Item,
-  GroupHeading,
-  RadioItem,
-  Separator,
-  Shortcut,
-  SubContent,
-  SubTrigger,
-  Trigger,
-  Menu,
+  Content as MenubarContent,
   Group,
-  Sub,
+  Group as MenubarGroup,
+  GroupHeading,
+  GroupHeading as MenubarGroupHeading,
+  Item,
+  Item as MenubarItem,
+  Menu,
+  Menu as MenubarMenu,
   RadioGroup,
+  RadioGroup as MenubarRadioGroup,
+  RadioItem,
+  RadioItem as MenubarRadioItem,
+  Root,
   //
   Root as Menubar,
-  CheckboxItem as MenubarCheckboxItem,
-  Content as MenubarContent,
-  Item as MenubarItem,
-  GroupHeading as MenubarGroupHeading,
-  RadioItem as MenubarRadioItem,
+  Separator,
   Separator as MenubarSeparator,
+  Shortcut,
   Shortcut as MenubarShortcut,
-  SubContent as MenubarSubContent,
-  SubTrigger as MenubarSubTrigger,
-  Trigger as MenubarTrigger,
-  Menu as MenubarMenu,
-  Group as MenubarGroup,
+  Sub,
   Sub as MenubarSub,
-  RadioGroup as MenubarRadioGroup,
+  SubContent,
+  SubContent as MenubarSubContent,
+  SubTrigger,
+  SubTrigger as MenubarSubTrigger,
+  Trigger,
+  Trigger as MenubarTrigger,
 };

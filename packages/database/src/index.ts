@@ -1,71 +1,28 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-import type { Cluster, Redis } from "ioredis";
-import { PrismaExtensionRedis, type CacheConfig } from "@reintersect/prisma-extension-redis";
-import { PrismaClient } from "../generatedClient/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-
-const extendPrisma = (prisma: PrismaClient, config: CacheConfig, redis: Redis | Cluster) =>
-  prisma.$extends(PrismaExtensionRedis({ config, client: redis as unknown as Redis }));
-
-const unextendPrisma = (connectionString: string) => {
-  const adapter = new PrismaPg({
-    connectionString,
-  });
-  const prisma = new PrismaClient({
-    adapter,
-  });
-  return prisma;
-};
-
-type ExtendedPrisma = ReturnType<typeof extendPrisma>;
-type UnextendedPrisma = ReturnType<typeof unextendPrisma>;
-
-type Prisma = ExtendedPrisma | UnextendedPrisma;
-
-export const getPrismaClient = (
-  connectionString: string,
-  config?: CacheConfig,
-  redis?: Redis | Cluster,
-  seed?: boolean,
-  dev = false,
-): { prisma: Prisma; extendedPrisma?: ExtendedPrisma } => {
-  const prisma = unextendPrisma(connectionString);
-
-  // doing this to have a single return type for the prisma client
-  if (seed || !redis) return { prisma };
-
-  const extendedPrisma = extendPrisma(prisma, config!, redis);
-
-  return { prisma, extendedPrisma };
-};
-
-// export { plainToTsQuery } from "../generatedClient/sql";
-export type { AutoCacheConfig } from "@reintersect/prisma-extension-redis";
-export { CacheCase } from "@reintersect/prisma-extension-redis";
+export type { DefaultArgs, JsonValue } from "@prisma/client/runtime/client";
 export type {
-  User,
   Account,
-  Verification,
-  Organization,
-  Member,
-  Invitation,
-  Subscription,
-  TwoFactor,
-  Passkey,
-  SsoProvider,
   Apikey,
-  Team,
-  TeamMember,
-  TeamPin,
-  TeamMessageBoardPost,
-  TeamMessageBoardPostComment,
+  Invitation,
+  Member,
   MemberChatMessage,
   MemberFavourite,
   Notification,
+  Organization,
+  Passkey,
   Prisma,
+  SsoProvider,
+  Subscription,
+  Team,
+  TeamMember,
+  TeamMessageBoardPost,
+  TeamMessageBoardPostComment,
+  TeamPin,
+  TwoFactor,
+  User,
+  Verification,
 } from "../generatedClient/client";
-export { TeamRole } from "../generatedClient/enums";
-export type { JsonValue } from "@prisma/client/runtime/client";
-export { PrismaService, PrismaClientService, PrismaConnectionError } from "../generatedEffect";
+export type { GlobalOmitConfig } from "../generatedClient/internal/prismaNamespace";
 export { PrismaClient } from "../generatedClient/client";
+export { TeamRole } from "../generatedClient/enums";
+export { PrismaClientService, PrismaConnectionError, PrismaService } from "../generatedEffect";
 export * from "../seed/seed";

@@ -1,165 +1,184 @@
-import { InviteRPC } from "@/rpc";
-import { Effect, Schema, Option } from "effect";
-import { Stripe, BetterAuth, MeilisearchService, PosthogService } from "@/services";
 import { KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { DbError, InviteError } from "@/errors";
-import { UnauthorizedError } from "@/errors";
+import {
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  Stripe,
+} from "@reintersect/effect/services";
+import { Effect, Option, Schema } from "effect";
+import { DbError, InviteError, UnauthorizedError } from "@/errors";
+import { InviteRPC } from "@/rpc";
+import { BetterAuth } from "@/services";
 
 export const InviteRPCLive = InviteRPC.toLayer(
   Effect.gen(function* () {
     yield* Effect.logTrace("Initializing InviteRPC");
 
     return {
-      AcceptInvite: Effect.fn("invite.acceptInvite")(function* ({ id }, { headers }) {
-        const db = yield* PrismaService;
-        const stripe = yield* Stripe;
-        const auth = yield* BetterAuth;
-        const kv = yield* KeyValueStore.KeyValueStore;
-        const meilisearch = yield* MeilisearchService;
-        const posthog = yield* PosthogService;
+      AcceptInvite: Effect.fn("invite.acceptInvite")(
+        function* ({ id }, { headers }) {
+          const db = yield* PrismaService;
+          const stripe = yield* Stripe;
+          const auth = yield* BetterAuth;
+          const kv = yield* KeyValueStore.KeyValueStore;
+          const meilisearch = yield* MeilisearchService;
+          const posthog = yield* PosthogService;
+          const redis = yield* RedisClientService;
 
-        const { session, user } = yield* auth.session.get(headers);
+          const { session, user } = yield* auth.session.get(headers);
 
-        if (!session || !user) {
-          return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
-        }
+          if (!(session && user)) {
+            return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
+          }
 
-        const kvInvites = kv.forSchema(
-          Schema.Struct({
-            inviterId: Schema.String,
-            organizationId: Schema.String,
-          }),
-        );
+          const kvInvites = kv.forSchema(
+            Schema.Struct({
+              inviterId: Schema.String,
+              organizationId: Schema.String,
+            }),
+          );
 
-        const invite = id.endsWith("rein")
-          ? yield* kvInvites.get(id).pipe(
-              Effect.flatten,
-              Effect.mapError(() => new InviteError({ message: "Failed to get invitation" })),
-              Effect.map(({ inviterId, organizationId }) => ({
-                inviterId,
-                reactivate: true,
-                organizationId,
-                id,
-              })),
-            )
-          : yield* auth.invitation.get({ id }, headers).pipe(
-              Effect.map(({ inviterId, organizationId }) => ({
-                inviterId,
-                reactivate: false,
-                organizationId,
-                id,
-              })),
+          const invite = id.endsWith("rein")
+            ? yield* kvInvites.get(id).pipe(
+                Effect.flatten,
+                Effect.mapError(() => new InviteError({ message: "Failed to get invitation" })),
+                Effect.map(({ inviterId, organizationId }) => ({
+                  inviterId,
+                  reactivate: true,
+                  organizationId,
+                  id,
+                })),
+              )
+            : yield* auth.invitation.get({ id }, headers).pipe(
+                Effect.map(({ inviterId, organizationId }) => ({
+                  inviterId,
+                  reactivate: false,
+                  organizationId,
+                  id,
+                })),
+              );
+
+          const dbSub = yield* db.subscription
+            .findFirst({
+              where: {
+                referenceId: invite.organizationId,
+                status: {
+                  in: ["active", "past_due"],
+                },
+                stripeSubscriptionId: {
+                  not: null,
+                },
+              },
+              orderBy: {
+                createdAt: "desc",
+              },
+              take: 1,
+            })
+            .pipe(
+              Effect.andThen(Option.fromNullable),
+              Effect.mapError(() => new InviteError({ message: "Failed to get subscription" })),
             );
 
-        const dbSub = yield* db.subscription
-          .findFirst({
-            where: {
-              referenceId: invite.organizationId,
-              status: {
-                in: ["active", "past_due"],
-              },
-              stripeSubscriptionId: {
-                not: null,
-              },
+          const {
+            items: {
+              data: [subItem],
             },
-            orderBy: {
-              createdAt: "desc",
-            },
-            take: 1,
-          })
-          .pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(() => new InviteError({ message: "Failed to get subscription" })),
-          );
+          } = yield* stripe.subscriptions.retrieve(dbSub.stripeSubscriptionId!);
+          if (!subItem)
+            return yield* Effect.fail(
+              new InviteError({ message: "Failed to get subscription item" }),
+            );
 
-        const {
-          items: {
-            data: [subItem],
-          },
-        } = yield* stripe.subscriptions.retrieve(dbSub.stripeSubscriptionId!);
-        if (!subItem)
-          return yield* Effect.fail(
-            new InviteError({ message: "Failed to get subscription item" }),
-          );
-
-        const inviteAccept = invite.reactivate
-          ? Effect.gen(function* () {
-              yield* db.member
-                .update({
-                  where: { id: invite.inviterId, organizationId: invite.organizationId },
-                  data: { deactivated: false },
-                })
-                .pipe(
-                  Effect.mapError(() => new DbError({ message: "Failed to reactivate member" })),
-                );
-              yield* kv
-                .remove(`reintersect::invite::${invite.id}`)
-                .pipe(Effect.mapError(() => new DbError({ message: "Failed to remove invite" })));
-              yield* posthog.capture({
-                distinctId: invite.inviterId,
-                event: "member_reactivated",
-                properties: {
-                  memberId: invite.inviterId,
-                },
-              });
-            })
-          : auth.invitation.accept({ invitationId: invite.id }, headers).pipe(
-              Effect.tap(() =>
-                posthog.capture({
+          const inviteAccept = invite.reactivate
+            ? Effect.gen(function* () {
+                yield* db.member
+                  .update({
+                    where: { id: invite.inviterId, organizationId: invite.organizationId },
+                    data: { deactivated: false },
+                  })
+                  .pipe(
+                    Effect.mapError(() => new DbError({ message: "Failed to reactivate member" })),
+                  );
+                yield* kv
+                  .remove(`reintersect::invite::${invite.id}`)
+                  .pipe(Effect.mapError(() => new DbError({ message: "Failed to remove invite" })));
+                yield* posthog.capture({
                   distinctId: invite.inviterId,
-                  event: "member_accepted",
+                  event: "member_reactivated",
                   properties: {
                     memberId: invite.inviterId,
                   },
-                }),
-              ),
+                });
+              })
+            : auth.invitation.accept({ invitationId: invite.id }, headers).pipe(
+                Effect.tap(() =>
+                  posthog.capture({
+                    distinctId: invite.inviterId,
+                    event: "member_accepted",
+                    properties: {
+                      memberId: invite.inviterId,
+                    },
+                  }),
+                ),
+              );
+
+          yield* inviteAccept;
+
+          yield* redis
+            .delete(`reintersect::{meilisearchTokens}::${invite.inviterId}`)
+            .pipe(
+              Effect.mapError(() => new DbError({ message: "Failed to delete meilisearch token" })),
             );
 
-        yield* inviteAccept;
+          const membersCount = yield* db.member
+            .count({ where: { organizationId: invite.organizationId, deactivated: false } })
+            .pipe(Effect.mapError(() => new DbError({ message: "Failed to get members count" })));
 
-        const membersCount = yield* db.member
-          .count({ where: { organizationId: invite.organizationId, deactivated: false } })
-          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get members count" })));
+          yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
 
-        yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
+          const member = yield* db.member
+            .findUnique({ where: { id: invite.inviterId }, include: { user: true } })
+            .pipe(
+              Effect.andThen(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+            );
 
-        const member = yield* db.member
-          .findUnique({ where: { id: invite.inviterId }, include: { user: true } })
-          .pipe(
-            Effect.andThen(Option.fromNullable),
-            Effect.mapError(() => new DbError({ message: "Failed to get member" })),
-          );
+          if (member.user.firstName && member.user.lastName) {
+            yield* meilisearch.members.addDocument({
+              id: member.id,
+              userId: member.userId,
+              firstName: member.user.firstName,
+              lastName: member.user.lastName,
+              subtitle: member.subtitle ?? undefined,
+              createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
+              orgId: member.organizationId,
+              name: `${member.user.firstName} ${member.user.lastName}`,
+              email: member.user.email,
+            });
+          }
 
-        if (member.user.firstName && member.user.lastName) {
-          yield* meilisearch.members.addDocument({
-            id: member.id,
-            userId: member.userId,
-            firstName: member.user.firstName,
-            lastName: member.user.lastName,
-            subtitle: member.subtitle ?? undefined,
-            createdAt: Math.floor(new Date(member.createdAt).getTime() / 1000),
-            orgId: member.organizationId,
-            name: `${member.user.firstName} ${member.user.lastName}`,
-            email: member.user.email,
-          });
-        }
+          const waitlist = yield* db.waitlist
+            .findFirst({ where: { email: member.user.email } })
+            .pipe(
+              Effect.map(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Failed to get waitlist" })),
+            );
+          if (Option.isSome(waitlist)) {
+            yield* db.waitlist
+              .update({
+                where: { id: waitlist.value.id },
+                data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
+              })
+              .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
+          }
 
-        const waitlist = yield* db.waitlist.findFirst({ where: { email: member.user.email } }).pipe(
-          Effect.map(Option.fromNullable),
-          Effect.mapError(() => new DbError({ message: "Failed to get waitlist" })),
-        );
-        if (Option.isSome(waitlist)) {
-          yield* db.waitlist
-            .update({
-              where: { id: waitlist.value.id },
-              data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
-            })
-            .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
-        }
-
-        return { invitation: invite };
-      }),
+          return { invitation: invite };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle invite.acceptInvite", { cause: e }),
+        ),
+      ),
     };
   }),
 );

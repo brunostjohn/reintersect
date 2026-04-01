@@ -1,11 +1,14 @@
 import { HttpApiBuilder, HttpServerRequest } from "@effect/platform";
+import { RedisClientService } from "@reintersect/effect/services";
+import { Duration, Effect, Layer, Option } from "effect";
+import fjsh from "fast-json-stable-hash";
 import { Api } from "@/api";
-import { Effect, Layer } from "effect";
+import { DbError } from "@/errors";
 import {
-  PaidMiddlewareLive,
-  OrgMiddlewareLive,
   CurrentOrgAndMember,
   CurrentPaid,
+  OrgMiddlewareLive,
+  PaidMiddlewareLive,
 } from "@/middleware";
 import { Zero } from "@/services";
 
@@ -13,61 +16,93 @@ export const ZeroApiLive = HttpApiBuilder.group(Api, "Zero", (handlers) =>
   handlers
     .handle(
       "push",
-      Effect.fn("zero.push")(function* ({ urlParams }) {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const zero = yield* Zero;
-        const { org, member, user } = yield* CurrentPaid;
+      Effect.fn("zero.push")(
+        function* ({ urlParams }) {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const zero = yield* Zero;
+          const { org, member, user } = yield* CurrentPaid;
 
-        const json = yield* request.json;
+          const json = yield* request.json;
 
-        yield* Effect.annotateCurrentSpan({
-          json,
-          urlParams,
-        });
+          yield* Effect.annotateCurrentSpan({
+            json,
+            urlParams,
+          });
 
-        return yield* zero
-          .handleMutateRequest(json, urlParams, {
-            memberId: member.id,
-            orgId: org.id,
-            userId: user.id,
-          })
-          .pipe(
-            Effect.onError((error) =>
-              Effect.gen(function* () {
-                yield* Effect.logError("Failed to handle mutate request", { cause: error });
-                yield* Effect.annotateCurrentSpan({ error: error, failed: true });
-              }),
-            ),
-          );
-      }),
+          return yield* zero
+            .handleMutateRequest(json, urlParams, {
+              memberId: member.id,
+              orgId: org.id,
+              userId: user.id,
+            })
+            .pipe(
+              Effect.onError((error) =>
+                Effect.gen(function* () {
+                  yield* Effect.logError("Failed to handle mutate request", { cause: error });
+                  yield* Effect.annotateCurrentSpan({ error: error, failed: true });
+                }),
+              ),
+            );
+        },
+        Effect.onError((e) => Effect.logError("Failed to handle /zero/push", { cause: e })),
+      ),
     )
     .handle(
       "queries",
-      Effect.fn("zero.queries")(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const { org, member, user } = yield* CurrentOrgAndMember;
-        const zero = yield* Zero;
+      Effect.fn("zero.queries")(
+        function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          const { org, member, user } = yield* CurrentOrgAndMember;
+          const zero = yield* Zero;
+          const redis = yield* RedisClientService;
 
-        const json = yield* request.json;
+          const json = yield* request.json;
 
-        yield* Effect.annotateCurrentSpan({
-          json,
-        });
+          yield* Effect.annotateCurrentSpan({
+            json,
+          });
 
-        return yield* zero
-          .handleQueryRequest(json, {
-            memberId: member.id,
-            orgId: org.id,
-            userId: user.id,
-          })
-          .pipe(
-            Effect.onError((error) =>
-              Effect.gen(function* () {
-                yield* Effect.logError("Failed to handle query request", { cause: error });
-                yield* Effect.annotateCurrentSpan({ error: error, failed: true });
-              }),
-            ),
+          const jsonHash = yield* Effect.sync(() => fjsh.hash(json, "sha256"));
+
+          const queriesCached = yield* redis
+            .get(`reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`)
+            .pipe(
+              Effect.map(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Failed to get queries" })),
+            );
+
+          if (Option.isSome(queriesCached)) {
+            return yield* Effect.sync(() => JSON.parse(queriesCached.value));
+          }
+
+          const newQueries = yield* zero
+            .handleQueryRequest(json, {
+              memberId: member.id,
+              orgId: org.id,
+              userId: user.id,
+            })
+            .pipe(
+              Effect.onError((error) =>
+                Effect.gen(function* () {
+                  yield* Effect.logError("Failed to handle query request", { cause: error });
+                  yield* Effect.annotateCurrentSpan({ error: error, failed: true });
+                }),
+              ),
+            );
+
+          const newQueriesString = yield* Effect.sync(() => JSON.stringify(newQueries));
+
+          yield* redis.set(
+            `reintersect::zero::{queries}::${org.id}::${member.id}::${user.id}::${jsonHash}`,
+            newQueriesString,
+            {
+              expire: Duration.hours(1),
+            },
           );
-      }),
+
+          return newQueries;
+        },
+        Effect.onError((e) => Effect.logError("Failed to handle /zero/queries", { cause: e })),
+      ),
     ),
 ).pipe(Layer.provide(Layer.mergeAll(PaidMiddlewareLive, OrgMiddlewareLive)));

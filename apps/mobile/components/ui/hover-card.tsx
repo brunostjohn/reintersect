@@ -7,9 +7,7 @@ import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-vie
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-const Root = HoverCardPrimitive.Root;
-
-const Trigger = HoverCardPrimitive.Trigger;
+const { Root, Trigger } = HoverCardPrimitive;
 
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
@@ -49,4 +47,4 @@ function Content({
   );
 }
 
-export { Root, Content, Trigger };
+export { Content, Root, Trigger };

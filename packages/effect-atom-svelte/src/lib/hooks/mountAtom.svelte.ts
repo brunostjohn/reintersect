@@ -1,6 +1,6 @@
-import { extract, type MaybeGetter } from "runed";
-import * as Atom from "@effect-atom/atom/Atom";
+import type * as Atom from "@effect-atom/atom/Atom";
 import type * as Registry from "@effect-atom/atom/Registry";
+import { extract, type MaybeGetter } from "runed";
 import { registryContext } from "$lib/registry";
 
 export class MountAtomStore<A> {
@@ -19,7 +19,7 @@ export class MountAtomStore<A> {
 
 export const mountAtom = <A>(
   atom: MaybeGetter<Atom.Atom<A>>,
-  registry: Registry.Registry
+  registry: Registry.Registry,
 ): MountAtomStore<A> => new MountAtomStore(atom, registry);
 
 export const useAtomMount = <A>(atom: MaybeGetter<Atom.Atom<A>>): MountAtomStore<A> => {

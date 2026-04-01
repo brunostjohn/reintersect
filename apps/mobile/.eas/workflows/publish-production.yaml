@@ -1,0 +1,28 @@
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  build-android:
+    name: Build Android 🚀
+    type: build
+    params:
+      platform: android
+
+  build-ios:
+    name: Build iOS 🚀
+    type: build
+    params:
+      platform: ios
+
+  submit_ios:
+    name: Submit to TestFlight 🚀
+    needs: [build-ios]
+    type: testflight
+    params:
+      build_id: ${{ needs.build-ios.outputs.build_id }}

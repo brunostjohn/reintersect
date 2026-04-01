@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Button } from "@reintersect/ui";
-  import { ChevronDown } from "@reintersect/ui/icons";
   import type { Component } from "svelte";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { Button } from "@reintersect/ui";
 
   interface Props {
     icon: Component<{ class?: string }>;

@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { ContextMenu, Dropdown } from "$lib/components/ui";
   import type { Snippet } from "svelte";
-
-  import { whichOne } from "./utils/validateContext";
+  import { getContext } from "svelte";
   import {
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
-  } from "./utils/contextKeys";
-  import { getContext } from "svelte";
+  } from "$lib/components/dropdownContextMenu/utils/contextKeys";
+  import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
+  import { ContextMenu, Dropdown } from "$lib/components/ui";
 
   type Side = "top" | "bottom" | "left" | "right";
   type Align = "start" | "center" | "end";
@@ -216,7 +215,9 @@
 
   const contextOrDropdown = whichOne();
 
-  const ctx = getContext(dropdownOrContextMenuContextKey);
+  const ctx = getContext<{ triggerElement: HTMLDivElement | null }>(
+    dropdownOrContextMenuContextKey,
+  );
 
   const onInteractOutsideCtx = getContext<
     (...args: Parameters<NonNullable<Props["onInteractOutside"]>>) => void | undefined

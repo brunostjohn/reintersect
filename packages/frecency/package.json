@@ -10,16 +10,17 @@
   ],
   "scripts": {
     "build": "tsdown",
-    "format": "prettier --write .",
-    "lint": "eslint . --ext .ts"
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
   },
-  "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@reintersect/prettier-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "bun-types": "latest",
-    "eslint": "catalog:",
-    "prettier": "catalog:",
+
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },

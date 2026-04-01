@@ -1,3 +1,5 @@
+/// <reference types="react" />
+
 import * as MenubarPrimitive from "@rn-primitives/menubar";
 import { Portal } from "@rn-primitives/portal";
 import { Check, ChevronDown, ChevronRight, ChevronUp } from "lucide-react-native";
@@ -19,15 +21,7 @@ import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-vie
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-const Menu = MenubarPrimitive.Menu;
-
-const Group = MenubarPrimitive.Group;
-
-const Portal_ = MenubarPrimitive.Portal;
-
-const Sub = MenubarPrimitive.Sub;
-
-const RadioGroup = MenubarPrimitive.RadioGroup;
+const { Menu, Group, Portal: Portal_, Sub, RadioGroup } = MenubarPrimitive;
 
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
@@ -110,7 +104,8 @@ function SubTrigger({
     inset?: boolean;
   }) {
   const { open } = MenubarPrimitive.useSubContext();
-  const icon = Platform.OS === "web" ? ChevronRight : open ? ChevronUp : ChevronDown;
+  const upOrDown = open ? ChevronUp : ChevronDown;
+  const icon = Platform.OS === "web" ? ChevronRight : upOrDown;
   return (
     <TextClassContext.Provider
       value={cn(
@@ -352,7 +347,6 @@ function Shortcut({ className, ...props }: TextProps & React.RefAttributes<Text>
 }
 
 export {
-  Root,
   CheckboxItem,
   Content,
   Group,
@@ -362,6 +356,7 @@ export {
   type Portal_ as Portal,
   RadioGroup,
   RadioItem,
+  Root,
   Separator,
   Shortcut,
   Sub,

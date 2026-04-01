@@ -1,6 +1,6 @@
 import type { StorybookConfig } from "@storybook/sveltekit";
 import { createRequire } from "node:module";
-import { join, dirname } from "path";
+import { dirname, join } from "node:path";
 
 function getAbsolutePath(value: string): any {
   const require = createRequire(import.meta.url);

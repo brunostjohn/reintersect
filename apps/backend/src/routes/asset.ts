@@ -1,65 +1,63 @@
 import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
-import { Effect, Option, Layer } from "effect";
+import { Drizzle } from "@reintersect/effect";
+import { GetFileCause, S3Error } from "@reintersect/effect/errors";
+import { S3Service } from "@reintersect/effect/services";
+import { Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
-import { PrismaService } from "@reintersect/database";
-import { CurrentOrgAndMember } from "@/middleware";
-import { DbError, MemberHasNoAccessToAssetError, S3Error, GetFileCause } from "@/errors";
-import { S3Service } from "@/services";
-import { OrgMiddlewareLive } from "@/middleware";
+import { DbError, MemberHasNoAccessToAssetError } from "@/errors";
+import { CurrentOrgAndMember, OrgMiddlewareLive } from "@/middleware";
 
-const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(function* ({
-  memberId,
-  assetId,
-}: {
-  memberId: string;
-  assetId: string;
-}) {
-  const db = yield* PrismaService;
+const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
+  function* ({ memberId, assetId }: { memberId: string; assetId: string }) {
+    const db = yield* Drizzle;
 
-  const result = yield* db.teamMember
-    .findFirst({
+    const result = yield* db.query.TeamMember.findFirst({
       where: {
         memberId,
         team: {
           image: assetId,
         },
       },
-    })
-    .pipe(
-      Effect.map(Option.fromNullable),
+    }).pipe(
       Effect.mapError(
         () => new DbError({ message: "Failed to check if member has access to asset" }),
       ),
+      Effect.andThen(Option.fromNullable),
+      Effect.mapError(
+        () =>
+          new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
+      ),
     );
 
-  if (Option.isNone(result)) {
-    return yield* Effect.fail(
-      new MemberHasNoAccessToAssetError({ message: "You do not have access to this asset" }),
-    );
-  }
-
-  return yield* Effect.succeed(result.value);
-});
+    return result;
+  },
+  Effect.onError((e) =>
+    Effect.logError("Failed to handle asset.memberHasAccessToAsset", { cause: e }),
+  ),
+);
 
 export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
   handlers.handle(
     "getAsset",
-    Effect.fn("asset.getAsset")(function* ({ path: { type } }) {
-      const { member } = yield* CurrentOrgAndMember;
-      const { getFile } = yield* S3Service;
-      const request = yield* HttpServerRequest.HttpServerRequest;
+    Effect.fn("asset.getAsset")(
+      function* ({ path: { type } }) {
+        const { member } = yield* CurrentOrgAndMember;
+        const { getFile } = yield* S3Service;
+        const request = yield* HttpServerRequest.HttpServerRequest;
 
-      const key = request.url.replace(`/asset/${type}/`, "");
+        const key = request.url.replace(`/asset/${type}/`, "");
 
-      yield* memberHasAccessToAsset({ memberId: member.id, assetId: key });
+        yield* memberHasAccessToAsset({ memberId: member.id, assetId: key });
 
-      const file = yield* getFile({ key, cdn: "aphrodite" }).pipe(
-        Effect.mapError(
-          () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
-        ),
-      );
+        const file = yield* getFile({ key, cdn: "aphrodite" }).pipe(
+          Effect.mapError(
+            () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
+          ),
+        );
 
-      return HttpServerResponse.redirect(file);
-    }),
+        return HttpServerResponse.redirect(file, { status: 301 });
+      },
+      Effect.onError((e) => Effect.logError("Failed to handle asset.getAsset", { cause: e })),
+    ),
   ),
 ).pipe(Layer.provide(OrgMiddlewareLive));

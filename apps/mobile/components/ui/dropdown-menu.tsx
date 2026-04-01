@@ -17,17 +17,7 @@ import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-vie
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-const Root = DropdownMenuPrimitive.Root;
-
-const Trigger = DropdownMenuPrimitive.Trigger;
-
-const Group = DropdownMenuPrimitive.Group;
-
-const Portal = DropdownMenuPrimitive.Portal;
-
-const Sub = DropdownMenuPrimitive.Sub;
-
-const RadioGroup = DropdownMenuPrimitive.RadioGroup;
+const { Root, Trigger, Group, Portal, Sub, RadioGroup } = DropdownMenuPrimitive;
 
 function SubTrigger({
   className,
@@ -42,7 +32,8 @@ function SubTrigger({
     inset?: boolean;
   }) {
   const { open } = DropdownMenuPrimitive.useSubContext();
-  const icon = Platform.OS === "web" ? ChevronRight : open ? ChevronUp : ChevronDown;
+  const upOrDown = open ? ChevronUp : ChevronDown;
+  const icon = Platform.OS === "web" ? ChevronRight : upOrDown;
   return (
     <TextClassContext.Provider
       value={cn(
@@ -293,7 +284,6 @@ function Shortcut({ className, ...props }: TextProps & React.RefAttributes<Text>
 }
 
 export {
-  Root,
   CheckboxItem,
   Content,
   Group,
@@ -302,6 +292,7 @@ export {
   Portal,
   RadioGroup,
   RadioItem,
+  Root,
   Separator,
   Shortcut,
   Sub,

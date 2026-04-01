@@ -1,51 +1,28 @@
 <script lang="ts">
-  import { Button, Sidebar, Dropdown, Avatar, cn, Tooltip, Badge } from "@reintersect/ui";
-  import { Globe, HeartHandshake, LogOut } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
-  import { useQueryClient } from "@tanstack/svelte-query";
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
-  import { onMount } from "svelte";
-  import UserAvatar from "../UserAvatar.svelte";
-  import { auth } from "$lib/authClient";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
-  import { dropAllDatabases } from "@rocicorp/zero";
-  import { useZeroQuery } from "$lib/components/zero";
+  import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
+  import LogOut from "@lucide/svelte/icons/log-out";
   import { queries } from "@reintersect/backend/zero";
+  import { Avatar, Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
+  import { useQueryClient } from "@tanstack/svelte-query";
+  import { onMount } from "svelte";
+  import { toast } from "svelte-sonner";
+  import { handleSignOut } from "$lib/authClient";
+  import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
+  import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";
-  import { useZero } from "$lib/components/zero";
-  import PastDue from "./PastDue.svelte";
 
   const qc = useQueryClient();
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 
   const initials = $derived(
     (meMemberQuery.current?.user?.firstName?.charAt(0) ?? "") +
-      (meMemberQuery.current?.user?.lastName?.charAt(0) ?? "")
+      (meMemberQuery.current?.user?.lastName?.charAt(0) ?? ""),
   );
-  const z = useZero();
-
-  const handleSignOut = async () => {
-    const { error } = await auth.signOut({
-      fetchOptions: {
-        onError: () => void toast.error("Failed to sign out"),
-
-        onSuccess: () => void toast.success("Signed out!"),
-      },
-    });
-    if (error) {
-      toast.error("Failed to sign out");
-    }
-
-    await qc.invalidateQueries({ queryKey: ["authContext"] });
-    await qc.refetchQueries({ queryKey: ["authContext"] });
-
-    const { errors } = await dropAllDatabases();
-    if (errors.length > 0) {
-      toast.error("Failed to sign out");
-    }
-    await goto(resolve("/auth"));
+  const signOut = async () => {
+    await handleSignOut(qc);
   };
 
   let intercomOpen = $state(false);
@@ -76,16 +53,10 @@
       });
     });
   });
-
-  const subscriptionsQuery = useZeroQuery((ctx) =>
-    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId })
-  );
 </script>
 
 <Sidebar.Footer class="flex flex-col items-center justify-between desktop:no-drag">
-  {#if subscriptionsQuery.current?.status === "past_due"}
-    <PastDue />
-  {/if}
+  <UserFooterWarnings />
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
@@ -95,10 +66,15 @@
           class="flex h-full w-full flex-row items-center justify-start gap-2 p-2"
         >
           <UserAvatar class="size-8" placeholderClass="text-xs" />
-          <p class="text-sm font-medium">
-            {meMemberQuery.current?.user?.firstName}
-            {meMemberQuery.current?.user?.lastName}
-          </p>
+          <div class="flex flex-col justify-start items-start">
+            <p class="text-sm font-medium">
+              {meMemberQuery.current?.user?.firstName}
+              {meMemberQuery.current?.user?.lastName}
+            </p>
+            {#if meMemberQuery.current?.subtitle}
+              <p class="text-xs text-muted-foreground">{meMemberQuery.current.subtitle}</p>
+            {/if}
+          </div>
         </Button>
       {/snippet}
     </Dropdown.Trigger>
@@ -177,32 +153,12 @@
           Roadmap
         </a>
       </Dropdown.Item> -->
-      <Dropdown.Item onSelect={handleSignOut}>
+      <Dropdown.Item onSelect={signOut}>
         <LogOut />
         Sign out
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
-  {#if !z.online}
-    <Tooltip.Root delayDuration={700}>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <div class="ml-auto" {...props}>
-            <Badge
-              variant="outline"
-              class="flex items-center gap-2 border-yellow-500/30 py-2 text-xs hover:bg-yellow-500/10"
-            >
-              <Globe class="size-5 text-yellow-500" />
-              <span class="text-xs text-yellow-100"> Offline </span>
-            </Badge>
-          </div>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content class="max-w-48 text-xs"
-        >You're offline, but you can still navigate the app with reduced functionality.</Tooltip.Content
-      >
-    </Tooltip.Root>
-  {/if}
   <!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
     <Moon class="size-4" />
   </Button> -->

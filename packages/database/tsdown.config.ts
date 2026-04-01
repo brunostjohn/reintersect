@@ -1,6 +1,107 @@
 import { defineConfig } from "tsdown";
 
-export default defineConfig({
-  entry: ["src/index.ts", "generatedZero/schema.ts", "generatedClient/client.ts"],
-  tsconfig: "./tsconfig.json",
-});
+export default defineConfig([
+  {
+    entry: [
+      "src/index.ts",
+      "generatedClient/client.ts",
+      "generatedEffect/index.ts",
+      "src/drizzle/index.ts",
+      "src/drizzle/bun.ts",
+      "src/drizzle/pg.ts",
+    ],
+    clean: false,
+    tsconfig: "./tsconfig.json",
+    sourcemap: true,
+    dts: { enabled: true, sourcemap: true },
+    inlineOnly: ["@prisma/client", "@prisma/client-runtime-utils"],
+  },
+  {
+    entry: ["src/zero/drizzle.ts"],
+    clean: false,
+    tsconfig: "./tsconfig.json",
+    sourcemap: true,
+    dts: { enabled: true, sourcemap: true },
+    inlineOnly: [
+      "@rocicorp/zero",
+      "@badrap/valita",
+      "@rocicorp/logger",
+      "@standard-schema/spec",
+      "@rocicorp/resolver",
+      "compare-utf8",
+      "@rocicorp/lock",
+      "js-xxhash",
+      "@databases/validate-unicode",
+      "@databases/escape-identifier",
+      "@databases/sql",
+      "json-custom-numbers",
+    ],
+  },
+  {
+    format: "esm",
+    shims: false,
+    clean: false,
+    platform: "browser",
+    entry: [
+      "src/zero/index.ts",
+      "src/zero/react.ts",
+      "generatedZero/schema.ts",
+      "src/zero/server.ts",
+    ],
+    sourcemap: true,
+    dts: { enabled: true, sourcemap: true },
+    inlineOnly: [
+      "@rocicorp/zero",
+      "@badrap/valita",
+      "@rocicorp/logger",
+      "@standard-schema/spec",
+      "@rocicorp/resolver",
+      "compare-utf8",
+      "@rocicorp/lock",
+      "js-xxhash",
+      "@databases/validate-unicode",
+      "@databases/escape-identifier",
+      "@databases/sql",
+      "json-custom-numbers",
+    ],
+    inputOptions: {
+      resolve: {
+        alias: {
+          "@databases/sql": "@databases/sql/web",
+        },
+      },
+    },
+    tsconfig: "./tsconfig.json",
+  },
+  {
+    format: "esm",
+    shims: false,
+    clean: false,
+    platform: "browser",
+    entry: ["src/zero/internals.ts"],
+    sourcemap: true,
+    dts: { enabled: true, sourcemap: true },
+    inlineOnly: [
+      "@rocicorp/zero",
+      "@badrap/valita",
+      "@rocicorp/logger",
+      "@standard-schema/spec",
+      "@rocicorp/resolver",
+      "compare-utf8",
+      "@rocicorp/lock",
+      "js-xxhash",
+      "@databases/validate-unicode",
+      "@databases/escape-identifier",
+      "@databases/sql",
+      "json-custom-numbers",
+    ],
+    inputOptions: {
+      resolve: {
+        alias: {
+          "@databases/sql": "@databases/sql/web",
+        },
+      },
+    },
+    tsconfig: "./tsconfig.json",
+  },
+]);

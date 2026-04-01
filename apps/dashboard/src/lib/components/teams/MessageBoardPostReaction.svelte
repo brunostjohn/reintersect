@@ -1,14 +1,17 @@
 <script lang="ts">
-  import type { ThisPostResult } from "@reintersect/backend/zero";
-  import { useEmojiColour } from "$lib/hooks";
-  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useEmojiColour } from "$lib/hooks";
+  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
 
   interface Props {
-    reaction: NonNullable<ThisPostResult>["reactions"][number][];
+    reaction: NonNullable<
+      QueryResultType<typeof queries.circles.postsInCircle>
+    >[number]["reactions"][number][];
     emoji: string;
     onReact?: (emoji: string) => void;
     onUnreact?: (emoji: string) => void;
@@ -19,7 +22,7 @@
   const auth = useAuthContext();
 
   const isReacted = $derived(
-    reaction.some((user) => user?.createdByTeamMember?.member?.user?.id === auth.userId)
+    reaction.some((user) => user?.createdByTeamMember?.member?.user?.id === auth.userId),
   );
 
   let userClicked = $state(false);
@@ -47,6 +50,7 @@
     {#snippet child({ props })}
       <button
         {...mergeProps(props, { onclick: createNonPropagatingHandler(handleClick) })}
+        type="button"
         class:bg-muted-foreground={colourStore.isLoading}
         class:bg-opacity-20={colourStore.isLoading && !isReacted}
         class:bg-opacity-50={colourStore.isLoading && isReacted}
@@ -66,13 +70,9 @@
             )}
             aria-hidden="true"
           ></div>
-          <p class="relative text-xs leading-none">
-            {emoji}
-          </p>
+          <p class="relative text-xs leading-none">{emoji}</p>
           <div class="relative">
-            <p class="relative text-xs leading-none text-transparent">
-              {reaction.length}
-            </p>
+            <p class="relative text-xs leading-none text-transparent">{reaction.length}</p>
             {#key reaction.length}
               <p
                 class="absolute inset-0 text-xs leading-none text-muted-foreground"

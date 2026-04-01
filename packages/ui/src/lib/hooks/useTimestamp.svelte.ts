@@ -1,6 +1,5 @@
 import momentInstance from "moment";
 import { watch } from "runed";
-
 import { onDestroy } from "svelte";
 
 interface UseTimestampOptions {
@@ -12,7 +11,7 @@ export class TimestampStore {
     () =>
       ({
         time: new Date(),
-      }) as UseTimestampOptions
+      }) as UseTimestampOptions,
   );
 
   #getDisplayTime = (date: string | Date, currentTime: Date) => {
@@ -109,7 +108,7 @@ export class TimestampStore {
         this.#timeout = setTimeout(() => {
           this.#updateCurrentTime();
         }, delay);
-      }
+      },
     );
 
     this.#getOptions = options;

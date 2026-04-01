@@ -13,12 +13,10 @@ services:
       - 5432:5432
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./pg_entrypoint.sh:/docker-entrypoint-initdb.d/pg_entrypoint.sh
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: postgres
-      POSTGRES_MULTIPLE_DATABASES: postgres,effect_cluster
     command: postgres -c wal_level=logical
 
   meilisearch:

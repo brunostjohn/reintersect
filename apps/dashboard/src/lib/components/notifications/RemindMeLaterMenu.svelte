@@ -1,7 +1,8 @@
 <script lang="ts">
+  import AlarmClock from "@lucide/svelte/icons/alarm-clock";
+  import Calendar from "@lucide/svelte/icons/calendar";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
-  import { AlarmClock, Calendar } from "@reintersect/ui/icons";
-  import SatansNlpTimeSelector from "./SatansNLPTimeSelector.svelte";
+  import SatansNlpTimeSelector from "$lib/components/notifications/SatansNLPTimeSelector.svelte";
 
   interface Props {
     onPick: (date: Date) => void;
@@ -34,23 +35,18 @@
       Math.abs(adjustedDate.getMinutes() - now.getMinutes()) <= 1;
 
     // Helper to format time
-    const formatTime = (date: Date) => {
-      return date.toLocaleString("en-US", {
+    const formatTime = (date: Date) =>
+      date.toLocaleString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
         hour12: true,
       });
-    };
 
     // Helper to get day name
-    const getDayName = (date: Date) => {
-      return date.toLocaleDateString("en-US", { weekday: "long" });
-    };
+    const getDayName = (date: Date) => date.toLocaleDateString("en-US", { weekday: "long" });
 
     // Helper to get month name
-    const getMonthName = (date: Date) => {
-      return date.toLocaleDateString("en-US", { month: "long" });
-    };
+    const getMonthName = (date: Date) => date.toLocaleDateString("en-US", { month: "long" });
 
     // Helper to check if it's next week exactly (same day of week, same time)
     const isNextWeekExact = () => {
@@ -77,10 +73,9 @@
         if (diffHours < 1) {
           const diffMinutes = Math.round(diffMs / (1000 * 60));
           return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
-        } else {
-          const hours = Math.round(diffHours);
-          return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
         }
+        const hours = Math.round(diffHours);
+        return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
       }
 
       // Tomorrow
@@ -115,16 +110,14 @@
       // Show time only if more than 2 hours in the future
       if (diffHours > 2) {
         return `at ${timeStr}`;
-      } else {
-        // For 2 hours or less, still show relative time
-        if (diffHours < 1) {
-          const diffMinutes = Math.round(diffMs / (1000 * 60));
-          return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
-        } else {
-          const hours = Math.round(diffHours);
-          return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
-        }
       }
+      // For 2 hours or less, still show relative time
+      if (diffHours < 1) {
+        const diffMinutes = Math.round(diffMs / (1000 * 60));
+        return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
+      }
+      const hours = Math.round(diffHours);
+      return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
     }
 
     // Tomorrow with different time

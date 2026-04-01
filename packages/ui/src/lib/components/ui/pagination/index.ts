@@ -1,25 +1,25 @@
-import Root from "./pagination.svelte";
-import Content from "./pagination-content.svelte";
-import Item from "./pagination-item.svelte";
-import Link from "./pagination-link.svelte";
-import PrevButton from "./pagination-prev-button.svelte";
-import NextButton from "./pagination-next-button.svelte";
-import Ellipsis from "./pagination-ellipsis.svelte";
+import Root from "$lib/components/ui/pagination/pagination.svelte";
+import Content from "$lib/components/ui/pagination/pagination-content.svelte";
+import Ellipsis from "$lib/components/ui/pagination/pagination-ellipsis.svelte";
+import Item from "$lib/components/ui/pagination/pagination-item.svelte";
+import Link from "$lib/components/ui/pagination/pagination-link.svelte";
+import NextButton from "$lib/components/ui/pagination/pagination-next-button.svelte";
+import PrevButton from "$lib/components/ui/pagination/pagination-prev-button.svelte";
 
 export {
-  Root,
   Content,
-  Item,
-  Link,
-  PrevButton,
-  NextButton,
+  Content as PaginationContent,
   Ellipsis,
+  Ellipsis as PaginationEllipsis,
+  Item,
+  Item as PaginationItem,
+  Link,
+  Link as PaginationLink,
+  NextButton,
+  NextButton as PaginationNextButton,
+  PrevButton,
+  PrevButton as PaginationPrevButton,
+  Root,
   //
   Root as Pagination,
-  Content as PaginationContent,
-  Item as PaginationItem,
-  Link as PaginationLink,
-  PrevButton as PaginationPrevButton,
-  NextButton as PaginationNextButton,
-  Ellipsis as PaginationEllipsis,
 };

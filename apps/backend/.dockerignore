@@ -1,2 +1,8 @@
+.dockerignore
+Dockerfile
+.git
+.gitignore
+.github
+.turbo
 # sst
 .sst

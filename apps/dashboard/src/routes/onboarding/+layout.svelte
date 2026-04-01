@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { createAuthQuery } from "$lib/components/authQuery";
+  import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { onMount } from "svelte";
   import { page } from "$app/state";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { useTitleOverride } from "$lib/hooks";
   import { dev } from "$lib/utils";
 
@@ -17,11 +17,8 @@
   const authQuery = createAuthQuery();
 
   const assertUser = () => !!authQuery.data?.user?.id;
-  // @ts-expect-error - this exists
   const assertOrganization = () => !!authQuery.data?.session?.activeOrganizationId;
-  const assertHasName = () =>
-    // @ts-expect-error - this exists
-    !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
+  const assertHasName = () => !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
 
   onMount(() => {
     authQuery.refetch().then(() => {
@@ -63,8 +60,6 @@
   const titleStore = useTitleOverride();
 </script>
 
-<svelte:head>
-  <title>{titleStore.title}</title>
-</svelte:head>
+<svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
 {@render children()}

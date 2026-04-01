@@ -1,21 +1,20 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
 import {
   AlreadyExistsException,
+  InvalidArgumentException,
   NoActionsOnYourselfException,
   NotAllowedException,
-  InvalidArgumentException,
 } from "@/zero/effect/errors";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
-      id: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("teamMember.add.client")(function* ({
       args: { teamSlug, memberId: addedMemberId, id },
@@ -54,6 +53,7 @@ export const teamMemberClientMutators = {
           yield* tx.mutate.teamMember.update({
             id: member.id,
             disabled: false,
+            role: "Member",
             updatedAt: Date.now(),
           });
           return;
@@ -80,9 +80,9 @@ export const teamMemberClientMutators = {
     }),
   ),
   remove: defineEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
     }),
     Effect.fn("teamMember.remove.client")(function* ({
       args: { teamSlug, memberId: removedMemberId },
@@ -134,10 +134,10 @@ export const teamMemberClientMutators = {
     }),
   ),
   updateRole: defineEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
-      role: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
+      role: Schema.String,
     }),
     Effect.fn("teamMember.updateRole.client")(function* ({
       args: { teamSlug, memberId: updatedMemberId, role },
@@ -192,9 +192,9 @@ export const teamMemberClientMutators = {
     }),
   ),
   subscribe: defineEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
     }),
     Effect.fn("teamMember.subscribe.client")(function* ({
       args: { teamSlug, memberId: subscribedMemberId },
@@ -228,9 +228,9 @@ export const teamMemberClientMutators = {
     }),
   ),
   unsubscribe: defineEffectMutator(
-    type({
-      teamSlug: "string",
-      memberId: "string",
+    Schema.Struct({
+      teamSlug: Schema.String,
+      memberId: Schema.String,
     }),
     Effect.fn("teamMember.unsubscribe.client")(function* ({
       args: { teamSlug, memberId: unsubscribedMemberId },

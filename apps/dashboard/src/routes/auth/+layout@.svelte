@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { createAuthQuery } from "$lib/components/authQuery";
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { useTitleOverride } from "$lib/hooks";
   import { dev } from "$lib/utils";
 
@@ -16,11 +16,9 @@
 
   const authQuery = createAuthQuery();
 
-  // @ts-expect-error - this exists
   const assertOrganization = (data: typeof authQuery.data) => !!data?.session?.activeOrganizationId;
   const assertUser = (data: typeof authQuery.data) => !!data?.user?.id;
   const assertUserCompletedOnboarding = (data: typeof authQuery.data) =>
-    // @ts-expect-error - this exists
     !!data?.user?.firstName && !!data?.user?.lastName;
   const assertActiveSubscription = (data: typeof authQuery.data) => !!data?.activeSubscription;
 
@@ -70,9 +68,7 @@
   const titleStore = useTitleOverride();
 </script>
 
-<svelte:head>
-  <title>{titleStore.title}</title>
-</svelte:head>
+<svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
 <div class="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
   <div class="w-full" class:max-w-sm={!(page.url.pathname === "/auth/no-subscription")}>

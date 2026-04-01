@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Sidebar, Separator, cn } from "@reintersect/ui";
+  import { cn, Separator, Sidebar } from "@reintersect/ui";
 
   const sidebar = Sidebar.useSidebar();
 </script>

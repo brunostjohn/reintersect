@@ -1,18 +1,17 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
 import { AlreadyExistsException } from "@/zero/effect/errors";
 
 export const teamClientMutators = {
   create: defineEffectMutator(
-    type({
-      name: "string",
-      slug: "string",
-      emoji: "string",
-      id: "string",
-      teamMemberId: "string",
+    Schema.Struct({
+      name: Schema.String,
+      slug: Schema.String,
+      emoji: Schema.String,
+      id: Schema.String,
+      teamMemberId: Schema.String,
     }),
     Effect.fn("team.create.client")(function* ({
       args: { name, slug, emoji, id: teamId, teamMemberId },
@@ -54,8 +53,8 @@ export const teamClientMutators = {
     }),
   ),
   delete: defineEffectMutator(
-    type({
-      slug: "string",
+    Schema.Struct({
+      slug: Schema.String,
     }),
     Effect.fn("team.delete.client")(function* ({ args: { slug }, ctx: { memberId } }) {
       const tx = yield* TransactionService;

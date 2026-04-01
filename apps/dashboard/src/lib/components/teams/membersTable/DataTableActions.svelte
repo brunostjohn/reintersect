@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Ellipsis } from "@reintersect/ui/icons";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, cn, Dropdown } from "@reintersect/ui";
-  import DeleteMemberDialog from "./DeleteMemberDialog.svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
 
   interface Props {
     id: string;

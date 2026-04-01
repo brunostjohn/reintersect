@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import { getPrismaClient } from "@reintersect/database";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@reintersect/database";
 
 const MARKS_TO_STRIP = ["bold", "italic", "underline", "strike", "code", "link"] as const;
 
@@ -39,7 +40,8 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");
 }
 
-const { prisma } = getPrismaClient(process.env.DATABASE_URL, undefined, undefined, false);
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
 
 const BATCH_SIZE = 50;
 let count = 0;

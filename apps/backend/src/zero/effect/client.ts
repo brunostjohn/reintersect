@@ -1,21 +1,20 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type {
-  MutatorDefinition,
-  MutatorDefinitionFunction,
-  MutatorDefinitionTypes,
-} from "../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
-import { Effect } from "effect";
-import { createTransactionLayer } from "./txnService";
-import type { Schema as LiveSchema } from "@/zero";
-import {
   AnyTransaction,
   DefaultContext,
   DefaultSchema,
   DefaultWrappedTransaction,
+  MutatorDefinition,
   ReadonlyJSONValue,
   Schema,
   Transaction,
-} from "@rocicorp/zero";
+} from "@reintersect/database/zero";
+import type {
+  MutatorDefinitionFunction,
+  MutatorDefinitionTypes,
+} from "@reintersect/database/zero/internals";
+import type { Schema as LiveSchema } from "@/zero";
+import { createTransactionLayer } from "@reintersect/effect/clientServices";
+import { Effect, Schema as EffectSchema } from "effect";
 
 export type MutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
@@ -38,7 +37,7 @@ export const defineEffectMutator = <
   Errors = never,
   Requirements = void,
 >(
-  validator: StandardSchemaV1<TInput, TOutput>,
+  validator: EffectSchema.Schema<TOutput, TInput>,
   mutator: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>,
 ): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
   effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
@@ -98,7 +97,7 @@ export const defineEffectMutator = <
     effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
   } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
-    validator: validator,
+    validator: EffectSchema.standardSchemaV1(validator),
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
       TInput,
       TOutput,

@@ -11,33 +11,37 @@
   },
   "scripts": {
     "build": "tsdown",
-    "format": "prettier --write .",
-    "lint": "eslint --ext .ts .",
-    "test": "vitest run --passWithNoTests"
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "prettier": "@reintersect/prettier-config",
   "peerDependencies": {
     "effect": "catalog:",
     "rivetkit": "catalog:"
   },
   "dependencies": {
     "effect": "catalog:",
-    "rivetkit": "catalog:"
+    "rivetkit": "catalog:",
+    "@standard-schema/spec": "catalog:"
   },
   "devDependencies": {
+    "@typescript/native-preview": "catalog:",
     "@hono/node-server": "^1.14.0",
     "@hono/node-ws": "^1.1.0",
-    "@reintersect/prettier-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
-    "prettier": "catalog:",
     "rivetkit": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "catalog:",
+
     "vitest": "catalog:"
   }
 }

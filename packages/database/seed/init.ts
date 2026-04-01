@@ -1,5 +1,5 @@
-import { db } from "./db";
-import { main } from "./index";
+import { db } from "@/seed/db";
+import { main } from "@/seed/index";
 
 async function init() {
   await db.$connect();
@@ -14,7 +14,7 @@ async function init() {
   }
 }
 
-init()
+void init()
   .catch((e) => {
     console.error("failed to seed db. error below:");
     console.error(e);

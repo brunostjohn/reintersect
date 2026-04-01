@@ -1,5 +1,5 @@
 import type { Snippet } from "svelte";
-import type { Editor } from "./Editor";
+import type { Editor } from "$lib/components/tiptap/Editor";
 
 export interface TiptapNodeViewContext {
   onDragStart: (event: DragEvent) => void;

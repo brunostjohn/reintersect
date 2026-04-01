@@ -1,26 +1,26 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/** biome-ignore-all lint/style/noNestedTernary: they built it like ts */
 import type {
+  AnyViewFactory,
+  Change,
   Entry,
   ErroredQuery,
   Format,
   Input,
+  Node,
   Output,
+  Query,
   QueryErrorDetails,
   QueryResultDetails,
   Stream,
-  Node,
   TTL,
-  Change,
-  Query,
-  Schema,
-  AnyViewFactory,
-} from "@rocicorp/zero";
-import type { ViewChange } from "../../../../node_modules/@rocicorp/zero/out/zero-client/src/client/bindings";
+  ZeroSchema,
+} from "@reintersect/database/zero";
 import {
   applyChange,
   idSymbol,
-} from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/view-apply-change";
-import { skipYields } from "../../../../node_modules/@rocicorp/zero/out/zql/src/ivm/operator";
+  skipYields,
+  type ViewChange,
+} from "@reintersect/database/zero/internals";
 
 export type State = [Entry, QueryResultDetails];
 
@@ -49,10 +49,10 @@ type ReconcileOptions = {
 // Diff method for setStore - taken straight from solidjs
 export function reconcile<T extends U, U extends object>(
   value: T,
-  options: ReconcileOptions = {}
+  options: ReconcileOptions = {},
 ): (state: U) => T {
   return (state) => {
-    if (!isWrappable(state) || !isWrappable(value)) return value;
+    if (!(isWrappable(state) && isWrappable(value))) return value;
     const targetKeys = Object.keys(value) as (keyof T)[];
     for (let i = 0, len = targetKeys.length; i < len; i++) {
       const key = targetKeys[i];
@@ -84,6 +84,8 @@ export class SvelteView implements Output {
   readonly #retry: () => void;
 
   #state = $state<State>();
+  #overridenState = $state<State>();
+  #overriden = $state(false);
 
   // Optimization: if the store is currently empty we build up
   // the view on a plain old JS object stored at #builderRoot, and return
@@ -97,6 +99,9 @@ export class SvelteView implements Output {
   #pendingChanges: ViewChange[] = [];
   readonly #updateTTL: (ttl: TTL) => void;
 
+  #refCount = $state(0);
+
+  // biome-ignore lint/complexity/useMaxParams: needs to match the internals
   constructor(
     input: Input,
     onTransactionCommit: (cb: () => void) => void,
@@ -104,7 +109,7 @@ export class SvelteView implements Output {
     onDestroy: () => void,
     queryComplete: true | ErroredQuery | Promise<true>,
     updateTTL: (ttl: TTL) => void,
-    retry: () => void
+    retry: () => void,
   ) {
     this.#input = input;
     onTransactionCommit(this.#onTransactionCommit);
@@ -119,7 +124,7 @@ export class SvelteView implements Output {
     this.#applyChangesToRoot(
       skipYields(input.fetch({})),
       (node) => ({ type: "add", node }),
-      initialRoot
+      initialRoot,
     );
 
     this.#setStateWithFn(
@@ -135,8 +140,8 @@ export class SvelteView implements Output {
         {
           // solidjs's types want a string, but a symbol works
           key: idSymbol as unknown as string,
-        }
-      )
+        },
+      ),
     );
 
     if (isEmptyRoot(initialRoot)) {
@@ -229,7 +234,7 @@ export class SvelteView implements Output {
         if (isEmptyRoot(draftState[0])) {
           this.#builderRoot = this.#createEmptyRoot();
         }
-      })
+      }),
     );
   }
 
@@ -242,7 +247,7 @@ export class SvelteView implements Output {
           reconcile(builderRoot, {
             // solidjs's types want a string, but a symbol works
             key: idSymbol as unknown as string,
-          })
+          }),
         );
         this.#setStateWithFn((prev) => [builderRoot, prev[1]]);
         this.#builderRoot = undefined;
@@ -257,11 +262,68 @@ export class SvelteView implements Output {
   };
 
   get current() {
+    if (this.#overriden) {
+      return this.#overridenState?.[0]?.[""];
+    }
+
     return this.#state?.[0]?.[""];
   }
 
   get details() {
+    if (this.#overriden) {
+      return this.#overridenState?.[1];
+    }
+
     return this.#state?.[1];
+  }
+
+  get refCount() {
+    return this.#refCount;
+  }
+
+  get overriden() {
+    return this.#overriden;
+  }
+
+  ref() {
+    this.#refCount++;
+  }
+
+  unref() {
+    this.#refCount--;
+  }
+
+  overrideLoading() {
+    this.#overridenState = [this.#createEmptyRoot(), { type: "unknown" }];
+    this.#overriden = true;
+  }
+
+  overrideIncomplete() {
+    this.#overridenState = [this.#state?.[0] ?? this.#createEmptyRoot(), { type: "unknown" }];
+    this.#overriden = true;
+  }
+
+  overrideError() {
+    this.#overridenState = [
+      this.#createEmptyRoot(),
+      this.#makeError({
+        error: "app",
+        message: "Fake error",
+        id: "fake-error",
+        name: "Fake error",
+      }),
+    ];
+    this.#overriden = true;
+  }
+
+  overrideEmpty() {
+    this.#overridenState = [this.#createEmptyRoot(), { type: "complete" }];
+    this.#overriden = true;
+  }
+
+  resetToOriginal() {
+    this.#overriden = false;
+    this.#overridenState = undefined;
   }
 }
 
@@ -312,8 +374,9 @@ function isEmptyRoot(entry: Entry) {
 export function createSvelteViewFactory(retry?: () => void) {
   function svelteViewFactory<
     TTable extends keyof TSchema["tables"] & string,
-    TSchema extends Schema,
+    TSchema extends ZeroSchema,
     TReturn,
+    // biome-ignore lint/complexity/useMaxParams: no control over this
   >(
     _query: Query<TTable, TSchema, TReturn>,
     input: Input,
@@ -321,7 +384,7 @@ export function createSvelteViewFactory(retry?: () => void) {
     onDestroy: () => void,
     onTransactionCommit: (cb: () => void) => void,
     queryComplete: true | ErroredQuery | Promise<true>,
-    updateTTL: (ttl: TTL) => void
+    updateTTL: (ttl: TTL) => void,
   ) {
     return new SvelteView(
       input,
@@ -330,7 +393,7 @@ export function createSvelteViewFactory(retry?: () => void) {
       onDestroy,
       queryComplete,
       updateTTL,
-      retry || (() => {})
+      retry || (() => {}),
     );
   }
 

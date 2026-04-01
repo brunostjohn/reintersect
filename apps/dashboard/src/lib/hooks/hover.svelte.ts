@@ -26,6 +26,4 @@ class UseHoverStore {
   }
 }
 
-export const useHover = () => {
-  return new UseHoverStore();
-};
+export const useHover = () => new UseHoverStore();

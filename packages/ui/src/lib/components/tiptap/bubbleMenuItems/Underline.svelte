@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Underline } from "lucide-svelte";
   import type { Editor } from "@tiptap/core";
-  import MenuItemBase from "./MenuItemBase.svelte";
+  import Underline from "@lucide/svelte/icons/underline";
   import { useDebounce, watch } from "runed";
+  import MenuItemBase from "$lib/components/tiptap/bubbleMenuItems/MenuItemBase.svelte";
 
   interface Props {
     editor: Editor | null;
@@ -30,7 +30,7 @@
         editor.off("selectionUpdate", updatePressedState);
         editor.off("transaction", updatePressedState);
       };
-    }
+    },
   );
   const onPressedChange = () => {
     editor?.chain().focus().toggleUnderline().run();

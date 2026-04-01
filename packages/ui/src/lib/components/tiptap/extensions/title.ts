@@ -1,13 +1,13 @@
-import type { Contexts } from "../context";
-import type { TiptapProps } from "../Tiptap.svelte";
+import type { Contexts } from "$lib/components/tiptap/context";
+import type { TiptapProps } from "$lib/components/tiptap/Tiptap.svelte";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
-import { EditorIdExtension } from "../editorIdExtension";
-import { emojiSuggestion } from "../emoji";
-import { ignoreCmdEnter } from "../ignoreCmdEnter";
-import { ignoreEnter } from "../ignoreEnter";
+import { EditorIdExtension } from "$lib/components/tiptap/editorIdExtension";
+import { emojiSuggestion } from "$lib/components/tiptap/emoji";
+import { ignoreCmdEnter } from "$lib/components/tiptap/ignoreCmdEnter";
+import { ignoreEnter } from "$lib/components/tiptap/ignoreEnter";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;

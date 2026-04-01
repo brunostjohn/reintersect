@@ -1,5 +1,5 @@
 import { actor } from "rivetkit";
-import { Action } from "../src";
+import { Action } from "@/index";
 
 // Counter actor - demonstrates basic Effect-wrapped actions
 export const counter = actor({

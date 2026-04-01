@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { useAuthContext } from "$lib/components";
-
-  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
-  import Plan from "./Plan.svelte";
-  import Manage from "./Manage.svelte";
-  import PastDue from "./PastDue.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
-  import Cancelling from "./Cancelling.svelte";
+  import { useAuthContext } from "$lib/components";
+  import Cancelling from "$lib/components/ui/settings/billing/Cancelling.svelte";
+  import Manage from "$lib/components/ui/settings/billing/Manage.svelte";
+  import PastDue from "$lib/components/ui/settings/billing/PastDue.svelte";
+  import Plan from "$lib/components/ui/settings/billing/Plan.svelte";
+  import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
 
   const auth = useAuthContext();
 
@@ -15,9 +14,7 @@
 
   const isCartographerPartner = $derived(sub?.plan === "cartographer_partner");
 
-  const subscriptionsQuery = useZeroQuery((ctx) =>
-    queries.orgs.subscriptions({ orgId: ctx.orgId, memberId: ctx.memberId })
-  );
+  const subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
 </script>
 
 <SettingPartContainer

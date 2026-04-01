@@ -1,59 +1,35 @@
-import { defineQuery, type QueryResultType } from "@rocicorp/zero";
-import { type } from "arktype";
-import { builder } from "@/zero";
-import { userHasName } from "./helpers";
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import { isAdminOrOwner, isMember, isUser } from "@/zero/helpers";
 
 export const orgQueries = {
-  current: defineQuery(
-    type({
-      memberId: "string",
-    }),
-    ({ args: { memberId } }) =>
-      builder.organization
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", memberId)
-            .where("deactivated", "=", false)
-            .whereExists("user", userHasName),
-        )
-        .one(),
+  current: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.organization.whereExists("members", isMember(ctx), { scalar: true }).one(),
   ),
-  myOrgs: defineQuery(
-    type({
-      userId: "string",
-      memberId: "string",
-    }),
-    ({ args: { userId, memberId } }) =>
-      builder.organization
-        .whereExists("members", (q) =>
-          q
-            .whereExists("user", (q) =>
-              q
-                .where("id", "=", userId)
-                .where("firstName", "!=", "null")
-                .where("lastName", "!=", "null"),
-            )
-            .where("deactivated", "=", false),
-        )
-        .related("members", (q) =>
-          q.where("deactivated", "=", false).where("id", "=", memberId).one(),
-        ),
+  myOrgs: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.organization
+      .whereExists("members", (q) =>
+        q.whereExists("user", isUser(ctx), { scalar: true }).where("deactivated", "=", false),
+      )
+      .related("members", (q) =>
+        q.where("deactivated", "=", false).where("id", "=", ctx.memberId).one(),
+      ),
   ),
   orgMembers: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-      search: "string | undefined",
+    Schema.Struct({
+      search: Schema.UndefinedOr(Schema.String),
     }),
-    ({ args: { memberId, orgId, search } }) =>
+    ({ args: { search }, ctx }) =>
       builder.member
-        .whereExists("organization", (q) =>
-          q.where("id", "=", orgId).whereExists("members", (q) =>
+        .whereExists(
+          "organization",
+          (q) =>
             q
-              .where("id", "=", memberId)
-              .where("deactivated", "=", false)
-              .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
-          ),
+              .where("id", "=", ctx.orgId)
+              .whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
+          { scalar: true },
         )
         .related("user", (q) =>
           (search?.trim()?.length ?? 0) > 0
@@ -72,44 +48,35 @@ export const orgQueries = {
         .where("deactivated", "=", false)
         .orderBy("createdAt", "desc"),
   ),
-  thisOrg: defineQuery(
-    type({
-      memberId: "string",
-      orgId: "string",
-    }),
-    ({ args: { memberId, orgId } }) =>
-      builder.organization
-        .where("id", "=", orgId)
-        .whereExists("members", (q) =>
-          q
-            .where("id", "=", memberId)
-            .where("deactivated", "=", false)
-            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
-        )
-        .one(),
+  thisOrg: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.organization
+      .where("id", "=", ctx.orgId)
+      .whereExists("members", isAdminOrOwner(ctx), { scalar: true })
+      .one(),
   ),
-  subscriptions: defineQuery(
-    type({
-      orgId: "string",
-      memberId: "string",
-    }),
-    ({ args: { orgId, memberId }, ctx: { userId } }) =>
-      builder.subscription
-        .where("referenceId", "=", orgId)
-        .whereExists("organization", (q) =>
+  subscriptions: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.subscription
+      .where("referenceId", "=", ctx.orgId)
+      .whereExists(
+        "organization",
+        (q) =>
           q
-            .where("id", "=", orgId)
-            .whereExists("members", (q) =>
-              q
-                .where("id", "=", memberId)
-                .where("userId", "=", userId)
-                .where("deactivated", "=", false)
-                .whereExists("user", userHasName),
+            .where("id", "=", ctx.orgId)
+            .whereExists(
+              "members",
+              (q) =>
+                q
+                  .where("id", "=", ctx.memberId)
+                  .where("userId", "=", ctx.userId)
+                  .where("deactivated", "=", false)
+                  .whereExists("user", isUser(ctx), { scalar: true }),
+              { scalar: true },
             ),
-        )
-        .where("status", "IN", ["active", "past_due", "cancelled"])
-        .orderBy("createdAt", "desc")
-        .one(),
+        { scalar: true },
+      )
+      .where("status", "IN", ["active", "past_due", "cancelled"])
+      .orderBy("createdAt", "desc")
+      .one(),
   ),
 };
 

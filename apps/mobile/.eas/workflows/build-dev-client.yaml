@@ -1,0 +1,21 @@
+on:
+  push:
+    branches:
+      - dev
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  build-android:
+    type: build
+    params:
+      platform: android
+      profile: development
+
+  build-ios:
+    type: build
+    params:
+      platform: ios
+      profile: development

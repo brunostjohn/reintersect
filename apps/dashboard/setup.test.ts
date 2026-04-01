@@ -1,8 +1,8 @@
-import { EdenClient, httpLink } from "@ap0nia/eden";
-import { API_URL } from "$lib/constants";
-import SuperJSON from "superjson";
-import { eden, queries } from "$lib";
 import type { App } from "@reintersect/backend";
+import { EdenClient, httpLink } from "@ap0nia/eden";
+import SuperJSON from "superjson";
+import { API_URL } from "$lib/constants";
+import { eden, queries } from "$lib";
 
 const edenClient = new EdenClient<App>({
   links: [

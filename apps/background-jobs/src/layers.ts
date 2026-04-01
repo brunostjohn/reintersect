@@ -1,0 +1,63 @@
+import type { Resource } from "@effect/opentelemetry";
+import type { FileSystem, KeyValueStore } from "@effect/platform";
+import type { SqlError } from "@effect/sql";
+import type { ResendError, StripeError } from "@reintersect/effect/errors";
+import { DevTools, Reactivity } from "@effect/experimental";
+import { BunFileSystem } from "@effect/platform-bun";
+import { PrismaService } from "@reintersect/database";
+import {
+  log as createLog,
+  type Drizzle,
+  DrizzleClientLive,
+  DrizzleLive,
+  getLoggerLayer,
+  LivePrismaLayer,
+  MeilisearchService,
+  PosthogService,
+  RedisClientService,
+  RedisKeyValueStoreLayer,
+  Resend,
+  S3Service,
+  Stripe,
+  WaitTokens,
+} from "@reintersect/effect/services";
+import { dev } from "@reintersect/effect/utils";
+import { type ConfigError, Layer, Logger, type Scope } from "effect";
+import { effectOpenTelemetry, SentryLayer } from "@/instrument";
+
+const log = createLog();
+
+export const MainLive: Layer.Layer<
+  | Resource.Resource
+  | PrismaService
+  | MeilisearchService
+  | PosthogService
+  | S3Service
+  | Stripe
+  | FileSystem.FileSystem
+  | RedisClientService
+  | KeyValueStore.KeyValueStore
+  | WaitTokens
+  | Resend
+  | Drizzle,
+  ConfigError.ConfigError | StripeError | ResendError | SqlError.SqlError,
+  Scope.Scope
+> = Layer.mergeAll(
+  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
+  effectOpenTelemetry,
+  dev ? Logger.pretty : getLoggerLayer(log),
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  MeilisearchService.Default,
+  PosthogService.Default,
+  S3Service.Default,
+  Stripe.Default,
+  BunFileSystem.layer,
+  RedisClientService.Default,
+  RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
+  WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
+  Resend.Default,
+  DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
+  SentryLayer,
+);
+
+export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

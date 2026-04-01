@@ -102,4 +102,4 @@ function Icon({ className, ...props }: React.ComponentProps<typeof IconPrimitive
   return <IconPrimitive className={cn("size-4 shrink-0", textClass, className)} {...props} />;
 }
 
-export { Root, Icon, Item };
+export { Icon, Item, Root };

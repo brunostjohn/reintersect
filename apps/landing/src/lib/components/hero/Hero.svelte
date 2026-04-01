@@ -1,8 +1,8 @@
 <script lang="ts">
+  import Rocket from "@lucide/svelte/icons/rocket";
   import { Button } from "@reintersect/ui";
-  import { Rocket } from "@reintersect/ui/icons";
-  import DogpatchLogo from "./DogpatchLogo.svelte";
-  import FoundersLogo from "./FoundersLogo.svelte";
+  import DogpatchLogo from "$lib/components/hero/DogpatchLogo.svelte";
+  import FoundersLogo from "$lib/components/hero/FoundersLogo.svelte";
 </script>
 
 <div

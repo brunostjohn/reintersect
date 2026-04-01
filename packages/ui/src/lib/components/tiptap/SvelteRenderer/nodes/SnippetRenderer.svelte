@@ -1,10 +1,11 @@
 <script lang="ts">
-    const { snippet, text } = $props();
-    import "../../tiptap.css";
-  </script>
-  
-  {#if text}
-    {text}
-  {:else}
-    {@render snippet?.()}
-  {/if}
+  import "../../tiptap.css";
+
+  const { snippet, text } = $props();
+</script>
+
+{#if text}
+  {text}
+{:else}
+  {@render snippet?.()}
+{/if}

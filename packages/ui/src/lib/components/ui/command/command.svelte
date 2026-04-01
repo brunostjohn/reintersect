@@ -1,7 +1,3 @@
-<script lang="ts" module>
-  export type CommandRef = ReturnType<typeof CommandPrimitive.Root>;
-</script>
-
 <script lang="ts">
   import { Command as CommandPrimitive } from "bits-ui";
   import { cn } from "$lib/utils.js";
@@ -9,10 +5,12 @@
   let {
     ref = $bindable(null),
     value = $bindable(""),
-    commandRef = $bindable(null),
+    commandRef = $bindable<CommandPrimitive.Root | null>(null),
     class: className,
     ...restProps
-  }: CommandPrimitive.RootProps & { commandRef?: CommandRef | null } = $props();
+  }: CommandPrimitive.RootProps & {
+    commandRef?: CommandPrimitive.Root | null;
+  } = $props();
 </script>
 
 <CommandPrimitive.Root

@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { TeamWrapper } from "$lib/components/teams";
   import type { LayoutProps } from "./$types";
+  import { TeamWrapper } from "$lib/components/teams";
 
   const { data, children }: LayoutProps = $props();
 </script>
 
-<TeamWrapper teamSlug={data.slug}>
-  {@render children?.()}
-</TeamWrapper>
+<TeamWrapper teamSlug={data.slug}> {@render children?.()} </TeamWrapper>

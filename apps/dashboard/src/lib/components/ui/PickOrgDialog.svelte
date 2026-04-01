@@ -1,14 +1,14 @@
 <script lang="ts">
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Avatar, Dialog, Separator } from "@reintersect/ui";
-  import { ChevronRight, LoaderCircle } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
   import { toast } from "svelte-sonner";
-  import { useQueryClient } from "@tanstack/svelte-query";
-  import { createQuery } from "@tanstack/svelte-query";
-  import { useAuthContext } from "..";
   import { auth } from "$lib/authClient";
   import { eq, OrganisationRPCClient } from "$lib/effect";
-  import { Effect } from "effect";
+  import { useAuthContext } from "..";
 
   interface Props {
     open?: boolean;
@@ -23,7 +23,7 @@
 
         return yield* client.GetOrganisations();
       }),
-    })
+    }),
   );
   const qc = useQueryClient();
 
@@ -48,18 +48,13 @@
 </script>
 
 <Dialog.Root {open}>
-  <Dialog.Content
-    escapeKeydownBehavior="ignore"
-    interactOutsideBehavior="ignore"
-    renderCloseButton={false}
-  >
-    <Dialog.Header class="mb-2">
-      <Dialog.Title>Pick an organisation</Dialog.Title>
-    </Dialog.Header>
+  <Dialog.Content escapeKeydownBehavior="ignore" interactOutsideBehavior="ignore" hideClose>
+    <Dialog.Header class="mb-2"> <Dialog.Title>Pick an organisation</Dialog.Title> </Dialog.Header>
     <div class="flex flex-col gap-2">
       {#if orgs.data}
         {#each orgs.data?.filter?.((org) => org?.id) as org, i (org.id)}
           <button
+            type="button"
             class="flex items-center gap-2"
             onclick={() => setActive(org.id)}
             disabled={settingActive}
@@ -78,9 +73,7 @@
             {/if}
           </button>
           {#if i < orgs.data.length - 1}
-            <div class="px-8">
-              <Separator class="my-1" />
-            </div>
+            <div class="px-8"><Separator class="my-1" /></div>
           {/if}
         {/each}
       {/if}

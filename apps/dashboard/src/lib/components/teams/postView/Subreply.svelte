@@ -1,27 +1,22 @@
 <script lang="ts">
-  import { useHover } from "$lib/hooks";
-  import type { QueryResultType } from "@rocicorp/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { Avatar, DropdownContextMenu, Timestamp } from "@reintersect/ui";
-  import { wrapApollo } from "$lib/utils";
-  import ReplyActions from "./ReplyActions.svelte";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import ReplyReactionList from "./ReplyReactionList.svelte";
-  import ReplyDropdownContents from "./ReplyDropdownContents.svelte";
-  import { useCommentReadObserver } from "$lib/hooks";
+  import { Avatar, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { MaybeStaticContent, Tiptap } from "@reintersect/ui/tiptap";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
+  import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
+  import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
+  import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
+  import { useCommentReadObserver, useHover } from "$lib/hooks";
+  import { wrapApollo } from "$lib/utils";
+
   interface Props {
-    reply: NonNullable<
-      NonNullable<
-        QueryResultType<typeof queries.posts.thisPost>
-      >["comments"][number]["replies"][number]
-    >;
+    reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
     onReplySelect?: () => void;
     openWriteThread?: boolean;
     teamSlug: string;
-    parentComment: NonNullable<QueryResultType<typeof queries.posts.thisPost>>["comments"][number];
+    parentComment: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
   const {

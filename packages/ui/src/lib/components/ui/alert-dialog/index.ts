@@ -1,39 +1,37 @@
 import { AlertDialog as AlertDialogPrimitive } from "bits-ui";
-import Title from "./alert-dialog-title.svelte";
-import Action from "./alert-dialog-action.svelte";
-import Cancel from "./alert-dialog-cancel.svelte";
-import Footer from "./alert-dialog-footer.svelte";
-import Header from "./alert-dialog-header.svelte";
-import Overlay from "./alert-dialog-overlay.svelte";
-import Content from "./alert-dialog-content.svelte";
-import Description from "./alert-dialog-description.svelte";
+import Action from "$lib/components/ui/alert-dialog/alert-dialog-action.svelte";
+import Cancel from "$lib/components/ui/alert-dialog/alert-dialog-cancel.svelte";
+import Content from "$lib/components/ui/alert-dialog/alert-dialog-content.svelte";
+import Description from "$lib/components/ui/alert-dialog/alert-dialog-description.svelte";
+import Footer from "$lib/components/ui/alert-dialog/alert-dialog-footer.svelte";
+import Header from "$lib/components/ui/alert-dialog/alert-dialog-header.svelte";
+import Overlay from "$lib/components/ui/alert-dialog/alert-dialog-overlay.svelte";
+import Title from "$lib/components/ui/alert-dialog/alert-dialog-title.svelte";
 
-const { Root } = AlertDialogPrimitive;
-const { Trigger } = AlertDialogPrimitive;
-const { Portal } = AlertDialogPrimitive;
+const { Root, Trigger, Portal } = AlertDialogPrimitive;
 
 export {
-  Root,
-  Title,
   Action,
+  Action as AlertDialogAction,
   Cancel,
-  Portal,
-  Footer,
-  Header,
-  Trigger,
-  Overlay,
+  Cancel as AlertDialogCancel,
   Content,
+  Content as AlertDialogContent,
   Description,
+  Description as AlertDialogDescription,
+  Footer,
+  Footer as AlertDialogFooter,
+  Header,
+  Header as AlertDialogHeader,
+  Overlay,
+  Overlay as AlertDialogOverlay,
+  Portal,
+  Portal as AlertDialogPortal,
+  Root,
   //
   Root as AlertDialog,
+  Title,
   Title as AlertDialogTitle,
-  Action as AlertDialogAction,
-  Cancel as AlertDialogCancel,
-  Portal as AlertDialogPortal,
-  Footer as AlertDialogFooter,
-  Header as AlertDialogHeader,
+  Trigger,
   Trigger as AlertDialogTrigger,
-  Overlay as AlertDialogOverlay,
-  Content as AlertDialogContent,
-  Description as AlertDialogDescription,
 };

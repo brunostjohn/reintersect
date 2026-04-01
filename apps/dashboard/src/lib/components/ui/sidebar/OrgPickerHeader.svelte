@@ -1,26 +1,26 @@
 <script lang="ts">
+  import Check from "@lucide/svelte/icons/check";
+  import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Search from "@lucide/svelte/icons/search";
+  import { queries } from "@reintersect/backend/zero";
   import { Avatar, Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
-  import { Check, ChevronsUpDown, LoaderCircle, Search } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { composerState } from "$lib/components/composer";
-  import NewOrgDialog from "./NewOrgDialog.svelte";
-  import { auth } from "$lib/authClient";
-  import { dev } from "$lib/utils";
+  import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-  import { wrapApollo } from "$lib/utils";
   import { page } from "$app/state";
+  import { auth } from "$lib/authClient";
+  import { composerState } from "$lib/components/composer";
+  import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
   import { optionOrAlt } from "$lib/hooks/isMac.svelte";
+  import { dev, wrapApollo } from "$lib/utils";
 
-  const thisOrg = useZeroQuery((ctx) => queries.orgs.current({ memberId: ctx.memberId }));
+  const thisOrg = useZeroQuery(() => queries.orgs.current());
 
-  const myOrgsQuery = useZeroQuery((ctx) =>
-    queries.orgs.myOrgs({ userId: ctx.userId, memberId: ctx.memberId })
-  );
+  const myOrgsQuery = useZeroQuery(() => queries.orgs.myOrgs());
 
   let orgDropdownOpen = $state(false);
   const onDone = () => {
@@ -49,7 +49,7 @@
     },
   }));
 
-  const onPick = async (organizationId: string) => {
+  const onPick = (organizationId: string) => {
     pickOrgMutation.mutate(organizationId);
   };
 </script>
@@ -76,7 +76,7 @@
               <LoaderCircle class=" size-4 animate-spin" />
             {/if}
           {:else}
-            <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md" />
+            <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md">
             <Skeleton class="h-4 w-24" />
           {/if}
           <ChevronsUpDown class="ml-auto size-4 text-muted-foreground" />

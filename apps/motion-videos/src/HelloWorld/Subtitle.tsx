@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
 import { COLOR_1, FONT_FAMILY } from "./constants";
 

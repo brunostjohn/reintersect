@@ -1,14 +1,13 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Effect, Option, Schema } from "effect";
+import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { TransactionService } from "@/zero/effect/txnService";
-import { builder } from "@/zero";
 import { InvalidArgumentException, NoActionsOnYourselfException } from "@/zero/effect/errors";
 
 export const orgClientMutators = {
   update: defineEffectMutator(
-    type({
-      name: "string",
+    Schema.Struct({
+      name: Schema.String,
     }),
     Effect.fn("org.update.client")(function* ({ args: { name }, ctx: { memberId, orgId } }) {
       const tx = yield* TransactionService;
@@ -38,8 +37,8 @@ export const orgClientMutators = {
     }),
   ),
   removeMember: defineEffectMutator(
-    type({
-      memberId: "string",
+    Schema.Struct({
+      memberId: Schema.String,
     }),
     Effect.fn("org.removeMember.client")(function* ({
       args: { memberId: removedMemberId },
@@ -86,9 +85,9 @@ export const orgClientMutators = {
     }),
   ),
   setMemberRole: defineEffectMutator(
-    type({
-      memberId: "string",
-      role: "string",
+    Schema.Struct({
+      memberId: Schema.String,
+      role: Schema.String,
     }),
     Effect.fn("org.setMemberRole.client")(function* ({
       args: { memberId: updatedMemberId, role },

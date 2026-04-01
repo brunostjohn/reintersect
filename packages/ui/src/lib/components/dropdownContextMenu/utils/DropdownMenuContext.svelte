@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { setContext } from "svelte";
-  import { dropdownMenuContextKey } from "./contextKeys";
   import type { Snippet } from "svelte";
+  import { setContext } from "svelte";
+  import { dropdownMenuContextKey } from "$lib/components/dropdownContextMenu/utils/contextKeys";
 
   interface Props {
     children?: Snippet;

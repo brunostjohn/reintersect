@@ -1,34 +1,35 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { opentelemetry } from "@elysiajs/opentelemetry";
+
+import { register } from "node:module";
+import { NodeSdk } from "@effect/opentelemetry";
+import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
+import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
+import { PrismaInstrumentation } from "@prisma/instrumentation";
+import { effectIntegration } from "@reintersect/effect/utils";
+import { bunServerIntegration } from "@sentry/bun";
+import { effectLayer as sentryEffectLayer } from "@sentry/effect";
 import * as Sentry from "@sentry/node";
-import { Elysia } from "elysia";
 import {
+  postgresIntegration,
   SentryContextManager,
   vercelAIIntegration,
   zodErrorsIntegration,
-  postgresIntegration,
 } from "@sentry/node";
 import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
-import { PrismaInstrumentation } from "@prisma/instrumentation";
-import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
-import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
-import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
-import { bunServerIntegration } from "@sentry/bun";
+import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
-import { posthog } from "./posthog";
-import { register } from "node:module";
-import { NodeSdk } from "@effect/opentelemetry";
-import { env } from "./env";
-import { effectIntegration } from "./utils/effectSentry";
+import { env } from "@/env";
+import { posthog } from "@/posthog";
+
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? undefined
     : new PrismaInstrumentation({
-        middleware: true,
         enabled: true,
       });
 
@@ -43,10 +44,11 @@ const traceExporter =
         },
       });
 
-const client =
+// @ts-expect-error - monorepo type resolution skill issue, this works fine
+const sentryOptions: Sentry.NodeOptions =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : Sentry.init({
+    ? {}
+    : {
         dsn: env.SENTRY_DSN,
         skipOpenTelemetrySetup: true,
         tracesSampleRate: 1.0,
@@ -80,7 +82,7 @@ const client =
           effectIntegration,
         ],
         environment:
-          process.env.APP_ENV === "production" || process.env.APP_STAGE == "production"
+          process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
             ? "production"
             : "development",
         release: process.env.RAILWAY_GIT_COMMIT_SHA ?? "unspecified",
@@ -88,29 +90,10 @@ const client =
           console.error(error, "A Sentry error occurred");
         },
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
-      });
+      };
 
-const otel =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? undefined
-    : opentelemetry({
-        serviceName: "reintersect-backend",
-        spanProcessors: [
-          new BatchSpanProcessor(new OTLPTraceExporter({})),
-          new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter),
-        ],
-        sampler: new SentrySampler(client!),
-        instrumentations: [
-          new IORedisInstrumentation(),
-          getNodeAutoInstrumentations(),
-          prismaInstrumentation,
-          new PinoInstrumentation(),
-        ],
-        traceExporter: new OTLPTraceExporter({}),
-        textMapPropagator: new SentryPropagator(),
-        contextManager: new SentryContextManager(),
-      });
+const client =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : Sentry.init(sentryOptions);
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
@@ -122,7 +105,7 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
       : [
           new BatchSpanProcessor(new OTLPTraceExporter({})),
           new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter),
+          new BatchSpanProcessor(traceExporter!),
         ],
   sampler: process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentrySampler(client!) : undefined,
   instrumentations:
@@ -141,34 +124,7 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
     process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryContextManager() : undefined,
 }));
 
-if (!process.env.VITEST && !process.env.IN_PLAYWRIGHT) Sentry.validateOpenTelemetrySetup();
+export const SentryLayer =
+  process.env.VITEST || process.env.IN_PLAYWRIGHT ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-export function sentry() {
-  return process.env.VITEST || process.env.IN_PLAYWRIGHT
-    ? new Elysia()
-    : new Elysia()
-        .decorate("Sentry", Sentry)
-        .use(otel)
-        // Capture exceptions
-        .onError({ as: "global" }, function captureException({ error, Sentry }) {
-          Sentry.captureException(error);
-        })
-        // Need this to inject attributes into the span
-        // https://github.com/elysiajs/opentelemetry/issues/40
-        .onAfterResponse(
-          { as: "global" },
-          function injectAttributes({
-            body,
-            cookie,
-            params,
-            request,
-            response,
-            route,
-            server,
-            store,
-            headers,
-            path,
-            query,
-          }) {},
-        );
-}
+if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) Sentry.validateOpenTelemetrySetup();

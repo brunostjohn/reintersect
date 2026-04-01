@@ -1,8 +1,13 @@
 <script lang="ts">
-  import type { QueryResultType } from "@rocicorp/zero";
-  import { queries, mutators } from "@reintersect/backend/zero";
-  import { DropdownContextMenu, AlertDialog } from "@reintersect/ui";
-  import { LinkIcon, Bell, BellOff, Trash } from "@reintersect/ui/icons";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import Bell from "@lucide/svelte/icons/bell";
+  import BellOff from "@lucide/svelte/icons/bell-off";
+  import LinkIcon from "@lucide/svelte/icons/link";
+  import Trash from "@lucide/svelte/icons/trash";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZero } from "$lib/components/zero";
   import { usePostSubscription } from "$lib/hooks";
@@ -10,9 +15,10 @@
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
+    redirectToCircleAfterDelete?: boolean;
   }
 
-  const { post, teamSlug }: Props = $props();
+  const { post, teamSlug, redirectToCircleAfterDelete = false }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
@@ -25,19 +31,23 @@
       mutators.post.delete({
         postId: post.id,
         teamSlug,
-      })
+      }),
     );
 
     await client;
 
     openDeleteDialog = false;
+
+    if (redirectToCircleAfterDelete) {
+      await goto(resolve(`/circles/${teamSlug}`));
+    }
   };
 
   const subscription = usePostSubscription(() => ({ postId: post.id }));
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(
-      `${window.location.origin}/circles/${teamSlug}/conversation/${post.id}`
+      `${window.location.origin}/circles/${teamSlug}/conversation/${post.id}`,
     );
   };
 
@@ -61,7 +71,8 @@
       <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
       <AlertDialog.Action
         class="bg-destructive text-foreground hover:bg-destructive/90"
-        onclick={handleDelete}>Delete conversation</AlertDialog.Action
+        onclick={handleDelete}
+        >Delete conversation</AlertDialog.Action
       >
     </AlertDialog.Footer>
   </AlertDialog.Content>

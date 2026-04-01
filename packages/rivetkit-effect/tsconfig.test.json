@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@fixtures/*": ["./fixtures/*"]
+    }
+  },
+  "include": ["src/**/*", "tests/**/*", "fixtures/**/*"]
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { ChevronRight } from "lucide-svelte";
   import type { WithElementRef } from "bits-ui";
   import type { HTMLLiAttributes } from "svelte/elements";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { cn } from "$lib/utils.js";
 
   let {

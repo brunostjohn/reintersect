@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { cn, Tooltip } from "../ui";
-  import type { Category, EmojiCategory } from "./types";
-  import { getEmojiCategoryIcon, getEmojiCategoryPrettyName } from "./utils";
+  import type { crossfade } from "svelte/transition";
+  import type { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
+  import type { Category, EmojiCategory } from "$lib/components/emojiPicker/types";
   import { getContext } from "svelte";
-  import { useScrollSpy } from "./scrollSpy.svelte";
-  import { crossfade } from "svelte/transition";
+  import {
+    getEmojiCategoryIcon,
+    getEmojiCategoryPrettyName,
+  } from "$lib/components/emojiPicker/utils";
+  import { cn, Tooltip } from "$lib/components/ui";
 
   interface Props {
     id: EmojiCategory;
@@ -12,13 +15,15 @@
     isSearchEmpty: boolean;
   }
 
+  const idx = $props.id();
+
   const { id, transition, isSearchEmpty }: Props = $props();
 
   const Icon = $derived(getEmojiCategoryIcon({ id } as Category));
   const prettyName = $derived(getEmojiCategoryPrettyName({ id } as Category));
 
   const emojiPickerScrollSpy = getContext<{ current: ReturnType<typeof useScrollSpy> }>(
-    "emojiPickerScrollSpy"
+    "emojiPickerScrollSpy",
   );
 
   const emojiStore = $derived(emojiPickerScrollSpy.current);
@@ -34,6 +39,7 @@
     {#snippet child({ props })}
       <button
         {...props}
+        type="button"
         class="group relative"
         onclick={() => element?.scrollIntoView({ behavior: "smooth" })}
       >
@@ -47,8 +53,8 @@
         {#if active && isSearchEmpty}
           <div
             aria-hidden="true"
-            in:send={{}}
-            out:receive={{}}
+            in:send={{ key: idx }}
+            out:receive={{ key: idx }}
             class="pointer-events-none absolute -bottom-3 -left-[25%] h-0.5 w-[150%] bg-primary"
           ></div>
         {/if}

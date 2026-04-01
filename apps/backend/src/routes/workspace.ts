@@ -1,160 +1,181 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
-import { Api } from "@/api";
-import { Effect, Option, Schema, Layer } from "effect";
-import { genOrgSlug } from "@/utils";
-import { BetterAuth, PosthogService } from "@/services";
-import { DbError, InviteError } from "@/errors";
-import { CurrentPaid, CurrentSessionAndUser } from "@/middleware";
 import { PrismaService } from "@reintersect/database";
-import { uploadOrgImage } from "@/utils";
+import { Drizzle } from "@reintersect/effect";
+import { PosthogService } from "@reintersect/effect/services";
+import { Effect, Layer, Option, Schema } from "effect";
+import { Api } from "@/api";
+import { DbError, InviteError } from "@/errors";
+import {
+  AuthMiddlewareLive,
+  CurrentPaid,
+  CurrentSessionAndUser,
+  OrgMiddlewareLive,
+  PaidMiddlewareLive,
+} from "@/middleware";
 import { WorkspaceRPC } from "@/rpc";
-import { AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive } from "@/middleware";
+import { BetterAuth } from "@/services";
+import { genOrgSlug, uploadOrgImage } from "@/utils";
 
 export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handlers) =>
   handlers
     .handle(
       "createWorkspace",
-      Effect.fn("workspace.createWorkspace")(function* ({ payload: { name, logo } }) {
-        const auth = yield* BetterAuth;
-        const kv = yield* KeyValueStore.KeyValueStore;
-        const posthog = yield* PosthogService;
-        const { user } = yield* CurrentSessionAndUser;
-        const db = yield* PrismaService;
+      Effect.fn("workspace.createWorkspace")(
+        function* ({ payload: { name, logo } }) {
+          const auth = yield* BetterAuth;
+          const kv = yield* KeyValueStore.KeyValueStore;
+          const posthog = yield* PosthogService;
+          const { user } = yield* CurrentSessionAndUser;
+          const db = yield* PrismaService;
 
-        const slug = yield* genOrgSlug(name).pipe(
-          Effect.withSpan("utils.genOrgSlug"),
-          Effect.mapError(
-            () =>
-              new DbError({
-                message: "Failed to generate organization slug",
+          const slug = yield* genOrgSlug(name).pipe(
+            Effect.withSpan("utils.genOrgSlug"),
+            Effect.mapError(
+              () =>
+                new DbError({
+                  message: "Failed to generate organization slug",
+                }),
+            ),
+          );
+
+          const org = yield* auth.organisation.create({ name, slug });
+          yield* kv.remove(`reintersect::orgsForUser::${user.id}`).pipe(
+            Effect.mapError(
+              () =>
+                new DbError({
+                  message: "Failed to remove organization from user's key value store",
+                }),
+            ),
+          );
+
+          yield* posthog.capture({
+            distinctId: user.id,
+            event: "workspace_created",
+            groups: {
+              company: org.id,
+            },
+          });
+
+          yield* logo.pipe(
+            Option.map(([logo]) => logo),
+            Option.andThen((logo) => uploadOrgImage(logo, org.id)),
+            Effect.flatten,
+            Effect.tap((url) =>
+              db.organization.update({
+                where: { id: org.id },
+                data: { logo: url },
               }),
-          ),
-        );
+            ),
+            Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
+            Effect.mapError(() => new DbError({ message: "Failed to update organization logo" })),
+          );
 
-        const org = yield* auth.organisation.create({ name, slug });
-        yield* kv.remove(`reintersect::orgsForUser::${user.id}`).pipe(
-          Effect.mapError(
-            () =>
-              new DbError({
-                message: "Failed to remove organization from user's key value store",
-              }),
-          ),
-        );
-
-        yield* posthog.capture({
-          distinctId: user.id,
-          event: "workspace_created",
-          groups: {
-            company: org.id,
-          },
-        });
-
-        yield* logo.pipe(
-          Option.map(([logo]) => logo),
-          Option.andThen((logo) => uploadOrgImage(logo, org.id)),
-          Effect.flatten,
-          Effect.tap((url) =>
-            db.organization.update({
-              where: { id: org.id },
-              data: { logo: url },
-            }),
-          ),
-          Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
-          Effect.mapError(() => new DbError({ message: "Failed to update organization logo" })),
-        );
-
-        return org;
-      }),
+          return org;
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle workspace.createWorkspace", { cause: e }),
+        ),
+      ),
     )
     .handle(
       "updateWorkspace",
-      Effect.fn("workspace.updateWorkspace")(function* ({
-        payload: {
-          logo: [logo],
+      Effect.fn("workspace.updateWorkspace")(
+        function* ({
+          payload: {
+            logo: [logo],
+          },
+        }) {
+          const auth = yield* BetterAuth;
+          const { org, member } = yield* CurrentPaid;
+          const posthog = yield* PosthogService;
+          const db = yield* PrismaService;
+
+          yield* auth.hasPermission({
+            permissions: {
+              organization: ["update"],
+            },
+          });
+
+          const url = yield* uploadOrgImage(logo, org.id);
+
+          yield* db.organization
+            .update({
+              where: { id: org.id },
+              data: { logo: url },
+            })
+            .pipe(
+              Effect.mapError(
+                () =>
+                  new DbError({
+                    message: "Failed to update organization logo",
+                  }),
+              ),
+            );
+
+          yield* posthog.capture({
+            distinctId: member.userId,
+            event: "workspace_image_updated",
+            groups: {
+              company: member.organizationId,
+            },
+          });
+
+          return { key: url };
         },
-      }) {
-        const auth = yield* BetterAuth;
-        const { org, member } = yield* CurrentPaid;
-        const posthog = yield* PosthogService;
-        const db = yield* PrismaService;
-
-        yield* auth.hasPermission({
-          permission: {
-            organization: ["update"],
-          },
-        });
-
-        const url = yield* uploadOrgImage(logo, org.id);
-
-        yield* db.organization
-          .update({
-            where: { id: org.id },
-            data: { logo: url },
-          })
-          .pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to update organization logo",
-                }),
-            ),
-          );
-
-        yield* posthog.capture({
-          distinctId: member.userId,
-          event: "workspace_image_updated",
-          groups: {
-            company: member.organizationId,
-          },
-        });
-
-        return { key: url };
-      }),
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle workspace.updateWorkspace", { cause: e }),
+        ),
+      ),
     )
     .handle(
       "updateWorkspaceImage",
-      Effect.fn("workspace.updateWorkspaceImage")(function* ({
-        payload: {
-          image: [image],
+      Effect.fn("workspace.updateWorkspaceImage")(
+        function* ({
+          payload: {
+            image: [image],
+          },
+        }) {
+          const auth = yield* BetterAuth;
+          const { org, member } = yield* CurrentPaid;
+          const db = yield* PrismaService;
+          const posthog = yield* PosthogService;
+
+          yield* auth.hasPermission({
+            permissions: {
+              organization: ["update"],
+            },
+          });
+
+          const url = yield* uploadOrgImage(image, org.id);
+
+          yield* db.organization
+            .update({
+              where: { id: org.id },
+              data: { logo: url },
+            })
+            .pipe(
+              Effect.mapError(
+                () =>
+                  new DbError({
+                    message: "Failed to update organization logo",
+                  }),
+              ),
+            );
+
+          yield* posthog.capture({
+            distinctId: member.userId,
+            event: "workspace_image_updated",
+            groups: {
+              company: member.organizationId,
+            },
+          });
+
+          return { key: url };
         },
-      }) {
-        const auth = yield* BetterAuth;
-        const { org, member } = yield* CurrentPaid;
-        const db = yield* PrismaService;
-        const posthog = yield* PosthogService;
-
-        yield* auth.hasPermission({
-          permission: {
-            organization: ["update"],
-          },
-        });
-
-        const url = yield* uploadOrgImage(image, org.id);
-
-        yield* db.organization
-          .update({
-            where: { id: org.id },
-            data: { logo: url },
-          })
-          .pipe(
-            Effect.mapError(
-              () =>
-                new DbError({
-                  message: "Failed to update organization logo",
-                }),
-            ),
-          );
-
-        yield* posthog.capture({
-          distinctId: member.userId,
-          event: "workspace_image_updated",
-          groups: {
-            company: member.organizationId,
-          },
-        });
-
-        return { key: url };
-      }),
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle workspace.updateWorkspaceImage", { cause: e }),
+        ),
+      ),
     ),
 ).pipe(Layer.provide(Layer.mergeAll(AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive)));
 
@@ -163,25 +184,24 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
     yield* Effect.logTrace("Initializing WorkspaceRPC");
 
     return {
-      WorkspaceGetInvite: Effect.fn("workspace.getInvite")(function* ({ id }) {
-        const db = yield* PrismaService;
-        const { user } = yield* CurrentSessionAndUser;
-        const kv = yield* KeyValueStore.KeyValueStore;
+      WorkspaceGetInvite: Effect.fn("workspace.getInvite")(
+        function* ({ id }) {
+          const db = yield* Drizzle;
+          const { user } = yield* CurrentSessionAndUser;
+          const kv = yield* KeyValueStore.KeyValueStore;
 
-        const inviteMaybe = yield* db.invitation
-          .findFirst({
+          const inviteMaybe = yield* db.query.Invitation.findFirst({
             where: {
               id,
               user: {
                 id: user.id,
               },
             },
-            include: {
+            with: {
               organization: true,
               user: true,
             },
-          })
-          .pipe(
+          }).pipe(
             Effect.mapError(
               () =>
                 new DbError({
@@ -191,49 +211,47 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             Effect.map(Option.fromNullable),
           );
 
-        if (Option.isSome(inviteMaybe)) {
-          const invite = inviteMaybe.value;
+          if (Option.isSome(inviteMaybe)) {
+            const invite = inviteMaybe.value;
 
-          return {
-            inviterProfile: Option.fromNullable(invite.user.image),
-            orgProfile: Option.fromNullable(invite.organization.logo),
-            inviterFirstName: invite.user.firstName!,
-            inviterLastName: invite.user.lastName!,
-            orgName: invite.organization.name,
-            inviteId: invite.id,
-          };
-        }
+            return {
+              inviterProfile: Option.fromNullable(invite.user!.image!),
+              orgProfile: Option.fromNullable(invite.organization!.logo!),
+              inviterFirstName: invite.user!.firstName!,
+              inviterLastName: invite.user!.lastName!,
+              orgName: invite.organization!.name,
+              inviteId: invite.id,
+            };
+          }
 
-        if (!id.endsWith("rein"))
-          return yield* Effect.fail(
-            new InviteError({
-              message: "Invalid invite ID",
+          if (!id.endsWith("rein"))
+            return yield* Effect.fail(
+              new InviteError({
+                message: "Invalid invite ID",
+              }),
+            );
+
+          const redisInvites = kv.forSchema(
+            Schema.Struct({
+              inviterId: Schema.String,
             }),
           );
+          const { inviterId } = yield* redisInvites.get(id).pipe(
+            Effect.flatten,
+            Effect.mapError(
+              () =>
+                new InviteError({
+                  message: "Failed to get invitation",
+                }),
+            ),
+          );
 
-        const redisInvites = kv.forSchema(
-          Schema.Struct({
-            inviterId: Schema.String,
-          }),
-        );
-        const { inviterId } = yield* redisInvites.get(id).pipe(
-          Effect.flatten,
-          Effect.mapError(
-            () =>
-              new InviteError({
-                message: "Failed to get invitation",
-              }),
-          ),
-        );
-
-        const memberInviter = yield* db.member
-          .findUnique({
+          const memberInviter = yield* db.query.Member.findFirst({
             where: { id: inviterId },
-            include: {
+            with: {
               user: true,
             },
-          })
-          .pipe(
+          }).pipe(
             Effect.andThen(Option.fromNullable),
             Effect.mapError(
               () =>
@@ -243,11 +261,9 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             ),
           );
 
-        const orgInviter = yield* db.organization
-          .findUnique({
+          const orgInviter = yield* db.query.Organization.findFirst({
             where: { id: memberInviter.organizationId },
-          })
-          .pipe(
+          }).pipe(
             Effect.andThen(Option.fromNullable),
             Effect.mapError(
               () =>
@@ -257,15 +273,19 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             ),
           );
 
-        return {
-          inviterProfile: Option.fromNullable(memberInviter.user.image),
-          orgProfile: Option.fromNullable(orgInviter.logo),
-          inviterFirstName: memberInviter.user.firstName!,
-          inviterLastName: memberInviter.user.lastName!,
-          orgName: orgInviter.name,
-          inviteId: id,
-        };
-      }),
+          return {
+            inviterProfile: Option.fromNullable(memberInviter.user!.image!),
+            orgProfile: Option.fromNullable(orgInviter.logo),
+            inviterFirstName: memberInviter.user!.firstName!,
+            inviterLastName: memberInviter.user!.lastName!,
+            orgName: orgInviter.name,
+            inviteId: id,
+          };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle workspace.getInvite", { cause: e }),
+        ),
+      ),
     };
   }),
 );

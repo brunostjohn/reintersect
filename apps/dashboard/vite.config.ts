@@ -1,18 +1,20 @@
-import { sveltekit } from "@sveltejs/kit/vite";
-import { defineConfig } from "vitest/config";
+import { execSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { partytownVite } from "@qwik.dev/partytown/utils";
 import { sentrySvelteKit } from "@sentry/sveltekit";
-import { execSync } from "child_process";
-import devtoolsJson from "vite-plugin-devtools-json";
-import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
-import { existsSync } from "fs";
-import { join, resolve } from "path";
-import bannerPlugin from "vite-plugin-banner";
+import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
+import bannerPlugin from "vite-plugin-banner";
+import devtoolsJson from "vite-plugin-devtools-json";
+import { defineConfig } from "vitest/config";
+import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
-const commitHash =
-  process.env.CF_PAGES === "1"
-    ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
-    : "";
+const isCI = !!process.env.GITHUB_ACTIONS;
+
+const commitHash = process.env.VERCEL
+  ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
+  : "";
 
 const initTasks = async () => {
   if (!existsSync(join(__dirname, "scripts", "emojiMaps.json"))) {
@@ -20,16 +22,21 @@ const initTasks = async () => {
   }
 };
 
-initTasks();
+void initTasks();
 
-const banner = `Made with love in Dublin and SF by Reintersect.`;
+const banner = "Made with love in Dublin and SF by Reintersect.";
 
 export default defineConfig({
   test: {
     environment: "jsdom",
     watch: false,
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/dashboard.xml" } : undefined,
     coverage: {
+      enabled: isCI && !!process.env.CI_USE_COVERAGE,
       provider: "v8",
+      reporter: isCI ? ["json"] : ["text"],
+      reportsDirectory: "./coverage",
       include: ["src/**/*.{svelte,js,ts}"],
     },
     projects: [
@@ -56,7 +63,7 @@ export default defineConfig({
     ],
   },
   resolve: {
-    dedupe: ["@rocicorp/zero"],
+    tsconfigPaths: true,
     alias: {
       "@": resolve(__dirname, "../backend/src"),
     },
@@ -71,7 +78,7 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: process.env.VITEST
-    ? [sveltekit()]
+    ? [sveltekit(), partytownVite()]
     : [
         sentrySvelteKit({
           sourceMapsUploadOptions: {
@@ -87,11 +94,12 @@ export default defineConfig({
           autoInstrument: false,
         }),
         sveltekit(),
+        partytownVite(),
         devtoolsJson(),
         bannerPlugin(banner),
       ],
   optimizeDeps: {
-    include: ["@reintersect/ui"],
+    exclude: ["@reintersect/ui"],
   },
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),

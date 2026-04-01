@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { useTimestamp } from "$lib/hooks";
   import type { HTMLAttributes } from "svelte/elements";
+  import { useTimestamp } from "$lib/hooks";
   import { cn } from "$lib/utils";
 
   interface Props extends HTMLAttributes<HTMLParagraphElement> {
@@ -18,7 +18,5 @@
   class={cn("leading-none text-muted-foreground", size === "xs" ? "text-xs" : "text-sm", className)}
   {...rest}
 >
-  <time datetime={dateTime.toISOString()}>
-    {timestamp.time}
-  </time>
+  <time datetime={dateTime.toISOString()}> {timestamp.time} </time>
 </p>

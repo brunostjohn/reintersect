@@ -1,15 +1,13 @@
-import { Effect, Exit, Option } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
-  BRUNO_USER_ID,
 } from "@reintersect/database";
-
+import { Effect, Exit, Option } from "effect";
 import { createAllDbsLayer, runMutator } from "@/__test__";
-
-import { memberClientMutators } from "./member";
+import { memberClientMutators } from "@/mutations/client/member";
 
 describe("[zero.client] member.updateProfile", () => {
   it.effect(

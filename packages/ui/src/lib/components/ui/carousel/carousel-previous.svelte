@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { ArrowLeft } from "lucide-svelte";
   import type { WithoutChildren } from "bits-ui";
-  import { getEmblaContext } from "./context.js";
-  import { cn } from "$lib/utils.js";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import { Button, type Props } from "$lib/components/ui/button/index.js";
+  import { getEmblaContext } from "$lib/components/ui/carousel/context.js";
+  import { cn } from "$lib/utils.js";
 
   let {
     ref = $bindable(null),

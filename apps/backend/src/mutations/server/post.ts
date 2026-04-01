@@ -1,26 +1,22 @@
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
-import { type } from "arktype";
-import { Effect, Option } from "effect";
-import { assertCuid } from "@/effectUtils";
-import { postClientMutators } from "@/mutations/client";
-import { assertPostIdValid, slugifyPostTitle } from "@/postUtils";
-import { BackgroundJobs, MeilisearchService, PosthogService } from "@/services";
-import { CreatePostDeleteKey } from "@/worker/notifications/utils";
-import { builder } from "@/zero";
+import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
+import { assertCuid } from "@reintersect/effect/utils";
+import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
+import { Effect, Option, Schema } from "effect";
+import { postClientMutators } from "@/mutations/client/post";
+import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { TransactionService } from "@/zero/effect/txnService";
-import {
-  activeTeamMemberHavingActiveMemberIdAndUserId,
-  teamHavingActiveTeamMemberWithActiveMemberIdAndUserId,
-} from "@/zero/utils";
+import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "@/zero/helpers";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
-    type({
-      postId: "string",
-      id: "string",
-      receiveNotifications: "boolean",
+    Schema.Struct({
+      postId: Schema.String,
+      id: Schema.String,
+      receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("post.subscribeComments.server")(function* ({ args: { id, ...restArgs }, ctx }) {
       yield* assertCuid(id);
@@ -28,11 +24,11 @@ export const postServerMutators = {
     }),
   ),
   create: defineServerEffectMutator(
-    type({
-      title: "unknown.any",
-      content: "unknown.any",
-      teamSlug: "string",
-      id: "string",
+    Schema.Struct({
+      title: Schema.Any,
+      content: Schema.Any,
+      teamSlug: Schema.String,
+      id: Schema.String,
     }),
     Effect.fn("post.create.server")(function* ({
       args: { title, content, teamSlug, id },
@@ -54,10 +50,7 @@ export const postServerMutators = {
       const team = yield* tx
         .run(
           builder.team
-            .whereExists(
-              "teamMembers",
-              activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId }),
-            )
+            .whereExists("teamMembers", isActiveTeamMemberBySession({ memberId, userId, orgId }))
             .where("slug", "=", teamSlug)
             .one(),
         )
@@ -65,9 +58,7 @@ export const postServerMutators = {
 
       const teamMember = yield* tx
         .run(
-          activeTeamMemberHavingActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.teamMember,
-          )
+          isActiveTeamMemberBySession({ memberId, userId, orgId })(builder.teamMember)
             .where("teamId", "=", team.id)
             .one(),
         )
@@ -100,9 +91,9 @@ export const postServerMutators = {
     }),
   ),
   delete: defineServerEffectMutator(
-    type({
-      postId: "string",
-      teamSlug: "string",
+    Schema.Struct({
+      postId: Schema.String,
+      teamSlug: Schema.String,
     }),
     Effect.fn("post.delete.server")(function* ({
       args: { postId, teamSlug },
@@ -115,9 +106,7 @@ export const postServerMutators = {
 
       yield* tx
         .run(
-          teamHavingActiveTeamMemberWithActiveMemberIdAndUserId({ memberId, userId, orgId })(
-            builder.team,
-          )
+          hasActiveTeamMemberBySession({ memberId, userId, orgId })(builder.team)
             .where("slug", "=", teamSlug)
             .one(),
         )

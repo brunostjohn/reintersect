@@ -1,10 +1,10 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { mutators } from "@reintersect/backend/zero";
   import { cn, Select } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     value: "Owner" | "Admin" | "Member";
@@ -30,7 +30,7 @@
         teamSlug: slug,
         memberId: id,
         role: newRole as "Admin" | "Member",
-      })
+      }),
     );
 
     try {

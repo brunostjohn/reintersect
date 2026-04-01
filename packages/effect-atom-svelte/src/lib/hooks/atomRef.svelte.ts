@@ -1,5 +1,5 @@
 import type * as AtomRef from "@effect-atom/atom/AtomRef";
-import { type MaybeGetter, extract } from "runed";
+import { extract, type MaybeGetter } from "runed";
 import { createSubscriber } from "svelte/reactivity";
 
 export class AtomRefStore<A> {
@@ -13,7 +13,7 @@ export class AtomRefStore<A> {
         const off = this.#ref.subscribe(update);
 
         return () => off();
-      })
+      }),
     );
   }
 

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Cpu, PackageOpen, ScanHeart, Sparkles } from "@reintersect/ui/icons";
+  import Cpu from "@lucide/svelte/icons/cpu";
+  import PackageOpen from "@lucide/svelte/icons/package-open";
+  import ScanHeart from "@lucide/svelte/icons/scan-heart";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
 </script>
 
 <section class="py-16 md:py-32">

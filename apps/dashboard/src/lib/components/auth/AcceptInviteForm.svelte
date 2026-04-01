@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { cn, Card } from "@reintersect/ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import { Card, cn } from "@reintersect/ui";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -20,7 +20,7 @@
   <div
     class="text-balance text-center text-xs text-muted-foreground [&_a]:underline [&_a]:underline-offset-4 [&_a]:hover:text-primary"
   >
-    By clicking continue, you agree to our <a href="/legal/terms">Terms of Service</a>{" "}
+    By clicking continue, you agree to our <a href="/legal/terms">Terms of Service</a>
     and <a href="/legal/privacy">Privacy Policy</a>.
   </div>
 </div>

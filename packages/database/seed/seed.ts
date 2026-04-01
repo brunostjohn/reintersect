@@ -1,15 +1,17 @@
-import { PrismaClient } from "../generatedClient/client";
+import type { PrismaClient } from "@/generatedClient/client";
 import { createId } from "@paralleldrive/cuid2";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
+export const BRUNO_RE_USER_ID = "cmao46f7y0000slj3wzgzqbb3";
 export const FABIA_USER_ID = "cip2h67zdjue6z1hpm229ilo";
 export const AUSTIN_USER_ID = "cmao5w8gb0000slryuzgzh5fi";
 
 export const REINTERSECT_ORG_ID = "cmanzrqqm0000slrsjhj9jy3h";
 
 export const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
+export const BRUNO_RE_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb4";
 export const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
-export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fi";
+export const AUSTIN_MEMBER_ID = "cmao5w8gb0000slryuzgzh5fz";
 
 export const BRUNO_TEAM_ID = "cmdofvr1g000bslkaqrebubdg";
 export const FABIA_TEAM_ID = "cmdofvr1v000jslkanldmtyyl";
@@ -50,9 +52,9 @@ export const seed = async (db: PrismaClient) => {
         id: createId(),
         email: `user${i}@reintersect.com`,
         emailVerified: true,
-        image: `testprofile.jpg`,
+        image: "testprofile.jpg",
         name: `Test User ${i}`,
-        firstName: `Test`,
+        firstName: "Test",
         lastName: `User ${i}`,
       },
     });
@@ -67,7 +69,7 @@ export const seed = async (db: PrismaClient) => {
 
   const bruno = await db.user.create({
     data: {
-      id: "cmao5r0yt0000sldml15grfup",
+      id: BRUNO_USER_ID,
       name: "Bruno St John",
       email: "brunost.john@icloud.com",
       emailVerified: true,
@@ -79,7 +81,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabia = await db.user.create({
     data: {
-      id: "cip2h67zdjue6z1hpm229ilo",
+      id: FABIA_USER_ID,
       name: "Fabia Becaus",
       email: "fabia@reintersect.com",
       image: "fabiaprofile.jpg",
@@ -91,7 +93,7 @@ export const seed = async (db: PrismaClient) => {
 
   const brunoRe = await db.user.create({
     data: {
-      id: "cmao46f7y0000slj3wzgzqbb2",
+      id: BRUNO_RE_USER_ID,
       name: "Bruno St John",
       email: "bruno@reintersect.com",
       image: "brunoprofile.jpg",
@@ -103,8 +105,8 @@ export const seed = async (db: PrismaClient) => {
 
   const austin = await db.user.create({
     data: {
-      id: "cmao5w8gb0000slryuzgzh5fi",
-      name: "Austin",
+      id: AUSTIN_USER_ID,
+      name: "Austin Powers",
       email: "t3hnoobcentral@gmail.com",
       emailVerified: true,
       image: "evanprofile.jpg",
@@ -115,6 +117,7 @@ export const seed = async (db: PrismaClient) => {
 
   await db.member.create({
     data: {
+      id: BRUNO_RE_MEMBER_ID,
       organizationId: reintersect.id,
       userId: brunoRe.id,
       role: "admin",
@@ -123,7 +126,7 @@ export const seed = async (db: PrismaClient) => {
 
   const fabiaMember = await db.member.create({
     data: {
-      id: "g3fqi8eda9sbsg1jd437idum",
+      id: FABIA_MEMBER_ID,
       organizationId: reintersect.id,
       userId: fabia.id,
       subtitle: "CEO / Co-founder",
@@ -133,7 +136,7 @@ export const seed = async (db: PrismaClient) => {
 
   const austinMember = await db.member.create({
     data: {
-      id: "cmao5w8gb0000slryuzgzh5fi",
+      id: AUSTIN_MEMBER_ID,
       organizationId: reintersect.id,
       userId: austin.id,
       subtitle: "Founding Engineer",
@@ -143,7 +146,7 @@ export const seed = async (db: PrismaClient) => {
 
   const brunoMember = await db.member.create({
     data: {
-      id: "cmao46f7y0000slj3wzgzqbb2",
+      id: BRUNO_MEMBER_ID,
       organizationId: reintersect.id,
       userId: bruno.id,
       subtitle: "CTO / Co-founder",
@@ -250,17 +253,17 @@ export const seed = async (db: PrismaClient) => {
           data: [
             {
               memberId: brunoMember.id,
-              id: `bf-team-bruno`,
+              id: "bf-team-bruno",
               role: "Owner",
             },
             {
               memberId: fabiaMember.id,
-              id: `bf-team-fabia`,
+              id: "bf-team-fabia",
               role: "Member",
             },
             {
               memberId: austinMember.id,
-              id: `bf-team-austin`,
+              id: "bf-team-austin",
               role: "Admin",
             },
           ],
@@ -269,7 +272,7 @@ export const seed = async (db: PrismaClient) => {
     },
   });
 
-  for (let number = 0; number < 100; number++) {
+  for (let number = 0; number < 200; number++) {
     await db.teamMessageBoardPost.create({
       data: {
         id: `cmdofvr28000rslkayemretc8-${number}`,
@@ -313,6 +316,7 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
+      commentCount: 200,
       content: {
         type: "doc",
         content: [
@@ -335,7 +339,7 @@ export const seed = async (db: PrismaClient) => {
 
   // Simple seeded PRNG for deterministic but visually random distribution
   const seededRandom = (seed: number) => {
-    const x = Math.sin(seed * 9999) * 10000;
+    const x = Math.sin(seed * 9999) * 10_000;
     return x - Math.floor(x);
   };
 
@@ -346,7 +350,7 @@ export const seed = async (db: PrismaClient) => {
   for (let i = 0; i < 200; i++) {
     const commentId = createId();
     // Random delay between 3 seconds (3000ms) and 1 hour (3600000ms)
-    const delay = 3000 + Math.floor(seededRandom(i * 31 + 1000) * (3600000 - 3000));
+    const delay = 3000 + Math.floor(seededRandom(i * 31 + 1000) * (3_600_000 - 3000));
     cumulativeTime += delay;
     const commentTime = new Date(baseTime.getTime() + cumulativeTime);
     const authorIndex = Math.floor(seededRandom(i * 3 + 1) * authors.length);
@@ -357,7 +361,7 @@ export const seed = async (db: PrismaClient) => {
       // Pick a random previous comment to reply to (biased towards more recent comments)
       const replyRandom = seededRandom(i * 11 + 3);
       // Use exponential distribution to favor more recent comments
-      const replyIndex = Math.floor(Math.pow(replyRandom, 2) * commentIds.length);
+      const replyIndex = Math.floor(replyRandom ** 2 * commentIds.length);
       repliesToId = commentIds[Math.min(replyIndex, commentIds.length - 1)];
     }
 
@@ -493,5 +497,205 @@ export const seed = async (db: PrismaClient) => {
       },
     });
     postReactionCount++;
+  }
+
+  // Create ~1000 DMs between Bruno (brunost.john@icloud.com) and Austin (t3hnoobcentral@gmail.com)
+  const dmBaseTime = new Date("2025-10-01T09:00:00.000Z");
+  let dmCumulativeTime = 0;
+  let lastMsgFromAustinId: string | null = null;
+  let lastMsgFromBrunoId: string | null = null;
+
+  for (let i = 0; i < 1000; i++) {
+    const msgId = createId();
+    const delay = 30_000 + Math.floor(seededRandom(i * 41 + 5000) * (3_600_000 - 30_000));
+    dmCumulativeTime += delay;
+    const msgTime = new Date(dmBaseTime.getTime() + dmCumulativeTime);
+
+    const brunoIsSending = seededRandom(i * 13 + 6000) > 0.45;
+    const fromId = brunoIsSending ? BRUNO_MEMBER_ID : AUSTIN_MEMBER_ID;
+    const toId = brunoIsSending ? AUSTIN_MEMBER_ID : BRUNO_MEMBER_ID;
+
+    await db.memberChatMessage.create({
+      data: {
+        id: msgId,
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: `Message ${i}` }],
+            },
+          ],
+        },
+        fromMemberId: fromId,
+        toMemberId: toId,
+        createdAt: msgTime,
+        updatedAt: msgTime,
+      },
+    });
+
+    if (brunoIsSending) {
+      lastMsgFromBrunoId = msgId;
+    } else {
+      lastMsgFromAustinId = msgId;
+    }
+  }
+
+  // Bruno's view: last message he read from Austin
+  await db.memberChatConversation.create({
+    data: {
+      fromMemberId: BRUNO_MEMBER_ID,
+      toMemberId: AUSTIN_MEMBER_ID,
+      lastReadMessageId: lastMsgFromAustinId,
+      unreadCount: 4,
+    },
+  });
+
+  // Austin's view: last message he read from Bruno
+  await db.memberChatConversation.create({
+    data: {
+      fromMemberId: AUSTIN_MEMBER_ID,
+      toMemberId: BRUNO_MEMBER_ID,
+      lastReadMessageId: lastMsgFromBrunoId,
+      unreadCount: 7,
+    },
+  });
+
+  // Create ~1000 notifications spread across 30 days for Bruno and Austin
+  const notifBaseTime = new Date("2025-11-01T08:00:00.000Z");
+  const NOTIF_SPAN_DAYS = 30;
+
+  const notifCircles = [
+    { id: FRENS_TEAM_ID, name: "Frens", slug: "frens", emoji: "👩‍💻" },
+    {
+      id: BRUNO_AND_FABIA_TEAM_ID,
+      name: "Bruno and Fabia",
+      slug: "bruno-and-fabia",
+      emoji: "👩‍💻",
+    },
+  ];
+
+  const notifPostIds = [brunoFabiaPostId, ...Array.from({ length: 9 }, (_, k) => testPostId(k))];
+
+  const notifActors = [
+    { firstName: "Fabia", lastName: "Becaus", memberId: FABIA_MEMBER_ID },
+    { firstName: "Bruno", lastName: "St John", memberId: BRUNO_MEMBER_ID },
+    { firstName: "Austin", lastName: "Powers", memberId: AUSTIN_MEMBER_ID },
+  ];
+
+  const notifTypes = ["new-circle-post", "new-post-reply", "added-to-circle", "new-post-subreply"];
+  const notifRecipients = [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID];
+
+  for (let i = 0; i < 1000; i++) {
+    const recipientId = notifRecipients[i % 2];
+
+    const dayOffset = Math.floor(seededRandom(i * 17 + 8000) * NOTIF_SPAN_DAYS);
+    const secOffset = Math.floor(seededRandom(i * 23 + 9000) * 86_400);
+    const notifTime = new Date(notifBaseTime.getTime() + dayOffset * 86_400_000 + secOffset * 1000);
+
+    const notifType = notifTypes[Math.floor(seededRandom(i * 37 + 10_000) * notifTypes.length)];
+    const circle = notifCircles[Math.floor(seededRandom(i * 43 + 11_000) * notifCircles.length)];
+    const postId = notifPostIds[Math.floor(seededRandom(i * 47 + 12_000) * notifPostIds.length)];
+    const commentId = commentIds[Math.floor(seededRandom(i * 53 + 13_000) * commentIds.length)];
+    const isRead = seededRandom(i * 59 + 14_000) > 0.4;
+
+    const availableActors = notifActors.filter((a) => a.memberId !== recipientId);
+    const actor =
+      availableActors[Math.floor(seededRandom(i * 61 + 15_000) * availableActors.length)];
+
+    let subject: string;
+    let body: string;
+    let tags: string[];
+    let data: object;
+    let redirectUrl: string;
+    let deleteKeys: string[];
+
+    switch (notifType) {
+      case "new-circle-post":
+        subject = `New conversation in ${circle.emoji}${circle.name}.`;
+        body = `Notification ${i}: new post in ${circle.name}.`;
+        tags = ["circles", "posts"];
+        deleteKeys = [`team::${circle.id}`, `post::${postId}`];
+        data = {
+          circleId: circle.id,
+          circleName: circle.name,
+          circleEmoji: circle.emoji,
+          postId,
+          workflow: "new-circle-post",
+          tags,
+        };
+        redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
+        break;
+      case "new-post-reply":
+        subject = `${actor.firstName} replied to "Post ${i % 10}".`;
+        body = `${actor.firstName}: Notification ${i} reply content.`;
+        tags = ["circles", "posts"];
+        deleteKeys = [`team::${circle.id}`, `post::${postId}`];
+        data = {
+          circleId: circle.id,
+          workflow: "new-post-reply",
+          workflowVariant: "single",
+          tags,
+          postId,
+          replyAuthor: {
+            firstName: actor.firstName,
+            lastName: actor.lastName,
+            id: actor.memberId,
+          },
+        };
+        redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
+        break;
+      case "added-to-circle":
+        subject = `${actor.firstName} added you to ${circle.emoji}${circle.name}.`;
+        body = `You've been added to the circle ${circle.name}.`;
+        tags = ["circles"];
+        deleteKeys = [`team::${circle.id}`, `team::${circle.id}::member::${recipientId}`];
+        data = {
+          circleId: circle.id,
+          circleName: circle.name,
+          circleEmoji: circle.emoji,
+          workflow: "added-to-circle",
+          tags,
+        };
+        redirectUrl = `/circles/${circle.slug}`;
+        break;
+      default: // new-post-subreply
+        subject = `${actor.firstName} replied to your comment on "Post ${i % 10}".`;
+        body = `Notification ${i}: sub-reply content.`;
+        tags = ["circles", "posts"];
+        deleteKeys = [`team::${circle.id}`, `post::${postId}`, `reply::${commentId}`];
+        data = {
+          circleId: circle.id,
+          workflow: "new-post-subreply",
+          workflowVariant: "single",
+          tags,
+          postId,
+          replyAuthor: {
+            firstName: actor.firstName,
+            lastName: actor.lastName,
+            id: actor.memberId,
+          },
+        };
+        redirectUrl = `/circles/${circle.slug}/conversation/${postId}`;
+        break;
+    }
+
+    await db.notification.create({
+      data: {
+        id: createId(),
+        memberId: recipientId,
+        subject,
+        body,
+        isRead,
+        readAt: isRead ? notifTime : null,
+        tags,
+        deleteKeys,
+        data,
+        redirectUrl,
+        notificationType: notifType,
+        createdAt: notifTime,
+        updatedAt: notifTime,
+      },
+    });
   }
 };

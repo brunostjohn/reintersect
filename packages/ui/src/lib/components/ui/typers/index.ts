@@ -1,4 +1,4 @@
-import Root from "./typers.svelte";
+import Root from "$lib/components/ui/typers/typers.svelte";
 
 export {
   Root,

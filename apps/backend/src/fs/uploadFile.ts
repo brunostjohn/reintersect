@@ -1,6 +1,6 @@
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import type { Readable } from "stream";
-import { env } from "../env";
+import type { Readable } from "node:stream";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { env } from "@/env";
 
 export const s3Client = new S3Client({
   region: "auto",

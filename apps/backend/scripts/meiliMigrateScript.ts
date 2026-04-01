@@ -1,8 +1,9 @@
+import type { JSONContent } from "@tiptap/core";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@reintersect/database";
 import { Meilisearch } from "meilisearch";
-import { getPrismaClient } from "@reintersect/database";
-import { convertToMarkdown } from "@/markdownConvert";
 import removeMarkdown from "remove-markdown";
-import { JSONContent } from "@tiptap/core";
+import { convertToMarkdown } from "@/markdownConvert";
 
 const getFile = ({ key }: { key: string | null }) => {
   if (!key) return undefined;
@@ -13,8 +14,15 @@ const getFile = ({ key }: { key: string | null }) => {
   return `https://${process.env.APP_STAGE}.apollo.cdn-internal.corp.reintersect.com/${key}`;
 };
 
+if (!process.env.MEILISEARCH_URL) {
+  throw new Error("MEILISEARCH_URL is not set");
+}
+
+if (!process.env.MEILISEARCH_MASTER_KEY) {
+  throw new Error("MEILISEARCH_MASTER_KEY is not set");
+}
 const meili = new Meilisearch({
-  host: process.env.MEILISEARCH_URL!,
+  host: process.env.MEILISEARCH_URL,
   apiKey: process.env.MEILISEARCH_MASTER_KEY,
 });
 
@@ -23,7 +31,8 @@ const circlesIndex = meili.index("circles");
 const postsIndex = meili.index("posts");
 const commentsIndex = meili.index("comments");
 
-const { prisma } = getPrismaClient(process.env.DATABASE_URL!, undefined, undefined, false);
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+const prisma = new PrismaClient({ adapter });
 
 console.log("Getting all members");
 const allMembers = await prisma.member.findMany({

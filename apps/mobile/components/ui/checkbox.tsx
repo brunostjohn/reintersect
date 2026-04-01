@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 const DEFAULT_HIT_SLOP = 24;
 
-function Root({
+function Checkbox({
   className,
   checkedClassName,
   indicatorClassName,
@@ -47,4 +47,4 @@ function Root({
   );
 }
 
-export { Root };
+export { Checkbox };

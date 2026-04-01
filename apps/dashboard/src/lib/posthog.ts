@@ -1,8 +1,8 @@
 import { posthog } from "posthog-js";
-import { PUBLIC_POSTHOG_API_TOKEN, PUBLIC_POSTHOG_DEV_API_TOKEN } from "$env/static/public";
 import { browser, building } from "$app/environment";
+import { API_URL } from "$lib/constants";
 import { dev } from "$lib/utils";
-import { API_URL } from "./constants";
+import { PUBLIC_POSTHOG_API_TOKEN, PUBLIC_POSTHOG_DEV_API_TOKEN } from "$env/static/public";
 
 // export const printAndDropEverything: BeforeSendFn = (result: unknown) =>
 //   // eslint-disable-next-line no-console
@@ -12,6 +12,7 @@ import { API_URL } from "./constants";
 // this is a nasty hack, but without it sveltekit tries to use posthog
 // while analysing the bundle, which fails because posthog is not available
 // in the server environment
+// biome-ignore lint/style/noNonNullAssertion: this is a hack
 const hog = (
   browser && !building
     ? posthog.init(dev ? PUBLIC_POSTHOG_DEV_API_TOKEN : PUBLIC_POSTHOG_API_TOKEN, {

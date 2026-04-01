@@ -1,42 +1,41 @@
 import { Command as CommandPrimitive } from "bits-ui";
-
-import Root from "./command.svelte";
-import Dialog from "./command-dialog.svelte";
-import Empty from "./command-empty.svelte";
-import Group from "./command-group.svelte";
-import Item from "./command-item.svelte";
-import Input from "./command-input.svelte";
-import List from "./command-list.svelte";
-import Separator from "./command-separator.svelte";
-import Shortcut from "./command-shortcut.svelte";
-import LinkItem from "./command-link-item.svelte";
-
-export type { CommandRef } from "./command.svelte";
+import Root from "$lib/components/ui/command/command.svelte";
+import Dialog from "$lib/components/ui/command/command-dialog.svelte";
+import Empty from "$lib/components/ui/command/command-empty.svelte";
+import Group from "$lib/components/ui/command/command-group.svelte";
+import Input from "$lib/components/ui/command/command-input.svelte";
+import Item from "$lib/components/ui/command/command-item.svelte";
+import LinkItem from "$lib/components/ui/command/command-link-item.svelte";
+import List from "$lib/components/ui/command/command-list.svelte";
+import Separator from "$lib/components/ui/command/command-separator.svelte";
+import Shortcut from "$lib/components/ui/command/command-shortcut.svelte";
 
 const { Loading } = CommandPrimitive;
 
+export type CommandRef = CommandPrimitive.Root;
+
 export {
-  Root,
   Dialog,
+  Dialog as CommandDialog,
   Empty,
+  Empty as CommandEmpty,
   Group,
-  Item,
-  LinkItem,
+  Group as CommandGroup,
   Input,
+  Input as CommandInput,
+  Item,
+  Item as CommandItem,
+  LinkItem,
+  LinkItem as CommandLinkItem,
   List,
-  Separator,
-  Shortcut,
+  List as CommandList,
   Loading,
+  Loading as CommandLoading,
+  Root,
   //
   Root as Command,
-  Dialog as CommandDialog,
-  Empty as CommandEmpty,
-  Group as CommandGroup,
-  Item as CommandItem,
-  LinkItem as CommandLinkItem,
-  Input as CommandInput,
-  List as CommandList,
+  Separator,
   Separator as CommandSeparator,
+  Shortcut,
   Shortcut as CommandShortcut,
-  Loading as CommandLoading,
 };

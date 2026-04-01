@@ -1,28 +1,28 @@
-import { Layer, ManagedRuntime, Effect } from "effect";
-import { LoggerLayer } from "./log";
+import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
-import { effectOpenTelemetry } from "./sentry";
-import { DevTools } from "@effect/experimental";
+import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
+import { PrismaService } from "@reintersect/database";
+import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect";
 import {
-  S3Service,
   LivePrismaLayer,
-  PosthogService,
   MeilisearchService,
+  PosthogService,
   RedisClientService,
   RedisKeyValueStoreLayer,
-  BackgroundJobs,
-  WaitTokens,
-  Notifications,
+  S3Service,
   Stripe,
-} from "./services";
-import { PrismaService } from "@reintersect/database";
-import { dev } from "./dev";
-import { Logger } from "effect";
-
-export * from "./effectUtils";
+  WaitTokens,
+} from "@reintersect/effect/services";
+import { dev } from "@reintersect/effect/utils";
+// biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
+import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Stream } from "effect";
+// biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
+import { NodeInspectSymbol } from "effect/Inspectable";
+import { LoggerLayer } from "@/log";
+import { effectOpenTelemetry, SentryLayer } from "@/sentry";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
-  dev ? DevTools.layer() : Layer.empty,
+  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
@@ -34,11 +34,18 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
+  Resend.Default,
+  DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
+  SentryLayer,
 );
 
-export const ReintersectRuntime = ManagedRuntime.make(
-  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default)),
+const RuntimeLive = MainLiveUnmemoized.pipe(
+  Layer.merge(BackgroundJobs.Default),
+  Layer.merge(Notifications.Default),
+  Layer.provide(Layer.scope),
 );
+
+export const ReintersectRuntime = ManagedRuntime.make(RuntimeLive);
 
 process.on("beforeExit", async () => {
   await ReintersectRuntime.dispose();

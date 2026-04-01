@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
-  import { LoaderCircle, Trash } from "@reintersect/ui/icons";
-  import { toast } from "svelte-sonner";
-  import { dev } from "$lib/utils";
-  import { tick } from "svelte";
-  import { useZero } from "$lib/components/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Trash from "@lucide/svelte/icons/trash";
   import { mutators } from "@reintersect/backend/zero";
+  import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
+  import { tick } from "svelte";
+  import { toast } from "svelte-sonner";
+  import { useZero } from "$lib/components/zero";
+  import { dev } from "$lib/utils";
 
   interface Props {
     commentId: string;
@@ -27,7 +28,7 @@
     const { client, server } = z.mutate(
       mutators.comment.delete({
         id: commentId,
-      })
+      }),
     );
 
     await client;
@@ -35,7 +36,7 @@
     server.catch((e) =>
       toast.error("Failed to delete comment", {
         description: dev ? JSON.stringify(e) : undefined,
-      })
+      }),
     );
 
     open = false;
@@ -75,7 +76,8 @@
         onclick={mutate}
       >
         {#if isPending}
-          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+          <LoaderCircle class="size-4 animate-spin" />
+          Please wait...
         {:else}
           Delete Comment
         {/if}

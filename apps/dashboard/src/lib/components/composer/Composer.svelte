@@ -1,25 +1,24 @@
 <script lang="ts">
-  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
-  import { onMount, tick } from "svelte";
   import type { JSONContent } from "@tiptap/core";
-  import { composerState, composerTeam } from "./composerState.svelte";
+  import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zero";
+  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
   import { Tiptap } from "@reintersect/ui/tiptap";
-  import TeamInput from "./TeamInput.svelte";
-  import SelectedTeam from "./SelectedTeam.svelte";
-  import { useDebounce } from "runed";
-  import { posthog } from "$lib/posthog";
+  import removeMarkdown from "remove-markdown";
+  import { PersistedState, useDebounce } from "runed";
+  import slugify from "slugify";
+  import { onMount, tick } from "svelte";
+  import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import slugify from "slugify";
-  import removeMarkdown from "remove-markdown";
-  import { convertToMarkdown } from "$lib/markdownConvert";
-  import { toast } from "svelte-sonner";
-  import { dev, testIdProps } from "$lib/utils";
-  import { mutators } from "@reintersect/backend/zero";
-  import { PersistedState } from "runed";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
+  import SelectedTeam from "$lib/components/composer/SelectedTeam.svelte";
+  import TeamInput from "$lib/components/composer/TeamInput.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { convertToMarkdown } from "$lib/markdownConvert";
+  import { posthog } from "$lib/posthog";
+  import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
   const auth = useAuthContext();
@@ -66,7 +65,7 @@
     titleContent = titleEditorRef?.getContent() ?? null;
     content = editorRef?.getContent() ?? null;
 
-    if (!titleEditorRef?.isContentEmpty() || !editorRef?.isEmpty()) {
+    if (!(titleEditorRef?.isContentEmpty() && editorRef?.isEmpty())) {
       composerState.hasUserFuckedWithComposer = true;
     } else {
       composerState.hasUserFuckedWithComposer = false;
@@ -140,7 +139,7 @@
 
   const selectedTeam = new PersistedState<string | null>(
     `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeam`,
-    null
+    null,
   );
   let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
   let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
@@ -193,7 +192,7 @@
 
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
-    if (!editorRef || !titleEditorRef) return;
+    if (!(editorRef && titleEditorRef)) return;
 
     isPending = true;
 
@@ -207,16 +206,16 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const { server } = z.mutate(
+    const { client } = z.mutate(
       mutators.post.create({
         title,
         content: editorRef.getTrimmedContent(),
         teamSlug: selectedTeam.current!,
         id,
-      })
+      }),
     );
 
-    const result = await server;
+    const result = await client;
     isPending = false;
 
     const teamSlug = selectedTeam.current;
@@ -250,9 +249,9 @@
     class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
   >
     {#key selectedTeam.current}
-      {#if selectedTeam.current}
+      {#if selectedTeam.current && selectedTeam.current !== null}
         <SelectedTeam
-          slug={selectedTeam.current!}
+          slug={selectedTeam.current ?? ""}
           onRemove={handleTeamRemove}
           onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
           bind:this={selectedTeamRef}

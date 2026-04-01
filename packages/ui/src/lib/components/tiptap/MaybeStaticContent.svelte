@@ -1,13 +1,12 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import type { ExtensionType } from "./extensions";
-  import type { ExtensionConfig } from "./extensions";
-  import "./tiptap.css";
-  import { Tiptap } from "$lib/components/tiptap";
-  import { hasInteractiveNode } from "./utils";
-  import StaticContent from "./StaticContent.svelte";
-  import InteractiveContent from "./SvelteRenderer/InteractiveContent.svelte";
+  import type { ExtensionConfig, ExtensionType } from "$lib/components/tiptap/extensions";
+  import "$lib/components/tiptap/tiptap.css";
   import type { HTMLAttributes } from "svelte/elements";
+  import { Tiptap } from "$lib/components/tiptap";
+  import StaticContent from "$lib/components/tiptap/StaticContent.svelte";
+  import InteractiveContent from "$lib/components/tiptap/SvelteRenderer/InteractiveContent.svelte";
+  import { hasInteractiveNode } from "$lib/components/tiptap/utils";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -39,8 +38,9 @@
     <StaticContent {content} {type} {config} class="read-only" />
   {/if}
   {#if devMode}
+    {@const staticOrInteractive = !editable && isInteractive ? "interactive" : "static"}
     <div class="text-xs text-muted-foreground">
-      Used {editable ? "tiptap" : isInteractive ? "interactive" : "static"} renderer
+      Used {editable ? "tiptap" : staticOrInteractive} renderer
     </div>
   {/if}
 </div>

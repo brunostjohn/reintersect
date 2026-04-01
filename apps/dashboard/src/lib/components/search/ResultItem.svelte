@@ -1,20 +1,22 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
   import type {
+    CirclesIndexDocument,
     MeiliIndexDocument,
     MeiliIndexName,
-    PostsIndexDocument,
-    CirclesIndexDocument,
     MembersIndexDocument,
+    PostsIndexDocument,
   } from "@reintersect/backend/meilisearch";
   import type { Hit } from "meilisearch";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Circle from "@lucide/svelte/icons/circle";
+  import User from "@lucide/svelte/icons/user";
+  import { createId } from "@paralleldrive/cuid2";
+  import { mutators } from "@reintersect/backend/zero";
   import { Avatar, Command } from "@reintersect/ui";
   import { goto } from "$app/navigation";
-  import PostResult from "./PostResult.svelte";
+  import { resolve } from "$app/paths";
+  import PostResult from "$lib/components/search/PostResult.svelte";
   import { useZero } from "$lib/components/zero";
-  import { createId } from "@paralleldrive/cuid2";
-  import { Circle, ChevronRight, User } from "@reintersect/ui/icons";
-  import { mutators } from "@reintersect/backend/zero";
 
   interface Props {
     hit: Hit<MeiliIndexDocument>;
@@ -40,7 +42,7 @@
         query,
         circleId,
         type: "circle",
-      })
+      }),
     ).client;
 
     await goto(resolve(`/circles/${circleSlug}`));
@@ -53,7 +55,7 @@
         query,
         memberId,
         type: "member",
-      })
+      }),
     ).client;
     await goto(resolve(`/people/${memberId}`));
   };

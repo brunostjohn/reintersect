@@ -3,23 +3,41 @@
   "extends": ["//"],
   "tasks": {
     "db:generate": {
-      "dependsOn": ["^build"],
-      "outputs": ["generatedClient/**", "generatedZero/**"]
+      "dependsOn": ["^codegen"],
+      "env": ["DATABASE_URL"],
+      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ]
     },
     "db:generate:prod": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
-      "dependsOn": ["^build"],
+      "inputs": ["prisma/*.prisma", "prisma/sql/**/*", "prisma.config.ts"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:deploy:prod": {
-      "outputs": ["generatedClient/**", "generatedZero/**"],
+      "outputs": [
+        "generatedClient/**",
+        "generatedZero/**",
+        "generatedDrizzle/**",
+        "generatedEffect/**"
+      ],
       "cache": false,
-      "dependsOn": ["^build"],
+      "dependsOn": ["^codegen"],
       "env": ["DATABASE_URL"]
     },
     "db:migrate:prod": {
       "cache": false,
-      "dependsOn": ["^build"]
+      "dependsOn": ["^codegen"]
     },
     "db:migrate:check": {
       "cache": false,
@@ -33,9 +51,29 @@
       "cache": false,
       "env": ["DATABASE_URL"]
     },
+    "codegen": {
+      "outputs": ["dist/**"],
+      "inputs": [
+        "src/**/*",
+        "tsdown.config.ts",
+        "generatedClient/**",
+        "generatedEffect/**",
+        "generatedZero/**",
+        "generatedDrizzle/**"
+      ],
+      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
+    },
     "build": {
       "outputs": ["dist/**"],
-      "dependsOn": ["^build", "@reintersect/database#db:generate"]
+      "inputs": [
+        "src/**/*",
+        "tsdown.config.ts",
+        "generatedClient/**",
+        "generatedEffect/**",
+        "generatedZero/**",
+        "generatedDrizzle/**"
+      ],
+      "dependsOn": ["^codegen", "@reintersect/database#db:generate"]
     }
   }
 }

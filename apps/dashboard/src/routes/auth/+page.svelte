@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { LoginForm } from "$lib/components/auth";
+  import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
-  import { onMount } from "svelte";
+  import { LoginForm } from "$lib/components/auth";
 
   onMount(() => {
     const errorParam = page.url.searchParams.get("er");

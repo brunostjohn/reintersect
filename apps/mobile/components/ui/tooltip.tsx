@@ -7,9 +7,7 @@ import { NativeOnlyAnimatedView } from "@/components/ui/native-only-animated-vie
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 
-const Root = TooltipPrimitive.Root;
-
-const Trigger = TooltipPrimitive.Trigger;
+const { Root, Trigger } = TooltipPrimitive;
 
 const FullWindowOverlay = Platform.OS === "ios" ? RNFullWindowOverlay : React.Fragment;
 
@@ -62,4 +60,4 @@ function Content({
   );
 }
 
-export { Root, Content, Trigger };
+export { Content, Root, Trigger };

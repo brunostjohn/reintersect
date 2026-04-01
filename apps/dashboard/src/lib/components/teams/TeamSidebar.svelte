@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Avatar } from "@reintersect/ui";
-  import type { QueryResultType } from "@rocicorp/zero";
-  import { wrapApollo } from "$lib/utils";
-  import { useZeroQuery } from "$lib/components/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/backend/zero";
+  import { Avatar } from "@reintersect/ui";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     members: NonNullable<QueryResultType<typeof queries.circles.thisCircle>>["teamMembers"];
@@ -11,7 +11,7 @@
 
   const { members }: Props = $props();
 
-  const meMemberQuery = useZeroQuery((ctx) => queries.people.meMember({ memberId: ctx.memberId }));
+  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 
   const memberCount = $derived(members?.length ?? 0);
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
@@ -79,7 +79,9 @@
           </Avatar.Fallback>
         </Avatar.Root>
         <p class="text-sm text-muted-foreground">
-          {memberCount - (members?.length ?? 0)} more {memberCount - (members?.length ?? 0) === 1
+          {memberCount - (members?.length ?? 0)}
+          more
+          {memberCount - (members?.length ?? 0) === 1
             ? "member"
             : "members"}
         </p>

@@ -1,7 +1,6 @@
 import "@reintersect/tailwind-config/styles.css";
-import { themes } from "storybook/theming";
-
 import type { Preview } from "@storybook/sveltekit";
+import { themes } from "storybook/theming";
 
 const preview: Preview = {
   parameters: {

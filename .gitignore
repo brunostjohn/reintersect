@@ -226,3 +226,8 @@ dist
 
 database.urls
 apps/motion-videos/build
+
+.fast-check
+
+checks/.auth/admin.json
+checks/.auth/user.json

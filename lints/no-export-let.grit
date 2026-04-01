@@ -1,0 +1,11 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Ban `export let` declarations. Exported mutable variables create messes.
+// Use `export const` instead, or expose a setter function.
+// Suppress per-line with: // biome-ignore plugin/no-export-let: <reason>
+
+JsExport() as $decl where {
+  $decl <: r"^export\s+let\s.*",
+  register_diagnostic(span=$decl, message="Do not use export let. Exported mutable variables create messes. Use export const instead.", severity="error")
+}

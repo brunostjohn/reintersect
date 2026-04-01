@@ -1,8 +1,8 @@
 <script lang="ts">
+  import type { ImageCropperDialogProps } from "$lib/components/ui/image-cropper/types";
   import * as Dialog from "$lib/components/ui/dialog";
+  import { useImageCropperDialog } from "$lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
   import { cn } from "$lib/utils";
-  import { useImageCropperDialog } from "./image-cropper.svelte.js";
-  import type { ImageCropperDialogProps } from "./types";
 
   const { children, class: className, ...rest }: ImageCropperDialogProps = $props();
 
@@ -18,8 +18,6 @@
       className
     )}
   >
-    <div class="flex flex-col gap-4">
-      {@render children?.()}
-    </div>
+    <div class="flex flex-col gap-4">{@render children?.()}</div>
   </Dialog.Content>
 </Dialog.Root>

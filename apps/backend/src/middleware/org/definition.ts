@@ -1,8 +1,9 @@
 import { HttpApiMiddleware } from "@effect/platform";
 import { RpcMiddleware } from "@effect/rpc";
+import { RedisError } from "@reintersect/effect/errors";
 import { Context, Schema } from "effect";
-import { BetterAuthError, DbError, RedisError, UnauthorizedError } from "@/errors";
-import { SessionSchema, UserSchema } from "../auth/definition";
+import { BetterAuthError, DbError, UnauthorizedError } from "@/errors";
+import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
 
 export const OrgSchema = Schema.Struct({
   id: Schema.String,
@@ -15,7 +16,11 @@ export const MemberSchema = Schema.Struct({
   userId: Schema.String,
   organizationId: Schema.String,
   subtitle: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
-  createdAt: Schema.Union(Schema.Date, Schema.DateFromSelf),
+  createdAt: Schema.Union(Schema.Date, Schema.DateFromSelf).annotations({
+    jsonSchema: {
+      type: "string",
+    },
+  }),
 });
 
 export class OrgAndMember extends Schema.Class<OrgAndMember>("OrgAndMember")({

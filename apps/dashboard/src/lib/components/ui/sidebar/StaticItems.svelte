@@ -1,23 +1,30 @@
 <script lang="ts">
-  import { Sidebar } from "@reintersect/ui";
-  import { House, Settings } from "@reintersect/ui/icons";
-  import { page } from "$app/state";
-  import { useZeroQuery } from "$lib/components/zero";
+  import House from "@lucide/svelte/icons/house";
+  import Settings from "@lucide/svelte/icons/settings";
   import { queries } from "@reintersect/backend/zero";
+  import { Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { useZeroQuery } from "$lib/components/zero";
 
-  const notificationsQuery = useZeroQuery((ctx) =>
-    queries.notifications({ memberId: ctx.memberId, isRead: false })
+  const notificationsQuery = useZeroQuery(() =>
+    queries.notifications.paginated({
+      isRead: false,
+      isArchived: false,
+      dir: "backward",
+      limit: 100,
+    }),
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
+  const unreadCountLabel = $derived(unreadCount >= 100 ? "99+" : String(unreadCount));
 
   const items = $derived([
     {
       title: "Home",
       url: "/",
       icon: House,
-      notificationCount: unreadCount ?? 0,
+      notificationCount: unreadCountLabel,
     },
     {
       title: "Settings",
@@ -41,12 +48,12 @@
           <Sidebar.MenuButton
             isActive={item.url === "/"
               ? page.url.pathname === "/"
-              : page.url.pathname.startsWith(item.url)}
+              : page.url.pathname.startsWith(item.url ?? "DEFO DOESNT START WITH THIS")}
           >
             {#snippet child({ props })}
               <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
               {#if item.onclick}
-                <button onclick={item.onclick} {...props}>
+                <button onclick={item.onclick} {...props} type="button">
                   <item.icon />
                   <span>{item.title}</span>
                 </button>
@@ -58,7 +65,7 @@
               {/if}
             {/snippet}
           </Sidebar.MenuButton>
-          {#if item.notificationCount}
+          {#if unreadCount > 0}
             <Sidebar.MenuBadge>{item.notificationCount}</Sidebar.MenuBadge>
           {/if}
         </Sidebar.MenuItem>

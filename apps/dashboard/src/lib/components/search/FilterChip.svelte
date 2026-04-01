@@ -1,9 +1,7 @@
 <script lang="ts">
-   
   import type { Snippet } from "svelte";
-  import type { MultiToggleState } from "$lib/hooks";
-   
   import type { crossfade } from "svelte/transition";
+  import type { MultiToggleState } from "$lib/hooks";
 
   interface Props {
     children?: Snippet;
@@ -37,9 +35,7 @@
       out:send={{ key: "filter" }}
     ></div>
   {/if}
-  <p class="z-10 text-sm transition-all">
-    {@render children?.()}
-  </p>
+  <p class="z-10 text-sm transition-all">{@render children?.()}</p>
 </button>
 <!-- <Toggle
   class={cn("h-fit px-2 py-1", pressed && "bg-accent text-accent-foreground")}

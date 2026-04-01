@@ -26,7 +26,17 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "out"],
-  "references": [{ "path": "../backend" }, { "path": "../../packages/better-auth-electron" }]
+  "include": ["src/**/*", "src/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build", "out"],
+  "references": [
+    {
+      "path": "../backend"
+    },
+    {
+      "path": "../../packages/database"
+    },
+    {
+      "path": "../../packages/effect"
+    }
+  ]
 }

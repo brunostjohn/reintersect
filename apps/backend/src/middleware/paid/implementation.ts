@@ -1,14 +1,15 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
-import { PrismaService } from "@reintersect/database";
+import { and, desc, eq, inArray, Subscription, sql } from "@reintersect/database/drizzle";
+import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
 import { SessionSchema, UserSchema } from "@/middleware/auth/definition";
+import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
 import { MemberSchema, OrgSchema } from "@/middleware/org/definition";
-import { BetterAuth, RedisClientService } from "@/services";
-import { AuthMiddlewareImpl } from "../auth/implementation";
-import { OrgMiddlewareImpl } from "../org/implementation";
-import { Paid, PaidMiddleware, PaidRpcMiddleware } from "./definition";
+import { OrgMiddlewareImpl } from "@/middleware/org/implementation";
+import { Paid, PaidMiddleware, PaidRpcMiddleware } from "@/middleware/paid/definition";
+import { BetterAuth } from "@/services";
 
 const cachedPaidSchema = Schema.Struct({
   paid: Schema.Boolean,
@@ -18,9 +19,9 @@ const cachedPaidSchema = Schema.Struct({
   user: UserSchema,
 });
 
-// biome-ignore lint/nursery/useMaxParams: middleware arguments
+// biome-ignore lint/complexity/useMaxParams: middleware arguments
 export const PaidMiddlewareImpl = (
-  db: PrismaService,
+  db: DrizzleService,
   redis: RedisClientService,
   kv: KeyValueStore.KeyValueStore,
   authMiddleware: ReturnType<typeof AuthMiddlewareImpl>,
@@ -40,23 +41,32 @@ export const PaidMiddlewareImpl = (
         return paidCached.value;
       }
 
-      yield* db.subscription
-        .findFirst({
-          where: {
-            referenceId: org.id,
-            status: {
-              in: ["active", "past_due"],
-            },
-          },
-          orderBy: {
-            createdAt: "desc",
-          },
-          take: 1,
+      const prepared = yield* Effect.cached(
+        Effect.succeed(
+          db
+            .select()
+            .from(Subscription)
+            .where(
+              and(
+                eq(Subscription.referenceId, sql.placeholder("orgId")),
+                inArray(Subscription.status, ["active", "past_due"]),
+              ),
+            )
+            .orderBy(desc(Subscription.createdAt))
+            .limit(1)
+            .prepare(),
+        ),
+      ).pipe(Effect.flatten);
+
+      yield* prepared
+        .execute({
+          orgId: org.id,
+          userId: user.id,
         })
         .pipe(
           Effect.andThen(Option.fromNullable),
           Effect.mapError(
-            () =>
+            (error) =>
               new UnpaidError({
                 message: "Failed to find subscription",
               }),
@@ -91,7 +101,7 @@ export const PaidMiddlewareImpl = (
 export const PaidMiddlewareLive = Layer.effect(
   PaidMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;
@@ -109,7 +119,7 @@ export const PaidMiddlewareLive = Layer.effect(
 export const PaidRpcMiddlewareLive = Layer.effect(
   PaidRpcMiddleware,
   Effect.gen(function* () {
-    const db = yield* PrismaService;
+    const db = yield* Drizzle;
     const redis = yield* RedisClientService;
     const kv = yield* KeyValueStore.KeyValueStore;
     const auth = yield* BetterAuth;

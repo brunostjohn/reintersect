@@ -1,21 +1,16 @@
 import type { Auth } from "@reintersect/backend/auth";
+import type { AccessControl } from "better-auth/plugins";
 import { expoClient } from "@better-auth/expo/client";
-import { passkeyClient } from "@better-auth/passkey/client";
-import { ssoClient } from "@better-auth/sso/client";
 import { stripeClient } from "@better-auth/stripe/client";
 import { API_URL } from "@lib/constants";
-import { ac } from "@reintersect/backend/acl";
+import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
 import { captureException, withScope } from "@sentry/react-native";
 import {
-  adminClient,
-  apiKeyClient,
   customSessionClient,
   emailOTPClient,
   inferAdditionalFields,
-  magicLinkClient,
   organizationClient,
-  twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import * as SecureStore from "expo-secure-store";
@@ -30,14 +25,13 @@ export const auth = createAuthClient({
     }),
     emailOTPClient(),
     organizationClient({
-      ac,
+      ac: ac as AccessControl,
+      roles: {
+        admin: adminRole,
+        member: memberRole,
+        owner: ownerRole,
+      },
     }),
-    adminClient(),
-    magicLinkClient(),
-    twoFactorClient(),
-    apiKeyClient(),
-    passkeyClient(),
-    ssoClient(),
     stripeClient({
       subscription: true,
     }),

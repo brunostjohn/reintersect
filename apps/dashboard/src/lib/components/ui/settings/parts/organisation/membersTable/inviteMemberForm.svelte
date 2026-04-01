@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { defaults, superForm } from "sveltekit-superforms";
-  import { effectClient, effect as effectAdapter } from "sveltekit-superforms/adapters";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Form, Input, Select } from "@reintersect/ui";
-  import { createMutation } from "@tanstack/svelte-query";
-  import { toast } from "svelte-sonner";
   import { captureException } from "@sentry/sveltekit";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import { InviteMemberFormSchema } from "./inviteMemberFormSchema";
-  import { eq, MemberRPCClient } from "$lib/effect";
+  import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
+  import { toast } from "svelte-sonner";
+  import { defaults, superForm } from "sveltekit-superforms";
+  import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
+  import { InviteMemberFormSchema } from "$lib/components/ui/settings/parts/organisation/membersTable/inviteMemberFormSchema";
+  import { eq, MemberRPCClient } from "$lib/effect";
 
   interface Props {
     onInvited: () => void;
@@ -29,7 +29,7 @@
 
         return yield* client.InviteMember({ email, role });
       }),
-      onSuccess: async () => {
+      onSuccess: () => {
         toast.success("Member invited");
         onInvited();
       },
@@ -37,7 +37,7 @@
         captureException(e);
         toast.error("Failed to invite member");
       },
-    })
+    }),
   );
 
   const form = superForm(defaults(effectAdapter(InviteMemberFormSchema)), {
@@ -86,7 +86,8 @@
   </Form.Field>
   <Form.Button type="submit" class="mt-4 w-fit" disabled={$delayed}>
     {#if $delayed}
-      <LoaderCircle class="size-4 animate-spin" /> Please wait...
+      <LoaderCircle class="size-4 animate-spin" />
+      Please wait...
     {:else}
       Invite
     {/if}

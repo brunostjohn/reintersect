@@ -1,28 +1,27 @@
 <script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { queries } from "@reintersect/backend/zero";
+  import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import {
     getCoreRowModel,
-    type PaginationState,
     getPaginationRowModel,
+    type PaginationState,
   } from "@tanstack/table-core";
-  import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
   import { Debounced } from "runed";
-  import { membersTableColumns } from "./index";
-  import InvitePopover from "./InviteMemberPopover.svelte";
+  import InvitePopover from "$lib/components/teams/membersTable/InviteMemberPopover.svelte";
+  import { membersTableColumns } from "$lib/components/teams/membersTable/index";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 200);
 
   const { slug }: DataTableProps = $props();
 
-  const zeroQuery = useZeroQuery((ctx) =>
+  const zeroQuery = useZeroQuery(() =>
     queries.circles.members({
-      memberId: ctx.memberId,
       circleSlug: slug,
       searchValue: debouncedSearchValue.current.trim() || undefined,
-    })
+    }),
   );
 
   const members = $derived(zeroQuery.current?.filter((member) => member?.member?.user) ?? []);

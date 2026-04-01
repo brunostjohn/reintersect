@@ -1,6 +1,6 @@
 <script module lang="ts">
+  import type { Subscription } from "$lib/components/authQuery";
   import { getContext } from "svelte";
-  import type { Subscription } from "./authQuery";
 
   export interface AuthContext {
     memberId: string;
@@ -11,8 +11,8 @@
     intercomHash: string | undefined;
     intercomToken: string | undefined;
     meilisearchToken: string | undefined;
-    activeSubscription: Subscription | undefined;
-    subscriptions: Subscription[] | undefined;
+    activeSubscription: Omit<Subscription, "limits"> | undefined;
+    subscriptions: Omit<Subscription, "limits">[] | undefined;
   }
 
   export const AUTH_CTX_KEY = "authContext";
@@ -21,12 +21,12 @@
 </script>
 
 <script lang="ts">
+  import { useDebounce, watch } from "runed";
+  import { onMount, type Snippet, setContext } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { dev } from "$lib/utils";
-  import { watch } from "runed";
-  import { onMount, setContext, type Snippet } from "svelte";
-  import { createAuthQuery } from "./authQuery";
 
   interface Props {
     children: Snippet;
@@ -54,28 +54,61 @@
   const queryResult = createAuthQuery();
 
   const assertMember = () => !!queryResult.data?.member?.id;
-  // @ts-expect-error - this exists
   const assertOrganization = () => !!queryResult.data?.session?.activeOrganizationId;
   const assertUser = () => !!queryResult.data?.user?.id;
   const assertUserCompletedOnboarding = () =>
-    // @ts-expect-error - this exists
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
   const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
 
+  const handleInit = () => {
+    if (!assertUser()) {
+      if (dev) console.warn("No user found, redirecting to auth");
+      goto(resolve("/auth"));
+      return;
+    }
+
+    if (!assertUserCompletedOnboarding()) {
+      if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
+      goto(resolve("/onboarding/you"));
+      return;
+    }
+
+    if (!assertMember()) {
+      if (dev) console.warn("No member found, redirecting to pick org");
+      goto(resolve("/auth/pick-org"));
+      return;
+    }
+
+    if (!assertOrganization()) {
+      if (dev) console.warn("No organization found, redirecting to pick org");
+      goto(resolve("/auth/pick-org"));
+      return;
+    }
+
+    if (!assertActiveSubscription()) {
+      if (dev) console.warn("No active subscription found, redirecting to billing");
+      goto(resolve("/auth/no-subscription"));
+      return;
+    }
+  };
+
+  const checkGuards = useDebounce(() => {
+    handleInit();
+  }, 300);
+
   const assignAuthContext = () => {
-    if (authContext.memberId !== queryResult.data?.member?.id) {
-      // @ts-expect-error - this is fine
+    if (queryResult.data?.member?.id && authContext.memberId !== queryResult.data?.member?.id) {
       authContext.memberId = queryResult.data?.member?.id;
     }
 
-    // @ts-expect-error - this is fine
-    if (authContext.orgId !== queryResult.data?.session?.activeOrganizationId) {
-      // @ts-expect-error - this is fine
+    if (
+      queryResult.data?.session?.activeOrganizationId &&
+      authContext.orgId !== queryResult.data?.session?.activeOrganizationId
+    ) {
       authContext.orgId = queryResult.data?.session?.activeOrganizationId;
     }
 
-    if (authContext.userId !== queryResult.data?.user?.id) {
-      // @ts-expect-error - this is fine
+    if (queryResult.data?.user?.id && authContext.userId !== queryResult.data?.user?.id) {
       authContext.userId = queryResult.data?.user?.id;
     }
 
@@ -99,66 +132,30 @@
       authContext.meilisearchToken = queryResult.data?.meilisearchToken;
     }
 
-    if (authContext.activeSubscription !== queryResult.data?.activeSubscription) {
-      authContext.activeSubscription = queryResult.data?.activeSubscription;
-    }
+    // @ts-expect-error - this is fine
+    authContext.activeSubscription = queryResult.data?.activeSubscription;
+    // @ts-expect-error - this is fine
+    authContext.subscriptions = queryResult.data?.subscriptions;
 
-    if (authContext.subscriptions !== queryResult.data?.subscriptions) {
-      authContext.subscriptions = queryResult.data?.subscriptions;
-    }
-  };
-
-  const handleInit = () => {
-    if (!assertUser()) {
-      if (dev) console.warn("No user found, redirecting to auth");
-      goto(resolve("/auth"));
-      return;
-    }
-
-    if (!assertMember()) {
-      if (dev) console.warn("No member found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
-      return;
-    }
-
-    if (!assertOrganization()) {
-      if (dev) console.warn("No organization found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
-      return;
-    }
-
-    if (!assertUserCompletedOnboarding()) {
-      if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
-      goto(resolve("/onboarding"));
-      return;
-    }
-
-    if (!assertActiveSubscription()) {
-      if (dev) console.warn("No active subscription found, redirecting to billing");
-      goto(resolve("/auth/no-subscription"));
-      return;
-    }
+    checkGuards();
   };
 
   watch.pre(
     [
       () => queryResult.data?.member?.id,
-      // @ts-expect-error - this exists
       () => queryResult.data?.session?.activeOrganizationId,
       () => queryResult.data?.user?.id,
       () => queryResult.data?.featurebaseHash,
       () => queryResult.data?.featurebaseToken,
       () => queryResult.data?.intercomHash,
       () => queryResult.data?.intercomToken,
-      // @ts-expect-error - this exists
       () => queryResult.data?.user?.firstName,
-      // @ts-expect-error - this exists
       () => queryResult.data?.user?.lastName,
       () => queryResult.data?.meilisearchToken,
       () => queryResult.data?.activeSubscription,
       () => queryResult.data?.subscriptions,
     ],
-    assignAuthContext
+    assignAuthContext,
   );
 
   onMount(() => {

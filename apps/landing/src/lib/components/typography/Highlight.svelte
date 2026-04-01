@@ -10,6 +10,4 @@
   const { children, class: className, ...rest }: Props = $props();
 </script>
 
-<span {...rest} class={cn("tracking-tight text-primary", className)}>
-  {@render children?.()}
-</span>
+<span {...rest} class={cn("tracking-tight text-primary", className)}> {@render children?.()} </span>

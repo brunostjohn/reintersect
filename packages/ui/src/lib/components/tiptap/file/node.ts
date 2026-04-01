@@ -1,7 +1,7 @@
+import type { Contexts } from "$lib/components/tiptap/context";
 import { mergeAttributes, Node } from "@tiptap/core";
-import SvelteNodeViewRenderer from "../SvelteNodeViewRenderer.svelte";
-import FileNodeView from "./components/FileNodeView.svelte";
-import type { Contexts } from "../context";
+import FileNodeView from "$lib/components/tiptap/file/components/FileNodeView.svelte";
+import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {

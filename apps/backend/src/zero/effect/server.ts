@@ -1,30 +1,30 @@
-import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type {
-  MutatorDefinition,
-  MutatorDefinitionFunction,
-  MutatorDefinitionTypes,
-} from "../../../node_modules/@rocicorp/zero/out/zql/src/mutate/mutator";
-import { Effect, Layer } from "effect";
-import { createTransactionLayer } from "./txnService";
-import type { Schema as LiveSchema } from "@/zero";
-import {
   AnyTransaction,
   DefaultContext,
   DefaultSchema,
   DefaultWrappedTransaction,
+  Schema as LiveSchema,
+  MutatorDefinition,
   ReadonlyJSONValue,
-  Schema,
+  ZeroSchema as Schema,
   Transaction,
-} from "@rocicorp/zero";
-import { LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
-import { Context } from "effect";
-import { TransactionService } from "./txnService";
+} from "@reintersect/database/zero";
+import type {
+  MutatorDefinitionFunction,
+  MutatorDefinitionTypes,
+} from "@reintersect/database/zero/internals";
+import {
+  createTransactionLayer,
+  type TransactionService,
+} from "@reintersect/effect/clientServices";
+import { type Context, Effect, Schema as EffectSchema, Layer } from "effect";
 import { MockConfigProvider } from "@/__test__";
+import { type LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
 
 export type ServerMutatorDefinitionEffect<
   TOutput extends ReadonlyJSONValue | undefined,
-  TContext,
-  TTransaction,
+  // TContext,
+  // TTransaction,
   Success,
   Errors,
   Requirements,
@@ -46,11 +46,11 @@ export const defineServerEffectMutator = <
     | LayersProvidedByMainLive
     | TransactionService,
 >(
-  validator: StandardSchemaV1<TInput, TOutput>,
+  validator: EffectSchema.Schema<TOutput, TInput>,
   mutator: ServerMutatorDefinitionEffect<
     TOutput,
-    TContext,
-    Transaction<TSchema, TWrappedTransaction>,
+    // TContext,
+    // Transaction<TSchema, TWrappedTransaction>,
     Success,
     Errors,
     Requirements
@@ -58,8 +58,8 @@ export const defineServerEffectMutator = <
 ): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
   effect: ServerMutatorDefinitionEffect<
     TOutput,
-    TContext,
-    Transaction<TSchema, TWrappedTransaction>,
+    // TContext,
+    // Transaction<TSchema, TWrappedTransaction>,
     Success,
     Errors,
     Requirements
@@ -166,15 +166,15 @@ export const defineServerEffectMutator = <
   const mutatorDefinition: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
     effect: ServerMutatorDefinitionEffect<
       TOutput,
-      TContext,
-      Transaction<TSchema, TWrappedTransaction>,
+      // TContext,
+      // Transaction<TSchema, TWrappedTransaction>,
       Success,
       Errors,
       Requirements
     >;
   } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
-    validator: validator,
+    validator: EffectSchema.standardSchemaV1(validator),
     "~": "MutatorDefinition" as unknown as MutatorDefinitionTypes<
       TInput,
       TOutput,

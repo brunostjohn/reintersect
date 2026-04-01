@@ -1,8 +1,8 @@
 <script lang="ts" generics="HitType extends Hit<D>, D extends MeiliIndexDocument">
   import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
-  import { Command } from "@reintersect/ui";
   import type { Hit } from "meilisearch";
-  import ResultItem from "./ResultItem.svelte";
+  import { Command } from "@reintersect/ui";
+  import ResultItem from "$lib/components/search/ResultItem.svelte";
 
   interface Props<H extends Hit<D>, D extends MeiliIndexDocument> {
     indexUid: MeiliIndexName;
@@ -31,7 +31,7 @@
 {#if isDisplayed && hits.length > 0}
   <Command.Group heading={hitTypeToName(hitType)} class="max-w-full overflow-x-hidden">
     {#each hits as hit (hit.id)}
-      <ResultItem {hit} {hitType} {query} {hasSelectedFromPreviousSearch} />
+      <ResultItem {hit} {hitType} {query} />
     {/each}
   </Command.Group>
 {/if}

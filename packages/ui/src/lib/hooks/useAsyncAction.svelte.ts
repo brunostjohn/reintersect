@@ -1,6 +1,6 @@
+import { Duration } from "effect";
 import { resource } from "runed";
 import { toast } from "svelte-sonner";
-import { Duration } from "effect";
 
 export type AsyncActionStatus = "idle" | "running" | "completed";
 
@@ -41,7 +41,7 @@ export class AsyncActionStore {
 
         this.#completed = true;
       },
-      { lazy: true }
+      { lazy: true },
     );
 
     this.#showToastOnComplete = $derived(!this.#visible && this.#resource.loading);

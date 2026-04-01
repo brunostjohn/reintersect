@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Command, Avatar } from "@reintersect/ui";
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
-  import { useZero } from "$lib/components/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
+  import { Avatar, Command } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { useZero } from "$lib/components/zero";
 
   interface Props {
     postHit: PostsIndexDocument;
@@ -65,7 +65,7 @@
     if (matches.length === 0) return [];
 
     const tokens: Tokens = [];
-    const firstMatch = matches[0];
+    const [firstMatch] = matches;
     let startIndex = Math.max(0, firstMatch.start - offset);
 
     if (startIndex > 0) {
@@ -108,7 +108,7 @@
         query,
         postId: postHit.id,
         type: "post",
-      })
+      }),
     ).client;
 
     await goto(resolve(`/circles/${postHit.teamSlug}/conversation/${postHit.id}`));
@@ -124,7 +124,8 @@
     <Avatar.Root class="size-4">
       <Avatar.Image src={postHit.authorAvatar} />
       <Avatar.Fallback class="text-[0.4rem]">
-        {postHit.authorFirstName.charAt(0).toUpperCase()}{postHit.authorLastName
+        {postHit.authorFirstName.charAt(0).toUpperCase()}
+        {postHit.authorLastName
           .charAt(0)
           .toUpperCase()}
       </Avatar.Fallback>

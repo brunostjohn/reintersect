@@ -9,9 +9,7 @@
 
   <div class="relative -top-12 mx-6">
     <Skeleton class="mb-2 size-20" />
-    <div class="flex items-center gap-2">
-      <Skeleton class="h-10 w-64" />
-    </div>
+    <div class="flex items-center gap-2"><Skeleton class="h-10 w-64" /></div>
   </div>
   <div class="relative -top-12 mt-6 flex w-full gap-4">
     <div class="w-[70%]">

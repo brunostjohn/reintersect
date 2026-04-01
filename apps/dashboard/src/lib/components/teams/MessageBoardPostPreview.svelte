@@ -1,41 +1,38 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
-  import { usePrefetch } from "$lib/hooks";
-  import { Tiptap } from "@reintersect/ui/tiptap";
-  import HighCommenters from "./HighCommenters.svelte";
-  import PostActionsDropdown from "./PostActionsDropdown.svelte";
-  import MessageBoardPostActions from "./MessageBoardPostActions.svelte";
-  import MessageBoardPostReactionList from "./MessageBoardPostReactionList.svelte";
   import { queries } from "@reintersect/backend/zero";
-  import { wrapApollo } from "$lib/utils";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
-  import { useResizeObserver } from "runed";
-  import type { QueryResultType } from "@rocicorp/zero";
-  import PostPreviewDropdownActions from "./PostPreviewDropdownActions.svelte";
-  import PostPreviewSubscriptionIndicator from "./PostPreviewSubscriptionIndicator.svelte";
-  import { resolve } from "$app/paths";
+  import { Avatar, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
+  import { useResizeObserver } from "runed";
+  import { resolve } from "$app/paths";
+  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
+  import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
+  import MessageBoardPostReactionList from "$lib/components/teams/MessageBoardPostReactionList.svelte";
+  import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
+  import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
+  import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import { usePrefetch } from "$lib/hooks";
+  import { wrapApollo } from "$lib/utils";
+
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
-    isLastPost?: boolean;
     fetchNextPage?: () => void;
     expandComments?: boolean;
   }
 
-  const {
-    post,
-    teamSlug,
-    isLastPost = false,
-    fetchNextPage = () => {},
-    expandComments = false,
-  }: Props = $props();
+  const { post, teamSlug, fetchNextPage = () => {}, expandComments = false }: Props = $props();
 
   const auth = useAuthContext();
 
-  const _prefetch = usePrefetch(() => ({
-    queries: queries.posts.thisPost({ memberId: auth.memberId, postId: post.id }),
+  const _postPrefetch = usePrefetch(() => ({
+    queries: queries.posts.thisPost({ postId: post.id }),
+  }));
+
+  const _commentsPrefetch = usePrefetch(() => ({
+    queries: queries.replies.replies({ postId: post.id, limit: 20, dir: "backward" }),
   }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);
@@ -55,7 +52,7 @@
       }
 
       tiptapOverflowing = false;
-    }
+    },
   );
 </script>
 
@@ -63,8 +60,7 @@
   <DropdownContextMenu.Root exclusive>
     <DropdownContextMenu.Area>
       <div
-        class="my-2 overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
-        class:mb-0={isLastPost}
+        class="my-4 overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
         class:border-muted-foreground={!expandComments}
         class:border-opacity-30={!expandComments}
         class:hover:border-muted-foreground={!expandComments}
@@ -72,15 +68,15 @@
         <div class="mb-4 flex items-center gap-2 p-6 pb-0">
           <Avatar.Root class="size-10">
             <Avatar.Image src={wrapApollo(post.author?.user?.image)} />
-            <Avatar.Fallback class="bg-muted-foreground/20 text-sm"
-              >{post.author?.user?.firstName?.[0]}{post.author?.user
-                ?.lastName?.[0]}</Avatar.Fallback
-            >
+            <Avatar.Fallback class="bg-muted-foreground/20 text-sm">
+              {post.author?.user?.firstName?.[0]}{post.author?.user?.lastName?.[0]}
+            </Avatar.Fallback>
           </Avatar.Root>
           <div class="flex flex-col gap-1">
             <p class="tracking-tigher leading-none">
               {post.author?.user?.firstName}
-              {post.author?.user?.lastName} posted...
+              {post.author?.user?.lastName}
+              posted...
             </p>
             {#if post.author?.subtitle}
               <p class="text-xs leading-none tracking-tighter text-muted-foreground">
@@ -125,12 +121,12 @@
         </div>
 
         <div class="relative flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
-          <MessageBoardPostActions {post} {teamSlug} viewingInfinite={true} />
-          {#if post?.comments?.length > 0}
+          <MessageBoardPostActions {post} {teamSlug} />
+          {#if post?.commentCount > 0}
             <HighCommenters {post} />
           {/if}
           {#if post?.reactions?.length > 0}
-            <MessageBoardPostReactionList {post} {teamSlug} viewingInfinite={true} />
+            <MessageBoardPostReactionList {post} />
           {/if}
         </div>
       </div>

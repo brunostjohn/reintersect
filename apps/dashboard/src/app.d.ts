@@ -1,3 +1,5 @@
+import type { ElectronAuth, electronAPI } from "@reintersect/desktop";
+
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 interface FeaturebaseCompany {
@@ -15,7 +17,7 @@ interface FeaturebaseIdentifyOption {
   userId: string;
   jwtToken: string;
   userHash: string;
-  profilePicture: string;
+  profilePicture?: string;
   customFields?: Record<string, string>;
   companies?: FeaturebaseCompany[];
 }
@@ -35,6 +37,13 @@ interface FeaturebaseInitChangelogWidgetOption {
   locale: "en";
 }
 
+type FeaturebaseType = "identify" | "init_changelog_widget";
+
+type FeaturebaseOptionsByType = {
+  identify: FeaturebaseIdentifyOption;
+  init_changelog_widget: FeaturebaseInitChangelogWidgetOption;
+};
+
 type FeaturebaseErrCallback = (err?: Error) => void;
 
 declare global {
@@ -43,15 +52,13 @@ declare global {
     onRequestNavigate: (callback: (url: string) => void) => () => void;
   };
   function Featurebase(
-    type: "identify",
-    option?: FeaturebaseIdentifyOption,
+    type: FeaturebaseType,
+    option?: FeaturebaseOptionsByType[FeaturebaseType],
     errCallback?: FeaturebaseErrCallback,
   ): void;
-  function Featurebase(
-    type: "init_changelog_widget",
-    option?: FeaturebaseInitChangelogWidgetOption,
-    errCallback?: FeaturebaseErrCallback,
-  ): void;
+  var electron: electronAPI | undefined;
+
+  interface Window extends ElectronAuth {}
 
   namespace App {
     // interface Error {}
@@ -67,5 +74,3 @@ declare global {
     // interface Platform {}
   }
 }
-
-export {};

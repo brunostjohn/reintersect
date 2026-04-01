@@ -1,10 +1,11 @@
 <script lang="ts">
+  import CheckCheck from "@lucide/svelte/icons/check-check";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { posthog } from "posthog-js";
   import { browser } from "$app/environment";
   import { TextMorph } from "$lib/components/typography";
-  import { getWaitlistCount } from "$lib/remote/getWaitlistCount.remote";
   import { addToWaitlist as addToWaitlistRemote } from "$lib/remote/addToWaitlist.remote";
-  import { CheckCheck, LoaderCircle } from "@reintersect/ui/icons";
-  import { posthog } from "posthog-js";
+  import { getWaitlistCount } from "$lib/remote/getWaitlistCount.remote";
 
   const id = $props.id();
 
@@ -77,7 +78,7 @@
   dark:placeholder:text-neutral-500 dark:focus:border-neutral-400"
       disabled={!!addToWaitlist.pending}
       bind:value={email}
-    />
+    >
     <button
       class="flex shrink-0 items-center justify-center rounded-lg px-5 py-2.5 text-center text-sm font-medium text-white dark:text-black"
       class:bg-green-500={changeText}

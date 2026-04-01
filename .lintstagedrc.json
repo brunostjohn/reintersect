@@ -1,12 +1,10 @@
 {
-  "*.ts?(x)": ["biome lint --write", "biome format --write"],
-  "*.js?(x)": ["biome lint --write", "biome format --write"],
-  "*.svelte.ts?(x)": ["eslint --fix --cache", "prettier --write"],
-  "*.svelte.js?(x)": ["eslint --fix --cache", "prettier --write"],
-  "*.svelte": ["eslint --fix", "prettier --write"],
-  "*.?(s)css": "prettier --write",
-  "*.html": "prettier --write",
-  "*.md": "prettier --write",
-  "*.json": "prettier --write",
-  "*.yaml": "prettier --write"
+  "*.ts?(x)": "biome check --write --skip-parse-errors",
+  "*.js?(x)": "biome check --write --skip-parse-errors",
+  "*.svelte.ts?(x)": "biome check --write --skip-parse-errors",
+  "*.svelte.js?(x)": "biome check --write --skip-parse-errors",
+  "*.svelte": "biome check --write --skip-parse-errors",
+  "*.?(s)css": "biome check --write --skip-parse-errors",
+  "*.html": "biome check --write --skip-parse-errors",
+  "*.json": "biome check --write --skip-parse-errors"
 }

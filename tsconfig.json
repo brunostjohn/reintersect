@@ -1,24 +1,28 @@
 {
   "files": [],
   "compilerOptions": {
-    "incremental": true
+    "incremental": true,
+    "types": []
   },
   "references": [
     { "path": "config/tailwind-config" },
-    { "path": "packages/prisma-extension-redis" },
     { "path": "packages/database" },
     { "path": "packages/frecency" },
     { "path": "packages/rivetkit-effect" },
-    { "path": "packages/better-auth-electron" },
     { "path": "packages/ui" },
     { "path": "packages/rivetkit-svelte" },
     { "path": "packages/effect-atom-svelte" },
-    { "path": "packages/effect-services" },
+    { "path": "packages/effect" },
+    { "path": "packages/drizzle-prisma-generator" },
+    { "path": "packages/tiptap" },
+    { "path": "packages/emails" },
+    { "path": "packages/bun-plugin-sentry" },
     { "path": "apps/backend" },
     { "path": "apps/dashboard" },
     { "path": "apps/desktop" },
     { "path": "apps/mobile" },
     { "path": "apps/landing" },
-    { "path": "apps/motion-videos" }
+    { "path": "apps/motion-videos" },
+    { "path": "apps/background-jobs" }
   ]
 }

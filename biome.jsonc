@@ -1,5 +1,19 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.3.14/schema.json",
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "plugins": [
+    "./lints/use-absolute-imports.grit",
+    "./lints/enforce-pascal-case-types.grit",
+    "./lints/enforce-screaming-snake-constants.grit",
+    "./lints/enforce-camel-case.grit",
+    "./lints/enforce-effect-pascal-case.grit",
+    "./lints/no-data-tagged-error.grit",
+    "./lints/enforce-zero-camel-case.grit",
+    "./lints/enforce-actor-camel-case.grit",
+    "./lints/no-export-let.grit"
+  ],
+  "javascript": {
+    "globals": ["Bun"]
+  },
   "assist": {
     "actions": {
       "source": {
@@ -52,7 +66,8 @@
       "complexity": {
         "noExcessiveCognitiveComplexity": "warn",
         "noUselessStringConcat": "warn",
-        "useSimplifiedLogicExpression": "error"
+        "useSimplifiedLogicExpression": "error",
+        "useMaxParams": "error"
       },
       "correctness": {
         "noNestedComponentDefinitions": "error",
@@ -65,12 +80,12 @@
       },
       "nursery": {
         "noFloatingPromises": "error",
-        "noImportCycles": "warn",
         "noMisusedPromises": "error",
         "noShadow": "warn",
-        "useConsistentArrowReturn": "error",
         "useDestructuring": "error",
-        "useMaxParams": "error",
+        "useImportsFirst": {
+          "level": "error"
+        },
         "useSpread": "error"
       },
       "recommended": true,
@@ -79,17 +94,25 @@
         "noDefaultExport": "error",
         "noEnum": "error",
         "noInferrableTypes": "error",
-        "noMagicNumbers": "warn",
+        "noMagicNumbers": "info",
         "noNestedTernary": "error",
         "noParameterAssign": "error",
-        "noUnusedTemplateLiteral": "error",
+        "noUnusedTemplateLiteral": {
+          "level": "warn",
+          "fix": "safe"
+        },
         "noUselessElse": "error",
         "noYodaExpression": "error",
         "useAsConstAssertion": "error",
         "useFragmentSyntax": "error",
         "useNumericSeparators": "error",
         "useObjectSpread": "error",
-        "useReactFunctionComponents": "error"
+        "useReactFunctionComponents": "error",
+        "useConsistentArrowReturn": "error",
+        "useNodejsImportProtocol": {
+          "level": "info",
+          "fix": "safe"
+        }
       },
       "suspicious": {
         "noAlert": "error",
@@ -98,24 +121,12 @@
         "noUnassignedVariables": "error",
         "noVar": "error",
         "useAwait": "error",
-        "noShadowRestrictedNames": "off"
+        "noShadowRestrictedNames": "off",
+        "noImportCycles": "warn",
+        "noUnknownAtRules": "off"
       }
     }
   },
-  "overrides": [
-    {
-      "assist": {
-        "enabled": false
-      },
-      "formatter": {
-        "enabled": false
-      },
-      "includes": ["**/*.svelte"],
-      "linter": {
-        "enabled": false
-      }
-    }
-  ],
   "vcs": {
     "clientKind": "git",
     "enabled": true,
@@ -125,5 +136,142 @@
     "parser": {
       "tailwindDirectives": true
     }
-  }
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true,
+      "indentScriptAndStyle": true
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.svelte", "**/*.svelte.ts"],
+      "plugins": [
+        "./lints/no-svelte-hooks-in-derived.grit",
+        "./lints/no-svelte-hooks-in-effect.grit",
+        "./lints/no-svelte-hooks-in-blocks.grit",
+        "./lints/no-svelte-hooks-in-ternary.grit"
+      ]
+    },
+    {
+      "includes": ["**/*.svelte"],
+      "plugins": ["./lints/dont-fucking-async-in-onmount.grit"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noAutofocus": "off"
+          },
+          "correctness": {
+            "noUndeclaredVariables": "off",
+            "useHookAtTopLevel": "off"
+          },
+          "suspicious": {
+            "noGlobalAssign": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.svelte.ts", "**/*.svelte.js", "**/*.svelte.test.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useHookAtTopLevel": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "**/scripts/**/*.ts",
+        "**/scripts/**/*.js",
+        "**/__test__/**/*.ts",
+        "**/__test__/**/*.js",
+        "**/*.test.ts",
+        "**/*.svelte.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off",
+            "noExplicitAny": "off"
+          },
+          "style": {
+            "noParameterAssign": "off"
+          },
+          "complexity": {
+            "useMaxParams": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/mobile/app/**/*.tsx",
+        "**/*.config.ts",
+        "**/*.config.js",
+        "turbo/**/*.ts",
+        "turbo/**/*.js",
+        "**/e2e/**/*.ts",
+        "**/e2e/**/*.js",
+        "packages/drizzle-prisma-generator/src/index.ts",
+        "config/tailwind-config/index.js",
+        "**/.storybook/**/*.ts",
+        "**/.storybook/**/*.js",
+        "packages/emails/src/**/*.ts",
+        "packages/emails/src/**/*.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/motion-videos/src/**/*.tsx",
+        "apps/motion-videos/src/**/*.ts",
+        "apps/motion-videos/src/*.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noSvgWithoutTitle": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/dashboard/src/**/*.svelte.ts",
+        "apps/landing/src/**/*.svelte.ts",
+        "packages/effect-atom-svelte/src/**/*.svelte.ts",
+        "packages/rivetkit-svelte/src/**/*.svelte.ts",
+        "packages/ui/src/**/*.svelte.ts",
+        "packages/tiptap/src/svelte/**/*.svelte.ts"
+      ],
+      "plugins": ["./lints/no-svelte-hooks-outside-constructor.grit"]
+    },
+    {
+      "includes": [
+        "apps/dashboard/src/**/*.ts",
+        "apps/landing/src/**/*.ts",
+        "packages/effect-atom-svelte/src/**/*.ts",
+        "packages/rivetkit-svelte/src/**/*.ts",
+        "packages/ui/src/**/*.ts",
+        "packages/tiptap/src/svelte/**/*.ts"
+      ],
+      "plugins": [
+        "./lints/no-svelte-hooks-outside-constructor.grit",
+        "./lints/no-svelte-hooks-in-non-svelte-ts.grit"
+      ]
+    },
+    {
+      "includes": ["**/*.tsx"],
+      "plugins": ["./lints/enforce-pascal-case-components.grit"]
+    }
+  ]
 }

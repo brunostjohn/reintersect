@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { useZeroQuery } from "$lib/components/zero";
   import { queries } from "@reintersect/backend/zero";
   import { Command } from "@reintersect/ui";
-  import RecentSearchResolver from "./RecentSearchResolver.svelte";
+  import RecentSearchResolver from "$lib/components/search/RecentSearchResolver.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
 
   const limit = $state<number | undefined>(30);
-  const searchQuery = useZeroQuery((ctx) => queries.searches({ memberId: ctx.memberId, limit }));
+  const searchQuery = useZeroQuery(() => queries.searches({ limit }));
   const dedupedQueries = $derived(
     searchQuery.current.filter(
       (search, index, self) =>
         index === self.findIndex((t) => t.selectedPost?.id === search.selectedPost?.id) ||
         index === self.findIndex((t) => t.selectedCircle?.id === search.selectedCircle?.id) ||
-        index === self.findIndex((t) => t.selectedMember?.id === search.selectedMember?.id)
-    )
+        index === self.findIndex((t) => t.selectedMember?.id === search.selectedMember?.id),
+    ),
   );
 </script>
 

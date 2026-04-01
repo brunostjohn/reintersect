@@ -1,0 +1,56 @@
+or {
+  // Match hooks at top level (not in any class)
+  `$fn($args)` where {
+    $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+    $fn <: not within `class $_ { $_ }` ,
+    register_diagnostic(span=$fn, message="Hooks must be called inside a class constructor", severity="error")
+  },
+  // Match watch.pre at top level
+  `watch.pre($args)` where {
+    $match <: not within `class $_ { $_ }` ,
+    register_diagnostic(message="Hooks must be called inside a class constructor", severity="error")
+  },
+  // Match hooks inside class methods that are not constructors
+  `$methodName($params) { $body }` where {
+    $methodName <: not `constructor`,
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Hooks must be called inside a class constructor, not in other methods", severity="error")
+    }
+  },
+  // Match watch.pre inside class methods that are not constructors
+  `$methodName($params) { $body }` where {
+    $methodName <: not `constructor`,
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Hooks must be called inside a class constructor, not in other methods", severity="error")
+    }
+  },
+  // Match hooks inside regular functions
+  `function $name($params) { $body }` where {
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Hooks must be called inside a class constructor, not in functions", severity="error")
+    }
+  },
+  // Match watch.pre inside regular functions
+  `function $name($params) { $body }` where {
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Hooks must be called inside a class constructor, not in functions", severity="error")
+    }
+  },
+  // Match hooks inside arrow functions (not in constructor)
+  `($params) => { $body }` where {
+    $match <: not within `constructor($ctorParams) { $ctorBody }` ,
+    $body <: contains `$fn($args)` where {
+      $fn <: r"^(use.*|watch|onDestroy|onMount|createQuery|createMutation)$",
+      register_diagnostic(span=$fn, message="Hooks must be called inside a class constructor, not in arrow functions", severity="error")
+    }
+  },
+  // Match watch.pre inside arrow functions (not in constructor)
+  `($params) => { $body }` where {
+    $match <: not within `constructor($ctorParams) { $ctorBody }` ,
+    $body <: contains `watch.pre($args)` where {
+      register_diagnostic(message="Hooks must be called inside a class constructor, not in arrow functions", severity="error")
+    }
+  }
+}

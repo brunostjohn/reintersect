@@ -1,36 +1,33 @@
 import { Dialog as SheetPrimitive } from "bits-ui";
-import Overlay from "./sheet-overlay.svelte";
-import Content from "./sheet-content.svelte";
-import Header from "./sheet-header.svelte";
-import Footer from "./sheet-footer.svelte";
-import Title from "./sheet-title.svelte";
-import Description from "./sheet-description.svelte";
+import Content from "$lib/components/ui/sheet/sheet-content.svelte";
+import Description from "$lib/components/ui/sheet/sheet-description.svelte";
+import Footer from "$lib/components/ui/sheet/sheet-footer.svelte";
+import Header from "$lib/components/ui/sheet/sheet-header.svelte";
+import Overlay from "$lib/components/ui/sheet/sheet-overlay.svelte";
+import Title from "$lib/components/ui/sheet/sheet-title.svelte";
 
-const { Root } = SheetPrimitive;
-const { Close } = SheetPrimitive;
-const { Trigger } = SheetPrimitive;
-const { Portal } = SheetPrimitive;
+const { Root, Close, Trigger, Portal } = SheetPrimitive;
 
 export {
-  Root,
   Close,
-  Trigger,
-  Portal,
-  Overlay,
+  Close as SheetClose,
   Content,
-  Header,
-  Footer,
-  Title,
+  Content as SheetContent,
   Description,
+  Description as SheetDescription,
+  Footer,
+  Footer as SheetFooter,
+  Header,
+  Header as SheetHeader,
+  Overlay,
+  Overlay as SheetOverlay,
+  Portal,
+  Portal as SheetPortal,
+  Root,
   //
   Root as Sheet,
-  Close as SheetClose,
-  Trigger as SheetTrigger,
-  Portal as SheetPortal,
-  Overlay as SheetOverlay,
-  Content as SheetContent,
-  Header as SheetHeader,
-  Footer as SheetFooter,
+  Title,
   Title as SheetTitle,
-  Description as SheetDescription,
+  Trigger,
+  Trigger as SheetTrigger,
 };

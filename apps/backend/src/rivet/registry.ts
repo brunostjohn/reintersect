@@ -1,5 +1,5 @@
 import { setup } from "rivetkit";
-import { counter } from "./counter";
+import { counter } from "@/rivet/counter";
 
 export const registry = setup({
   use: { counter },

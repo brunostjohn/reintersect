@@ -6,9 +6,7 @@ export const simple = actor({
     value: 0,
   },
   actions: {
-    getValue: (c) => {
-      return c.state.value;
-    },
+    getValue: (c) => c.state.value,
     setValue: (c, x: number) => {
       c.state.value = x;
       return c.state.value;

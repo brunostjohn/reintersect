@@ -1,6 +1,6 @@
 <script lang="ts">
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { Menubar as MenubarPrimitive, type WithoutChild } from "bits-ui";
-  import { ChevronRight } from "lucide-svelte";
   import { cn } from "$lib/utils.js";
 
   let {

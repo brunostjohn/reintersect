@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
-import { expect, test, describe, vi } from "vitest";
-import { splitter } from "./stateOriginSplitter.svelte";
+import { describe, expect, test, vi } from "vitest";
+import { splitter } from "$lib/components/tiptap/stateOriginSplitter.svelte";
 
 describe("stateOriginSplitter", () => {
   test("should run the onchange callback when updated by parent", () => {

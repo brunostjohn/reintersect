@@ -6,7 +6,7 @@ const createComposerState = () => {
   return {
     set open(value: boolean) {
       open = value;
-      subscribers.forEach((callback) => callback(open));
+      subscribers.forEach((callback) => void callback(open));
     },
     get open() {
       return open;

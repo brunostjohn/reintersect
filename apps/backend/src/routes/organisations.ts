@@ -1,61 +1,68 @@
-import { genOrgSlug, uploadOrgImage } from "@/utils";
 import { HttpApiBuilder } from "@effect/platform";
-import { Api } from "@/api";
-import { CurrentOrgAndMember, CurrentPaid } from "@/middleware";
 import { PrismaService } from "@reintersect/database";
-import { BetterAuth, PosthogService, S3Service } from "@/services";
-import { Option, Array, Effect, pipe, Layer } from "effect";
-import { DbError, GenericError } from "@/errors";
+import { Drizzle } from "@reintersect/effect";
+import { GenericError } from "@reintersect/effect/errors";
+import { PosthogService, S3Service } from "@reintersect/effect/services";
+import { Array, Effect, Layer, Option, pipe } from "effect";
+import { Api } from "@/api";
+import { DbError } from "@/errors";
+import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { OrganisationRPC } from "@/rpc";
-import { PaidMiddlewareLive } from "@/middleware";
+import { BetterAuth } from "@/services";
+import { genOrgSlug, uploadOrgImage } from "@/utils";
 
 export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (handlers) =>
   handlers.handle(
     "updateOrganisation",
-    Effect.fn("organisations.updateOrganisation")(function* ({ payload: { name, logo } }) {
-      const { org, user } = yield* CurrentPaid;
-      const db = yield* PrismaService;
-      const posthog = yield* PosthogService;
-      const auth = yield* BetterAuth;
+    Effect.fn("organisations.updateOrganisation")(
+      function* ({ payload: { name, logo } }) {
+        const { org, user } = yield* CurrentPaid;
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogService;
+        const auth = yield* BetterAuth;
 
-      yield* auth.hasPermission({
-        permission: {
-          organization: ["update"],
-        },
-      });
+        yield* auth.hasPermission({
+          permissions: {
+            organization: ["update"],
+          },
+        });
 
-      const resolvedLogo = yield* logo.pipe(
-        Option.map(([logo]) => logo),
-        Option.andThen((logo) => uploadOrgImage(logo, org.id)),
-        Effect.flatten,
-        Effect.tap(() =>
-          posthog.capture({
-            distinctId: user.id,
-            event: "org_image_updated",
-            groups: {
-              company: org.id,
-            },
-          }),
-        ),
-        Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
-      );
+        const resolvedLogo = yield* logo.pipe(
+          Option.map(([logo]) => logo),
+          Option.andThen((logo) => uploadOrgImage(logo, org.id)),
+          Effect.flatten,
+          Effect.tap(() =>
+            posthog.capture({
+              distinctId: user.id,
+              event: "org_image_updated",
+              groups: {
+                company: org.id,
+              },
+            }),
+          ),
+          Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
+        );
 
-      const resolvedSlug = yield* name.pipe(
-        Option.andThen((name) => genOrgSlug(name, org.id)),
-        Effect.flatten,
-        Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
-        Effect.mapError(
-          () => new GenericError({ message: "Failed to generate organization slug" }),
-        ),
-      );
+        const resolvedSlug = yield* name.pipe(
+          Option.andThen((name) => genOrgSlug(name, org.id)),
+          Effect.flatten,
+          Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
+          Effect.mapError(
+            () => new GenericError({ message: "Failed to generate organization slug" }),
+          ),
+        );
 
-      yield* db.organization
-        .update({
-          where: { id: org.id },
-          data: { logo: resolvedLogo, slug: resolvedSlug },
-        })
-        .pipe(Effect.mapError(() => new DbError({ message: "Failed to update organization" })));
-    }),
+        yield* db.organization
+          .update({
+            where: { id: org.id },
+            data: { logo: resolvedLogo, slug: resolvedSlug },
+          })
+          .pipe(Effect.mapError(() => new DbError({ message: "Failed to update organization" })));
+      },
+      Effect.onError((e) =>
+        Effect.logError("Failed to handle organisations.updateOrganisation", { cause: e }),
+      ),
+    ),
   ),
 ).pipe(Layer.provide(PaidMiddlewareLive));
 
@@ -64,37 +71,47 @@ export const OrganisationRPCLive = OrganisationRPC.toLayer(
     yield* Effect.logTrace("Initializing OrganisationRPC");
 
     return {
-      GetOrganisations: Effect.fn("organisations.getOrganisations")(function* () {
-        const db = yield* PrismaService;
-        const { user, org } = yield* CurrentOrgAndMember;
+      GetOrganisations: Effect.fn("organisations.getOrganisations")(
+        function* () {
+          const db = yield* Drizzle;
+          const { user, org } = yield* CurrentOrgAndMember;
 
-        const orgs = yield* db.organization
-          .findMany({
+          const orgs = yield* db.query.Member.findMany({
             where: {
-              members: {
-                some: { userId: user.id },
-              },
+              userId: user.id,
             },
-          })
-          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get organizations" })));
+            with: {
+              organization: true,
+            },
+          }).pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get organizations" })),
+            Effect.andThen(Array.map((member) => member.organization)),
+          );
 
-        return yield* pipe(
-          orgs,
-          Array.map(({ id, logo, ...rest }) =>
-            Effect.gen(function* () {
-              const { getFile } = yield* S3Service;
+          return yield* pipe(
+            orgs,
+            Array.map(Option.fromNullable),
+            Array.filter(Option.isSome),
+            Array.map(({ value }) => value),
+            Array.map(({ id, logo, ...rest }) =>
+              Effect.gen(function* () {
+                const { getFile } = yield* S3Service;
 
-              return {
-                active: id === org.id,
-                id,
-                ...rest,
-                logoUrl: yield* getFile({ key: logo }),
-              };
-            }),
-          ),
-          Effect.all,
-        );
-      }),
+                return {
+                  active: id === org.id,
+                  id,
+                  ...rest,
+                  logoUrl: yield* getFile({ key: logo }),
+                };
+              }),
+            ),
+            Effect.all,
+          );
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle organisations.getOrganisations", { cause: e }),
+        ),
+      ),
     };
   }),
 );

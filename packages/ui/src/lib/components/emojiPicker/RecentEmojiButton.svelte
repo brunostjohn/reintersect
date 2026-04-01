@@ -1,9 +1,9 @@
 <script lang="ts">
+  import type { crossfade } from "svelte/transition";
+  import type { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
+  import Clock from "@lucide/svelte/icons/clock";
   import { getContext } from "svelte";
-  import { cn, Tooltip } from "../ui";
-  import type { useScrollSpy } from "./scrollSpy.svelte";
-  import { Clock } from "lucide-svelte";
-  import { crossfade } from "svelte/transition";
+  import { cn, Tooltip } from "$lib/components/ui";
 
   interface Props {
     isSearchEmpty: boolean;
@@ -12,8 +12,10 @@
 
   const { isSearchEmpty, transition }: Props = $props();
 
+  const idx = $props.id();
+
   const emojiPickerScrollSpy = getContext<{ current: ReturnType<typeof useScrollSpy> }>(
-    "emojiPickerScrollSpy"
+    "emojiPickerScrollSpy",
   );
 
   const emojiStore = $derived(emojiPickerScrollSpy.current);
@@ -24,7 +26,7 @@
 <Tooltip.Root delayDuration={700}>
   <Tooltip.Trigger>
     {#snippet child({ props })}
-      <button {...props} class="group relative">
+      <button {...props} type="button" class="group relative">
         <Clock
           class={cn(
             "size-4 transition-colors group-hover:text-foreground",
@@ -35,8 +37,8 @@
         {#if active && isSearchEmpty}
           <div
             aria-hidden="true"
-            in:send={{}}
-            out:receive={{}}
+            in:send={{ key: idx }}
+            out:receive={{ key: idx }}
             class="pointer-events-none absolute -bottom-3 -left-[25%] h-0.5 w-[150%] bg-primary"
           ></div>
         {/if}

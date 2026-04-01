@@ -1,6 +1,8 @@
+import { setupRenderer } from "@better-auth/electron/preload";
 import { electronAPI } from "@electron-toolkit/preload";
-import { setupIPC } from "@reintersect/better-auth-electron/client";
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
+
+setupRenderer();
 
 contextBridge.exposeInMainWorld("RE_IN_DESKTOP_ENV", true);
 contextBridge.exposeInMainWorld("electron", electronAPI);
@@ -12,5 +14,3 @@ contextBridge.exposeInMainWorld("reiDesktop", {
     return () => ipcRenderer.off("requestNavigate", handleEvent);
   },
 });
-
-setupIPC();

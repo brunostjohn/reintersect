@@ -1,26 +1,26 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-namespace */
 
-import { Effect } from "effect";
+import type { YieldWrap } from "effect/Utils";
 import type {
+  BeforeActionResponseContext,
+  BeforeConnectContext,
+  Conn,
+  ConnectContext,
+  CreateConnStateContext,
   CreateContext,
-  WakeContext,
+  CreateVarsContext,
   DestroyContext,
+  DisconnectContext,
+  RequestContext,
   SleepContext,
   StateChangeContext,
-  BeforeConnectContext,
-  ConnectContext,
-  DisconnectContext,
-  CreateConnStateContext,
-  BeforeActionResponseContext,
-  CreateVarsContext,
-  RequestContext,
-  WebSocketContext,
-  Conn,
   UniversalWebSocket,
+  WakeContext,
+  WebSocketContext,
 } from "rivetkit";
-import type { YieldWrap } from "effect/Utils";
-import { ActorContextTag } from "./actor";
+import { Effect } from "effect";
+import { ActorContextTag } from "@/actor";
 
 // Pattern: Each namespace exports an `effect()` function that:
 // 1. Takes a generator function with the appropriate context

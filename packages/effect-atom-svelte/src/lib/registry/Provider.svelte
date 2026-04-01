@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
   import type * as Atom from "@effect-atom/atom/Atom";
-  import { registryContext } from "./context";
   import { Registry } from "@effect-atom/atom";
-  import { scheduleTask as scheduleTaskDefault } from "./scheduleTask";
+  import { onMount, type Snippet } from "svelte";
+  import { registryContext } from "$lib/registry/context";
+  import { scheduleTask as scheduleTaskDefault } from "$lib/registry/scheduleTask";
 
   interface Props {
     children?: Snippet;

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { AlertDialog, Button, buttonVariants } from "@reintersect/ui";
-  import { LoaderCircle } from "@reintersect/ui/icons";
-  import type { EditModalChildProps } from "./editModalTypes";
-  import { goto } from "$app/navigation";
-  import { useZero } from "$lib/components/zero";
-  import { resolve } from "$app/paths";
-  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+  import type { EditModalChildProps } from "$lib/components/teams/editModalTypes";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { mutators } from "@reintersect/backend/zero";
+  import { AlertDialog, Button, buttonVariants } from "@reintersect/ui";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { useZero } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   const { name, slug, onSuccess }: EditModalChildProps & { onSuccess: () => void } = $props();
 
@@ -21,7 +21,7 @@
     const { client, server } = z.mutate(
       mutators.team.delete({
         slug,
-      })
+      }),
     );
 
     try {
@@ -61,7 +61,8 @@
         onclick={() => deleteCircle()}
       >
         {#if isPending}
-          <LoaderCircle class="size-4 animate-spin" /> Please wait...
+          <LoaderCircle class="size-4 animate-spin" />
+          Please wait...
         {:else}
           Delete {name}
         {/if}

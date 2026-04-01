@@ -13,7 +13,7 @@
 <p
   {...rest}
   class={cn(
-    "text-justify text-base sm:text-xl md:text-2xl font-medium tracking-tight text-primary/70",
+    "text-justify text-base font-medium tracking-tight text-primary/70 sm:text-xl md:text-2xl",
     className
   )}
 >

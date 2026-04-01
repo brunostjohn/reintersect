@@ -1,35 +1,31 @@
-import type { Context } from "elysia";
+/// <reference types="@simplewebauthn/server" />
+/// <reference types="@better-auth/core" />
+/// <reference types="@better-fetch/fetch" />
+/// <reference types="better-call" />
+
 import { randomInt } from "node:crypto";
+import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
-import { passkey } from "@better-auth/passkey";
-import { sso } from "@better-auth/sso";
 import { stripe as stripePlugin } from "@better-auth/stripe";
-import { electron } from "@reintersect/better-auth-electron";
+import { BackgroundJobs } from "@reintersect/background-jobs";
+import { eq, Organization, sql, Waitlist } from "@reintersect/database/drizzle";
+import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import {
-  admin,
-  apiKey,
-  createAuthMiddleware,
-  customSession,
-  emailOTP,
-  magicLink,
-  mcp,
-  oneTap,
-  organization,
-  twoFactor,
-} from "better-auth/plugins";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { customSession, emailOTP, organization } from "better-auth/plugins";
+import { Duration, Effect } from "effect";
+import { parse, stringify } from "superjson";
+import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
+import { secondaryStorage } from "@/auth/redisStorage";
+import { waitlistPlugin } from "@/auth/waitlist";
+import { bunRedis, drizzle, prisma } from "@/db";
+import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
-import { db, dbUnextended } from "../db";
-import { sendLoginCodeEmail, sendMagicLinkEmail, sendOrgInviteEmailAsync } from "../emails";
-import { getFile } from "../fs";
-import { log } from "../log";
-import { stripe } from "../stripe";
-import { appUrl, backendUrl, dev } from "../utils";
-import { ac, adminRole, memberRole, ownerRole } from "./acl";
-import { secondaryStorage } from "./redisStorage";
-import { waitlistPlugin } from "./waitlist";
+import { getFile } from "@/fs";
+import { log } from "@/log";
+import { stripe } from "@/stripe";
 
 export type Auth = typeof auth;
 
@@ -47,52 +43,44 @@ const STATIC_CODE_USERS = [
   "demo2@ycombinator.com",
 ];
 
+const preparedMember = drizzle.query.Member.findFirst({
+  where: {
+    userId: sql.placeholder("userId"),
+  },
+}).prepare();
+
+const preparedMemberWithOrg = drizzle.query.Member.findFirst({
+  where: {
+    userId: sql.placeholder("userId"),
+    organizationId: sql.placeholder("organizationId"),
+  },
+}).prepare();
+
+const preparedOrganization = drizzle.query.Member.findFirst({
+  where: {
+    organizationId: sql.placeholder("organizationId"),
+    userId: sql.placeholder("userId"),
+  },
+}).prepare();
+
 export const auth = betterAuth({
-  database: prismaAdapter(dbUnextended, {
+  database: prismaAdapter(prisma, {
     provider: "postgresql",
+    transaction: true,
   }),
+  experimental: {
+    joins: true,
+  },
   secondaryStorage,
-  // socialProviders: {
-  //   google: {
-  //     clientId: env.GOOGLE_CLIENT_ID,
-  //     clientSecret: env.GOOGLE_CLIENT_SECRET,
-  //   },
-  //   microsoft: {
-  //     clientId: env.MICROSOFT_CLIENT_ID,
-  //     clientSecret: env.MICROSOFT_CLIENT_SECRET,
-  //   },
-  // },
   plugins: [
-    // oidcProvider({
-    //   loginPage: `${appUrl}/auth/openid`,
-    //   useJWTPlugin: true,
-    //   consentPage: `${appUrl}/auth/openid/consent`,
-    // }),
     expo(),
-    electron(),
     waitlistPlugin(),
-    mcp({
-      loginPage: `${appUrl}/auth/mcp`,
-      resource: `${backendUrl}/mcp`,
-      oidcConfig: {
-        loginPage: `${appUrl}/auth/mcp`,
-        consentPage: `${appUrl}/auth/mcp/consent`,
-        useJWTPlugin: true,
-        schema: {
-          oauthApplication: {
-            modelName: "OAuthApplication",
-          },
-          oauthAccessToken: {
-            modelName: "OAuthAccessToken",
-          },
-          oauthConsent: {
-            modelName: "OAuthConsent",
-          },
-        },
-      },
-    }),
     customSession(async ({ user, session }) => {
-      const orgId = session.activeOrganizationId as string | undefined;
+      const orgId =
+        session && "activeOrganizationId" in session
+          ? (session.activeOrganizationId as string)
+          : undefined;
+
       if (!orgId) {
         return {
           session,
@@ -101,12 +89,28 @@ export const auth = betterAuth({
       }
 
       try {
-        const { result: member } = await db.member.findFirst({
-          where: {
-            organizationId: orgId,
-            userId: user.id,
-          },
+        const cachedMember = await bunRedis.get(
+          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
+        );
+        const cachedMemberParsed = cachedMember ? parse<{ id: string }>(cachedMember) : null;
+
+        if (cachedMemberParsed) {
+          return {
+            session: { ...session, activeMemberId: cachedMemberParsed.id },
+            user,
+          };
+        }
+        const member = await preparedMemberWithOrg.execute({
+          userId: user.id,
+          organizationId: orgId,
         });
+
+        await bunRedis.set(
+          `reintersect::{better-auth}::member::${user.id}::${orgId}`,
+          stringify({ id: member?.id }),
+          "EX",
+          Duration.days(7).pipe(Duration.toSeconds),
+        );
 
         return {
           session: { ...session, activeMemberId: member?.id },
@@ -128,10 +132,8 @@ export const auth = betterAuth({
         member: memberRole,
         owner: ownerRole,
       },
-      organizationCreation: {
-        disabled: false,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        afterCreate: async ({ organization, member, user }, request) =>
+      organizationHooks: {
+        afterCreateOrganization: async ({ organization, member, user }) =>
           startSpan({ op: "auth.hooks.organisation", name: "afterCreate" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
             span.setAttribute("organization.name", organization.name);
@@ -146,18 +148,19 @@ export const auth = betterAuth({
               name: organization.name,
             });
 
-            await db.organization.update({
-              where: { id: organization.id },
-              data: { stripeCustomerId: customer.id },
-            });
+            await drizzle
+              .update(Organization)
+              .set({
+                stripeCustomerId: customer.id,
+              })
+              .where(eq(Organization.id, organization.id));
 
             span.setAttribute("stripe.customer.id", customer.id);
             if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
             if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
           }),
-      },
-      organizationDeletion: {
-        beforeDelete: async ({ organization }) =>
+        beforeDeleteOrganization: async ({ organization }) =>
+          // biome-ignore lint/suspicious/useAwait: better auth demands this
           startSpan({ op: "auth.hooks.organisation", name: "beforeDelete" }, async (span) => {
             span.setAttribute("organization.id", organization.id);
             span.setAttribute("organization.name", organization.name);
@@ -173,21 +176,21 @@ export const auth = betterAuth({
           // @ts-expect-error - user is not in the type, this is fine
           user: { firstName, lastName },
         },
-      }) => {
-        const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`;
+      }) =>
+        Effect.gen(function* () {
+          const schedule = yield* BackgroundJobs;
 
-        if (dev) {
-          log.debug({ email, inviteLink, firstName, lastName, organization });
-          return;
-        }
-
-        await sendOrgInviteEmailAsync(
-          email,
-          inviteLink,
-          `${firstName} ${lastName}`,
-          organization.name,
-        );
-      },
+          yield* schedule("send-org-invite-email", {
+            payload: {
+              email,
+              organization,
+              id,
+              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`,
+              inviterName: `${firstName} ${lastName}`,
+              organizationName: organization.name,
+            },
+          });
+        }).pipe(ReintersectRuntime.runPromise),
     }),
     stripePlugin({
       stripeClient: stripe,
@@ -222,23 +225,51 @@ export const auth = betterAuth({
         ],
         authorizeReference: async ({ user, referenceId, action }) =>
           await startSpan({ op: "auth.hooks.stripe", name: "authorizeReference" }, async (span) => {
-            log.debug({ user, referenceId, action }, "Authorizing reference");
-
             span.setAttribute("user.id", user.id);
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);
 
-            const { result: org } = await db.member.findFirst({
-              where: {
-                organizationId: referenceId,
-                userId: user.id,
-              },
+            const cachedOrg = await bunRedis.get(
+              `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
+            );
+            const cachedOrgParsed = cachedOrg
+              ? parse<{ id: string; role: string }>(cachedOrg)
+              : null;
+
+            if (cachedOrgParsed) {
+              span.setAttribute("org.id", cachedOrgParsed.id);
+              span.setAttribute("org.role", cachedOrgParsed.role);
+
+              if (cachedOrgParsed.role === "admin" || cachedOrgParsed.role === "owner") {
+                log.debug("Admin or owner, allowed");
+                return true;
+              }
+
+              if (action === "list-subscription") {
+                // allow members to list their subscription
+                return true;
+              }
+
+              log.debug("Not allowed");
+              return false;
+            }
+
+            const org = await preparedOrganization.execute({
+              organizationId: referenceId,
+              userId: user.id,
             });
 
             if (!org) {
               log.warn({ user, referenceId, action }, "User not found in organization");
               return false;
             }
+
+            await bunRedis.set(
+              `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
+              stringify({ id: org?.id, role: org?.role }),
+              "EX",
+              Duration.days(7).pipe(Duration.toSeconds),
+            );
 
             span.setAttribute("org.id", org?.id);
             span.setAttribute("org.role", org?.role);
@@ -256,6 +287,7 @@ export const auth = betterAuth({
             log.debug("Not allowed");
             return false;
           }),
+        // biome-ignore lint/suspicious/useAwait: better auth demands this
         getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
           return {
             params: {
@@ -267,33 +299,6 @@ export const auth = betterAuth({
         },
       },
     }),
-    admin(),
-    magicLink({
-      disableSignUp: false,
-      sendMagicLink: async ({ email, url, token }) => {
-        addBreadcrumb({
-          message: "Sending magic link",
-          data: { email, url, token },
-        });
-
-        if (dev) {
-          log.debug({ email, url, token });
-          return;
-        }
-
-        try {
-          await sendMagicLinkEmail(email, url);
-        } catch (error) {
-          captureException(error);
-          log.error({ error, email, url, token }, "Failed to send magic link");
-        }
-      },
-    }),
-    twoFactor(),
-    oneTap(),
-    passkey(),
-    sso(),
-    apiKey(),
     emailOTP({
       disableSignUp: false,
       generateOTP: ({ email }) => {
@@ -314,22 +319,21 @@ export const auth = betterAuth({
           data: { email, otp, type },
         });
 
-        const { result: existingUser } = await db.user.findUnique({
+        const existingUser = await drizzle.query.User.findFirst({
           where: { email },
         });
 
         if (!existingUser) {
-          const now = new Date();
-          const { result: invite } = await db.invitation.findFirst({
-            where: {
-              email,
-              status: "pending",
-              expiresAt: { gt: now },
-            },
-          });
+          const [waitlist] = await drizzle
+            .select()
+            .from(Waitlist)
+            .where(eq(Waitlist.email, email))
+            .limit(1);
 
-          const { result: waitlist } = await db.waitlist.findFirst({
-            where: { email },
+          const now = new Date();
+
+          const invite = await drizzle.query.Invitation.findFirst({
+            where: { email, status: "pending", expiresAt: { gt: now } },
           });
 
           if (!(waitlist?.accepted || invite)) {
@@ -343,19 +347,39 @@ export const auth = betterAuth({
           }
         }
 
-        try {
-          if (dev) {
-            log.debug({ email, otp, type });
-            return;
-          }
-          await sendLoginCodeEmail(email, otp);
-        } catch (error) {
-          captureException(error);
-          log.error({ error, email, otp, type }, "Failed to send verification OTP");
-        }
+        await Effect.gen(function* () {
+          const schedule = yield* BackgroundJobs;
+
+          yield* Effect.log("Sending verification OTP to background jobs");
+
+          yield* schedule("send-verification-otp", {
+            payload: {
+              email,
+              otp,
+            },
+          });
+        }).pipe(
+          Effect.onError((error) =>
+            Effect.gen(function* () {
+              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+                cause: error,
+              });
+              yield* Effect.sync(() => captureException(error));
+            }),
+          ),
+          Effect.catchAll((e) =>
+            Effect.gen(function* () {
+              yield* Effect.logError(`Failed to send verification OTP to ${email}`, {
+                cause: e,
+              });
+              yield* Effect.sync(() => captureException(e));
+            }),
+          ),
+          ReintersectRuntime.runPromise,
+        );
       },
     }),
-    // emailHarmony({}),
+    electron(),
   ],
   emailAndPassword: {
     enabled: false,
@@ -407,29 +431,18 @@ export const auth = betterAuth({
   onAPIError: {
     onError: (error, ctx) => {
       captureException(error);
-      log.error({ error, ctx }, "An auth error occurred");
+      log.error({ error }, "An auth error occurred");
     },
   },
   logger: {
     level: dev ? "debug" : "error",
-    log: (level, message, ...args) => {
-      if (level === "debug") {
-        log.debug({ message, args }, "Auth debug");
-      } else if (level === "info") {
-        log.info({ message, args }, "Auth info");
-      } else if (level === "warn") {
-        log.warn({ message, args }, "Auth warn");
-      } else if (level === "error") {
-        log.error({ message, args }, "Auth error");
-      }
-    },
   },
   session: {
-    expiresIn: 60 * 60 * 24 * 365,
-    updateAge: 60 * 60 * 24 * 30,
+    expiresIn: Duration.days(365).pipe(Duration.toSeconds),
+    updateAge: Duration.hours(3).pipe(Duration.toSeconds),
     cookieCache: {
       enabled: true,
-      maxAge: 5 * 60,
+      maxAge: Duration.days(7).pipe(Duration.toSeconds),
     },
   },
   databaseHooks: {
@@ -440,23 +453,29 @@ export const auth = betterAuth({
             span.setAttribute("session.id", session.id);
             span.setAttribute("session.userId", session.userId);
 
-            const { result: organization } = await db.organization.findFirst({
-              where: {
-                members: {
-                  some: {
-                    userId: session.userId,
-                  },
+            const lastOrg = await bunRedis.get(
+              `reintersect::{better-auth}::lastOrg::${session.userId}`,
+            );
+
+            if (lastOrg) {
+              return {
+                data: {
+                  ...session,
+                  activeOrganizationId: lastOrg,
                 },
-              },
+              };
+            }
+
+            const member = await preparedMember.execute({
+              userId: session.userId,
             });
 
-            span.setAttribute("organization.id", organization?.id);
-            span.setAttribute("organization.name", organization?.name);
+            span.setAttribute("organization.id", member?.organizationId);
 
             return {
               data: {
                 ...session,
-                activeOrganizationId: organization?.id,
+                activeOrganizationId: member?.organizationId,
               },
             };
           }),
@@ -469,6 +488,23 @@ export const auth = betterAuth({
         span.setAttribute("http.request.method", ctx.request?.method);
         span.setAttribute("internal.service", "better-auth");
 
+        if (
+          ctx.path === "/organization/set-active" &&
+          ctx.body &&
+          "organizationId" in ctx.body &&
+          typeof ctx.body.organizationId === "string" &&
+          ctx.context.returned
+        ) {
+          const { organizationId } = ctx.body;
+          const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
+
+          if (!user?.id) return;
+
+          await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
+
+          return ctx.context.returned;
+        }
+
         if (ctx.path !== "/get-session") {
           return;
         }
@@ -480,7 +516,7 @@ export const auth = betterAuth({
         try {
           const { user } = ctx.context.returned as { user: { image: string | null } };
 
-          if (user && user.image) {
+          if (user?.image) {
             const url = await getFile({ key: user.image });
 
             return {
@@ -503,5 +539,3 @@ export const auth = betterAuth({
     ),
   },
 });
-
-export const betterAuthView = (context: Context) => auth.handler(context.request);

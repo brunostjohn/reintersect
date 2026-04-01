@@ -4,3 +4,5 @@
 .workflows
 .swc
 .workflow-data
+/deploy/
+/app-dist/

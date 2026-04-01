@@ -20,7 +20,9 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "strictNullChecks": true,
+    "preserveSymlinks": false,
     "strict": true,
-    "target": "ES2022"
+    "target": "ES2022",
+    "types": []
   }
 }

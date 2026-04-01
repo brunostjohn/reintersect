@@ -1,20 +1,18 @@
-import { Effect, Exit, Option } from "effect";
-import { it, describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
-  PrismaService,
-  REINTERSECT_ORG_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { createId } from "@paralleldrive/cuid2";
+import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-
 import { createAllDbsLayer, runMutator } from "@/__test__";
-
-import { searchesClientMutators } from "./searches";
+import { searchesClientMutators } from "@/mutations/client/searches";
 
 describe("[zero.client] searches.create", () => {
   it.effect(

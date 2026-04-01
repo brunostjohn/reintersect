@@ -1,30 +1,30 @@
 <script lang="ts">
-  import { type Search } from "@reintersect/backend/zero";
-  import { Command } from "@reintersect/ui";
-  import { Avatar } from "@reintersect/ui";
-  import { wrapApollo } from "$lib/utils";
+  import type { queries } from "@reintersect/backend/zero";
+  import type { QueryResultType } from "@reintersect/database/zero";
+  import type { JSONContent } from "@tiptap/core";
+  import { Avatar, Command } from "@reintersect/ui";
+  import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { convertToMarkdown } from "$lib/markdownConvert";
-  import { type JSONContent } from "@tiptap/core";
-  import removeMarkdown from "remove-markdown";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
-    item: Search[number];
+    item: NonNullable<QueryResultType<typeof queries.searches>>[number];
   }
 
   const { item }: Props = $props();
 
   const handleSelect = () => {
     goto(
-      resolve(`/circles/${item.selectedPost!.team!.slug}/conversation/${item.selectedPost!.id}`)
+      resolve(`/circles/${item.selectedPost!.team!.slug}/conversation/${item.selectedPost!.id}`),
     );
   };
 
   const renderedTitle = $derived(
     item.selectedPost?.title
       ? removeMarkdown(convertToMarkdown(item.selectedPost?.title as JSONContent, "title"))
-      : ""
+      : "",
   );
 </script>
 
@@ -44,7 +44,9 @@
         </Avatar.Fallback>
       </Avatar.Root>
       <p>
-        {item.selectedPost?.author?.user?.firstName} in {item.selectedPost?.team?.emoji}{item
+        {item.selectedPost?.author?.user?.firstName}
+        in {item.selectedPost?.team?.emoji}
+        {item
           .selectedPost?.team?.name}
       </p>
     </div>

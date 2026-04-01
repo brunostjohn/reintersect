@@ -1,10 +1,10 @@
-// @ts-expect-error - yeah it has no types, fck off
-import colorthief from "colorthief";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { emojiData } from "@reintersect/ui/emoji";
-import { join } from "path";
-import { SingleBar, Presets } from "cli-progress";
-import { writeFile } from "fs/promises";
+import { Presets, SingleBar } from "cli-progress";
+// @ts-expect-error - yeah it has no types, fck off
+import colorthief from "colorthief";
 
 GlobalFonts.registerFromPath(join(__dirname, "AppleColorEmoji.ttf"), "AppleColorEmoji");
 

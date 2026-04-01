@@ -1,10 +1,10 @@
 class TypingStore {
   typers = $state<Record<string, number>>({});
   timeoutIds: Record<string, ReturnType<typeof setTimeout>> = {};
-  TYPING_TIMEOUT = 15000; // max timeout for typing indication without activity
+  TYPING_TIMEOUT = 15_000; // max timeout for typing indication without activity
 
   update({ userId, type }: { userId: string; type: "typing" | "endTyping" }) {
-    if (type == "endTyping") {
+    if (type === "endTyping") {
       this.#clearUser(userId);
       return;
     }

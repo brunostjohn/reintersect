@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { cn } from "@reintersect/ui";
   import type { SVGAttributes } from "svelte/elements";
+  import { cn } from "@reintersect/ui";
 
   const { class: className, ...rest }: SVGAttributes<SVGSVGElement> = $props();
 </script>
@@ -12,6 +12,7 @@
   fill="currentColor"
   xmlns="http://www.w3.org/2000/svg"
 >
+  <title>Reintersect</title>
   <path
     d="M61.175 78.3041C67.9322 78.3041 73.41 72.8263 73.41 66.0691C73.41 59.3118 67.9322 53.834 61.175 53.834C54.4177 53.834 48.9399 59.3118 48.9399 66.0691C48.9399 72.8263 54.4177 78.3041 61.175 78.3041Z"
     fill="currentColor"

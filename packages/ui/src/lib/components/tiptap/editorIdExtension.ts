@@ -3,7 +3,7 @@ import { Extension } from "@tiptap/core";
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     editorId: {
-      getEditorId: () => ReturnType;
+      getEditorId: () => () => string;
     };
   }
 }
@@ -17,9 +17,7 @@ export const EditorIdExtension = Extension.create({
   },
   addCommands() {
     return {
-      getEditorId: () => () => {
-        return this.options.editorId;
-      },
+      getEditorId: () => () => this.options.editorId,
     };
   },
 });

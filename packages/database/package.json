@@ -3,6 +3,8 @@
   "type": "module",
   "files": [
     "generatedClient/**",
+    "generatedDrizzle/**",
+    "generatedEffect/**",
     "generatedZero/**",
     "src/**"
   ],
@@ -13,6 +15,31 @@
       "require": "./dist/src/index.mjs"
     },
     "./zero": {
+      "types": "./dist/src/zero/index.d.ts",
+      "import": "./dist/src/zero/index.js",
+      "require": "./dist/src/zero/index.js"
+    },
+    "./zero/internals": {
+      "types": "./dist/internals.d.ts",
+      "import": "./dist/internals.js",
+      "require": "./dist/internals.js"
+    },
+    "./zero/react": {
+      "types": "./dist/src/zero/react.d.ts",
+      "import": "./dist/src/zero/react.js",
+      "require": "./dist/src/zero/react.js"
+    },
+    "./zero/server": {
+      "types": "./dist/src/zero/server.d.ts",
+      "import": "./dist/src/zero/server.js",
+      "require": "./dist/src/zero/server.js"
+    },
+    "./zero/drizzle": {
+      "types": "./dist/drizzle.d.mts",
+      "import": "./dist/drizzle.mjs",
+      "require": "./dist/drizzle.mjs"
+    },
+    "./generatedZero": {
       "types": "./dist/generatedZero/schema.d.mts",
       "import": "./dist/generatedZero/schema.mjs",
       "require": "./dist/generatedZero/schema.mjs"
@@ -21,23 +48,45 @@
       "types": "./dist/generatedClient/client.d.mts",
       "import": "./dist/generatedClient/client.mjs",
       "require": "./dist/generatedClient/client.mjs"
+    },
+    "./drizzle": {
+      "types": "./dist/src/drizzle/index.d.mts",
+      "import": "./dist/src/drizzle/index.mjs",
+      "require": "./dist/src/drizzle/index.mjs"
+    },
+    "./drizzle/bun": {
+      "types": "./dist/src/drizzle/bun.d.mts",
+      "import": "./dist/src/drizzle/bun.mjs",
+      "require": "./dist/src/drizzle/bun.mjs"
+    },
+    "./drizzle/pg": {
+      "types": "./dist/src/drizzle/pg.d.mts",
+      "import": "./dist/src/drizzle/pg.mjs",
+      "require": "./dist/src/drizzle/pg.mjs"
+    },
+    "./effect": {
+      "types": "./dist/generatedEffect/index.d.mts",
+      "import": "./dist/generatedEffect/index.mjs",
+      "require": "./dist/generatedEffect/index.mjs"
     }
   },
   "scripts": {
     "auth:generate": "DEV_NOVALIDATE_ENV=1 bunx @better-auth/cli generate --config ../../apps/backend/src/auth/better-auth.ts --output ./prisma/schema/auth.prisma",
-    "build": "NODE_OPTIONS='--max-old-space-size=8192' tsdown",
+    "build": "cross-env NODE_OPTIONS='--max-old-space-size=8192' tsdown",
+    "codegen": "pnpm run build",
     "db:connect:dev": "basti connect database-dev",
     "db:connect:prod": "basti connect database-prod",
     "db:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:deploy:prod": "infisical run --env=prod -- prisma migrate deploy",
     "db:format": "prisma format",
-    "db:generate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma generate",
+    "db:generate": "cross-env DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma generate",
     "db:generate:prod": "prisma generate",
     "db:migrate": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma migrate dev",
     "db:migrate:check": "prisma migrate diff --exit-code --from-migrations ./prisma/migrations --to-schema-datamodel ./prisma/schema.prisma --shadow-database-url $DATABASE_URL",
     "db:migrate:deploy": "infisical run --env=dev -- prisma migrate deploy",
     "db:migrate:deploy:prod": "prisma migrate deploy",
     "db:migrate:prod": "infisical run --env=prod -- prisma migrate dev",
+    "db:migrate:reset": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma migrate reset",
     "db:push": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma db push --accept-data-loss --force-reset",
     "db:push:prod": "infisical run --env=prod -- prisma db push --accept-data-loss --force-reset",
     "db:pushseed": "bun db:push && bun db:seed",
@@ -45,40 +94,41 @@
     "db:seed:prod": "infisical run --env=prod -- prisma db seed",
     "db:studio": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres prisma studio",
     "db:studio:prod": "infisical run --env=prod -- prisma studio",
-    "format": "prettier --write .",
-    "lint": "eslint . --ext .ts"
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "zero-cache-dev": "zero-cache-dev --query-url http://localhost:3000/zero/queries --mutate-url http://localhost:3000/zero/push"
   },
-  "prettier": "@reintersect/prettier-config",
   "devDependencies": {
-    "@better-auth/cli": "catalog:",
-    "@reintersect/prettier-config": "workspace:*",
+    "@prisma/client": "catalog:",
+    "@reintersect/drizzle-prisma-generator": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
+    "@rocicorp/zero": "catalog:",
     "@types/bun": "latest",
     "basti": "^1.7.1",
-    "cross-env": "^10.0.0",
-    "effect": "catalog:",
+    "cross-env": "catalog:",
     "effect-prisma-generator": "0.7.1",
-    "eslint": "catalog:",
+
     "ioredis": "catalog:",
-    "prettier": "catalog:",
     "prisma": "catalog:",
     "prisma-zero": "catalog:",
     "tsdown": "catalog:",
+    "typescript": "catalog:",
     "wait-on": "^9.0.1"
   },
   "peerDependencies": {
+    "@effect/experimental": "catalog:",
+    "@effect/platform": "catalog:",
+    "@effect/sql": "catalog:",
+    "@effect/sql-pg": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
+    "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "ioredis": "catalog:",
-    "typescript": "catalog:",
-    "@paralleldrive/cuid2": "catalog:"
+    "react": "catalog:",
+    "typescript": "catalog:"
   },
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
-    "@prisma/client": "catalog:",
-    "@prisma/extension-accelerate": "catalog:",
-    "@reintersect/prisma-extension-redis": "workspace:*",
-    "@rocicorp/zero": "catalog:",
-    "effect": "catalog:",
-    "ioredis": "catalog:"
+    "@prisma/extension-accelerate": "catalog:"
   }
 }

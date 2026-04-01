@@ -1,7 +1,7 @@
-import { atomPromiseMap } from "./atomPromiseMap";
-import * as Registry from "@effect-atom/atom/Registry";
-import * as Atom from "@effect-atom/atom/Atom";
-import * as Result from "@effect-atom/atom/Result";
+import type * as Atom from "@effect-atom/atom/Atom";
+import type * as Registry from "@effect-atom/atom/Registry";
+import type * as Result from "@effect-atom/atom/Result";
+import { atomPromiseMap } from "$lib/hooks/atomPromiseMap";
 
 export const atomToPromise = <A, E>(
   registry: Registry.Registry,

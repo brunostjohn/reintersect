@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Editor } from "@tiptap/core";
-  import BubbleMenuWrapper from "./BubbleMenuWrapper.svelte";
-  import LinkEditBlock from "./LinkEditBlock.svelte";
-  import LinkPopoverBlock from "./LinkPopoverBlock.svelte";
+  import type { Editor } from "@tiptap/core";
+  import BubbleMenuWrapper from "$lib/components/tiptap/BubbleMenuWrapper.svelte";
+  import LinkEditBlock from "$lib/components/tiptap/LinkEditBlock.svelte";
+  import LinkPopoverBlock from "$lib/components/tiptap/LinkPopoverBlock.svelte";
 
   interface Props {
     editor: Editor;
@@ -34,7 +34,7 @@
     }
     const { href } = editor.getAttributes("link");
 
-    if (!editor.isActive("link") || !editor.isEditable) {
+    if (!(editor.isActive("link") && editor.isEditable)) {
       return false;
     }
 
@@ -101,10 +101,10 @@
   {editor}
   {shouldShow}
   pluginKey="linkBubbleMenu"
-  tippyOptions={{
-    placement: "top",
-    onHidden: () => (showEdit = false),
-  }}
+  // tippyOptions={{
+  //   placement: "top",
+  //   onHidden: () => (showEdit = false),
+  // }}
 >
   {#if showEdit}
     <LinkEditBlock

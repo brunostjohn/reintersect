@@ -19,7 +19,7 @@
     e.preventDefault();
     if (formRef) {
       const isValid = Array.from(formRef.querySelectorAll("input")).every((input) =>
-        input.checkValidity()
+        input.checkValidity(),
       );
 
       if (isValid && url) {

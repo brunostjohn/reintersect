@@ -23,7 +23,8 @@ export const waitlistClient = () =>
                 };
 
             if ("error" in response && response.error) {
-              const error = response.error;
+              const { error } = response;
+
               return {
                 error: {
                   message: error.message || "Failed to add to waitlist",
