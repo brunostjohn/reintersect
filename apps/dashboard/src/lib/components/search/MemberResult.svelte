@@ -3,10 +3,10 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import User from "@lucide/svelte/icons/user";
-  import { Avatar, Command } from "@reintersect/ui";
+  import { Command } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { wrapApollo } from "$lib/utils";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   interface Props {
     item: NonNullable<QueryResultType<typeof queries.searches>>[number];
@@ -29,14 +29,7 @@
   </div>
   <ChevronRight class="size-4 text-muted-foreground" />
   <div class="flex items-center gap-1">
-    <Avatar.Root class="size-5">
-      <Avatar.Image src={wrapApollo(item.selectedMember?.user?.image)} />
-      <Avatar.Fallback class="text-[0.5rem]">
-        {item.selectedMember?.user?.firstName
-          ?.charAt(0)
-          .toUpperCase()}{item.selectedMember?.user?.lastName?.charAt(0).toUpperCase()}
-      </Avatar.Fallback>
-    </Avatar.Root>
+    <AvatarWrapper memberId={item.selectedMember!.id} class="size-5" />
     <p>{item.selectedMember?.user?.firstName} {item.selectedMember?.user?.lastName}</p>
   </div>
 </Command.Item>
