@@ -495,14 +495,23 @@ export const auth = betterAuth({
           typeof ctx.body.organizationId === "string" &&
           ctx.context.returned
         ) {
-          const { organizationId } = ctx.body;
-          const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
+          try {
+            const { organizationId } = ctx.body;
+            const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
 
-          if (!user?.id) return;
+            if (!user?.id) return;
 
-          await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
+            await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
 
-          return ctx.context.returned;
+            return ctx.context.returned;
+          } catch (error) {
+            captureException(error);
+            log.error(
+              { error, body: ctx.body },
+              "Failed to set last organization in middleware hook",
+            );
+            return ctx.context.returned;
+          }
         }
 
         if (ctx.path !== "/get-session") {
