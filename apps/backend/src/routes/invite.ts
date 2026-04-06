@@ -1,5 +1,6 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { NotFoundError } from "@reintersect/effect/errors";
 import {
   MeilisearchService,
   PosthogService,
@@ -9,7 +10,6 @@ import {
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
-import { NotFoundError } from "@reintersect/effect/errors";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";

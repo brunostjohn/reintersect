@@ -1,7 +1,10 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { Button, cn, Form, Input, Label } from "@reintersect/ui";
+  import { Avatar, Button, cn, Form, Input, Label } from "@reintersect/ui";
+  import { ArrowLeftIcon } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
@@ -11,13 +14,9 @@
   import { auth } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
+  import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { dev } from "$lib/utils";
-  import { createQuery } from "@tanstack/svelte-query";
-  import { eq, APIClient } from "$lib/effect";
-  import { Effect } from "effect";
-  import { Avatar } from "@reintersect/ui";
-  import { ArrowLeftIcon } from "@reintersect/ui/icons";
 
   interface Props {
     class?: string;
@@ -37,11 +36,11 @@
 
         return yield* client.Invite.getInviteInfo({ path: { id: inviteId as string } });
       }),
-    })
+    }),
   );
 
   const expired = $derived(
-    getInviteQuery.data ? new Date(getInviteQuery.data.expiresAt) < new Date() : false
+    getInviteQuery.data ? new Date(getInviteQuery.data.expiresAt) < new Date() : false,
   );
 
   const form = superForm(defaults({ email: email ?? "" }, effect(LoginFormSchema)), {
@@ -137,14 +136,13 @@
             </p>
           {:else}
             <div class="text-center text-sm">
-              You've been invited to join {getInviteQuery.data.orgName} by {getInviteQuery.data
+              You've been invited to join {getInviteQuery.data.orgName} by
+              {getInviteQuery.data
                 .inviterName}. To continue, login or create an account.
             </div>
           {/if}
         {:else}
-          <div class="text-center text-sm">
-            {overrideDescription ?? "It's good to see you."}
-          </div>
+          <div class="text-center text-sm">{overrideDescription ?? "It's good to see you."}</div>
         {/if}
       </div>
       {#if !expired}
@@ -175,7 +173,8 @@
             disabled={$delayed}
           >
             {#if $delayed}
-              <LoaderCircle class="animate-spin" /> Working on it...
+              <LoaderCircle class="animate-spin" />
+              Working on it...
             {:else}
               Continue
             {/if}
@@ -187,7 +186,8 @@
           class="mx-auto mt-8 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
           onclick={() => goto(resolve("/"))}
         >
-          <ArrowLeftIcon class="size-4" /> Go back
+          <ArrowLeftIcon class="size-4" />
+          Go back
         </button>
       {/if}
 
