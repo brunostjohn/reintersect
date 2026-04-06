@@ -109,16 +109,26 @@ export const acceptOrgInvite = async ({
   await page.waitForURL("/auth/otp");
   await completeOTP(page);
 
-  // Let the backend catch up
-  await page.waitForTimeout(500);
+  // After OTP, new users land on /onboarding/you, existing users go to / or /auth/pick-org
+  // (or /auth/no-subscription if the org has no active subscription)
+  let profile = { firstName: firstName ?? "", lastName: lastName ?? "" };
+  await page.waitForURL(/\/(onboarding\/you|auth\/(pick-org|no-subscription))?$/);
 
-  if (page.url().includes("/auth/pick-org")) {
-    await page.getByRole("button").first().click();
+  if (page.url().includes("/onboarding/you")) {
+    profile = await completeProfileSetup(page, { firstName, lastName });
+    // After profile, YouForm routes to / (if orgs exist) or /onboarding/workspace.
+    // AuthGuard at / may then redirect to /auth/pick-org or /auth/no-subscription.
+    await page.waitForURL(/\/(auth\/(pick-org|no-subscription))?$/);
   }
 
-  const profile = await completeProfileSetup(page, { firstName, lastName });
+  if (page.url().includes("/auth/pick-org")) {
+    // Wait for org list to load, then click the first org button
+    await expect(page.getByText("Please pick an organisation")).toBeVisible();
+    await page.getByRole("button").filter({ hasNotText: "Sign out" }).first().click();
+    await page.waitForURL(/\/(auth\/no-subscription)?$/);
+  }
 
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
   return { ...profile };
 };
