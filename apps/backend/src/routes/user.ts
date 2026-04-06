@@ -1,8 +1,8 @@
-import { Headers, HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
+import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { Drizzle } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Option, pipe, Schema } from "effect";
+import { Duration, Effect, Option, Schema } from "effect";
 import { parse, stringify } from "superjson";
 import { Api, FullAuthData, PartialAuthData } from "@/api";
 import { UnauthorizedError } from "@/errors";
@@ -46,15 +46,6 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             }),
           ),
         );
-
-        // and yeah you guessed it we getting the token here
-        const setCookie = pipe(response.headers, Headers.get("Set-Cookie"));
-
-        yield* Effect.logDebug("Set-Cookie", {
-          setCookie,
-          headers: response?.headers,
-          cookies: response?.cookies,
-        });
 
         if (json === null) {
           return yield* Effect.fail(new UnauthorizedError({ message: "No session found" }));

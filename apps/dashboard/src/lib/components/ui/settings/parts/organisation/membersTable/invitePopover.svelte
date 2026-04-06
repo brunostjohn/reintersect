@@ -15,7 +15,9 @@
 <Popover.Root bind:open={open.current}>
   <Popover.Trigger>
     {#snippet child({ props })}
-      <Button {...props} class="ml-auto" variant="secondary" {disabled}>Invite</Button>
+      <Button aria-label="Invite member" {...props} class="ml-auto" variant="secondary" {disabled}
+        >Invite</Button
+      >
     {/snippet}
   </Popover.Trigger>
   <Popover.Content class="w-80 bg-transparent backdrop-blur-lg backdrop-saturate-150">

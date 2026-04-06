@@ -3,6 +3,7 @@ export * from "./circles";
 export * from "./commentReaction";
 export * from "./comments";
 export * from "./messages";
+export * from "./onboarding";
 export * from "./postReaction";
 export * from "./posts";
 export * from "./shortId";

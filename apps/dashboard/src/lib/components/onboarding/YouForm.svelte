@@ -46,7 +46,7 @@
 
         if (data.firstName) payload.append("firstName", data.firstName);
         if (data.lastName) payload.append("lastName", data.lastName);
-        if (Option.isSome(data.image)) payload.append("image", data.image.value);
+        if (data.image) payload.append("image", data.image);
 
         return yield* client.Onboarding.onboardingYou({ payload });
       }),
@@ -143,7 +143,7 @@
     profile = url;
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = Option.some(file);
+    $formData.image = file;
   };
 
   useTitle((titleStore) => {

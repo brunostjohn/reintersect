@@ -120,6 +120,35 @@ export const setWorkspaceMemberRole = async ({
   await expect(roleCell.locator("button").first()).toContainText(role);
 };
 
+/** Invites a member to the workspace via the invite popover in the members table.
+ *  Assumes the members page is already open (call `openWorkspaceMembers` first). */
+export const inviteMemberToWorkspace = async ({
+  page,
+  email,
+  role = "Member",
+}: {
+  page: Page;
+  email: string;
+  role?: "Admin" | "Member";
+}) => {
+  // Open the invite popover (trigger has aria-label="Invite member")
+  await page.getByRole("button", { name: "Invite member" }).click();
+
+  await page.getByLabel("Email").fill(email);
+
+  // Change role if not the default "Member"
+  if (role !== "Member") {
+    // Click the role select trigger (labeled "Role") and pick the option
+    await page.getByLabel("Role").click();
+    await page.getByRole("option", { name: role }).click();
+  }
+
+  // Submit button has aria-label="Send Invite"
+  await page.getByRole("button", { name: "Send Invite" }).click();
+
+  await expect(page.getByText("Member invited")).toBeVisible();
+};
+
 /** Removes a workspace member via the actions dropdown in the members table. */
 export const removeWorkspaceMember = async ({
   page,

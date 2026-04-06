@@ -308,20 +308,77 @@ export const UserApi = HttpApiGroup.make("User").add(
     .addError(MeilisearchError),
 );
 
-export const TestApi = HttpApiGroup.make("Test").add(
-  HttpApiEndpoint.post("createTestMember", "/test/create-member")
-    .setPayload(
-      Schema.Struct({
-        email: Schema.String,
-        firstName: Schema.String,
-        lastName: Schema.String,
-        organizationId: Schema.String,
-      }),
-    )
-    .addSuccess(Schema.Struct({ email: Schema.String }))
-    .addError(UnauthorizedError)
-    .addError(GenericError),
-);
+export const TestApi = HttpApiGroup.make("Test")
+  .add(
+    HttpApiEndpoint.post("createTestMember", "/test/create-member")
+      .setPayload(
+        Schema.Struct({
+          email: Schema.String,
+          firstName: Schema.String,
+          lastName: Schema.String,
+          organizationId: Schema.String,
+        }),
+      )
+      .addSuccess(Schema.Struct({ email: Schema.String }))
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  )
+  .add(
+    HttpApiEndpoint.post("createTestBareUser", "/test/create-bare-user")
+      .setPayload(Schema.Struct({ email: Schema.String }))
+      .addSuccess(Schema.Struct({ email: Schema.String }))
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  )
+  .add(
+    HttpApiEndpoint.post("createTestInvite", "/test/create-invite")
+      .setPayload(
+        Schema.Struct({
+          email: Schema.String,
+          organizationId: Schema.String,
+          inviterId: Schema.String,
+          expiresAt: Schema.optional(Schema.Number),
+        }),
+      )
+      .addSuccess(
+        Schema.Struct({
+          id: Schema.String,
+          email: Schema.String,
+          organizationId: Schema.String,
+          expiresAt: Schema.Number,
+        }),
+      )
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  )
+  .add(
+    HttpApiEndpoint.post("expireTestInvite", "/test/expire-invite")
+      .setPayload(Schema.Struct({ id: Schema.String }))
+      .addSuccess(Schema.Struct({ id: Schema.String }))
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  )
+  .add(
+    HttpApiEndpoint.post("acceptTestWaitlist", "/test/accept-waitlist")
+      .setPayload(Schema.Struct({ email: Schema.String }))
+      .addSuccess(Schema.Struct({ email: Schema.String }))
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  )
+  .add(
+    HttpApiEndpoint.post("getTestInviteByEmail", "/test/get-invite-by-email")
+      .setPayload(Schema.Struct({ email: Schema.String }))
+      .addSuccess(
+        Schema.Struct({
+          id: Schema.String,
+          email: Schema.String,
+          organizationId: Schema.String,
+          expiresAt: Schema.Number,
+        }),
+      )
+      .addError(UnauthorizedError)
+      .addError(GenericError),
+  );
 
 export const InviteApi = HttpApiGroup.make("Invite").add(
   HttpApiEndpoint.get("getInviteInfo", "/invite/:id")

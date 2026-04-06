@@ -1,0 +1,204 @@
+import { resolve } from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  acceptOrgInvite,
+  completeProfileSetup,
+  completeWorkspaceSetup,
+  createTestInvite,
+  loginAsBareUser,
+} from "$e2e/fixtures";
+
+test.describe("onboarding flows", () => {
+  test("bare user goes through profile and workspace setup", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup(page);
+
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    await context.close();
+  });
+
+  test("profile requires first name", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    // Fill only last name, leave first name empty
+    await expect(page.getByLabel("Your first name")).toBeEnabled();
+    await page.getByLabel("Your last name").fill("User");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    // Should show validation error and stay on the same page
+    await expect(page.getByText("Must not be empty")).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/you/);
+
+    await context.close();
+  });
+
+  test("profile requires last name", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    // Fill only first name, leave last name empty
+    await expect(page.getByLabel("Your first name")).toBeEnabled();
+    await page.getByLabel("Your first name").fill("Test");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    // Should show validation error and stay on the same page
+    await expect(page.getByText("Must not be empty")).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/you/);
+
+    await context.close();
+  });
+
+  test("whitespace-only names are rejected", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await expect(page.getByLabel("Your first name")).toBeEnabled();
+    await page.getByLabel("Your first name").fill("   ");
+    await page.getByLabel("Your last name").fill("   ");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page.getByText("Must not be empty").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/you/);
+
+    await context.close();
+  });
+
+  test("whitespace-only workspace name is rejected", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await page.getByLabel("Your workspace's name").fill("   ");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page.getByText("Must not be empty")).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await context.close();
+  });
+
+  test("workspace requires a name", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    // Try to submit with empty name
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    // Should show validation error and stay on the workspace page
+    await expect(page.getByText("Must not be empty")).toBeVisible();
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await context.close();
+  });
+
+  test("completed user visiting /onboarding/you is redirected home", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    // Complete full onboarding
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup(page);
+    await expect(page).toHaveURL("/auth/no-subscription");
+
+    // Try to revisit /onboarding/you — layout guard should redirect to /
+    await page.goto("/onboarding/you");
+    await expect(page).toHaveURL("/auth/no-subscription");
+
+    await context.close();
+  });
+
+  test("bare user creates workspace then gets invited to another org (from Logout)", async ({
+    browser,
+  }) => {
+    const { page, context, email } = await loginAsBareUser(browser);
+
+    // Complete onboarding with own workspace
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup(page);
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    // Close the first session
+    await context.close();
+
+    // Create an invite for this user to the seeded Reintersect org
+    const invite = await createTestInvite({ email });
+
+    // Accept the invite in a fresh context
+    const newContext = await browser.newContext();
+    const newPage = await newContext.newPage();
+
+    await acceptOrgInvite({
+      page: newPage,
+      invite: { id: invite.id, email },
+    });
+
+    await newContext.close();
+  });
+  test("bare user creates workspace then gets invited to another org (same session)", async ({
+    browser,
+  }) => {
+    const { page, context, email } = await loginAsBareUser(browser);
+
+    // Complete onboarding with own workspace
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup(page);
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    // Create an invite for this user to the seeded Reintersect org
+    const invite = await createTestInvite({ email });
+
+    // Accept the invite in the same context
+    await acceptOrgInvite({
+      page,
+      invite: { id: invite.id, email },
+    });
+
+    await context.close();
+  });
+  test("profile setup with image upload", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, {
+      firstName: "Test",
+      lastName: "User",
+      image: resolve("e2e/assets/gooseProfile.png"),
+    });
+
+    await completeWorkspaceSetup(page);
+
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    await context.close();
+  });
+
+  test("workspace setup with logo upload", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+
+    await completeWorkspaceSetup(page, { logo: resolve("e2e/assets/gooseProfile.png") });
+
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    await context.close();
+  });
+
+  test("profile and workspace setup both with images", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup(page, {
+      firstName: "Test",
+      lastName: "User",
+      image: resolve("e2e/assets/gooseProfile.png"),
+    });
+
+    await completeWorkspaceSetup(page, { logo: resolve("e2e/assets/gooseProfile.png") });
+
+    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+
+    await context.close();
+  });
+});

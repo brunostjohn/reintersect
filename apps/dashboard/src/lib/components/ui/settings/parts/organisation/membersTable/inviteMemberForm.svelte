@@ -84,7 +84,7 @@
       {/snippet}
     </Form.Control>
   </Form.Field>
-  <Form.Button type="submit" class="mt-4 w-fit" disabled={$delayed}>
+  <Form.Button aria-label="Send Invite" type="submit" class="mt-4 w-fit" disabled={$delayed}>
     {#if $delayed}
       <LoaderCircle class="size-4 animate-spin" />
       Please wait...

@@ -38,7 +38,7 @@
 
         const payload = new FormData();
         if (name) payload.append("name", name);
-        if (Option.isSome(logo)) payload.append("logo", logo.value);
+        if (logo) payload.append("logo", logo);
 
         return yield* client.Workspaces.createWorkspace({
           payload,
@@ -84,7 +84,7 @@
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.logo = Option.some(file);
+    $formData.logo = file;
   };
 
   useTitle((titleStore) => {

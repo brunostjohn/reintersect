@@ -1,10 +1,11 @@
-import { HttpApiBuilder } from "@effect/platform";
+import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
 import { PosthogService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 import { Api } from "@/api";
 import { UnauthorizedError } from "@/errors";
+import { UserSchema } from "@/middleware";
 import { BetterAuth } from "@/services";
 import { uploadUserImage } from "@/utils";
 
@@ -16,6 +17,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         const posthog = yield* PosthogService;
         const db = yield* PrismaService;
         const auth = yield* BetterAuth;
+        const kv = yield* KeyValueStore.KeyValueStore;
 
         const { session, user } = yield* auth.session.get();
 
@@ -63,12 +65,44 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           })
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to update user" })));
 
-        return {
-          ...updatedUser,
-          image: updatedUser.image ?? undefined,
-          firstName: updatedUser.firstName ?? undefined,
-          lastName: updatedUser.lastName ?? undefined,
-        };
+        // Refresh better auth session
+        const baUpdateResponse = yield* auth.user
+          .update({ firstName: trimmedFirstName, lastName: trimmedLastName, name })
+          .pipe(
+            Effect.map((r) => HttpServerResponse.fromWeb(r.clone())),
+            Effect.tapError((e) =>
+              Effect.logWarning("Failed to refresh session after onboarding", { cause: e }),
+            ),
+            Effect.mapError(() => new GenericError({ message: "Failed to refresh session" })),
+          );
+
+        // bust org and member cache
+        if (session.activeOrganizationId) {
+          yield* kv
+            .remove(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
+            .pipe(
+              Effect.tapError((error) =>
+                Effect.logError("Failed to clear cached org and member", { cause: error }),
+              ),
+              Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
+            );
+        }
+
+        return yield* HttpServerResponse.schemaJson(UserSchema)(
+          {
+            id: updatedUser.id,
+            email: updatedUser.email,
+            firstName: updatedUser.firstName ?? undefined,
+            lastName: updatedUser.lastName ?? undefined,
+            image: updatedUser.image ?? undefined,
+          },
+          {
+            cookies: baUpdateResponse?.cookies,
+            headers: baUpdateResponse?.headers,
+          },
+        ).pipe(
+          Effect.mapError(() => new GenericError({ message: "Failed to encode user response" })),
+        );
       },
       Effect.onError((e) =>
         Effect.logError("Failed to handle onboarding.onboardingYou", { cause: e }),

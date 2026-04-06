@@ -1,7 +1,7 @@
 <script lang="ts">
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Avatar, Button, cn, Form, Input, Label } from "@reintersect/ui";
-  import { ArrowLeftIcon } from "@reintersect/ui/icons";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -74,9 +74,8 @@
     }
 
     const wasInvited = waitlistData.invitationExists && inviteId;
-
     if (!(waitlistData.allowedAccess || wasInvited)) {
-      await goto("/auth/waitlist" as any, {
+      await goto(resolve("/auth/waitlist"), {
         state: {
           email: $formData.email as string,
           alreadyOnWaitlist: waitlistData?.alreadyOnWaitlist ?? false,
