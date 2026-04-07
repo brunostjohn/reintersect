@@ -125,13 +125,6 @@ export const acceptOrgInvite = async ({
     await page.waitForURL(/\/(auth\/(pick-org|no-subscription))?$/);
   }
 
-  if (page.url().includes("/auth/pick-org")) {
-    // Wait for org list to load, then click the first org button
-    await expect(page.getByText("Please pick an organisation")).toBeVisible();
-    await page.getByRole("button").filter({ hasNotText: "Sign out" }).first().click();
-    await page.waitForURL(/\/(auth\/no-subscription)?$/);
-  }
-
   await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
   return { ...profile };
