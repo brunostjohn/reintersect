@@ -6,7 +6,7 @@ import {
   createTestInvite,
   expireTestInvite,
   formatInviteUrl,
-  getTestInviteByEmail,
+  shortId,
 } from "$e2e/fixtures";
 import {
   findMemberRow,
@@ -99,22 +99,15 @@ test.describe("invite flows", () => {
     adminPage,
     browser,
   }) => {
-    const inviteeEmail = `e2e-${createId()}@reintersect.com`;
+    const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
 
     // Admin opens workspace members and invites a new user
-    await openWorkspaceMembers(adminPage);
     await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
-
-    // Look up the invite via test API and accept it through the full flow
-    const invite = await getTestInviteByEmail({ email: inviteeEmail });
 
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await acceptOrgInvite({
-      page,
-      invite: { id: invite.id, email: inviteeEmail },
-    });
+    await acceptOrgInvite({ page, email: inviteeEmail });
 
     await context.close();
   });
@@ -123,21 +116,17 @@ test.describe("invite flows", () => {
     adminPage,
     browser,
   }) => {
-    const inviteeEmail = `e2e-${createId()}@reintersect.com`;
+    const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
 
     // Admin opens workspace members and invites a new user as admin
-    await openWorkspaceMembers(adminPage);
     await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail, role: "Admin" });
-
-    // Look up the invite via test API and accept it through the full flow
-    const invite = await getTestInviteByEmail({ email: inviteeEmail });
 
     const context = await browser.newContext();
     const page = await context.newPage();
 
     await acceptOrgInvite({
       page,
-      invite: { id: invite.id, email: inviteeEmail },
+      email: inviteeEmail,
     });
 
     // Verify invitee is a admin

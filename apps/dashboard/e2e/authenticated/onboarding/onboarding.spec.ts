@@ -1,12 +1,13 @@
 import { resolve } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   acceptOrgInvite,
   completeProfileSetup,
   completeWorkspaceSetup,
-  createTestInvite,
   loginAsBareUser,
 } from "$e2e/fixtures";
+import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
+import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding flows", () => {
   test("bare user goes through profile and workspace setup", async ({ browser }) => {
@@ -112,6 +113,7 @@ test.describe("onboarding flows", () => {
 
   test("bare user creates workspace then gets invited to another org (from Logout)", async ({
     browser,
+    adminPage,
   }) => {
     const { page, context, email } = await loginAsBareUser(browser);
 
@@ -121,24 +123,28 @@ test.describe("onboarding flows", () => {
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
     // Close the first session
+    await page.getByRole("button", { name: "Sign out" }).click();
     await context.close();
 
-    // Create an invite for this user to the seeded Reintersect org
-    const invite = await createTestInvite({ email });
-
+    // Invite the user to the workspace
+    await inviteMemberToWorkspace({
+      page: adminPage,
+      email,
+    });
     // Accept the invite in a fresh context
     const newContext = await browser.newContext();
     const newPage = await newContext.newPage();
 
     await acceptOrgInvite({
       page: newPage,
-      invite: { id: invite.id, email },
+      email,
     });
 
     await newContext.close();
   });
   test("bare user creates workspace then gets invited to another org (same session)", async ({
     browser,
+    adminPage,
   }) => {
     const { page, context, email } = await loginAsBareUser(browser);
 
@@ -147,13 +153,16 @@ test.describe("onboarding flows", () => {
     await completeWorkspaceSetup(page);
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
-    // Create an invite for this user to the seeded Reintersect org
-    const invite = await createTestInvite({ email });
+    // Invite the user to the workspace
+    await inviteMemberToWorkspace({
+      page: adminPage,
+      email,
+    });
 
     // Accept the invite in the same context
     await acceptOrgInvite({
       page,
-      invite: { id: invite.id, email },
+      email,
     });
 
     await context.close();

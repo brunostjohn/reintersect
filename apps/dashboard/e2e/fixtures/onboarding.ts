@@ -1,7 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { shortId } from "$e2e/fixtures/shortId";
-import { createTestBareUser, formatInviteUrl } from "$e2e/fixtures/testUser";
+import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/testUser";
 
 const TEST_OTP = "111111";
 
@@ -56,6 +56,9 @@ export const completeProfileSetup = async (
   }: { firstName?: string; lastName?: string; image?: string } = {},
 ) => {
   await expect(page).toHaveURL(/\/onboarding\/you/);
+
+  // Let form hydrate
+  await page.waitForTimeout(200);
   await expect(page.getByLabel("Your first name")).toBeEnabled();
   await expect(page.getByLabel("Your last name")).toBeEnabled();
 
@@ -91,15 +94,16 @@ export const completeWorkspaceSetup = async (
  *  Returns the profile names used. */
 export const acceptOrgInvite = async ({
   page,
-  invite,
+  email,
   firstName,
   lastName,
 }: {
   page: Page;
-  invite: { id: string; email: string };
+  email: string;
   firstName?: string;
   lastName?: string;
 }) => {
+  const invite = await getTestInviteByEmail({ email });
   await page.goto(formatInviteUrl(invite));
 
   await expect(page.getByText("invited to join")).toBeVisible();

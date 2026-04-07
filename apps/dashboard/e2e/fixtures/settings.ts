@@ -79,7 +79,10 @@ export const setSubTitle = async (page: Page, subtitle: string) => {
 /** Opens the workspace members settings page and waits for the table to load.
  *  Navigates to `/` first if the page isn't already there. */
 export const openWorkspaceMembers = async (page: Page) => {
-  await page.goto("/", { waitUntil: "load" });
+  if (page.url() !== "/") {
+    await page.goto("/", { waitUntil: "load" });
+  }
+
   const { closeSettings } = await openSettings(page, "Members");
 
   await expect(page.getByText("Fetching members...")).not.toBeVisible();
@@ -131,6 +134,8 @@ export const inviteMemberToWorkspace = async ({
   email: string;
   role?: "Admin" | "Member";
 }) => {
+  await openWorkspaceMembers(page);
+
   // Open the invite popover (trigger has aria-label="Invite member")
   await page.getByRole("button", { name: "Invite member" }).click();
 

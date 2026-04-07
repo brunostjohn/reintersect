@@ -633,6 +633,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
                       {
                         inviterId: member.id,
                         memberId: memberInvited.id,
+                        organizationId: org.id,
                         role,
                       },
                       {
@@ -640,7 +641,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
                       },
                     );
 
-                    const url = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}`;
+                    const url = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}&email=${encodeURIComponent(email)}`;
 
                     yield* Effect.logDebug("Sending org invite email", {
                       email,

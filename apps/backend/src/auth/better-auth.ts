@@ -178,6 +178,16 @@ export const auth = betterAuth({
         },
       }) =>
         Effect.gen(function* () {
+          if (dev) {
+            yield* Effect.log("Skipping sending org invite email to dev user", {
+              email,
+              organization,
+              id,
+              link: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
+            });
+            return;
+          }
+
           const schedule = yield* BackgroundJobs;
 
           yield* schedule("send-org-invite-email", {
