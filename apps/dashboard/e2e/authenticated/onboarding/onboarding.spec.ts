@@ -122,11 +122,12 @@ test.describe("onboarding flows", () => {
     await completeWorkspaceSetup(page);
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
-    // Close the first session
+    // Close the first session — navigate to pick-org first, then sign out
+    await page.getByRole("button", { name: "Use different workspace or sign out" }).click();
+    await page.waitForURL(/\/auth\/pick-org/);
     await page.getByRole("button", { name: "Sign out" }).click();
     await context.close();
 
-    // Invite the user to the workspace
     await inviteMemberToWorkspace({
       page: adminPage,
       email,
@@ -153,7 +154,6 @@ test.describe("onboarding flows", () => {
     await completeWorkspaceSetup(page);
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
-    // Invite the user to the workspace
     await inviteMemberToWorkspace({
       page: adminPage,
       email,
