@@ -60,13 +60,11 @@ export const createTestBareUser = async ({
 }: {
   email?: string;
 } = {}) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* TestClient;
-      const response = yield* api.Test.createTestBareUser({ payload: { email } });
-      return { email: response.email };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.createTestBareUser({ payload: { email } });
+    return { email: response.email };
+  }).pipe(Effect.runPromise);
 
 /**
  * Creates an invitation for a given email in the seeded org.
