@@ -13,7 +13,7 @@ const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
 // Build a minimal API schema containing only the Test group to prevent relying on the backend types in the importing process.
 const TestApiSchema = HttpApi.make("Api").add(TestApi);
 
-const testClient = HttpApiClient.make(TestApiSchema, { baseUrl: BACKEND_URL }).pipe(
+const TestClient = HttpApiClient.make(TestApiSchema, { baseUrl: BACKEND_URL }).pipe(
   Effect.provide(FetchHttpClient.layer),
 );
 
@@ -35,15 +35,13 @@ export const createTestUser = async ({
   lastName?: string;
   organizationId?: string;
 } = {}) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* testClient;
-      const response = yield* api.Test.createTestMember({
-        payload: { email, firstName, lastName, organizationId },
-      });
-      return { email: response.email, firstName, lastName };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.createTestMember({
+      payload: { email, firstName, lastName, organizationId },
+    });
+    return { email: response.email, firstName, lastName };
+  }).pipe(Effect.runPromise);
 
 /**
  * Creates a fresh test user and returns an authenticated Page for them.
@@ -64,7 +62,7 @@ export const createTestBareUser = async ({
 } = {}) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const api = yield* testClient;
+      const api = yield* TestClient;
       const response = yield* api.Test.createTestBareUser({ payload: { email } });
       return { email: response.email };
     }),
@@ -85,63 +83,55 @@ export const createTestInvite = async ({
   inviterId?: string;
   expiresAt?: number;
 }) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* testClient;
-      const response = yield* api.Test.createTestInvite({
-        payload: { email, organizationId, inviterId, expiresAt },
-      });
-      return {
-        id: response.id,
-        email: response.email,
-        organizationId: response.organizationId,
-        expiresAt: response.expiresAt,
-      };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.createTestInvite({
+      payload: { email, organizationId, inviterId, expiresAt },
+    });
+    return {
+      id: response.id,
+      email: response.email,
+      organizationId: response.organizationId,
+      expiresAt: response.expiresAt,
+    };
+  }).pipe(Effect.runPromise);
 
 /**
  * Expires an existing invitation by setting expiresAt to the past.
  */
 export const expireTestInvite = async ({ id }: { id: string }) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* testClient;
-      const response = yield* api.Test.expireTestInvite({ payload: { id } });
-      return { id: response.id };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.expireTestInvite({ payload: { id } });
+    return { id: response.id };
+  }).pipe(Effect.runPromise);
 
 /**
  * Accepts a waitlist entry by email (sets accepted=true).
  * The email must already be on the waitlist (created by auth.waitlist.add()).
  */
 export const acceptTestWaitlist = async ({ email }: { email: string }) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* testClient;
-      const response = yield* api.Test.acceptTestWaitlist({ payload: { email } });
-      return { email: response.email };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.acceptTestWaitlist({ payload: { email } });
+    return { email: response.email };
+  }).pipe(Effect.runPromise);
 
 /**
  * Looks up the most recent invitation for a given email.
  * Returns the invite object (id, email, organizationId, expiresAt).
  */
 export const getTestInviteByEmail = async ({ email }: { email: string }) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const api = yield* testClient;
-      const response = yield* api.Test.getTestInviteByEmail({ payload: { email } });
-      return {
-        id: response.id,
-        email: response.email,
-        organizationId: response.organizationId,
-        expiresAt: response.expiresAt,
-      };
-    }),
-  );
+  Effect.gen(function* () {
+    const api = yield* TestClient;
+    const response = yield* api.Test.getTestInviteByEmail({ payload: { email } });
+    return {
+      id: response.id,
+      email: response.email,
+      organizationId: response.organizationId,
+      expiresAt: response.expiresAt,
+    };
+  }).pipe(Effect.runPromise);
 
 /**
  * Formats an accept-invite URL for the dashboard.

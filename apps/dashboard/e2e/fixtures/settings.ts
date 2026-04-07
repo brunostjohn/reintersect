@@ -79,9 +79,7 @@ export const setSubTitle = async (page: Page, subtitle: string) => {
 /** Opens the workspace members settings page and waits for the table to load.
  *  Navigates to `/` first if the page isn't already there. */
 export const openWorkspaceMembers = async (page: Page) => {
-  if (page.url() !== "/") {
-    await page.goto("/", { waitUntil: "load" });
-  }
+  await page.goto("/", { waitUntil: "load" });
 
   const { closeSettings } = await openSettings(page, "Members");
 

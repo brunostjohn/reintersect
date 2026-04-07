@@ -22,39 +22,44 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
         const db = yield* PrismaService;
         const { getFile } = yield* S3Service;
 
-        const invitationOrNull = yield* db.invitation
+        const invitation = yield* db.invitation
           .findUnique({
             where: { id },
             include: { organization: true, user: true },
           })
-          .pipe(Effect.mapError(() => new DbError({ message: "Failed to get invitation" })));
+          .pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get invitation" })),
+            Effect.andThen(Option.fromNullable),
+            Effect.catchTags({
+              NoSuchElementException: () =>
+                Effect.fail(new NotFoundError({ message: "Invitation not found" })),
+            }),
+            Effect.andThen((invite) => {
+              if (invite.status !== "pending") {
+                return Effect.fail(new NotFoundError({ message: "Invitation not found" }));
+              }
+              return Effect.succeed(invite);
+            }),
+          );
 
-        const invitation = yield* Effect.fromNullable(invitationOrNull).pipe(
-          Effect.mapError(() => new NotFoundError({ message: "Invitation not found" })),
-          Effect.andThen((invite) => {
-            if (invite.status !== "pending") {
-              return Effect.fail(new NotFoundError({ message: "Invitation not found" }));
-            }
-            return Effect.succeed(invite);
-          }),
-        );
-
-        const orgLogo = yield* getFile({ key: invitation.organization.logo }).pipe(
-          Effect.catchAll(() => Effect.succeed(null)),
-        );
+        const orgLogo = yield* Effect.if(!!invitation.organization.logo, {
+          onTrue: () => getFile({ key: invitation.organization.logo }),
+          onFalse: () => Effect.succeed(null),
+        });
 
         const inviterName =
-          invitation.user.name ||
+          invitation.user.name ??
           [invitation.user.firstName?.trim(), invitation.user.lastName?.trim()]
             .filter(Boolean)
             .join(" ")
-            .trim() ||
-          invitation.user.email ||
+            .trim() ??
+          invitation.user.email ??
           "Someone";
 
-        const inviterImage = yield* getFile({ key: invitation.user.image }).pipe(
-          Effect.catchAll(() => Effect.succeed(null)),
-        );
+        const inviterImage = yield* Effect.if(!!invitation.user.image, {
+          onTrue: () => getFile({ key: invitation.user.image }),
+          onFalse: () => Effect.succeed(null),
+        });
 
         return {
           orgName: invitation.organization.name,

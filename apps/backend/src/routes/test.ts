@@ -2,13 +2,9 @@ import { HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { Duration, Effect, Option } from "effect";
+import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
-import { UnauthorizedError } from "@/errors/auth";
-
-const guardPlaywright = !process.env.IN_PLAYWRIGHT
-  ? Effect.fail(new UnauthorizedError({ message: "Test API is only available inside E2E tests" }))
-  : Effect.void;
+import { PlaywrightMiddlewareLive } from "@/middleware/playwright";
 
 const DEFAULT_INVITE_EXPIRY_DAYS = 7;
 
@@ -19,7 +15,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
       Effect.fn("test.createTestMember")(function* ({
         payload: { email, firstName, lastName, organizationId },
       }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         const id = createId();
@@ -57,7 +52,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
     .handle(
       "createTestBareUser",
       Effect.fn("test.createTestBareUser")(function* ({ payload: { email } }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         yield* db.user
@@ -82,7 +76,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
       Effect.fn("test.createTestInvite")(function* ({
         payload: { email, organizationId, inviterId, expiresAt },
       }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         const id = createId();
@@ -114,7 +107,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
     .handle(
       "expireTestInvite",
       Effect.fn("test.expireTestInvite")(function* ({ payload: { id } }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         yield* db.invitation
@@ -134,7 +126,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
     .handle(
       "acceptTestWaitlist",
       Effect.fn("test.acceptTestWaitlist")(function* ({ payload: { email } }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         const waitlist = yield* db.waitlist.findFirst({ where: { email } }).pipe(
@@ -157,7 +148,6 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
     .handle(
       "getTestInviteByEmail",
       Effect.fn("test.getTestInviteByEmail")(function* ({ payload: { email } }) {
-        yield* guardPlaywright;
         const db = yield* PrismaService;
 
         const invitation = yield* db.invitation
@@ -177,4 +167,4 @@ export const TestApiLive = HttpApiBuilder.group(Api, "Test", (handlers) =>
         };
       }),
     ),
-);
+).pipe(Layer.provide(PlaywrightMiddlewareLive));

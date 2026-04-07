@@ -29,6 +29,7 @@ import {
   OrgMiddleware,
   OrgSchema,
   PaidMiddleware,
+  PlaywrightMiddleware,
   SessionSchema,
   UserSchema,
 } from "@/middleware/definitions";
@@ -320,14 +321,12 @@ export const TestApi = HttpApiGroup.make("Test")
         }),
       )
       .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(UnauthorizedError)
       .addError(GenericError),
   )
   .add(
     HttpApiEndpoint.post("createTestBareUser", "/test/create-bare-user")
       .setPayload(Schema.Struct({ email: Schema.String }))
       .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(UnauthorizedError)
       .addError(GenericError),
   )
   .add(
@@ -348,21 +347,18 @@ export const TestApi = HttpApiGroup.make("Test")
           expiresAt: Schema.Number,
         }),
       )
-      .addError(UnauthorizedError)
       .addError(GenericError),
   )
   .add(
     HttpApiEndpoint.post("expireTestInvite", "/test/expire-invite")
       .setPayload(Schema.Struct({ id: Schema.String }))
       .addSuccess(Schema.Struct({ id: Schema.String }))
-      .addError(UnauthorizedError)
       .addError(GenericError),
   )
   .add(
     HttpApiEndpoint.post("acceptTestWaitlist", "/test/accept-waitlist")
       .setPayload(Schema.Struct({ email: Schema.String }))
       .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(UnauthorizedError)
       .addError(GenericError),
   )
   .add(
@@ -376,9 +372,9 @@ export const TestApi = HttpApiGroup.make("Test")
           expiresAt: Schema.Number,
         }),
       )
-      .addError(UnauthorizedError)
       .addError(GenericError),
-  );
+  )
+  .middleware(PlaywrightMiddleware);
 
 export const InviteApi = HttpApiGroup.make("Invite").add(
   HttpApiEndpoint.get("getInviteInfo", "/invite/:id")
@@ -397,7 +393,8 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
       }),
     )
     .addError(DbError)
-    .addError(NotFoundError),
+    .addError(NotFoundError)
+    .addError(S3Error),
 );
 
 const BaseApi = HttpApi.make("Api")

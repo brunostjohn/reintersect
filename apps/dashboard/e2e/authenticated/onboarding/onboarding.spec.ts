@@ -24,10 +24,7 @@ test.describe("onboarding flows", () => {
   test("profile requires first name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    // Fill only last name, leave first name empty
-    await expect(page.getByLabel("Your first name")).toBeEnabled();
-    await page.getByLabel("Your last name").fill("User");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await completeProfileSetup(page, { firstName: "", lastName: "User" });
 
     // Should show validation error and stay on the same page
     await expect(page.getByText("Must not be empty")).toBeVisible();
@@ -39,10 +36,7 @@ test.describe("onboarding flows", () => {
   test("profile requires last name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    // Fill only first name, leave last name empty
-    await expect(page.getByLabel("Your first name")).toBeEnabled();
-    await page.getByLabel("Your first name").fill("Test");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await completeProfileSetup(page, { firstName: "Test", lastName: "" });
 
     // Should show validation error and stay on the same page
     await expect(page.getByText("Must not be empty")).toBeVisible();
