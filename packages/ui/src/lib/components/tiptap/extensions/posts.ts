@@ -9,6 +9,7 @@ import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
 import { EditorIdExtension } from "$lib/components/tiptap/editorIdExtension";
+import { EditorNavExtension } from "$lib/components/tiptap/editorNavigation";
 import { emojiSuggestion } from "$lib/components/tiptap/emoji";
 import { FileHandler, File as FileNode } from "$lib/components/tiptap/file";
 import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/file/handers";
@@ -31,6 +32,8 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
     placeholder = "Start typing or press '/' for commands...",
     bubbleMenuContainer = undefined,
     editorId = "",
+    onEscapeStart,
+    onEscapeEnd,
     contexts,
   } = config;
 
@@ -81,5 +84,9 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
         dragHandleWidth: 20,
       }),
     ),
+    EditorNavExtension.configure({
+      onEscapeStart,
+      onEscapeEnd,
+    }),
   ];
 };

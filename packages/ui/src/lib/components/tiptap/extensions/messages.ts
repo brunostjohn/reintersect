@@ -8,6 +8,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
 import { EditorIdExtension } from "$lib/components/tiptap/editorIdExtension";
+import { EditorNavExtension } from "$lib/components/tiptap/editorNavigation";
 import { emojiSuggestion } from "$lib/components/tiptap/emoji";
 import { FileHandler, File as FileNode } from "$lib/components/tiptap/file";
 import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/file/handers";
@@ -25,6 +26,8 @@ export const getMessagesExtensions = (config: ExtensionConfig) => {
   const {
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
+    onEscapeStart,
+    onEscapeEnd,
     contexts,
   } = config;
 
@@ -67,5 +70,9 @@ export const getMessagesExtensions = (config: ExtensionConfig) => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
+    EditorNavExtension.configure({
+      onEscapeStart,
+      onEscapeEnd,
+    }),
   ];
 };

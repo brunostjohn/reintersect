@@ -10,9 +10,10 @@
     slug: string;
     onRemove?: () => void;
     onSelectedTeamIsLegit?: () => void;
+    onArrowDownToNext?: () => void;
   }
 
-  const { slug, onRemove, onSelectedTeamIsLegit }: Props = $props();
+  const { slug, onRemove, onSelectedTeamIsLegit, onArrowDownToNext }: Props = $props();
 
   const teamQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
 
@@ -41,6 +42,12 @@
     if (e.key === "Backspace" || e.key === "Delete") {
       e.preventDefault();
       onRemove?.();
+    }
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      onArrowDownToNext?.();
     }
   };
 </script>

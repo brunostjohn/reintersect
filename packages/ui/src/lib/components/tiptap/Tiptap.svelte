@@ -19,6 +19,8 @@
     disableLinkBubbleMenu?: boolean;
     type: ExtensionType;
     saveKey?: string;
+    onEscapeStart?: () => void;
+    onEscapeEnd?: () => void;
   }
 </script>
 
@@ -45,6 +47,8 @@
     json = $bindable<JSONContent | null>(null),
     onFocusChange = () => {},
     onContentChange = () => {},
+    onEscapeStart,
+    onEscapeEnd,
     ignoreCmdEnter = false,
     disableDefaultExtensions = false,
     fuckYourPadding = false,
@@ -85,8 +89,8 @@
   let editorContainer: HTMLDivElement | null = $state(null);
   let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
-  export const focusEditor = () => {
-    editor?.commands.focus();
+  export const focusEditor = (pos: "start" | "end" | undefined = undefined) => {
+    editor?.commands.focus(pos);
   };
   export const blurEditor = () => editor?.commands.blur();
   export const getContent = () => editor?.getJSON();
@@ -120,6 +124,8 @@
             shiftEnterIsNewLine,
             editorId,
             saveKey,
+            onEscapeStart,
+            onEscapeEnd,
           }),
           ...appendIf(
             !disableBubbleMenu &&

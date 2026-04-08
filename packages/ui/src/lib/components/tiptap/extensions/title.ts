@@ -5,6 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { EditorIdExtension } from "$lib/components/tiptap/editorIdExtension";
+import { EditorNavExtension } from "$lib/components/tiptap/editorNavigation";
 import { emojiSuggestion } from "$lib/components/tiptap/emoji";
 import { ignoreCmdEnter } from "$lib/components/tiptap/ignoreCmdEnter";
 import { ignoreEnter } from "$lib/components/tiptap/ignoreEnter";
@@ -16,7 +17,13 @@ type ExtensionConfig = TiptapProps & {
 };
 
 export const getTitleExtensions = (config: ExtensionConfig) => {
-  const { placeholder = "What is this post about?", editorId = "", contexts } = config;
+  const {
+    placeholder = "What is this post about?",
+    editorId = "",
+    onEscapeStart,
+    onEscapeEnd,
+    contexts,
+  } = config;
 
   return [
     EditorIdExtension.configure({
@@ -44,5 +51,9 @@ export const getTitleExtensions = (config: ExtensionConfig) => {
     Emoji.configure({ suggestion: emojiSuggestion }),
     ignoreEnter,
     ignoreCmdEnter,
+    EditorNavExtension.configure({
+      onEscapeStart,
+      onEscapeEnd,
+    }),
   ];
 };
