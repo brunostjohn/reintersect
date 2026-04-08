@@ -44,7 +44,6 @@ import {
   RivetRoot,
   SentryProxy,
   TeamApiLive,
-  TestApiLive,
   UserApiLive,
   WorkspaceApiLive,
   WorkspaceRPCLive,
@@ -87,7 +86,6 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ZeroApiLive,
       UserApiLive,
       InviteApiLive,
-      process.env.IN_PLAYWRIGHT ? TestApiLive : Layer.empty,
     ),
   ),
 );

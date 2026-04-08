@@ -23,7 +23,7 @@ test.describe("invite flows", () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.goto(formatInviteUrl(invite));
+    await page.goto(formatInviteUrl(invite.id, invite.email));
 
     // Should show org info from the invite
     await expect(page.getByText("invited to join")).toBeVisible();
@@ -45,12 +45,12 @@ test.describe("invite flows", () => {
   test("expired invite shows expiration message and hides form", async ({ browser }) => {
     const email = `e2e-${createId()}@reintersect.com`;
     const invite = await createTestInvite({ email });
-    await expireTestInvite({ id: invite.id });
+    await expireTestInvite(invite.id);
 
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.goto(formatInviteUrl(invite));
+    await page.goto(formatInviteUrl(invite.id, invite.email));
 
     await expect(
       page.getByText("This invitation has expired. Please ask the inviter to send you a new one."),
@@ -81,7 +81,7 @@ test.describe("invite flows", () => {
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    await page.goto(formatInviteUrl(invite));
+    await page.goto(formatInviteUrl(invite.id, invite.email));
 
     // Email should be pre-filled with the invited email
     await expect(page.getByLabel("Email")).toHaveValue(invitedEmail);

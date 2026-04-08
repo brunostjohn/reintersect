@@ -1,7 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
-import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/testUser";
 
 const TEST_OTP = "111111";
 
@@ -44,21 +44,22 @@ export const uploadAndCropImage = async (page: Page, imagePath: string) => {
   await expect(cropButton).toBeHidden();
 };
 
+interface CompleteProfileSetupInfo {
+  page: Page;
+  firstName?: string;
+  lastName?: string;
+  image?: string;
+}
 /** Fills the /onboarding/you profile form and submits.
  *  Waits for form inputs to be enabled before filling.
  *  Optionally uploads a profile image (absolute path to an image file). */
-export const completeProfileSetup = async (
-  page: Page,
-  {
-    firstName = shortId(),
-    lastName = shortId(),
-    image,
-  }: { firstName?: string; lastName?: string; image?: string } = {},
-) => {
+export const completeProfileSetup = async ({
+  page,
+  firstName = shortId(),
+  lastName = shortId(),
+  image,
+}: CompleteProfileSetupInfo) => {
   await expect(page).toHaveURL(/\/onboarding\/you/);
-
-  // Let form hydrate
-  await page.waitForTimeout(200);
   await expect(page.getByLabel("Your first name")).toBeEnabled();
   await expect(page.getByLabel("Your last name")).toBeEnabled();
 
@@ -72,12 +73,18 @@ export const completeProfileSetup = async (
   return { firstName, lastName };
 };
 
+interface CompleteWorkspaceSetupInfo {
+  page: Page;
+  name?: string;
+  logo?: string;
+}
 /** Fills the /onboarding/workspace form and submits.
  *  Optionally uploads a workspace logo (absolute path to an image file). */
-export const completeWorkspaceSetup = async (
-  page: Page,
-  { name = `E2E Workspace ${shortId()}`, logo }: { name?: string; logo?: string } = {},
-) => {
+export const completeWorkspaceSetup = async ({
+  page,
+  name = `E2E Workspace ${shortId()}`,
+  logo,
+}: CompleteWorkspaceSetupInfo) => {
   await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
   if (logo) {
@@ -89,22 +96,23 @@ export const completeWorkspaceSetup = async (
   return { name };
 };
 
+interface AcceptOrgInviteInfo {
+  page: Page;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+}
 /** Follows an invite link, logs in via OTP, completes profile onboarding if needed,
  *  and lands on the home page. Handles both new users (no name) and existing users.
  *  Returns the profile names used. */
 export const acceptOrgInvite = async ({
   page,
   email,
-  firstName,
-  lastName,
-}: {
-  page: Page;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-}) => {
-  const invite = await getTestInviteByEmail({ email });
-  await page.goto(formatInviteUrl(invite));
+  firstName = shortId(),
+  lastName = shortId(),
+}: AcceptOrgInviteInfo) => {
+  const invite = await getTestInviteByEmail(email);
+  await page.goto(formatInviteUrl(invite.id, invite.email));
 
   await expect(page.getByText("invited to join")).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveValue(invite.email);
@@ -119,10 +127,17 @@ export const acceptOrgInvite = async ({
   await page.waitForURL(/\/(onboarding\/you|auth\/(pick-org|no-subscription))?$/);
 
   if (page.url().includes("/onboarding/you")) {
-    profile = await completeProfileSetup(page, { firstName, lastName });
+    profile = await completeProfileSetup({ page, firstName, lastName });
     // After profile, YouForm routes to / (if orgs exist) or /onboarding/workspace.
     // AuthGuard at / may then redirect to /auth/pick-org or /auth/no-subscription.
     await page.waitForURL(/\/(auth\/(pick-org|no-subscription))?$/);
+  }
+
+  if (page.url().includes("/auth/pick-org")) {
+    // Wait for org list to load, then pick the first org button (not the sign-out button)
+    await expect(page.getByText("Please pick an organisation")).toBeVisible();
+    await page.locator("button.group").first().click();
+    await page.waitForURL(/\/(auth\/no-subscription)?$/);
   }
 
   await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);

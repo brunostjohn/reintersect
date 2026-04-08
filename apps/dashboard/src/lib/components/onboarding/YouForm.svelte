@@ -15,7 +15,6 @@
   import { createAuthQuery } from "$lib/components/authQuery";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
-  import { useZero } from "$lib/components/zero";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
 
@@ -35,7 +34,7 @@
   }: Props = $props();
 
   const qc = useQueryClient();
-  const z = useZero();
+
   const youMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["onboarding", "you"],
@@ -63,7 +62,7 @@
   const authQuery = createAuthQuery();
 
   const signOut = async () => {
-    await handleSignOut(qc, z);
+    await handleSignOut(qc);
   };
 
   const getInviteMutation = createMutation(() =>

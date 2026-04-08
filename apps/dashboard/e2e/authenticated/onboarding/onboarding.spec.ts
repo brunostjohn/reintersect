@@ -13,8 +13,8 @@ test.describe("onboarding flows", () => {
   test("bare user goes through profile and workspace setup", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup(page);
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, name: "Test Workspace" });
 
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
@@ -24,7 +24,7 @@ test.describe("onboarding flows", () => {
   test("profile requires first name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "", lastName: "User" });
+    await completeProfileSetup({ page, firstName: "", lastName: "User" });
 
     // Should show validation error and stay on the same page
     await expect(page.getByText("Must not be empty")).toBeVisible();
@@ -36,7 +36,7 @@ test.describe("onboarding flows", () => {
   test("profile requires last name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "Test", lastName: "" });
+    await completeProfileSetup({ page, firstName: "Test", lastName: "" });
 
     // Should show validation error and stay on the same page
     await expect(page.getByText("Must not be empty")).toBeVisible();
@@ -62,7 +62,7 @@ test.describe("onboarding flows", () => {
   test("whitespace-only workspace name is rejected", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
     await page.getByLabel("Your workspace's name").fill("   ");
@@ -77,7 +77,7 @@ test.describe("onboarding flows", () => {
   test("workspace requires a name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
     // Try to submit with empty name
@@ -94,8 +94,8 @@ test.describe("onboarding flows", () => {
     const { page, context } = await loginAsBareUser(browser);
 
     // Complete full onboarding
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup(page);
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, name: "Test Workspace" });
     await expect(page).toHaveURL("/auth/no-subscription");
 
     // Try to revisit /onboarding/you — layout guard should redirect to /
@@ -112,8 +112,8 @@ test.describe("onboarding flows", () => {
     const { page, context, email } = await loginAsBareUser(browser);
 
     // Complete onboarding with own workspace
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup(page);
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, name: "Test Workspace" });
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
     // Close the first session — navigate to pick-org first, then sign out

@@ -54,7 +54,7 @@ test.describe("waitlist flows", () => {
     await expect(page).toHaveURL(/\/auth\/waitlist/);
 
     // Accept the waitlist entry via test API
-    await acceptTestWaitlist({ email });
+    await acceptTestWaitlist(email);
 
     // Now the user should be able to proceed past the waitlist check
     await page.goto("/auth");

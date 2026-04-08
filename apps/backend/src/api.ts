@@ -29,7 +29,6 @@ import {
   OrgMiddleware,
   OrgSchema,
   PaidMiddleware,
-  PlaywrightMiddleware,
   SessionSchema,
   UserSchema,
 } from "@/middleware/definitions";
@@ -309,73 +308,6 @@ export const UserApi = HttpApiGroup.make("User").add(
     .addError(MeilisearchError),
 );
 
-export const TestApi = HttpApiGroup.make("Test")
-  .add(
-    HttpApiEndpoint.post("createTestMember", "/test/create-member")
-      .setPayload(
-        Schema.Struct({
-          email: Schema.String,
-          firstName: Schema.String,
-          lastName: Schema.String,
-          organizationId: Schema.String,
-        }),
-      )
-      .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(GenericError),
-  )
-  .add(
-    HttpApiEndpoint.post("createTestBareUser", "/test/create-bare-user")
-      .setPayload(Schema.Struct({ email: Schema.String }))
-      .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(GenericError),
-  )
-  .add(
-    HttpApiEndpoint.post("createTestInvite", "/test/create-invite")
-      .setPayload(
-        Schema.Struct({
-          email: Schema.String,
-          organizationId: Schema.String,
-          inviterId: Schema.String,
-          expiresAt: Schema.optional(Schema.Number),
-        }),
-      )
-      .addSuccess(
-        Schema.Struct({
-          id: Schema.String,
-          email: Schema.String,
-          organizationId: Schema.String,
-          expiresAt: Schema.Number,
-        }),
-      )
-      .addError(GenericError),
-  )
-  .add(
-    HttpApiEndpoint.post("expireTestInvite", "/test/expire-invite")
-      .setPayload(Schema.Struct({ id: Schema.String }))
-      .addSuccess(Schema.Struct({ id: Schema.String }))
-      .addError(GenericError),
-  )
-  .add(
-    HttpApiEndpoint.post("acceptTestWaitlist", "/test/accept-waitlist")
-      .setPayload(Schema.Struct({ email: Schema.String }))
-      .addSuccess(Schema.Struct({ email: Schema.String }))
-      .addError(GenericError),
-  )
-  .add(
-    HttpApiEndpoint.post("getTestInviteByEmail", "/test/get-invite-by-email")
-      .setPayload(Schema.Struct({ email: Schema.String }))
-      .addSuccess(
-        Schema.Struct({
-          id: Schema.String,
-          email: Schema.String,
-          organizationId: Schema.String,
-          expiresAt: Schema.Number,
-        }),
-      )
-      .addError(GenericError),
-  )
-  .middleware(PlaywrightMiddleware);
-
 export const InviteApi = HttpApiGroup.make("Invite").add(
   HttpApiEndpoint.get("getInviteInfo", "/invite/:id")
     .setPath(
@@ -397,7 +329,7 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
     .addError(S3Error),
 );
 
-const BaseApi = HttpApi.make("Api")
+export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
   .add(MemberApi)
@@ -407,7 +339,3 @@ const BaseApi = HttpApi.make("Api")
   .add(ZeroApi)
   .add(UserApi)
   .add(InviteApi);
-
-// Evil: im coming back for you!
-export const Api =
-  typeof process !== "undefined" && process?.env?.IN_PLAYWRIGHT ? BaseApi.add(TestApi) : BaseApi;
