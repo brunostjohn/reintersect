@@ -368,7 +368,6 @@ jobs:
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
-          
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
     needs: [setup-e2e-shards]
@@ -443,6 +442,9 @@ jobs:
           key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-playwright-browsers-
+      - name: Set up Playwright 🎭
+        if: steps.cache-playwright.outputs.cache-hit != 'true'
+        run: cd apps/dashboard && pnpm playwright install --with-deps
       - name: Run e2e tests 🧪
         run: pnpm e2e:ci:sharded
         env:
