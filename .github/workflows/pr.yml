@@ -34,7 +34,7 @@ jobs:
 
   check-migrations:
     name: Check if migrations have been generated 📝
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     if: ${{ !github.event.pull_request.draft }}
     permissions:
       contents: read
@@ -126,7 +126,7 @@ jobs:
 
   lint:
     name: Lint 📝
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -146,7 +146,7 @@ jobs:
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
         name: Checkout 🔍
@@ -197,16 +197,16 @@ jobs:
       matrix:
         os:
           [
-            blacksmith-32vcpu-windows-2025,
+            blacksmith-4vcpu-windows-2025,
             warp-macos-26-arm64-6x,
-            blacksmith-32vcpu-ubuntu-2404,
+            blacksmith-4vcpu-ubuntu-2404,
           ]
         include:
-          - os: blacksmith-32vcpu-windows-2025
+          - os: blacksmith-4vcpu-windows-2025
             platform: win32
           - os: warp-macos-26-arm64-6x
             platform: darwin
-          - os: blacksmith-32vcpu-ubuntu-2404
+          - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -302,7 +302,7 @@ jobs:
 
   run-unit-tests:
     name: Run unit tests 🧪
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -369,10 +369,49 @@ jobs:
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
 
+  setup-playwright:
+    name: Setup Playwright browsers 🎭
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v5
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v3
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Cache Playwright browsers 💾
+        id: cache-playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-browsers-
+      - name: Install Playwright browsers 🎭
+        if: steps.cache-playwright.outputs.cache-hit != 'true'
+        run: cd apps/dashboard && pnpm playwright install --with-deps
+
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
-    needs: [setup-e2e-shards]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    needs: [setup-e2e-shards, setup-playwright]
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -445,7 +484,7 @@ jobs:
             ${{ runner.os }}-playwright-browsers-
       - name: Set up Playwright 🎭
         if: steps.cache-playwright.outputs.cache-hit != 'true'
-        run: cd apps/dashboard && pnpm playwright install
+        run: cd apps/dashboard && pnpm playwright install --with-deps
       - name: Run e2e tests 🧪
         run: pnpm e2e:ci:sharded
         env:
@@ -468,7 +507,7 @@ jobs:
     name: Merge e2e reports 📊
     if: ${{ !cancelled() }}
     needs: [run-e2e-tests]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -582,7 +621,7 @@ jobs:
   svelte-typechecks:
     name: Svelte typechecks 📝
     needs: [discover-projects]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -628,7 +667,7 @@ jobs:
   typescript-typechecks:
     name: TypeScript typechecks 📝
     needs: [discover-projects]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
