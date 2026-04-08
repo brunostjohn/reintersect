@@ -15,6 +15,7 @@
   import { createAuthQuery } from "$lib/components/authQuery";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
+  import { useZero } from "$lib/components/zero";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
 
@@ -34,6 +35,7 @@
   }: Props = $props();
 
   const qc = useQueryClient();
+  const z = useZero();
   const youMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["onboarding", "you"],
@@ -61,7 +63,7 @@
   const authQuery = createAuthQuery();
 
   const signOut = async () => {
-    await handleSignOut(qc);
+    await handleSignOut(qc, z);
   };
 
   const getInviteMutation = createMutation(() =>
@@ -227,10 +229,10 @@
         {/if}
       </Form.Button>
 
-      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+      <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
         <button
           type="button"
-          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
           onclick={signOut}
         >
           <ArrowLeftIcon class="size-4" />

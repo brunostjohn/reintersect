@@ -9,9 +9,10 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
+  import { useZero } from "$lib/components/zero";
 
   const qc = useQueryClient();
-
+  const z = useZero();
   const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
     queryFn: async () => {
@@ -96,7 +97,7 @@
         <div class="text-center text-sm text-red-500">"Failed to get organizations"</div>
       {/if}
 
-      <div class="text-center text-sm text-muted-foreground pt-4">
+      <div class="pt-4 text-center text-sm text-muted-foreground">
         <p>
           If you don't see the organization you're looking for, check your email for an invitation,
           or contact your administrator to be invited.
@@ -106,7 +107,7 @@
       <button
         type="button"
         class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
-        onclick={() => handleSignOut(qc)}
+        onclick={() => handleSignOut(qc, z)}
       >
         <ArrowLeftIcon class="size-4" />
         Sign out

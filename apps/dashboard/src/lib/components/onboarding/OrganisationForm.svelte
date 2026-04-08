@@ -13,6 +13,7 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
+  import { useZero } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
@@ -26,7 +27,7 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-
+  const z = useZero();
   const authQuery = createAuthQuery();
 
   const createOrgMutation = createMutation(() =>
@@ -75,7 +76,7 @@
   });
 
   const signOut = async () => {
-    await handleSignOut(qc);
+    await handleSignOut(qc, z);
   };
 
   const { form: formData, enhance, delayed } = form;
@@ -154,10 +155,10 @@
         {/if}
       </Form.Button>
 
-      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+      <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
         <button
           type="button"
-          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
           onclick={signOut}
         >
           <ArrowLeftIcon class="size-4" />

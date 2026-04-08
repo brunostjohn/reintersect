@@ -12,10 +12,12 @@
   import { LogoOnly } from "$lib/components";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
+  import { useZero } from "$lib/components/zero";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
   const qc = useQueryClient();
+  const z = useZero();
 
   const handleSubscribe = async () => {
     const { data, error: orgError } = await auth.organization.getActiveMember();
@@ -62,7 +64,7 @@
   };
 
   const signOut = async () => {
-    await handleSignOut(qc);
+    await handleSignOut(qc, z);
   };
 </script>
 
