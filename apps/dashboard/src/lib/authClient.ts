@@ -6,6 +6,7 @@
 import type { Auth } from "@reintersect/backend/auth";
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { AccessControl } from "better-auth/plugins/access";
+import type { Z } from "./components/zero/Z.svelte";
 import { apiKeyClient } from "@better-auth/api-key/client";
 import { electronProxyClient } from "@better-auth/electron/proxy";
 import { passkeyClient } from "@better-auth/passkey/client";
@@ -90,20 +91,19 @@ export const auth = createAuthClient({
   },
 });
 
-export const handleSignOut = async (qc: QueryClient) => {
-  const { error } = await auth.signOut({
+export const handleSignOut = async (qc: QueryClient, z: Z) => {
+  await auth.signOut({
     fetchOptions: {
       onError: () => void toast.error("Failed to sign out"),
 
       onSuccess: () => void toast.success("Signed out!"),
     },
   });
-  if (error) {
-    toast.error("Failed to sign out");
-  }
 
   await qc.invalidateQueries({ queryKey: ["authContext"] });
   await qc.refetchQueries({ queryKey: ["authContext"] });
+
+  await z.close();
 
   const { errors } = await dropAllDatabases();
   if (errors.length > 0) {
