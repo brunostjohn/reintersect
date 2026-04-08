@@ -74,6 +74,7 @@ describe("[zero.client] member.updateProfile", () => {
         expect(updatedUser.firstName).toBe("OnlyFirst");
         expect(updatedUser.lastName).toBe(originalUser.lastName);
         expect(updatedUser.name).toBe(`OnlyFirst ${originalUser.lastName}`);
+        // test comment
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
