@@ -111,29 +111,20 @@
   let titleContent = $state<JSONContent | null>(null);
   let content = $state<JSONContent | null>(null);
 
-  const handleTitleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      editorRef?.focusEditor();
-    }
-
-    if ((e.key === "ArrowLeft" && titleEditorRef?.isEmpty()) || e.key === "ArrowUp") {
-      e.preventDefault();
-
-      if (teamInputRef) {
-        teamInputRef.focus();
-      }
-
-      if (selectedTeamRef) {
-        selectedTeamRef.focus();
-      }
-    }
-  };
-
   const handleSubmitKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey && e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       handleSubmit();
+      return;
+    }
+  };
+
+  const handleContentKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter" && !e.metaKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      editorRef?.focusEditor();
     }
   };
 
@@ -255,9 +246,14 @@
           onRemove={handleTeamRemove}
           onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
           bind:this={selectedTeamRef}
+          onArrowDownToNext={() => titleEditorRef?.focusEditor()}
         />
       {:else}
-        <TeamInput bind:this={teamInputRef} onSelect={handleTeamSelect} />
+        <TeamInput
+          bind:this={teamInputRef}
+          onSelect={handleTeamSelect}
+          onArrowDownToNext={() => titleEditorRef?.focusEditor()}
+        />
       {/if}
     {/key}
 
@@ -277,20 +273,32 @@
         type="title"
         saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
+        onEscapeStart={() => {
+          teamInputRef?.focus();
+          selectedTeamRef?.focus();
+        }}
+        onEscapeEnd={() => {
+          editorRef?.focusEditor("start");
+        }}
       />
 
       <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
-        <Tiptap
-          {...testIdProps("contentEditor")}
-          onContentChange={recalculateIsSubmittable}
-          json={content}
-          bind:this={editorRef}
-          ignoreCmdEnter
-          type="posts"
-          saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
-          disableBubbleMenu
-          class="w-full min-w-0 flex-1 pr-2 [flex-basis:max-content]"
-        />
+        <div class="contents" onkeydown={handleContentKeyDown}>
+          <Tiptap
+            {...testIdProps("contentEditor")}
+            onContentChange={recalculateIsSubmittable}
+            json={content}
+            bind:this={editorRef}
+            ignoreCmdEnter
+            type="posts"
+            saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+            disableBubbleMenu
+            class="w-full min-w-0 flex-1 pr-2 [flex-basis:max-content]"
+            onEscapeStart={() => {
+              titleEditorRef?.focusEditor("end");
+            }}
+          />
+        </div>
       </ScrollArea.Root>
     </div>
     <div class="flex justify-end">
