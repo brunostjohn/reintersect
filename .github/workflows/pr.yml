@@ -368,49 +368,10 @@ jobs:
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
-
-  setup-playwright:
-    name: Setup Playwright browsers 🎭
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    steps:
-      - uses: actions/checkout@v5
-        name: Checkout 🔍
-      - name: Install Node 🌍
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-          corepack enable
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - name: Cache Playwright browsers 💾
-        id: cache-playwright
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-browsers-
-      - name: Install Playwright browsers 🎭
-        if: steps.cache-playwright.outputs.cache-hit != 'true'
-        run: cd apps/dashboard && pnpm playwright install --with-deps
-
+          
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
-    needs: [setup-e2e-shards, setup-playwright]
+    needs: [setup-e2e-shards]
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
