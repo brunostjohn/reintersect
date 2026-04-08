@@ -14,7 +14,7 @@ test.describe("onboarding flows", () => {
     const { page, context } = await loginAsBareUser(browser);
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup({ page, name: "Test Workspace" });
+    await completeWorkspaceSetup({ page });
 
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
@@ -95,7 +95,7 @@ test.describe("onboarding flows", () => {
 
     // Complete full onboarding
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup({ page, name: "Test Workspace" });
+    await completeWorkspaceSetup({ page });
     await expect(page).toHaveURL("/auth/no-subscription");
 
     // Try to revisit /onboarding/you — layout guard should redirect to /
@@ -113,7 +113,7 @@ test.describe("onboarding flows", () => {
 
     // Complete onboarding with own workspace
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup({ page, name: "Test Workspace" });
+    await completeWorkspaceSetup({ page });
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
     // Close the first session — navigate to pick-org first, then sign out
@@ -144,8 +144,8 @@ test.describe("onboarding flows", () => {
     const { page, context, email } = await loginAsBareUser(browser);
 
     // Complete onboarding with own workspace
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
-    await completeWorkspaceSetup(page);
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page });
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
     await inviteMemberToWorkspace({
@@ -164,13 +164,14 @@ test.describe("onboarding flows", () => {
   test("profile setup with image upload", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, {
+    await completeProfileSetup({
+      page,
       firstName: "Test",
       lastName: "User",
       image: resolve("e2e/assets/gooseProfile.png"),
     });
 
-    await completeWorkspaceSetup(page);
+    await completeWorkspaceSetup({ page });
 
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
@@ -180,9 +181,9 @@ test.describe("onboarding flows", () => {
   test("workspace setup with logo upload", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, { firstName: "Test", lastName: "User" });
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
 
-    await completeWorkspaceSetup(page, { logo: resolve("e2e/assets/gooseProfile.png") });
+    await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 
@@ -192,13 +193,14 @@ test.describe("onboarding flows", () => {
   test("profile and workspace setup both with images", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup(page, {
+    await completeProfileSetup({
+      page,
       firstName: "Test",
       lastName: "User",
       image: resolve("e2e/assets/gooseProfile.png"),
     });
 
-    await completeWorkspaceSetup(page, { logo: resolve("e2e/assets/gooseProfile.png") });
+    await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
     await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
 

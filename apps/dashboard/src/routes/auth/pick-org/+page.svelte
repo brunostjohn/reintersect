@@ -9,10 +9,8 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
-  import { useZero } from "$lib/components/zero";
 
   const qc = useQueryClient();
-  const z = useZero();
   const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
     queryFn: async () => {
@@ -107,7 +105,7 @@
       <button
         type="button"
         class="mx-auto mt-4 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
-        onclick={() => handleSignOut(qc, z)}
+        onclick={() => handleSignOut(qc)}
       >
         <ArrowLeftIcon class="size-4" />
         Sign out

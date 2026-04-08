@@ -10,15 +10,13 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
-  import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { createAuthQuery } from "$lib/components/authQuery";
+  import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
-  import { useZero } from "$lib/components/zero";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
   const qc = useQueryClient();
-  const z = useZero();
 
   const authQuery = createAuthQuery();
   const activeOrgId = $derived(authQuery.data?.member?.organizationId);
@@ -81,7 +79,7 @@
   };
 
   const signOut = async () => {
-    await handleSignOut(qc, z);
+    await handleSignOut(qc);
   };
 </script>
 

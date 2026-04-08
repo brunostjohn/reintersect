@@ -13,7 +13,6 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
-  import { useZero } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
@@ -27,7 +26,6 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-  const z = useZero();
   const authQuery = createAuthQuery();
 
   const createOrgMutation = createMutation(() =>
@@ -76,7 +74,7 @@
   });
 
   const signOut = async () => {
-    await handleSignOut(qc, z);
+    await handleSignOut(qc);
   };
 
   const { form: formData, enhance, delayed } = form;
