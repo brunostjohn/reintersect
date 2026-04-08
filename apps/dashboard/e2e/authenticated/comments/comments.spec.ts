@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import {
   addMemberToCircle,
   deleteCircle,
+  fillEditor,
   makeCircle,
   makePost,
   shortId,
@@ -195,11 +196,8 @@ test.describe
       const content = `Keyboard shortcut comment ${shortId()}`;
 
       const composer = adminPage.locator("svelte=CreateNewPostReply");
-      const editor = composer.locator("[contenteditable]");
 
-      await expect(editor).toBeVisible();
-      await editor.fill(content);
-      await editor.focus();
+      await fillEditor({ locator: composer, text: content });
 
       const sendButton = composer.getByTestId("sendReplyButton");
       await expect(sendButton).toBeEnabled();
