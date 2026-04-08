@@ -1,12 +1,11 @@
-import { createId } from "@paralleldrive/cuid2";
 import { expect } from "@playwright/test";
-import { navigateToPerson, sendMessage, test } from "$e2e/fixtures";
+import { navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
 
 test.describe("Sending messages", () => {
   test("admin can send a message to a user", async ({ adminPage }) => {
     await navigateToPerson({ page: adminPage, personName: "Fabia" });
 
-    const content = `Hello from admin ${createId()}`;
+    const content = `Hello from admin ${shortId()}`;
     await sendMessage({ page: adminPage, content });
 
     await expect(adminPage.getByText(content)).toBeVisible();
@@ -15,7 +14,7 @@ test.describe("Sending messages", () => {
   test("user receives a message sent by admin", async ({ adminPage, userPage }) => {
     await navigateToPerson({ page: adminPage, personName: "Fabia" });
 
-    const content = `Cross-user msg ${createId()}`;
+    const content = `Cross-user msg ${shortId()}`;
     await sendMessage({ page: adminPage, content });
 
     await navigateToPerson({ page: userPage, personName: "Bruno" });
@@ -24,8 +23,8 @@ test.describe("Sending messages", () => {
   });
 
   test("both users can exchange messages", async ({ adminPage, userPage }) => {
-    const adminMsg = `Admin says ${createId()}`;
-    const userMsg = `User says ${createId()}`;
+    const adminMsg = `Admin says ${shortId()}`;
+    const userMsg = `User says ${shortId()}`;
 
     await navigateToPerson({ page: adminPage, personName: "Fabia" });
     await sendMessage({ page: adminPage, content: adminMsg });

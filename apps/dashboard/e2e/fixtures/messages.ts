@@ -1,10 +1,8 @@
 import { expect, type Page } from "@playwright/test";
+import { fillEditor } from "./tiptap";
 
 export const sendMessage = async ({ page, content }: { page: Page; content: string }) => {
-  const editor = page.locator("[contenteditable=true]");
-  await expect(editor).toBeVisible({ timeout: 15_000 });
-  await editor.click();
-  await editor.fill(content);
+  await fillEditor({ locator: page.locator("body"), text: content });
   await page.keyboard.press("Enter");
 
   await expect(page.getByText(content)).toBeVisible({ timeout: 15_000 });

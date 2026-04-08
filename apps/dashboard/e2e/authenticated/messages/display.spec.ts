@@ -1,6 +1,5 @@
-import { createId } from "@paralleldrive/cuid2";
 import { expect } from "@playwright/test";
-import { navigateToPerson, sendMessage, test } from "$e2e/fixtures";
+import { navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
 
 test.describe("Message display", () => {
   test("empty conversation shows placeholder text", async ({ adminPage }) => {
@@ -18,7 +17,7 @@ test.describe("Message display", () => {
   }) => {
     await navigateToPerson({ page: adminPage, personName: "Fabia" });
 
-    const content = `Grouped msg ${createId()}`;
+    const content = `Grouped msg ${shortId()}`;
     await sendMessage({ page: adminPage, content });
 
     await navigateToPerson({ page: userPage, personName: "Bruno" });

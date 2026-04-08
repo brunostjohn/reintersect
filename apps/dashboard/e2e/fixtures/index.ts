@@ -8,4 +8,5 @@ export * from "./posts";
 export * from "./shortId";
 export * from "./svelteLocator";
 export * from "./testUser";
+export * from "./tiptap";
 export * from "./users";
