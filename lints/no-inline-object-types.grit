@@ -6,7 +6,7 @@
 // Suppress per-line with: // biome-ignore plugin/no-inline-object-types: <reason>
 
 TsObjectType() as $obj where {
-  $obj <: within JsFormalParameter(),
+  $obj <: within JsFormalParameter() ,
   not { $obj <: within TsTypeArguments() },
   register_diagnostic(span=$obj, message="Extract inline object type to a named interface or type alias.", severity="warning")
 }

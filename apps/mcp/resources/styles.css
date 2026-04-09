@@ -10,7 +10,9 @@
   --color-scheme: light dark;
 }
 
-@variant dark (&:where(.dark, .dark *));
+@variant dark 
+(
+&:where(.dark, .dark *));
 
 :root {
   --radius: 0.625rem;

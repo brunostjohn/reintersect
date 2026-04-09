@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { queries } from "@reintersect/backend/zero";
+  import { Facehash } from "@reintersect/facehash";
   import { Avatar, cn } from "@reintersect/ui";
   import { getContext } from "svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
   import { wrapApollo } from "$lib/utils";
-  import { Facehash } from "@reintersect/facehash";
 
   interface Props {
     placeholderClass?: string;
@@ -17,7 +17,7 @@
 
   const personQuery = useZeroQuery((ctx) => queries.people.person({ memberId, orgId: ctx.orgId }));
   const initials = $derived(
-    `${personQuery.current?.user?.firstName?.[0] ?? ""}${personQuery.current?.user?.lastName?.[0] ?? ""}`
+    `${personQuery.current?.user?.firstName?.[0] ?? ""}${personQuery.current?.user?.lastName?.[0] ?? ""}`,
   );
 </script>
 
