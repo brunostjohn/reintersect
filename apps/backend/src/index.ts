@@ -24,16 +24,17 @@ import { LoggerLayer } from "@/log";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
 import {
   AssetApiLive,
+  AuthOAuthAuthorizationServer,
+  AuthOAuthProtectedResource,
   BetterAuth,
   Health,
+  InviteApiLive,
   InviteRPCLive,
-  //   MCP,
-  // MCPRoot,
   MemberApiLive,
   MemberRPCLive,
   NotificationRPCLive,
-  // OAuthAuthorizationServer,
-  // OAuthProtectedResource,
+  OAuthAuthorizationServer,
+  OAuthProtectedResource,
   OnboardingApiLive,
   OrganisationApiLive,
   OrganisationRPCLive,
@@ -43,7 +44,6 @@ import {
   RivetRoot,
   SentryProxy,
   TeamApiLive,
-  TestApiLive,
   UserApiLive,
   WorkspaceApiLive,
   WorkspaceRPCLive,
@@ -85,7 +85,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       WorkspaceApiLive,
       ZeroApiLive,
       UserApiLive,
-      process.env.IN_PLAYWRIGHT ? TestApiLive : Layer.empty,
+      InviteApiLive,
     ),
   ),
 );
@@ -99,10 +99,10 @@ const DocsRoute = dev
 
 const AdditionalRoutes = HttpLayerRouter.addAll([
   BetterAuth,
-  // OAuthAuthorizationServer,
-  // OAuthProtectedResource,
-  // MCP,
-  // MCPRoot,
+  OAuthAuthorizationServer,
+  AuthOAuthAuthorizationServer,
+  AuthOAuthProtectedResource,
+  OAuthProtectedResource,
   Rivet,
   RivetRoot,
   Health,
@@ -114,7 +114,10 @@ const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPC
   Layer.provide(
     HttpLayerRouter.cors({
       allowedOrigins: dev
-        ? [`http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`]
+        ? [
+            `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
+            "http://localhost:4000",
+          ]
         : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,

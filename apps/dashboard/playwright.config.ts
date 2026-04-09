@@ -27,12 +27,16 @@ const COMMON_BACKEND_ENV = {
   APP_STAGE: "local-dev",
 };
 
+// Make the E2E DATABASE_URL available to test fixtures (e.g. db.ts) that run
+// inside the Playwright test-runner process, not inside a webServer child.
+process.env.DATABASE_URL = COMMON_BACKEND_ENV.DATABASE_URL;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 2 : undefined,
   globalSetup: process.env.KNIP_RUNNING ? undefined : require.resolve("./e2e/setup/global.setup"),
   globalTeardown: process.env.KNIP_RUNNING
     ? undefined

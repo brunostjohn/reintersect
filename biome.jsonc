@@ -9,7 +9,8 @@
     "./lints/no-data-tagged-error.grit",
     "./lints/enforce-zero-camel-case.grit",
     "./lints/enforce-actor-camel-case.grit",
-    "./lints/no-export-let.grit"
+    "./lints/no-export-let.grit",
+    "./lints/no-inline-object-types.grit"
   ],
   "javascript": {
     "globals": ["Bun"]
@@ -220,7 +221,8 @@
         "**/.storybook/**/*.ts",
         "**/.storybook/**/*.js",
         "packages/emails/src/**/*.ts",
-        "packages/emails/src/**/*.tsx"
+        "packages/emails/src/**/*.tsx",
+        "apps/mcp/resources/**/widget.tsx"
       ],
       "linter": {
         "rules": {
@@ -268,6 +270,16 @@
         "./lints/no-svelte-hooks-outside-constructor.grit",
         "./lints/no-svelte-hooks-in-non-svelte-ts.grit"
       ]
+    },
+    {
+      "includes": ["apps/mcp/**/*.tsx"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noArrayIndexKey": "off"
+          }
+        }
+      }
     },
     {
       "includes": ["**/*.tsx"],

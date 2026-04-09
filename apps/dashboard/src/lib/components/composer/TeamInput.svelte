@@ -6,9 +6,10 @@
 
   interface Props {
     onSelect: (slug: string) => void;
+    onArrowDownToNext?: () => void;
   }
 
-  const { onSelect }: Props = $props();
+  const { onSelect, onArrowDownToNext }: Props = $props();
 
   let contentRef: HTMLDivElement = $state(null)!;
   let inputRef: HTMLInputElement = $state(null)!;
@@ -42,6 +43,12 @@
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") {
+      if (!show && onArrowDownToNext) {
+        e.preventDefault();
+        e.stopPropagation();
+        onArrowDownToNext();
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       commandRef.updateSelectedByItem(1);

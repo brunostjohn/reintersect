@@ -2,6 +2,8 @@
 /// <reference types="@better-auth/core" />
 /// <reference types="@better-fetch/fetch" />
 /// <reference types="better-call" />
+/// <reference types="better-auth" />
+/// <reference types="better-auth/plugins" />
 
 import { randomInt } from "node:crypto";
 import { electron } from "@better-auth/electron";
@@ -14,7 +16,7 @@ import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { customSession, emailOTP, organization } from "better-auth/plugins";
+import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
 import { Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
@@ -74,6 +76,26 @@ export const auth = betterAuth({
   secondaryStorage,
   plugins: [
     expo(),
+    mcp({
+      loginPage: `${appUrl}/auth/mcp`,
+      oidcConfig: {
+        loginPage: `${appUrl}/auth/mcp`,
+        schema: {
+          oauthAccessToken: {
+            modelName: "OAuthAccessToken",
+          },
+          oauthApplication: {
+            modelName: "OAuthApplication",
+            fields: {
+              redirectUrls: "redirectURLs",
+            },
+          },
+          oauthConsent: {
+            modelName: "OAuthConsent",
+          },
+        },
+      },
+    }),
     waitlistPlugin(),
     customSession(async ({ user, session }) => {
       const orgId =
@@ -178,6 +200,16 @@ export const auth = betterAuth({
         },
       }) =>
         Effect.gen(function* () {
+          if (dev) {
+            yield* Effect.log("Skipping sending org invite email to dev user", {
+              email,
+              organization,
+              id,
+              link: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
+            });
+            return;
+          }
+
           const schedule = yield* BackgroundJobs;
 
           yield* schedule("send-org-invite-email", {
@@ -185,7 +217,7 @@ export const auth = betterAuth({
               email,
               organization,
               id,
-              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`,
+              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
               inviterName: `${firstName} ${lastName}`,
               organizationName: organization.name,
             },
@@ -348,6 +380,15 @@ export const auth = betterAuth({
         }
 
         await Effect.gen(function* () {
+          if (dev) {
+            yield* Effect.log("Skipping sending verification OTP to dev user", {
+              email,
+              otp,
+              type,
+            });
+            return;
+          }
+
           const schedule = yield* BackgroundJobs;
 
           yield* Effect.log("Sending verification OTP to background jobs");
@@ -495,14 +536,23 @@ export const auth = betterAuth({
           typeof ctx.body.organizationId === "string" &&
           ctx.context.returned
         ) {
-          const { organizationId } = ctx.body;
-          const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
+          try {
+            const { organizationId } = ctx.body;
+            const { user } = (await getSessionFromCtx(ctx)) ?? { user: null };
 
-          if (!user?.id) return;
+            if (!user?.id) return;
 
-          await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
+            await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
 
-          return ctx.context.returned;
+            return ctx.context.returned;
+          } catch (error) {
+            captureException(error);
+            log.error(
+              { error, body: ctx.body },
+              "Failed to set last organization in middleware hook",
+            );
+            return ctx.context.returned;
+          }
         }
 
         if (ctx.path !== "/get-session") {

@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
+import { createTestUser } from "$e2e/fixtures/db";
 import { test as base } from "$e2e/fixtures/extendedTest";
-import { createTestUser } from "$e2e/fixtures/testUser";
 
 export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
   const context = await browser.newContext();
@@ -57,6 +57,7 @@ export const test = base.extend<{
   testUser: async ({}, use) => {
     const user = await createTestUser();
     await use(user);
+    await user.deleteUser();
   },
   testUserContext: async ({ browser, testUser }, use) => {
     const context = await browser.newContext();

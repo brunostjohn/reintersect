@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { shortId } from "./shortId";
+import { fillEditor } from "./tiptap";
 
 export const makePost = async ({
   page,
@@ -27,14 +28,14 @@ export const makePost = async ({
   await page.getByTestId("circleComposerButton").click();
 
   await page.getByRole("dialog").waitFor();
-  const titleEditor = page.getByTestId("titleEditor").locator("[contenteditable]");
-  const contentEditor = page.getByTestId("contentEditor").locator("[contenteditable]");
+  const titleEditor = page.getByTestId("titleEditor");
+  const contentEditor = page.getByTestId("contentEditor");
 
   const btn = page.getByRole("button", { name: /^Start Conversation/ });
 
-  await titleEditor.fill(title);
+  await fillEditor({ locator: titleEditor, text: title });
   await expect(btn).toBeDisabled();
-  await contentEditor.fill(postContent);
+  await fillEditor({ locator: contentEditor, text: postContent });
   await expect(btn).toBeEnabled();
 
   await btn.click();

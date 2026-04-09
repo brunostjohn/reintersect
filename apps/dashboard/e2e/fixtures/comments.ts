@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { shortId } from "$e2e/fixtures/shortId";
+import { fillEditor } from "$e2e/fixtures/tiptap";
 
 /** Locates a top-level reply card by its text content. */
 const locateReply = (page: Page, text: string) =>
@@ -25,10 +26,8 @@ export const makeComment = async ({
   const content = rawContent ?? `E2E comment ${shortId()}`;
 
   const composer = page.locator("svelte=CreateNewPostReply");
-  const editor = composer.locator("[contenteditable]");
 
-  await expect(editor).toBeVisible();
-  await editor.fill(content);
+  await fillEditor({ locator: composer, text: content });
 
   const sendButton = composer.getByTestId("sendReplyButton");
   await expect(sendButton).toBeEnabled();
@@ -81,9 +80,7 @@ export const makeThreadReply = async ({
   await replyButton.click();
 
   const threadComposer = page.locator("svelte=CreateNewThreadReply");
-  const editor = threadComposer.locator("[contenteditable]");
-  await expect(editor).toBeVisible();
-  await editor.fill(content);
+  await fillEditor({ locator: threadComposer, text: content });
 
   const sendButton = threadComposer.getByTestId("sendReplyButton");
   await expect(sendButton).toBeEnabled();

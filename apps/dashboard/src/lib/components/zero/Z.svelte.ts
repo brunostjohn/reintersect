@@ -80,10 +80,10 @@ export class Z<
     this.#zero?.connection.connect();
   }
 
-  close() {
+  async close() {
     if (this.#zero) {
       this.#connectionUnsubscribe?.();
-      this.#zero.close();
+      await this.#zero.close();
       this.#views.clear();
       this.#zero = null;
     }

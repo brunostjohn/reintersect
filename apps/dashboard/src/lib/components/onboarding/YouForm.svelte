@@ -34,6 +34,7 @@
   }: Props = $props();
 
   const qc = useQueryClient();
+
   const youMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["onboarding", "you"],
@@ -44,7 +45,7 @@
 
         if (data.firstName) payload.append("firstName", data.firstName);
         if (data.lastName) payload.append("lastName", data.lastName);
-        if (Option.isSome(data.image)) payload.append("image", data.image.value);
+        if (data.image) payload.append("image", data.image);
 
         return yield* client.Onboarding.onboardingYou({ payload });
       }),
@@ -99,11 +100,6 @@
         image: data.image,
       });
 
-      await auth.updateUser({
-        firstName: data.firstName,
-        lastName: data.lastName,
-      });
-
       const { data: orgs, error } = await auth.organization.list();
       if (error) {
         captureException(error);
@@ -111,7 +107,6 @@
       }
 
       const inviteId = window.localStorage.getItem("reintersect::pendingInviteId");
-
       if (!inviteId) {
         await bye(orgs);
         return;
@@ -147,7 +142,7 @@
     profile = url;
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = Option.some(file);
+    $formData.image = file;
   };
 
   useTitle((titleStore) => {
@@ -227,10 +222,10 @@
         {/if}
       </Form.Button>
 
-      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+      <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
         <button
           type="button"
-          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
           onclick={signOut}
         >
           <ArrowLeftIcon class="size-4" />

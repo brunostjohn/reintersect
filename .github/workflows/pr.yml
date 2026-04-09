@@ -34,7 +34,7 @@ jobs:
 
   check-migrations:
     name: Check if migrations have been generated 📝
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     if: ${{ !github.event.pull_request.draft }}
     permissions:
       contents: read
@@ -126,7 +126,7 @@ jobs:
 
   lint:
     name: Lint 📝
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -146,7 +146,7 @@ jobs:
   build-monorepo:
     name: Build monorepo 🔨
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
         name: Checkout 🔍
@@ -197,16 +197,16 @@ jobs:
       matrix:
         os:
           [
-            blacksmith-32vcpu-windows-2025,
+            blacksmith-4vcpu-windows-2025,
             warp-macos-26-arm64-6x,
-            blacksmith-32vcpu-ubuntu-2404,
+            blacksmith-4vcpu-ubuntu-2404,
           ]
         include:
-          - os: blacksmith-32vcpu-windows-2025
+          - os: blacksmith-4vcpu-windows-2025
             platform: win32
           - os: warp-macos-26-arm64-6x
             platform: darwin
-          - os: blacksmith-32vcpu-ubuntu-2404
+          - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
     steps:
       - uses: actions/checkout@v4
@@ -252,6 +252,7 @@ jobs:
           security list-keychain -d user -s $KEYCHAIN_PATH
       - name: Build Desktop - Windows 🪟
         env:
+          APP_ENV: development
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
@@ -264,6 +265,7 @@ jobs:
         if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
       - name: Build Desktop - macOS universal 🍎
         env:
+          APP_ENV: development
           CODESIGN_ME_DADDY: 1
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
@@ -289,6 +291,7 @@ jobs:
           pnpm turbo run make:linux:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
         env:
+          APP_ENV: development
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
@@ -302,7 +305,7 @@ jobs:
 
   run-unit-tests:
     name: Run unit tests 🧪
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -368,11 +371,10 @@ jobs:
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
-
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
     needs: [setup-e2e-shards]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -385,6 +387,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         name: Checkout 🔍
+      - name: Cache Docker images 🐳
+        uses: ScribeMD/docker-cache@0.5.0
+        with:
+          key: docker-${{ runner.os }}-${{ hashFiles('compose.test.yml') }}
       - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:
@@ -445,7 +451,7 @@ jobs:
             ${{ runner.os }}-playwright-browsers-
       - name: Set up Playwright 🎭
         if: steps.cache-playwright.outputs.cache-hit != 'true'
-        run: cd apps/dashboard && pnpm playwright install
+        run: cd apps/dashboard && pnpm playwright install --with-deps
       - name: Run e2e tests 🧪
         run: pnpm e2e:ci:sharded
         env:
@@ -468,7 +474,7 @@ jobs:
     name: Merge e2e reports 📊
     if: ${{ !cancelled() }}
     needs: [run-e2e-tests]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -582,7 +588,7 @@ jobs:
   svelte-typechecks:
     name: Svelte typechecks 📝
     needs: [discover-projects]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write
@@ -628,7 +634,7 @@ jobs:
   typescript-typechecks:
     name: TypeScript typechecks 📝
     needs: [discover-projects]
-    runs-on: blacksmith-32vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
       pull-requests: write

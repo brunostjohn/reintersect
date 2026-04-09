@@ -1,5 +1,6 @@
 `import $_ from $location` where {
   $filename <: not includes "stories",
+  $filename <: not includes "apps/mcp",
   $filename <: not includes "viewFactory.svelte.test.ts",
   $location <: not r"\"./.*types\"",
   $location <: r"^['\"]\.\./.+",

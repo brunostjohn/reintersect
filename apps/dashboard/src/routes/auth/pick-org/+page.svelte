@@ -11,7 +11,6 @@
   import { LogoOnly } from "$lib/components";
 
   const qc = useQueryClient();
-
   const orgsQuery = createQuery(() => ({
     queryKey: ["orgs"],
     queryFn: async () => {
@@ -96,7 +95,7 @@
         <div class="text-center text-sm text-red-500">"Failed to get organizations"</div>
       {/if}
 
-      <div class="text-center text-sm text-muted-foreground pt-4">
+      <div class="pt-4 text-center text-sm text-muted-foreground">
         <p>
           If you don't see the organization you're looking for, check your email for an invitation,
           or contact your administrator to be invited.

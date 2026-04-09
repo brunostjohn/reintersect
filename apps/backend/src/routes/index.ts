@@ -8,7 +8,6 @@ export * from "./organisations";
 export * from "./posts";
 export * from "./proxies";
 export * from "./team";
-export * from "./test";
 export * from "./user";
 export * from "./workspace";
 export * from "./zero";

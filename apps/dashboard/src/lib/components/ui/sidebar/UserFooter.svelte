@@ -11,14 +11,15 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
-
+  const z = useZero();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
 
   const signOut = async () => {
-    await handleSignOut(qc);
+    await handleSignOut(qc, z);
   };
 
   let intercomOpen = $state(false);

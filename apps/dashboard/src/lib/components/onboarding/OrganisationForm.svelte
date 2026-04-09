@@ -26,7 +26,6 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-
   const authQuery = createAuthQuery();
 
   const createOrgMutation = createMutation(() =>
@@ -37,7 +36,7 @@
 
         const payload = new FormData();
         if (name) payload.append("name", name);
-        if (Option.isSome(logo)) payload.append("logo", logo.value);
+        if (logo) payload.append("logo", logo);
 
         return yield* client.Workspaces.createWorkspace({
           payload,
@@ -83,7 +82,7 @@
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.logo = Option.some(file);
+    $formData.logo = file;
   };
 
   useTitle((titleStore) => {
@@ -154,10 +153,10 @@
         {/if}
       </Form.Button>
 
-      <div class="text-sm text-muted-foreground flex flex-row items-center justify-center gap-2">
+      <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
         <button
           type="button"
-          class="p-1 flex flex-row items-center justify-center gap-2 hover:bg-accent m-2 rounded-md"
+          class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
           onclick={signOut}
         >
           <ArrowLeftIcon class="size-4" />
