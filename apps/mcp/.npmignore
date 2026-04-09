@@ -3,6 +3,8 @@ kubernetes
 infra
 scripts
 src
+!dist/src
+!dist/**
 .dockerignore
 .env
 .infisical.json
