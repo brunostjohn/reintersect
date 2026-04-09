@@ -17,6 +17,8 @@
     "@commitlint/types": "catalog:",
     "@effect/language-service": "catalog:",
     "@infisical/cli": "catalog:",
+    "@playwright/test": "catalog:",
+    "@sentry/cli": "^3.2.2",
     "@sveltejs/opencode": "^0.1.6",
     "@turbo/gen": "catalog:",
     "@types/bun": "catalog:",
@@ -35,8 +37,7 @@
     "typescript": "catalog:",
     "typescript-svelte-plugin": "catalog:",
     "vitest": "catalog:",
-    "wait-on": "^9.0.1",
-    "@playwright/test": "catalog:"
+    "wait-on": "^9.0.1"
   },
   "peerDependencies": {
     "typescript": "catalog:"

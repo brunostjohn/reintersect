@@ -1,0 +1,11 @@
+FROM oven/bun:1.3.1-debian AS base_runner
+RUN apt-get update && apt-get install -y openssl libc-bin curl
+
+FROM base_runner
+COPY apps/mcp/deploy /prod/mcp
+WORKDIR /prod/mcp
+ARG APP_ENV=production
+ENV APP_ENV=${APP_ENV}
+EXPOSE 4000
+RUN bun add -g mcp-use
+CMD ["bun", "run", "start"]

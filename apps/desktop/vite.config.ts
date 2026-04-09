@@ -1,7 +1,11 @@
+import { execSync } from "node:child_process";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { defineConfig } from "vitest/config";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
+const commitHash = process.env.VERCEL
+  ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
+  : "";
 
 export default defineConfig({
   resolve: {
@@ -35,10 +39,15 @@ export default defineConfig({
             project: "desktop",
             authToken: process.env.SENTRY_AUTH_TOKEN,
             telemetry: false,
+            sourcemaps: {
+              filesToDeleteAfterUpload: ["./.vite/build/**/*.map"],
+            },
           }),
         ]
       : [],
   define: {
     "import.meta.env.APP_RELEASE_TYPE": `"${process.env.APP_BUCKET}"`,
+    "import.meta.env.GIT_HASH": `"${commitHash}"`,
+    "import.meta.env.APP_ENV": `"${process.env.APP_ENV ?? "development"}"`,
   },
 });

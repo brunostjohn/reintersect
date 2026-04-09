@@ -51,7 +51,8 @@
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
         "RAILWAY_GIT_COMMIT_SHA"
-      ]
+      ],
+      "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "deploy:prod": {
       "dependsOn": [
@@ -110,6 +111,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "INFISICAL_TOKEN",
@@ -124,6 +126,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "INFISICAL_TOKEN",
@@ -142,6 +145,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
@@ -158,6 +162,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "APP_RELEASE_TYPE",
         "SENTRY_AUTH_TOKEN",
         "NODE_OPTIONS",
@@ -174,6 +179,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
@@ -195,6 +201,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
@@ -216,6 +223,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",
@@ -233,6 +241,7 @@
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],
       "outputs": ["out/**"],
       "env": [
+        "APP_ENV",
         "INFISICAL_TOKEN",
         "INFISICAL_PROJECT_ID",
         "APP_RELEASE_TYPE",

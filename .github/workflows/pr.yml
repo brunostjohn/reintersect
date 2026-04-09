@@ -252,6 +252,7 @@ jobs:
           security list-keychain -d user -s $KEYCHAIN_PATH
       - name: Build Desktop - Windows 🪟
         env:
+          APP_ENV: development
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
@@ -264,6 +265,7 @@ jobs:
         if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
       - name: Build Desktop - macOS universal 🍎
         env:
+          APP_ENV: development
           CODESIGN_ME_DADDY: 1
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
@@ -289,6 +291,7 @@ jobs:
           pnpm turbo run make:linux:x64 --filter=@reintersect/desktop
         if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
         env:
+          APP_ENV: development
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
@@ -385,6 +388,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         name: Checkout 🔍
+      - name: Cache Docker images 🐳
+        uses: ScribeMD/docker-cache@0.5.0
+        with:
+          key: docker-${{ runner.os }}-${{ hashFiles('compose.test.yml') }}
       - name: Install Node 🌍
         uses: actions/setup-node@v4
         with:

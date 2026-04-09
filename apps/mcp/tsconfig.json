@@ -1,0 +1,25 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "disableSizeLimit": true,
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "incremental": true,
+    "composite": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@resources/*": ["./resources/lib/*"]
+    }
+  },
+  "include": ["index.ts", "src/**/*", "resources/**/*", "server.ts", ".mcp-use/**/*.d.ts"],
+  "exclude": ["node_modules", "dist", ".turbo", ".mcp-use", ".vite"],
+  "references": [
+    { "path": "../../packages/database" },
+    { "path": "../../packages/effect" },
+    { "path": "../../packages/emails" },
+    { "path": "../../packages/tiptap" },
+    { "path": "../background-jobs" }
+  ]
+}

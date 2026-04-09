@@ -30,21 +30,21 @@
     null,
     {
       storage: "session",
-    }
+    },
   );
   const selectedMutator = new PersistedState<string | null>(
     "reintersect::devtools::selectedMutator",
     null,
     {
       storage: "session",
-    }
+    },
   );
   const selectedTab = new PersistedState<"queries" | "mutations" | "metrics" | "connection">(
     "reintersect::devtools::selectedTab",
     "queries",
     {
       storage: "session",
-    }
+    },
   );
 </script>
 
@@ -58,7 +58,7 @@
   <Tabs.Content value="queries" class="h-full max-h-full">
     <div class="flex h-full max-h-full flex-row gap-2 overflow-hidden">
       <div class="h-full max-h-[500px] w-1/4 overflow-y-auto overflow-x-hidden">
-        {#each z.__views.entries() as [hash, { queryName }] (hash)}
+        {#each z.__views.entries() as [ hash, { queryName } ] (hash)}
           <button
             type="button"
             class="mb-2 w-full rounded-md px-2 py-1 text-left transition-colors duration-300 hover:bg-muted"
@@ -80,7 +80,7 @@
   <Tabs.Content value="mutations">
     <div class="flex h-full max-h-full flex-row gap-2 overflow-hidden">
       <div class="h-full max-h-[500px] w-1/4 overflow-y-auto overflow-x-hidden">
-        {#each z.__mutationMap.entries() as [hash, { mutatorName, timestamp }] (hash)}
+        {#each z.__mutationMap.entries() as [ hash, { mutatorName, timestamp } ] (hash)}
           <button
             type="button"
             class="w-full rounded-md px-2 py-1 text-left transition-colors duration-300 hover:bg-muted"
@@ -113,7 +113,7 @@
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {#each Object.entries(metricsQuery.data) as [metric, value] (metric)}
+            {#each Object.entries(metricsQuery.data) as [ metric, value ] (metric)}
               <Table.Row>
                 <Table.Cell>{metric}</Table.Cell>
                 <Table.Cell>{value}</Table.Cell>
@@ -144,7 +144,10 @@
     <Separator />
     <p class="text-md mt-2 font-semibold">Actions:</p>
     <div class="flex flex-row flex-wrap gap-2">
-      <Button variant="outline" class="border-green-500" onclick={() => z.__setConnectionOverride(null)}
+      <Button
+        variant="outline"
+        class="border-green-500"
+        onclick={() => z.__setConnectionOverride(null)}
         >Reset Connection State</Button
       >
       <Button
@@ -160,7 +163,8 @@
           z.__setConnectionOverride({
             name: "needs-auth",
             reason: { type: "mutate", status: 401, body: "test" },
-          })}>Trigger Needs Auth</Button
+          })}
+        >Trigger Needs Auth</Button
       >
       <Button
         variant="outline"

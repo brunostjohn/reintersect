@@ -2,6 +2,8 @@
 /// <reference types="@better-auth/core" />
 /// <reference types="@better-fetch/fetch" />
 /// <reference types="better-call" />
+/// <reference types="better-auth" />
+/// <reference types="better-auth/plugins" />
 
 import { randomInt } from "node:crypto";
 import { electron } from "@better-auth/electron";
@@ -14,7 +16,7 @@ import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
-import { customSession, emailOTP, organization } from "better-auth/plugins";
+import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
 import { Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
@@ -74,6 +76,26 @@ export const auth = betterAuth({
   secondaryStorage,
   plugins: [
     expo(),
+    mcp({
+      loginPage: `${appUrl}/auth/mcp`,
+      oidcConfig: {
+        loginPage: `${appUrl}/auth/mcp`,
+        schema: {
+          oauthAccessToken: {
+            modelName: "OAuthAccessToken",
+          },
+          oauthApplication: {
+            modelName: "OAuthApplication",
+            fields: {
+              redirectUrls: "redirectURLs",
+            },
+          },
+          oauthConsent: {
+            modelName: "OAuthConsent",
+          },
+        },
+      },
+    }),
     waitlistPlugin(),
     customSession(async ({ user, session }) => {
       const orgId =

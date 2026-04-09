@@ -23,6 +23,7 @@
     { "path": "apps/mobile" },
     { "path": "apps/landing" },
     { "path": "apps/motion-videos" },
-    { "path": "apps/background-jobs" }
+    { "path": "apps/background-jobs" },
+    { "path": "apps/mcp" }
   ]
 }
