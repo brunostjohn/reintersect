@@ -20,6 +20,7 @@ await Bun.build({
       org: "reintersect",
       telemetry: false,
       authToken: process.env.SENTRY_AUTH_TOKEN,
+      sourcemaps: { disable: true }, // Debug ID injection handled by sentry-cli (renderChunk hook unsupported in Bun)
       release: {
         name: commitHash,
         inject: true,

@@ -16,6 +16,9 @@ auth.setupMain();
 if (app.isPackaged) {
   Sentry.init({
     dsn: "https://aaa8b4791e47b6b64e4b47505ded4af6@o4508829613686784.ingest.de.sentry.io/4509435746517072",
+    release: `${import.meta.env.GIT_HASH}`,
+    sendDefaultPii: true,
+    environment: import.meta.env.APP_ENV === "production" ? "production" : "development",
   });
 }
 
