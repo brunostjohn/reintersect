@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/react";
 
 Sentry.init({
   // we have to do this shit inline because the mcp-use library doesn't support Sentry out of the box
-  dsn: "https://a1eb66813bd5cba3378006113f01d279@o4508829613686784.ingest.de.sentry.io/4511191352934480",
+  dsn: "https://749a35f76b6601aba8e3914d582c1098@o4508829613686784.ingest.de.sentry.io/4511191573987408",
   sendDefaultPii: true,
   environment: "development",
   release: "unspecified",
