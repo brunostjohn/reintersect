@@ -1,7 +1,7 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { Avatar, Button, cn, Form, Input, Label } from "@reintersect/ui";
+  import { Button, cn, Form, Input, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -12,7 +12,7 @@
   import { resolve } from "$app/paths";
   // import { Google, Microsoft } from "$lib/components/icons";
   import { auth } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
@@ -119,12 +119,13 @@
 
         {#if getInviteQuery.data}
           <div class="flex items-center gap-2 pb-4 pt-2">
-            <Avatar.Root class="size-8 rounded-md">
-              <Avatar.Image src={getInviteQuery.data.orgLogo} alt={getInviteQuery.data.orgName} />
-              <Avatar.Fallback class="size-8 rounded-md text-xs">
-                {getInviteQuery.data.orgName.slice(0, 2).toUpperCase()}
-              </Avatar.Fallback>
-            </Avatar.Root>
+            <OrgAvatarWrapper
+              src={getInviteQuery.data.orgLogo}
+              name={getInviteQuery.data.orgName}
+              orgId={getInviteQuery.data.orgId}
+              class="size-8"
+              fallbackClass="text-xs"
+            />
             <p class="text-muted-foreground transition-all group-hover:text-primary">
               {getInviteQuery.data.orgName}
             </p>

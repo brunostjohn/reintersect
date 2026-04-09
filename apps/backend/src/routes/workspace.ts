@@ -220,6 +220,7 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
               inviterFirstName: invite.user!.firstName!,
               inviterLastName: invite.user!.lastName!,
               orgName: invite.organization!.name,
+              orgId: invite.organization!.id,
               inviteId: invite.id,
             };
           }
@@ -279,6 +280,7 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             inviterFirstName: memberInviter.user!.firstName!,
             inviterLastName: memberInviter.user!.lastName!,
             orgName: orgInviter.name,
+            orgId: orgInviter.id,
             inviteId: id,
           };
         },

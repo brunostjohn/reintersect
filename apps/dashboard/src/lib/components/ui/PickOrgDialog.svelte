@@ -1,12 +1,13 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { Avatar, Dialog, Separator } from "@reintersect/ui";
+  import { Dialog, Separator } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { auth } from "$lib/authClient";
+  import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import { eq, OrganisationRPCClient } from "$lib/effect";
   import { useAuthContext } from "..";
 
@@ -59,12 +60,13 @@
             onclick={() => setActive(org.id)}
             disabled={settingActive}
           >
-            <Avatar.Root class="size-6 rounded-md">
-              <Avatar.Image src={org.logoUrl} alt={org.name} />
-              <Avatar.Fallback class="size-6 rounded-md text-xs">
-                {org.name.slice(0, 2).toUpperCase()}
-              </Avatar.Fallback>
-            </Avatar.Root>
+            <OrgAvatarWrapper
+              src={org.logoUrl}
+              name={org.name}
+              orgId={org.id}
+              class="size-6"
+              fallbackClass="text-xs"
+            />
             <p class="font-medium">{org.name}</p>
             {#if settingActive}
               <LoaderCircle class="ml-auto size-4 animate-spin" />

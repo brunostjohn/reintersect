@@ -4,7 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import { queries } from "@reintersect/backend/zero";
-  import { Avatar, Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
+  import { Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
@@ -13,6 +13,7 @@
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
   import { composerState } from "$lib/components/composer";
+  import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { optionOrAlt } from "$lib/hooks/isMac.svelte";
@@ -65,12 +66,13 @@
           disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
         >
           {#if thisOrg.current}
-            <Avatar.Root class="size-6 rounded-md">
-              <Avatar.Image src={wrapApollo(thisOrg.current?.logo)} alt={thisOrg.current?.name} />
-              <Avatar.Fallback class="size-6 rounded-md text-xs">
-                {thisOrg.current?.name.slice(0, 2).toUpperCase()}
-              </Avatar.Fallback>
-            </Avatar.Root>
+            <OrgAvatarWrapper
+              src={wrapApollo(thisOrg.current?.logo)}
+              name={thisOrg.current?.name}
+              orgId={thisOrg.current?.id ?? ""}
+              class="size-6"
+              fallbackClass="text-xs"
+            />
             <p class="font-medium">{thisOrg.current?.name}</p>
             {#if pickOrgMutation.isPending}
               <LoaderCircle class=" size-4 animate-spin" />
@@ -86,12 +88,13 @@
     <Dropdown.Content class="w-64">
       {#each (myOrgsQuery.current ?? []).toSorted((a, b) => (b?.members?.createdAt ?? 0) - (a?.members?.createdAt ?? 0)) as org (org.id)}
         <Dropdown.Item onSelect={() => onPick(org.id)}>
-          <Avatar.Root class="size-6 rounded-md">
-            <Avatar.Image src={wrapApollo(org.logo)} alt={org.name} />
-            <Avatar.Fallback class="size-6 rounded-md text-xs">
-              {org.name.slice(0, 2).toUpperCase()}
-            </Avatar.Fallback>
-          </Avatar.Root>
+          <OrgAvatarWrapper
+            src={wrapApollo(org.logo)}
+            name={org.name}
+            orgId={org.id}
+            class="size-6"
+            fallbackClass="text-xs"
+          />
           <p class="font-medium">{org.name}</p>
           {#if org.id === thisOrg.current?.id}
             <Check class="ml-auto size-4 text-muted-foreground" />

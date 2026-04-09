@@ -2,14 +2,14 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Telescope from "@lucide/svelte/icons/telescope";
-  import { Avatar, Button, Card, Tabs } from "@reintersect/ui";
+  import { Button, Card, Tabs } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
@@ -116,12 +116,13 @@
 
       {#if activeOrg}
         <div class="flex items-center gap-2 pb-4 pt-2">
-          <Avatar.Root class="size-8 rounded-md">
-            <Avatar.Image src={activeOrg.logo} alt={activeOrg.name} />
-            <Avatar.Fallback class="size-8 rounded-md text-xs">
-              {activeOrg.name.slice(0, 2).toUpperCase()}
-            </Avatar.Fallback>
-          </Avatar.Root>
+          <OrgAvatarWrapper
+            src={activeOrg.logo}
+            name={activeOrg.name}
+            orgId={activeOrg.id}
+            class="size-8"
+            fallbackClass="text-xs"
+          />
           <p class="text-muted-foreground transition-all group-hover:text-primary">
             {activeOrg.name}
           </p>

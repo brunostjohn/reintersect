@@ -318,6 +318,7 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
     .addSuccess(
       Schema.Struct({
         orgName: Schema.String,
+        orgId: Schema.String,
         orgLogo: Schema.NullOr(Schema.String),
         inviterName: Schema.String,
         inviterImage: Schema.NullOr(Schema.String),
