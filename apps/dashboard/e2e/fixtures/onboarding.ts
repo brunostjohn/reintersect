@@ -63,6 +63,10 @@ export const completeProfileSetup = async ({
   await expect(page.getByLabel("Your first name")).toBeEnabled();
   await expect(page.getByLabel("Your last name")).toBeEnabled();
 
+  // Svelte Forms can't handle us clicking things 5ms after page load.
+  // Poverty.
+  await page.waitForTimeout(200);
+
   if (image) {
     await uploadAndCropImage(page, image);
   }
