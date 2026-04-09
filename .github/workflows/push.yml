@@ -418,7 +418,7 @@ jobs:
         with:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
-          sourcemaps: apps/mcp/dist/src
+          sourcemaps: apps/mcp/app-dist/src
       - name: Create Sentry release for MCP widgets 📦
         uses: getsentry/action-release@v3
         env:
@@ -428,9 +428,9 @@ jobs:
         with:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
-          sourcemaps: apps/mcp/dist/resources
+          sourcemaps: apps/mcp/app-dist/resources
       - name: Delete sourcemaps 🗑️
-        run: find apps/mcp/dist -name "*.js.map" -delete
+        run: find apps/mcp/app-dist -name "*.js.map" -delete
       - name: PNPM deploy MCP server 🚀
         run: pnpm --filter=@reintersect/mcp --legacy --prod deploy apps/mcp/deploy
       - name: Build and push MCP server image 🚀
