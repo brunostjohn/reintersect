@@ -1,15 +1,78 @@
-import { KeyValueStore } from "@effect/platform";
+import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { NotFoundError } from "@reintersect/effect/errors";
 import {
   MeilisearchService,
   PosthogService,
   RedisClientService,
+  S3Service,
   Stripe,
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
+import { Api } from "@/api";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
+
+export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
+  handlers.handle(
+    "getInviteInfo",
+    Effect.fn("invite.getInviteInfo")(
+      function* ({ path: { id } }) {
+        const db = yield* PrismaService;
+        const { getFile } = yield* S3Service;
+
+        const invitation = yield* db.invitation
+          .findUnique({
+            where: { id },
+            include: { organization: true, user: true },
+          })
+          .pipe(
+            Effect.mapError(() => new DbError({ message: "Failed to get invitation" })),
+            Effect.andThen(Option.fromNullable),
+            Effect.catchTags({
+              NoSuchElementException: () =>
+                Effect.fail(new NotFoundError({ message: "Invitation not found" })),
+            }),
+            Effect.andThen((invite) => {
+              if (invite.status !== "pending") {
+                return Effect.fail(new NotFoundError({ message: "Invitation not found" }));
+              }
+              return Effect.succeed(invite);
+            }),
+          );
+
+        const orgLogo = yield* Effect.if(!!invitation.organization.logo, {
+          onTrue: () => getFile({ key: invitation.organization.logo }),
+          onFalse: () => Effect.succeed(null),
+        });
+
+        const inviterName =
+          invitation.user.name ??
+          [invitation.user.firstName?.trim(), invitation.user.lastName?.trim()]
+            .filter(Boolean)
+            .join(" ")
+            .trim() ??
+          invitation.user.email ??
+          "Someone";
+
+        const inviterImage = yield* Effect.if(!!invitation.user.image, {
+          onTrue: () => getFile({ key: invitation.user.image }),
+          onFalse: () => Effect.succeed(null),
+        });
+
+        return {
+          orgName: invitation.organization.name,
+          orgLogo,
+          inviterName,
+          inviterImage,
+          expiresAt: new Date(invitation.expiresAt).getTime(),
+        };
+      },
+      Effect.onError((e) => Effect.logError("Failed to handle invite.getInviteInfo", { cause: e })),
+    ),
+  ),
+);
 
 export const InviteRPCLive = InviteRPC.toLayer(
   Effect.gen(function* () {
@@ -35,25 +98,25 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const kvInvites = kv.forSchema(
             Schema.Struct({
               inviterId: Schema.String,
+              memberId: Schema.String,
               organizationId: Schema.String,
             }),
           );
 
           const invite = id.endsWith("rein")
-            ? yield* kvInvites.get(id).pipe(
+            ? yield* kvInvites.get(`reintersect::invite::${id}`).pipe(
                 Effect.flatten,
                 Effect.mapError(() => new InviteError({ message: "Failed to get invitation" })),
-                Effect.map(({ inviterId, organizationId }) => ({
-                  inviterId,
-                  reactivate: true,
+                Effect.map(({ memberId, organizationId }) => ({
+                  memberId,
+                  reactivate: true as const,
                   organizationId,
                   id,
                 })),
               )
             : yield* auth.invitation.get({ id }, headers).pipe(
-                Effect.map(({ inviterId, organizationId }) => ({
-                  inviterId,
-                  reactivate: false,
+                Effect.map(({ organizationId }) => ({
+                  reactivate: false as const,
                   organizationId,
                   id,
                 })),
@@ -90,12 +153,13 @@ export const InviteRPCLive = InviteRPC.toLayer(
               new InviteError({ message: "Failed to get subscription item" }),
             );
 
-          const inviteAccept = invite.reactivate
-            ? Effect.gen(function* () {
-                yield* db.member
+          const member = invite.reactivate
+            ? yield* Effect.gen(function* () {
+                const reactivated = yield* db.member
                   .update({
-                    where: { id: invite.inviterId, organizationId: invite.organizationId },
+                    where: { id: invite.memberId, organizationId: invite.organizationId },
                     data: { deactivated: false },
+                    include: { user: true },
                   })
                   .pipe(
                     Effect.mapError(() => new DbError({ message: "Failed to reactivate member" })),
@@ -104,29 +168,43 @@ export const InviteRPCLive = InviteRPC.toLayer(
                   .remove(`reintersect::invite::${invite.id}`)
                   .pipe(Effect.mapError(() => new DbError({ message: "Failed to remove invite" })));
                 yield* posthog.capture({
-                  distinctId: invite.inviterId,
+                  distinctId: reactivated.id,
                   event: "member_reactivated",
                   properties: {
-                    memberId: invite.inviterId,
+                    memberId: reactivated.id,
                   },
                 });
+                return reactivated;
               })
-            : auth.invitation.accept({ invitationId: invite.id }, headers).pipe(
-                Effect.tap(() =>
-                  posthog.capture({
-                    distinctId: invite.inviterId,
-                    event: "member_accepted",
-                    properties: {
-                      memberId: invite.inviterId,
-                    },
-                  }),
-                ),
-              );
-
-          yield* inviteAccept;
+            : yield* Effect.gen(function* () {
+                const { member: acceptedMember } = yield* auth.invitation
+                  .accept({ invitationId: invite.id }, headers)
+                  .pipe(
+                    Effect.mapError(
+                      () => new InviteError({ message: "Failed to accept invitation" }),
+                    ),
+                  );
+                const memberWithUser = yield* db.member
+                  .findUnique({
+                    where: { id: acceptedMember.id },
+                    include: { user: true },
+                  })
+                  .pipe(
+                    Effect.andThen(Option.fromNullable),
+                    Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+                  );
+                yield* posthog.capture({
+                  distinctId: memberWithUser.id,
+                  event: "member_accepted",
+                  properties: {
+                    memberId: memberWithUser.id,
+                  },
+                });
+                return memberWithUser;
+              });
 
           yield* redis
-            .delete(`reintersect::{meilisearchTokens}::${invite.inviterId}`)
+            .delete(`reintersect::{meilisearchTokens}::${member.id}`)
             .pipe(
               Effect.mapError(() => new DbError({ message: "Failed to delete meilisearch token" })),
             );
@@ -136,13 +214,6 @@ export const InviteRPCLive = InviteRPC.toLayer(
             .pipe(Effect.mapError(() => new DbError({ message: "Failed to get members count" })));
 
           yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
-
-          const member = yield* db.member
-            .findUnique({ where: { id: invite.inviterId }, include: { user: true } })
-            .pipe(
-              Effect.andThen(Option.fromNullable),
-              Effect.mapError(() => new DbError({ message: "Failed to get member" })),
-            );
 
           if (member.user.firstName && member.user.lastName) {
             yield* meilisearch.members.addDocument({
@@ -173,7 +244,14 @@ export const InviteRPCLive = InviteRPC.toLayer(
               .pipe(Effect.mapError(() => new DbError({ message: "Failed to update waitlist" })));
           }
 
-          return { invitation: invite };
+          return {
+            invitation: {
+              memberId: member.id,
+              reactivate: invite.reactivate,
+              organizationId: invite.organizationId,
+              id: invite.id,
+            },
+          };
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle invite.acceptInvite", { cause: e }),

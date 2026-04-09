@@ -4,6 +4,7 @@ import { browser } from "$app/environment";
 
 export const load: PageLoad = ({ url: { searchParams } }) => {
   const id = searchParams.get("id");
+  const email = searchParams.get("email") || undefined;
 
   if (!id) {
     throw redirect(400, "/auth?er=noinvite");
@@ -15,5 +16,6 @@ export const load: PageLoad = ({ url: { searchParams } }) => {
 
   return {
     id,
+    email,
   };
 };

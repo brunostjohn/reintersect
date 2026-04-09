@@ -74,6 +74,7 @@
     "@electric-sql/pglite": "catalog:",
     "@modelcontextprotocol/sdk": "^1.18.1",
     "@openrouter/ai-sdk-provider": "catalog:",
+    "@opentelemetry/semantic-conventions": "^1.40.0",
     "@opentelemetry/auto-instrumentations-node": "catalog:",
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",

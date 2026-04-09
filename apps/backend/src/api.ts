@@ -308,22 +308,28 @@ export const UserApi = HttpApiGroup.make("User").add(
     .addError(MeilisearchError),
 );
 
-export const TestApi = HttpApiGroup.make("Test").add(
-  HttpApiEndpoint.post("createTestMember", "/test/create-member")
-    .setPayload(
+export const InviteApi = HttpApiGroup.make("Invite").add(
+  HttpApiEndpoint.get("getInviteInfo", "/invite/:id")
+    .setPath(
       Schema.Struct({
-        email: Schema.String,
-        firstName: Schema.String,
-        lastName: Schema.String,
-        organizationId: Schema.String,
+        id: Schema.String,
       }),
     )
-    .addSuccess(Schema.Struct({ email: Schema.String }))
-    .addError(UnauthorizedError)
-    .addError(GenericError),
+    .addSuccess(
+      Schema.Struct({
+        orgName: Schema.String,
+        orgLogo: Schema.NullOr(Schema.String),
+        inviterName: Schema.String,
+        inviterImage: Schema.NullOr(Schema.String),
+        expiresAt: Schema.Number,
+      }),
+    )
+    .addError(DbError)
+    .addError(NotFoundError)
+    .addError(S3Error),
 );
 
-const BaseApi = HttpApi.make("Api")
+export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(WorkspaceApi)
   .add(MemberApi)
@@ -331,8 +337,5 @@ const BaseApi = HttpApi.make("Api")
   .add(OrganisationApi)
   .add(TeamApi)
   .add(ZeroApi)
-  .add(UserApi);
-
-// Evil: im coming back for you!
-export const Api =
-  typeof process !== "undefined" && process?.env?.IN_PLAYWRIGHT ? BaseApi.add(TestApi) : BaseApi;
+  .add(UserApi)
+  .add(InviteApi);

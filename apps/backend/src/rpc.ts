@@ -40,7 +40,7 @@ export class InviteRPC extends RpcGroup.make(
     ),
     success: Schema.Struct({
       invitation: Schema.Struct({
-        inviterId: Schema.String,
+        memberId: Schema.String,
         reactivate: Schema.Boolean,
         organizationId: Schema.String,
         id: Schema.String,

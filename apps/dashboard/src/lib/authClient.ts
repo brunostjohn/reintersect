@@ -91,7 +91,7 @@ export const auth = createAuthClient({
   },
 });
 
-export const handleSignOut = async (qc: QueryClient, z: Z) => {
+export const handleSignOut = async (qc: QueryClient, z?: Z) => {
   await auth.signOut({
     fetchOptions: {
       onError: () => void toast.error("Failed to sign out"),
@@ -103,7 +103,7 @@ export const handleSignOut = async (qc: QueryClient, z: Z) => {
   await qc.invalidateQueries({ queryKey: ["authContext"] });
   await qc.refetchQueries({ queryKey: ["authContext"] });
 
-  await z.close();
+  await z?.close();
 
   const { errors } = await dropAllDatabases();
   if (errors.length > 0) {

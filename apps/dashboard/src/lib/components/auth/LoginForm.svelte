@@ -1,7 +1,10 @@
 <script lang="ts">
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { Button, cn, Form, Input, Label } from "@reintersect/ui";
+  import { Avatar, Button, cn, Form, Input, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
+  import { createQuery } from "@tanstack/svelte-query";
+  import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
@@ -11,6 +14,7 @@
   import { auth } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
+  import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { dev } from "$lib/utils";
 
@@ -18,11 +22,28 @@
     class?: string;
     overrideDescription?: string;
     inviteId?: string;
+    email?: string;
   }
 
-  const { class: className, overrideDescription, inviteId, ...props }: Props = $props();
+  const { class: className, overrideDescription, inviteId, email, ...props }: Props = $props();
 
-  const form = superForm(defaults(effect(LoginFormSchema)), {
+  const getInviteQuery = createQuery(() =>
+    eq.queryOptions({
+      enabled: !!inviteId,
+      queryKey: ["invite", inviteId],
+      queryFn: Effect.fnUntraced(function* () {
+        const client = yield* APIClient;
+
+        return yield* client.Invite.getInviteInfo({ path: { id: inviteId as string } });
+      }),
+    }),
+  );
+
+  const expired = $derived(
+    getInviteQuery.data ? new Date(getInviteQuery.data.expiresAt) < new Date() : false,
+  );
+
+  const form = superForm(defaults({ email: email ?? "" }, effect(LoginFormSchema)), {
     SPA: true,
     validators: effectClient(LoginFormSchema),
     onUpdate: async ({ result: { type } }) => {
@@ -53,9 +74,8 @@
     }
 
     const wasInvited = waitlistData.invitationExists && inviteId;
-
     if (!(waitlistData.allowedAccess || wasInvited)) {
-      await goto("/auth/waitlist" as any, {
+      await goto(resolve("/auth/waitlist"), {
         state: {
           email: $formData.email as string,
           alreadyOnWaitlist: waitlistData?.alreadyOnWaitlist ?? false,
@@ -96,40 +116,80 @@
           <span class="sr-only">Reintersect</span>
         </a>
         <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">{overrideDescription ?? "It's good to see you."}</div>
-      </div>
-      <div class="flex flex-col gap-6">
-        <div class="grid gap-3">
-          <Form.Field {form} name="email">
-            <Form.Control>
-              {#snippet children({ props })}
-                <Label for="email-{id}">Email</Label>
-                <Input
-                  {...props}
-                  id="email-{id}"
-                  type="email"
-                  placeholder="me@company.com"
-                  required
-                  bind:value={$formData.email}
-                />
-              {/snippet}
-            </Form.Control>
-            <Form.FieldErrors class="dark:text-red-600" />
-          </Form.Field>
-        </div>
-        <Button
-          type="submit"
-          class="w-full bg-brand-700 text-white hover:bg-brand-600"
-          disabled={$delayed}
-        >
-          {#if $delayed}
-            <LoaderCircle class="animate-spin" />
-            Working on it...
+
+        {#if getInviteQuery.data}
+          <div class="flex items-center gap-2 pb-4 pt-2">
+            <Avatar.Root class="size-8 rounded-md">
+              <Avatar.Image src={getInviteQuery.data.orgLogo} alt={getInviteQuery.data.orgName} />
+              <Avatar.Fallback class="size-8 rounded-md text-xs">
+                {getInviteQuery.data.orgName.slice(0, 2).toUpperCase()}
+              </Avatar.Fallback>
+            </Avatar.Root>
+            <p class="text-muted-foreground transition-all group-hover:text-primary">
+              {getInviteQuery.data.orgName}
+            </p>
+          </div>
+          {#if expired}
+            <p class="text-center text-xs font-semibold text-red-600 dark:text-red-500">
+              This invitation has expired. Please ask the inviter to send you a new one.
+            </p>
           {:else}
-            Continue
+            <div class="text-center text-sm">
+              You've been invited to join {getInviteQuery.data.orgName} by
+              {getInviteQuery.data
+                .inviterName}. To continue, login or create an account.
+            </div>
           {/if}
-        </Button>
+        {:else}
+          <div class="text-center text-sm">{overrideDescription ?? "It's good to see you."}</div>
+        {/if}
       </div>
+      {#if !expired}
+        <div class="flex flex-col gap-6">
+          <div class="grid gap-3">
+            <Form.Field {form} name="email">
+              <Form.Control>
+                {#snippet children({ props })}
+                  <Label for="email-{id}">Email</Label>
+                  <Input
+                    {...props}
+                    id="email-{id}"
+                    type="email"
+                    placeholder="me@company.com"
+                    required
+                    bind:value={$formData.email}
+                    disabled={$delayed}
+                  />
+                {/snippet}
+              </Form.Control>
+              <Form.FieldErrors class="dark:text-red-600" />
+            </Form.Field>
+          </div>
+
+          <Button
+            type="submit"
+            class="w-full bg-brand-700 text-white hover:bg-brand-600"
+            disabled={$delayed}
+          >
+            {#if $delayed}
+              <LoaderCircle class="animate-spin" />
+              Working on it...
+            {:else}
+              Continue
+            {/if}
+          </Button>
+        </div>
+      {:else}
+        <button
+          type="button"
+          class="mx-auto mt-8 flex w-fit max-w-sm items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
+          onclick={() => goto(resolve("/"))}
+        >
+          <ArrowLeftIcon class="size-4" />
+          Go back
+        </button>
+      {/if}
+
       <!-- <div
         class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
       >

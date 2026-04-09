@@ -80,6 +80,7 @@ export const setSubTitle = async (page: Page, subtitle: string) => {
  *  Navigates to `/` first if the page isn't already there. */
 export const openWorkspaceMembers = async (page: Page) => {
   await page.goto("/", { waitUntil: "load" });
+
   const { closeSettings } = await openSettings(page, "Members");
 
   await expect(page.getByText("Fetching members...")).not.toBeVisible();
@@ -99,16 +100,18 @@ export const filterMembers = async (page: Page, query: string) => {
   await expect(page.getByRole("table").locator("tbody tr").first()).toBeVisible();
 };
 
+interface SetWorkspaceMemberRoleInfo {
+  page: Page;
+  memberText: string;
+  role: "Admin" | "Member";
+}
+
 /** Changes a workspace member's role via the role select dropdown in the members table. */
 export const setWorkspaceMemberRole = async ({
   page,
   memberText,
   role,
-}: {
-  page: Page;
-  memberText: string;
-  role: "Admin" | "Member";
-}) => {
+}: SetWorkspaceMemberRoleInfo) => {
   const row = findMemberRow(page, memberText);
   await expect(row).toBeVisible();
 
@@ -120,14 +123,45 @@ export const setWorkspaceMemberRole = async ({
   await expect(roleCell.locator("button").first()).toContainText(role);
 };
 
-/** Removes a workspace member via the actions dropdown in the members table. */
-export const removeWorkspaceMember = async ({
+interface InviteMemberToWorkspaceInfo {
+  page: Page;
+  email: string;
+  role?: "Admin" | "Member";
+}
+
+/** Invites a member to the workspace via the invite popover in the members table.
+ *  Assumes the members page is already open (call `openWorkspaceMembers` first). */
+export const inviteMemberToWorkspace = async ({
   page,
-  memberText,
-}: {
+  email,
+  role = "Member",
+}: InviteMemberToWorkspaceInfo) => {
+  await openWorkspaceMembers(page);
+
+  // Open the invite popover (trigger has aria-label="Invite member")
+  await page.getByRole("button", { name: "Invite member" }).click();
+
+  await page.getByLabel("Email").fill(email);
+
+  // Change role if not the default "Member"
+  if (role !== "Member") {
+    // Click the role select trigger (labeled "Role") and pick the option
+    await page.getByLabel("Role").click();
+    await page.getByRole("option", { name: role }).click();
+  }
+
+  // Submit button has aria-label="Send Invite"
+  await page.getByRole("button", { name: "Send Invite" }).click();
+
+  await expect(page.getByText("Member invited")).toBeVisible();
+};
+
+interface RemoveWorkspaceMemberInfo {
   page: Page;
   memberText: string;
-}) => {
+}
+/** Removes a workspace member via the actions dropdown in the members table. */
+export const removeWorkspaceMember = async ({ page, memberText }: RemoveWorkspaceMemberInfo) => {
   const row = findMemberRow(page, memberText);
   await expect(row).toBeVisible();
 

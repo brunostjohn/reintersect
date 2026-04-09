@@ -200,6 +200,16 @@ export const auth = betterAuth({
         },
       }) =>
         Effect.gen(function* () {
+          if (dev) {
+            yield* Effect.log("Skipping sending org invite email to dev user", {
+              email,
+              organization,
+              id,
+              link: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
+            });
+            return;
+          }
+
           const schedule = yield* BackgroundJobs;
 
           yield* schedule("send-org-invite-email", {
@@ -207,7 +217,7 @@ export const auth = betterAuth({
               email,
               organization,
               id,
-              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`,
+              url: `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`,
               inviterName: `${firstName} ${lastName}`,
               organizationName: organization.name,
             },
@@ -370,6 +380,15 @@ export const auth = betterAuth({
         }
 
         await Effect.gen(function* () {
+          if (dev) {
+            yield* Effect.log("Skipping sending verification OTP to dev user", {
+              email,
+              otp,
+              type,
+            });
+            return;
+          }
+
           const schedule = yield* BackgroundJobs;
 
           yield* Effect.log("Sending verification OTP to background jobs");

@@ -44,10 +44,10 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "clean": "rm -rf /tmp/sync-replica.db* && docker compose down && docker volume rm reintersect_postgres-data",
+    "clean": "rm -rf /tmp/sync-replica.db* && docker compose down -v",
     "commit": "git-cz",
-    "containers:up": "pnpm clean && docker compose up -d && wait-on tcp:5432",
-    "containers:reset": "pnpm run containers:up && pnpm run db:seed",
+    "containers:up": "pnpm clean && docker compose up -d && wait-on tcp:5432 && wait-on tcp:6379",
+    "containers:reset": "pnpm run containers:up && echo 'Waiting for containers to start...' && sleep 1 && pnpm run db:seed",
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",

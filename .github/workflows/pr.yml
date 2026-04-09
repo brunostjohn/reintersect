@@ -371,7 +371,6 @@ jobs:
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
-
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
     needs: [setup-e2e-shards]

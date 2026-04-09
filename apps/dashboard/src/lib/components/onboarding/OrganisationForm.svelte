@@ -13,7 +13,6 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
-  import { useZero } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
@@ -27,7 +26,6 @@
 
   const { class: className, renderInCard = true, onDone = () => {}, ...props }: Props = $props();
   const qc = useQueryClient();
-  const z = useZero();
   const authQuery = createAuthQuery();
 
   const createOrgMutation = createMutation(() =>
@@ -38,7 +36,7 @@
 
         const payload = new FormData();
         if (name) payload.append("name", name);
-        if (Option.isSome(logo)) payload.append("logo", logo.value);
+        if (logo) payload.append("logo", logo);
 
         return yield* client.Workspaces.createWorkspace({
           payload,
@@ -76,7 +74,7 @@
   });
 
   const signOut = async () => {
-    await handleSignOut(qc, z);
+    await handleSignOut(qc);
   };
 
   const { form: formData, enhance, delayed } = form;
@@ -84,7 +82,7 @@
   const handleCropped = async (url: string) => {
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.logo = Option.some(file);
+    $formData.logo = file;
   };
 
   useTitle((titleStore) => {

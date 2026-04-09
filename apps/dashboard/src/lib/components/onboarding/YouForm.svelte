@@ -15,7 +15,6 @@
   import { createAuthQuery } from "$lib/components/authQuery";
   import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
-  import { useZero } from "$lib/components/zero";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
 
@@ -35,7 +34,7 @@
   }: Props = $props();
 
   const qc = useQueryClient();
-  const z = useZero();
+
   const youMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["onboarding", "you"],
@@ -46,7 +45,7 @@
 
         if (data.firstName) payload.append("firstName", data.firstName);
         if (data.lastName) payload.append("lastName", data.lastName);
-        if (Option.isSome(data.image)) payload.append("image", data.image.value);
+        if (data.image) payload.append("image", data.image);
 
         return yield* client.Onboarding.onboardingYou({ payload });
       }),
@@ -63,7 +62,7 @@
   const authQuery = createAuthQuery();
 
   const signOut = async () => {
-    await handleSignOut(qc, z);
+    await handleSignOut(qc);
   };
 
   const getInviteMutation = createMutation(() =>
@@ -101,11 +100,6 @@
         image: data.image,
       });
 
-      await auth.updateUser({
-        firstName: data.firstName,
-        lastName: data.lastName,
-      });
-
       const { data: orgs, error } = await auth.organization.list();
       if (error) {
         captureException(error);
@@ -113,7 +107,6 @@
       }
 
       const inviteId = window.localStorage.getItem("reintersect::pendingInviteId");
-
       if (!inviteId) {
         await bye(orgs);
         return;
@@ -149,7 +142,7 @@
     profile = url;
     const blob = await fetch(url).then((r) => r.blob());
     const file = new File([blob], "profile.png", { type: "image/png" });
-    $formData.image = Option.some(file);
+    $formData.image = file;
   };
 
   useTitle((titleStore) => {
