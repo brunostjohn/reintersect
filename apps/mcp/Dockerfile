@@ -4,8 +4,9 @@ RUN bun add -g mcp-use
 
 FROM base_runner
 COPY apps/mcp/deploy /prod/mcp
+COPY apps/mcp/tsconfig.json /prod/mcp/tsconfig.json
 WORKDIR /prod/mcp
 ARG APP_ENV=production
 ENV APP_ENV=${APP_ENV}
 EXPOSE 4000
-CMD ["bunx", "mcp-use start"]
+CMD ["bun", "start"]

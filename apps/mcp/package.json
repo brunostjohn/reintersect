@@ -9,7 +9,7 @@
   "scripts": {
     "build": "AXIOM_DATASET=dev-reintersect-mcp APP_ENV=production APP_STAGE=prod infisical run --env=prod --projectId=$INFISICAL_PROJECT_ID --token=$INFISICAL_TOKEN -- mcp-use build",
     "dev": "AXIOM_DATASET=dev-reintersect-mcp APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- mcp-use dev --port 4000 -p src/",
-    "start": "infisical run --env=dev -- mcp-use start -p src/",
+    "start": "mcp-use start",
     "deploy": "mcp-use deploy -p src/",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
