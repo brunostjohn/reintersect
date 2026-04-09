@@ -2,3 +2,4 @@
 .mcp-use/
 .vite/
 deploy
+app-dist/
