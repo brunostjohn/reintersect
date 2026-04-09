@@ -25,6 +25,7 @@
   ],
   "scripts": {
     "build": "svelte-kit sync && svelte-package",
+    "codegen": "pnpm run build",
     "prepare": "svelte-kit sync || echo ''",
     "prepack": "svelte-kit sync && svelte-package && publint",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
