@@ -9,8 +9,7 @@
     "outDir": "dist",
     "rootDir": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@resources/*": ["./resources/lib/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["index.ts", "src/**/*", "resources/**/*", "server.ts", ".mcp-use/**/*.d.ts"],
