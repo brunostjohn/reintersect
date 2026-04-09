@@ -1,13 +1,5 @@
 export type { FacehashProps } from "./Facehash.svelte";
 export {
-  Avatar,
-  type AvatarContextValue,
-  AvatarFallback,
-  AvatarImage,
-  getAvatarContext,
-  type ImageLoadingStatus,
-} from "./avatar";
-export {
   type ComputeFacehashOptions,
   computeFacehash,
   DEFAULT_COLORS,
