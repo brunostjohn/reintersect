@@ -20,9 +20,9 @@
   },
   "dependencies": {
     "@axiomhq/pino": "catalog:",
-    "mcp-use": "latest",
-    "pino": "catalog:",
-    "ioredis": "catalog:"
+    "ioredis": "catalog:",
+    "mcp-use": "1.22.3",
+    "pino": "catalog:"
   },
   "devDependencies": {
     "@effect/ai": "catalog:",
@@ -48,8 +48,6 @@
     "@opentelemetry/instrumentation-ioredis": "catalog:",
     "@opentelemetry/instrumentation-pino": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
-    "bun-plugin-pino": "catalog:",
-    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@prisma/instrumentation": "catalog:",
     "@redis/bloom": "^5.11.0",
     "@redis/client": "^5.11.0",
@@ -57,6 +55,7 @@
     "@redis/search": "^5.11.0",
     "@redis/time-series": "^5.11.0",
     "@reintersect/background-jobs": "workspace:*",
+    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/emails": "workspace:*",
@@ -70,11 +69,14 @@
     "@sentry/opentelemetry-node": "catalog:",
     "@sentry/profiling-node": "catalog:",
     "@sentry/react": "^10.48.0",
+    "@tailwindcss/vite": "^4.2.2",
     "@tiptap/core": "catalog:",
     "@types/node": "^25.3.0",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.0.1",
     "better-auth": "catalog:",
+    "bun-plugin-pino": "catalog:",
     "effect": "catalog:",
     "lucide-react": "^1.8.0",
     "posthog-node": "catalog:",
@@ -85,6 +87,7 @@
     "tailwindcss": "^4.2.0",
     "tsx": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "zod": "4.3.5"
   }
 }

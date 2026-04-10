@@ -8,6 +8,7 @@ export const server = new MCPServer({
   title: "Reintersect",
   version: "1.0.0",
   description: "Conversations built from first principles.",
+  host: "0.0.0.0",
   baseUrl: MCP_URL,
   favicon: "favicon.png",
   websiteUrl: "https://reintersect.com",
