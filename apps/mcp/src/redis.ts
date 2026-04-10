@@ -7,5 +7,16 @@
 
 import { createClient } from "redis";
 import { env } from "@/env";
+import { log } from "@/log";
 
-export const redis = createClient({ url: env.REDIS_URL });
+export const redis = await createClient({ url: env.REDIS_URL })
+  .on("error", (e) => log.error({ error: e }, "Redis error"))
+  .connect();
+
+process.on("SIGINT", () => {
+  redis.quit();
+});
+
+process.on("SIGTERM", () => {
+  redis.quit();
+});
