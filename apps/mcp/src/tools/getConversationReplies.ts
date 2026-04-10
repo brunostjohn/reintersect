@@ -145,7 +145,10 @@ export const GetConversationReplies = createEffectTool(
         Effect.map(
           Array.map((reply) =>
             Effect.all([
-              getFile({ key: reply.author.user.image }),
+              Effect.if(!!reply.author.user.image, {
+                onTrue: () => getFile({ key: reply.author.user.image }),
+                onFalse: () => Effect.succeed(null),
+              }),
               convertToText("comments", reply.content as JSONContent),
             ]).pipe(
               Effect.andThen(([imageUrl, contentText]) => ({
@@ -169,7 +172,10 @@ export const GetConversationReplies = createEffectTool(
               replies,
               Array.map((reply) =>
                 Effect.all([
-                  getFile({ key: reply.author.user.image }),
+                  Effect.if(!!reply.author.user.image, {
+                    onTrue: () => getFile({ key: reply.author.user.image }),
+                    onFalse: () => Effect.succeed(null),
+                  }),
                   convertToText("comments", reply.content as JSONContent),
                 ]).pipe(
                   Effect.andThen(([imageUrl, contentText]) => ({

@@ -37,7 +37,11 @@ export const GetWorkspaces = createEffectTool(
       .pipe(
         Effect.map(
           Array.map(({ id, name, logo }) =>
-            getFile({ key: logo }).pipe(Effect.andThen((imageUrl) => ({ id, name, imageUrl }))),
+            Effect.if(!!logo, {
+              onTrue: () =>
+                getFile({ key: logo }).pipe(Effect.andThen((imageUrl) => ({ id, name, imageUrl }))),
+              onFalse: () => Effect.succeed({ id, name, imageUrl: null }),
+            }),
           ),
         ),
         Effect.andThen(Effect.all),

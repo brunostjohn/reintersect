@@ -93,7 +93,10 @@ export const GetConversationContents = createEffectTool(
       .pipe(
         Effect.andThen((conversation) =>
           Effect.all([
-            getFile({ key: conversation.author.user.image }),
+            Effect.if(!!conversation.author.user.image, {
+              onTrue: () => getFile({ key: conversation.author.user.image }),
+              onFalse: () => Effect.succeed(null),
+            }),
             convertToText("title", conversation.title as JSONContent),
             convertToText("posts", conversation.content as JSONContent),
           ]).pipe(

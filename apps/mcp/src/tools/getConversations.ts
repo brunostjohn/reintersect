@@ -101,7 +101,10 @@ export const GetConversations = createEffectTool(
         Effect.map(
           Array.map(({ id, title, author, createdAt, aiGeneratedSummary }) =>
             Effect.all([
-              getFile({ key: author.user.image }),
+              Effect.if(!!author.user.image, {
+                onTrue: () => getFile({ key: author.user.image }),
+                onFalse: () => Effect.succeed(null),
+              }),
               convertToText("title", title as JSONContent),
             ]).pipe(
               Effect.andThen(([imageUrl, titleText]) => ({
