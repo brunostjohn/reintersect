@@ -265,6 +265,12 @@ export const PostSubReplyNotification = createNotification({
           content,
         })),
       }),
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "post-subreply.summary",
+        recordInputs: true,
+        recordOutputs: true,
+      },
     });
 
     const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));

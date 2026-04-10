@@ -250,6 +250,12 @@ export const PostReplyNotification = createNotification({
           content,
         })),
       }),
+      experimental_telemetry: {
+        isEnabled: true,
+        functionId: "post-reply.summary",
+        recordInputs: true,
+        recordOutputs: true,
+      },
     });
 
     const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));
