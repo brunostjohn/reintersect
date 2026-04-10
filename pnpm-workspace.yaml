@@ -312,7 +312,6 @@ onlyBuiltDependencies:
   - msgpackr-extract
   - prisma
   - protobufjs
-  - sharp
   - unrs-resolver
   - workerd
 
