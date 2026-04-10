@@ -127,10 +127,22 @@
 
   const handleContinue = async () => {
     hasInvalidOTP = false;
-    const { error } = await auth.signIn.emailOtp({
-      email: page.state.email ?? "",
-      otp: $formData.otp,
-    });
+    const { error } = await auth.signIn.emailOtp(
+      {
+        email: page.state.email ?? "",
+        otp: $formData.otp,
+        fetchOptions: {
+          redirect: "error",
+        },
+      },
+      {
+        onResponse: ({ response }) => {
+          if (response.redirected && response.status === 302 && response.headers.get("Location")) {
+            window.location.href = response.headers.get("Location") ?? "";
+          }
+        },
+      },
+    );
 
     if (error && "code" in error && error.code === "INVALID_OTP") {
       hasInvalidOTP = true;
