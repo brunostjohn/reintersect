@@ -21,7 +21,8 @@
   "dependencies": {
     "@axiomhq/pino": "catalog:",
     "mcp-use": "latest",
-    "pino": "catalog:"
+    "pino": "catalog:",
+    "ioredis": "catalog:"
   },
   "devDependencies": {
     "@effect/ai": "catalog:",
