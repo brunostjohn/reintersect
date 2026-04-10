@@ -204,7 +204,7 @@ export const GetConversationReplies = createEffectTool(
 
     return yield* Effect.sync(() =>
       widget({
-        props: { replies, workspaceId, circleId, conversationId, circle },
+        props: { replies, workspaceId, circleId, conversationId, circle, conversation },
         metadata: {
           hasMore: replies.length > PAGE_SIZE,
           nextCursor: replies.length > PAGE_SIZE ? replies[PAGE_SIZE]?.id : undefined,

@@ -23,7 +23,7 @@ export const MCPWidgetShell: FC<MCPWidgetShellProps> = ({ children, title, href 
   const { openExternal } = useWidget();
 
   return (
-    <div className="flex flex-col gap-4 p-4 rounded-lg border border-border">
+    <div className="flex flex-col gap-4 p-4 rounded-lg border border-border !bg-background">
       <div className="flex items-center justify-start gap-2">
         <Image src={"/favicon.png"} alt="Reintersect" className="w-6 h-6" />
         <h1 className="text-lg font-semibold">{title}</h1>
