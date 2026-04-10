@@ -1,4 +1,4 @@
-import type { RedisClient } from "bun";
+import type { Redis } from "ioredis";
 import type { StreamManager } from "mcp-use/server";
 import { log } from "@/log";
 
@@ -10,13 +10,13 @@ export interface RedisStreamManagerConfig {
    * Redis client for Pub/Sub subscriptions
    * Should be a separate client from the main Redis client
    */
-  pubSubClient: RedisClient;
+  pubSubClient: Redis;
 
   /**
    * Redis client for checking session availability
    * Can be shared with SessionStore
    */
-  client: RedisClient;
+  client: Redis;
 
   /**
    * Channel prefix for Pub/Sub (default: "mcp:stream:")
@@ -68,8 +68,8 @@ export interface RedisStreamManagerConfig {
  * ```
  */
 export class RedisStreamManager implements StreamManager {
-  private pubSubClient: RedisClient;
-  private client: RedisClient;
+  private pubSubClient: Redis;
+  private client: Redis;
   private prefix: string;
   private heartbeatInterval: number;
   private textEncoder = new TextEncoder();
@@ -187,22 +187,32 @@ export class RedisStreamManager implements StreamManager {
       if (!this.pubSubClient.subscribe) {
         throw new Error("[RedisStreamManager] Redis client does not support subscribe method");
       }
-      await this.pubSubClient.subscribe(channel, (message: string) => {
-        const localController = this.localControllers.get(sessionId);
-        if (localController) {
-          try {
-            localController.enqueue(this.textEncoder.encode(message));
-          } catch {
-            // Client disconnected or stream closed - remove stale entry
-            this.localControllers.delete(sessionId);
+      await this.pubSubClient.subscribe(channel);
+      this.pubSubClient.on("message", (recvChannel, message) => {
+        if (recvChannel === channel) {
+          const localController = this.localControllers.get(sessionId);
+          if (localController) {
+            try {
+              localController.enqueue(this.textEncoder.encode(message));
+            } catch {
+              // Client disconnected or stream closed - remove stale entry
+              this.localControllers.delete(sessionId);
+            }
           }
         }
       });
 
       // Also subscribe to delete channel
       const deleteChannel = `delete:${this.getChannel(sessionId)}`;
-      await this.pubSubClient.subscribe(deleteChannel, async () => {
-        await this.delete(sessionId);
+      await this.pubSubClient.subscribe(deleteChannel);
+      this.pubSubClient.on("message", async (recvChannel, message) => {
+        if (recvChannel === deleteChannel) {
+          try {
+            await this.delete(sessionId);
+          } catch (error) {
+            log.error({ error }, `[RedisStreamManager] Error deleting stream for ${sessionId}`);
+          }
+        }
       });
 
       console.log(`[RedisStreamManager] Created stream for session ${sessionId}`);
@@ -314,7 +324,7 @@ export class RedisStreamManager implements StreamManager {
       const availableKey = this.getAvailableKey(sessionId);
       const exists = await this.client.exists(availableKey);
 
-      return exists;
+      return exists > 0;
     } catch (error) {
       log.error({ error }, `[RedisStreamManager] Error checking session ${sessionId}`);
       return false;
@@ -449,17 +459,16 @@ export class RedisStreamManager implements StreamManager {
       );
       return;
     }
-    this.pubSubClient
-      .subscribe(serverChannel, (raw: string) => {
+    this.pubSubClient.subscribe(serverChannel);
+    this.pubSubClient.on("message", (recvChannel, message) => {
+      if (recvChannel === serverChannel) {
         try {
-          const { response, sessionId } = JSON.parse(raw);
+          const { response, sessionId } = JSON.parse(message);
           this.forwardedResponseHandler?.(response, sessionId);
         } catch (error) {
           log.warn({ error }, "[RedisStreamManager] Failed to parse forwarded response:");
         }
-      })
-      .catch((error) => {
-        log.error({ error }, "[RedisStreamManager] Failed to subscribe to server channel:");
-      });
+      }
+    });
   }
 }

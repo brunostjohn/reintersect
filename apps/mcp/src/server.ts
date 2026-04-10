@@ -1,6 +1,8 @@
 import { mcpAuthMcpUse } from "better-auth/plugins/mcp/client/adapters";
-import { MCPServer, RedisSessionStore, RedisStreamManager } from "mcp-use/server";
+import { MCPServer } from "mcp-use/server";
 import { API_URL, dev, MCP_URL } from "@/constants";
+import { RedisSessionStore } from "@/lib/sessionStore";
+import { RedisStreamManager } from "@/lib/streamManager";
 import { redis } from "@/redis";
 
 export const server = new MCPServer({
@@ -39,13 +41,10 @@ export const server = new MCPServer({
     credentials: true,
   },
   sessionStore: new RedisSessionStore({
-    // @ts-expect-error - redis is a compatible ioredis client
     client: redis,
   }),
   streamManager: new RedisStreamManager({
-    // @ts-expect-error - redis is a compatible ioredis client
     client: redis,
-    // @ts-expect-error - redis is a compatible ioredis client
     pubSubClient: redis.duplicate(),
   }),
   icons: [

@@ -1,4 +1,4 @@
-import type { RedisClient } from "bun";
+import type { Redis } from "ioredis";
 import type { SessionMetadata, SessionStore } from "mcp-use/server";
 import { log } from "@/log";
 
@@ -10,7 +10,7 @@ export interface RedisSessionStoreConfig {
    * Redis client instance (node-redis or ioredis)
    * Must be already connected
    */
-  client: RedisClient;
+  client: Redis;
 
   /**
    * Key prefix for session storage (default: "mcp:session:")
@@ -70,7 +70,7 @@ export interface RedisSessionStoreConfig {
  */
 
 export class RedisSessionStore implements SessionStore {
-  private client: RedisClient;
+  private client: Redis;
   private prefix: string;
   private defaultTTL: number;
 
@@ -142,7 +142,7 @@ export class RedisSessionStore implements SessionStore {
       const key = this.getKey(sessionId);
       const exists = await this.client.exists(key);
 
-      return exists;
+      return exists > 0;
     } catch (error) {
       log.error({ error }, `[RedisSessionStore] Error checking session ${sessionId}`);
       return false;
@@ -191,7 +191,7 @@ export class RedisSessionStore implements SessionStore {
    */
   async close(): Promise<void> {
     try {
-      await this.client.close();
+      await this.client.quit();
     } catch (error) {
       log.error({ error }, "[RedisSessionStore] Error closing Redis connection:");
       throw error;
