@@ -9,9 +9,11 @@ import { createClient } from "redis";
 import { env } from "@/env";
 import { log } from "@/log";
 
-export const redis = await createClient({ url: env.REDIS_URL })
-  .on("error", (e) => log.error({ error: e }, "Redis error"))
-  .connect();
+export const redis = createClient({ url: env.REDIS_URL });
+
+redis.on("error", (e) => log.error({ error: e }, "Redis error"));
+
+redis.connect().catch((e) => log.error({ error: e }, "Redis connection error"));
 
 process.on("SIGINT", () => {
   redis.quit();

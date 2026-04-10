@@ -1,6 +1,4 @@
-// Sentry MCP middleware must be registered before tools/prompts/resources
-// so it wraps all operations as the outermost middleware layer
-import "@/lib/sentryMcpMiddleware";
+import "@/sentry";
 
 // mcp-use uses express style side effects for tool registration
 // it's quite nasty
@@ -10,6 +8,8 @@ import "@/resourceTemplates";
 
 import { log } from "@/log";
 import { server } from "@/server";
+
+import "@/lib/sentryMcpMiddleware";
 
 server.app.get("/healthz", (c) => c.json({ status: "ok" }));
 
