@@ -7,6 +7,8 @@ import "@/resourceTemplates";
 import { log } from "@/log";
 import { server } from "@/server";
 
+server.app.get("/healthz", (c) => c.json({ status: "ok" }));
+
 server.listen(4000).then(() => {
   log.info("Server running");
 });
