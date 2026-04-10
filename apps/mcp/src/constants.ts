@@ -3,7 +3,7 @@ export const dev = process.env.APP_ENV !== "production" || process.env.RUNNING_I
 const resolveRootSubdomain = (
   resource: "api" | "dashboard" | "panopticon" | "sherlock" | "mcp",
 ) => {
-  const subdomain = process.env.APP_ENV as string;
+  const subdomain = process.env.RUNNING_IN as string;
   if (subdomain === "production")
     return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
   return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
