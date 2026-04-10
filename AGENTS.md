@@ -10,8 +10,8 @@ Reintersect is a pnpm monorepo (pnpm 10.30) using Turborepo for orchestration. T
 - **NEVER** use `memory_remember()` automatically - only when user explicitly asks to remember something
 - If user asks to remember: store as patterns, decisions, learnings, preferences, blockers, or context
 - If new info contradicts existing memory: ask user before using `memory_forget()` + `memory_remember()`
-- **End of session**: If significant patterns, decisions, or learnings were discovered, ask user: "Would you like me to remember [specific thing]?"
-**Use memory_recall freely. NEVER memory_remember automatically.**
+- **End of session or task**: If significant patterns, decisions, or learnings were discovered, ask user: "Would you like me to remember [specific thing]?"
+**Use memory_recall freely. Use `memory_remember()` when you encounter something non-obvious that could be useful for future sessions and isn't covered in the AGENTS.md/CLAUDE.md file.**
 ### Memory Types
 | Type | Use For | Example |
 |------|---------|---------|
