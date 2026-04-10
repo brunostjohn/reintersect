@@ -11,4 +11,6 @@ export const appUrl = dev
   ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`
   : resolveRootSubdomain("dashboard");
 
-export const backendUrl = dev ? "http://localhost:3000" : resolveRootSubdomain("api");
+export const backendUrl = dev
+  ? `http://localhost:${process.env.IN_PLAYWRIGHT ? "3007" : "3000"}`
+  : resolveRootSubdomain("api");

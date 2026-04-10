@@ -8,9 +8,10 @@
 import { randomInt } from "node:crypto";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
-import { stripe as stripePlugin } from "@better-auth/stripe";
+import { type Subscription, stripe as stripePlugin } from "@better-auth/stripe";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { eq, Organization, sql, Waitlist } from "@reintersect/database/drizzle";
+import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
 import { APIError, betterAuth } from "better-auth";
@@ -64,6 +65,17 @@ const preparedOrganization = drizzle.query.Member.findFirst({
     userId: sql.placeholder("userId"),
   },
 }).prepare();
+
+const invalidateSubsCache = (referenceId: string) =>
+  Effect.gen(function* () {
+    const redis = yield* RedisClientService;
+    yield* redis.delete(`reintersect::{sessionData}::subsCached::${referenceId}`);
+  }).pipe(
+    Effect.catchAll((e) =>
+      Effect.logError("Failed to delete subsCached key", { error: e, referenceId }),
+    ),
+    ReintersectRuntime.runPromise,
+  );
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -520,6 +532,20 @@ export const auth = betterAuth({
               },
             };
           }),
+      },
+    },
+    subscription: {
+      create: {
+        after: async (subscription: Subscription) => {
+          await invalidateSubsCache(subscription.referenceId);
+          return { data: subscription };
+        },
+      },
+      update: {
+        after: async (subscription: Subscription) => {
+          await invalidateSubsCache(subscription.referenceId);
+          return { data: subscription };
+        },
       },
     },
   },

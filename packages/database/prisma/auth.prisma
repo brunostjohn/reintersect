@@ -177,6 +177,7 @@ model Subscription {
   seats                Int?
   trialStart           DateTime?
   trialEnd             DateTime?
+  billingInterval      String?
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 

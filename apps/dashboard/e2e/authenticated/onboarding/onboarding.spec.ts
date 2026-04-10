@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import {
   acceptOrgInvite,
   completeProfileSetup,
+  completeStripeCheckout,
   completeWorkspaceSetup,
   loginAsBareUser,
 } from "$e2e/fixtures";
@@ -10,13 +11,51 @@ import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding flows", () => {
-  test("bare user goes through profile and workspace setup", async ({ browser }) => {
+  test("full onboarding - annual subscription", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL(/\/auth\/no-subscription/);
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await completeStripeCheckout({ page });
+
+    // Verify redirect to dashboard and sidebar is visible with user's name
+    await expect(page).toHaveURL("/?subscribed=true");
+    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
+
+    // Verify empty state placeholders for a fresh workspace
+    await expect(page.getByTestId("teamsEmptyState")).toBeVisible();
+    await expect(page.getByTestId("teamsEmptyState").getByText("Create a circle")).toBeVisible();
+    await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
+    await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
+
+    await context.close();
+  });
+
+  test("full onboarding - monthly subscription", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page });
+
+    await expect(page).toHaveURL(/\/auth\/no-subscription/);
+    await page.getByRole("tab", { name: "Billed Monthly" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await completeStripeCheckout({ page });
+
+    // Verify redirect to dashboard and sidebar is visible with user's name
+    await expect(page).toHaveURL("/?subscribed=true");
+    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
+
+    // Verify empty state placeholders for a fresh workspace
+    await expect(page.getByTestId("teamsEmptyState")).toBeVisible();
+    await expect(page.getByTestId("teamsEmptyState").getByText("Create a circle")).toBeVisible();
+    await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
+    await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
 
     await context.close();
   });
