@@ -5,8 +5,9 @@ RUN bun add -g mcp-use
 FROM base_runner
 COPY apps/mcp/deploy /prod/mcp
 RUN rm -rf /prod/mcp/tsconfig.json
+RUN mv /prod/mcp/app-dist /prod/mcp/dist
 WORKDIR /prod/mcp
 ARG APP_ENV=production
 ENV APP_ENV=${APP_ENV}
 EXPOSE 4000
-CMD ["bun", "run", "/prod/mcp/app-dist/src/index.js"]
+CMD ["bun", "run", "/prod/mcp/dist/src/index.js"]
