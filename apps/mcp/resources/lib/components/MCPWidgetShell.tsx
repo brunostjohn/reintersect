@@ -3,9 +3,9 @@ import { ArrowRight } from "lucide-react";
 import { ErrorBoundary, Image, useWidget } from "mcp-use/react";
 import { APP_URL } from "../../../src/constants";
 import "../../styles.css";
-import * as Sentry from "@sentry/react";
+import { captureException, init as initSentry } from "@sentry/react";
 
-Sentry.init({
+initSentry({
   // we have to do this shit inline because the mcp-use library doesn't support Sentry out of the box
   dsn: "https://749a35f76b6601aba8e3914d582c1098@o4508829613686784.ingest.de.sentry.io/4511191573987408",
   sendDefaultPii: true,
@@ -41,7 +41,7 @@ export const MCPWidgetShell: FC<MCPWidgetShellProps> = ({ children, title, href 
         <ErrorBoundary
           fallback={<div>Something went wrong</div>}
           onError={(error, errorInfo) => {
-            Sentry.captureException(error, {
+            captureException(error, {
               extra: {
                 errorInfo,
               },

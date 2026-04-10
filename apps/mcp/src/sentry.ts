@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
+import type { NodeOptions } from "@sentry/node";
 import { NodeSdk } from "@effect/opentelemetry";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
@@ -9,10 +10,14 @@ import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 import { effectIntegration } from "@reintersect/effect/utils";
 import { effectLayer as sentryEffectLayer } from "@sentry/effect";
-import * as Sentry from "@sentry/node";
 import {
+  extraErrorDataIntegration,
+  init,
   postgresIntegration,
+  prismaIntegration,
+  redisIntegration,
   SentryContextManager,
+  validateOpenTelemetrySetup,
   vercelAIIntegration,
   zodErrorsIntegration,
 } from "@sentry/node";
@@ -41,7 +46,7 @@ const traceExporter =
       });
 
 // @ts-expect-error - monorepo type resolution skill issue, this works fine
-const sentryOptions: Sentry.NodeOptions =
+const sentryOptions: NodeOptions =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? {}
     : {
@@ -49,10 +54,10 @@ const sentryOptions: Sentry.NodeOptions =
         skipOpenTelemetrySetup: true,
         tracesSampleRate: 1.0,
         integrations: [
-          Sentry.prismaIntegration({
+          prismaIntegration({
             prismaInstrumentation,
           }),
-          Sentry.redisIntegration({
+          redisIntegration({
             cachePrefixes: [
               "reintersect::team",
               "reintersect::bauth",
@@ -62,7 +67,7 @@ const sentryOptions: Sentry.NodeOptions =
               "reintersect",
             ],
           }),
-          Sentry.extraErrorDataIntegration(),
+          extraErrorDataIntegration(),
           sentryIntegration(posthog, {
             organization: env.SENTRY_ORG,
             projectId: parseInt(env.SENTRY_PROJECT_ID, 10),
@@ -86,8 +91,7 @@ const sentryOptions: Sentry.NodeOptions =
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
       };
 
-const client =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : Sentry.init(sentryOptions);
+const client = process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : init(sentryOptions);
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
@@ -121,4 +125,4 @@ export const effectOpenTelemetry = NodeSdk.layer(() => ({
 export const SentryLayer =
   process.env.VITEST || process.env.IN_PLAYWRIGHT ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) Sentry.validateOpenTelemetrySetup();
+if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) validateOpenTelemetrySetup();

@@ -1,5 +1,6 @@
 import type { CallToolResult } from "mcp-use";
 import type { HasOAuth } from "@/lib/types";
+import { captureException } from "@sentry/node";
 import { Effect } from "effect";
 import {
   type EnhancedPromptContext,
@@ -77,6 +78,13 @@ export const createEffectPrompt = <
                 : "Unknown error";
 
             log.error({ error: e }, `Error in Effect prompt ${promptDefinition.name}`);
+            captureException(eUntyped, {
+              mechanism: {
+                type: "mcp_server",
+                handled: true,
+                data: { error_type: "prompt_execution", prompt_name: promptDefinition.name },
+              },
+            });
             return error(userMessage ?? "Unknown error");
           }
         }

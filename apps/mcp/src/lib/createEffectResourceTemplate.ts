@@ -2,6 +2,7 @@ import type { ReadResourceResult } from "@modelcontextprotocol/sdk/types";
 import type { Effect } from "effect";
 import type { CallToolResult } from "mcp-use";
 import type { HasOAuth } from "@/lib/types";
+import { captureException } from "@sentry/node";
 import {
   type EnhancedResourceContext,
   error,
@@ -78,7 +79,13 @@ export const createEffectResourceTemplate = <
                 ? e.userMessage
                 : "Unknown error";
             log.error({ error: e }, `Error in Effect resource template ${templateDefinition.name}`);
-
+            captureException(eUntyped, {
+              mechanism: {
+                type: "mcp_server",
+                handled: true,
+                data: { error_type: "resource_operation", resource_name: templateDefinition.name },
+              },
+            });
             return error(userMessage ?? "Unknown error");
           }
         }

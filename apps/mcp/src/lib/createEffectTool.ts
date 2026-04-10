@@ -9,6 +9,7 @@ import type {
   TypedCallToolResult,
 } from "mcp-use/server";
 import type { HasOAuth } from "@/lib/types";
+import { captureException } from "@sentry/node";
 import { Effect } from "effect";
 import { error } from "mcp-use/server";
 import { log } from "@/log";
@@ -73,6 +74,13 @@ export const createEffectTool = <
                 : "Unknown error";
 
             log.error({ error: e }, `Error in Effect tool ${toolDefinition.name}`);
+            captureException(eUntyped, {
+              mechanism: {
+                type: "mcp_server",
+                handled: true,
+                data: { error_type: "tool_execution", tool_name: toolDefinition.name },
+              },
+            });
             return error(userMessage ?? "Unknown error");
           }
         }

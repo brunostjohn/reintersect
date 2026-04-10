@@ -1,3 +1,7 @@
+// Sentry MCP middleware must be registered before tools/prompts/resources
+// so it wraps all operations as the outermost middleware layer
+import "@/lib/sentryMcpMiddleware";
+
 // mcp-use uses express style side effects for tool registration
 // it's quite nasty
 import "@/tools";
