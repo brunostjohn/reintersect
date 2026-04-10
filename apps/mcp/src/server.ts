@@ -39,11 +39,14 @@ export const server = new MCPServer({
     credentials: true,
   },
   sessionStore: new RedisSessionStore({
+    // @ts-expect-error - redis is a compatible ioredis client
     client: redis,
   }),
   streamManager: new RedisStreamManager({
+    // @ts-expect-error - redis is a compatible ioredis client
     client: redis,
-    pubSubClient: redis,
+    // @ts-expect-error - redis is a compatible ioredis client
+    pubSubClient: redis.duplicate(),
   }),
   icons: [
     {

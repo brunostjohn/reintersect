@@ -5,11 +5,11 @@
 /// <reference types="@redis/time-series" />
 /// <reference types="@redis/bloom" />
 
-import { createClient } from "redis";
+import Redis from "ioredis";
 import { env } from "@/env";
 import { log } from "@/log";
 
-export const redis = createClient({ url: env.REDIS_URL });
+export const redis = new Redis(env.REDIS_URL);
 
 redis.on("error", (e) => log.error({ error: e }, "Redis error"));
 
