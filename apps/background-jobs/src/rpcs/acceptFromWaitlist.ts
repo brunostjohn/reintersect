@@ -10,7 +10,8 @@ export const AcceptFromWaitlist = makeRpc({
       description: "The email of the waitlist entry to accept",
     }),
   }).pipe(Schema.asSchema),
-  run: Effect.fn("acceptFromWaitlist")(function* ({ email }) {
+  run: Effect.fn("acceptFromWaitlist")(function* ({ email: rawEmail }) {
+    const email = rawEmail.toLowerCase();
     const db = yield* PrismaService;
     yield* Effect.annotateCurrentSpan({ email });
 

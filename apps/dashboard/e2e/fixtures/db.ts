@@ -165,9 +165,10 @@ export const expireTestInvite = async (id: string) =>
  */
 export const acceptTestWaitlist = async (email: string) =>
   Effect.gen(function* () {
+    const normalizedEmail = email.toLowerCase();
     const db = yield* PrismaService;
     const waitlist = yield* db.waitlist
-      .findFirst({ where: { email } })
+      .findFirst({ where: { email: normalizedEmail } })
       .pipe(Effect.andThen(Option.fromNullable));
     yield* db.waitlist.update({
       where: { id: waitlist.id },
