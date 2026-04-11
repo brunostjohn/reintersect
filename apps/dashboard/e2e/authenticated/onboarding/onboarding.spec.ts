@@ -63,10 +63,11 @@ test.describe("onboarding flows", () => {
   test("profile requires first name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup({ page, firstName: "", lastName: "User" });
+    await expect(page.getByLabel("Your first name")).toBeEnabled();
+    await page.getByLabel("Your last name").fill("User");
 
-    // Should show validation error and stay on the same page
-    await expect(page.getByText("Must not be empty")).toBeVisible();
+    // Continue should be disabled when first name is empty
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/you/);
 
     await context.close();
@@ -75,10 +76,11 @@ test.describe("onboarding flows", () => {
   test("profile requires last name", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
-    await completeProfileSetup({ page, firstName: "Test", lastName: "" });
+    await expect(page.getByLabel("Your first name")).toBeEnabled();
+    await page.getByLabel("Your first name").fill("Test");
 
-    // Should show validation error and stay on the same page
-    await expect(page.getByText("Must not be empty")).toBeVisible();
+    // Continue should be disabled when last name is empty
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/you/);
 
     await context.close();
@@ -90,9 +92,9 @@ test.describe("onboarding flows", () => {
     await expect(page.getByLabel("Your first name")).toBeEnabled();
     await page.getByLabel("Your first name").fill("   ");
     await page.getByLabel("Your last name").fill("   ");
-    await page.getByRole("button", { name: "Continue" }).click();
 
-    await expect(page.getByText("Must not be empty").first()).toBeVisible();
+    // Continue should be disabled when names are whitespace-only
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/you/);
 
     await context.close();
@@ -105,9 +107,9 @@ test.describe("onboarding flows", () => {
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
     await page.getByLabel("Your workspace's name").fill("   ");
-    await page.getByRole("button", { name: "Continue" }).click();
 
-    await expect(page.getByText("Must not be empty")).toBeVisible();
+    // Continue should be disabled when workspace name is whitespace-only
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
     await context.close();
@@ -119,11 +121,8 @@ test.describe("onboarding flows", () => {
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
-    // Try to submit with empty name
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    // Should show validation error and stay on the workspace page
-    await expect(page.getByText("Must not be empty")).toBeVisible();
+    // Continue should be disabled when name is empty
+    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
     await context.close();

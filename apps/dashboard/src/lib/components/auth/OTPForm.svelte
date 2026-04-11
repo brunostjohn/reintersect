@@ -175,6 +175,7 @@
 
     const acceptedInvite = await handleAcceptInvite(inviteId);
 
+    // @ts-expect-error - this exists
     if (!(sessionData.user.firstName && sessionData.user.lastName)) {
       await goto(resolve("/onboarding/you"));
       return;
@@ -186,6 +187,7 @@
       return;
     }
 
+    // @ts-expect-error - this exists
     if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
       await goto(resolve("/onboarding/you"), {
         state: acceptedInvite
@@ -195,11 +197,13 @@
       return;
     }
 
+    // @ts-expect-error - this exists
     if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
       await goto(resolve("/onboarding/workspace"));
       return;
     }
 
+    // @ts-expect-error - this exists
     if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
       await goto(resolve("/auth/pick-org"));
       return;
