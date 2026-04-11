@@ -12,5 +12,5 @@
  * @packageDocumentation
  */
 
-export type { FacehashData, FaceType, Variant } from "../core/index.ts";
-export { type FacehashHandlerOptions, toFacehashHandler } from "./handler.ts";
+export type { FacehashData, FaceType, Variant } from "../core/index";
+export { type FacehashHandlerOptions, toFacehashHandler } from "./handler";

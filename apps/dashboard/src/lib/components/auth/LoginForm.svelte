@@ -16,7 +16,7 @@
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
   import { APIClient, eq } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
-  import { dev } from "$lib/utils";
+  import { dev, wrapApollo } from "$lib/utils";
 
   interface Props {
     class?: string;
@@ -120,7 +120,7 @@
         {#if getInviteQuery.data}
           <div class="flex items-center gap-2 pb-4 pt-2">
             <OrgAvatarWrapper
-              src={getInviteQuery.data.orgLogo}
+              src={wrapApollo(getInviteQuery.data.orgLogo)}
               name={getInviteQuery.data.orgName}
               orgId={getInviteQuery.data.orgId}
               class="size-8"

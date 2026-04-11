@@ -9,6 +9,7 @@
   import { auth } from "$lib/authClient";
   import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import { eq, OrganisationRPCClient } from "$lib/effect";
+  import { wrapApollo } from "$lib/utils";
   import { useAuthContext } from "..";
 
   interface Props {
@@ -61,7 +62,7 @@
             disabled={settingActive}
           >
             <OrgAvatarWrapper
-              src={org.logoUrl}
+              src={wrapApollo(org.logoUrl)}
               name={org.name}
               orgId={org.id}
               class="size-6"

@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
   const orgsQuery = createQuery(() => ({
@@ -71,7 +72,7 @@
             class="group flex items-center gap-4"
           >
             <OrgAvatarWrapper
-              src={org.logo}
+              src={wrapApollo(org.logo)}
               name={org.name}
               orgId={org.id}
               class="size-8"

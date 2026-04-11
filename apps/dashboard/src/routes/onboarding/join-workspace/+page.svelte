@@ -13,7 +13,7 @@
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
-  import { dev } from "$lib/utils";
+  import { dev, wrapApollo } from "$lib/utils";
 
   const inviteId =
     page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
@@ -115,7 +115,7 @@
           </Avatar.Fallback>
         </Avatar.Root>
         <OrgAvatarWrapper
-          src={inviteQuery.data?.orgProfile.pipe(Option.getOrNull)}
+          src={wrapApollo(inviteQuery.data?.orgProfile.pipe(Option.getOrNull))}
           name={inviteQuery.data?.orgName}
           orgId={inviteQuery.data?.orgId ?? ""}
           class="size-16"

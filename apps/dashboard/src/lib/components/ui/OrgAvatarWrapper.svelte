@@ -3,7 +3,7 @@
   import { Avatar, cn } from "@reintersect/ui";
 
   interface Props {
-    src?: string;
+    src?: string | null;
     name?: string;
     orgId: string;
     class?: string;
@@ -20,7 +20,9 @@
 </script>
 
 <Avatar.Root class={cn("rounded-md ring-1 ring-black/10 dark:ring-white/15", className)}>
-  <Avatar.Image {src} alt={name} class={imageClass} />
+  {#if src}
+    <Avatar.Image {src} alt={name} class={imageClass} />
+  {/if}
   <Avatar.Fallback
     class={cn("rounded-md font-medium text-white", fallbackClass)}
     style="background-color: {bgColor}"

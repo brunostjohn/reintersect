@@ -13,6 +13,7 @@
   import { createAuthQuery } from "$lib/components/authQuery";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
   import { useTitle } from "$lib/hooks";
+  import { wrapApollo } from "$lib/utils";
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
@@ -117,7 +118,7 @@
       {#if activeOrg}
         <div class="flex items-center gap-2 pb-4 pt-2">
           <OrgAvatarWrapper
-            src={activeOrg.logo}
+            src={wrapApollo(activeOrg.logo)}
             name={activeOrg.name}
             orgId={activeOrg.id}
             class="size-8"
