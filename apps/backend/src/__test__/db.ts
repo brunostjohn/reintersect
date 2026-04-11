@@ -1,13 +1,9 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
-import {
-  PrismaClient,
-  PrismaClientService,
-  PrismaService,
-  seed as seedPrisma,
-} from "@reintersect/database";
+import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { schema } from "@reintersect/database/zero";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
+import { inject } from "vitest";
 import { getSchemaSql } from "@/__test__/dbSetupHelpers";
 import { type ZQLDatabase, zeroPglite } from "@/__test__/pgliteZero";
 
@@ -38,27 +34,35 @@ export class PgliteTestService extends Context.Tag("PgliteTestService")<
   }
 >() {}
 
-export const createTestPgliteLayer = (pglite: PGlite) =>
+export const createTestPgliteLayer = (seed: boolean) =>
   Layer.scoped(
     PgliteTestService,
     Effect.gen(function* () {
-      yield* Effect.addFinalizer(() => Effect.promise(async () => await pglite.close()));
+      let pglite: PGlite;
 
-      yield* Effect.tryPromise({
-        try: async () => {
-          const sql = getSchemaSql();
-          await pglite.exec(sql);
-        },
-        catch: (error) => {
-          console.error(error);
-          throw error;
-        },
-      });
+      if (seed) {
+        const snapshot = inject("pgliteSnapshot");
+        pglite = new PGlite({ loadDataDir: new Blob([snapshot]) });
+        yield* Effect.promise(() => pglite.waitReady);
+      } else {
+        pglite = new PGlite();
+        yield* Effect.tryPromise({
+          try: async () => {
+            await pglite.exec(getSchemaSql());
+          },
+          catch: (error) => {
+            console.error(error);
+            throw error;
+          },
+        });
+      }
+
+      yield* Effect.addFinalizer(() => Effect.promise(async () => await pglite.close()));
       return { pglite };
     }),
   );
 
-export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
+export const createTestPrismaLayerUsingPglite = () =>
   Layer.effect(
     PrismaClientService,
     Effect.gen(function* () {
@@ -68,16 +72,6 @@ export const createTestPrismaLayerUsingPglite = (seed: boolean) =>
         // @ts-expect-error - this works but its weird so needs to be fixed eventually
         adapter,
       });
-
-      if (seed) {
-        yield* Effect.tryPromise({
-          try: async () => await seedPrisma(prisma),
-          catch: (error) => {
-            console.error(error);
-            throw error;
-          },
-        });
-      }
 
       return prisma;
     }),
@@ -122,9 +116,13 @@ export const ZeroPgLiteTestLayer = Layer.effect(
 export const createDbProvider = (pglite: PGlite) =>
   zeroPglite({ ...schema, enableLegacyQueries: false, enableLegacyMutators: false }, pglite);
 
-export const createAllDbsLayer = ({ seed }: { seed: boolean }) => {
-  const pgliteLayer = createTestPgliteLayer(new PGlite());
-  const prismaLayer = createTestPrismaLayerUsingPglite(seed).pipe(Layer.provideMerge(pgliteLayer));
+interface CreateAllDbsLayerProps {
+  seed: boolean;
+}
+
+export const createAllDbsLayer = ({ seed }: CreateAllDbsLayerProps) => {
+  const pgliteLayer = createTestPgliteLayer(seed);
+  const prismaLayer = createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(pgliteLayer));
   const pgliteTestLayer = ZeroPgLiteTestLayer.pipe(Layer.provideMerge(pgliteLayer));
   const prismaQueryLayer = Layer.provide(PrismaService.Default, prismaLayer);
 

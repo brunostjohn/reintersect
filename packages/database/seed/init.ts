@@ -1,4 +1,4 @@
-import { db } from "@/seed/db";
+import { db, redis } from "@/seed/db";
 import { main } from "@/seed/index";
 
 async function init() {
@@ -10,6 +10,7 @@ async function init() {
     console.error(e);
     process.exit(1);
   } finally {
+    await redis.quit();
     await db.$disconnect();
   }
 }
