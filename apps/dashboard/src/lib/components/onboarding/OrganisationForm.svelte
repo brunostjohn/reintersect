@@ -28,6 +28,10 @@
   const qc = useQueryClient();
   const authQuery = createAuthQuery();
 
+  const signOut = async () => {
+    await handleSignOut(qc);
+  };
+
   const createOrgMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["createOrg"],
@@ -73,10 +77,6 @@
     },
   });
 
-  const signOut = async () => {
-    await handleSignOut(qc);
-  };
-
   const { form: formData, enhance, delayed } = form;
 
   const handleCropped = async (url: string) => {
@@ -99,12 +99,10 @@
     <div class="flex flex-col">
       {#if renderInCard}
         <div class="mb-8 flex flex-col items-center gap-2">
-          <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
-            <div class="flex items-center justify-center rounded-md">
-              <LogoOnly class="h-10 w-fit" />
-            </div>
-            <span class="sr-only">Reintersect</span>
-          </a>
+          <div class="flex items-center justify-center rounded-md">
+            <LogoOnly class="h-10 w-fit" />
+          </div>
+          <span class="sr-only">Reintersect</span>
           <h1 class="text-xl font-bold">Reintersect</h1>
           <div class="text-center text-sm">Let's get your workspace set up.</div>
         </div>
@@ -142,7 +140,7 @@
 
       <Form.Button
         class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
-        disabled={$delayed}
+        disabled={$delayed || !$formData.name?.trim()}
         type="submit"
       >
         {#if $delayed}
@@ -153,16 +151,19 @@
         {/if}
       </Form.Button>
 
-      <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
-        <button
-          type="button"
-          class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
-          onclick={signOut}
-        >
-          <ArrowLeftIcon class="size-4" />
-          not {authQuery.data?.user?.email}?
-        </button>
-      </div>
+      {#if renderInCard}
+        <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
+          <button
+            type="button"
+            class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
+            onclick={signOut}
+          >
+            <ArrowLeftIcon class="size-4" />
+            not {authQuery.data?.user?.email}?
+          </button>
+        </div>
+      {/if}
+
       <!-- <div
     class="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t"
   >
