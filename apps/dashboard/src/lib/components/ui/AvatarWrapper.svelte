@@ -2,7 +2,6 @@
   import { queries } from "@reintersect/backend/zero";
   import { Facehash } from "@reintersect/facehash";
   import { Avatar, cn } from "@reintersect/ui";
-  import { getContext } from "svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";
 
@@ -15,7 +14,7 @@
 
   const { placeholderClass, imageClass, class: className, memberId = "" }: Props = $props();
 
-  const personQuery = useZeroQuery((ctx) => queries.people.person({ memberId, orgId: ctx.orgId }));
+  const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
   const initials = $derived(
     `${personQuery.current?.user?.firstName?.[0] ?? ""}${personQuery.current?.user?.lastName?.[0] ?? ""}`,
   );
