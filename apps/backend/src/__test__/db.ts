@@ -3,6 +3,7 @@ import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/d
 import { schema } from "@reintersect/database/zero";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
+// @ts-expect-error - this exists in the context we are using it in
 import { inject } from "vitest";
 import { getSchemaSql } from "@/__test__/dbSetupHelpers";
 import { type ZQLDatabase, zeroPglite } from "@/__test__/pgliteZero";
