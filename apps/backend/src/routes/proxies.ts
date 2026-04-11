@@ -70,7 +70,7 @@ const sentryHandler = Effect.fn("sentry.proxy")(
       catch: () => new Error("Invalid envelope header"),
     }).pipe(Effect.orElseSucceed(() => ({})));
 
-    const dsn = typeof header.dsn === "string" ? header.dsn : undefined;
+    const dsn = typeof header?.dsn === "string" ? header.dsn : undefined;
     if (!dsn) {
       return HttpServerResponse.text("No DSN found", { status: 400 });
     }
