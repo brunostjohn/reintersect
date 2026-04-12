@@ -345,12 +345,7 @@ export const auth = betterAuth({
     }),
     emailOTP({
       disableSignUp: false,
-      generateOTP: ({ email }) => {
-        // REMOVE THIS SHIT ONCE YCOMBINATOR APPLICATIONS ARE DONE
-        if (STATIC_CODE_USERS.includes(email)) {
-          return "235678";
-        }
-
+      generateOTP: () => {
         if (dev) {
           return "111111";
         }
