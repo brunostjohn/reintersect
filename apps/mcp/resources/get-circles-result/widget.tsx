@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { McpUseProvider, useWidget, type WidgetMetadata } from "mcp-use/react";
 import z from "zod";
-import { MCPWidgetShell } from "../lib";
+import { commonWidgetDef, MCPWidgetShell } from "../lib";
 
 const propSchema = z.object({
   circles: z.array(
@@ -20,6 +20,10 @@ type Props = z.infer<typeof propSchema>;
 export const widgetMetadata: WidgetMetadata = {
   description: "Display a list of circles",
   props: propSchema,
+  ...commonWidgetDef({
+    invoking: "Fetching circles...",
+    invoked: "Circles fetched.",
+  }),
 };
 
 const CirclesSkeleton = () =>

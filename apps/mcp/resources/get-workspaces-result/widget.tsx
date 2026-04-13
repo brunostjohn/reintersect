@@ -2,7 +2,7 @@ import type { FC } from "react";
 import { Image, McpUseProvider, useWidget, type WidgetMetadata } from "mcp-use/react";
 import { useState } from "react";
 import z from "zod";
-import { MCPWidgetShell } from "../lib";
+import { commonWidgetDef, MCPWidgetShell } from "../lib";
 
 const propSchema = z.object({
   workspaces: z.array(
@@ -20,6 +20,10 @@ type Props = z.infer<typeof propSchema>;
 export const widgetMetadata: WidgetMetadata = {
   description: "Display a list of workspaces",
   props: propSchema,
+  ...commonWidgetDef({
+    invoking: "Fetching workspaces...",
+    invoked: "Workspaces fetched.",
+  }),
 };
 
 const WorkspacesSkeleton = () =>
@@ -55,15 +59,14 @@ const Workspace: FC<WorkspaceProps> = ({ name, imageUrl, lastUsed }) => {
           className="w-6 h-6 rounded-sm"
         />
       )}
-      {!imageUrl ||
-        (imageError && (
-          <div className="w-6 h-6 bg-muted rounded-sm flex items-center justify-center">
-            <p className="text-xs font-medium">
-              {name.charAt(0).toUpperCase()}
-              {name.charAt(1).toUpperCase()}
-            </p>
-          </div>
-        ))}
+      {(!imageUrl || imageError) && (
+        <div className="w-6 h-6 bg-muted rounded-sm flex items-center justify-center">
+          <p className="text-xs font-medium">
+            {name.charAt(0).toUpperCase()}
+            {name.charAt(1).toUpperCase()}
+          </p>
+        </div>
+      )}
       <p className="text-sm font-medium">{name}</p>
       {lastUsed && (
         <p className="ml-auto text-xs text-muted-foreground border border-border rounded-full px-2 py-0.5">

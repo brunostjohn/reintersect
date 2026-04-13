@@ -1,7 +1,7 @@
 import { Image, McpUseProvider, useWidget, type WidgetMetadata } from "mcp-use/react";
 import { type FC, useState } from "react";
 import { z } from "zod";
-import { MCPWidgetShell } from "../lib";
+import { commonWidgetDef, MCPWidgetShell } from "../lib";
 
 const authorSchema = z.object({
   id: z.string(),
@@ -48,6 +48,10 @@ type NestedReply = z.infer<typeof nestedReplySchema>;
 export const widgetMetadata: WidgetMetadata = {
   description: "Display replies to a conversation",
   props: propSchema,
+  ...commonWidgetDef({
+    invoking: "Fetching conversation replies...",
+    invoked: "Conversation replies fetched.",
+  }),
 };
 
 const AuthorAvatar: FC<{

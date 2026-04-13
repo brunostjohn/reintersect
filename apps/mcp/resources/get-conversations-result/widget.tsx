@@ -1,7 +1,7 @@
 import { Image, McpUseProvider, useWidget, type WidgetMetadata } from "mcp-use/react";
 import { type FC, useState } from "react";
 import { z } from "zod";
-import { MCPWidgetShell } from "../lib";
+import { commonWidgetDef, MCPWidgetShell } from "../lib";
 
 const propSchema = z.object({
   conversations: z.array(
@@ -38,6 +38,10 @@ type Props = z.infer<typeof propSchema>;
 export const widgetMetadata: WidgetMetadata = {
   description: "Display a list of conversations",
   props: propSchema,
+  ...commonWidgetDef({
+    invoking: "Fetching conversations...",
+    invoked: "Conversations fetched.",
+  }),
 };
 
 const Conversation: FC<{ conversation: Props["conversations"][number]; isLast: boolean }> = ({
@@ -62,15 +66,14 @@ const Conversation: FC<{ conversation: Props["conversations"][number]; isLast: b
             onError={handleImageError}
           />
         )}
-        {!author.user.image ||
-          (imageError && (
-            <div className="w-6 h-6 bg-muted rounded-full flex items-center justify-center">
-              <p className="text-xs font-medium">
-                {author.user.firstName.charAt(0).toUpperCase()}
-                {author.user.lastName.charAt(0).toUpperCase()}
-              </p>
-            </div>
-          ))}
+        {(!author.user.image || imageError) && (
+          <div className="w-6 h-6 bg-muted rounded-full flex items-center justify-center">
+            <p className="text-xs font-medium">
+              {author.user.firstName.charAt(0).toUpperCase()}
+              {author.user.lastName.charAt(0).toUpperCase()}
+            </p>
+          </div>
+        )}
         <p className="text-sm font-medium">
           {author.user.firstName} {author.user.lastName}
         </p>

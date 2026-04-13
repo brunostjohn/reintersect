@@ -1,7 +1,7 @@
 import { Image, McpUseProvider, useWidget, type WidgetMetadata } from "mcp-use/react";
 import { type FC, useState } from "react";
 import { z } from "zod";
-import { MCPWidgetShell } from "../lib";
+import { commonWidgetDef, MCPWidgetShell } from "../lib";
 
 const propSchema = z.object({
   id: z.string(),
@@ -33,6 +33,10 @@ type Props = z.infer<typeof propSchema>;
 export const widgetMetadata: WidgetMetadata = {
   description: "Display the contents of a conversation",
   props: propSchema,
+  ...commonWidgetDef({
+    invoking: "Fetching conversation contents...",
+    invoked: "Conversation contents fetched.",
+  }),
 };
 
 const AuthorAvatar: FC<{ firstName: string; lastName: string; image?: string }> = ({
