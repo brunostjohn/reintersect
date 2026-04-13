@@ -16,6 +16,26 @@
       "type": "remote",
       "url": "https://mcp.svelte.dev/mcp",
       "enabled": true
+    },
+    "reintersect": {
+      "type": "remote",
+      "url": "http://mcp.reintersect.com/mcp",
+      "enabled": true
+    },
+    "sentry": {
+      "type": "remote",
+      "url": "https://mcp.sentry.dev/mcp/reintersect",
+      "enabled": true
+    },
+    "axiom": {
+      "type": "remote",
+      "url": "https://mcp.axiom.co/mcp",
+      "enabled": true
+    },
+    "expo": {
+      "type": "remote",
+      "url": "https://mcp.expo.dev/mcp",
+      "enabled": true
     }
   }
 }

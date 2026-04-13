@@ -1,0 +1,1 @@
+ts=2026-04-13T12:30:39.538Z action=deleted original_ts=2026-04-13T12:20:34.885Z type=blocker scope=observability content="Bug: apps/mcp/src/sentry.ts:100 uses serviceName \" reason="Fixed: apps/mcp/src/sentry.ts:100 serviceName changed from reintersect-backend to reintersect-mcp" tags=sentry,otel,bug,service-name,mcp

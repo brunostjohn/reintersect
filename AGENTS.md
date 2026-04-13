@@ -612,6 +612,139 @@ await expect(page.locator("svelte=MessagePartner").getByText("Fabia")).toBeVisib
 - **Zero mutations**: Two-tier (client + server) mutators for offline-first sync.
 - **Middleware**: `AuthMiddleware`, `OrgMiddleware`, `PaidMiddleware` with corresponding `*Live` layers.
 
+## Observability
+
+Two vendors: **Axiom** (OTel traces + Pino logs) and **Sentry** (errors, performance, replays, source maps). Both MCPs are available.
+
+### Axiom Datasets
+
+One dataset per app × environment. Service name is set in each app's OTel setup.
+
+| Dataset | Kind | App | `service.name` |
+|---|---|---|---|
+| `dev-reintersect-backend` / `production-reintersect-backend` | otel.traces | `apps/backend` | `reintersect-backend` — `apps/backend/src/sentry.ts:102` |
+| `dev-reintersect-worker` / `production-reintersect-worker` | otel.traces | `apps/background-jobs` | `reintersect-background-jobs` — `apps/background-jobs/src/instrument.ts:103` |
+| `dev-reintersect-mcp` | otel.traces | `apps/mcp` | `reintersect-mcp` — `apps/mcp/src/sentry.ts:100` |
+| `production-reintersect-mcp` | events | `apps/mcp` | n/a — this one receives Pino logs only, not OTel |
+
+- **OTel export**: `OTLPTraceExporter` → `https://api.axiom.co/v1/traces` with `Authorization: Bearer ${AXIOM_TOKEN}` and `X-Axiom-Dataset: ${AXIOM_DATASET}`. Wired in backend/mcp `src/sentry.ts` and background-jobs `src/instrument.ts`.
+- **Pino logs**: `@axiomhq/pino` transport in each app's `src/log.ts`, plus shared factory in `packages/effect/src/services/log.ts` (reads `process.env.AXIOM_DATASET` / `AXIOM_TOKEN`).
+- `AXIOM_DATASET` is injected per-app in the `dev` / `build:basic` scripts of each `package.json`. `apps/landing` and `apps/motion-videos` are not instrumented.
+
+### Sentry Projects
+
+Org `reintersect`, region `https://de.sentry.io`, org id `o4508829613686784`.
+
+| Sentry project | App | DSN source | Sentry SDK |
+|---|---|---|---|
+| `backend` | `apps/backend` | `env.SENTRY_DSN` — `apps/backend/src/sentry.ts` | `@sentry/bun` + `@sentry/node` + `@sentry/opentelemetry` |
+| `background-tasks` | `apps/background-jobs` | `env.SENTRY_DSN` — `apps/background-jobs/src/instrument.ts` | same as backend |
+| `mcp` | `apps/mcp` | `env.SENTRY_DSN` — `apps/mcp/src/sentry.ts` | `@sentry/node` + `@sentry/opentelemetry` |
+| `mcp-widgets` | React widgets inside `apps/mcp/resources/**` | hardcoded DSN `…/4511191573987408` in `apps/mcp/resources/lib/components/MCPWidgetShell.tsx` | `@sentry/react` (inline `initSentry` because `mcp-use` doesn't support Sentry out of the box) |
+| `dashboard` | `apps/dashboard` | `PUBLIC_SENTRY_DSN` from `$env/static/public` — `apps/dashboard/src/lib/sentry.ts` | `@sentry/sveltekit` + `sentrySvelteKit` vite plugin (`apps/dashboard/vite.config.ts:83`) |
+| `desktop` | `apps/desktop` | hardcoded DSN `…/4509435746517072` — `apps/desktop/src/index.ts:18` | `@sentry/electron` + `sentryVitePlugin` |
+| `mobile` | `apps/mobile` | `EXPO_SENTRY_DSN` — `apps/mobile/lib/sentry.ts` | `@sentry/react-native` (Expo plugin in `app.json`, Metro config in `metro.config.js`) |
+
+`apps/landing` and `apps/motion-videos` have no Sentry integration.
+
+### Shared Backend Init Pattern (backend / background-jobs / mcp)
+
+Same skeleton in all three, each in a single init file imported for side-effects at the top of `src/index.ts`:
+
+1. `register("@opentelemetry/instrumentation/hook.mjs")` (skipped under `VITEST` / `IN_PLAYWRIGHT`).
+2. Sentry `init()` with `skipOpenTelemetrySetup: true`, `tracesSampleRate: 1.0`, `release: COMMIT_SHORT_SHA`, and integrations: `prismaIntegration`, `redisIntegration` (with `reintersect::*` cache prefixes), `postgresIntegration`, `vercelAIIntegration`, `zodErrorsIntegration`, `extraErrorDataIntegration`, `posthog-node`'s `sentryIntegration(posthog, { organization, projectId })`, and `effectIntegration` from `@reintersect/effect/utils`.
+3. `NodeSdk.layer` with dual `BatchSpanProcessor`s (one local exporter + one Axiom `OTLPTraceExporter`), `SentrySpanProcessor`, `IORedisInstrumentation`, `getNodeAutoInstrumentations()`, `PrismaInstrumentation`, `PinoInstrumentation`.
+4. Export `effectOpenTelemetry` (the `NodeSdk.layer`) and `SentryLayer` (`sentryEffectLayer(sentryOptions)` from `@sentry/effect`) — both short-circuit to `Layer.empty` under `VITEST` / `IN_PLAYWRIGHT`.
+
+Bundled via `sentryBunPlugin` from `packages/bun-plugin-sentry` in each app's `build.ts` — injects debug IDs and uploads source maps using `SENTRY_AUTH_TOKEN`.
+
+### Effect ↔ Sentry Bridge
+
+`packages/effect/src/utils/effectSentry.ts` exports `effectIntegration`, a Sentry `Integration` whose `preprocessEvent` unwraps Effect `FiberFailure`s via `Cause.squash` so the actual domain error shows up in Sentry instead of the fiber wrapper. Used in every backend Sentry `init()`.
+
+### Envelope / PostHog Proxies
+
+`apps/backend/src/routes/proxies.ts`:
+
+- `SentryProxy` at `/envelope` — forwards Sentry envelopes from the browser to `o4508829613686784.ingest.de.sentry.io` with a DSN-allowlist check. The dashboard tunnels through it via `tunnel: ${API_URL}/envelope` in `apps/dashboard/src/lib/sentry.ts:71` to bypass ad blockers.
+- `PosthogProxy` at `/events/*` — same idea for PostHog (`eu.i.posthog.com` / `eu-assets.i.posthog.com`).
+
+### MCP-Specific Instrumentation
+
+`apps/mcp/src/lib/sentryMcpMiddleware.ts` registers `server.use(...)` middleware around `mcp:tools/call`, `mcp:resources/read`, `mcp:prompts/get`, wrapping each handler in `startSpan({ op: "mcp.server", ... })` with attributes like `mcp.method.name`, `mcp.tool.name`, `mcp.resource.uri`, `mcp.prompt.name`, `mcp.session.id`, `mcp.request.argument.*`, `mcp.tool.result.is_error`, `mcp.tool.result.content_count`. Imported for side effects from `apps/mcp/src/index.ts:12`. Individual tool/resource/prompt factories (`createEffectTool.ts`, `createEffectPrompt.ts`, `createEffectResourceTemplate.ts`) also call `captureException` on failure.
+
+### Required Env Vars
+
+| Var | Apps | Notes |
+|---|---|---|
+| `SENTRY_DSN` | backend, background-jobs, mcp | per-project DSN |
+| `SENTRY_ORG` / `SENTRY_PROJECT_ID` | backend, background-jobs, mcp | fed into `posthog-node`'s `sentryIntegration` |
+| `PUBLIC_SENTRY_DSN` / `PUBLIC_SENTRY_ORG` / `PUBLIC_SENTRY_PROJECT_ID` | dashboard | `$env/static/public` — shipped to the browser |
+| `EXPO_SENTRY_DSN` | mobile | read at runtime from `process.env` |
+| `SENTRY_AUTH_TOKEN` | backend, background-jobs, mcp, dashboard, desktop | build-time only, for source-map / debug-id upload |
+| `AXIOM_TOKEN` | backend, background-jobs, mcp | OTel + Pino |
+| `AXIOM_DATASET` | backend, background-jobs, mcp | hardcoded per-app in the `dev` / `build:basic` scripts |
+
+Tests skip all Sentry + OTel setup when `VITEST` or `IN_PLAYWRIGHT` is set.
+
+## Expo / EAS (apps/mobile)
+
+Single Expo app at `apps/mobile`. The Expo MCP at `https://mcp.expo.dev/mcp` (configured in `.mcp.json`) provides build/workflow/library/docs/TestFlight tooling.
+
+### App Identity
+
+| Field | Value | Source |
+|---|---|---|
+| `appId` (UUID) | `db64070f-5257-4375-bff9-8463cc431832` | `apps/mobile/app.json` `extra.eas.projectId` |
+| `appFullName` | `@reintersect/reintersect` | derived from `owner` + `slug` |
+| iOS / Android bundle id | `com.reintersect.mobile` | `apps/mobile/app.json` `ios.bundleIdentifier` / `android.package` |
+| iOS App Store Connect ID | `6759608225` | `apps/mobile/eas.json` `submit.production.ios.ascAppId` |
+| EAS Updates URL | `https://u.expo.dev/db64070f-5257-4375-bff9-8463cc431832` | `apps/mobile/app.json` `updates.url` |
+| `runtimeVersion` policy | `appVersion` | `apps/mobile/app.json` |
+| `appVersionSource` | `remote` | `apps/mobile/eas.json` — EAS owns the build number |
+
+### EAS Build Profiles (`apps/mobile/eas.json`)
+
+| Profile | channel | distribution | env | notes |
+|---|---|---|---|---|
+| `production` | `production` | `STORE` | `production` | `autoIncrement` |
+| `preview` | `preview` | `INTERNAL` | `preview` | extends `production` |
+| `development` | `development` | `INTERNAL` | `development` | extends `production`, `developmentClient: true` |
+
+Submit profile `production`: iOS → `ascAppId 6759608225`; Android → `track: internal`.
+
+### EAS Workflows (server-side, NOT in the repo)
+
+There is **no `.eas/workflows/` directory** in the repo. Workflows are stored on Expo's side and triggered by the Expo GitHub App (`GitHub App · @reintersect`):
+
+| Filename (on Expo) | Trigger | Jobs |
+|---|---|---|
+| `publish-production.yaml` (id `7bba742b-321e-4b96-bf9e-13997b7bcba6`) | push to `refs/heads/main` | `build-android` (production) → `build-ios` (production) → `submit_ios` (TestFlight) |
+| `build-dev-client.yaml` (id `2d239edd-a18d-42e4-b2e2-4938b892d6d5`) | push to `refs/heads/dev` | `build-ios` (development) + `build-android` (development) — both `developmentClient: true` |
+
+The repo's `.github/workflows/*.yml` deal with the backend / dashboard / desktop / MCP releases — they do **not** touch EAS.
+
+### Sentry Wiring on Mobile
+
+- `@sentry/react-native/expo` config plugin in `apps/mobile/app.json:198-206` (`project: "mobile"`, `organization: "reintersect"`) — uploads source maps at EAS build time using `SENTRY_AUTH_TOKEN`.
+- `metro.config.js:5` wraps `getSentryExpoConfig(projectDir)` from `@sentry/react-native/metro` for symbolication.
+- `Sentry.init(sentryOptions)` runs at the top of `apps/mobile/app/_layout.tsx:38`; root layout is exported via `wrap(RootLayout)` for error boundaries. `sentryOptions` reads `process.env.EXPO_SENTRY_DSN` from `apps/mobile/lib/sentry.ts`.
+
+### Expo MCP Tools (use these instead of guessing)
+
+| Tool | When |
+|---|---|
+| `mcp_expo_search_documentation` / `mcp_expo_read_documentation` | Look up Expo / Expo Router / EAS docs before writing code |
+| `mcp_expo_learn` (topic `expo-router`) | Get authoritative Expo Router primer |
+| `mcp_expo_add_library` | Install Expo libraries (uses `expo install` + adds usage instructions) |
+| `mcp_expo_workflow_{list,info,logs}` | Inspect EAS workflow runs |
+| `mcp_expo_workflow_{create,validate,run,cancel}` | Author / dispatch EAS workflows |
+| `mcp_expo_build_{list,info,logs}` | Inspect EAS builds (e.g. debug `ERRORED` status) |
+| `mcp_expo_build_{run,submit,cancel}` | Trigger / submit / cancel EAS builds (`build_run` requires the connected GitHub repo) |
+| `mcp_expo_testflight_{crashes,feedback}` | iOS TestFlight crash logs and screenshot feedback (use `bundleId: com.reintersect.mobile`) |
+
+For all `appId`/`appFullName`-accepting tools: pass either `appId: db64070f-5257-4375-bff9-8463cc431832` or `appFullName: @reintersect/reintersect`.
+
 ## Git Conventions
 
 - **Conventional Commits** enforced via commitlint: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, etc.

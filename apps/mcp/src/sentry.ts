@@ -97,7 +97,7 @@ const client = process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : ini
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
-    serviceName: "reintersect-backend",
+    serviceName: "reintersect-mcp",
   },
   spanProcessor:
     process.env.VITEST || process.env.IN_PLAYWRIGHT
