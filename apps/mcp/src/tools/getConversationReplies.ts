@@ -3,9 +3,10 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Array, Effect, pipe } from "effect";
-import { widget } from "mcp-use/server";
+import { object, widget } from "mcp-use/server";
 import { z } from "zod";
 import { createEffectTool } from "@/lib";
+import { returnWidget } from "@/utils";
 
 const PAGE_SIZE = 20;
 
@@ -24,6 +25,7 @@ export const GetConversationReplies = createEffectTool(
         .describe(
           "Cursor to get the next page of replies. If not provided, the first page will be returned.",
         ),
+      returnWidget,
     }),
     widget: {
       name: "get-conversation-replies-result",
@@ -32,7 +34,7 @@ export const GetConversationReplies = createEffectTool(
     },
   },
   Effect.fn("tool.getConversationReplies")(function* (
-    { workspaceId, circleId, conversationId, cursor },
+    { workspaceId, circleId, conversationId, cursor, returnWidget },
     { auth },
   ) {
     const db = yield* PrismaService;
@@ -202,14 +204,32 @@ export const GetConversationReplies = createEffectTool(
         Effect.andThen(Effect.all),
       );
 
-    return yield* Effect.sync(() =>
-      widget({
-        props: { replies, workspaceId, circleId, conversationId, circle, conversation },
-        metadata: {
-          hasMore: replies.length > PAGE_SIZE,
-          nextCursor: replies.length > PAGE_SIZE ? replies[PAGE_SIZE]?.id : undefined,
-        },
-      }),
-    );
+    return yield* Effect.if(returnWidget, {
+      onTrue: () =>
+        Effect.sync(() =>
+          widget({
+            props: {
+              replies: replies.slice(0, PAGE_SIZE),
+              workspaceId,
+              circleId,
+              conversationId,
+              circle,
+              conversation,
+            },
+            metadata: {
+              hasMore: replies.length > PAGE_SIZE,
+              nextCursor: replies.length > PAGE_SIZE ? replies[PAGE_SIZE]?.id : undefined,
+            },
+          }),
+        ),
+      onFalse: () =>
+        Effect.succeed(
+          object({
+            replies: replies.slice(0, PAGE_SIZE),
+            hasMore: replies.length > PAGE_SIZE,
+            nextCursor: replies.length > PAGE_SIZE ? replies[PAGE_SIZE]?.id : undefined,
+          }),
+        ),
+    });
   }),
 );

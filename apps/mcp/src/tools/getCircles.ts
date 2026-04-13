@@ -1,8 +1,9 @@
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect } from "effect";
-import { widget } from "mcp-use/server";
+import { object, widget } from "mcp-use/server";
 import z from "zod";
 import { createEffectTool } from "@/lib";
+import { returnWidget } from "@/utils";
 
 export const GetCircles = createEffectTool(
   {
@@ -11,6 +12,7 @@ export const GetCircles = createEffectTool(
     description: "Get all circles that the user is a member of",
     schema: z.object({
       workspaceId: z.string().describe("ID of the workspace to get circles for"),
+      returnWidget,
     }),
     widget: {
       name: "get-circles-result",
@@ -18,7 +20,7 @@ export const GetCircles = createEffectTool(
       invoked: "Circles fetched.",
     },
   },
-  Effect.fn("tool.getCircles")(function* ({ workspaceId }, { auth }) {
+  Effect.fn("tool.getCircles")(function* ({ workspaceId, returnWidget }, { auth }) {
     const db = yield* PrismaService;
     const { userId } = auth.user;
 
@@ -37,10 +39,14 @@ export const GetCircles = createEffectTool(
       })
       .pipe(Effect.map(Array.map(({ id, name, emoji, slug }) => ({ id, name, emoji, slug }))));
 
-    return yield* Effect.sync(() =>
-      widget({
-        props: { circles, orgId: workspaceId },
-      }),
-    );
+    return yield* Effect.if(returnWidget, {
+      onTrue: () =>
+        Effect.sync(() =>
+          widget({
+            props: { circles, orgId: workspaceId },
+          }),
+        ),
+      onFalse: () => Effect.succeed(object({ circles, orgId: workspaceId })),
+    });
   }),
 );

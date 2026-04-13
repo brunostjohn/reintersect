@@ -24,6 +24,8 @@ import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
 import { posthog } from "@/posthog";
 
+declare const COMMIT_SHORT_SHA: string;
+
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
 const prismaInstrumentation =
@@ -85,7 +87,7 @@ const sentryOptions: Sentry.NodeOptions =
           process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
             ? "production"
             : "development",
-        release: process.env.RAILWAY_GIT_COMMIT_SHA ?? "unspecified",
+        release: COMMIT_SHORT_SHA ?? "unspecified",
         onFatalError: (error) => {
           console.error(error, "A Sentry error occurred");
         },

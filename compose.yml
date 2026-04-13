@@ -2,15 +2,12 @@ services:
   redis:
     image: redis/redis-stack:latest
     ports:
-      - 6379:6379
       - 8001:8001
     volumes:
       - redis-data:/data
 
   postgres:
     image: postgres:16
-    ports:
-      - 5432:5432
     volumes:
       - postgres-data:/var/lib/postgresql/data
     environment:
@@ -21,13 +18,35 @@ services:
 
   meilisearch:
     image: getmeili/meilisearch:v1.16
-    ports:
-      - 7700:7700
     volumes:
       - meili-data:/meili_data
     environment:
       MEILI_NO_ANALYTICS: true
       MEILI_MASTER_KEY: masterKey
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:latest
+    command: -host=0.0.0.0 -config=/config/toxiproxy.json
+    ports:
+      - 5432:5432
+      - 6379:6379
+      - 7700:7700
+      - 8474:8474
+    volumes:
+      - ./docker/toxiproxy/config.json:/config/toxiproxy.json:ro
+    depends_on:
+      - postgres
+      - redis
+      - meilisearch
+
+  toxiproxy-init:
+    image: curlimages/curl:latest
+    depends_on:
+      - toxiproxy
+    volumes:
+      - ./docker/toxiproxy/init.sh:/init.sh:ro
+    entrypoint: ["sh", "/init.sh"]
+    restart: "no"
 
 volumes:
   redis-data:

@@ -3,9 +3,10 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { convertToText } from "@reintersect/tiptap/utils";
 import { Effect } from "effect";
-import { widget } from "mcp-use/server";
+import { object, widget } from "mcp-use/server";
 import { z } from "zod";
 import { createEffectTool } from "@/lib";
+import { returnWidget } from "@/utils";
 
 export const GetConversationContents = createEffectTool(
   {
@@ -16,6 +17,7 @@ export const GetConversationContents = createEffectTool(
       workspaceId: z.string().describe("ID of the workspace to get conversation contents for"),
       circleId: z.string().describe("ID of the circle to get conversation contents for"),
       conversationId: z.string().describe("ID of the conversation to get contents for"),
+      returnWidget,
     }),
     widget: {
       name: "get-conversation-contents-result",
@@ -24,7 +26,7 @@ export const GetConversationContents = createEffectTool(
     },
   },
   Effect.fn("tool.getConversationContents")(function* (
-    { workspaceId, circleId, conversationId },
+    { workspaceId, circleId, conversationId, returnWidget },
     { auth },
   ) {
     const db = yield* PrismaService;
@@ -113,25 +115,41 @@ export const GetConversationContents = createEffectTool(
         ),
       );
 
-    return yield* Effect.sync(() =>
-      widget({
-        props: {
-          id: conversationId,
-          author,
-          title,
-          content,
-          createdAt,
-          replyCount: commentCount,
-          workspaceId,
-          circleId,
-          circle: {
-            id: circleId,
-            name: circle.name,
-            emoji: circle.emoji,
-            slug: circle.slug,
-          },
-        },
-      }),
-    );
+    return yield* Effect.if(returnWidget, {
+      onTrue: () =>
+        Effect.sync(() =>
+          widget({
+            props: {
+              id: conversationId,
+              author,
+              title,
+              content,
+              createdAt,
+              replyCount: commentCount,
+              workspaceId,
+              circleId,
+              circle: {
+                id: circleId,
+                name: circle.name,
+                emoji: circle.emoji,
+                slug: circle.slug,
+              },
+            },
+          }),
+        ),
+      onFalse: () =>
+        Effect.succeed(
+          object({
+            id: conversationId,
+            author,
+            title,
+            content,
+            createdAt,
+            replyCount: commentCount,
+            workspaceId,
+            circleId,
+          }),
+        ),
+    });
   }),
 );

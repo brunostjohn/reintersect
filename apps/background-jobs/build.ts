@@ -27,4 +27,7 @@ await Bun.build({
       },
     }),
   ],
+  define: {
+    COMMIT_SHORT_SHA: commitHash,
+  },
 });
