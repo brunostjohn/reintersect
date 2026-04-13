@@ -28,6 +28,6 @@ await Bun.build({
     }),
   ],
   define: {
-    COMMIT_SHORT_SHA: commitHash,
+    COMMIT_SHORT_SHA: `"${commitHash}"`,
   },
 });
