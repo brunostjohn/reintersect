@@ -27,6 +27,11 @@ import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
 import { posthog } from "@/posthog";
 
+if (!process.versions.bun) {
+  // this is a fucking ugly hack
+  (globalThis as any).COMMIT_SHORT_SHA = "unspecified";
+}
+
 declare const COMMIT_SHORT_SHA: string;
 
 const prismaInstrumentation =
