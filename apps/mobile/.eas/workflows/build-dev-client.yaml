@@ -10,12 +10,20 @@ concurrency:
 jobs:
   build-android:
     type: build
+    env:
+      EAS_USE_CACHE: 1
+      EAS_RESTORE_CACHE: 1
+      EAS_SAVE_CACHE: 1
     params:
       platform: android
       profile: development
 
   build-ios:
     type: build
+    env:
+      EAS_USE_CACHE: 1
+      EAS_RESTORE_CACHE: 1
+      EAS_SAVE_CACHE: 1
     params:
       platform: ios
       profile: development
