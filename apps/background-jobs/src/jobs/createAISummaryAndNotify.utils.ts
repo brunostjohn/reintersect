@@ -48,6 +48,12 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
       userName: post.author.user.name,
       teamName: post.team.name,
     }),
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "create-ai-summary-and-notify.content-summary",
+      recordInputs: true,
+      recordOutputs: true,
+    },
   });
 
   yield* Effect.annotateCurrentSpan({ contentSummary });
@@ -56,6 +62,12 @@ export const summarizePost = Effect.fn("summarizePost")(function* ({
   const { text: betterTitle } = yield* generateText({
     model,
     prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "create-ai-summary-and-notify.better-title",
+      recordInputs: true,
+      recordOutputs: true,
+    },
   });
 
   yield* Effect.annotateCurrentSpan({ betterTitle });

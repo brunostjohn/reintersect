@@ -47,6 +47,12 @@ export const summarizeSubReplies = Effect.fn("summarizeSubReplies")(function* ({
         content,
       })),
     }),
+    experimental_telemetry: {
+      isEnabled: true,
+      functionId: "post-subreply.summary",
+      recordInputs: true,
+      recordOutputs: true,
+    },
   });
 
   return text;
