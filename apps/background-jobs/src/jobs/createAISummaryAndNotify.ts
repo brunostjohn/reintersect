@@ -3,15 +3,11 @@ import { PrismaService } from "@reintersect/database";
 import { MeilisearchService, S3Service } from "@reintersect/effect/services";
 import { assert } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Config, Effect, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import removeMarkdown from "remove-markdown";
-import { generateText, getModel } from "@/ai";
 import { Notifications } from "@/exports/services/notifications";
+import { summarizePost } from "@/jobs/createAISummaryAndNotify.utils";
 import { createJob } from "@/lib/jobs";
-import {
-  createAISummaryPrompt,
-  createAISummaryTitlePrompt,
-} from "./createAISummaryAndNotify.prompt";
 
 export const CreateAISummaryAndNotify = createJob({
   id: "create-ai-summary-and-notify",
@@ -54,48 +50,14 @@ export const CreateAISummaryAndNotify = createJob({
     yield* Effect.annotateCurrentSpan({ contentMarkdown, titleMarkdown });
     yield* Effect.logTrace({ contentMarkdown, titleMarkdown }, "Generated markdown");
 
-    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-    const model = getModel(summaryModel, {
+    const { contentSummary, betterTitle } = yield* summarizePost({
       orgId,
       userId,
       teamId,
-      properties: {
-        action: "create_ai_summary",
-      },
+      post,
+      titleMarkdown,
+      contentMarkdown,
     });
-
-    yield* Effect.annotateCurrentSpan({ model });
-
-    const { text: contentSummary } = yield* generateText({
-      model,
-      prompt: createAISummaryPrompt(contentMarkdown, titleMarkdown, {
-        userName: `${post.author.user.firstName} ${post.author.user.lastName}`,
-        teamName: post.team.name,
-      }),
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "create-ai-summary-and-notify.content-summary",
-        recordInputs: true,
-        recordOutputs: true,
-      },
-    });
-
-    yield* Effect.annotateCurrentSpan({ contentSummary });
-    yield* Effect.logTrace({ contentSummary }, "Generated content summary");
-
-    const { text: betterTitle } = yield* generateText({
-      model,
-      prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "create-ai-summary-and-notify.better-title",
-        recordInputs: true,
-        recordOutputs: true,
-      },
-    });
-
-    yield* Effect.annotateCurrentSpan({ betterTitle });
-    yield* Effect.logTrace({ betterTitle }, "Generated better title");
 
     const summary = yield* db.teamMessageBoardPost.update({
       where: { id: postId, teamId },
