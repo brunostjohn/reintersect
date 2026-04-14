@@ -66,6 +66,7 @@
     "@reintersect/database": "workspace:*",
     "@reintersect/desktop": "workspace:*",
     "@reintersect/effect-atom-svelte": "workspace:*",
+    "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/rivetkit-svelte": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",

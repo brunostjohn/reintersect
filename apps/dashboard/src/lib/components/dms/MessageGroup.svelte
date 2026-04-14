@@ -2,12 +2,12 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { Avatar, Timestamp, Tooltip } from "@reintersect/ui";
+  import { Timestamp, Tooltip } from "@reintersect/ui";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import MessageGroupActions from "$lib/components/dms/MessageGroupActions.svelte";
   import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
-  import { wrapApollo } from "$lib/utils";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   interface Props {
     prevMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
@@ -71,13 +71,7 @@
     bind:this={tooltipTrigger}
   >
     {#if isFullMessage}
-      <Avatar.Root>
-        <Avatar.Fallback>
-          {message?.fromMember?.user?.firstName?.charAt(0) ??
-            ""}{message?.fromMember?.user?.lastName?.charAt(0) ?? ""}
-        </Avatar.Fallback>
-        <Avatar.Image src={wrapApollo(message?.fromMember?.user?.image)} loading="lazy" />
-      </Avatar.Root>
+      <AvatarWrapper memberId={message?.fromMemberId} />
       <div class="max-w-full overflow-hidden">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">

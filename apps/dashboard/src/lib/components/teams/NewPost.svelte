@@ -4,8 +4,6 @@
   import { testIdProps } from "$lib/utils";
   import { composerState, composerTeam } from "../composer/composerState.svelte";
 
-  setContext("avatarColor", "bg-muted-foreground/20");
-
   interface Props {
     teamName: string | undefined;
     teamSlug: string;

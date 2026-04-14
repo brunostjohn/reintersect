@@ -1,14 +1,15 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import { Avatar, Separator } from "@reintersect/ui";
+  import { Separator } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
   const orgsQuery = createQuery(() => ({
@@ -66,12 +67,13 @@
             onclick={() => pickOrgMutation.mutate(org.id)}
             class="group flex items-center gap-4"
           >
-            <Avatar.Root class="size-8 rounded-md">
-              <Avatar.Image src={org.logo} alt={org.name} />
-              <Avatar.Fallback class="size-8 rounded-md text-xs">
-                {org.name.slice(0, 2).toUpperCase()}
-              </Avatar.Fallback>
-            </Avatar.Root>
+            <OrgAvatarWrapper
+              src={wrapApollo(org.logo)}
+              name={org.name}
+              orgId={org.id}
+              class="size-8"
+              fallbackClass="text-xs"
+            />
             <p class="text-muted-foreground transition-all group-hover:text-primary">{org.name}</p>
             <ChevronRight
               class="ml-auto size-4 text-muted-foreground transition-all group-hover:text-primary"

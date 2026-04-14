@@ -63,6 +63,7 @@ export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
 
         return {
           orgName: invitation.organization.name,
+          orgId: invitation.organization.id,
           orgLogo,
           inviterName,
           inviterImage,

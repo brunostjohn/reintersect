@@ -12,10 +12,11 @@
   import User from "@lucide/svelte/icons/user";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { Avatar, Command } from "@reintersect/ui";
+  import { Command } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import PostResult from "$lib/components/search/PostResult.svelte";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZero } from "$lib/components/zero";
 
   interface Props {
@@ -91,12 +92,7 @@
     </div>
     <ChevronRight class="size-4 text-muted-foreground" />
     <div class="flex items-center gap-1">
-      <Avatar.Root class="size-5">
-        <Avatar.Image src={memberHit?.avatar} />
-        <Avatar.Fallback class="text-[0.5rem]">
-          {memberHit.firstName.charAt(0).toUpperCase()}{memberHit.lastName.charAt(0).toUpperCase()}
-        </Avatar.Fallback>
-      </Avatar.Root>
+      <AvatarWrapper memberId={memberHit.id} class="size-5" />
       <p>{memberHit.name}</p>
     </div>
   </Command.Item>

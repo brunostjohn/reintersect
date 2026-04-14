@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useEmojiColour } from "$lib/hooks";
-  import { createNonPropagatingHandler, wrapApollo } from "$lib/utils";
+  import { createNonPropagatingHandler } from "$lib/utils";
 
   interface Props {
     reactions: NonNullable<
@@ -91,18 +92,7 @@
     <div class="flex flex-col gap-1">
       {#each reactions ?? [] as reaction (reaction.createdByTeamMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
-          <Avatar.Root class="size-4">
-            <Avatar.Image
-              src={wrapApollo(reaction.createdByTeamMember?.member?.user?.image)}
-              alt={reaction.createdByTeamMember?.member?.user?.firstName}
-            />
-            <Avatar.Fallback class="text-[0.5rem]">
-              {reaction.createdByTeamMember?.member?.user?.firstName?.slice(
-                0,
-                1
-              )}{reaction.createdByTeamMember?.member?.user?.lastName?.slice(0, 1)}
-            </Avatar.Fallback>
-          </Avatar.Root>
+          <AvatarWrapper memberId={reaction.createdByTeamMember?.member?.id} class="size-4" />
           <p class="text-sm">
             {reaction.createdByTeamMember?.member?.user?.firstName}
             {reaction.createdByTeamMember?.member?.user?.lastName}

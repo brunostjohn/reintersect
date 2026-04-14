@@ -1553,6 +1553,9 @@ importers:
       '@reintersect/effect-atom-svelte':
         specifier: workspace:*
         version: link:../../packages/effect-atom-svelte
+      '@reintersect/facehash':
+        specifier: workspace:*
+        version: link:../../packages/facehash
       '@reintersect/frecency':
         specifier: workspace:*
         version: link:../../packages/frecency
@@ -3199,6 +3202,39 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+
+  packages/facehash:
+    devDependencies:
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@sveltejs/adapter-auto':
+        specifier: 'catalog:'
+        version: 7.0.1(@sveltejs/kit@2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))
+      '@sveltejs/kit':
+        specifier: 'catalog:'
+        version: 2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
+      '@sveltejs/package':
+        specifier: 'catalog:'
+        version: 2.5.7(svelte@5.53.11)(typescript@5.9.3)
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
+      publint:
+        specifier: 'catalog:'
+        version: 0.3.15
+      svelte:
+        specifier: 'catalog:'
+        version: 5.53.11
+      svelte-check:
+        specifier: 'catalog:'
+        version: 4.4.5(picomatch@4.0.3)(svelte@5.53.11)(typescript@5.9.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vite:
+        specifier: 'catalog:'
+        version: 8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)
 
   packages/frecency:
     devDependencies:

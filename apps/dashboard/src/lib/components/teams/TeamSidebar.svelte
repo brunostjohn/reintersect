@@ -2,8 +2,8 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import { queries } from "@reintersect/backend/zero";
   import { Avatar } from "@reintersect/ui";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     members: NonNullable<QueryResultType<typeof queries.circles.thisCircle>>["teamMembers"];
@@ -43,15 +43,7 @@
   <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
   <ul class="mb-6 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">
-      <Avatar.Root class="h-4 w-4">
-        <Avatar.Image
-          src={wrapApollo(meMemberQuery.current?.user?.image)}
-          alt={`${meMemberQuery.current?.user?.firstName}'s Profile'`}
-        />
-        <Avatar.Fallback class="text-[5px]">
-          {meMemberQuery.current?.user?.firstName?.[0]}{meMemberQuery.current?.user?.lastName?.[0]}
-        </Avatar.Fallback>
-      </Avatar.Root>
+      <AvatarWrapper memberId={meMemberQuery.current?.id} class="h-4 w-4" />
       <p class="text-sm">
         {meMemberQuery.current?.user?.firstName}
         {meMemberQuery.current?.user?.lastName}
@@ -59,15 +51,7 @@
     </li>
     {#each members ?? [] as member (member.id)}
       <li class="align-center flex flex-row items-center gap-2">
-        <Avatar.Root class="h-4 w-4">
-          <Avatar.Image
-            src={wrapApollo(member.member!.user!.image)}
-            alt={`${member.member!.user!.firstName}'s Profile'`}
-          />
-          <Avatar.Fallback class="text-[5px]">
-            {member.member!.user!.firstName?.[0]}{member.member!.user!.lastName?.[0]}
-          </Avatar.Fallback>
-        </Avatar.Root>
+        <AvatarWrapper memberId={member.memberId} class="h-4 w-4" />
         <p class="text-sm">{member.member!.user!.firstName} {member.member!.user!.lastName}</p>
       </li>
     {/each}

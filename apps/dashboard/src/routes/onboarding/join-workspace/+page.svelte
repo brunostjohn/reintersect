@@ -9,11 +9,11 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
-  import { dev } from "$lib/utils";
+  import { dev, wrapApollo } from "$lib/utils";
 
   const inviteId =
     page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
@@ -114,12 +114,13 @@
               .toUpperCase()}
           </Avatar.Fallback>
         </Avatar.Root>
-        <Avatar.Root class="size-16">
-          <Avatar.Image src={inviteQuery.data?.orgProfile.pipe(Option.getOrNull)} class="size-16" />
-          <Avatar.Fallback class="size-16 text-xl">
-            {(inviteQuery.data?.orgName ?? "a workspace").slice(0, 1).toUpperCase()}
-          </Avatar.Fallback>
-        </Avatar.Root>
+        <OrgAvatarWrapper
+          src={wrapApollo(inviteQuery.data?.orgProfile.pipe(Option.getOrNull))}
+          name={inviteQuery.data?.orgName}
+          orgId={inviteQuery.data?.orgId ?? ""}
+          class="size-16"
+          fallbackClass="text-xl"
+        />
       </div>
 
       <div class="mb-6 flex flex-col gap-2">

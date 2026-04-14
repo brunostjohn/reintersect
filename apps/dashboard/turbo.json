@@ -6,6 +6,7 @@
       "dependsOn": [
         "@reintersect/ui#codegen",
         "@reintersect/frecency#codegen",
+        "@reintersect/facehash#codegen",
         "@reintersect/database#codegen",
         "@reintersect/effect-atom-svelte#codegen",
         "@reintersect/rivetkit-svelte#codegen",
@@ -40,6 +41,7 @@
     "dev": {
       "dependsOn": [
         "@reintersect/ui#codegen",
+        "@reintersect/facehash#codegen",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen",
         "@reintersect/effect-atom-svelte#codegen",
@@ -51,6 +53,7 @@
     "e2e": {
       "dependsOn": [
         "@reintersect/ui#codegen",
+        "@reintersect/facehash#codegen",
         "@reintersect/database#codegen",
         "@reintersect/effect-atom-svelte#codegen",
         "@reintersect/rivetkit-svelte#codegen",
@@ -61,6 +64,7 @@
     "e2e:ui": {
       "dependsOn": [
         "@reintersect/ui#codegen",
+        "@reintersect/facehash#codegen",
         "@reintersect/database#codegen",
         "@reintersect/effect-atom-svelte#codegen",
         "@reintersect/rivetkit-svelte#codegen",

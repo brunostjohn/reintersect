@@ -67,6 +67,9 @@ const config = {
             path: "../../../packages/frecency",
           },
           {
+            path: "../../../packages/facehash",
+          },
+          {
             path: "../../../packages/rivetkit-svelte",
           },
           {

@@ -6,5 +6,6 @@ export const InviteSchema = Schema.Struct({
   inviterFirstName: Schema.String,
   inviterLastName: Schema.String,
   orgName: Schema.String,
+  orgId: Schema.String,
   inviteId: Schema.String,
 });

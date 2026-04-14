@@ -2,9 +2,9 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import UserX from "@lucide/svelte/icons/user-x";
   import { queries } from "@reintersect/backend/zero";
-  import { Avatar, Skeleton, SkeletonContext } from "@reintersect/ui";
+  import { Skeleton, SkeletonContext } from "@reintersect/ui";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     memberId: string;
@@ -16,18 +16,7 @@
 </script>
 
 {#if personQuery.current}
-  <Avatar.Root class="size-10">
-    <Avatar.Image
-      src={wrapApollo(personQuery.current.user?.image)}
-      alt={`${personQuery.current.user?.firstName} ${personQuery.current.user?.lastName}`}
-    />
-    <Avatar.Fallback class="text-sm">
-      {personQuery.current.user?.firstName?.charAt(0)}
-      {personQuery.current.user?.lastName?.charAt(
-        0,
-      )}
-    </Avatar.Fallback>
-  </Avatar.Root>
+  <AvatarWrapper {memberId} class="size-10" />
   <div>
     <p class="mb-1 text-xl font-semibold leading-none">
       {personQuery.current.user?.firstName}

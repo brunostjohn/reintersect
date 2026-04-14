@@ -5,7 +5,6 @@ import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";
 import RoleSelect from "$lib/components/teams/membersTable/RoleSelect.svelte";
 import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.svelte";
-import { wrapApollo } from "$lib/utils";
 
 export const membersTableColumns = (
   slug: string,
@@ -17,8 +16,7 @@ export const membersTableColumns = (
       renderComponent(UserRow, {
         firstName: row?.original?.member?.user?.firstName ?? "",
         lastName: row?.original?.member?.user?.lastName ?? "",
-        image: wrapApollo(row?.original?.member?.user?.image) ?? undefined,
-        id: row.original.id,
+        id: row.original?.member?.id ?? "",
       }),
   },
   {
