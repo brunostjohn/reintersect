@@ -11,7 +11,7 @@ export const openOrgPicker = async (page: Page) => {
   await trigger.click();
 };
 
-interface CreateWorkspaceFromPickerInfo {
+interface CreateWorkspaceFromPickerOptions {
   page: Page;
   name?: string;
 }
@@ -24,7 +24,7 @@ interface CreateWorkspaceFromPickerInfo {
 export const createWorkspaceFromPicker = async ({
   page,
   name = `E2E Workspace ${shortId()}`,
-}: CreateWorkspaceFromPickerInfo) => {
+}: CreateWorkspaceFromPickerOptions) => {
   await openOrgPicker(page);
 
   const createItem = page.getByRole("menuitem", { name: "Create new workspace" });

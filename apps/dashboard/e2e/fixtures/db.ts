@@ -9,7 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer, ManagedRuntime, Option } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -23,6 +23,8 @@ const TestPrismaLayer = PrismaService.Default.pipe(
   Layer.provide(Layer.succeed(PrismaClientService, new PrismaClient({ adapter }))),
 );
 const DEFAULT_INVITE_EXPIRY_DAYS = 7;
+
+const TestRuntime = ManagedRuntime.make(TestPrismaLayer);
 
 const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   email,
@@ -49,7 +51,7 @@ const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   );
 });
 
-interface AddMemberToOrganizationInfo {
+interface AddMemberToOrganizationOptions {
   userId: string;
   organizationId: string;
   role?: Member["role"];
@@ -59,12 +61,12 @@ const addMemberToOrganizationEffect = Effect.fn("AddMemberToOrganization")(funct
   userId,
   organizationId,
   role = "member",
-}: AddMemberToOrganizationInfo) {
+}: AddMemberToOrganizationOptions) {
   const db = yield* PrismaService;
   return yield* db.member.create({ data: { userId, organizationId, role } });
 });
 
-export const addMemberToOrganization = async (info: AddMemberToOrganizationInfo) =>
+export const addMemberToOrganization = async (info: AddMemberToOrganizationOptions) =>
   addMemberToOrganizationEffect(info).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
 
 interface TestWorkspaceInfo {
@@ -91,7 +93,7 @@ export const createTestWorkspace = async ({
       slug: org.slug,
       deleteWorkspace: () => db.organization.delete({ where: { id: org.id } }),
     };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 interface TestUserInfo {
   email?: string;
@@ -116,7 +118,7 @@ export const createTestUser = async ({
     const { user, deleteUser } = yield* createTestUserDirect({ email, firstName, lastName });
     yield* addMemberToOrganizationEffect({ userId: user.id, organizationId });
     return { email: user.email, firstName, lastName, organizationId, userId: user.id, deleteUser };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Creates a fresh test user and returns an authenticated Page for them.
@@ -181,7 +183,7 @@ export const createTestInvite = async ({
     });
 
     return { id, email, organizationId, expiresAt: expiresAtDate.getTime() };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Expires an existing invitation by setting expiresAt to the past.
@@ -194,7 +196,7 @@ export const expireTestInvite = async (id: string) =>
       data: { expiresAt: new Date(0) },
     });
     return { id };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Accepts a waitlist entry by email (sets accepted=true).
@@ -212,7 +214,7 @@ export const acceptTestWaitlist = async (email: string) =>
       data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
     });
     return { email };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Looks up the most recent invitation for a given email.
@@ -230,7 +232,7 @@ export const getTestInviteByEmail = async (email: string) =>
       organizationId: invitation.organizationId,
       expiresAt: invitation.expiresAt.getTime(),
     };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Formats an accept-invite URL for the dashboard.
