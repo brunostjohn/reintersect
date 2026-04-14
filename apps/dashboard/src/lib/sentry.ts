@@ -3,7 +3,6 @@ import {
   browserProfilingIntegration,
   browserSessionIntegration,
   browserTracingIntegration,
-  captureConsoleIntegration,
   extraErrorDataIntegration,
   featureFlagsIntegration,
   replayIntegration,
@@ -53,7 +52,7 @@ export const sentryOptions: BrowserOptions = {
     browserSessionIntegration(),
     browserTracingIntegration(),
     browserProfilingIntegration(),
-    captureConsoleIntegration(),
+
     featureFlagsIntegration(),
     hog.sentryIntegration({
       organization: PUBLIC_SENTRY_ORG,
