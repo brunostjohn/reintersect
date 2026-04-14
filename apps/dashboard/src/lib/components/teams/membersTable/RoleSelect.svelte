@@ -7,7 +7,7 @@
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
-    value: "Owner" | "Admin" | "Member";
+    value: "owner" | "admin" | "member";
     id: string;
     slug: string;
   }
@@ -29,7 +29,7 @@
       mutators.teamMember.updateRole({
         teamSlug: slug,
         memberId: id,
-        role: newRole as "Admin" | "Member",
+        role: newRole as "admin" | "member",
       }),
     );
 
@@ -47,7 +47,7 @@
 
 <Select.Root
   onValueChange={handleValueChange}
-  disabled={isMe || value === "Owner" || isUpdating}
+  disabled={isMe || value === "owner" || isUpdating}
   {value}
   type="single"
 >
@@ -66,13 +66,13 @@
     </div>
   </Select.Trigger>
   <Select.Content class="bg-opacity-0 backdrop-blur-xl backdrop-saturate-150">
-    <Select.Item value="Admin">
+    <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Admin</span>
         <p class="text-xs text-muted-foreground">Can manage your workspace</p>
       </div>
     </Select.Item>
-    <Select.Item value="Member">
+    <Select.Item value="member">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Member</span>
         <p class="text-xs text-muted-foreground">Can view your workspace</p>

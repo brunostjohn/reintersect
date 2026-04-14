@@ -52,7 +52,7 @@ describe("[zero.client] teamMember.add", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(addedMember.memberId).toBe(FABIA_MEMBER_ID);
-        expect(addedMember.role).toBe("Member");
+        expect(addedMember.role).toBe("member");
         expect(addedMember.disabled).toBe(false);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
@@ -301,7 +301,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           args: {
             teamSlug: "bruno-and-fabia",
             memberId: AUSTIN_MEMBER_ID,
-            role: "Member",
+            role: "member",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -321,7 +321,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           })
           .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(updatedMember.role).toBe("Member");
+        expect(updatedMember.role).toBe("member");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -335,7 +335,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           args: {
             teamSlug: "bruno-and-fabia",
             memberId: BRUNO_MEMBER_ID,
-            role: "Member",
+            role: "member",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -372,7 +372,7 @@ describe("[zero.client] teamMember.updateRole", () => {
         expect(mutatorResult).toStrictEqual(
           Exit.fail(
             new InvalidArgumentException({
-              message: "Invalid role. Only Member or Admin roles can be set",
+              message: "Invalid role. Only member or admin roles can be set",
               argumentName: "role",
             }),
           ),

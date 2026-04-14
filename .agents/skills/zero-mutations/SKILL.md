@@ -80,7 +80,7 @@ export const teamClientMutators = {
         id: teamMemberId,
         teamId,
         memberId,
-        role: "Owner",
+        role: "owner",
         disabled: false,
         subscribed: true,
         createdAt: new Date().getTime(),
@@ -104,7 +104,7 @@ export const teamClientMutators = {
               q
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
-                .where("role", "IN", ["Owner", "Admin"]),
+                .where("role", "IN", ["owner", "admin"]),
             )
             .where("slug", "=", slug)
             .one(),
@@ -226,7 +226,7 @@ export const teamServerMutators = {
               q
                 .where("memberId", "=", ctx.memberId)
                 .where("disabled", "=", false)
-                .where("role", "IN", ["Owner", "Admin"]),
+                .where("role", "IN", ["owner", "admin"]),
             )
             .where("slug", "=", slug)
             .one(),

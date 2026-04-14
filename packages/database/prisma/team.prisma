@@ -175,7 +175,7 @@ model TeamMember {
 }
 
 enum TeamRole {
-  Owner
-  Admin
-  Member
+  owner
+  admin
+  member
 }

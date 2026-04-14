@@ -56,7 +56,7 @@ describe("[zero.client] team.create", () => {
         expect(createdTeam.emoji).toBe("🚀");
         expect(createdTeam.teamMembers).toHaveLength(1);
         expect(createdTeam.teamMembers[0].memberId).toBe(BRUNO_MEMBER_ID);
-        expect(createdTeam.teamMembers[0].role).toBe("Owner");
+        expect(createdTeam.teamMembers[0].role).toBe("owner");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

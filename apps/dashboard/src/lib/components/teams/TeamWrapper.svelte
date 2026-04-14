@@ -34,7 +34,7 @@
   );
 
   const canEdit = $derived(
-    meMemberQuery.current?.role === "Owner" || meMemberQuery.current?.role === "Admin",
+    meMemberQuery.current?.role === "owner" || meMemberQuery.current?.role === "admin",
   );
 </script>
 

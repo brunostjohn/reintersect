@@ -31,7 +31,7 @@ export const teamMemberClientMutators = {
               q
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin"))),
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
             )
             .one(),
         )
@@ -53,7 +53,7 @@ export const teamMemberClientMutators = {
           yield* tx.mutate.teamMember.update({
             id: member.id,
             disabled: false,
-            role: "Member",
+            role: "member",
             updatedAt: Date.now(),
           });
           return;
@@ -71,7 +71,7 @@ export const teamMemberClientMutators = {
         id,
         teamId: team.id,
         memberId: addedMemberId,
-        role: "Member",
+        role: "member",
         createdAt: Date.now(),
         updatedAt: Date.now(),
         disabled: false,
@@ -105,7 +105,7 @@ export const teamMemberClientMutators = {
               q
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin"))),
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
             )
             .one(),
         )
@@ -120,7 +120,7 @@ export const teamMemberClientMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (teamMember.role === "Owner") {
+      if (teamMember.role === "owner") {
         return yield* Effect.fail(
           new NotAllowedException({ message: "Cannot remove the team owner" }),
         );
@@ -154,7 +154,7 @@ export const teamMemberClientMutators = {
               q
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "Owner"), cmp("role", "Admin"))),
+                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
             )
             .one(),
         )
@@ -175,10 +175,10 @@ export const teamMemberClientMutators = {
         );
       }
 
-      if (role !== "Member" && role !== "Admin") {
+      if (role !== "member" && role !== "admin") {
         return yield* Effect.fail(
           new InvalidArgumentException({
-            message: "Invalid role. Only Member or Admin roles can be set",
+            message: "Invalid role. Only member or admin roles can be set",
             argumentName: "role",
           }),
         );
