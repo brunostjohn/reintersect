@@ -109,12 +109,10 @@
   <form method="POST" use:enhance>
     <div class="flex flex-col gap-6">
       <div class="flex flex-col items-center gap-2">
-        <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
-          <div class="flex items-center justify-center rounded-md">
-            <LogoOnly class="h-10 w-fit" />
-          </div>
-          <span class="sr-only">Reintersect</span>
-        </a>
+        <div class="flex items-center justify-center rounded-md">
+          <LogoOnly class="h-10 w-fit" />
+        </div>
+        <span class="sr-only">Reintersect</span>
         <h1 class="text-xl font-bold">Reintersect</h1>
 
         {#if getInviteQuery.data}

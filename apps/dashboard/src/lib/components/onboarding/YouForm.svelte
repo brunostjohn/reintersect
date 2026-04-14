@@ -154,12 +154,10 @@
   <form method="POST" use:enhance class="mx-auto my-auto w-full max-w-sm pb-24">
     <div class="flex flex-col">
       <div class="mb-8 flex flex-col items-center gap-2">
-        <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
-          <div class="flex items-center justify-center rounded-md">
-            <LogoOnly class="h-10 w-fit" />
-          </div>
-          <span class="sr-only">Reintersect</span>
-        </a>
+        <div class="flex items-center justify-center rounded-md">
+          <LogoOnly class="h-10 w-fit" />
+        </div>
+        <span class="sr-only">Reintersect</span>
         <h1 class="text-xl font-bold">Reintersect</h1>
         <div class="text-center text-sm">
           We'd like to get to know you a bit better so we can make sure you have a great experience.
@@ -211,7 +209,7 @@
 
       <Form.Button
         class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
-        disabled={$delayed}
+        disabled={$delayed || !$formData.firstName?.trim() || !$formData.lastName?.trim()}
         type="submit"
       >
         {#if $delayed}
