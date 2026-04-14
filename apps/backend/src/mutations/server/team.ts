@@ -31,13 +31,15 @@ export const teamServerMutators = {
       emoji: Schema.String,
     }),
     Effect.fn("team.create.server")(function* ({
-      args: { id, teamMemberId, slug, name, emoji },
+      args: { id, teamMemberId, slug: rawSlug, name, emoji },
       ctx,
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
       const posthog = yield* PosthogService;
       const { getFile } = yield* S3Service;
+
+      const slug = rawSlug.trim();
 
       yield* assertCuid(id);
       yield* assertCuid(teamMemberId);
