@@ -19,8 +19,11 @@ export const teamClientMutators = {
     }) {
       const tx = yield* TransactionService;
 
+      const trimmedName = name.trim();
+      const trimmedSlug = slug.trim();
+
       const existingTeam = yield* tx
-        .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
+        .run(builder.team.where("slug", "=", trimmedSlug).where("orgId", "=", orgId).one())
         .pipe(Effect.map(Option.fromNullable));
 
       if (existingTeam.pipe(Option.isSome)) {
@@ -34,8 +37,8 @@ export const teamClientMutators = {
 
       yield* tx.mutate.team.insert({
         id: teamId,
-        name,
-        slug,
+        name: trimmedName,
+        slug: trimmedSlug,
         emoji,
         orgId,
       });

@@ -64,6 +64,35 @@ describe("[zero.client] org.update", () => {
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
+
+  it.effect(
+    "should trim organization name",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const mutatorResult = yield* runMutator(orgClientMutators.update, {
+          args: { name: "  Trimmed Org Name  " },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedOrg = yield* db.organization
+          .findFirst({
+            where: { id: REINTERSECT_ORG_ID },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedOrg.name).toBe("Trimmed Org Name");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
 });
 
 describe("[zero.client] org.removeMember", () => {

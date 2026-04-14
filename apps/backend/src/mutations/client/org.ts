@@ -12,6 +12,8 @@ export const orgClientMutators = {
     Effect.fn("org.update.client")(function* ({ args: { name }, ctx: { memberId, orgId } }) {
       const tx = yield* TransactionService;
 
+      const trimmedName = name.trim();
+
       yield* tx
         .run(
           builder.organization
@@ -31,7 +33,7 @@ export const orgClientMutators = {
 
       yield* tx.mutate.organization.update({
         id: orgId,
-        name,
+        name: trimmedName,
         updatedAt: Date.now(),
       });
     }),

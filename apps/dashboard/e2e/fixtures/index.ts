@@ -12,3 +12,4 @@ export * from "./shortId";
 export * from "./svelteLocator";
 export * from "./tiptap";
 export * from "./users";
+export * from "./workspace";

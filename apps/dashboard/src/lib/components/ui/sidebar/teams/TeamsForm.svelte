@@ -25,6 +25,7 @@
   const form = superForm(defaults(effect(teamsFormSchema)), {
     SPA: true,
     validators: effectClient(teamsFormSchema),
+    validationMethod: "oninput",
     onUpdate: async ({ form }) => {
       if (!form.valid) return;
 
