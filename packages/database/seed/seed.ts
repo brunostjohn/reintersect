@@ -46,26 +46,25 @@ export const seed = async (db: PrismaClient) => {
     },
   });
 
-  for (let i = 12; i > 0; i--) {
-    const testUser = await db.user.create({
-      data: {
-        id: createId(),
-        email: `user${i}@reintersect.com`,
-        emailVerified: true,
-        image: "testprofile.jpg",
-        name: `Test User ${i}`,
-        firstName: "Test",
-        lastName: `User ${i}`,
-      },
-    });
-    await db.member.create({
-      data: {
-        organizationId: reintersect.id,
-        userId: testUser.id,
-        role: "member",
-      },
-    });
-  }
+  const testUserIds = Array.from({ length: 12 }, () => createId());
+  await db.user.createMany({
+    data: testUserIds.map((id, idx) => ({
+      id,
+      email: `user${12 - idx}@reintersect.com`,
+      emailVerified: true,
+      image: "testprofile.jpg",
+      name: `Test User ${12 - idx}`,
+      firstName: "Test",
+      lastName: `User ${12 - idx}`,
+    })),
+  });
+  await db.member.createMany({
+    data: testUserIds.map((userId) => ({
+      organizationId: reintersect.id,
+      userId,
+      role: "member",
+    })),
+  });
 
   const bruno = await db.user.create({
     data: {
@@ -272,33 +271,31 @@ export const seed = async (db: PrismaClient) => {
     },
   });
 
-  for (let number = 0; number < 200; number++) {
-    await db.teamMessageBoardPost.create({
-      data: {
-        id: `cmdofvr28000rslkayemretc8-${number}`,
-        title: {
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: `Test Post ${number}` }],
-            },
-          ],
-        },
-        content: {
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: `This is a test post ${number}` }],
-            },
-          ],
-        },
-        teamId: FRENS_TEAM_ID,
-        authorId: brunoMember.id,
+  await db.teamMessageBoardPost.createMany({
+    data: Array.from({ length: 200 }, (_, number) => ({
+      id: `cmdofvr28000rslkayemretc8-${number}`,
+      title: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: `Test Post ${number}` }],
+          },
+        ],
       },
-    });
-  }
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: `This is a test post ${number}` }],
+          },
+        ],
+      },
+      teamId: FRENS_TEAM_ID,
+      authorId: brunoMember.id,
+    })),
+  });
 
   // Create a post in Bruno and Fabia's team with 200 comments
   const brunoFabiaPostId = createId();
@@ -347,6 +344,7 @@ export const seed = async (db: PrismaClient) => {
   const commentIds: string[] = [];
   let cumulativeTime = 0;
 
+  const commentData = [];
   for (let i = 0; i < 200; i++) {
     const commentId = createId();
     // Random delay between 3 seconds (3000ms) and 1 hour (3600000ms)
@@ -365,35 +363,35 @@ export const seed = async (db: PrismaClient) => {
       repliesToId = commentIds[Math.min(replyIndex, commentIds.length - 1)];
     }
 
-    await db.teamMessageBoardPostComment.create({
-      data: {
-        id: commentId,
-        content: {
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [
-                {
-                  type: "text",
-                  text: repliesToId
-                    ? `Reply comment #${i + 1} - responding to an earlier point in the discussion.`
-                    : `Top-level comment #${i + 1} - adding a new thought to the discussion.`,
-                },
-              ],
-            },
-          ],
-        },
-        postId: brunoFabiaPostId,
-        authorId: authors[authorIndex],
-        createdAt: commentTime,
-        updatedAt: commentTime,
-        repliesToId,
+    commentData.push({
+      id: commentId,
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: repliesToId
+                  ? `Reply comment #${i + 1} - responding to an earlier point in the discussion.`
+                  : `Top-level comment #${i + 1} - adding a new thought to the discussion.`,
+              },
+            ],
+          },
+        ],
       },
+      postId: brunoFabiaPostId,
+      authorId: authors[authorIndex],
+      createdAt: commentTime,
+      updatedAt: commentTime,
+      repliesToId,
     });
 
     commentIds.push(commentId);
   }
+
+  await db.teamMessageBoardPostComment.createMany({ data: commentData });
 
   // Add random reactions to comments (at least 300, skipping duplicates)
   const teamMemberIds = ["bf-team-bruno", "bf-team-fabia", "bf-team-austin"];
@@ -432,10 +430,10 @@ export const seed = async (db: PrismaClient) => {
 
   // Track used combinations: "teamMemberId:emoji:commentId"
   const usedCommentReactions = new Set<string>();
-  let commentReactionCount = 0;
+  const commentReactionData = [];
   let seed = 0;
 
-  while (commentReactionCount < 300) {
+  while (commentReactionData.length < 300) {
     // Deterministically pick a comment to react to
     const commentIndex = Math.floor(seededRandom(seed * 13 + 100) * commentIds.length);
     const commentId = commentIds[commentIndex];
@@ -452,31 +450,32 @@ export const seed = async (db: PrismaClient) => {
     seed++;
 
     if (usedCommentReactions.has(key)) {
-      continue; // Skip duplicate
+      continue;
     }
     usedCommentReactions.add(key);
 
-    await db.teamMessageBoardPostCommentReaction.create({
-      data: {
-        id: createId(),
-        createdByTeamMemberId: teamMemberId,
-        commentId,
-        emoji,
-      },
+    commentReactionData.push({
+      id: createId(),
+      createdByTeamMemberId: teamMemberId,
+      commentId,
+      emoji,
     });
-    commentReactionCount++;
   }
+
+  await db.teamMessageBoardPostCommentReaction.createMany({ data: commentReactionData });
 
   // Add reactions to the post itself (at least 30, skipping duplicates)
   // Max possible: 3 team members * 10 emojis = 30
   const usedPostReactions = new Set<string>();
-  let postReactionCount = 0;
+  const postReactionData = [];
   seed = 0;
 
-  while (postReactionCount < 30 && usedPostReactions.size < teamMemberIds.length * emojis.length) {
+  while (
+    postReactionData.length < 30 &&
+    usedPostReactions.size < teamMemberIds.length * emojis.length
+  ) {
     const teamMemberIndex = Math.floor(seededRandom(seed * 23 + 400) * teamMemberIds.length);
     const teamMemberId = teamMemberIds[teamMemberIndex];
-
     const emojiIndex = Math.floor(seededRandom(seed * 29 + 500) * emojis.length);
     const emoji = emojis[emojiIndex];
 
@@ -484,20 +483,19 @@ export const seed = async (db: PrismaClient) => {
     seed++;
 
     if (usedPostReactions.has(key)) {
-      continue; // Skip duplicate
+      continue;
     }
     usedPostReactions.add(key);
 
-    await db.teamMessageBoardPostReaction.create({
-      data: {
-        id: createId(),
-        createdByTeamMemberId: teamMemberId,
-        postId: brunoFabiaPostId,
-        emoji,
-      },
+    postReactionData.push({
+      id: createId(),
+      createdByTeamMemberId: teamMemberId,
+      postId: brunoFabiaPostId,
+      emoji,
     });
-    postReactionCount++;
   }
+
+  await db.teamMessageBoardPostReaction.createMany({ data: postReactionData });
 
   // Create ~1000 DMs between Bruno (brunost.john@icloud.com) and Austin (t3hnoobcentral@gmail.com)
   const dmBaseTime = new Date("2025-10-01T09:00:00.000Z");
@@ -505,6 +503,7 @@ export const seed = async (db: PrismaClient) => {
   let lastMsgFromAustinId: string | null = null;
   let lastMsgFromBrunoId: string | null = null;
 
+  const dmData = [];
   for (let i = 0; i < 1000; i++) {
     const msgId = createId();
     const delay = 30_000 + Math.floor(seededRandom(i * 41 + 5000) * (3_600_000 - 30_000));
@@ -515,23 +514,21 @@ export const seed = async (db: PrismaClient) => {
     const fromId = brunoIsSending ? BRUNO_MEMBER_ID : AUSTIN_MEMBER_ID;
     const toId = brunoIsSending ? AUSTIN_MEMBER_ID : BRUNO_MEMBER_ID;
 
-    await db.memberChatMessage.create({
-      data: {
-        id: msgId,
-        content: {
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: `Message ${i}` }],
-            },
-          ],
-        },
-        fromMemberId: fromId,
-        toMemberId: toId,
-        createdAt: msgTime,
-        updatedAt: msgTime,
+    dmData.push({
+      id: msgId,
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: `Message ${i}` }],
+          },
+        ],
       },
+      fromMemberId: fromId,
+      toMemberId: toId,
+      createdAt: msgTime,
+      updatedAt: msgTime,
     });
 
     if (brunoIsSending) {
@@ -540,6 +537,8 @@ export const seed = async (db: PrismaClient) => {
       lastMsgFromAustinId = msgId;
     }
   }
+
+  await db.memberChatMessage.createMany({ data: dmData });
 
   // Bruno's view: last message he read from Austin
   await db.memberChatConversation.create({
@@ -586,6 +585,7 @@ export const seed = async (db: PrismaClient) => {
   const notifTypes = ["new-circle-post", "new-post-reply", "added-to-circle", "new-post-subreply"];
   const notifRecipients = [BRUNO_MEMBER_ID, AUSTIN_MEMBER_ID];
 
+  const notificationData = [];
   for (let i = 0; i < 1000; i++) {
     const recipientId = notifRecipients[i % 2];
 
@@ -680,22 +680,22 @@ export const seed = async (db: PrismaClient) => {
         break;
     }
 
-    await db.notification.create({
-      data: {
-        id: createId(),
-        memberId: recipientId,
-        subject,
-        body,
-        isRead,
-        readAt: isRead ? notifTime : null,
-        tags,
-        deleteKeys,
-        data,
-        redirectUrl,
-        notificationType: notifType,
-        createdAt: notifTime,
-        updatedAt: notifTime,
-      },
+    notificationData.push({
+      id: createId(),
+      memberId: recipientId,
+      subject,
+      body,
+      isRead,
+      readAt: isRead ? notifTime : null,
+      tags,
+      deleteKeys,
+      data,
+      redirectUrl,
+      notificationType: notifType,
+      createdAt: notifTime,
+      updatedAt: notifTime,
     });
   }
+
+  await db.notification.createMany({ data: notificationData });
 };
