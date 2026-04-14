@@ -3,11 +3,9 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, objectIf } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Array, Config, Effect, pipe, Schema } from "effect";
-import { generateText, getModel } from "@/ai";
+import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
-import { createPostReplySummaryPrompt } from "@/notifications/postReply.prompt";
-import { generateHeading } from "@/notifications/postReply.utils";
+import { generateHeading, summarizeReplies } from "@/notifications/postReply.utils";
 import {
   CreatePostDeleteKey,
   CreateReplyDeleteKey,
@@ -228,34 +226,11 @@ export const PostReplyNotification = createNotification({
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
 
-    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-    const model = getModel(summaryModel, {
-      orgId: post.team.orgId,
-      teamId: post.team.id,
-      userId: post.author.id,
-      properties: {
-        action: "create_post_reply_summary",
-      },
-    });
-
-    const { text: summary } = yield* generateText({
-      model,
-      prompt: createPostReplySummaryPrompt({
-        postAuthorFirstName: post.author.user.firstName!,
-        postTitle: postTitleMarkdown,
-        postContent: postContentMarkdown,
-        teamName: post.team.name,
-        replies: repliesCleanedUp.map(({ author, content }) => ({
-          authorFirstName: author.firstName!,
-          content,
-        })),
-      }),
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "post-reply.summary",
-        recordInputs: true,
-        recordOutputs: true,
-      },
+    const summary = yield* summarizeReplies({
+      post,
+      replies: repliesCleanedUp,
+      titleMarkdown: postTitleMarkdown,
+      contentMarkdown: postContentMarkdown,
     });
 
     const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));

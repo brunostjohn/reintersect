@@ -3,11 +3,10 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Array, Config, Effect, pipe, Schema } from "effect";
-import { generateText, getModel } from "@/ai";
+import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
 import { generateHeading } from "@/notifications/postReply.utils";
-import { createPostSubReplySummaryPrompt } from "@/notifications/postSubReply.prompt";
+import { summarizeSubReplies } from "@/notifications/postSubReply.utils";
 import {
   CreatePostDeleteKey,
   CreateReplyDeleteKey,
@@ -230,7 +229,7 @@ export const PostSubReplyNotification = createNotification({
         Effect.gen(function* () {
           return {
             author: {
-              firstName: reply.author.user.firstName!,
+              firstName: reply.author.user.firstName ?? "",
               image: reply.author.user.image,
               id: reply.author.id,
             },
@@ -243,34 +242,12 @@ export const PostSubReplyNotification = createNotification({
 
     yield* Effect.logDebug({ repliesCleanedUp }, "Replies cleaned up");
 
-    const summaryModel = yield* Config.string("AI_SUMMARY_MODEL");
-    const model = getModel(summaryModel, {
-      orgId: post.team.orgId,
-      teamId: post.team.id,
-      userId: post.author.id,
-      properties: {
-        action: "create_post_reply_summary",
-      },
-    });
-
-    const { text: summary } = yield* generateText({
-      model,
-      prompt: createPostSubReplySummaryPrompt({
-        replyAuthorFirstName: initialReply.author.user.firstName!,
-        postTitle: postTitleMarkdown,
-        replyContent: initialReplyMarkdown,
-        teamName: post.team.name,
-        replies: repliesCleanedUp.map(({ author, content }) => ({
-          authorFirstName: author.firstName!,
-          content,
-        })),
-      }),
-      experimental_telemetry: {
-        isEnabled: true,
-        functionId: "post-subreply.summary",
-        recordInputs: true,
-        recordOutputs: true,
-      },
+    const summary = yield* summarizeSubReplies({
+      post,
+      replies: repliesCleanedUp,
+      replyAuthorFirstName: initialReply.author.user.firstName ?? "",
+      postTitleMarkdown: postTitleMarkdown,
+      replyContentMarkdown: initialReplyMarkdown,
     });
 
     const heading = generateHeading(repliesCleanedUp.map(({ author }) => author));
@@ -297,7 +274,7 @@ export const PostSubReplyNotification = createNotification({
           Array.map(
             Effect.fn(function* ({ author }) {
               return {
-                firstName: author.firstName!,
+                firstName: author.firstName ?? "",
                 avatar: yield* getFile({ key: author.image }),
                 id: author.id,
               };
