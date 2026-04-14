@@ -21,7 +21,8 @@ import { PUBLIC_RESEND_SEGMENT_ID } from "$env/static/public";
 
 export const addToWaitlist = effectForm(
   Schema.Struct({ email: Schema.String }),
-  Effect.fn("addToWaitlist")(function* ({ email }) {
+  Effect.fn("addToWaitlist")(function* ({ email: rawEmail }) {
+    const email = rawEmail.toLowerCase();
     const resend = yield* Resend;
     const db = yield* PrismaService;
 

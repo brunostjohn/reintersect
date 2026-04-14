@@ -58,11 +58,8 @@ export const completeStripeCheckout = async ({
   });
 
   await expect(saveInfoCheckbox).toBeVisible();
-  if (saveInfo) {
-    await saveInfoCheckbox.check();
-  } else {
-    await saveInfoCheckbox.uncheck();
-  }
+  await saveInfoCheckbox.scrollIntoViewIfNeeded();
+  await saveInfoCheckbox.setChecked(saveInfo, { force: true });
 
   // Submit payment
   await page.getByRole("button", { name: /subscribe/i }).click();

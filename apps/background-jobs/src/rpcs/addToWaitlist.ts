@@ -10,9 +10,10 @@ export const AddToWaitlist = makeRpc({
       description: "The email of the user to add to the waitlist",
     }),
   }).pipe(Schema.asSchema),
-  run: Effect.fn("addToWaitlist")(function* ({ email }) {
+  run: Effect.fn("addToWaitlist")(function* ({ email: rawEmail }) {
+    const email = rawEmail.toLowerCase();
     const db = yield* PrismaService;
-    yield* Effect.annotateCurrentSpan({ email: email });
+    yield* Effect.annotateCurrentSpan({ email });
 
     const existingUser = yield* db.user.findUnique({
       where: { email },

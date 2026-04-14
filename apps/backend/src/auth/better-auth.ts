@@ -350,7 +350,6 @@ export const auth = betterAuth({
         if (STATIC_CODE_USERS.includes(email)) {
           return "235678";
         }
-
         if (dev) {
           return "111111";
         }

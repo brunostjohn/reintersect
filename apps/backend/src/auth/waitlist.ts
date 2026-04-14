@@ -25,21 +25,21 @@ export const waitlistPlugin = () =>
         },
         async (ctx) =>
           await startSpan({ op: "auth.waitlist.add", name: "addToWaitlist" }, async (span) => {
-            const { email } = ctx.body;
+            const normalizedEmail = ctx.body.email.toLowerCase();
 
-            span.setAttribute("email", email);
+            span.setAttribute("email", normalizedEmail);
 
             try {
               const existingInvitation = await drizzle.query.Invitation.findFirst({
                 where: {
-                  email,
+                  email: normalizedEmail,
                 },
               });
 
               const invitationExists = !!existingInvitation;
 
               const existingUser = await drizzle.query.User.findFirst({
-                where: { email },
+                where: { email: normalizedEmail },
               });
 
               if (existingUser) {
@@ -55,7 +55,7 @@ export const waitlistPlugin = () =>
               const [existingWaitlist] = await drizzle
                 .select()
                 .from(Waitlist)
-                .where(eq(Waitlist.email, email))
+                .where(eq(Waitlist.email, normalizedEmail))
                 .limit(1);
 
               if (existingWaitlist) {
@@ -71,7 +71,12 @@ export const waitlistPlugin = () =>
 
               const [waitlist] = await drizzle
                 .insert(Waitlist)
-                .values({ id: createId(), email, updatedAt: new Date(), createdAt: new Date() })
+                .values({
+                  id: createId(),
+                  email: normalizedEmail,
+                  updatedAt: new Date(),
+                  createdAt: new Date(),
+                })
                 .returning();
 
               span.setAttribute("waitlist.id", waitlist.id);
@@ -85,7 +90,7 @@ export const waitlistPlugin = () =>
               };
             } catch (error) {
               span.setAttribute("error", true);
-              log.error({ error, email }, "Failed to add email to waitlist");
+              log.error({ error, email: normalizedEmail }, "Failed to add email to waitlist");
               captureException(error);
 
               throw new APIError("INTERNAL_SERVER_ERROR", {

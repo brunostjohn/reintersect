@@ -72,4 +72,61 @@ test.describe("waitlist flows", () => {
 
     await context.close();
   });
+
+  test("mixed-case email is treated the same as lowercase", async ({ browser }) => {
+    const id = createId();
+    const mixedCaseEmail = `E2E-Waitlist-${id}@Reintersect.COM`;
+    const lowerCaseEmail = mixedCaseEmail.toLowerCase();
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    // First visit with mixed-case email — adds to waitlist
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(mixedCaseEmail);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/auth\/waitlist/);
+    await expect(page.getByText("You're on the waitlist!")).toBeVisible();
+
+    // Second visit with ALL LOWERCASE — should detect "already on waitlist"
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(lowerCaseEmail);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/auth\/waitlist/);
+    await expect(page.getByText("already on our waitlist")).toBeVisible();
+
+    await context.close();
+  });
+
+  test("accepted waitlist user can sign in with different casing", async ({ browser }) => {
+    const id = createId();
+    const mixedCaseEmail = `E2E-Waitlist-${id}@Reintersect.COM`;
+    const lowerCaseEmail = `e2e-waitlist-${id}@reintersect.com`;
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    // Create waitlist entry with mixed-case email
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(mixedCaseEmail);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page).toHaveURL(/\/auth\/waitlist/);
+
+    // Accept the waitlist entry using the lowercase version
+    await acceptTestWaitlist(lowerCaseEmail);
+
+    // Log in with the original mixed-case email
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(mixedCaseEmail);
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    // Should reach OTP page — both waitlist.add and sendVerificationOTP passed
+    await expect(page).toHaveURL(/\/auth\/otp/);
+
+    // Complete login with test OTP
+    await completeOTP(page);
+
+    // New user lands on onboarding
+    await expect(page).toHaveURL(/\/onboarding\/you/);
+
+    await context.close();
+  });
 });
