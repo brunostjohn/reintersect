@@ -91,6 +91,62 @@ describe("[zero.server] team.create", () => {
   );
 
   it.effect(
+    "should trim slug and store trimmed value",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: createId(),
+            teamMemberId: createId(),
+            slug: "  trimmed-slug  ",
+            name: "Trimmed Slug Team",
+            emoji: "🚀",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should fail with empty slug after trimming",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: createId(),
+            teamMemberId: createId(),
+            slug: "   ",
+            name: "Empty Slug Team",
+            emoji: "🚀",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),
+          ),
+        );
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should fail with invalid emoji",
     Effect.fn(
       function* () {

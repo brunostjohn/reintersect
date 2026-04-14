@@ -63,6 +63,7 @@
           {...props}
           class="flex flex-row items-center gap-2 p-2"
           variant="ghost"
+          aria-label="Switch workspace"
           disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
         >
           {#if thisOrg.current}

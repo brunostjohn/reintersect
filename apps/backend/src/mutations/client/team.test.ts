@@ -63,6 +63,43 @@ describe("[zero.client] team.create", () => {
   );
 
   it.effect(
+    "should trim team name on creation",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+        const teamMemberId = createId();
+
+        const mutatorResult = yield* runMutator(teamClientMutators.create, {
+          args: {
+            id: teamId,
+            teamMemberId,
+            name: "  Trimmed Team  ",
+            slug: "trimmed-team",
+            emoji: "🚀",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const createdTeam = yield* db.team
+          .findFirst({
+            where: { id: teamId },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(createdTeam.name).toBe("Trimmed Team");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail to create a team with duplicate slug",
     Effect.fn(
       function* () {

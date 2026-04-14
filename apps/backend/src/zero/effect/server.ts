@@ -65,6 +65,8 @@ export const defineServerEffectMutator = <
     Requirements
   >;
 } => {
+  const decode = EffectSchema.decodeUnknownSync(validator);
+
   const runMutator: MutatorDefinitionFunction<
     TOutput,
     TContext,
@@ -77,8 +79,9 @@ export const defineServerEffectMutator = <
     },
     context?: Context.Context<unknown>,
   ) => {
+    const args = decode(options.args);
     const altRunnable = context
-      ? mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+      ? mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
           Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
           Effect.provide(context),
           Effect.scoped,
@@ -110,7 +113,7 @@ export const defineServerEffectMutator = <
           Effect.withConfigProvider(MockConfigProvider),
         )
       : undefined;
-    const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+    const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
       Effect.provide(
         Layer.mergeAll(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       ),

@@ -67,10 +67,12 @@ export class Z<
   constructor(z_options: () => ZeroOptions<TSchema, MD, C>) {
     this.build(z_options());
 
-    watch(
+    // watch.pre ensures Zero rebuilds before Query effects fire,
+    // preventing queries from materializing against a stale instance.
+    watch.pre(
       [z_options, () => z_options().context, () => z_options().schema, () => z_options().mutators],
       () => {
-        if (!this.#zero) this.build(z_options());
+        this.build(z_options());
         return () => this.close();
       },
     );
@@ -80,13 +82,19 @@ export class Z<
     this.#zero?.connection.connect();
   }
 
-  async close() {
-    if (this.#zero) {
+  /** Synchronous state cleanup — returns the old Zero instance for async closing. */
+  #teardown(): Zero<TSchema, MD, C> | null {
+    const zero = this.#zero;
+    if (zero) {
       this.#connectionUnsubscribe?.();
-      await this.#zero.close();
       this.#views.clear();
       this.#zero = null;
     }
+    return zero;
+  }
+
+  async close() {
+    await this.#teardown()?.close();
   }
 
   get query(): Zero<TSchema, MD, C>["query"] | undefined {
@@ -263,9 +271,11 @@ export class Z<
   }
 
   build(z_options: ZeroOptions<TSchema, MD, C>) {
-    // Clean up previous zero client if it exists
-    this.close();
-    // Create new Zero instance
+    // Svelte can't await async cleanup in reactive contexts
+    // We'll clean up what we can for local state, and the old instance
+    // can be closed asynchronously on its own time.
+    void this.#teardown()?.close();
+
     this.#zero = new Zero<TSchema, MD, C>(z_options);
 
     // Subscribe to connection status changes

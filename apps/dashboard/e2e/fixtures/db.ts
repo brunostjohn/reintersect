@@ -1,4 +1,5 @@
 import type { Browser } from "@playwright/test";
+import type { Member } from "@reintersect/database";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import {
@@ -8,7 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer, ManagedRuntime, Option } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -22,6 +23,8 @@ const TestPrismaLayer = PrismaService.Default.pipe(
   Layer.provide(Layer.succeed(PrismaClientService, new PrismaClient({ adapter }))),
 );
 const DEFAULT_INVITE_EXPIRY_DAYS = 7;
+
+const TestRuntime = ManagedRuntime.make(TestPrismaLayer);
 
 const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   email,
@@ -48,13 +51,49 @@ const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   );
 });
 
-const AddMemberToOrganization = Effect.fn("AddMemberToOrganization")(function* ({
+interface AddMemberToOrganizationOptions {
+  userId: string;
+  organizationId: string;
+  role?: Member["role"];
+}
+
+const addMemberToOrganizationEffect = Effect.fn("AddMemberToOrganization")(function* ({
   userId,
   organizationId,
-}) {
+  role = "member",
+}: AddMemberToOrganizationOptions) {
   const db = yield* PrismaService;
-  return yield* db.member.create({ data: { userId, organizationId, role: "member" } });
+  return yield* db.member.create({ data: { userId, organizationId, role } });
 });
+
+export const addMemberToOrganization = async (info: AddMemberToOrganizationOptions) =>
+  addMemberToOrganizationEffect(info).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+
+interface TestWorkspaceInfo {
+  name?: string;
+  slug?: string;
+}
+
+/**
+ * Creates a new Organization directly via Prisma.
+ * Returns the org info and a cleanup function to delete it.
+ */
+export const createTestWorkspace = async ({
+  name = `E2E Workspace ${shortId()}`,
+  slug = `e2e-ws-${shortId()}`.toLowerCase(),
+}: TestWorkspaceInfo = {}) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const org = yield* db.organization.create({
+      data: { id: createId(), name, slug },
+    });
+    return {
+      id: org.id,
+      name: org.name,
+      slug: org.slug,
+      deleteWorkspace: () => db.organization.delete({ where: { id: org.id } }),
+    };
+  }).pipe(TestRuntime.runPromise);
 
 interface TestUserInfo {
   email?: string;
@@ -77,9 +116,9 @@ export const createTestUser = async ({
 }: TestUserInfo = {}) =>
   Effect.gen(function* () {
     const { user, deleteUser } = yield* createTestUserDirect({ email, firstName, lastName });
-    yield* AddMemberToOrganization({ userId: user.id, organizationId });
+    yield* addMemberToOrganizationEffect({ userId: user.id, organizationId });
     return { email: user.email, firstName, lastName, organizationId, userId: user.id, deleteUser };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Creates a fresh test user and returns an authenticated Page for them.
@@ -144,7 +183,7 @@ export const createTestInvite = async ({
     });
 
     return { id, email, organizationId, expiresAt: expiresAtDate.getTime() };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Expires an existing invitation by setting expiresAt to the past.
@@ -157,7 +196,7 @@ export const expireTestInvite = async (id: string) =>
       data: { expiresAt: new Date(0) },
     });
     return { id };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Accepts a waitlist entry by email (sets accepted=true).
@@ -175,7 +214,7 @@ export const acceptTestWaitlist = async (email: string) =>
       data: { accepted: true, acceptedAt: new Date(), updatedAt: new Date() },
     });
     return { email };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Looks up the most recent invitation for a given email.
@@ -193,7 +232,7 @@ export const getTestInviteByEmail = async (email: string) =>
       organizationId: invitation.organizationId,
       expiresAt: invitation.expiresAt.getTime(),
     };
-  }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Formats an accept-invite URL for the dashboard.

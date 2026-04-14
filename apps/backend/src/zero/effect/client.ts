@@ -42,6 +42,8 @@ export const defineEffectMutator = <
 ): MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
   effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
 } => {
+  const decode = EffectSchema.decodeUnknownSync(validator);
+
   const runMutator: MutatorDefinitionFunction<
     TOutput,
     TContext,
@@ -51,7 +53,8 @@ export const defineEffectMutator = <
     ctx: TContext;
     tx: Transaction<TSchema, TWrappedTransaction>;
   }) => {
-    const runnable = mutator({ args: options.args, ctx: options.ctx as DefaultContext }).pipe(
+    const args = decode(options.args);
+    const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       Effect.scoped,
       Effect.annotateLogs({

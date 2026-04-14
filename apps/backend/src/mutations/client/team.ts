@@ -1,4 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2 } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
@@ -7,18 +8,17 @@ import { AlreadyExistsException } from "@/zero/effect/errors";
 export const teamClientMutators = {
   create: defineEffectMutator(
     Schema.Struct({
-      name: Schema.String,
-      slug: Schema.String,
-      emoji: Schema.String,
-      id: Schema.String,
-      teamMemberId: Schema.String,
+      name: Schema.Trim.pipe(Schema.nonEmptyString()),
+      slug: Schema.Trim.pipe(Schema.nonEmptyString()),
+      emoji: Schema.Trim.pipe(Schema.nonEmptyString()),
+      id: Cuid2,
+      teamMemberId: Cuid2,
     }),
     Effect.fn("team.create.client")(function* ({
       args: { name, slug, emoji, id: teamId, teamMemberId },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
-
       const existingTeam = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
         .pipe(Effect.map(Option.fromNullable));
@@ -47,8 +47,8 @@ export const teamClientMutators = {
         role: "Owner",
         disabled: false,
         subscribed: true,
-        createdAt: new Date().getTime(),
-        updatedAt: new Date().getTime(),
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
       });
     }),
   ),

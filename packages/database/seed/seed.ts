@@ -106,7 +106,7 @@ export const seed = async (db: PrismaClient) => {
     data: {
       id: AUSTIN_USER_ID,
       name: "Austin Powers",
-      email: "t3hnoobcentral@gmail.com",
+      email: "austin@reintersect.com",
       emailVerified: true,
       image: "evanprofile.jpg",
       firstName: "Austin",
@@ -497,7 +497,7 @@ export const seed = async (db: PrismaClient) => {
 
   await db.teamMessageBoardPostReaction.createMany({ data: postReactionData });
 
-  // Create ~1000 DMs between Bruno (brunost.john@icloud.com) and Austin (t3hnoobcentral@gmail.com)
+  // Create ~1000 DMs between Bruno (brunost.john@icloud.com) and Austin
   const dmBaseTime = new Date("2025-10-01T09:00:00.000Z");
   let dmCumulativeTime = 0;
   let lastMsgFromAustinId: string | null = null;
