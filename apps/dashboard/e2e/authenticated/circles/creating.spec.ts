@@ -92,11 +92,9 @@ test.describe("Creating circles", () => {
     await adminPage.locator("#name").fill("");
 
     const createDialog = adminPage.getByRole("dialog", { name: /Create new circle/i });
-    await createDialog.getByRole("button", { name: /^Create$/ }).click();
-
+    await expect(createDialog.getByRole("button", { name: /^Create$/ })).toBeDisabled();
     await expect(adminPage).toHaveURL("/");
     await expect(createDialog).toBeVisible();
-    await expect(createDialog.getByText("Name cannot be empty")).toBeVisible();
 
     await createDialog.getByRole("button", { name: /^Cancel$/ }).click();
     await expect(createDialog).toBeHidden();
