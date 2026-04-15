@@ -445,6 +445,29 @@ Effect.catchAll((unexpectedError) =>
 )
 ```
 
+## Testing Schema.TaggedError with Equal.equals
+
+`Schema.TaggedError` classes implement Effect's `Equal` trait for structural equality. **Do NOT use `toStrictEqual`** to compare them in tests — it will fail with "Compared values have no visual difference" because the JS class instances are not reference-equal. Use `Equal.equals` from Effect instead.
+
+```typescript
+import { Equal, Exit } from "effect";
+
+// ❌ WRONG - toStrictEqual fails on Schema.TaggedError
+expect(result).toStrictEqual(
+  Exit.fail(new MyTaggedError({ message: "something" })),
+);
+
+// ✅ CORRECT - Equal.equals uses structural equality
+expect(
+  Equal.equals(
+    result,
+    Exit.fail(new MyTaggedError({ message: "something" })),
+  ),
+).toBe(true);
+```
+
+**Note:** `toStrictEqual` works fine for errors defined with `Data.TaggedError` (e.g., `IdError`, `InvalidArgumentException`) because those are plain data objects. The issue is specific to `Schema.TaggedError` which wraps the class with Schema metadata that breaks JS strict equality.
+
 ## Error Logging
 
 Log errors with structured context:

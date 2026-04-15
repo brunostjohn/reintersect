@@ -1,5 +1,5 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2 } from "@reintersect/effect/utils";
+import { Cuid2 } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";

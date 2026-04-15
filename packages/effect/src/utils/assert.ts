@@ -1,10 +1,8 @@
 import { isCuid } from "@paralleldrive/cuid2";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { AssertionError, IdError } from "@/errors/assert";
 
-export const Cuid2 = Schema.String.pipe(
-  Schema.filter((s) => isCuid(s), { message: () => "Invalid cuid2 ID" }),
-);
+export { Cuid2 } from "@/schema/validators";
 
 export const assert = Effect.fn("assert")(function* (
   condition: unknown,

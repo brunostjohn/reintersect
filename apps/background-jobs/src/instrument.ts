@@ -88,7 +88,7 @@ const sentryOptions: Sentry.NodeOptions =
           process.env.APP_ENV === "production" || process.env.APP_STAGE === "production"
             ? "production"
             : "development",
-        release: COMMIT_SHORT_SHA ?? "unspecified",
+        release: typeof COMMIT_SHORT_SHA !== "undefined" ? COMMIT_SHORT_SHA : "unspecified",
         onFatalError: (error) => {
           console.error(error, "A Sentry error occurred");
         },
