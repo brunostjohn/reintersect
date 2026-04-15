@@ -23,7 +23,6 @@
     MIN_IMAGE_WIDTH,
   } from "$lib/components/tiptap/image/extension";
   import {
-    blobUrlToBase64,
     type ElementDimensions,
     type ImageState,
     isUrl,
@@ -43,7 +42,7 @@
   } = $derived(node.attrs);
 
   const imageSrc = $derived(
-    initialSrc.startsWith("data:") ? initialSrc : `${API_URL}/asset/image/${initialSrc}/${title}`,
+    initialSrc?.startsWith("blob:") ? initialSrc : `${API_URL}/asset/image/${initialSrc}/${title}`,
   );
 
   let imageStatus = $state<"loading" | "loaded" | "error">("loading");
@@ -86,7 +85,7 @@
       : Infinity,
   );
 
-  const isLink = $derived(isUrl(initialSrc));
+  const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
 
   const uploadProvider = getAllContexts().get("uploadProvider");
   const downloadMutationOptions = uploadProvider?.downloadMutationOptions;

@@ -3,14 +3,25 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 import FilePlaceholderNodeView from "./components/FilePlaceholderNodeView.svelte";
 
+interface SetFilePlaceholderAttrs {
+  id: string;
+  title: string;
+  type: string;
+  size: number;
+}
+
+interface ReplaceFilePlaceholderAttrs {
+  id: string;
+  title: string;
+  size: number;
+  type: string;
+}
+
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     filePlaceholder: {
-      setFilePlaceholder: (options: { fileName: string; id?: string }) => ReturnType;
-      replaceFilePlaceholder: (
-        id: string,
-        fileAttrs: { id: string; title: string; size: number; type: string },
-      ) => ReturnType;
+      setFilePlaceholder: (options: SetFilePlaceholderAttrs) => ReturnType;
+      replaceFilePlaceholder: (id: string, fileAttrs: ReplaceFilePlaceholderAttrs) => ReturnType;
       deleteFilePlaceholder: (id: string) => ReturnType;
     };
   }
@@ -36,6 +47,12 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
   },
   addAttributes() {
     return {
+      id: {
+        default: null,
+        parseHTML: (el: HTMLDivElement) => el.getAttribute("data-id") ?? null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        renderHTML: (attrs: Record<string, any>) => ({ "data-id": attrs.id }),
+      },
       title: {
         default: "New File",
         parseHTML: (el: HTMLDivElement) => el.getAttribute("data-title") ?? "New File",
@@ -48,17 +65,11 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         renderHTML: (attrs: Record<string, any>) => ({ "data-type": attrs.type }),
       },
-      data: {
-        default: "",
-        parseHTML: (el: HTMLDivElement) => el.getAttribute("data-data") ?? null,
+      size: {
+        default: 0,
+        parseHTML: (el: HTMLDivElement) => Number(el.getAttribute("data-size") ?? 0),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderHTML: (attrs: Record<string, any>) => ({ "data-data": attrs.data }),
-      },
-      id: {
-        default: null,
-        parseHTML: (el: HTMLDivElement) => el.getAttribute("data-id") ?? null,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderHTML: (attrs: Record<string, any>) => ({ "data-id": attrs.id }),
+        renderHTML: (attrs: Record<string, any>) => ({ "data-size": attrs.size }),
       },
     };
   },
@@ -71,14 +82,14 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
   addCommands() {
     return {
       setFilePlaceholder:
-        ({ fileName, id }: { fileName: string; id?: string }) =>
+        (attrs: SetFilePlaceholderAttrs) =>
         ({ commands }) =>
           commands.insertContent({
             type: this.name,
-            attrs: { title: fileName, id: id ?? null },
+            attrs,
           }),
       replaceFilePlaceholder:
-        (id: string, fileAttrs: { id: string; title: string; size: number; type: string }) =>
+        (id: string, fileAttrs: ReplaceFilePlaceholderAttrs) =>
         ({ state, dispatch }) => {
           let from: number | null = null;
           state.doc.descendants((node, pos) => {

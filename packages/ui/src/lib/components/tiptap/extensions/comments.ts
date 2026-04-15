@@ -65,9 +65,7 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
     FileHandler.configure({
-      allowBase64: true,
       allowedMimeTypes: [], // allow all mime types
-      maxFileSize: 100 * 1024 * 1024, // 100MB
       uploadMutationOptions,
       downloadMutationOptions,
       onDrop: HandleFileInsertion,

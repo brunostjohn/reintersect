@@ -22,7 +22,7 @@
   };
 
   const imageSrc = $derived(
-    src.startsWith("data:") ? src : getRedirectUrl("image", `${src}/${title}`),
+    src?.startsWith("blob:") ? src : getRedirectUrl("image", `${src}/${title}`),
   );
   const shouldMerge = $derived(width <= 180);
 

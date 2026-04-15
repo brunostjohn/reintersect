@@ -28,7 +28,8 @@ export interface ImageState {
 export type FileValidationOptions = {
   allowedMimeTypes: string[];
   maxFileSize?: number;
-  allowBase64: boolean;
+  /** When omitted or false, base64/data: inputs are rejected. */
+  allowBase64?: boolean;
 };
 
 export type FileInput = File | { src: string | File; alt?: string; title?: string };
@@ -126,19 +127,36 @@ export const blurhashImageFile = async (file: File) => {
   }
 };
 
+// Cap the longest side of the canvas used to compute the blurhash. Blurhash
+// only consumes a tiny downsampled view, so decoding a full-resolution bitmap
+// for a large photo wastes hundreds of MB of memory for nothing.
+const BLURHASH_MAX_DIMENSION = 128;
+const BLURHASH_X_COMPONENTS = 4;
+const BLURHASH_Y_COMPONENTS = 4;
+
 export const encodeImageToBlurhash = async (
   imageUrl: string,
 ): Promise<{ hash: string; width: number; height: number }> => {
   const image = await loadImage(imageUrl);
+  const longestSide = Math.max(image.width, image.height) || 1;
+  const scale = Math.min(1, BLURHASH_MAX_DIMENSION / longestSide);
   const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not get canvas 2d context");
-  context.drawImage(image, 0, 0);
-  const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
-  const hash = encode(data, width, height, 4, 4);
-  return { hash, width, height };
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const hash = encode(
+    data,
+    canvas.width,
+    canvas.height,
+    BLURHASH_X_COMPONENTS,
+    BLURHASH_Y_COMPONENTS,
+  );
+  // Return the original natural dimensions so callers can size previews
+  // accurately — the canvas is only a sampling buffer for the hash.
+  return { hash, width: image.width, height: image.height };
 };
 
 /** Decode a data URL (e.g. from readAsDataURL) into a File with correct binary content. */

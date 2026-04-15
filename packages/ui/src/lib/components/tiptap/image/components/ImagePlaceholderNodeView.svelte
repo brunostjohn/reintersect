@@ -5,7 +5,6 @@
   import { DEV } from "esm-env";
   import { onDestroy, onMount } from "svelte";
   import { toast } from "svelte-sonner";
-  import { dataUrlToFile } from "$lib/components/tiptap/image/utils";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
   import ActionButton from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveFile/ActionButton.svelte";
   import { invariant } from "$lib/components/tiptap/utils";
@@ -16,28 +15,26 @@
     id: string;
     title: string;
     type: string;
-    data: string;
-    blurhash: string;
-    width: number;
-    height: number;
+    size: number;
+    previewUrl: string;
+    blurhash: string | null;
+    width: number | null;
+    height: number | null;
   }
+
   const { node, selected, editor }: NodeViewProps = $props();
 
   const {
     id: placeholderId,
     title,
-    type,
-    data,
+    previewUrl,
     blurhash,
     width,
     height,
   } = $derived(node.attrs) as ImagePlaceholderAttributes;
 
-  const realWidth = $derived(Math.round(width / 2) || MIN_IMAGE_WIDTH);
-  const realHeight = $derived(Math.round(height / 2) || MIN_IMAGE_HEIGHT);
-
-  const previewSrc = $derived(data);
-  const file = $derived(dataUrlToFile(data, title));
+  const realWidth = $derived(Math.round((width ?? 0) / 2) || MIN_IMAGE_WIDTH);
+  const realHeight = $derived(Math.round((height ?? 0) / 2) || MIN_IMAGE_HEIGHT);
 
   const fileHandlerExt = editor.extensionManager.extensions.find((e) => e.name === "fileHandler");
   const mutationOptions = fileHandlerExt?.options?.uploadMutationOptions;
@@ -45,6 +42,15 @@
   const uploadMutation = createMutation(() => mutationOptions);
 
   let abortController: AbortController | null = null;
+
+  const getFile = (): File | undefined =>
+    editor.storage.fileHandler?.pendingFiles.get(placeholderId);
+
+  const cleanupPreview = () => {
+    if (previewUrl?.startsWith("blob:")) {
+      URL.revokeObjectURL(previewUrl);
+    }
+  };
 
   const upload = (file: File) => {
     abortController = new AbortController();
@@ -56,10 +62,12 @@
             id: result.id,
             title,
             src: result.id,
-            blurhash,
+            blurhash: blurhash ?? undefined,
             width: realWidth,
             height: realHeight,
           });
+          editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
+          cleanupPreview();
         },
         onError: (error) => {
           toast.error("Failed to upload image", {
@@ -71,12 +79,33 @@
   };
 
   onMount(() => {
+    // Read-only renderers shouldn't drive uploads or react to missing state —
+    // only the editable instance owns the placeholder lifecycle.
+    if (!editor.isEditable) return;
+    const file = getFile();
+    if (!file) {
+      toast.error("Upload state lost — please re-add the image", {
+        description: title,
+      });
+      editor.commands.deleteImagePlaceholder(placeholderId);
+      return;
+    }
     upload(file);
   });
 
   onDestroy(() => {
     abortController?.abort();
+    if (editor.isEditable) {
+      editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
+      cleanupPreview();
+    }
   });
+
+  const onRetry = () => {
+    const file = getFile();
+    if (!file) return;
+    upload(file);
+  };
 </script>
 
 <NodeViewWrapper class="relative w-fit p-2 text-center leading-none">
@@ -93,13 +122,15 @@
     <div
       class="relative flex aspect-video w-full items-center justify-center bg-gray-200 dark:bg-gray-700"
     >
-      <img
-        src={previewSrc}
-        alt={title}
-        width={realWidth}
-        height={realHeight}
-        class="object-contain"
-      >
+      {#if previewUrl}
+        <img
+          src={previewUrl}
+          alt={title}
+          width={realWidth}
+          height={realHeight}
+          class="object-contain"
+        >
+      {/if}
       {#if uploadMutation.isPending}
         <div
           class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white"
@@ -113,7 +144,7 @@
         >
           <XCircle class="size-8 text-red-400" />
           <span class="text-sm font-medium">Upload failed</span>
-          <ActionButton onclick={() => upload(file)} tooltip="Retry upload">
+          <ActionButton onclick={onRetry} tooltip="Retry upload">
             <RefreshCcw class="size-4" />
           </ActionButton>
         </div>

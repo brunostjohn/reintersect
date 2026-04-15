@@ -67,17 +67,20 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
 
 export const deleteAssociatedUploads = Effect.fn("utils.deleteAssociatedUploads")(function* (
   location: UploadLocation,
-  locationId: string,
+  locationId: string | string[],
 ) {
-  const tx = yield* TransactionService;
-  yield* Effect.annotateCurrentSpan({ location, locationId });
+  const ids = Array.isArray(locationId) ? locationId : [locationId];
+  if (ids.length === 0) return;
 
-  yield* Effect.log(location, locationId, "Deleting associated uploads");
+  const tx = yield* TransactionService;
+  yield* Effect.annotateCurrentSpan({ location, locationIds: ids });
+
+  yield* Effect.log(location, ids, "Deleting associated uploads");
 
   const filesToMark = yield* tx.run(
     builder.fileUpload
       .where("uploadLocation", "=", location)
-      .where("locationId", "=", locationId)
+      .where("locationId", "IN", ids)
       .where("status", "=", "Uploaded"),
   );
 

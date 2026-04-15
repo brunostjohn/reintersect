@@ -3,15 +3,21 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 import ImagePlaceholderNodeView from "./components/ImagePlaceholderNodeView.svelte";
 
+interface SetImagePlaceholderAttrs {
+  id: string;
+  title: string;
+  type: string;
+  size: number;
+  previewUrl: string;
+  blurhash?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     imagePlaceholder: {
-      setImagePlaceholder: (options: {
-        id: string;
-        title: string;
-        type: string;
-        data: string;
-      }) => ReturnType;
+      setImagePlaceholder: (options: SetImagePlaceholderAttrs) => ReturnType;
       deleteImagePlaceholder: (id: string) => ReturnType;
     };
   }
@@ -55,11 +61,17 @@ export const ImagePlaceholder = Node.create<ImagePlaceholderOptions>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         renderHTML: (attrs: Record<string, any>) => ({ "data-type": attrs.type }),
       },
-      data: {
-        default: "",
-        parseHTML: (el: HTMLDivElement) => el.getAttribute("data-data") ?? "",
+      size: {
+        default: 0,
+        parseHTML: (el: HTMLDivElement) => Number(el.getAttribute("data-size") ?? 0),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderHTML: (attrs: Record<string, any>) => ({ "data-data": attrs.data }),
+        renderHTML: (attrs: Record<string, any>) => ({ "data-size": attrs.size }),
+      },
+      previewUrl: {
+        default: "",
+        // Blob URLs are tied to the document/runtime and never round-trip through HTML.
+        parseHTML: () => "",
+        renderHTML: () => ({}),
       },
       blurhash: {
         default: null,
@@ -90,11 +102,11 @@ export const ImagePlaceholder = Node.create<ImagePlaceholderOptions>({
   addCommands() {
     return {
       setImagePlaceholder:
-        ({ id, title, type, data }: { id: string; title: string; type: string; data: string }) =>
+        (attrs: SetImagePlaceholderAttrs) =>
         ({ commands }) =>
           commands.insertContent({
             type: this.name,
-            attrs: { id, title, type, data },
+            attrs,
           }),
       deleteImagePlaceholder:
         (id: string) =>

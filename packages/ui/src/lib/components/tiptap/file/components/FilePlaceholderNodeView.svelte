@@ -5,7 +5,6 @@
   import { DEV } from "esm-env";
   import { onDestroy, onMount } from "svelte";
   import { toast } from "svelte-sonner";
-  import { dataUrlToFile } from "$lib/components/tiptap/image/utils";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
   import ActionButton from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveFile/ActionButton.svelte";
   import { invariant } from "$lib/components/tiptap/utils";
@@ -13,13 +12,12 @@
 
   const { node, selected, editor }: NodeViewProps = $props();
 
-  const { title, type, data } = $derived(node.attrs) as {
+  const { id, title, type, size } = $derived(node.attrs) as {
+    id: string;
     title: string;
     type: string;
-    data: string;
+    size: number;
   };
-
-  const size = $derived(atob(data.split(",")[1] ?? "").length);
 
   const fileHandlerExt = editor.extensionManager.extensions.find((e) => e.name === "fileHandler");
   const mutationOptions = fileHandlerExt?.options?.uploadMutationOptions;
@@ -28,6 +26,8 @@
 
   let abortController: AbortController | null = null;
 
+  const getFile = (): File | undefined => editor.storage.fileHandler?.pendingFiles.get(id);
+
   const upload = (file: File) => {
     abortController = new AbortController();
     return uploadMutation.mutate(
@@ -35,12 +35,13 @@
       {
         onSuccess: (result: { id: string }) => {
           toast.success("File uploaded successfully");
-          editor.commands.replaceFilePlaceholder(node.attrs.id, {
+          editor.commands.replaceFilePlaceholder(id, {
             id: result.id,
-            title: title,
-            type: type,
-            size: size,
+            title,
+            type,
+            size,
           });
+          editor.storage.fileHandler?.pendingFiles.delete(id);
         },
         onError: (error) => {
           toast.error("Failed to upload file", {
@@ -52,12 +53,35 @@
   };
 
   onMount(() => {
-    upload(dataUrlToFile(data, title));
+    // Read-only renderers shouldn't drive uploads or react to missing state —
+    // only the editable instance owns the placeholder lifecycle.
+    if (!editor.isEditable) return;
+    const file = getFile();
+    if (!file) {
+      // Placeholder rendered without a corresponding pending file (e.g. doc
+      // re-hydrated mid-upload). Drop the placeholder so it doesn't sit there
+      // forever, and surface what happened.
+      toast.error("Upload state lost — please re-add the file", {
+        description: title,
+      });
+      editor.commands.deleteFilePlaceholder(id);
+      return;
+    }
+    upload(file);
   });
 
   onDestroy(() => {
     abortController?.abort();
+    if (editor.isEditable) {
+      editor.storage.fileHandler?.pendingFiles.delete(id);
+    }
   });
+
+  const onRetry = () => {
+    const file = getFile();
+    if (!file) return;
+    upload(file);
+  };
 </script>
 
 <NodeViewWrapper class="relative w-fit p-2 text-center leading-none">
@@ -90,7 +114,7 @@
 
     <div class="ml-4 flex flex-row gap-1">
       {#if uploadMutation.isError}
-        <ActionButton onclick={() => upload(dataUrlToFile(data, title))} tooltip="Retry upload">
+        <ActionButton onclick={onRetry} tooltip="Retry upload">
           <RefreshCcw class="size-4" />
         </ActionButton>
       {/if}

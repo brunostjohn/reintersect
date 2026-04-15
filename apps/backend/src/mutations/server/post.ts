@@ -122,12 +122,20 @@ export const postServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const comments = yield* tx.run(
+        builder.teamMessageBoardPostComment.where("postId", "=", postId),
+      );
+      const commentIds = comments.map((c) => c.id);
+
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
       });
 
       yield* deleteAssociatedUploads("Post", postId);
+      if (commentIds.length > 0) {
+        yield* deleteAssociatedUploads("Comment", commentIds);
+      }
 
       yield* defer(
         schedule("remove-notifications", {

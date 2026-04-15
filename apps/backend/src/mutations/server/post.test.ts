@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -16,7 +17,9 @@ import {
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
+  validContent,
 } from "@/__test__";
+import { commentServerMutators } from "@/mutations/server/comment";
 import { postServerMutators } from "@/mutations/server/post";
 
 const validTitleContent = {
@@ -146,6 +149,52 @@ describe("[zero.server] post.delete", () => {
         const db = yield* PrismaService;
         const updated = yield* db.fileUpload.findUnique({ where: { id: fileUpload.id } });
         expect(updated?.status).toBe("MarkedForDeletion");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should mark comment-attached uploads as MarkedForDeletion when post is deleted",
+    Effect.fn(
+      function* () {
+        // Comments cascade-delete with the post at the DB level, so their
+        // uploads are unreachable by the time post.delete runs unless we
+        // snapshot them first. This guards against the regression.
+        const ctx = {
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: BRUNO_USER_ID,
+        };
+        const commentId = createId();
+
+        const createCommentResult = yield* runMutator(commentServerMutators.create, {
+          args: { id: commentId, postId: testPostId(0), content: validContent },
+          ctx,
+        }).pipe(Effect.exit);
+        expect(Exit.isSuccess(createCommentResult)).toBe(true);
+
+        const postUpload = yield* createFileUpload({
+          uploadLocation: "Post",
+          locationId: testPostId(0),
+        });
+        const commentUpload = yield* createFileUpload({
+          uploadLocation: "Comment",
+          locationId: commentId,
+        });
+
+        const result = yield* runMutator(postServerMutators.delete, {
+          args: { postId: testPostId(0), teamSlug: "frens" },
+          ctx,
+        }).pipe(Effect.exit);
+        expect(Exit.isSuccess(result)).toBe(true);
+
+        const db = yield* PrismaService;
+        const updatedPost = yield* db.fileUpload.findUnique({ where: { id: postUpload.id } });
+        const updatedComment = yield* db.fileUpload.findUnique({ where: { id: commentUpload.id } });
+        expect(updatedPost?.status).toBe("MarkedForDeletion");
+        expect(updatedComment?.status).toBe("MarkedForDeletion");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

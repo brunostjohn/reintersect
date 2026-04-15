@@ -169,7 +169,9 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
 
     return {
       ...parent,
-      allowBase64: parent?.allowBase64 ?? false,
+      // Disallow base64 / data: URLs entirely — uploads go through the
+      // FileHandler + placeholder flow, not as inline base64 in node attrs.
+      allowBase64: false,
       HTMLAttributes: parent?.HTMLAttributes ?? {},
       resize: parent?.resize ?? false,
       inline: parent?.inline ?? false,

@@ -7,24 +7,24 @@ import { invariant } from "$lib/components/tiptap/utils";
 
 export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) => {
   files.forEach((file) => {
-    processFile(editor, file, pos);
+    void processFile(editor, file, pos);
   });
 };
 
 export const HandleFilePaste = (editor: Editor, files: File[]) => {
   files.forEach((file) => {
-    processFile(editor, file);
+    void processFile(editor, file);
   });
 };
 
-// "image/png" -> "image"
+// "image/png" -> "image/*"
 const extractMimeGroup = (file: File): string => {
   const parts = file.type.split("/");
   invariant(parts.length > 1, `Expected MIME type to have a group and subtype: ${file.type}`);
   return `${parts[0]}/*`;
 };
 
-const processFile = (editor: Editor, file: File, pos?: number) => {
+const processFile = async (editor: Editor, file: File, pos?: number) => {
   try {
     const insertPosition = pos ?? editor.state.doc.content.size;
 
@@ -33,22 +33,18 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
       "Insert position must be within the document bounds.",
     );
 
-    // Handle Specific MIME Types
     if (file.type in handlers) {
-      const handler = handlers[file.type];
-      handler(editor, file, insertPosition);
+      await handlers[file.type](editor, file, insertPosition);
       return;
     }
 
-    // Handle MIME Groups
     const mimeGroup = extractMimeGroup(file);
     if (mimeGroup in handlers) {
-      const handler = handlers[`${mimeGroup}`];
-      handler(editor, file, insertPosition);
+      await handlers[mimeGroup](editor, file, insertPosition);
       return;
     }
 
-    void handleGenericFile(editor, file, insertPosition);
+    await handleGenericFile(editor, file, insertPosition);
   } catch (err) {
     if (err instanceof Error) {
       toast.error("File processing error", {
@@ -62,61 +58,53 @@ const processFile = (editor: Editor, file: File, pos?: number) => {
 };
 
 const handleImageFile = async (editor: Editor, file: File, insertPosition: number) => {
-  const { fileName, fileType, fileData } = await fileToAttrs(file);
   const placeholderId = createId();
+  const previewUrl = URL.createObjectURL(file);
 
-  const blurhashResult = await blurhashImageFile(file);
+  // Hand the File to the FileHandler storage so the placeholder NodeView can
+  // pick it up by id without round-tripping the bytes through ProseMirror state.
+  editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
+
+  let blur: Awaited<ReturnType<typeof blurhashImageFile>>;
+  try {
+    blur = await blurhashImageFile(file);
+  } catch {
+    blur = undefined;
+  }
 
   editor.commands.insertContentAt(insertPosition, {
     type: "imagePlaceholder",
     attrs: {
       id: placeholderId,
-      title: fileName,
-      type: fileType,
-      data: fileData,
-      blurhash: blurhashResult?.hash ?? null,
-      width: blurhashResult?.width ?? null,
-      height: blurhashResult?.height ?? null,
+      title: file.name,
+      type: file.type,
+      size: file.size,
+      previewUrl,
+      blurhash: blur?.hash ?? null,
+      width: blur?.width ?? null,
+      height: blur?.height ?? null,
     },
   });
 };
 
-const handleGenericFile = async (editor: Editor, file: File, insertPosition: number) => {
-  // Force base64
-  // editor.commands.insertContentAt(insertPosition, {
-  //   type: "file",
-  //   attrs: { title: file.name, file: await fileToBase64(file) },
-  // });
-  // return;
-
-  const { fileName, fileType, fileData } = await fileToAttrs(file);
+const handleGenericFile = (editor: Editor, file: File, insertPosition: number) => {
+  const placeholderId = createId();
+  editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
 
   editor.commands.insertContentAt(insertPosition, {
     type: "filePlaceholder",
     attrs: {
-      id: createId(),
-      title: fileName,
-      type: fileType,
-      data: fileData,
+      id: placeholderId,
+      title: file.name,
+      type: file.type,
+      size: file.size,
     },
   });
 };
 
-const handlers: Record<string, (editor: Editor, file: File, insertPosition: number) => void> = {
+const handlers: Record<
+  string,
+  (editor: Editor, file: File, insertPosition: number) => Promise<void> | void
+> = {
   "image/*": handleImageFile,
 } as const;
-
-async function fileToAttrs(file: File) {
-  const data = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-
-  return {
-    fileName: file.name,
-    fileType: file.type,
-    fileData: data,
-  };
-}

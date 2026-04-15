@@ -18,6 +18,36 @@ import {
   SignedUrlCause,
 } from "@/errors/s3";
 
+/**
+ * Build an RFC 6266 `Content-Disposition` value for an attachment download,
+ * safe against filenames containing quotes, control chars, or non-ASCII.
+ *
+ * - The quoted `filename=` form is sanitized to printable ASCII with `\` and `"`
+ *   escaped per RFC 7230. Non-ASCII bytes are stripped — they belong in the
+ *   extended form below.
+ * - The `filename*=UTF-8''…` form (RFC 5987) carries the original filename
+ *   percent-encoded so modern clients render it correctly. It must be listed
+ *   *after* `filename=` so legacy clients that don't understand `filename*` fall
+ *   back gracefully.
+ */
+const buildContentDisposition = (fileName: string): string => {
+  // Strip control chars (incl. CR/LF — header-injection vector) and replace
+  // any unsafe quoted-string chars in the ASCII fallback.
+  const ascii = fileName
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control bytes is the point
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/[^\x20-\x7e]+/g, "_");
+  // encodeURIComponent leaves a few RFC 5987-disallowed chars (' ( ) *)
+  // unescaped, so finish the job by hand.
+  const extended = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${extended}`;
+};
+
 export interface UploadFileOptions {
   key: string;
   file: string | Uint8Array | Buffer | Readable | ArrayBuffer;
@@ -116,7 +146,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       if (cdn === "apollo") return yield* Effect.succeed(url);
 
       const responseContentDisposition = fileName
-        ? `attachment; filename="${fileName}"`
+        ? buildContentDisposition(fileName)
         : undefined;
 
       const signedUrl = yield* Effect.tryPromise({
