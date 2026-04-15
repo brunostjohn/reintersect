@@ -24,7 +24,7 @@
 
   let isHovering = $state(false);
 
-  const copyAction = useAsyncAction({
+  const copyAction = useAsyncAction(() => ({
     action: async () => {
       if (!content) return;
       try {
@@ -36,17 +36,14 @@
         captureException(error);
       }
     },
-    visible: () => isHovering,
-    toastMessage: "Copied to clipboard",
-  });
-
-  const toolTipMessages: Record<typeof copyAction.status, string> = {
-    running: "Copying...",
-    completed: "Copied!",
-    idle: "Copy code",
-  };
-
-  const tooltipContent = $derived(toolTipMessages[copyAction.status]);
+    visible: isHovering,
+    tooltips: {
+      running: "Copying...",
+      completed: "Copied!",
+      idle: "Copy code",
+      toast: "Copied to clipboard",
+    },
+  }));
 
   const isLanguageRegistered = (lang: string) => {
     const languages = lowlight.listLanguages();
@@ -123,7 +120,7 @@
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>{tooltipContent}</Tooltip.Content>
+      <Tooltip.Content>{copyAction.tooltip}</Tooltip.Content>
     </Tooltip.Root>
   </div><code class={codeClass()}>{@html highlightedHTML}</code>
 </pre>

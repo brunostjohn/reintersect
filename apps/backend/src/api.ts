@@ -10,8 +10,10 @@ import {
   AssertionError,
   GenericError,
   MeilisearchError,
+  NotAllowedError,
   NotFoundError,
   PosthogError,
+  RateLimitError,
   RedisError,
   S3Error,
 } from "@reintersect/effect/errors";
@@ -36,17 +38,23 @@ import { SubscriptionSchema, TokenHashSchema, TokenSchema } from "@/schema";
 
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
-    HttpApiEndpoint.get("getAsset", "/asset/:type/*")
-      .setPath(
-        Schema.Struct({
-          type: Schema.Literal("banner"),
-        }),
-      )
+    HttpApiEndpoint.get("getBanner", "/asset/banner/*")
       .addError(MemberHasNoAccessToAssetError)
       .addError(DbError)
-      .addError(S3Error),
+      .addError(S3Error)
+      .addError(NotFoundError)
+      .middleware(OrgMiddleware),
   )
-  .middleware(OrgMiddleware);
+  .add(
+    HttpApiEndpoint.get("getImage", "/asset/image/*")
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(MemberHasNoAccessToAssetError)
+      .addError(NotAllowedError)
+      .addError(GenericError)
+      .addError(NotFoundError)
+      .middleware(OrgMiddleware),
+  );
 
 export const WorkspaceApi = HttpApiGroup.make("Workspaces")
   .add(
@@ -252,6 +260,50 @@ export const TeamApi = HttpApiGroup.make("Teams")
   )
   .middleware(PaidMiddleware);
 
+export const FileApi = HttpApiGroup.make("Files")
+  .add(
+    HttpApiEndpoint.post("upload", "/files/upload")
+      .setPayload(
+        HttpApiSchema.Multipart(
+          Schema.Struct({
+            file: Multipart.SingleFileSchema,
+          }),
+        ),
+      )
+      .addSuccess(
+        Schema.Struct({
+          id: Schema.String,
+        }),
+      )
+      .addError(BetterAuthError)
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(GenericError)
+      .addError(UnauthorizedError)
+      .addError(RateLimitError)
+      .middleware(OrgMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("download", "/files/download/:id")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .addSuccess(
+        Schema.Struct({
+          url: Schema.String,
+          fileName: Schema.String,
+          mimeType: Schema.String,
+        }),
+      )
+      .addError(BetterAuthError)
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(GenericError)
+      .addError(NotFoundError)
+      .addError(NotAllowedError)
+      .addError(RateLimitError)
+      .middleware(OrgMiddleware)
+      .middleware(PaidMiddleware),
+  );
+
 export const ZeroApi = HttpApiGroup.make("Zero")
   .add(
     HttpApiEndpoint.post("push", "/zero/push")
@@ -332,6 +384,7 @@ export const InviteApi = HttpApiGroup.make("Invite").add(
 
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
+  .add(FileApi)
   .add(WorkspaceApi)
   .add(MemberApi)
   .add(OnboardingApi)

@@ -162,6 +162,7 @@
     "y-prosemirror": "catalog:",
     "y-protocols": "catalog:",
     "yjs": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "fast-blurhash": "^1.1.4"
   }
 }

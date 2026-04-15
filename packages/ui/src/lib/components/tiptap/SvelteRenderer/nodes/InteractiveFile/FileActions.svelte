@@ -1,6 +1,5 @@
 <script lang="ts" module>
-  import Download from "@lucide/svelte/icons/download";
-  import Link2 from "@lucide/svelte/icons/link-2";
+  import { Download, Link2 } from "@lucide/svelte/icons";
 
   type ActionTypes = "onDownload" | "onCopyLink";
   type ActionDef = {
@@ -15,20 +14,30 @@
     {
       key: "onDownload",
       icon: Download,
-      tooltip: "Download file",
+      tooltips: {
+        running: "Downloading...",
+        completed: "Downloaded!",
+        idle: "Download file",
+        toast: "File downloaded",
+      },
     },
     {
       key: "onCopyLink",
       icon: Link2,
-      tooltip: "Copy file link",
+      tooltips: {
+        running: "Copying link...",
+        completed: "Link copied!",
+        idle: "Copy file link",
+        toast: "Link copied to clipboard",
+      },
       isLink: true,
     },
   ] satisfies ActionDef[];
 </script>
 
 <script lang="ts">
-  import ActionButton from "$lib/components/tiptap/file/components/ActionButton.svelte";
-  import ActionWrapper from "$lib/components/tiptap/file/components/ActionWrapper.svelte";
+  import ActionWrapper from "./ActionWrapper.svelte";
+  import AsyncActionButton from "./AsyncActionButton.svelte";
 
   type FileActionsProps = {
     [key in ActionTypes]: () => void;
@@ -45,12 +54,13 @@
   };
 
   const filteredActions = $derived(ACTIONS.filter((item) => isLink || !item.isLink));
+  let hovered = $state(false);
 </script>
 
-<ActionWrapper>
+<ActionWrapper onmouseenter={() => (hovered = true)} onmouseleave={() => (hovered = false)}>
   {#each filteredActions as action (action.key)}
-    <ActionButton tooltip={action.tooltip} onclick={(e) => handleAction(e, actions[action.key])}>
+    <AsyncActionButton action={actions[action.key]} tooltips={action.tooltips} visible={hovered}>
       <action.icon class="size-4" />
-    </ActionButton>
+    </AsyncActionButton>
   {/each}
 </ActionWrapper>

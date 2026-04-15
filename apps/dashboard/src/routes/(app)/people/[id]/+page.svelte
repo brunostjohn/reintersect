@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { cn } from "@reintersect/ui";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
@@ -63,7 +64,9 @@
   let readyToSend = $state(false);
 
   const updateReadyToSend = useDebounce(() => {
-    readyToSend = !editor?.isContentEmpty();
+    if (!editor) return;
+    const { ready } = getContentStatus(editor.getContent() as JSONContent);
+    readyToSend = ready;
   }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {

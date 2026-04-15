@@ -4,38 +4,53 @@ import { toast } from "svelte-sonner";
 
 export type AsyncActionStatus = "idle" | "running" | "completed";
 
+const DEFAULT_COMPLETED_DURATION = 2000;
+
+export interface AsyncActionTooltips {
+  running: string;
+  completed: string;
+  idle: string;
+  toast: string;
+}
+
 export interface AsyncActionOptions {
   /** The async action to perform */
   action: () => Promise<void>;
   /** Getter for whether the action UI is visible to the user */
-  visible: () => boolean;
+  visible: boolean;
   /** Toast message to show if user stops viewing before completion */
-  toastMessage: string;
+  tooltips: AsyncActionTooltips;
   /** Duration to show "completed" state before resetting (ms) */
   completedDuration?: Duration.Duration;
 }
 
 export class AsyncActionStore {
-  #toastMessage: string;
+  #getOptions: () => AsyncActionOptions;
+  #tooltips: AsyncActionTooltips;
   #completedDuration: Duration.Duration;
   #visible;
   #showToastOnComplete;
+  #action;
   #completed = $state(false);
   #resource;
 
-  constructor(options: AsyncActionOptions) {
-    this.#toastMessage = options.toastMessage;
-    this.#completedDuration = options.completedDuration ?? Duration.millis(2000);
-    this.#visible = $derived(options.visible());
+  constructor(options: () => AsyncActionOptions) {
+    this.#getOptions = options;
+    this.#tooltips = $derived(this.#getOptions().tooltips);
+    this.#completedDuration = $derived(
+      this.#getOptions().completedDuration ?? Duration.millis(DEFAULT_COMPLETED_DURATION),
+    );
+    this.#visible = $derived(this.#getOptions().visible);
+    this.#action = $derived(this.#getOptions().action);
 
     this.#resource = resource(
-      [() => options.action],
+      [() => this.#getOptions],
       async () => {
-        await options.action();
+        await this.#action();
 
         // Show toast if user stopped viewing during running
         if (this.#showToastOnComplete) {
-          toast.success(this.#toastMessage);
+          toast.success(this.#tooltips.toast);
           this.#showToastOnComplete = false;
         }
 
@@ -46,14 +61,6 @@ export class AsyncActionStore {
 
     this.#showToastOnComplete = $derived(!this.#visible && this.#resource.loading);
 
-    // $effect(() => {
-    //   const visible = this.#visible();
-    //   if (!visible && this.#resource.loading) {
-    //     this.#showToastOnComplete = true;
-    //   }
-    // });
-
-    // Auto-reset after "completed" state
     $effect(() => {
       if (!this.#completed) return;
 
@@ -71,6 +78,10 @@ export class AsyncActionStore {
     return "idle";
   }
 
+  get tooltip(): string {
+    return this.#tooltips[this.status];
+  }
+
   run = async () => {
     if (this.#resource.loading) return;
 
@@ -81,4 +92,4 @@ export class AsyncActionStore {
   };
 }
 
-export const useAsyncAction = (options: AsyncActionOptions) => new AsyncActionStore(options);
+export const useAsyncAction = (options: () => AsyncActionOptions) => new AsyncActionStore(options);

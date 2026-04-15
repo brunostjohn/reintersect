@@ -440,7 +440,8 @@ jobs:
             libwayland-client0 libwayland-egl1 libwayland-server0 libwebp7
             libwebpdemux2 libwoff1 libxml2 libxslt1.1 libx264-164 libavif16
             libenchant-2-2
-          version: 1.0
+          version: ${{ hashFiles('**/pnpm-lock.yaml') }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
+          execute_install_scripts: true
       - name: Cache Playwright browsers 💾
         id: cache-playwright
         uses: actions/cache@v4
@@ -451,7 +452,7 @@ jobs:
             ${{ runner.os }}-playwright-browsers-
       - name: Set up Playwright 🎭
         if: steps.cache-playwright.outputs.cache-hit != 'true'
-        run: cd apps/dashboard && pnpm playwright install --with-deps
+        run: cd apps/dashboard && pnpm playwright install
       - name: Run e2e tests 🧪
         run: pnpm e2e:ci:sharded
         env:

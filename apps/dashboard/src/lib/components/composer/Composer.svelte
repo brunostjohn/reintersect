@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
   import { Button, Dialog, ScrollArea } from "@reintersect/ui";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";
   import slugify from "slugify";
@@ -15,6 +16,7 @@
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
   import SelectedTeam from "$lib/components/composer/SelectedTeam.svelte";
   import TeamInput from "$lib/components/composer/TeamInput.svelte";
+  import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import { useZero } from "$lib/components/zero";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { posthog } from "$lib/posthog";
@@ -158,6 +160,11 @@
       return false;
     }
 
+    const { ready } = getContentStatus(editorRef?.getContent() as JSONContent);
+    if (!ready) {
+      return false;
+    }
+
     if (selectedTeam.current === null) {
       return false;
     }
@@ -168,6 +175,7 @@
 
     return true;
   };
+
   const recalculateIsSubmittable = useDebounce(() => {
     isSubmittable = canSubmit();
   }, 50);
@@ -197,7 +205,7 @@
     });
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
-    const { client } = z.mutate(
+    const { server } = z.mutate(
       mutators.post.create({
         title,
         content: editorRef.getTrimmedContent(),
@@ -206,7 +214,7 @@
       }),
     );
 
-    const result = await client;
+    const result = await server;
     isPending = false;
 
     const teamSlug = selectedTeam.current;
@@ -301,7 +309,17 @@
         </div>
       </ScrollArea.Root>
     </div>
-    <div class="flex justify-end">
+    <div class="flex w-full flex-row items-center gap-2 justify-between">
+      <ActionTrigger
+        {editorRef}
+        action={(editor) => editor.commands.attachFile({ multiple: true })}
+        command={false}
+        option
+        key="A"
+        icon={Paperclip}
+      >
+        Attach
+      </ActionTrigger>
       <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
         Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
       </Button>

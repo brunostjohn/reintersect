@@ -1776,6 +1776,9 @@ importers:
       emoji-regex:
         specifier: ^10.6.0
         version: 10.6.0
+      fast-blurhash:
+        specifier: ^1.1.4
+        version: 1.1.4
       fast-json-stable-hash:
         specifier: ^1.0.3
         version: 1.0.3
@@ -3094,6 +3097,9 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
+      '@reintersect/ui':
+        specifier: workspace:*
+        version: link:../ui
       expo-server-sdk:
         specifier: 'catalog:'
         version: 6.0.0
@@ -3131,6 +3137,9 @@ importers:
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 0.27.0(effect@3.19.18)(vitest@4.1.0)
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
@@ -3487,15 +3496,36 @@ importers:
       '@humanspeak/svelte-render':
         specifier: 'catalog:'
         version: 5.1.1(svelte@5.53.11)
+      '@paralleldrive/cuid2':
+        specifier: 'catalog:'
+        version: 2.2.2
       '@sentry/sveltekit':
         specifier: 'catalog:'
         version: 10.46.0(@cloudflare/workers-types@4.20251121.0)(@sveltejs/kit@2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.25.12)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.25.12)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(encoding@0.1.13)(rollup@4.59.0)(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.25.12)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
+      '@tanstack/query-core':
+        specifier: 5.90.20
+        version: 5.90.20
+      '@tanstack/svelte-query':
+        specifier: 'catalog:'
+        version: 6.0.18(svelte@5.53.11)
       '@tanstack/table-core':
         specifier: 'catalog:'
         version: 8.21.3
+      arktype:
+        specifier: 'catalog:'
+        version: 2.1.25
+      blurhash:
+        specifier: ^2.0.5
+        version: 2.0.5
       effect:
         specifier: 3.19.18
         version: 3.19.18
+      effect-query:
+        specifier: 'catalog:'
+        version: 0.2.1(@tanstack/react-query@5.90.20(react@19.2.3))(effect@3.19.18)(react@19.2.3)
+      fast-blurhash:
+        specifier: ^1.1.4
+        version: 1.1.4
       moment:
         specifier: 'catalog:'
         version: 2.30.1
@@ -3608,9 +3638,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.0(vitest@4.1.0)
-      arktype:
-        specifier: 'catalog:'
-        version: 2.1.25
       autoprefixer:
         specifier: 'catalog:'
         version: 10.4.22(postcss@8.5.8)
@@ -15319,6 +15346,9 @@ packages:
   bluebird@3.7.2:
     resolution: {integrity: sha512-XpNj6GDQzdfW+r2Wnn7xiSAd7TM3jzkxGXBGTtWKuSXv1xUV+azxAm8jdWZN06QTQk+2N2XB9jRDkvbmQmcRtg==}
 
+  blurhash@2.0.5:
+    resolution: {integrity: sha512-cRygWd7kGBQO3VEhPiTgq4Wc43ctsM+o46urrmPOiuAe+07fzlSB9OJVdpgDL0jPqXUVQ9ht7aq7kxOeJHRK+w==}
+
   body-parser@2.2.2:
     resolution: {integrity: sha512-oP5VkATKlNwcgvxi0vM0p/D3n2C3EReYVX+DNYs5TjZFn/oQt2j+4sVJtSMr18pdRr8wjTcBl6LoV+FUwzPmNA==}
     engines: {node: '>=18'}
@@ -17426,6 +17456,9 @@ packages:
     resolution: {integrity: sha512-GDhU9ntwuKyGXdZBUgTIe+vXnWj0fppUEtMDL0+idd5Sta8TGpHssn/eusA9mrPr9qNDym6SxAYZjNvCn/9RBg==}
     engines: {node: '>= 10.17.0'}
     hasBin: true
+
+  fast-blurhash@1.1.4:
+    resolution: {integrity: sha512-xeH121M027hgWHHhHWYYjUmMKl8vCH3PPkXk439ixsP8Bvb/r3UFqg12oMSToD/aSAw8EE6XiTdfZ6M5jaLfzg==}
 
   fast-check@3.23.2:
     resolution: {integrity: sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A==}
@@ -42153,6 +42186,8 @@ snapshots:
 
   bluebird@3.7.2: {}
 
+  blurhash@2.0.5: {}
+
   body-parser@2.2.2:
     dependencies:
       bytes: 3.1.2
@@ -45431,6 +45466,8 @@ snapshots:
       '@types/yauzl': 2.10.3
     transitivePeerDependencies:
       - supports-color
+
+  fast-blurhash@1.1.4: {}
 
   fast-check@3.23.2:
     dependencies:

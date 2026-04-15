@@ -16,7 +16,7 @@ import {
   type TiptapStaticRendererOptions,
 } from "@tiptap/static-renderer";
 import { createRawSnippet, mount, unmount } from "svelte";
-import { InteractiveCodeBlock } from "$lib/components/tiptap/SvelteRenderer/nodes";
+import { InteractiveCodeBlock, InteractiveFile } from "$lib/components/tiptap/SvelteRenderer/nodes";
 import InteractiveImage from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveImage.svelte";
 import {
   ComponentRenderer,
@@ -209,6 +209,10 @@ export const renderToSvelteComponent = ({
         createRender(InteractiveCodeBlock, {
           language: node.attrs?.language || null,
           content: node.content.content[0]?.text ?? "",
+        }),
+      file: ({ node }: { node: any }) =>
+        createRender(InteractiveFile, {
+          ...node.attrs,
         }),
     },
     content,

@@ -35,26 +35,35 @@ export const File = Node.create<FileOptions>({
     };
   },
   addAttributes: () => ({
-    file: {
-      default: null,
-      parseHTML: (el: HTMLDivElement) => {
-        const fileDateString = (el as HTMLSpanElement).getAttribute("data-file");
-
-        if (fileDateString) return JSON.parse(fileDateString);
-        return {};
-      },
+    size: {
+      default: 0,
+      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-size"),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      renderHTML: ({ file }: Record<string, any>) => {
-        const fileVal = file ? JSON.stringify(file) : "{}";
-
-        return { "data-file": fileVal };
-      },
+      renderHTML: (attrs: Record<string, any>) => ({ "data-size": attrs.size }),
+    },
+    type: {
+      default: null,
+      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-type"),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      renderHTML: (attrs: Record<string, any>) => ({ "data-type": attrs.type }),
     },
     title: {
       default: "New File",
       parseHTML: (el: HTMLDivElement) => el.getAttribute("data-title"),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       renderHTML: (attrs: Record<string, any>) => ({ "data-title": attrs.title }),
+    },
+    file: {
+      default: null,
+      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-file"),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      renderHTML: (attrs: Record<string, any>) => ({ "data-file": attrs.file }),
+    },
+    id: {
+      default: null,
+      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-id"),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      renderHTML: (attrs: Record<string, any>) => ({ "data-id": attrs.id }),
     },
   }),
   parseHTML: () => [

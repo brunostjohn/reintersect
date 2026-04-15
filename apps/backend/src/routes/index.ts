@@ -1,5 +1,6 @@
 export * from "./additional";
 export * from "./asset";
+export * from "./files";
 export * from "./invite";
 export * from "./member";
 export * from "./notifications";

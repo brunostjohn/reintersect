@@ -157,9 +157,16 @@
   },
   "dependencies": {
     "@humanspeak/svelte-render": "catalog:",
+    "@paralleldrive/cuid2": "catalog:",
     "@sentry/sveltekit": "catalog:",
+    "@tanstack/query-core": "catalog:",
+    "@tanstack/svelte-query": "catalog:",
     "@tanstack/table-core": "catalog:",
+    "arktype": "catalog:",
+    "blurhash": "^2.0.5",
     "effect": "catalog:",
+    "effect-query": "catalog:",
+    "fast-blurhash": "^1.1.4",
     "moment": "catalog:",
     "motion": "catalog:"
   }

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { ComponentProps } from "svelte";
-  import { Button, cn, mergeProps, Tooltip } from "$lib/components/ui";
+  import type { Snippet } from "svelte";
+  import { Button, type ButtonProps, cn, mergeProps, Tooltip } from "$lib/components/ui";
 
-  interface Props extends ComponentProps<typeof Button> {
+  interface Props extends ButtonProps {
     tooltip: string;
+    children?: Snippet;
   }
 
   const { tooltip, children, class: className, ...props }: Props = $props();

@@ -26,5 +26,5 @@
 </script>
 
 <div {...rest} class="tiptapEditor tiptap ProseMirror empty-p-line-breaks {className}">
-  {@html staticDocument.html()}
+  {@html staticDocument.html}
 </div>

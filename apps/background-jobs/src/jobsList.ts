@@ -1,6 +1,8 @@
 import {
   AddCommentToMeilisearch,
   CreateAISummaryAndNotify,
+  DeletedFileCleanup,
+  PendingFileCleanup,
   RecomputeTopCommenters,
   RemoveNotifications,
   SendMagicLinkEmail,
@@ -12,6 +14,8 @@ import {
 export const jobs = [
   AddCommentToMeilisearch,
   CreateAISummaryAndNotify,
+  DeletedFileCleanup,
+  PendingFileCleanup,
   RecomputeTopCommenters,
   RemoveNotifications,
   SendVerificationOTP,

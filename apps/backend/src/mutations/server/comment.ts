@@ -1,13 +1,17 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid, defer } from "@reintersect/effect/utils";
+import { assertCuid, defer, isValidTiptapContent } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
 import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { inAccessibleTeamBySession } from "@/zero/helpers";
+import {
+  associateUploads,
+  deleteAssociatedUploads,
+  inAccessibleTeamBySession,
+} from "@/zero/helpers";
 
 const TOP_COMMENTERS_LIMIT = 3;
 
@@ -47,6 +51,8 @@ export const commentServerMutators = {
         )
         .pipe(Effect.map(Option.fromNullable));
 
+      yield* deleteAssociatedUploads("Comment", id);
+
       yield* scheduleTopCommentersRecomputation(comment.postId, {
         triggerNow: Option.isSome(authorInTop),
       });
@@ -79,6 +85,8 @@ export const commentServerMutators = {
       const notify = yield* Notifications;
 
       yield* assertCuid(id);
+
+      yield* isValidTiptapContent(content);
 
       yield* commentClientMutators.create.effect({
         args: { id, postId, content, repliesToId },
@@ -116,6 +124,8 @@ export const commentServerMutators = {
           commentId: id,
         },
       });
+
+      yield* associateUploads(memberId, "Comment", id, content);
 
       if (repliesToId) {
         yield* defer(

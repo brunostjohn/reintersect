@@ -14,6 +14,10 @@ import {
 } from "$lib/components/tiptap/image/utils";
 import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 
+export const MAX_IMAGE_HEIGHT = 600;
+export const MIN_IMAGE_HEIGHT = 120;
+export const MIN_IMAGE_WIDTH = 120;
+
 type ImageAction = "download" | "copyImage" | "copyLink";
 
 interface DownloadImageCommandProps {
@@ -57,6 +61,19 @@ declare module "@tiptap/core" {
     toggleImage: {
       toggleImage: () => ReturnType;
     };
+    replaceImagePlaceholder: {
+      replaceImagePlaceholder: (
+        id: string,
+        attrs: {
+          id: string;
+          title: string;
+          src: string;
+          blurhash?: string;
+          width?: number;
+          height?: number;
+        },
+      ) => ReturnType;
+    };
   }
 }
 
@@ -80,7 +97,7 @@ const handleDataUrl = (src: string): { blob: Blob; extension: string } => {
   for (let i = 0; i < byteCharacters.length; i++) {
     byteArray[i] = byteCharacters.charCodeAt(i);
   }
-  const blob = new Blob([byteArray], { type: mimeType });
+  const blob = new Blob([byteArray], { type: cleanMimeType });
   return { blob, extension };
 };
 
@@ -186,7 +203,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
       height: {
         default: null,
       },
-      fileName: {
+      blurhash: {
         default: null,
       },
     };
@@ -221,7 +238,6 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
                       src: blobUrl,
                       alt: image.alt,
                       title: image.title,
-                      fileName: image.src.name,
                     },
                   };
                 }
@@ -232,7 +248,6 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
                     src: image.src,
                     alt: image.alt,
                     title: image.title,
-                    fileName: null,
                   },
                 };
               }),
@@ -291,6 +306,40 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
           };
 
           input.click();
+          return true;
+        },
+      replaceImagePlaceholder:
+        (
+          id: string,
+          attrs: {
+            id: string;
+            title: string;
+            src: string;
+            blurhash?: string;
+            width?: number;
+            height?: number;
+          },
+        ) =>
+        ({ state, dispatch }) => {
+          let from: number | null = null;
+          state.doc.descendants((node, pos) => {
+            if (node.type.name === "imagePlaceholder" && node.attrs.id === id) {
+              from = pos;
+              return false;
+            }
+          });
+          if (from === null) return false;
+          const to = from + 1;
+          const imageNode = state.schema.nodes.image.create({
+            id: attrs.id,
+            title: attrs.title,
+            src: attrs.src,
+            blurhash: attrs.blurhash ?? null,
+            width: attrs.width ?? null,
+            height: attrs.height ?? null,
+          });
+          const tr = state.tr.replaceWith(from, to, imageNode);
+          if (dispatch) dispatch(tr);
           return true;
         },
     };

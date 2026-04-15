@@ -10,6 +10,14 @@ export class GenericError extends Schema.TaggedError<GenericError>("GenericError
   HttpApiSchema.annotations({ status: 500 }),
 ) {}
 
+export class NotAllowedError extends Schema.TaggedError<NotAllowedError>("NotAllowedError")(
+  "NotAllowedError",
+  {
+    message: Schema.String,
+  },
+  HttpApiSchema.annotations({ status: 403 }),
+) {}
+
 export class NotFoundError extends Schema.TaggedError<NotFoundError>("NotFoundError")(
   "NotFoundError",
   {
@@ -23,6 +31,24 @@ export class BadRequestError extends Schema.TaggedError<BadRequestError>("BadReq
   {
     message: Schema.String,
     cause: Schema.optional(Schema.Unknown),
+  },
+  HttpApiSchema.annotations({ status: 400 }),
+) {}
+
+export class RateLimitError extends Schema.TaggedError<RateLimitError>("RateLimitError")(
+  "RateLimitError",
+  {
+    message: Schema.String,
+  },
+  HttpApiSchema.annotations({ status: 429 }),
+) {}
+
+export class InvalidTiptapContentError extends Schema.TaggedError<InvalidTiptapContentError>(
+  "InvalidTiptapContentError",
+)(
+  "InvalidTiptapContentError",
+  {
+    message: Schema.String,
   },
   HttpApiSchema.annotations({ status: 400 }),
 ) {}

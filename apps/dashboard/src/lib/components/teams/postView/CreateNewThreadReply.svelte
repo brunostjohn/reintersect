@@ -5,7 +5,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import { cn } from "@reintersect/ui/utils";
   import { useDebounce } from "runed";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
@@ -27,7 +27,9 @@
   let readyToSend = $state(false);
 
   const updateReadyToSend = useDebounce(() => {
-    readyToSend = !editorRef?.isContentEmpty();
+    if (!editorRef) return;
+    const { ready } = getContentStatus(editorRef.getContent() as JSONContent);
+    readyToSend = ready;
   }, 100);
 
   export const focusEditor = () => {

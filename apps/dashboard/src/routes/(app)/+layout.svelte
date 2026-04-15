@@ -10,6 +10,7 @@
   import Intercom from "$lib/components/Intercom.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
   import { CircleAddMembersDialog } from "$lib/components/teams";
+  import UploadProvider from "$lib/components/UploadProvider.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
@@ -39,50 +40,52 @@
 
 <AuthGuard>
   <ZeroInit>
-    {#if dev}
-      <DevToolsScreen />
-    {/if}
-    <TitleGuy />
-    <Intercom />
-    <FeatureBaseSDK />
-    <FeatureBase />
-    <Tracker />
-    <Notifier />
-    <Sidebar.Provider
-      style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
-      class="bg-background desktop:!bg-background/70"
-    >
-      <Composer />
-      <CircleAddMembersDialog />
-      {#if isSettingsRoute}
-        <SettingsSidebar />
-      {:else}
-        <AppSidebar />
+    <UploadProvider>
+      {#if dev}
+        <DevToolsScreen />
       {/if}
-      <Sidebar.Inset class="max-w-full overflow-x-hidden bg-background desktop:!bg-transparent">
-        <!-- <AppHeader /> -->
-        <div
-          class="h-full w-full max-w-full overflow-x-hidden bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag"
-        >
-          <main
-            class="full relative h-full w-full overflow-x-hidden bg-background desktop:max-h-full desktop:overflow-y-auto desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag"
-            id="main-content"
+      <TitleGuy />
+      <Intercom />
+      <FeatureBaseSDK />
+      <FeatureBase />
+      <Tracker />
+      <Notifier />
+      <Sidebar.Provider
+        style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+        class="bg-background desktop:!bg-background/70"
+      >
+        <Composer />
+        <CircleAddMembersDialog />
+        {#if isSettingsRoute}
+          <SettingsSidebar />
+        {:else}
+          <AppSidebar />
+        {/if}
+        <Sidebar.Inset class="max-w-full overflow-x-hidden bg-background desktop:!bg-transparent">
+          <!-- <AppHeader /> -->
+          <div
+            class="h-full w-full max-w-full overflow-x-hidden bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag"
           >
-            <svelte:boundary
-              onerror={(error) => {
-                console.error(error);
-                captureException(error);
-              }}
+            <main
+              class="full relative h-full w-full overflow-x-hidden bg-background desktop:max-h-full desktop:overflow-y-auto desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag"
+              id="main-content"
             >
-              {@render children()}
+              <svelte:boundary
+                onerror={(error) => {
+                  console.error(error);
+                  captureException(error);
+                }}
+              >
+                {@render children()}
 
-              {#snippet failed(error, reset)}
-                <ErrorBoundary {error} {reset} />
-              {/snippet}
-            </svelte:boundary>
-          </main>
-        </div>
-      </Sidebar.Inset>
-    </Sidebar.Provider>
+                {#snippet failed(error, reset)}
+                  <ErrorBoundary {error} {reset} />
+                {/snippet}
+              </svelte:boundary>
+            </main>
+          </div>
+        </Sidebar.Inset>
+      </Sidebar.Provider>
+    </UploadProvider>
   </ZeroInit>
 </AuthGuard>

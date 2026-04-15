@@ -1,4 +1,4 @@
-import { DevTools, Reactivity } from "@effect/experimental";
+import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
@@ -20,6 +20,7 @@ import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Strea
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "@/log";
 import { effectOpenTelemetry, SentryLayer } from "@/sentry";
+import { layerStoreRedis } from "@/services/rateLimiter";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
   dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
@@ -31,6 +32,9 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
+  RateLimiter.layer.pipe(
+    Layer.provide(layerStoreRedis.pipe(Layer.provide(RedisClientService.Default))),
+  ),
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),

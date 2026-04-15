@@ -1,3 +1,4 @@
+import type { MutationOptions } from "@tanstack/query-core";
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { type FileError, type FileValidationOptions, filterFiles } from "../image/utils";
@@ -8,9 +9,13 @@ type FileHandlePluginOptions = {
   onPaste?: (editor: Editor, files: File[], pasteContent?: string) => void;
   onDrop?: (editor: Editor, files: File[], pos: number) => void;
   onValidationError?: (errors: FileError[]) => void;
+  uploadMutationOptions?: MutationOptions<unknown, unknown, unknown, unknown>;
+  downloadMutationOptions?: MutationOptions<unknown, unknown, unknown, unknown>;
 } & FileValidationOptions;
 
-type AttachFileOptions = object;
+type AttachFileOptions = {
+  multiple?: boolean;
+};
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -106,6 +111,7 @@ export const FileHandler = Extension.create<Omit<FileHandlePluginOptions, "key" 
           const input = document.createElement("input");
           input.type = "file";
           input.accept = this.options.allowedMimeTypes.join(",");
+          input.multiple = _options?.multiple ?? false;
           input.onchange = () => {
             const { files } = input;
             if (!files) return;

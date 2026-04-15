@@ -1,5 +1,10 @@
 import type { Readable } from "node:stream";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Config, Effect, Option, Redacted } from "effect";
 import {
@@ -7,6 +12,7 @@ import {
   CommandCreateCause,
   GenericS3ErrorCause,
   GetFileCause,
+  S3DeleteCause,
   S3Error,
   S3UploadCause,
   SignedUrlCause,
@@ -22,6 +28,7 @@ export interface GetFileOptions<K> {
   key?: K | null;
   cdn?: string;
   expireIn?: number;
+  fileName?: string;
 }
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
@@ -80,7 +87,8 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     const getFile = Effect.fn("s3.getFile")(function* ({
       key,
       cdn = "apollo",
-      expireIn = 60 * 64 * 24 * 6,
+      expireIn = 60 * 60 * 24 * 6,
+      fileName,
     }: GetFileOptions<string>) {
       if (!key)
         return yield* Effect.fail(
@@ -107,11 +115,19 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       if (key.startsWith(cdnUrl)) return yield* Effect.succeed(key);
       if (cdn === "apollo") return yield* Effect.succeed(url);
 
+      const responseContentDisposition = fileName
+        ? `attachment; filename="${fileName}"`
+        : undefined;
+
       const signedUrl = yield* Effect.tryPromise({
         try: async () =>
           await getSignedUrl(
             s3Client,
-            new GetObjectCommand({ Bucket: aphroditeBucket, Key: key }),
+            new GetObjectCommand({
+              Bucket: aphroditeBucket,
+              Key: key,
+              ResponseContentDisposition: responseContentDisposition,
+            }),
             { expiresIn: expireIn },
           ),
         catch: (e) =>
@@ -121,9 +137,22 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       return yield* Effect.succeed(signedUrl);
     });
 
+    const deleteFile = Effect.fn("s3.deleteFile")(function* (
+      key: string,
+      bucket: "apollo" | "aphrodite" = "aphrodite",
+    ) {
+      const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+      yield* Effect.tryPromise({
+        try: () => s3Client.send(new DeleteObjectCommand({ Bucket: bucketName, Key: key })),
+        catch: (e) =>
+          new S3Error({ cause: new S3DeleteCause({ originalError: Option.fromNullable(e) }) }),
+      });
+    });
+
     return {
       uploadFile,
       getFile,
+      deleteFile,
     };
   }),
 }) {}
