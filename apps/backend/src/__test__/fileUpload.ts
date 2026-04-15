@@ -1,9 +1,9 @@
 import { createId } from "@paralleldrive/cuid2";
-import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMBER_ID, type FileUpload, PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
 
 export const createFileUpload = Effect.fn("test.createFileUpload")(function* (
-  overrides: Record<string, unknown> = {},
+  overrides: Partial<FileUpload> = {},
 ) {
   const db = yield* PrismaService;
   return yield* db.fileUpload.create({

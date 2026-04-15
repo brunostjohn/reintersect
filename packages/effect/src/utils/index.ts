@@ -4,7 +4,6 @@ export * from "./assert";
 export * from "./defer";
 export * from "./dev";
 export * from "./effectSentry";
-export * from "./fileUploadAccess";
 export * from "./isBunRuntime";
 export * from "./objectIf";
 export * from "./validatedEnv";

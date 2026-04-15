@@ -4,12 +4,12 @@ import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/da
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { Effect, Exit } from "effect";
 import {
-  contentWithFile,
-  contentWithFileAndImage,
   createAllDbsLayer,
+  createContentWithFile,
+  createContentWithFileAndImage,
   createFileUpload,
   runTransaction,
-  validContent,
+  validParagraphContent,
 } from "@/__test__";
 import { associateUploads, deleteAssociatedUploads } from "@/zero/helpers/files";
 
@@ -19,7 +19,7 @@ describe("associateUploads", () => {
     Effect.fn(
       function* () {
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validContent),
+          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validParagraphContent),
         ).pipe(Effect.exit);
 
         expect(Exit.isSuccess(result)).toBe(true);
@@ -37,7 +37,7 @@ describe("associateUploads", () => {
         const postId = `test-post-${createId()}`;
 
         yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", postId, contentWithFile(file.id)),
+          associateUploads(BRUNO_MEMBER_ID, "Post", postId, createContentWithFile(file.id)),
         );
 
         const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
@@ -62,7 +62,7 @@ describe("associateUploads", () => {
             BRUNO_MEMBER_ID,
             "Post",
             postId,
-            contentWithFileAndImage(file.id, image.id),
+            createContentWithFileAndImage(file.id, image.id),
           ),
         );
 
@@ -82,7 +82,12 @@ describe("associateUploads", () => {
     Effect.fn(
       function* () {
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", contentWithFile("nonexistent-id")),
+          associateUploads(
+            BRUNO_MEMBER_ID,
+            "Post",
+            "post-123",
+            createContentWithFile("nonexistent-id"),
+          ),
         ).pipe(Effect.exit);
 
         expect(result).toStrictEqual(
@@ -100,7 +105,7 @@ describe("associateUploads", () => {
         const file = yield* createFileUpload({ memberId: FABIA_MEMBER_ID });
 
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", contentWithFile(file.id)),
+          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
         ).pipe(Effect.exit);
 
         expect(result).toStrictEqual(
@@ -121,7 +126,7 @@ describe("associateUploads", () => {
         });
 
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "new-post", contentWithFile(file.id)),
+          associateUploads(BRUNO_MEMBER_ID, "Post", "new-post", createContentWithFile(file.id)),
         ).pipe(Effect.exit);
 
         expect(result).toStrictEqual(
@@ -141,7 +146,7 @@ describe("associateUploads", () => {
         const file = yield* createFileUpload({ status: "Pending" });
 
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", contentWithFile(file.id)),
+          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", createContentWithFile(file.id)),
         ).pipe(Effect.exit);
 
         expect(result).toStrictEqual(

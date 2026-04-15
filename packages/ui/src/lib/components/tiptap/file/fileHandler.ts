@@ -9,9 +9,23 @@ type FileHandlePluginOptions = {
   onPaste?: (editor: Editor, files: File[], pasteContent?: string) => void;
   onDrop?: (editor: Editor, files: File[], pos: number) => void;
   onValidationError?: (errors: FileError[]) => void;
-  uploadMutationOptions?: MutationOptions<unknown, unknown, unknown, unknown>;
-  downloadMutationOptions?: MutationOptions<unknown, unknown, unknown, unknown>;
+  uploadMutationOptions?: UploadMutationOptions;
+  downloadMutationOptions?: DownloadMutationOptions;
 } & FileValidationOptions;
+
+export type UploadMutationOptions = MutationOptions<
+  { id: string },
+  Error,
+  { file: File; abortSignal?: AbortSignal },
+  unknown
+>;
+
+export type DownloadMutationOptions = MutationOptions<
+  { url: string; fileName: string; mimeType: string },
+  Error,
+  string,
+  unknown
+>;
 
 type AttachFileOptions = {
   multiple?: boolean;

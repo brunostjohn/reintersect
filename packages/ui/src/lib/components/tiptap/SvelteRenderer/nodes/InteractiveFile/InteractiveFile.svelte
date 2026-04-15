@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { DownloadMutationOptions } from "$lib/components/tiptap/file/fileHandler";
   import { Download, Link2 } from "@lucide/svelte/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -21,7 +22,9 @@
   const { id, title = "New File", size = 0, type, file, selected = false }: Props = $props();
 
   const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions;
+  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
+    | DownloadMutationOptions
+    | undefined;
   invariant(downloadMutationOptions, "Download mutation options not found");
   const downloadMutation = createMutation(() => downloadMutationOptions);
 

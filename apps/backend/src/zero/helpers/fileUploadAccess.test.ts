@@ -7,9 +7,9 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
-import { hasAccessToFile } from "@reintersect/effect/utils";
 import { Effect, Equal, Exit } from "effect";
 import { createAllDbsLayer, createFileUpload, testPostId } from "@/__test__";
+import { hasAccessToFile } from "@/utils/fileUploadAccess";
 
 describe("hasAccessToFile", () => {
   it.effect(

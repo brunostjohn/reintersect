@@ -1,6 +1,7 @@
 <script lang="ts">
   import Zoom from "svelte-medium-image-zoom";
   import "svelte-medium-image-zoom/dist/styles.css";
+  import type { DownloadMutationOptions } from "$lib/components/tiptap/file/fileHandler";
   import Info from "@lucide/svelte/icons/info";
   import { createMutation } from "@tanstack/svelte-query";
   import { getAllContexts } from "svelte";
@@ -29,7 +30,9 @@
   let imageStatus = $state<ImageStatus>("loading");
 
   const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions;
+  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
+    | DownloadMutationOptions
+    | undefined;
   invariant(downloadMutationOptions, "Download mutation options not found");
   const downloadMutation = createMutation(() => downloadMutationOptions);
 

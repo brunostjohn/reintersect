@@ -3,17 +3,18 @@ import { mergeAttributes, Node } from "@tiptap/core";
 import FileNodeView from "$lib/components/tiptap/file/components/FileNodeView.svelte";
 import SvelteNodeViewRenderer from "$lib/components/tiptap/SvelteNodeViewRenderer.svelte";
 
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    file: {
-      /**
-       * Set a file node
-       */
-      // this is a fuck ass fix but its fine for now, god knows how this is typed
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setFile: (options: Record<string, any>) => ReturnType;
-    };
-  }
+export interface SetFileOptions {
+  id: string;
+  title: string;
+  type: string;
+  size: number;
+}
+
+export interface ReplaceFileOptions {
+  id: string;
+  title: string;
+  type: string;
+  size: number;
 }
 
 export interface FileOptions {
@@ -23,6 +24,18 @@ export interface FileOptions {
   contexts: Contexts;
 }
 
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    file: {
+      /**
+       * Set a file node
+       */
+      // this is a fuck ass fix but its fine for now, god knows how this is typed
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      setFile: (options: SetFileOptions) => ReturnType;
+    };
+  }
+}
 export const File = Node.create<FileOptions>({
   name: "file",
   atom: true,
@@ -71,7 +84,7 @@ export const File = Node.create<FileOptions>({
       tag: "file",
     },
   ],
-  renderHTML({ HTMLAttributes }: { HTMLAttributes: Record<string, string> }) {
+  renderHTML({ HTMLAttributes }: FileOptions["HTMLAttributes"]) {
     return ["file", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
   },
   addCommands() {

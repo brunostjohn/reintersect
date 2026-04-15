@@ -183,16 +183,22 @@ const domOutputSpecToComponent =
     });
   };
 
-export const renderToSvelteComponent = ({
-  content,
-  extensions,
-  options,
-}: {
+interface RenderToSvelteComponentOptions {
   content: Node | JSONContent;
   extensions: Extensions;
   type: ExtensionType;
   options?: Partial<TiptapStaticRendererOptions<ComponentRenderConfig, Mark, Node>>;
-}) => {
+}
+
+interface NodeOptions {
+  node: Record<string, any>;
+}
+
+export const renderToSvelteComponent = ({
+  content,
+  extensions,
+  options,
+}: RenderToSvelteComponentOptions) => {
   return renderToElement<ComponentRenderConfig>({
     renderer: renderJSONContentToSvelteComponent,
     domOutputSpecToElement: domOutputSpecToComponent,
@@ -202,15 +208,15 @@ export const renderToSvelteComponent = ({
         const children = sanitizeRenderConfigs(context.children);
         return createRender(Document).slot(...children);
       },
-      text: ({ node }) => createSimpleComponent(node.text ?? ""),
+      text: ({ node }: NodeOptions) => createSimpleComponent(node.text ?? ""),
       // @ts-expect-error - this is fine
-      image: ({ node }) => createRender(InteractiveImage, { ...node.attrs }),
-      codeBlock: ({ node }: { node: any }) =>
+      image: ({ node }: NodeOptions) => createRender(InteractiveImage, { ...node.attrs }),
+      codeBlock: ({ node }: NodeOptions) =>
         createRender(InteractiveCodeBlock, {
           language: node.attrs?.language || null,
           content: node.content.content[0]?.text ?? "",
         }),
-      file: ({ node }: { node: any }) =>
+      file: ({ node }: NodeOptions) =>
         createRender(InteractiveFile, {
           ...node.attrs,
         }),

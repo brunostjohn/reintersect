@@ -10,14 +10,14 @@ import {
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
 import { Effect, Equal, Exit } from "effect";
 import {
-  contentWithFile,
+  createContentWithFile,
   createFileUpload,
   createServerTestLayer,
   emptyContent,
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
-  validContent,
+  validParagraphContent,
 } from "@/__test__";
 import { commentServerMutators } from "@/mutations/server/comment";
 import { postServerMutators } from "@/mutations/server/post";
@@ -102,7 +102,7 @@ describe("[zero.server] post.create", () => {
           args: {
             id: TEST_POST_ID,
             title: validTitleContent,
-            content: contentWithFile(fileUpload.id),
+            content: createContentWithFile(fileUpload.id),
             teamSlug: "frens",
           },
           ctx: {
@@ -170,7 +170,7 @@ describe("[zero.server] post.delete", () => {
         const commentId = createId();
 
         const createCommentResult = yield* runMutator(commentServerMutators.create, {
-          args: { id: commentId, postId: testPostId(0), content: validContent },
+          args: { id: commentId, postId: testPostId(0), content: validParagraphContent },
           ctx,
         }).pipe(Effect.exit);
         expect(Exit.isSuccess(createCommentResult)).toBe(true);

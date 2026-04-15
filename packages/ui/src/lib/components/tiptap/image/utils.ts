@@ -18,7 +18,6 @@ export type ElementDimensions = { width: number; height: number };
 
 export interface ImageState {
   src: string;
-  isServerUploading: boolean;
   imageLoaded: boolean;
   isZoomed: boolean;
   error: boolean;
@@ -34,9 +33,13 @@ export type FileValidationOptions = {
 
 export type FileInput = File | { src: string | File; alt?: string; title?: string };
 
+export interface IsUrlOptions {
+  requireHostname: boolean;
+  allowBase64?: boolean;
+}
 export const isUrl = (
   text: string,
-  options: { requireHostname: boolean; allowBase64?: boolean } = {
+  options: IsUrlOptions = {
     requireHostname: false,
   },
 ): boolean => {
@@ -66,9 +69,13 @@ export const isUrl = (
   }
 };
 
+export interface SanitizeUrlOptions {
+  allowBase64?: boolean;
+}
+
 export const sanitizeUrl = (
   url: string | null | undefined,
-  options: { allowBase64?: boolean } = {},
+  options: SanitizeUrlOptions = {},
 ): string | undefined => {
   if (!url) return undefined;
 

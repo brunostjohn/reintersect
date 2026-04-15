@@ -145,9 +145,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       if (key.startsWith(cdnUrl)) return yield* Effect.succeed(key);
       if (cdn === "apollo") return yield* Effect.succeed(url);
 
-      const responseContentDisposition = fileName
-        ? buildContentDisposition(fileName)
-        : undefined;
+      const responseContentDisposition = fileName ? buildContentDisposition(fileName) : undefined;
 
       const signedUrl = yield* Effect.tryPromise({
         try: async () =>

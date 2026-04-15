@@ -11,11 +11,14 @@ import {
   S3UploadCause,
 } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
-import { hasAccessToFile } from "@reintersect/effect/utils";
 import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
 import { CurrentOrgAndMember, OrgMiddlewareLive, PaidMiddlewareLive } from "@/middleware";
+import { hasAccessToFile } from "@/utils/fileUploadAccess";
+
+const FILE_UPLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
+const FILE_DOWNLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers
@@ -51,7 +54,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
         yield* ratelimiter
           .consume({
             key: `files::upload::${member.id}`,
-            limit: 2 * 1024 * 1024 * 1000, // 2GB per hour
+            limit: FILE_UPLOAD_RATE_LIMIT,
             window: Duration.hours(1),
             tokens: fileSize,
             onExceeded: "fail",
@@ -138,7 +141,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
         yield* ratelimiter
           .consume({
             key: `files::download::${member.id}`,
-            limit: 2 * 1024 * 1024 * 1000, // 2GB per hour
+            limit: FILE_DOWNLOAD_RATE_LIMIT,
             window: Duration.hours(1),
             tokens: file.fileSize,
             onExceeded: "fail",

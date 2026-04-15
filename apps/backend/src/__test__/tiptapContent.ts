@@ -5,7 +5,7 @@ export const emptyParagraphContent = {
   content: [{ type: "paragraph" }],
 };
 
-export const validContent = {
+export const validParagraphContent = {
   type: "doc" as const,
   content: [{ type: "paragraph", content: [{ type: "text", text: "Hello world" }] }],
 };
@@ -32,7 +32,7 @@ export const imagePlaceholderContent = {
   ],
 };
 
-export const contentWithFile = (fileId: string) => ({
+export const createContentWithFile = (fileId: string) => ({
   type: "doc" as const,
   content: [
     { type: "paragraph", content: [{ type: "text", text: "See attached" }] },
@@ -43,7 +43,7 @@ export const contentWithFile = (fileId: string) => ({
   ],
 });
 
-export const contentWithImage = (imageId: string) => ({
+export const createContentWithImage = (imageId: string) => ({
   type: "doc" as const,
   content: [
     { type: "paragraph", content: [{ type: "text", text: "Check this out" }] },
@@ -51,7 +51,7 @@ export const contentWithImage = (imageId: string) => ({
   ],
 });
 
-export const contentWithFileAndImage = (fileId: string, imageId: string) => ({
+export const createContentWithFileAndImage = (fileId: string, imageId: string) => ({
   type: "doc" as const,
   content: [
     { type: "paragraph", content: [{ type: "text", text: "Files" }] },

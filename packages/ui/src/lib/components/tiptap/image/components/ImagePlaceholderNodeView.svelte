@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
+  import type { UploadMutationOptions } from "$lib/components/tiptap/file/fileHandler";
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -37,7 +38,9 @@
   const realHeight = $derived(Math.round((height ?? 0) / 2) || MIN_IMAGE_HEIGHT);
 
   const fileHandlerExt = editor.extensionManager.extensions.find((e) => e.name === "fileHandler");
-  const mutationOptions = fileHandlerExt?.options?.uploadMutationOptions;
+  const mutationOptions = fileHandlerExt?.options?.uploadMutationOptions as
+    | UploadMutationOptions
+    | undefined;
   invariant(mutationOptions, "Upload mutation options not found");
   const uploadMutation = createMutation(() => mutationOptions);
 
@@ -57,11 +60,11 @@
     return uploadMutation.mutate(
       { file, abortSignal: abortController.signal },
       {
-        onSuccess: (result: { id: string }) => {
+        onSuccess: ({ id }) => {
           editor.commands.replaceImagePlaceholder(placeholderId, {
-            id: result.id,
+            id,
             title,
-            src: result.id,
+            src: id,
             blurhash: blurhash ?? undefined,
             width: realWidth,
             height: realHeight,

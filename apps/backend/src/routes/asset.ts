@@ -2,14 +2,14 @@ import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/p
 import { PrismaService } from "@reintersect/database";
 import { GetFileCause, NotFoundError, S3Error } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
-import { hasAccessToFile } from "@reintersect/effect/utils";
 import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
 import { DbError, MemberHasNoAccessToAssetError } from "@/errors";
 import { CurrentOrgAndMember, OrgMiddlewareLive } from "@/middleware";
+import { hasAccessToFile } from "@/utils/fileUploadAccess";
 
-const ASSERT_SIGNED_URL_EXPIRY = Duration.days(7);
-const ASSERT_CACHE_MAX_AGE = Duration.subtract(ASSERT_SIGNED_URL_EXPIRY, Duration.hours(1));
+const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
+const ASSET_CACHE_MAX_AGE = Duration.subtract(ASSET_SIGNED_URL_EXPIRY, Duration.hours(1));
 
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
   function* (memberId: string, assetId: string) {
@@ -53,7 +53,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const file = yield* getFile({
           key,
           cdn: "aphrodite",
-          expireIn: Duration.toSeconds(ASSERT_SIGNED_URL_EXPIRY),
+          expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
         }).pipe(
           Effect.mapError(
             () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
@@ -63,7 +63,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         return HttpServerResponse.redirect(file, {
           status: 302,
           headers: {
-            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSERT_CACHE_MAX_AGE)}`,
+            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`,
           },
         });
       }),
@@ -108,18 +108,17 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           key: imageUpload.objectUrl,
           cdn: imageUpload.bucket,
           fileName: imageUpload.fileName,
-          expireIn: Duration.toSeconds(ASSERT_SIGNED_URL_EXPIRY),
+          expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
         }).pipe(
           Effect.mapError(
             () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
           ),
-          Effect.onError((e) => Effect.logError("Failed to get file", { cause: e })),
         );
 
         return HttpServerResponse.redirect(file, {
           status: 302,
           headers: {
-            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSERT_CACHE_MAX_AGE)}`,
+            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`,
           },
         });
       }),

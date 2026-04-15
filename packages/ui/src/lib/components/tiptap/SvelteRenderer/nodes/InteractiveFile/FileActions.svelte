@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { AsyncActionTooltips } from "$lib/hooks/useAsyncAction.svelte";
   import { Download, Link2 } from "@lucide/svelte/icons";
 
   type ActionTypes = "onDownload" | "onCopyLink";
@@ -6,7 +7,7 @@
     key: ActionTypes;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
-    tooltip: string;
+    tooltips: AsyncActionTooltips;
     isLink?: boolean;
   };
 
@@ -46,12 +47,6 @@
   };
 
   const { isLink, ...actions }: FileActionsProps = $props();
-
-  const handleAction = (e: MouseEvent, action: () => void) => {
-    e.preventDefault();
-    e.stopPropagation();
-    action();
-  };
 
   const filteredActions = $derived(ACTIONS.filter((item) => isLink || !item.isLink));
   let hovered = $state(false);

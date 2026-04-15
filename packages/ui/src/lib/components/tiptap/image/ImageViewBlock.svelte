@@ -1,19 +1,17 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import Info from "@lucide/svelte/icons/info";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash from "@lucide/svelte/icons/trash";
   import Zoom from "svelte-medium-image-zoom";
   import { cn } from "$lib/utils";
   import "svelte-medium-image-zoom/dist/styles.css";
+  import type { DownloadMutationOptions } from "$lib/components/tiptap/file/fileHandler";
   import { createMutation } from "@tanstack/svelte-query";
-  import { DEV } from "esm-env";
   import { getAllContexts } from "svelte";
   import {
     ActionButton,
     ActionWrapper,
     ImageActions,
-    ImageOverlay,
     ResizeHandle,
   } from "$lib/components/tiptap/image/components";
   import { useDragResize } from "$lib/components/tiptap/image/dragResize.svelte";
@@ -88,7 +86,9 @@
   const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
 
   const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions;
+  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
+    | DownloadMutationOptions
+    | undefined;
   invariant(downloadMutationOptions, "Download mutation options not found");
   const downloadMutation = createMutation(() => downloadMutationOptions);
 

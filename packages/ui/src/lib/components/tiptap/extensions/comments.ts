@@ -28,9 +28,7 @@ const lowlight = createLowlight(all);
 
 export const getCommentsExtensions = (config: ExtensionConfig) => {
   const {
-    editable = true,
     placeholder = "Start typing or press '/' for commands...",
-    bubbleMenuContainer = undefined,
     editorId = "",
     contexts,
   } = config;

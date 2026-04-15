@@ -1,25 +1,26 @@
 import { PrismaService } from "@reintersect/database";
+import { GenericError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
 import { Effect } from "effect";
-import { GenericError, NotAllowedError, NotFoundError } from "@/errors/generic";
 
 const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({ id, memberId }) {
   const db = yield* PrismaService;
-  const message = yield* db.memberChatMessage
+  yield* db.memberChatMessage
     .findFirst({
       where: {
         id: id,
         OR: [{ fromMemberId: memberId }, { toMemberId: memberId }],
       },
     })
-    .pipe(Effect.mapError((e) => new GenericError({ message: e.message })));
-
-  if (!message) {
-    return yield* Effect.fail(
-      new NotFoundError({ message: "Message not found, or you don't have access to it" }),
+    .pipe(
+      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (message) => !!message,
+        () => new NotFoundError({ message: "Message not found, or you don't have access to it" }),
+      ),
     );
-  }
 
-  return yield* Effect.succeed(true);
+  return true;
 });
 
 const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({ id, memberId }) {
@@ -29,15 +30,16 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({ id, memb
       where: { id: id },
       include: { team: true },
     })
-    .pipe(Effect.mapError((e) => new GenericError({ message: e.message })));
-
-  if (!post) {
-    return yield* Effect.fail(
-      new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+    .pipe(
+      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (p) => !!p,
+        () => new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+      ),
     );
-  }
 
-  const teamMember = yield* db.teamMember
+  yield* db.teamMember
     .findFirst({
       where: {
         teamId: post.teamId,
@@ -45,15 +47,16 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({ id, memb
         disabled: false,
       },
     })
-    .pipe(Effect.mapError((e) => new GenericError({ message: e.message })));
-
-  if (!teamMember) {
-    return yield* Effect.fail(
-      new NotAllowedError({ message: "You don't have access to this post" }),
+    .pipe(
+      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (teamMember) => !!teamMember,
+        () => new NotAllowedError({ message: "You don't have access to this post" }),
+      ),
     );
-  }
 
-  return yield* Effect.succeed(true);
+  return true;
 });
 
 const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({ id, memberId }) {
@@ -62,13 +65,15 @@ const hasAccessToComment = Effect.fn("files.hasAccessToComment")(function* ({ id
     .findFirst({
       where: { id: id },
     })
-    .pipe(Effect.mapError((e) => new GenericError({ message: e.message })));
-
-  if (!comment) {
-    return yield* Effect.fail(
-      new NotFoundError({ message: "Comment not found, or you don't have access to it" }),
+    .pipe(
+      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (c) => !!c,
+        () => new NotFoundError({ message: "Comment not found, or you don't have access to it" }),
+      ),
     );
-  }
+
   return yield* hasAccessToPost({ id: comment.postId, memberId });
 });
 
@@ -84,10 +89,14 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({ f
     .findUnique({
       where: { id: fileId },
     })
-    .pipe(Effect.mapError((e) => new GenericError({ message: e.message })));
-  if (!file) {
-    return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
-  }
+    .pipe(
+      Effect.tapError((e) => Effect.annotateCurrentSpan({ prismaError: e })),
+      Effect.mapError(() => new GenericError({ message: "Internal server error" })),
+      Effect.filterOrFail(
+        (f) => !!f,
+        () => new NotFoundError({ message: "File not found, or you don't have access to it" }),
+      ),
+    );
 
   yield* Effect.annotateCurrentSpan({ file });
 
@@ -103,8 +112,10 @@ export const hasAccessToFile = Effect.fn("files.hasAccessToFile")(function* ({ f
     }
     return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
   }
+
   if (!(file.uploadLocation in accessCheckFunctions)) {
-    return yield* Effect.fail(new NotFoundError({ message: "Invalid upload location" }));
+    yield* Effect.annotateCurrentSpan({ error_cause: "Invalid upload location" });
+    return yield* Effect.fail(new GenericError({ message: "Internal server error" }));
   }
 
   return yield* accessCheckFunctions[file.uploadLocation]({ id: file.locationId, memberId });

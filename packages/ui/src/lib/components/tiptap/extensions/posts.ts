@@ -33,7 +33,6 @@ export const getPostsExtensions = (config: ExtensionConfig) => {
   const {
     editable = true,
     placeholder = "Start typing or press '/' for commands...",
-    bubbleMenuContainer = undefined,
     editorId = "",
     onEscapeStart,
     onEscapeEnd,

@@ -2,6 +2,7 @@ export type { DefaultArgs, JsonValue } from "@prisma/client/runtime/client";
 export type {
   Account,
   Apikey,
+  FileUpload,
   Invitation,
   Member,
   MemberChatMessage,

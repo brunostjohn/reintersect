@@ -20,7 +20,7 @@ import {
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
-  validContent,
+  validParagraphContent,
 } from "@/__test__";
 import { commentServerMutators } from "@/mutations/server/comment";
 
@@ -33,7 +33,7 @@ describe("[zero.server] comment.create", () => {
           args: {
             id: "not-a-valid-cuid",
             postId: testPostId(0),
-            content: validContent,
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -200,7 +200,7 @@ describe("[zero.server] comment.delete", () => {
           args: {
             id: commentId,
             postId: testPostId(0),
-            content: validContent,
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

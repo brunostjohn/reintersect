@@ -9,7 +9,7 @@
   import { cn } from "$lib/utils";
 
   interface Props extends ButtonProps {
-    action: () => Promise<void>;
+    action: () => Promise<void> | (() => void);
     tooltips: AsyncActionTooltips;
     visible: boolean;
     children?: Snippet;
@@ -22,6 +22,12 @@
     visible,
     tooltips,
   }));
+
+  const handleAction = async (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    await actionStore.run();
+  };
 </script>
 <Tooltip.Root>
   <Tooltip.Trigger>
@@ -34,7 +40,7 @@
             "bg-transparent hover:bg-transparent",
             className
           )}
-        onclick={actionStore.run}
+        onclick={handleAction}
         disabled={actionStore.status === "running"}
       >
         {#if actionStore.status === "running"}

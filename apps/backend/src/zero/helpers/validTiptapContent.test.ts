@@ -3,13 +3,13 @@ import { InvalidTiptapContentError } from "@reintersect/effect/errors";
 import { isValidTiptapContent } from "@reintersect/effect/utils";
 import { Effect, Equal, Exit } from "effect";
 import {
-  contentWithFile,
-  contentWithImage,
+  createContentWithFile,
+  createContentWithImage,
   emptyContent,
   emptyParagraphContent,
   filePlaceholderContent,
   imagePlaceholderContent,
-  validContent,
+  validParagraphContent,
 } from "@/__test__";
 
 describe("isValidTiptapContent", () => {
@@ -68,7 +68,7 @@ describe("isValidTiptapContent", () => {
   it.effect(
     "should accept valid text content",
     Effect.fn(function* () {
-      const result = yield* isValidTiptapContent(validContent).pipe(Effect.exit);
+      const result = yield* isValidTiptapContent(validParagraphContent).pipe(Effect.exit);
       expect(Exit.isSuccess(result)).toBe(true);
     }),
   );
@@ -76,7 +76,7 @@ describe("isValidTiptapContent", () => {
   it.effect(
     "should accept content with completed file upload",
     Effect.fn(function* () {
-      const result = yield* isValidTiptapContent(contentWithFile("file-1")).pipe(Effect.exit);
+      const result = yield* isValidTiptapContent(createContentWithFile("file-1")).pipe(Effect.exit);
       expect(Exit.isSuccess(result)).toBe(true);
     }),
   );
@@ -84,7 +84,7 @@ describe("isValidTiptapContent", () => {
   it.effect(
     "should accept content with completed image upload",
     Effect.fn(function* () {
-      const result = yield* isValidTiptapContent(contentWithImage("img-1")).pipe(Effect.exit);
+      const result = yield* isValidTiptapContent(createContentWithImage("img-1")).pipe(Effect.exit);
       expect(Exit.isSuccess(result)).toBe(true);
     }),
   );

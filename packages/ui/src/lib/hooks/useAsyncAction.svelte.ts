@@ -15,7 +15,7 @@ export interface AsyncActionTooltips {
 
 export interface AsyncActionOptions {
   /** The async action to perform */
-  action: () => Promise<void>;
+  action: () => Promise<void> | (() => void);
   /** Getter for whether the action UI is visible to the user */
   visible: boolean;
   /** Toast message to show if user stops viewing before completion */
