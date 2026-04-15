@@ -367,7 +367,7 @@ jobs:
       - name: Count test files and set shards 🔢
         id: set-shards
         run: |
-          SHARD_TOTAL=$(find apps/dashboard -name "*.spec.ts" | wc -l | tr -d ' ')
+          SHARD_TOTAL=$(( ($(find apps/dashboard -name "*.spec.ts" | wc -l | tr -d ' ') + 1) / 2 ))
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
