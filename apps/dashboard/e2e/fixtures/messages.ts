@@ -3,7 +3,10 @@ import { fillEditor } from "./tiptap";
 
 export const sendMessage = async ({ page, content }: { page: Page; content: string }) => {
   await fillEditor({ locator: page.locator("body"), text: content });
-  await page.keyboard.press("Enter");
+
+  const sendButton = page.getByTestId("sendMessageButton");
+  await expect(sendButton).toBeEnabled();
+  await sendButton.click();
 
   await expect(page.getByText(content)).toBeVisible({ timeout: 15_000 });
 
