@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/sveltekit";
 import { decodeBlurHash } from "fast-blurhash";
 
 export interface UseBlurhashOptions {
@@ -26,7 +27,7 @@ export const useBlurhash = (getOptions: () => UseBlurhashOptions) => {
       imageData.data.set(pixels);
       ctx.putImageData(imageData, 0, 0);
     } catch (error) {
-      console.error("Failed to decode blurhash", error);
+      captureException(error);
     }
   });
 };
