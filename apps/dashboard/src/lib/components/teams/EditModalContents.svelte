@@ -21,24 +21,24 @@ import type { Component } from "svelte";
 
 <script lang="ts">
   import { Sidebar } from "@reintersect/ui";
-  import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
+    import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
 
-  interface Props {
-    name: string;
-    slug: string;
-    imageUrl?: string;
-    onSuccess: () => void;
-  }
+    interface Props {
+      name: string;
+      slug: string;
+      imageUrl?: string;
+      onSuccess: () => void;
+    }
 
-  const { name, slug, imageUrl, onSuccess }: Props = $props();
+    const { name, slug, imageUrl, onSuccess }: Props = $props();
 
-  const currentPage = useQueryState(
-    "editPage",
-    parseAsStringLiteral<keyof typeof PAGES>(
-      Object.keys(PAGES) as (keyof typeof PAGES)[]
-    ).withDefault("general")
-  );
-  const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
+    const currentPage = useQueryState(
+      "editPage",
+      parseAsStringLiteral<keyof typeof PAGES>(
+        Object.keys(PAGES) as (keyof typeof PAGES)[]
+      ).withDefault("general")
+    );
+    const currentPageData = $derived(PAGES[currentPage.current ?? "general"]);
 </script>
 
 <Sidebar.Provider class="items-start">

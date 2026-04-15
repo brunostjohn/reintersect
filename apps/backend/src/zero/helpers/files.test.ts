@@ -3,36 +3,15 @@ import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { Effect, Exit } from "effect";
-import { createAllDbsLayer, createFileUpload, runTransaction } from "@/__test__";
+import {
+  contentWithFile,
+  contentWithFileAndImage,
+  createAllDbsLayer,
+  createFileUpload,
+  runTransaction,
+  validContent,
+} from "@/__test__";
 import { associateUploads, deleteAssociatedUploads } from "@/zero/helpers/files";
-
-const contentWithFile = (fileId: string) => ({
-  type: "doc" as const,
-  content: [
-    { type: "paragraph", content: [{ type: "text", text: "See attached" }] },
-    {
-      type: "file",
-      attrs: { id: fileId, title: "test.pdf", size: 1024, type: "application/pdf" },
-    },
-  ],
-});
-
-const contentWithFileAndImage = (fileId: string, imageId: string) => ({
-  type: "doc" as const,
-  content: [
-    { type: "paragraph", content: [{ type: "text", text: "Files" }] },
-    {
-      type: "file",
-      attrs: { id: fileId, title: "doc.pdf", size: 2048, type: "application/pdf" },
-    },
-    { type: "image", attrs: { id: imageId, title: "pic.png", src: null } },
-  ],
-});
-
-const plainTextContent = {
-  type: "doc" as const,
-  content: [{ type: "paragraph", content: [{ type: "text", text: "No files here" }] }],
-};
 
 describe("associateUploads", () => {
   it.effect(
@@ -40,7 +19,7 @@ describe("associateUploads", () => {
     Effect.fn(
       function* () {
         const result = yield* runTransaction(
-          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", plainTextContent),
+          associateUploads(BRUNO_MEMBER_ID, "Post", "post-123", validContent),
         ).pipe(Effect.exit);
 
         expect(Exit.isSuccess(result)).toBe(true);

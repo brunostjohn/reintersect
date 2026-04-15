@@ -8,10 +8,16 @@ interface StoredFile {
   bucket: "apollo" | "aphrodite";
 }
 
+interface DeletedFile {
+  key: string;
+  bucket: "apollo" | "aphrodite";
+}
+
 export class S3Test extends Context.Tag("@reintersect/effect/testFixtures/s3")<
   S3Test,
   {
     getUploadedFiles: Effect.Effect<StoredFile[]>;
+    getDeletedFiles: Effect.Effect<DeletedFile[]>;
   }
 >() {}
 
@@ -19,9 +25,11 @@ const S3TestLive = Layer.effect(
   S3Test,
   Effect.sync(() => {
     const uploadedFiles = [] as StoredFile[];
+    const deletedFiles = [] as DeletedFile[];
 
     return {
       getUploadedFiles: Effect.succeed(uploadedFiles),
+      getDeletedFiles: Effect.succeed(deletedFiles),
     };
   }),
 );
@@ -53,6 +61,13 @@ const S3TestService = Layer.effect(
         if (!key) return Effect.succeed(`https://${cdn}.cdn.reintersect.com/missing`);
         return Effect.succeed(`https://${cdn}.cdn.reintersect.com/${key}`);
       },
+      deleteFile: Effect.fn("s3.deleteFile.test")(function* (
+        key: string,
+        bucket: "apollo" | "aphrodite" = "aphrodite",
+      ) {
+        const files = yield* s3.getDeletedFiles;
+        files.push({ key, bucket });
+      }),
     };
   }),
 );

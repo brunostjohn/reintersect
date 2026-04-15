@@ -8,3 +8,4 @@ export * from "./runMutator";
 export * from "./runTransaction";
 export * from "./runZql";
 export * from "./serverMutator";
+export * from "./tiptapContent";

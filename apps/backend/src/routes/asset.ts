@@ -53,7 +53,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const file = yield* getFile({
           key,
           cdn: "aphrodite",
-          expireIn: Duration.toMillis(ASSERT_SIGNED_URL_EXPIRY),
+          expireIn: Duration.toSeconds(ASSERT_SIGNED_URL_EXPIRY),
         }).pipe(
           Effect.mapError(
             () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
@@ -108,7 +108,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           key: imageUpload.objectUrl,
           cdn: imageUpload.bucket,
           fileName: imageUpload.fileName,
-          expireIn: Duration.toMillis(ASSERT_SIGNED_URL_EXPIRY),
+          expireIn: Duration.toSeconds(ASSERT_SIGNED_URL_EXPIRY),
         }).pipe(
           Effect.mapError(
             () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),

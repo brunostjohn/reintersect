@@ -41,7 +41,7 @@
 <AuthGuard>
   <ZeroInit>
     <UploadProvider>
-      {#if dev}
+      {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
         <DevToolsScreen />
       {/if}
       <TitleGuy />

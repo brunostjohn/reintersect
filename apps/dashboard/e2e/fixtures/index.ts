@@ -4,6 +4,7 @@ export * from "./circles";
 export * from "./commentReaction";
 export * from "./comments";
 export * from "./db";
+export * from "./fileUpload";
 export * from "./messages";
 export * from "./onboarding";
 export * from "./postReaction";

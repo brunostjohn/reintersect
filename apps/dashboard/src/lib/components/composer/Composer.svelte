@@ -317,6 +317,7 @@
         option
         key="A"
         icon={Paperclip}
+        label="Attach"
       >
         Attach
       </ActionTrigger>

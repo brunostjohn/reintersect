@@ -17,7 +17,7 @@
   const { onSend, onAttachFile, isFocused, readyToSend, class: className }: Props = $props();
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused) {
+    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused && readyToSend) {
       e.preventDefault();
       onSend?.();
     }
@@ -35,6 +35,7 @@
     variant="ghost"
     class="h-6 w-6 rounded-full text-muted-foreground hover:text-primary"
     size="icon"
+    aria-label="Attach"
     onclick={onAttachFile}
   >
     <Paperclip />

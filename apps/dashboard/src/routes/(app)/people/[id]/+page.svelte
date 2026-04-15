@@ -51,8 +51,7 @@
     try {
       await message.client;
     } catch (e) {
-      console.error("Failed to send message");
-      console.error(e);
+      standardErrorHandlerFactory("Failed to send message")(e);
     }
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
@@ -70,7 +69,7 @@
   }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && readyToSend) {
       e.preventDefault();
       e.stopPropagation();
       handleSendMessage();

@@ -8,6 +8,7 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     icon: any;
     children: Snippet;
+    label?: string;
     key: string;
     option?: boolean;
     command?: boolean;
@@ -19,6 +20,7 @@
   const {
     icon: Icon,
     children,
+    label,
     key,
     option = false,
     command = true,
@@ -43,6 +45,7 @@
       <button
         type="button"
         {...props}
+        aria-label={label}
         class={cn(
           toggleVariants({ variant: "outline" }),
           "hover:bg-opacity-50 data-[state=on]:bg-opacity-50"

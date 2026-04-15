@@ -353,6 +353,7 @@ await expect(page.getByRole("button")).toBeVisible({ timeout: 10000 });
 | `await page.waitForTimeout(5000)`                         | Slow, flaky, arbitrary timing | Use auto-waiting or `waitForResponse`        |
 | `await new Promise(resolve => setTimeout(resolve, 1000))` | Same as above                 | Use `waitForResponse` or element state waits |
 | Generic assertions on DOM elements                        | No auto-retry, flaky          | Use web-first assertions with `expect()`     |
+| `toBeVisible({ timeout: 15_000 })`                        | Hides slow tests, masks flakiness | Rely on the global assertion timeout from config; only override when the test specifically requires a longer wait (e.g. polling a slow external service) |
 
 ## Related References
 
