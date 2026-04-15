@@ -450,9 +450,11 @@ jobs:
           key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-playwright-browsers-
-      - name: Set up Playwright 🎭
+      - name: Install Playwright browsers 🎭
         if: steps.cache-playwright.outputs.cache-hit != 'true'
         run: cd apps/dashboard && pnpm playwright install
+      - name: Install Playwright system deps 🎭
+        run: cd apps/dashboard && pnpm playwright install-deps
       - name: Run e2e tests 🧪
         run: pnpm e2e:ci:sharded
         env:
