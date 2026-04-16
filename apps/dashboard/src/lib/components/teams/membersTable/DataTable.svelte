@@ -17,6 +17,14 @@
 
   const { slug }: DataTableProps = $props();
 
+  const thisCircleQuery = useZeroQuery(() =>
+    queries.circles.thisCircle({
+      circleSlug: slug,
+    }),
+  );
+
+  const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
+
   const zeroQuery = useZeroQuery(() =>
     queries.circles.members({
       circleSlug: slug,
@@ -32,7 +40,13 @@
 
   let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
 
-  const columns = $derived(membersTableColumns(slug));
+  const columns = $derived(
+    membersTableColumns(
+      slug,
+      thisCircleQuery.current?.visibility ?? "public",
+      meMemberQuery.current?.role ?? "member",
+    ),
+  );
 
   const table = createSvelteTable({
     get data() {
@@ -67,7 +81,9 @@
         bind:value={searchValue}
         disabled={!zeroQuery.current}
       />
-      <InvitePopover disabled={!zeroQuery.current} {slug} />
+      {#if thisCircleQuery.current?.visibility === "private"}
+        <InvitePopover disabled={!zeroQuery.current} {slug} />
+      {/if}
     </div>
   </div>
   <div class="rounded-md border">

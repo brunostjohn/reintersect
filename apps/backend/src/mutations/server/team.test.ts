@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { IdError } from "@reintersect/effect/utils";
-import { Effect, Exit } from "effect";
+import { Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
 import { teamServerMutators } from "@/mutations/server/team";
 import { InvalidArgumentException } from "@/zero/effect/errors";
@@ -19,6 +19,7 @@ describe("[zero.server] team.create", () => {
             slug: "valid-slug",
             name: "Test Team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -27,7 +28,9 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(Equal.equals(mutatorResult, Exit.fail(new IdError({ message: "Invalid ID" })))).toBe(
+          true,
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -45,6 +48,7 @@ describe("[zero.server] team.create", () => {
             slug: "valid-slug",
             name: "Test Team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -53,7 +57,9 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(Equal.equals(mutatorResult, Exit.fail(new IdError({ message: "Invalid ID" })))).toBe(
+          true,
+        );
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -71,6 +77,7 @@ describe("[zero.server] team.create", () => {
             slug: "invalid slug!", // Contains space and special char
             name: "Test Team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -79,11 +86,14 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(
-          Exit.fail(
-            new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),
+        expect(
+          Equal.equals(
+            mutatorResult,
+            Exit.fail(
+              new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),
+            ),
           ),
-        );
+        ).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -101,6 +111,7 @@ describe("[zero.server] team.create", () => {
             slug: "  trimmed-slug  ",
             name: "Trimmed Slug Team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -109,7 +120,7 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+        expect(Equal.equals(mutatorResult, Exit.succeed(undefined))).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -127,6 +138,7 @@ describe("[zero.server] team.create", () => {
             slug: "   ",
             name: "Empty Slug Team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -135,11 +147,14 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(
-          Exit.fail(
-            new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),
+        expect(
+          Equal.equals(
+            mutatorResult,
+            Exit.fail(
+              new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),
+            ),
           ),
-        );
+        ).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -157,6 +172,7 @@ describe("[zero.server] team.create", () => {
             slug: "valid-slug",
             name: "Test Team",
             emoji: "not-an-emoji",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -165,11 +181,14 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(
-          Exit.fail(
-            new InvalidArgumentException({ message: "Invalid emoji", argumentName: "emoji" }),
+        expect(
+          Equal.equals(
+            mutatorResult,
+            Exit.fail(
+              new InvalidArgumentException({ message: "Invalid emoji", argumentName: "emoji" }),
+            ),
           ),
-        );
+        ).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

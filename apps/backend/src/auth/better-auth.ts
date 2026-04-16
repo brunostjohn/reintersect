@@ -9,8 +9,9 @@ import { randomInt } from "node:crypto";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
 import { type Subscription, stripe as stripePlugin } from "@better-auth/stripe";
+import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { eq, Organization, sql, Waitlist } from "@reintersect/database/drizzle";
+import { eq, Organization, sql, Team, TeamMember, Waitlist } from "@reintersect/database/drizzle";
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
@@ -192,6 +193,30 @@ export const auth = betterAuth({
             span.setAttribute("stripe.customer.id", customer.id);
             if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
             if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
+
+            // Create General Chat
+            const [team] = await drizzle
+              .insert(Team)
+              .values({
+                id: createId(),
+                name: "General",
+                slug: "general",
+                emoji: "💬",
+                orgId: organization.id,
+                visibility: "public",
+              })
+              .returning({ id: Team.id });
+
+            await drizzle.insert(TeamMember).values({
+              id: createId(),
+              teamId: team.id,
+              memberId: member.id,
+              role: "owner",
+              disabled: false,
+              subscribed: true,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            });
           }),
         beforeDeleteOrganization: async ({ organization }) =>
           // biome-ignore lint/suspicious/useAwait: better auth demands this
@@ -350,6 +375,7 @@ export const auth = betterAuth({
         if (STATIC_CODE_USERS.includes(email)) {
           return "235678";
         }
+
         if (dev) {
           return "111111";
         }

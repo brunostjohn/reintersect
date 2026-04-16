@@ -17,6 +17,7 @@ export type {
   TeamMessageBoardPost,
   TeamMessageBoardPostComment,
   TeamPin,
+  TeamVisibility,
   TwoFactor,
   User,
   Verification,

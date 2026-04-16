@@ -9,6 +9,7 @@
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
+  import { CircleAddMembersDialog } from "$lib/components/teams";
   import { Notifier, TitleGuy } from "$lib/components/ui";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
@@ -52,6 +53,7 @@
       class="bg-background desktop:!bg-background/70"
     >
       <Composer />
+      <CircleAddMembersDialog />
       {#if isSettingsRoute}
         <SettingsSidebar />
       {:else}

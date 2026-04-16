@@ -5,6 +5,7 @@
   import { queries } from "@reintersect/backend/zero";
   import { Separator } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import EditModal from "$lib/components/teams/EditModal.svelte";
   import InviteTrigger from "$lib/components/teams/InviteTrigger.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
@@ -39,7 +40,7 @@
 </script>
 
 {#if thisCircleQuery.current}
-  {@const { emoji, name, teamMembers } = thisCircleQuery.current}
+  {@const { emoji, name, teamMembers, visibility } = thisCircleQuery.current}
   <div
     class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4"
     id="team-wrapper"
@@ -55,10 +56,13 @@
       <div class="flex items-center gap-2">
         <p class="mr-auto text-4xl font-bold">{name}</p>
         {#if canEdit}
-          <InviteTrigger />
+          {#if visibility === "private"}
+            <InviteTrigger {slug} />
+          {/if}
           <EditModal {name} {slug} imageUrl={bannerUrl} />
         {/if}
-        <TeamSubscribeToggle teamSlug={slug} />
+
+        <CircleActionsTrigger {slug} />
       </div>
     </div>
     <div class="relative -top-12 mt-6 flex w-full gap-4">

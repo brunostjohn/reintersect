@@ -1,5 +1,5 @@
 import type { queries } from "@reintersect/backend/zero";
-import type { QueryResultType } from "@reintersect/database/zero";
+import type { QueryResultType, TeamRole, TeamVisibility } from "@reintersect/database/zero";
 import type { ColumnDef } from "@tanstack/table-core";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";
@@ -8,6 +8,8 @@ import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable
 
 export const membersTableColumns = (
   slug: string,
+  visibility: TeamVisibility,
+  myRole: TeamRole,
 ): ColumnDef<QueryResultType<typeof queries.circles.members>[number]>[] => [
   {
     accessorKey: "user",
@@ -32,6 +34,7 @@ export const membersTableColumns = (
         value: row.original?.role,
         id: row.original?.member?.id ?? "",
         slug,
+        myRole,
       }),
   },
   {
@@ -40,6 +43,7 @@ export const membersTableColumns = (
       renderComponent(DataTableActions, {
         id: row.original?.member?.id ?? "",
         slug,
+        visibility,
       }),
   },
 ];

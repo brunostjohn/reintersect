@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, cn, Dropdown } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -7,9 +8,10 @@
   interface Props {
     id: string;
     slug: string;
+    visibility: TeamVisibility;
   }
 
-  const { id, slug }: Props = $props();
+  const { id, slug, visibility }: Props = $props();
 
   let openDeleteAlert = $state(false);
 
@@ -25,7 +27,7 @@
         variant="ghost"
         size="icon"
         class={cn("relative size-8 p-0", { "opacity-0": isMe })}
-        disabled={isMe}
+        disabled={isMe || visibility === "public"}
       >
         <span class="sr-only">Open menu</span>
         <Ellipsis />
@@ -33,11 +35,13 @@
     {/snippet}
   </Dropdown.Trigger>
   <Dropdown.Content>
-    <DeleteMemberDialog
-      {id}
-      {slug}
-      bind:open={openDeleteAlert}
-      onSuccess={() => (openDeleteAlert = false)}
-    />
+    {#if visibility !== "public"}
+      <DeleteMemberDialog
+        {id}
+        {slug}
+        bind:open={openDeleteAlert}
+        onSuccess={() => (openDeleteAlert = false)}
+      />
+    {/if}
   </Dropdown.Content>
 </Dropdown.Root>

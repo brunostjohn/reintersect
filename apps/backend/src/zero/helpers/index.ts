@@ -24,5 +24,10 @@ export {
   postReactions,
 } from "./post";
 export { bySlug, hasAccess, hasAccessFull, hasActiveTeamMemberBySession } from "./team";
-export { isActiveTeamMemberBySession, isTeamMember, isTeamMemberFull } from "./teamMember";
+export {
+  isActiveTeamMemberBySession,
+  isTeamAdminOrOwner,
+  isTeamMember,
+  isTeamMemberFull,
+} from "./teamMember";
 export { hasName, isUser } from "./user";

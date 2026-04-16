@@ -1,5 +1,11 @@
 import { expect } from "@playwright/test";
-import { addMemberToCircle, makeCircle, test, waitForCircleSidebar } from "$e2e/fixtures";
+import {
+  addMemberToCircle,
+  makeCircle,
+  removeMemberFromCircle,
+  test,
+  waitForCircleSidebar,
+} from "$e2e/fixtures";
 
 test.describe("Circle membership", () => {
   test("user does not see a circle they are not a member of", async ({
@@ -32,9 +38,13 @@ test.describe("Circle membership", () => {
     await addMemberToCircle({
       page: adminPage,
       circleSlug: slug,
-      searchTerm: testUser.firstName,
-      expectNameInMembersTable: `${testUser.firstName} ${testUser.lastName}`,
-      expectEmailInMembersTable: testUser.email,
+      members: [
+        {
+          searchTerm: testUser.firstName,
+          expectName: `${testUser.firstName} ${testUser.lastName}`,
+          expectEmail: testUser.email,
+        },
+      ],
     });
 
     await testUserPage.goto("/", { waitUntil: "load" });
@@ -59,15 +69,23 @@ test.describe("Circle membership", () => {
   }) => {
     const { name, slug, deleteCircle } = await makeCircle({ page: adminPage });
 
-    const { removeFromCircle } = await addMemberToCircle({
+    await addMemberToCircle({
       page: adminPage,
       circleSlug: slug,
-      searchTerm: testUser.firstName,
-      expectNameInMembersTable: `${testUser.firstName} ${testUser.lastName}`,
-      expectEmailInMembersTable: testUser.email,
+      members: [
+        {
+          searchTerm: testUser.firstName,
+          expectName: `${testUser.firstName} ${testUser.lastName}`,
+          expectEmail: testUser.email,
+        },
+      ],
     });
 
-    await removeFromCircle();
+    await removeMemberFromCircle({
+      page: adminPage,
+      circleSlug: slug,
+      memberEmail: testUser.email,
+    });
 
     await testUserPage.goto("/", { waitUntil: "load" });
     await expect(testUserPage).toHaveURL("/");

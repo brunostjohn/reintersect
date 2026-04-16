@@ -7,6 +7,7 @@
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
   import DeleteCircleModal from "$lib/components/teams/DeleteCircleModal.svelte";
+  import VisibilitySelect from "$lib/components/teams/VisibilitySelect.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { APIClient, eq } from "$lib/effect";
   import { dev } from "$lib/utils";
@@ -95,7 +96,15 @@
     </div>
   </div>
 
-  <div class="flex flex-col items-start justify-start pt-4 align-middle">
+  <div class="flex flex-col items-start justify-start pb-4 align-middle">
+    <p class="font-medium">Access</p>
+    <p class="mb-4 text-sm text-muted-foreground">
+      Control who can see and interact with this circle.
+    </p>
+    <VisibilitySelect {slug} />
+  </div>
+
+  <div class="flex flex-col items-start justify-start align-middle">
     <p class="mb-1 font-medium">Danger zone</p>
     <p class="mb-4 text-sm text-muted-foreground">
       These actions are irreversible. Please proceed with caution.

@@ -31,20 +31,21 @@ export const orgQueries = {
               .whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
           { scalar: true },
         )
-        .related("user", (q) =>
-          (search?.trim()?.length ?? 0) > 0
-            ? q
-                .where(({ or, cmp }) =>
-                  or(
-                    cmp("firstName", "ILIKE", `%${search}%`),
-                    cmp("lastName", "ILIKE", `%${search}%`),
-                    cmp("email", "ILIKE", `%${search}%`),
-                  ),
-                )
-                .where("firstName", "!=", "null")
-                .where("lastName", "!=", "null")
-            : q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-        )
+        .related("user", (q) => {
+          const base = q.where("firstName", "!=", "null").where("lastName", "!=", "null");
+          const terms = search?.trim().split(/\s+/).filter(Boolean) ?? [];
+          return terms.reduce(
+            (acc, term) =>
+              acc.where(({ or, cmp }) =>
+                or(
+                  cmp("firstName", "ILIKE", `%${term}%`),
+                  cmp("lastName", "ILIKE", `%${term}%`),
+                  cmp("email", "ILIKE", `%${term}%`),
+                ),
+              ),
+            base,
+          );
+        })
         .where("deactivated", "=", false)
         .orderBy("createdAt", "desc"),
   ),

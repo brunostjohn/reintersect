@@ -1,9 +1,16 @@
+enum TeamVisibility {
+  public
+  private
+  connect
+}
+
 model Team {
   id          String                 @id @default(cuid())
   name        String
   emoji       String
   slug        String
   image       String?
+  visibility  TeamVisibility         @default(private)
   teamMembers TeamMember[]
   orgId       String
   org         Organization           @relation(fields: [orgId], references: [id], onDelete: Cascade)

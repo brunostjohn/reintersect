@@ -1,4 +1,5 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
+import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import {
@@ -13,6 +14,62 @@ import { Api } from "@/api";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
+
+const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(function* (
+  memberId: string,
+  orgId: string,
+) {
+  const db = yield* PrismaService;
+
+  const publicTeams = yield* db.team
+    .findMany({
+      where: { orgId, visibility: "public" },
+      select: { id: true },
+    })
+    .pipe(Effect.mapError(() => new DbError({ message: "Failed to get public teams" })));
+
+  if (publicTeams.length === 0) return;
+
+  const existingTeamMembers = yield* db.teamMember
+    .findMany({
+      where: { memberId, teamId: { in: publicTeams.map((t) => t.id) } },
+      select: { id: true, teamId: true, disabled: true },
+    })
+    .pipe(Effect.mapError(() => new DbError({ message: "Failed to get existing team members" })));
+
+  const existingByTeamId = new Map(existingTeamMembers.map((tm) => [tm.teamId, tm]));
+
+  const toReactivate = existingTeamMembers.filter((tm) => tm.disabled);
+  const toInsert = publicTeams.filter((t) => !existingByTeamId.has(t.id));
+
+  if (toReactivate.length > 0) {
+    yield* db.teamMember
+      .updateMany({
+        where: { id: { in: toReactivate.map((tm) => tm.id) } },
+        data: { disabled: false, subscribed: true, updatedAt: new Date() },
+      })
+      .pipe(Effect.mapError(() => new DbError({ message: "Failed to reactivate team members" })));
+  }
+
+  if (toInsert.length > 0) {
+    yield* db.teamMember
+      .createMany({
+        data: toInsert.map((t) => ({
+          id: createId(),
+          teamId: t.id,
+          memberId,
+          role: "member" as const,
+          disabled: false,
+          subscribed: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })),
+      })
+      .pipe(
+        Effect.mapError(() => new DbError({ message: "Failed to add member to public teams" })),
+      );
+  }
+});
 
 export const InviteApiLive = HttpApiBuilder.group(Api, "Invite", (handlers) =>
   handlers.handle(
@@ -203,6 +260,8 @@ export const InviteRPCLive = InviteRPC.toLayer(
                 });
                 return memberWithUser;
               });
+
+          yield* addMemberToPublicTeams(member.id, invite.organizationId);
 
           yield* redis
             .delete(`reintersect::{meilisearchTokens}::${member.id}`)

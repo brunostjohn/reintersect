@@ -1,0 +1,36 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "disableSizeLimit": true,
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["effect"],
+    "incremental": true,
+    "composite": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "jsx": "react-jsx",
+    "jsxImportSource": "chat"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"],
+  "references": [
+    {
+      "path": "../../packages/database"
+    },
+    {
+      "path": "../../packages/effect"
+    },
+    {
+      "path": "../../packages/bun-plugin-sentry"
+    }
+  ],
+  "plugins": [
+    {
+      "name": "@effect/language-service"
+    }
+  ]
+}
