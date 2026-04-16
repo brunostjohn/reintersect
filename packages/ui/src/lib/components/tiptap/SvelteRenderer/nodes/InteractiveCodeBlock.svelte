@@ -6,7 +6,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
   import Loader2 from "@lucide/svelte/icons/loader-2";
-  import { captureException } from "@sentry/sveltekit";
+  import { captureException } from "@sentry/svelte";
   import { match } from "arktype";
   import { DEV } from "esm-env";
   import { toHtml } from "hast-util-to-html";

@@ -1,4 +1,4 @@
-import { captureException } from "@sentry/sveltekit";
+import { captureException } from "@sentry/svelte";
 import { decodeBlurHash } from "fast-blurhash";
 
 export interface UseBlurhashOptions {

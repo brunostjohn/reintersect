@@ -36,10 +36,10 @@
     return uploadMutation.mutate(
       { file, abortSignal: abortController.signal },
       {
-        onSuccess: ({ id }) => {
+        onSuccess: ({ id: uploadedId }) => {
           toast.success("File uploaded successfully");
           editor.commands.replaceFilePlaceholder(id, {
-            id,
+            id: uploadedId,
             title,
             type,
             size,
