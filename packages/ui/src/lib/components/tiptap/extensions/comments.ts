@@ -14,6 +14,7 @@ import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/fil
 import { ignoreCmdEnter } from "$lib/components/tiptap/ignoreCmdEnter";
 import { Image } from "$lib/components/tiptap/image";
 import { PasteCleanupGoogleDocs } from "$lib/components/tiptap/pasteCleanupGoogleDocs";
+import { PasteCleanupGranola } from "$lib/components/tiptap/pasteCleanupGranola";
 import { PasteCleanupWord } from "$lib/components/tiptap/pasteCleanupWord";
 import { SlashCommandExtension } from "$lib/components/tiptap/slashMenu";
 
@@ -75,6 +76,7 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
     PasteCleanupGoogleDocs,
+    PasteCleanupGranola,
     PasteCleanupWord,
     ignoreCmdEnter,
   ];
