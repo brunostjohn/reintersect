@@ -13,6 +13,8 @@ import { FileHandler, File as FileNode } from "$lib/components/tiptap/file";
 import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/file/handers";
 import { ignoreCmdEnter } from "$lib/components/tiptap/ignoreCmdEnter";
 import { Image } from "$lib/components/tiptap/image";
+import { PasteCleanupGoogleDocs } from "$lib/components/tiptap/pasteCleanupGoogleDocs";
+import { PasteCleanupWord } from "$lib/components/tiptap/pasteCleanupWord";
 import { SlashCommandExtension } from "$lib/components/tiptap/slashMenu";
 
 type ExtensionConfig = TiptapProps & {
@@ -72,6 +74,8 @@ export const getCommentsExtensions = (config: ExtensionConfig) => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
+    PasteCleanupGoogleDocs,
+    PasteCleanupWord,
     ignoreCmdEnter,
   ];
 };
