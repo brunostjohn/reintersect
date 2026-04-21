@@ -5,7 +5,6 @@ export * from "./member";
 export * from "./notifications";
 export * from "./onboarding";
 export * from "./organisations";
-export * from "./posts";
 export * from "./proxies";
 export * from "./team";
 export * from "./user";

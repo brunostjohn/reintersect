@@ -284,7 +284,7 @@ export const seed = async (db: PrismaClient) => {
         content: [
           {
             type: "paragraph",
-            content: [{ type: "text", text: `Test Post ${number}` }],
+            content: [{ type: "text", text: `Test Post ${number + 1}` }],
           },
         ],
       },
@@ -293,12 +293,13 @@ export const seed = async (db: PrismaClient) => {
         content: [
           {
             type: "paragraph",
-            content: [{ type: "text", text: `This is a test post ${number}` }],
+            content: [{ type: "text", text: `This is a test post ${number + 1}` }],
           },
         ],
       },
       teamId: FRENS_TEAM_ID,
       authorId: brunoMember.id,
+      createdAt: new Date(Date.now() + number * 1000),
     })),
   });
 

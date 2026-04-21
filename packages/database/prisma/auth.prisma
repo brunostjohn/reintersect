@@ -127,6 +127,7 @@ model Member {
   searchedFor                            SearchQuery[]                           @relation("searches")
   teamMessageBoardPostResolutions        TeamMessageBoardPostResolution[]
   teamMessageBoardPostCommentResolutions TeamMessageBoardPostCommentResolution[]
+  topCommenterEntries                    TeamMessageBoardPostTopCommenter[]
 
   @@index([id])
   @@index([organizationId])

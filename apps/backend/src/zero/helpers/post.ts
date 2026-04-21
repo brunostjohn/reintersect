@@ -18,6 +18,10 @@ export const postReactions = <T extends Query<"teamMessageBoardPostReaction", Bu
   q: T,
 ) => q.related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
 
+export const topCommenters = <T extends Query<"teamMessageBoardPostTopCommenter", BuilderSchema>>(
+  q: T,
+) => q.orderBy("rank", "asc").related("member", (mq) => mq.related("user").one());
+
 export const myPostSub =
   (ctx: WithMemberId) =>
   <T extends Query<"teamMessageBoardPostSubscriber", BuilderSchema>>(q: T) =>
@@ -27,6 +31,6 @@ export const myPostSub =
       .related("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId).one());
 
 export const inAccessibleTeamBySession =
-  ({ memberId, userId, orgId }: SessionCtx) =>
+  (context: SessionCtx) =>
   <T extends Query<"teamMessageBoardPost", BuilderSchema>>(q: T) =>
-    q.whereExists("team", hasActiveTeamMemberBySession({ memberId, userId, orgId }));
+    q.whereExists("team", hasActiveTeamMemberBySession(context));
