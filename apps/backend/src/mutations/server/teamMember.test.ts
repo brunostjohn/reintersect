@@ -70,7 +70,7 @@ describe("[zero.server] teamMember.updateRole", () => {
           args: {
             teamSlug: "bruno-only",
             memberId: "not-a-valid-cuid",
-            role: "Admin",
+            role: "admin",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,

@@ -163,7 +163,7 @@ export const seed = async (db: PrismaClient) => {
       teamMembers: {
         create: {
           memberId: brunoMember.id,
-          role: "Owner",
+          role: "owner",
         },
       },
     },
@@ -179,7 +179,7 @@ export const seed = async (db: PrismaClient) => {
       teamMembers: {
         create: {
           memberId: fabiaMember.id,
-          role: "Owner",
+          role: "owner",
         },
       },
     },
@@ -195,7 +195,7 @@ export const seed = async (db: PrismaClient) => {
       teamMembers: {
         create: {
           memberId: austinMember.id,
-          role: "Owner",
+          role: "owner",
         },
       },
     },
@@ -213,11 +213,11 @@ export const seed = async (db: PrismaClient) => {
           data: [
             {
               memberId: brunoMember.id,
-              role: "Owner",
+              role: "owner",
             },
             {
               memberId: austinMember.id,
-              role: "Admin",
+              role: "admin",
             },
           ],
         },
@@ -253,17 +253,17 @@ export const seed = async (db: PrismaClient) => {
             {
               memberId: brunoMember.id,
               id: "bf-team-bruno",
-              role: "Owner",
+              role: "owner",
             },
             {
               memberId: fabiaMember.id,
               id: "bf-team-fabia",
-              role: "Member",
+              role: "member",
             },
             {
               memberId: austinMember.id,
               id: "bf-team-austin",
-              role: "Admin",
+              role: "admin",
             },
           ],
         },

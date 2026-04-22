@@ -103,7 +103,7 @@ export const teamServerMutators = {
               q
                 .where("memberId", "=", ctx.memberId)
                 .where("disabled", "=", false)
-                .where("role", "IN", ["Owner", "Admin"]),
+                .where("role", "IN", ["owner", "admin"]),
             )
             .where("slug", "=", slug)
             .one(),
