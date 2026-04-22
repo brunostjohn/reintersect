@@ -13,6 +13,9 @@ import { emojiSuggestion } from "$lib/components/tiptap/emoji";
 import { FileHandler, File as FileNode } from "$lib/components/tiptap/file";
 import { HandleFileInsertion, HandleFilePaste } from "$lib/components/tiptap/file/handers";
 import { Image } from "$lib/components/tiptap/image";
+import { PasteCleanupGoogleDocs } from "$lib/components/tiptap/pasteCleanupGoogleDocs";
+import { PasteCleanupGranola } from "$lib/components/tiptap/pasteCleanupGranola";
+import { PasteCleanupWord } from "$lib/components/tiptap/pasteCleanupWord";
 
 type ExtensionConfig = TiptapProps & {
   bubbleMenuContainer?: HTMLElement;
@@ -70,6 +73,9 @@ export const getMessagesExtensions = (config: ExtensionConfig) => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
+    PasteCleanupGoogleDocs,
+    PasteCleanupGranola,
+    PasteCleanupWord,
     EditorNavExtension.configure({
       onEscapeStart,
       onEscapeEnd,
