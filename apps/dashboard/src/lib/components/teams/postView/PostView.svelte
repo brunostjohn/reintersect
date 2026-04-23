@@ -123,6 +123,7 @@
 
 <ZeroVirtualizer
   scrollRef="mainContent"
+  dir="forward"
   getSingleQuery={(id) => queries.replies.replyById({ id })}
   toStartRow={(row) => row}
   getPageQuery={(limit, start, dir) =>

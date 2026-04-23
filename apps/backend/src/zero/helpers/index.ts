@@ -22,6 +22,7 @@ export {
   inAccessibleTeamFull,
   myPostSub,
   postReactions,
+  topCommenters,
 } from "./post";
 export { bySlug, hasAccess, hasAccessFull, hasActiveTeamMemberBySession } from "./team";
 export {

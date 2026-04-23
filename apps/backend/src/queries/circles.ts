@@ -10,6 +10,7 @@ import {
   myPostSub,
   paginateOptional,
   postReactions,
+  topCommenters,
   WithPagination,
 } from "@/zero/helpers";
 
@@ -121,7 +122,8 @@ export const circleQueries = {
           )
           .related("reactions", postReactions)
           .related("author", (q) => q.related("user").one())
-          .related("subscribers", myPostSub(ctx)),
+          .related("subscribers", myPostSub(ctx))
+          .related("topCommenters", topCommenters),
         { limit, dir, start },
       ),
   ),
@@ -146,6 +148,7 @@ export const circleQueries = {
         .related("reactions", postReactions)
         .related("author", (q) => q.related("user").one())
         .related("subscribers", myPostSub(ctx))
+        .related("topCommenters", topCommenters)
         .where("id", "=", id)
         .one(),
   ),

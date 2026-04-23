@@ -2,7 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineQuery } from "@/zero/effect/query";
-import { hasAccess, myPostSub, postReactions } from "@/zero/helpers";
+import { hasAccess, myPostSub, postReactions, topCommenters } from "@/zero/helpers";
 
 export const postQueries = {
   thisPost: defineQuery(
@@ -16,6 +16,7 @@ export const postQueries = {
         .related("reactions", postReactions)
         .related("author", (q) => q.related("user").one())
         .related("subscribers", myPostSub(ctx))
+        .related("topCommenters", topCommenters)
         .related("team")
         .one(),
   ),

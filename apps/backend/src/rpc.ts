@@ -12,7 +12,7 @@ import { NotificationSchema } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
 import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
-import { HighCommentersSchema, InviteSchema } from "@/schema";
+import { InviteSchema } from "@/schema";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceGetInvite", {
@@ -141,16 +141,6 @@ export class OrganisationRPC extends RpcGroup.make(
   }),
 ).middleware(OrgRpcMiddleware) {}
 
-export class PostRPC extends RpcGroup.make(
-  Rpc.make("GetHighCommenters", {
-    payload: {
-      postId: Schema.String,
-    },
-    success: HighCommentersSchema,
-    error: Schema.Union(DbError, GenericError, UnauthorizedError),
-  }),
-).middleware(OrgRpcMiddleware) {}
-
 export class NotificationsRPC extends RpcGroup.make(
   Rpc.make("ListenNotifications", {
     error: Schema.Union(RedisError, GenericError),
@@ -191,19 +181,10 @@ const NotificationsHttpProtocol = RpcServer.layerHttpRouter({
   disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
-const PostWsProtocol = RpcServer.layerHttpRouter({
-  path: "/wsrpc/post",
-  group: PostRPC,
-  protocol: "websocket",
-  spanPrefix: "ws",
-  disableFatalDefects: true,
-}).pipe(Layer.provide(RpcSerialization.layerNdjson));
-
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
   MemberHttpProtocol,
   OrganisationHttpProtocol,
   NotificationsHttpProtocol,
-  PostWsProtocol,
 );

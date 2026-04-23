@@ -41,10 +41,11 @@ model TeamMessageBoardPost {
   resolution         TeamMessageBoardPostResolution? @relation(fields: [resolutionId], references: [id])
   commentCount       Int                             @default(0)
 
-  comments    TeamMessageBoardPostComment[]
-  subscribers TeamMessageBoardPostSubscriber[]
-  reactions   TeamMessageBoardPostReaction[]
-  searchedFor SearchQuery[]
+  comments      TeamMessageBoardPostComment[]
+  subscribers   TeamMessageBoardPostSubscriber[]
+  reactions     TeamMessageBoardPostReaction[]
+  topCommenters TeamMessageBoardPostTopCommenter[]
+  searchedFor   SearchQuery[]
 
   @@index([id])
   @@index([teamId, createdAt(sort: Desc)])
@@ -83,6 +84,20 @@ model TeamMessageBoardPostSubscriber {
   @@index([teamMemberId])
 }
 
+model TeamMessageBoardPostTopCommenter {
+  id        String               @id @default(cuid())
+  postId    String
+  post      TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member               @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  rank      Int
+  updatedAt DateTime             @updatedAt
+
+  @@unique([postId, rank])
+  @@unique([postId, memberId])
+  @@index([postId])
+}
+
 model TeamMessageBoardPostComment {
   id           String                                 @id @default(cuid())
   content      Json
@@ -106,6 +121,7 @@ model TeamMessageBoardPostComment {
 
   @@index([id])
   @@index([postId])
+  @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])
   @@index([authorId, createdAt(sort: Desc)])

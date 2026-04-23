@@ -1,16 +1,15 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import {
-  MeilisearchService,
-  PosthogService,
-  RedisClientService,
-} from "@reintersect/effect/services";
+import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
 import { assertCuid } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { commentClientMutators } from "@/mutations/client/comment";
+import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
 import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import { inAccessibleTeamBySession } from "@/zero/helpers";
+
+const TOP_COMMENTERS_LIMIT = 3;
 
 export const commentServerMutators = {
   subscribeThread: defineServerEffectMutator(
@@ -31,7 +30,6 @@ export const commentServerMutators = {
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
-      const redis = yield* RedisClientService;
       const tx = yield* TransactionService;
 
       const comment = yield* tx
@@ -40,7 +38,18 @@ export const commentServerMutators = {
 
       yield* commentClientMutators.delete.effect({ args: { id }, ctx });
 
-      yield* redis.delete(`reintersect::posts::high-commenters::${comment.postId}`);
+      const authorInTop = yield* tx
+        .run(
+          builder.teamMessageBoardPostTopCommenter
+            .where("postId", "=", comment.postId)
+            .where("memberId", "=", comment.authorId)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* scheduleTopCommentersRecomputation(comment.postId, {
+        triggerNow: Option.isSome(authorInTop),
+      });
 
       yield* schedule("remove-notifications", {
         payload: { deleteKey: CreateReplyDeleteKey(id) },
@@ -66,7 +75,6 @@ export const commentServerMutators = {
       const posthog = yield* PosthogService;
       const schedule = yield* BackgroundJobs;
       const notify = yield* Notifications;
-      const redis = yield* RedisClientService;
 
       yield* assertCuid(id);
 
@@ -75,7 +83,13 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      yield* redis.delete(`reintersect::posts::high-commenters::${postId}`);
+      const topCommenterCount = yield* tx
+        .run(builder.teamMessageBoardPostTopCommenter.where("postId", "=", postId))
+        .pipe(Effect.map((rows) => rows.length));
+
+      yield* scheduleTopCommentersRecomputation(postId, {
+        triggerNow: topCommenterCount < TOP_COMMENTERS_LIMIT,
+      });
 
       const post = yield* tx
         .run(

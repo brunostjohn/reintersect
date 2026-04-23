@@ -1,0 +1,41 @@
+import { createId } from "@paralleldrive/cuid2";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Schema } from "effect";
+import { createJob } from "@/lib/jobs";
+
+export const RecomputeTopCommenters = createJob({
+  id: "recompute-top-commenters",
+  payload: Schema.Struct({
+    postId: Schema.String,
+  }),
+  run: Effect.fn("RecomputeTopCommentersJob.run")(function* ({ postId }, _mutationId) {
+    yield* Effect.annotateCurrentSpan({ postId });
+    yield* Effect.log(`Recomputing top commenters for post ${postId}`);
+
+    const db = yield* PrismaService;
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        const grouped = yield* db.teamMessageBoardPostComment.groupBy({
+          by: ["authorId"],
+          where: {
+            postId,
+          },
+          _count: { authorId: true },
+          orderBy: [{ _count: { authorId: "desc" } }, { authorId: "asc" }],
+          take: 3,
+        });
+        yield* db.teamMessageBoardPostTopCommenter.deleteMany({ where: { postId } });
+        if (grouped.length > 0) {
+          yield* db.teamMessageBoardPostTopCommenter.createMany({
+            data: grouped.map((row, i) => ({
+              id: createId(),
+              postId,
+              memberId: row.authorId,
+              rank: i + 1,
+            })),
+          });
+        }
+      }),
+    );
+  }),
+});
