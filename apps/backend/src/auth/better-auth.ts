@@ -464,6 +464,7 @@ export const auth = betterAuth({
     disableSignUp: true,
   },
   advanced: {
+    generateId: () => createId(),
     crossSubDomainCookies: !dev
       ? {
           enabled: true,
