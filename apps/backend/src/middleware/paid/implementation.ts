@@ -38,6 +38,12 @@ export const PaidMiddlewareImpl = (
         .pipe(Effect.mapError(() => new DbError({ message: "Failed to get paid cached" })));
 
       if (Option.isSome(paidCached)) {
+        yield* Effect.annotateCurrentSpan("user.id", user.id);
+        yield* Effect.annotateCurrentSpan("org.id", org.id);
+        yield* Effect.annotateCurrentSpan("org.name", org.name);
+        yield* Effect.annotateCurrentSpan("member.id", member.id);
+        yield* Effect.annotateCurrentSpan("member.role", member.role);
+        yield* Effect.annotateCurrentSpan("org.paid", true);
         return paidCached.value;
       }
 
@@ -92,6 +98,13 @@ export const PaidMiddlewareImpl = (
       yield* redis.set(`reintersect::paid::${org.id}`, JSON.stringify(paid), {
         expire: Duration.hours(3),
       });
+
+      yield* Effect.annotateCurrentSpan("user.id", user.id);
+      yield* Effect.annotateCurrentSpan("org.id", org.id);
+      yield* Effect.annotateCurrentSpan("org.name", org.name);
+      yield* Effect.annotateCurrentSpan("member.id", member.id);
+      yield* Effect.annotateCurrentSpan("member.role", member.role);
+      yield* Effect.annotateCurrentSpan("org.paid", true);
 
       return paid;
     },

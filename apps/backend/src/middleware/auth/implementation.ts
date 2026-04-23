@@ -11,7 +11,7 @@ export const AuthMiddlewareImpl = (auth: BetterAuth) =>
 
       yield* Effect.logTrace("Session and user found", { session, user });
 
-      return yield* Schema.decodeUnknown(SessionAndUser)({
+      const result = yield* Schema.decodeUnknown(SessionAndUser)({
         session,
         user,
       }).pipe(
@@ -26,6 +26,10 @@ export const AuthMiddlewareImpl = (auth: BetterAuth) =>
             }),
         ),
       );
+
+      yield* Effect.annotateCurrentSpan("user.id", result.user.id);
+
+      return result;
     },
     Effect.onError((error) => Effect.logDebug("Error in AuthMiddleware", { cause: error })),
   );

@@ -34,6 +34,11 @@ export const OrgMiddlewareImpl = (
         );
 
       if (Option.isSome(orgCached)) {
+        yield* Effect.annotateCurrentSpan("user.id", user.id);
+        yield* Effect.annotateCurrentSpan("org.id", orgCached.value.org.id);
+        yield* Effect.annotateCurrentSpan("org.name", orgCached.value.org.name);
+        yield* Effect.annotateCurrentSpan("member.id", orgCached.value.member.id);
+        yield* Effect.annotateCurrentSpan("member.role", orgCached.value.member.role);
         return orgCached.value;
       }
 
@@ -95,6 +100,12 @@ export const OrgMiddlewareImpl = (
           expire: Duration.hours(3),
         },
       );
+
+      yield* Effect.annotateCurrentSpan("user.id", user.id);
+      yield* Effect.annotateCurrentSpan("org.id", found.org.id);
+      yield* Effect.annotateCurrentSpan("org.name", found.org.name);
+      yield* Effect.annotateCurrentSpan("member.id", found.member.id);
+      yield* Effect.annotateCurrentSpan("member.role", found.member.role);
 
       return found;
     },
