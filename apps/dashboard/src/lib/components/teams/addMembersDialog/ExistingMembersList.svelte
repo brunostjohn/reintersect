@@ -24,6 +24,7 @@
   let isRemoving = $state(false);
 
   const handleRoleChange = async (memberId: string, role: string) => {
+    console.log("handleRoleChange", memberId, role);
     const { client, server } = z.mutate(
       mutators.teamMember.updateRole({
         teamSlug: slug,
