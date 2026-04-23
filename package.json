@@ -51,7 +51,7 @@
     "db:seed": "turbo run db:seed",
     "deploy:dev": "turbo run deploy:dev",
     "deploy:prod": "turbo run deploy:prod",
-    "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev dev:zero",
+    "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev dev:zero --filter=!@reintersect/connect",
     "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
     "format": "biome format --write .",
     "format:check": "biome format .",

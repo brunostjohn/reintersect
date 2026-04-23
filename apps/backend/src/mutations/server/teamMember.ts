@@ -145,8 +145,6 @@ export const teamMemberServerMutators = {
         "Removing team member",
       );
 
-      yield* assertCuid(memberId);
-
       yield* teamMemberClientMutators.remove.effect({ args: { teamSlug, memberId }, ctx });
 
       const team = yield* tx
@@ -260,8 +258,6 @@ export const teamMemberServerMutators = {
         { teamSlug, memberId, role, updatedBy: ctx.memberId, orgId: ctx.orgId },
         "Updating team member role",
       );
-
-      yield* assertCuid(memberId);
 
       yield* teamMemberClientMutators.updateRole.effect({
         args: { teamSlug, memberId, role },
