@@ -17,6 +17,7 @@ export const scheduleTopCommentersRecomputation = Effect.fn("scheduleTopCommente
       return yield* schedule("recompute-top-commenters", {
         payload: { postId },
         idempotencyKey: `recompute-top-commenters-now-${postId}-${Date.now()}`,
+        delay: Duration.toMillis(Duration.seconds(1)),
       });
     }
 
