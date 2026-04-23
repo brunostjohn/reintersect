@@ -1,5 +1,6 @@
 import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-jobs";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
+import { defer } from "@reintersect/effect/utils";
 import { Effect } from "effect";
 
 interface TeamDeleteSideEffectsArgs {
@@ -19,10 +20,12 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
   const posthog = yield* PosthogService;
   const schedule = yield* BackgroundJobs;
 
-  yield* schedule("remove-notifications", {
-    payload: { deleteKey: CreateTeamDeleteKey(teamId) },
-    idempotencyKey: teamId,
-  });
+  yield* defer(
+    schedule("remove-notifications", {
+      payload: { deleteKey: CreateTeamDeleteKey(teamId) },
+      idempotencyKey: teamId,
+    }),
+  );
 
   const task = yield* meilisearch.circles.deleteDocument(teamId);
   yield* Effect.log(task, "Deleted team from MeiliSearch");

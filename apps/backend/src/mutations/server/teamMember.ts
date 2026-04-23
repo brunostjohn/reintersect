@@ -6,7 +6,7 @@ import {
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { PosthogService, RedisClientService } from "@reintersect/effect/services";
-import { assertCuid } from "@reintersect/effect/utils";
+import { assertCuid, defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { teamMemberClientMutators } from "@/mutations/client/teamMember";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
@@ -45,14 +45,16 @@ export const teamMemberServerMutators = {
         yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
-        yield* notify("added-to-circle", {
-          payload: {
-            teamId: teamData.id,
-            memberId,
-          },
-          actorId: ctx.memberId,
-          idempotencyKey: id,
-        });
+        yield* defer(
+          notify("added-to-circle", {
+            payload: {
+              teamId: teamData.id,
+              memberId,
+            },
+            actorId: ctx.memberId,
+            idempotencyKey: id,
+          }),
+        );
 
         yield* posthog.capture({
           distinctId: ctx.userId,
@@ -103,14 +105,16 @@ export const teamMemberServerMutators = {
         for (const entry of members) {
           yield* redis.delete(`reintersect::{meilisearchTokens}::${entry.memberId}`);
 
-          yield* notify("added-to-circle", {
-            payload: {
-              teamId: teamData.id,
-              memberId: entry.memberId,
-            },
-            actorId: ctx.memberId,
-            idempotencyKey: `${teamData.id}-${entry.memberId}`,
-          });
+          yield* defer(
+            notify("added-to-circle", {
+              payload: {
+                teamId: teamData.id,
+                memberId: entry.memberId,
+              },
+              actorId: ctx.memberId,
+              idempotencyKey: `${teamData.id}-${entry.memberId}`,
+            }),
+          );
 
           yield* posthog.capture({
             distinctId: ctx.userId,
@@ -157,10 +161,12 @@ export const teamMemberServerMutators = {
         yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
 
-        yield* schedule("remove-notifications", {
-          payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
-          idempotencyKey: `${teamData.id}-${memberId}`,
-        });
+        yield* defer(
+          schedule("remove-notifications", {
+            payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
+            idempotencyKey: `${teamData.id}-${memberId}`,
+          }),
+        );
 
         yield* posthog.capture({
           distinctId: ctx.userId,
@@ -219,10 +225,12 @@ export const teamMemberServerMutators = {
             orgId: ctx.orgId,
           });
         } else {
-          yield* schedule("remove-notifications", {
-            payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, ctx.memberId) },
-            idempotencyKey: `${teamData.id}-${ctx.memberId}`,
-          });
+          yield* defer(
+            schedule("remove-notifications", {
+              payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, ctx.memberId) },
+              idempotencyKey: `${teamData.id}-${ctx.memberId}`,
+            }),
+          );
 
           yield* posthog.capture({
             distinctId: ctx.userId,

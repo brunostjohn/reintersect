@@ -1,7 +1,7 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid } from "@reintersect/effect/utils";
+import { assertCuid, defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
@@ -51,10 +51,12 @@ export const commentServerMutators = {
         triggerNow: Option.isSome(authorInTop),
       });
 
-      yield* schedule("remove-notifications", {
-        payload: { deleteKey: CreateReplyDeleteKey(id) },
-        idempotencyKey: id,
-      });
+      yield* defer(
+        schedule("remove-notifications", {
+          payload: { deleteKey: CreateReplyDeleteKey(id) },
+          idempotencyKey: id,
+        }),
+      );
       const task = yield* meilisearch.comments.deleteDocument(id);
 
       yield* Effect.log(task, "Deleted comment from MeiliSearch");
@@ -116,28 +118,34 @@ export const commentServerMutators = {
       });
 
       if (repliesToId) {
-        yield* notify("new-post-subreply", {
-          payload: {
-            replyId: id,
-            repliesToId: repliesToId,
-          },
-          actorId: memberId,
-          idempotencyKey: id,
-        });
+        yield* defer(
+          notify("new-post-subreply", {
+            payload: {
+              replyId: id,
+              repliesToId: repliesToId,
+            },
+            actorId: memberId,
+            idempotencyKey: id,
+          }),
+        );
       } else {
-        yield* notify("new-post-reply", {
-          payload: {
-            replyId: id,
-          },
-          actorId: memberId,
-          idempotencyKey: id,
-        });
+        yield* defer(
+          notify("new-post-reply", {
+            payload: {
+              replyId: id,
+            },
+            actorId: memberId,
+            idempotencyKey: id,
+          }),
+        );
       }
 
-      yield* schedule("add-comment-to-meilisearch", {
-        payload: { commentId: id },
-        idempotencyKey: id,
-      });
+      yield* defer(
+        schedule("add-comment-to-meilisearch", {
+          payload: { commentId: id },
+          idempotencyKey: id,
+        }),
+      );
     }),
   ),
 };

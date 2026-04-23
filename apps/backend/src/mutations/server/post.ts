@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid } from "@reintersect/effect/utils";
+import { assertCuid, defer } from "@reintersect/effect/utils";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { Effect, Option, Schema } from "effect";
 import { postClientMutators } from "@/mutations/client/post";
@@ -84,10 +84,12 @@ export const postServerMutators = {
         },
       });
 
-      yield* schedule("create-ai-summary-and-notify", {
-        payload: { teamId: team.id, postId: id, userId: userId, orgId: orgId },
-        idempotencyKey: id,
-      });
+      yield* defer(
+        schedule("create-ai-summary-and-notify", {
+          payload: { teamId: team.id, postId: id, userId: userId, orgId: orgId },
+          idempotencyKey: id,
+        }),
+      );
     }),
   ),
   delete: defineServerEffectMutator(
@@ -117,10 +119,12 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      yield* schedule("remove-notifications", {
-        payload: { deleteKey: CreatePostDeleteKey(postId) },
-        idempotencyKey: postId,
-      });
+      yield* defer(
+        schedule("remove-notifications", {
+          payload: { deleteKey: CreatePostDeleteKey(postId) },
+          idempotencyKey: postId,
+        }),
+      );
 
       const task = yield* meilisearch.posts.deleteDocument(postId);
 

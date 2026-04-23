@@ -1,4 +1,5 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
+import { defer } from "@reintersect/effect/utils";
 import { Duration, Effect } from "effect";
 
 interface ScheduleTopCommentersRecomputationOptions {
@@ -14,17 +15,20 @@ export const scheduleTopCommentersRecomputation = Effect.fn("scheduleTopCommente
     const schedule = yield* BackgroundJobs;
 
     if (triggerNow) {
-      return yield* schedule("recompute-top-commenters", {
-        payload: { postId },
-        idempotencyKey: `recompute-top-commenters-now-${postId}-${Date.now()}`,
-        delay: Duration.toMillis(Duration.seconds(1)),
-      });
+      return yield* defer(
+        schedule("recompute-top-commenters", {
+          payload: { postId },
+          idempotencyKey: `recompute-top-commenters-now-${postId}-${Date.now()}`,
+        }),
+      );
     }
 
-    return yield* schedule("recompute-top-commenters", {
-      payload: { postId },
-      idempotencyKey: `recompute-top-commenters-debounced-${postId}`,
-      delay: Duration.toMillis(delay),
-    });
+    return yield* defer(
+      schedule("recompute-top-commenters", {
+        payload: { postId },
+        idempotencyKey: `recompute-top-commenters-debounced-${postId}`,
+        delay: Duration.toMillis(delay),
+      }),
+    );
   },
 );
