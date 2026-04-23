@@ -256,7 +256,7 @@ export const teamMemberServerMutators = {
       const tx = yield* TransactionService;
       const posthog = yield* PosthogService;
 
-      yield* Effect.log(
+      yield* Effect.logInfo(
         { teamSlug, memberId, role, updatedBy: ctx.memberId, orgId: ctx.orgId },
         "Updating team member role",
       );
