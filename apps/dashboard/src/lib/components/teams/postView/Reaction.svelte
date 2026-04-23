@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import { Avatar, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { useDebounce } from "runed";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
@@ -19,6 +19,8 @@
   const { reaction, onReact, onUnreact, emoji }: Props = $props();
 
   const auth = useAuthContext();
+
+  const isLizard = $derived(emoji === "🦎");
 
   const isReacted = $derived(
     reaction.some((user) => user?.createdByTeamMember?.member?.user?.id === auth.userId),
@@ -78,7 +80,7 @@
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >
-                {reaction.length}
+                {reaction.length + (isLizard ? 1 : 0)}
               </p>
             {/key}
           </div>
@@ -88,6 +90,12 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
+      {#if isLizard}
+        <div class="flex items-center gap-2.5">
+          🦎
+          <p class="text-sm">Lizard</p>
+        </div>
+      {/if}
       {#each reaction ?? [] as reactions (reactions?.createdByTeamMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <AvatarWrapper memberId={reactions?.createdByTeamMember?.member?.id} class="size-4" />

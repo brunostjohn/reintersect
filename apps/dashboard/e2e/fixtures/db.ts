@@ -109,7 +109,7 @@ interface TestUserInfo {
  * The user has emailVerified=true so OTP login with magic code 111111 works.
  */
 export const createTestUser = async ({
-  email = `e2e-${createId()}@reintersect.com`,
+  email = `e2e-${shortId()}@reintersect.com`,
   firstName = shortId(),
   lastName = shortId(),
   organizationId = REINTERSECT_ORG_ID,
@@ -132,7 +132,7 @@ export const getTestUser = async (browser: Browser) => {
  * Creates a bare user (no name, no org membership) for testing onboarding flows.
  * The user has emailVerified=true so OTP login with magic code 111111 works.
  */
-export const createTestBareUser = async (email = `e2e-${createId()}@reintersect.com`) =>
+export const createTestBareUser = async (email = `e2e-${shortId()}@reintersect.com`) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     yield* db.user.create({

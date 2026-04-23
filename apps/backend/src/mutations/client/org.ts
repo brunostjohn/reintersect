@@ -83,6 +83,7 @@ export const orgClientMutators = {
       yield* tx.mutate.member.update({
         id: removedMemberId,
         deactivated: true,
+        role: "member",
       });
     }),
   ),

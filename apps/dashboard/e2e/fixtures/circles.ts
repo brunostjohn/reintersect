@@ -1,3 +1,4 @@
+import type { TeamVisibility } from "@reintersect/database";
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { shortId } from "$e2e/fixtures/shortId";
@@ -33,6 +34,13 @@ export const openCreateCircleDialog = async (page: Page) => {
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor();
 };
 
+interface FillCreateCircleDialogFieldsOptions {
+  page: Page;
+  name: string;
+  explicitSlug?: string;
+  emojiChoice?: CreateCircleEmojiChoice;
+}
+
 export const fillCreateCircleDialogFields = async ({
   page,
   name,
@@ -40,12 +48,7 @@ export const fillCreateCircleDialogFields = async ({
   emojiChoice = CREATE_CIRCLE_EMOJI_CHOICES[
     Math.floor(Math.random() * CREATE_CIRCLE_EMOJI_CHOICES.length)
   ],
-}: {
-  page: Page;
-  name: string;
-  explicitSlug?: string;
-  emojiChoice?: CreateCircleEmojiChoice;
-}) => {
+}: FillCreateCircleDialogFieldsOptions) => {
   const emoji = emojiChoice.native;
 
   const emojiPickerTrigger = page.getByRole("dialog").locator("form").getByRole("button").first();
@@ -71,15 +74,19 @@ export const fillCreateCircleDialogFields = async ({
   return { emoji };
 };
 
+interface MakeCircleProps {
+  page: Page;
+  circleNamePrefix?: string;
+  explicitSlug?: string;
+  visibility?: TeamVisibility;
+}
+
 export const makeCircle = async ({
   page,
   circleNamePrefix = "E2E Circle",
   explicitSlug,
-}: {
-  page: Page;
-  circleNamePrefix?: string;
-  explicitSlug?: string;
-}) => {
+  visibility = "private",
+}: MakeCircleProps) => {
   const name = `${circleNamePrefix} ${shortId()}`;
 
   await openCreateCircleDialog(page);
@@ -89,6 +96,11 @@ export const makeCircle = async ({
     name,
     explicitSlug,
   });
+
+  // Select visibility — form defaults to "public" (Open Circle)
+  if (visibility === "private") {
+    await page.getByRole("dialog").getByText("Closed Circle", { exact: true }).click();
+  }
 
   await expect(page.getByRole("button", { name: /^Create$/ })).toBeEnabled();
 
@@ -118,15 +130,13 @@ export const makeCircle = async ({
   return { name, slug, emoji, deleteCircle: () => deleteCircle({ page, name, slug }), circleUrl };
 };
 
-export const deleteCircle = async ({
-  page,
-  name,
-  slug,
-}: {
+interface DeleteCircleOptions {
   page: Page;
   name: string;
   slug: string;
-}) => {
+}
+
+export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) => {
   if (page.url() === `/circles/${slug}`) {
     await page.getByTestId("circleEditSettingsTrigger").click();
   } else {
@@ -146,15 +156,17 @@ export const deleteCircle = async ({
   await expect(page).toHaveURL("/");
 };
 
+interface UploadCircleBannerFromSettingsOptions {
+  page: Page;
+  name: string;
+  slug: string;
+}
+
 export const uploadCircleBannerFromSettings = async ({
   page,
   name,
   slug,
-}: {
-  page: Page;
-  name: string;
-  slug: string;
-}) => {
+}: UploadCircleBannerFromSettingsOptions) => {
   await page.goto(`/circles/${slug}?edit=true&editPage=general`, { waitUntil: "load" });
   const settingsDialog = page.getByRole("dialog", { name: `${name} Settings` });
   await expect(settingsDialog).toBeVisible();
@@ -170,20 +182,24 @@ export const uploadCircleBannerFromSettings = async ({
   await expect(settingsDialog).not.toBeVisible();
 };
 
+interface ExpectCircleMemberRoleOptions {
+  page: Page;
+  circleSlug: string;
+  memberEmail: string;
+  role: "admin" | "member";
+}
+
 export const expectCircleMemberRole = async ({
   page,
   circleSlug,
   memberEmail,
   role,
-}: {
-  page: Page;
-  circleSlug: string;
-  memberEmail: string;
-  role: "Admin" | "Member";
-}) => {
+}: ExpectCircleMemberRoleOptions) => {
+  const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
+
   if (page.url().includes(`/circles/${circleSlug}`)) {
     await page.getByTestId("circleEditSettingsTrigger").click();
-    await page.getByRole("button", { name: "Members" }).click();
+    await page.getByRole("button", { name: "Members", exact: true }).click();
   } else {
     await page.goto(`/circles/${circleSlug}?edit=true&editPage=members`, { waitUntil: "load" });
   }
@@ -191,13 +207,18 @@ export const expectCircleMemberRole = async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   const row = dialog.getByRole("row").filter({ hasText: memberEmail });
-  await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText(role);
+  await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText(displayRole);
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(dialog).not.toBeVisible();
 };
 
-export const subscribeToCircle = async ({ page, slug }: { page: Page; slug: string }) => {
+interface SubscribeToCircleOptions {
+  page: Page;
+  slug: string;
+}
+
+export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
   const btn = page.getByRole("button", { name: "Subscribe to circle" });
   await expect(btn).toBeVisible();
@@ -208,7 +229,12 @@ export const subscribeToCircle = async ({ page, slug }: { page: Page; slug: stri
   await page.waitForTimeout(1000);
 };
 
-export const unsubscribeFromCircle = async ({ page, slug }: { page: Page; slug: string }) => {
+interface UnsubscribeFromCircleOptions {
+  page: Page;
+  slug: string;
+}
+
+export const unsubscribeFromCircle = async ({ page, slug }: UnsubscribeFromCircleOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
   const btn = page.getByRole("button", { name: "Unsubscribe from circle" });
   await expect(btn).toBeVisible();
@@ -217,6 +243,32 @@ export const unsubscribeFromCircle = async ({ page, slug }: { page: Page; slug: 
 
   // Wait for Zero to sync
   await page.waitForTimeout(1000);
+};
+
+interface LeaveCircleOptions {
+  page: Page;
+  slug: string;
+}
+
+export const leaveCircle = async ({ page, slug }: LeaveCircleOptions) => {
+  await page.goto(`/circles/${slug}`, { waitUntil: "load" });
+  await expect(page).toHaveURL(`/circles/${slug}`);
+
+  const team = page.locator("#team-wrapper");
+  await expect(team).toBeVisible();
+  const moreActionsButton = team.getByRole("button", { name: "More actions" });
+  await expect(moreActionsButton).toBeVisible();
+  await moreActionsButton.click();
+
+  const leaveMenuItem = page.getByRole("menuitem", { name: "Leave Circle" });
+  await expect(leaveMenuItem).toBeVisible();
+  await leaveMenuItem.click();
+
+  const dialog = page.getByRole("dialog", { name: "Leave this circle?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Leave Circle" }).click();
+
+  await expect(page).toHaveURL("/", { timeout: 15_000 });
 };
 
 export const getCircleSidebarBadge = (page: Page, circleName: string) =>

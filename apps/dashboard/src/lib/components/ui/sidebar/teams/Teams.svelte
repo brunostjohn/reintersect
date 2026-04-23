@@ -89,6 +89,7 @@
               emoji={team.emoji}
               slug={team.slug}
               notificationCount={counts?.[team.id] ?? 0}
+              visibility={team.visibility}
             />
           {/if}
         {/each}

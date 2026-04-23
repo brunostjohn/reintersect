@@ -24,10 +24,18 @@ export const isTeamMemberFull =
       .where("disabled", "=", false)
       .whereExists("member", isMemberFull(ctx), { scalar: true });
 
+export const isTeamAdminOrOwner =
+  (ctx: WithMemberId) =>
+  <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
+    q
+      .where("memberId", "=", ctx.memberId)
+      .where("disabled", "=", false)
+      .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")));
+
 export const isActiveTeamMemberBySession =
-  ({ memberId, userId, orgId }: { memberId: string; userId: string; orgId: string }) =>
+  ({ memberId, userId, orgId }: SessionCtx) =>
   <T extends Query<"teamMember", BuilderSchema>>(q: T) =>
     q
       .where("memberId", "=", memberId)
       .where("disabled", "=", false)
-      .whereExists("member", isActiveMemberByUserId({ userId, orgId }));
+      .whereExists("member", isActiveMemberByUserId({ userId, memberId, orgId }));

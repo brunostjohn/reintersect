@@ -45,7 +45,7 @@ test.describe("Creating Workspaces", () => {
 
     await createWorkspaceFromPicker({ page: adminPage });
 
-    await adminPage.waitForURL("/auth/no-subscription");
+    await expect(adminPage).toHaveURL("/auth/no-subscription", { timeout: 15_000 });
     await expect(adminPage.getByText("You don't have an active subscription")).toBeVisible();
   });
 

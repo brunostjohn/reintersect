@@ -1,13 +1,14 @@
+import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 import {
   AlreadyExistsException,
-  InvalidArgumentException,
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "@/zero/effect/errors";
+import { bySlug, isTeamAdminOrOwner } from "@/zero/helpers";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -24,18 +25,20 @@ export const teamMemberClientMutators = {
 
       const team = yield* tx
         .run(
-          builder.team
-            .where("slug", "=", teamSlug)
-            .where("orgId", "=", orgId)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
-            )
+          bySlug(
+            { orgId },
+            teamSlug,
+          )(builder.team)
+            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      if (team.visibility === "public") {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "Cannot add a member to a public team" }),
+        );
+      }
 
       const existingMember = yield* tx
         .run(
@@ -79,6 +82,69 @@ export const teamMemberClientMutators = {
       });
     }),
   ),
+  batchAdd: defineEffectMutator(
+    Schema.Struct({
+      slug: Schema.String,
+      members: Schema.Array(
+        Schema.Struct({
+          memberId: Schema.String,
+          role: Schema.Literal("admin", "member"),
+        }),
+      ),
+    }),
+    Effect.fn("teamMember.batchAdd.client")(function* ({
+      args: { slug, members },
+      ctx: { memberId, orgId },
+    }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* tx
+        .run(
+          bySlug(
+            { orgId },
+            slug,
+          )(builder.team)
+            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (team.visibility === "public") {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "Cannot add members to a public team" }),
+        );
+      }
+
+      const existingMembers = yield* tx.run(builder.teamMember.where("teamId", "=", team.id));
+
+      for (const entry of members) {
+        const existing = existingMembers.find((m) => m.memberId === entry.memberId);
+
+        if (existing) {
+          if (existing.disabled) {
+            yield* tx.mutate.teamMember.update({
+              id: existing.id,
+              disabled: false,
+              role: entry.role,
+              updatedAt: Date.now(),
+            });
+          }
+          continue;
+        }
+
+        yield* tx.mutate.teamMember.insert({
+          id: createId(),
+          teamId: team.id,
+          memberId: entry.memberId,
+          role: entry.role,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          disabled: false,
+          subscribed: false,
+        });
+      }
+    }),
+  ),
   remove: defineEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
@@ -98,18 +164,20 @@ export const teamMemberClientMutators = {
 
       const team = yield* tx
         .run(
-          builder.team
-            .where("slug", "=", teamSlug)
-            .where("orgId", "=", orgId)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
-            )
+          bySlug(
+            { orgId },
+            teamSlug,
+          )(builder.team)
+            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
+
+      if (team.visibility === "public") {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "Cannot remove a member from a public team" }),
+        );
+      }
 
       const teamMember = yield* tx
         .run(
@@ -129,6 +197,67 @@ export const teamMemberClientMutators = {
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         disabled: true,
+        role: "member",
+        updatedAt: Date.now(),
+      });
+    }),
+  ),
+  leave: defineEffectMutator(
+    Schema.Struct({
+      teamId: Schema.String,
+    }),
+    Effect.fn("teamMember.leave.client")(function* ({ args: { teamId }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+
+      const team = yield* tx
+        .run(builder.team.where("id", "=", teamId).one())
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (team.visibility === "public") {
+        return yield* Effect.fail(
+          new NotAllowedException({ message: "Cannot leave a public team" }),
+        );
+      }
+
+      const teamMember = yield* tx
+        .run(
+          builder.teamMember
+            .where("teamId", "=", teamId)
+            .where("memberId", "=", memberId)
+            .where("disabled", "=", false)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      if (teamMember.role === "owner") {
+        // Find successor: prefer oldest admin, then oldest member
+        const otherMembers = yield* tx.run(
+          builder.teamMember
+            .where("teamId", "=", teamId)
+            .where("disabled", "=", false)
+            .where("memberId", "!=", memberId)
+            .orderBy("createdAt", "asc"),
+        );
+
+        if (otherMembers.length === 0) {
+          // Sole member — delete the team
+          yield* tx.mutate.team.delete({ id: teamId });
+          return;
+        }
+
+        const successor = otherMembers.find((m) => m.role === "admin") ?? otherMembers[0];
+
+        yield* tx.mutate.teamMember.update({
+          id: successor.id,
+          role: "owner",
+          updatedAt: Date.now(),
+        });
+      }
+
+      yield* tx.mutate.teamMember.update({
+        id: teamMember.id,
+        disabled: true,
+        subscribed: false,
         updatedAt: Date.now(),
       });
     }),
@@ -137,7 +266,7 @@ export const teamMemberClientMutators = {
     Schema.Struct({
       teamSlug: Schema.String,
       memberId: Schema.String,
-      role: Schema.String,
+      role: Schema.Literal("member", "admin", "owner"),
     }),
     Effect.fn("teamMember.updateRole.client")(function* ({
       args: { teamSlug, memberId: updatedMemberId, role },
@@ -147,15 +276,11 @@ export const teamMemberClientMutators = {
 
       const team = yield* tx
         .run(
-          builder.team
-            .where("slug", "=", teamSlug)
-            .where("orgId", "=", orgId)
-            .whereExists("teamMembers", (q) =>
-              q
-                .where("memberId", "=", memberId)
-                .where("disabled", "=", false)
-                .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin"))),
-            )
+          bySlug(
+            { orgId },
+            teamSlug,
+          )(builder.team)
+            .whereExists("teamMembers", isTeamAdminOrOwner({ memberId }))
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
@@ -165,6 +290,7 @@ export const teamMemberClientMutators = {
           builder.teamMember
             .where("teamId", "=", team.id)
             .where("memberId", "=", updatedMemberId)
+            .where("disabled", "=", false)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
@@ -175,13 +301,31 @@ export const teamMemberClientMutators = {
         );
       }
 
-      if (role !== "member" && role !== "admin") {
-        return yield* Effect.fail(
-          new InvalidArgumentException({
-            message: "Invalid role. Only member or admin roles can be set",
-            argumentName: "role",
-          }),
-        );
+      if (role === "owner") {
+        // Only the current Owner can transfer ownership
+        const callerMember = yield* tx
+          .run(
+            builder.teamMember
+              .where("teamId", "=", team.id)
+              .where("memberId", "=", memberId)
+              .where("role", "=", "owner")
+              .one(),
+          )
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        yield* tx.mutate.teamMember.update({
+          id: teamMember.id,
+          role: "owner",
+          updatedAt: Date.now(),
+        });
+
+        yield* tx.mutate.teamMember.update({
+          id: callerMember.id,
+          role: "admin",
+          updatedAt: Date.now(),
+        });
+
+        return;
       }
 
       yield* tx.mutate.teamMember.update({

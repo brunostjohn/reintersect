@@ -1,14 +1,17 @@
+import type { TeamRole } from "@reintersect/database";
 import { expect, type Page } from "@playwright/test";
+
+interface RemoveMemberFromCircleOptions {
+  page: Page;
+  circleSlug: string;
+  memberEmail?: string;
+}
 
 export const removeMemberFromCircle = async ({
   page,
   circleSlug,
   memberEmail = "fabia@reintersect.com",
-}: {
-  page: Page;
-  circleSlug: string;
-  memberEmail?: string;
-}) => {
+}: RemoveMemberFromCircleOptions) => {
   await page.goto(`/circles/${circleSlug}?edit=true&editPage=members`, { waitUntil: "load" });
 
   const dialog = page.getByRole("dialog");
@@ -30,70 +33,93 @@ export const removeMemberFromCircle = async ({
   await expect(dialog).not.toBeVisible();
 };
 
+export interface MemberToAdd {
+  searchTerm: string;
+  expectName: string;
+  expectEmail: string;
+}
+
+const FABIA: MemberToAdd = {
+  searchTerm: "Fabia",
+  expectName: "Fabia Becaus",
+  expectEmail: "fabia@reintersect.com",
+};
+
+interface AddMemberToCircleOptions {
+  page: Page;
+  circleSlug: string;
+  members?: MemberToAdd[];
+}
+
 export const addMemberToCircle = async ({
   page,
   circleSlug,
-  searchTerm = "Fabia",
-  expectNameInMembersTable = "Fabia Becaus",
-  expectEmailInMembersTable = "fabia@reintersect.com",
-}: {
-  page: Page;
-  circleSlug: string;
-  searchTerm?: string;
-  expectNameInMembersTable?: string;
-  expectEmailInMembersTable?: string;
-}) => {
-  if (page.url() === `/circles/${circleSlug}`) {
-    await page.getByTestId("circleEditSettingsTrigger").click();
-    await page.getByRole("button", { name: "Members" }).click();
-  } else {
-    await page.goto(`/circles/${circleSlug}?edit=true&editPage=members&invite=true`, {
-      waitUntil: "load",
-    });
+  members = [FABIA],
+}: AddMemberToCircleOptions) => {
+  // Navigate to the circle page and open add members dialog via the "..." menu
+  await page.goto(`/circles/${circleSlug}`, { waitUntil: "load" });
+  await expect(page.locator("#team-wrapper")).toBeVisible();
+
+  const moreActionsButton = page
+    .locator("#team-wrapper")
+    .getByRole("button", { name: "More actions" });
+  await expect(moreActionsButton).toBeVisible();
+  await moreActionsButton.click();
+
+  await page.getByRole("menuitem", { name: "Add Member" }).click();
+
+  const dialog = page.getByRole("dialog", { name: /Add people/i });
+  await expect(dialog).toBeVisible();
+
+  const searchInput = dialog.locator('[role="combobox"] input');
+
+  // Stage each member as a chip
+  for (const member of members) {
+    await searchInput.fill(member.searchTerm);
+    const option = page.getByRole("option").filter({ hasText: member.expectName });
+    await expect(option).toBeVisible();
+    await option.click();
   }
 
-  const searchInput = page.getByPlaceholder("Search for a teammate...");
-  await expect(searchInput).toBeVisible();
+  // Click Invite to confirm
+  const inviteButton = dialog.getByRole("button", { name: /Invite/i });
+  await expect(inviteButton).toBeEnabled();
+  await inviteButton.click();
 
-  await searchInput.fill(searchTerm);
+  await expect(dialog).not.toBeVisible();
 
-  const option = page.getByRole("option", { name: new RegExp(searchTerm, "i") });
-  await expect(option).toBeVisible({ timeout: 10_000 });
-  await option.click();
-
-  const table = page.getByRole("dialog").getByRole("table");
-  await expect(table.getByText(expectNameInMembersTable)).toBeVisible({ timeout: 15_000 });
-  await expect(table.getByText(expectEmailInMembersTable)).toBeVisible();
-
+  // Verify all members were added via settings page
+  await page.goto(`/circles/${circleSlug}?edit=true&editPage=members`, { waitUntil: "load" });
+  const membersTable = page.getByRole("dialog").getByRole("table");
+  for (const member of members) {
+    if (member.expectEmail) {
+      await expect(membersTable.getByText(member.expectEmail)).toBeVisible();
+    }
+  }
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-
-  const memberEmail = expectEmailInMembersTable;
-
-  return {
-    removeFromCircle: async () => {
-      await removeMemberFromCircle({ page, circleSlug, memberEmail });
-    },
-  };
 };
+
+interface SetCircleMemberRoleOptions {
+  page: Page;
+  circleSlug: string;
+  role: TeamRole;
+  memberEmail?: string;
+}
 
 export const setCircleMemberRole = async ({
   page,
   circleSlug,
   role,
   memberEmail = "fabia@reintersect.com",
-}: {
-  page: Page;
-  circleSlug: string;
-  role: "Admin" | "Member";
-  memberEmail?: string;
-}) => {
+}: SetCircleMemberRoleOptions) => {
+  const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
+
   await page.goto(`/circles/${circleSlug}?edit=true&editPage=members`, {
     waitUntil: "load",
   });
 
   const dialog = page.getByRole("dialog");
-
   await expect(dialog).toBeVisible();
 
   const row = dialog.getByRole("row").filter({ hasText: memberEmail });
@@ -101,9 +127,16 @@ export const setCircleMemberRole = async ({
 
   const roleCell = row.getByRole("cell").nth(2);
   await roleCell.locator("button").first().click();
-  await page.getByRole("option", { name: role }).click();
+  await page.getByRole("option", { name: displayRole }).click();
 
-  await expect(roleCell.locator("button").first()).toContainText(role);
+  if (role === "owner") {
+    const alertDialog = page.getByRole("alertdialog");
+    await expect(alertDialog).toBeVisible();
+    await alertDialog.getByRole("button", { name: "Transfer ownership" }).click();
+    await expect(alertDialog).not.toBeVisible();
+  }
+
+  await expect(roleCell.locator("button").first()).toContainText(displayRole);
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(dialog).not.toBeVisible();

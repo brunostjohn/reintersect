@@ -103,7 +103,7 @@ export const filterMembers = async (page: Page, query: string) => {
 interface SetWorkspaceMemberRoleInfo {
   page: Page;
   memberText: string;
-  role: "Admin" | "Member";
+  role: "admin" | "member";
 }
 
 /** Changes a workspace member's role via the role select dropdown in the members table. */
@@ -112,21 +112,29 @@ export const setWorkspaceMemberRole = async ({
   memberText,
   role,
 }: SetWorkspaceMemberRoleInfo) => {
+  const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
+
+  await filterMembers(page, memberText);
+
   const row = findMemberRow(page, memberText);
   await expect(row).toBeVisible();
+
+  // Wait for the debounced search (200ms) to fully settle before opening the dropdown —
+  // the unique email filter should reduce the table to a single row
+  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(1, { timeout: 5000 });
 
   const roleCell = row.getByRole("cell").nth(2);
   await roleCell.locator("button").first().click();
 
-  await page.getByRole("option", { name: role }).click();
+  await page.getByRole("option", { name: displayRole }).click();
 
-  await expect(roleCell.locator("button").first()).toContainText(role);
+  await expect(roleCell.locator("button").first()).toContainText(displayRole, { timeout: 15_000 });
 };
 
 interface InviteMemberToWorkspaceInfo {
   page: Page;
   email: string;
-  role?: "Admin" | "Member";
+  role?: "admin" | "member";
 }
 
 /** Invites a member to the workspace via the invite popover in the members table.
@@ -134,7 +142,7 @@ interface InviteMemberToWorkspaceInfo {
 export const inviteMemberToWorkspace = async ({
   page,
   email,
-  role = "Member",
+  role = "member",
 }: InviteMemberToWorkspaceInfo) => {
   await openWorkspaceMembers(page);
 
@@ -144,10 +152,11 @@ export const inviteMemberToWorkspace = async ({
   await page.getByLabel("Email").fill(email);
 
   // Change role if not the default "Member"
-  if (role !== "Member") {
+  if (role !== "member") {
     // Click the role select trigger (labeled "Role") and pick the option
     await page.getByLabel("Role").click();
-    await page.getByRole("option", { name: role }).click();
+    const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
+    await page.getByRole("option", { name: displayRole }).click();
   }
 
   // Submit button has aria-label="Send Invite"

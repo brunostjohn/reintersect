@@ -12,19 +12,13 @@ import { makeComment } from "$e2e/fixtures/comments";
 const postTitle = "Comment Reaction Test Post";
 const postContent = "Post for testing comment reactions";
 
-const FABIA = {
-  searchTerm: "Fabia",
-  expectNameInMembersTable: "Fabia Becaus",
-  expectEmailInMembersTable: "fabia@reintersect.com",
-};
-
 test.describe("Creating & deleting comment reactions", () => {
   let circle = "";
   let circleName = "";
 
   test.beforeAll(async ({ adminPage }) => {
     ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug: circle, ...FABIA });
+    await addMemberToCircle({ page: adminPage, circleSlug: circle });
   });
 
   test.afterAll(async ({ adminPage }) => {

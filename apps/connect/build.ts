@@ -1,0 +1,29 @@
+import { execSync } from "node:child_process";
+import { sentryBunPlugin } from "@reintersect/bun-plugin-sentry";
+import { bunPluginPino } from "bun-plugin-pino";
+
+const commitHash =
+  process.env.RAILWAY_GIT_COMMIT_SHA ??
+  execSync("git rev-parse --short HEAD").toString().replace("\n", "");
+
+await Bun.build({
+  outdir: "app-dist",
+  sourcemap: "external",
+  minify: true,
+  entrypoints: ["./src/index.ts"],
+  target: "bun",
+  external: ["@axiomhq/pino", "ioredis", "pino"],
+  plugins: [
+    bunPluginPino({ transports: ["@axiomhq/pino"] }),
+    sentryBunPlugin({
+      project: "connect",
+      org: "reintersect",
+      telemetry: false,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      release: {
+        name: commitHash,
+        inject: true,
+      },
+    }),
+  ],
+});

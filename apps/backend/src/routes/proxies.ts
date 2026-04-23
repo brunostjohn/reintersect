@@ -7,6 +7,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "@effect/platform";
+import { dev } from "@reintersect/effect";
 import { Effect, FiberRef, Option, pipe } from "effect";
 
 export const PosthogProxy = HttpLayerRouter.route(
@@ -58,6 +59,8 @@ export const PosthogProxy = HttpLayerRouter.route(
 const sentryHandler = Effect.fn("sentry.proxy")(
   function* (request) {
     const client = yield* HttpClient.HttpClient;
+
+    if (dev) return HttpServerResponse.text("Sentry proxy is disabled in development");
 
     const body = yield* request.text;
     const remoteAddr = EffectHeaders.get(request.headers, "Cf-Connecting-Ip").pipe(

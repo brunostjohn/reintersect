@@ -27,6 +27,6 @@ export const myPostSub =
       .related("teamMember", (tq) => tq.where("memberId", "=", ctx.memberId).one());
 
 export const inAccessibleTeamBySession =
-  ({ memberId, userId, orgId }: { memberId: string; userId: string; orgId: string }) =>
+  ({ memberId, userId, orgId }: SessionCtx) =>
   <T extends Query<"teamMessageBoardPost", BuilderSchema>>(q: T) =>
     q.whereExists("team", hasActiveTeamMemberBySession({ memberId, userId, orgId }));

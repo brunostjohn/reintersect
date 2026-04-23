@@ -14,6 +14,14 @@ export const teamsFormSchema = Schema.Struct({
   emoji: Schema.String.pipe(
     Schema.pattern(emojiRegex, { message: () => "Please select an emoji" }),
   ),
+  visibility: Schema.Union(
+    Schema.Literal("public"),
+    Schema.Literal("private"),
+    Schema.Literal("connect"),
+  ).pipe(
+    Schema.propertySignature,
+    Schema.withConstructorDefault(() => "public"),
+  ),
 }).pipe(Schema.mutable);
 
 export type TeamsFormSchema = Schema.Schema.Type<typeof teamsFormSchema>;

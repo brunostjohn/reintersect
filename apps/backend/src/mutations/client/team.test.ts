@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
+  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -34,6 +35,7 @@ describe("[zero.client] team.create", () => {
             name: "New Team",
             slug: "new-team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -77,6 +79,7 @@ describe("[zero.client] team.create", () => {
             name: "  Trimmed Team  ",
             slug: "trimmed-team",
             emoji: "🚀",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -113,6 +116,7 @@ describe("[zero.client] team.create", () => {
             name: "Bruno Only Duplicate",
             slug: "bruno-only", // This slug already exists in seed data
             emoji: "🔥",
+            visibility: "private",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -129,6 +133,153 @@ describe("[zero.client] team.create", () => {
             }),
           ),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.create (public)", () => {
+  it.effect(
+    "should create a public team and provision all org members",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamId = createId();
+        const teamMemberId = createId();
+
+        const mutatorResult = yield* runMutator(teamClientMutators.create, {
+          args: {
+            id: teamId,
+            teamMemberId,
+            name: "Public Team",
+            slug: "public-team",
+            emoji: "🌐",
+            visibility: "public",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const createdTeam = yield* db.team
+          .findFirst({
+            where: { id: teamId },
+            include: { teamMembers: { where: { disabled: false } } },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(createdTeam.visibility).toBe("public");
+
+        // Should have more than just the creator — all active org members
+        const activeMembers = yield* db.member.count({
+          where: { organizationId: REINTERSECT_ORG_ID, deactivated: false },
+        });
+
+        expect(createdTeam.teamMembers.length).toBe(activeMembers);
+
+        // Creator should be Owner
+        const ownerMember = createdTeam.teamMembers.find((tm) => tm.memberId === BRUNO_MEMBER_ID);
+        expect(ownerMember?.role).toBe("owner");
+
+        // Other members should be Member role
+        const otherMembers = createdTeam.teamMembers.filter(
+          (tm) => tm.memberId !== BRUNO_MEMBER_ID,
+        );
+        for (const tm of otherMembers) {
+          expect(tm.role).toBe("member");
+        }
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.transitionToPrivate", () => {
+  it.effect(
+    "should disable non-admin/non-owner members when transitioning to private",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno-and-fabia team: Bruno=Owner, Austin=Admin, Fabia=Member
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPrivate, {
+          args: { id: BRUNO_AND_FABIA_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findFirst({
+            where: { id: BRUNO_AND_FABIA_TEAM_ID },
+            include: { teamMembers: true },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.visibility).toBe("private");
+
+        // Owner and Admin should still be active
+        const brunoTm = team.teamMembers.find((tm) => tm.memberId === BRUNO_MEMBER_ID);
+        expect(brunoTm?.disabled).toBe(false);
+
+        const austinTm = team.teamMembers.find((tm) => tm.memberId === AUSTIN_MEMBER_ID);
+        expect(austinTm?.disabled).toBe(false);
+
+        // Fabia (Member) should be disabled
+        const fabiaTm = team.teamMembers.find((tm) => tm.memberId === FABIA_MEMBER_ID);
+        expect(fabiaTm?.disabled).toBe(true);
+
+        // Only 2 active members remain
+        const activeMembers = team.teamMembers.filter((tm) => !tm.disabled);
+        expect(activeMembers).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] team.transitionToPublic", () => {
+  it.effect(
+    "should provision all org members when transitioning to public",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno-and-fabia team: Bruno=Owner, Austin=Admin, Fabia=Member
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
+          args: { id: BRUNO_AND_FABIA_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findFirst({
+            where: { id: BRUNO_AND_FABIA_TEAM_ID },
+            include: { teamMembers: { where: { disabled: false } } },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(team.visibility).toBe("public");
+
+        const activeMembers = yield* db.member.count({
+          where: { organizationId: REINTERSECT_ORG_ID, deactivated: false },
+        });
+
+        expect(team.teamMembers.length).toBe(activeMembers);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

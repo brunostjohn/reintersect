@@ -1,10 +1,10 @@
-import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
 import { assert, assertCuid } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { teamClientMutators } from "@/mutations/client/team";
+import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { builder } from "@/zero/builder";
 import { InvalidArgumentException } from "@/zero/effect/errors";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -29,9 +29,14 @@ export const teamServerMutators = {
       slug: Schema.String,
       name: Schema.String,
       emoji: Schema.String,
+      visibility: Schema.Union(
+        Schema.Literal("public"),
+        Schema.Literal("private"),
+        Schema.Literal("connect"),
+      ),
     }),
     Effect.fn("team.create.server")(function* ({
-      args: { id, teamMemberId, slug: rawSlug, name, emoji },
+      args: { id, teamMemberId, slug: rawSlug, name, emoji, visibility },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -55,7 +60,7 @@ export const teamServerMutators = {
       );
 
       yield* teamClientMutators.create.effect({
-        args: { id, teamMemberId, slug, name, emoji },
+        args: { id, teamMemberId, slug, name, emoji, visibility },
         ctx,
       });
 
@@ -90,9 +95,6 @@ export const teamServerMutators = {
     }),
     Effect.fn("team.delete.server")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;
-      const meilisearch = yield* MeilisearchService;
-      const posthog = yield* PosthogService;
-      const schedule = yield* BackgroundJobs;
 
       yield* Effect.annotateCurrentSpan({ slug });
 
@@ -112,18 +114,11 @@ export const teamServerMutators = {
 
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
 
-      yield* schedule("remove-notifications", {
-        payload: { deleteKey: CreateTeamDeleteKey(team.id) },
-        idempotencyKey: team.id,
-      });
-
-      const task = yield* meilisearch.circles.deleteDocument(team.id);
-
-      yield* Effect.log(task, "Deleted team from MeiliSearch");
-
-      yield* posthog.capture({
-        distinctId: ctx.userId,
-        event: "team_deleted",
+      yield* teamDeleteSideEffects({
+        teamId: team.id,
+        teamSlug: team.slug,
+        userId: ctx.userId,
+        orgId: ctx.orgId,
       });
     }),
   ),

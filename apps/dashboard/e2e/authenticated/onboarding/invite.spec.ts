@@ -119,7 +119,7 @@ test.describe("invite flows", () => {
     const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
 
     // Admin opens workspace members and invites a new user as admin
-    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail, role: "Admin" });
+    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail, role: "admin" });
 
     const context = await browser.newContext();
     const page = await context.newPage();

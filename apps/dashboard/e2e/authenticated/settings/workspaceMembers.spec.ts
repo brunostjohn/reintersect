@@ -55,7 +55,7 @@ test.describe("Settings — Workspace Members", () => {
     await setWorkspaceMemberRole({
       page: adminPage,
       memberText: testUser.email,
-      role: "Admin",
+      role: "admin",
     });
 
     await closeSettings();
@@ -72,7 +72,7 @@ test.describe("Settings — Workspace Members", () => {
     await setWorkspaceMemberRole({
       page: adminPage,
       memberText: testUser.email,
-      role: "Member",
+      role: "member",
     });
 
     await closeSettings2();

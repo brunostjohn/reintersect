@@ -36,6 +36,31 @@ describe("[zero.server] teamMember.add", () => {
   );
 });
 
+describe("[zero.server] teamMember.batchAdd", () => {
+  it.effect(
+    "should batch add members via server mutator",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberServerMutators.batchAdd, {
+          args: {
+            slug: "bruno-only",
+            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 describe("[zero.server] teamMember.remove", () => {
   it.effect(
     "should fail with invalid CUID for memberId",

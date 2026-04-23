@@ -1,8 +1,12 @@
 <script lang="ts">
+  import Circle from "@lucide/svelte/icons/circle";
+  import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Lock from "@lucide/svelte/icons/lock";
+  import Users from "@lucide/svelte/icons/users";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import { Button, Dialog, Form, Input, Label } from "@reintersect/ui";
+  import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
   import slugify from "slugify";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";
@@ -38,6 +42,7 @@
           emoji: form.data.emoji,
           id: createId(),
           teamMemberId: createId(),
+          visibility: form.data.visibility,
         }),
       );
 
@@ -77,8 +82,8 @@
 </script>
 
 <form use:enhance method="POST" class="grid gap-4 py-4">
-  <div class="grid grid-cols-4 items-center gap-x-4 gap-y-1">
-    <Label for="name" class="text-right">Name</Label>
+  <div class="flex flex-col gap-3">
+    <Label for="name" class="text-left">Name</Label>
     <div class="col-span-3 flex items-center gap-2">
       <Form.Field {form} name="emoji" class="space-y-0">
         <Form.Control>
@@ -107,9 +112,9 @@
       <Form.Field {form} name="name"> <Form.FieldErrors /> </Form.Field>
     </div>
   </div>
-  <div class="grid grid-cols-4 items-center gap-x-4 gap-y-1">
-    <Label for="slug" class="text-right">Slug</Label>
-    <Form.Field {form} name="slug" class="col-span-3 w-full">
+  <div class="flex flex-col gap-3">
+    <Label for="slug" class="text-left">Slug</Label>
+    <Form.Field {form} name="slug" class="w-full">
       <Form.Control>
         {#snippet children({ props })}
           <div
@@ -128,6 +133,108 @@
               <p class="col-span-3 text-sm font-semibold text-red-500">Taken</p>
             {/if}
           </div>
+        {/snippet}
+      </Form.Control>
+      <Form.FieldErrors />
+    </Form.Field>
+  </div>
+  <div class="flex flex-col gap-3">
+    <Label for="visibility" class="text-left">Visibility</Label>
+    <Form.Field {form} name="visibility" class="w-full items-start">
+      <Form.Control>
+        {#snippet children({ props })}
+          <RadioGroup.Root bind:value={$formData.visibility} {...props} class="gap-0">
+            <RadioGroup.Item value="public" id="public-r2h">
+              {#snippet child({ checked })}
+                <div
+                  class="relative text-left border p-3 rounded-t-md transition-all duration-300"
+                  class:border-primary={checked}
+                  class:border-opacity-30={checked}
+                >
+                  <p
+                    class="text-sm font-semibold flex items-center gap-1 mb-1"
+                    class:text-primary={checked}
+                    class:text-muted-foreground={!checked}
+                  >
+                    <LoaderCircle class="size-4" />
+                    Open Circle
+                  </p>
+                  <p class="text-xs text-muted-foreground max-w-[75%]">
+                    Everyone in your workspace can see this circle, create new conversations, and
+                    create new responses.
+                  </p>
+
+                  <div
+                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
+                  >
+                    {#if checked}
+                      <Circle class="size-2.5 fill-current text-current" />
+                    {/if}
+                  </div>
+                </div>
+              {/snippet}
+            </RadioGroup.Item>
+            <RadioGroup.Item value="private" id="private-r2h">
+              {#snippet child({ checked })}
+                <div
+                  class="relative text-left border rounded-b-md p-3 transition-all duration-300"
+                  class:border-primary={checked}
+                  class:border-opacity-30={checked}
+                >
+                  <p
+                    class="text-sm font-semibold flex items-center gap-1 mb-1"
+                    class:text-primary={checked}
+                    class:text-muted-foreground={!checked}
+                  >
+                    <Circle class="size-4" />
+                    Closed Circle
+                  </p>
+                  <p class="text-xs text-muted-foreground max-w-[75%]">
+                    Only you and the members you invite can see this circle, create new
+                    conversations, and create new responses.
+                  </p>
+
+                  <div
+                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
+                  >
+                    {#if checked}
+                      <Circle class="size-2.5 fill-current text-current" />
+                    {/if}
+                  </div>
+                </div>
+              {/snippet}
+            </RadioGroup.Item>
+            <!-- <RadioGroup.Item value="Connect" id="connect-r2h">
+              {#snippet child({ checked })}
+                <div
+                  class="relative text-left border p-3 rounded-b-md transition-all duration-300"
+                  class:border-primary={checked}
+                  class:border-opacity-30={checked}
+                >
+                  <p
+                    class="text-sm font-semibold flex items-center gap-1 mb-1"
+                    class:text-primary={checked}
+                    class:text-muted-foreground={!checked}
+                  >
+                    <HeartHandshake class="size-4" />
+                    Connect
+                  </p>
+                  <p class="text-xs text-muted-foreground max-w-[75%]">
+                    Connect with other teams across workspaces and apps to create new conversations
+                    and responses.
+                  </p>
+
+                  <div
+                    class="absolute top-3 right-3 border h-4 w-4 items-center justify-center flex rounded-full"
+                  >
+                    {#if checked}
+                      <Circle class="size-2.5 fill-current text-current" />
+                    {/if}
+                  </div>
+                </div>
+              {/snippet}
+            </RadioGroup.Item> -->
+          </RadioGroup.Root>
         {/snippet}
       </Form.Control>
       <Form.FieldErrors />

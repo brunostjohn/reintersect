@@ -26,9 +26,8 @@ test.describe("onboarding flows", () => {
     await expect(page).toHaveURL("/?subscribed=true");
     await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
 
-    // Verify empty state placeholders for a fresh workspace
-    await expect(page.getByTestId("teamsEmptyState")).toBeVisible();
-    await expect(page.getByTestId("teamsEmptyState").getByText("Create a circle")).toBeVisible();
+    // Verify default "General" circle exists in sidebar and people section is empty
+    await expect(page.getByTestId("circleButton").filter({ hasText: "General" })).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
 
@@ -51,9 +50,8 @@ test.describe("onboarding flows", () => {
     await expect(page).toHaveURL("/?subscribed=true");
     await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
 
-    // Verify empty state placeholders for a fresh workspace
-    await expect(page.getByTestId("teamsEmptyState")).toBeVisible();
-    await expect(page.getByTestId("teamsEmptyState").getByText("Create a circle")).toBeVisible();
+    // Verify default "General" circle exists in sidebar and people section is empty
+    await expect(page.getByTestId("circleButton").filter({ hasText: "General" })).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
     await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
 

@@ -159,6 +159,7 @@ export const seed = async (db: PrismaClient) => {
       slug: "bruno-only",
       id: "cmdofvr1g000bslkaqrebubdg",
       emoji: "👨‍💻",
+      visibility: "private",
       orgId: reintersect.id,
       teamMembers: {
         create: {
@@ -175,6 +176,7 @@ export const seed = async (db: PrismaClient) => {
       slug: "fabia-only",
       emoji: "👩‍💻",
       id: "cmdofvr1v000jslkanldmtyyl",
+      visibility: "private",
       orgId: reintersect.id,
       teamMembers: {
         create: {
@@ -191,6 +193,7 @@ export const seed = async (db: PrismaClient) => {
       slug: "austin-only",
       id: "cmdofvr21000nslkare6cwx6f",
       emoji: "👩‍💻",
+      visibility: "private",
       orgId: reintersect.id,
       teamMembers: {
         create: {
@@ -207,6 +210,7 @@ export const seed = async (db: PrismaClient) => {
       slug: "frens",
       emoji: "👩‍💻",
       id: "cmdofvr28000rslkayemretc8",
+      visibility: "private",
       orgId: reintersect.id,
       teamMembers: {
         createMany: {
@@ -230,6 +234,7 @@ export const seed = async (db: PrismaClient) => {
       name: "Bruno and Fabia",
       slug: "bruno-and-fabia",
       emoji: "👩‍💻",
+      visibility: "private",
       orgId: reintersect.id,
       id: "cmdofvr2e000vslkazap3sv8k",
       pinned: {

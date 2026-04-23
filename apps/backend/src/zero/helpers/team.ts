@@ -20,6 +20,6 @@ export const bySlug =
     q.where("slug", "=", slug).where("orgId", "=", ctx.orgId);
 
 export const hasActiveTeamMemberBySession =
-  ({ memberId, userId, orgId }: { memberId: string; userId: string; orgId: string }) =>
+  ({ memberId, userId, orgId }: SessionCtx) =>
   <T extends Query<"team", BuilderSchema>>(q: T) =>
     q.whereExists("teamMembers", isActiveTeamMemberBySession({ memberId, userId, orgId }));

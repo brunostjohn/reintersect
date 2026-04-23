@@ -11,19 +11,13 @@ import {
 const postTitle = "Test Post";
 const postContent = "Test Content";
 
-const FABIA = {
-  searchTerm: "Fabia",
-  expectNameInMembersTable: "Fabia Becaus",
-  expectEmailInMembersTable: "fabia@reintersect.com",
-};
-
 test.describe("Creating & deleting reactions", () => {
   let circle = "";
   let circleName = "";
 
   test.beforeAll(async ({ adminPage }) => {
     ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
-    await addMemberToCircle({ page: adminPage, circleSlug: circle, ...FABIA });
+    await addMemberToCircle({ page: adminPage, circleSlug: circle });
   });
 
   test.afterAll(async ({ adminPage }) => {

@@ -93,6 +93,7 @@
 {#snippet formSnippet()}
   <form
     method="POST"
+    autocomplete="off"
     use:enhance
     class={renderInCard ? "mx-auto my-auto w-full max-w-sm pb-24" : ""}
   >
@@ -132,7 +133,7 @@
         <Form.Control>
           {#snippet children({ props })}
             <Form.Label>Your workspace's name</Form.Label>
-            <Input {...props} bind:value={$formData.name} disabled={$delayed} />
+            <Input {...props} bind:value={$formData.name} disabled={$delayed} autocomplete="off" />
           {/snippet}
         </Form.Control>
         <Form.FieldErrors class="dark:text-red-600" />

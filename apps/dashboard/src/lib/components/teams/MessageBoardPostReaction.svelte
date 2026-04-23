@@ -22,6 +22,8 @@
 
   const auth = useAuthContext();
 
+  const isLizard = $derived(emoji === "🦎");
+
   const isReacted = $derived(
     reaction.some((user) => user?.createdByTeamMember?.member?.user?.id === auth.userId),
   );
@@ -80,7 +82,7 @@
                 style={colourStore.textStyle}
                 transition:fly={{ y: userClicked ? 0 : 10, duration: userClicked ? 0 : 100 }}
               >
-                {reaction.length}
+                {reaction.length + (isLizard ? 1 : 0)}
               </p>
             {/key}
           </div>
@@ -90,6 +92,12 @@
   </Tooltip.Trigger>
   <Tooltip.Content>
     <div class="flex flex-col gap-1">
+      {#if isLizard}
+        <div class="flex items-center gap-2.5">
+          🦎
+          <p class="text-sm">Lizard</p>
+        </div>
+      {/if}
       {#each reaction ?? [] as reactions (reactions?.createdByTeamMember?.member?.user?.id)}
         <div class="flex items-center gap-2">
           <AvatarWrapper memberId={reactions?.createdByTeamMember?.member?.id} class="size-4" />

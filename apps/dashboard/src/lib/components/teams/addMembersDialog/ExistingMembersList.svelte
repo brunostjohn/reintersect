@@ -1,0 +1,143 @@
+<script lang="ts">
+  import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import X from "@lucide/svelte/icons/x";
+  import { mutators, type queries } from "@reintersect/backend/zero";
+  import { AlertDialog, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
+  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import { useZero } from "$lib/components/zero";
+  import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
+
+  type CircleMember = QueryResultType<typeof queries.circles.members>[number];
+
+  interface Props {
+    slug: string;
+    circleName: string;
+    existingMembers: CircleMember[];
+  }
+
+  const { slug, circleName = "", existingMembers }: Props = $props();
+
+  const z = useZero();
+
+  let pendingRemoveMemberId = $state<string | null>(null);
+  let isRemoving = $state(false);
+
+  const handleRoleChange = async (memberId: string, role: string) => {
+    const { client, server } = z.mutate(
+      mutators.teamMember.updateRole({
+        teamSlug: slug,
+        memberId,
+        role: role as TeamRole,
+      }),
+    );
+
+    try {
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to update role", error);
+    }
+
+    server.catch(standardErrorHandlerFactory("Failed to update role"));
+  };
+
+  const handleRemoveMember = async () => {
+    if (!pendingRemoveMemberId || isRemoving) return;
+    isRemoving = true;
+
+    const { client, server } = z.mutate(
+      mutators.teamMember.remove({ teamSlug: slug, memberId: pendingRemoveMemberId }),
+    );
+
+    try {
+      await client;
+    } catch (error) {
+      standardErrorHandler("Failed to remove member", error);
+    } finally {
+      isRemoving = false;
+    }
+
+    server.catch(standardErrorHandlerFactory("Failed to remove member"));
+    pendingRemoveMemberId = null;
+  };
+</script>
+
+<AlertDialog.Root
+  open={pendingRemoveMemberId !== null}
+  onOpenChange={(open) => {
+    if (!open) pendingRemoveMemberId = null;
+  }}
+>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
+      <AlertDialog.Description class="mb-2">
+        This action cannot be undone. This will permanently remove this user from your circle. They
+        can only be added back if you re-invite them.
+      </AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel disabled={isRemoving} onclick={() => (pendingRemoveMemberId = null)}>
+        Cancel
+      </AlertDialog.Cancel>
+      <AlertDialog.Action
+        class={buttonVariants({ variant: "destructive" })}
+        disabled={isRemoving}
+        onclick={handleRemoveMember}
+      >
+        {#if isRemoving}
+          <LoaderCircle class="mr-2 size-4 animate-spin" />
+          Please wait...
+        {:else}
+          Continue
+        {/if}
+      </AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>
+
+{#if existingMembers.length > 0}
+  <div class="flex flex-col gap-2">
+    <p class="text-sm font-medium text-muted-foreground">People already in {circleName}</p>
+    <ScrollArea.Root class="-mr-4 max-h-60" scrollbarYClasses="mr-0">
+      <div class="flex flex-col gap-1 pr-4">
+        {#each existingMembers as teamMember (teamMember.id)}
+          <div class="flex items-center justify-between rounded-md py-1.5">
+            <div class="flex items-center gap-2">
+              <AvatarWrapper memberId={teamMember.member?.id ?? ""} class="size-8" />
+              <span class="text-sm">
+                {teamMember.member?.user?.firstName}
+                {teamMember.member?.user?.lastName}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <Select.Root
+                type="single"
+                value={teamMember.role}
+                disabled={teamMember.role === "owner"}
+                onValueChange={(role) => handleRoleChange(teamMember.memberId, role)}
+              >
+                <Select.Trigger class="h-7 w-24 text-xs disabled:opacity-50">
+                  {teamMember.role.charAt(0).toUpperCase() + teamMember.role.slice(1)}
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="admin">Admin</Select.Item>
+                  <Select.Item value="member">Member</Select.Item>
+                </Select.Content>
+              </Select.Root>
+              <button
+                type="button"
+                aria-label="Remove member"
+                disabled={teamMember.role === "owner"}
+                class="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                onclick={() => (pendingRemoveMemberId = teamMember.memberId)}
+              >
+                <X class="size-3.5" />
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </ScrollArea.Root>
+  </div>
+{/if}

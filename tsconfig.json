@@ -25,6 +25,7 @@
     { "path": "apps/landing" },
     { "path": "apps/motion-videos" },
     { "path": "apps/background-jobs" },
-    { "path": "apps/mcp" }
+    { "path": "apps/mcp" },
+    { "path": "apps/connect" }
   ]
 }

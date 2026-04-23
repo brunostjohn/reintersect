@@ -14,7 +14,7 @@ import type {
   ZeroSchema,
 } from "@reintersect/database/zero";
 import type { ZeroTableCRUD } from "@reintersect/database/zero/internals";
-import { Context, Effect, Layer } from "effect";
+import { Array, Context, Effect, Layer, pipe } from "effect";
 import { ZeroError } from "@/errors/zeroTxn";
 
 export type Location = "client" | "server";
@@ -24,9 +24,13 @@ export type SchemaCRUD<S extends ZeroSchema> = {
 };
 export type TableCRUD<S extends TableSchema> = {
   insert: (value: InsertValue<S>) => Effect.Effect<void>;
+  insertMany: (values: InsertValue<S>[]) => Effect.Effect<void>;
   upsert: (value: UpsertValue<S>) => Effect.Effect<void>;
+  upsertMany: (values: UpsertValue<S>[]) => Effect.Effect<void>;
   update: (value: UpdateValue<S>) => Effect.Effect<void>;
+  updateMany: (values: UpdateValue<S>[]) => Effect.Effect<void>;
   delete: (id: DeleteID<S>) => Effect.Effect<void>;
+  deleteMany: (ids: DeleteID<S>[]) => Effect.Effect<void>;
 };
 
 export class TransactionService extends Context.Tag("ZeroTransactionService")<
@@ -64,6 +68,50 @@ const wrapObjectMutator = (
     Effect.promise(async () => mutator.update(args)).pipe(Effect.withSpan(`${tableName}.update`)),
   delete: (args: DeleteID<TableSchema>) =>
     Effect.promise(async () => mutator.delete(args)).pipe(Effect.withSpan(`${tableName}.delete`)),
+  insertMany: (args: InsertValue<TableSchema>[]) =>
+    pipe(
+      args,
+      Array.map((arg) => mutator.insert(arg)),
+      Array.map((insertPromise) =>
+        Effect.promise(async () => await insertPromise).pipe(
+          Effect.withSpan(`${tableName}.insertMany`),
+        ),
+      ),
+      Effect.all,
+    ),
+  upsertMany: (args: UpsertValue<TableSchema>[]) =>
+    pipe(
+      args,
+      Array.map((arg) => mutator.upsert(arg)),
+      Array.map((upsertPromise) =>
+        Effect.promise(async () => await upsertPromise).pipe(
+          Effect.withSpan(`${tableName}.upsertMany`),
+        ),
+      ),
+      Effect.all,
+    ),
+  updateMany: (args: UpdateValue<TableSchema>[]) =>
+    pipe(
+      args,
+      Array.map((arg) => mutator.update(arg)),
+      Array.map((updatePromise) =>
+        Effect.promise(async () => await updatePromise).pipe(
+          Effect.withSpan(`${tableName}.updateMany`),
+        ),
+      ),
+      Effect.all,
+    ),
+  deleteMany: (args: DeleteID<TableSchema>[]) =>
+    pipe(
+      args,
+      Array.map((arg) => mutator.delete(arg)),
+      Array.map((deletePromise) =>
+        Effect.promise(async () => await deletePromise).pipe(
+          Effect.withSpan(`${tableName}.deleteMany`),
+        ),
+      ),
+      Effect.all,
+    ),
 });
 
 export const createTransactionLayer = (tx: Transaction<LiveSchema>) => {

@@ -34,7 +34,7 @@ export const isAdminOrOwner =
       .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")));
 
 export const isActiveMemberByUserId =
-  ({ userId, orgId }: { userId: string; orgId: string }) =>
+  ({ userId, orgId }: SessionCtx) =>
   <T extends Query<"member", BuilderSchema>>(q: T) =>
     q
       .where("organizationId", "=", orgId)
