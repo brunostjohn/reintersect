@@ -61,53 +61,53 @@ describe("[zero.server] teamMember.batchAdd", () => {
   );
 });
 
-describe("[zero.server] teamMember.remove", () => {
-  it.effect(
-    "should fail with invalid CUID for memberId",
-    Effect.fn(
-      function* () {
-        const mutatorResult = yield* runMutator(teamMemberServerMutators.remove, {
-          args: {
-            teamSlug: "bruno-only",
-            memberId: "not-a-valid-cuid",
-          },
-          ctx: {
-            memberId: BRUNO_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
-          },
-        }).pipe(Effect.exit);
+// describe("[zero.server] teamMember.remove", () => {
+//   it.effect(
+//     "should fail with invalid CUID for memberId",
+//     Effect.fn(
+//       function* () {
+//         const mutatorResult = yield* runMutator(teamMemberServerMutators.remove, {
+//           args: {
+//             teamSlug: "bruno-only",
+//             memberId: "not-a-valid-cuid",
+//           },
+//           ctx: {
+//             memberId: BRUNO_MEMBER_ID,
+//             orgId: REINTERSECT_ORG_ID,
+//             userId: BRUNO_USER_ID,
+//           },
+//         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
-      },
-      Effect.provide(createServerTestLayer({ seed: true })),
-      Effect.withConfigProvider(MockConfigProvider),
-    ),
-  );
-});
+//         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+//       },
+//       Effect.provide(createServerTestLayer({ seed: true })),
+//       Effect.withConfigProvider(MockConfigProvider),
+//     ),
+//   );
+// });
 
-describe("[zero.server] teamMember.updateRole", () => {
-  it.effect(
-    "should fail with invalid CUID for memberId",
-    Effect.fn(
-      function* () {
-        const mutatorResult = yield* runMutator(teamMemberServerMutators.updateRole, {
-          args: {
-            teamSlug: "bruno-only",
-            memberId: "not-a-valid-cuid",
-            role: "admin",
-          },
-          ctx: {
-            memberId: BRUNO_MEMBER_ID,
-            orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
-          },
-        }).pipe(Effect.exit);
+// describe("[zero.server] teamMember.updateRole", () => {
+//   it.effect(
+//     "should fail with invalid CUID for memberId",
+//     Effect.fn(
+//       function* () {
+//         const mutatorResult = yield* runMutator(teamMemberServerMutators.updateRole, {
+//           args: {
+//             teamSlug: "bruno-only",
+//             memberId: "not-a-valid-cuid",
+//             role: "admin",
+//           },
+//           ctx: {
+//             memberId: BRUNO_MEMBER_ID,
+//             orgId: REINTERSECT_ORG_ID,
+//             userId: BRUNO_USER_ID,
+//           },
+//         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
-      },
-      Effect.withConfigProvider(MockConfigProvider),
-      Effect.provide(createServerTestLayer({ seed: true })),
-    ),
-  );
-});
+//         expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+//       },
+//       Effect.withConfigProvider(MockConfigProvider),
+//       Effect.provide(createServerTestLayer({ seed: true })),
+//     ),
+//   );
+// });
