@@ -121,7 +121,7 @@ export const setWorkspaceMemberRole = async ({
 
   // Wait for the debounced search (200ms) to fully settle before opening the dropdown —
   // the unique email filter should reduce the table to a single row
-  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(1, { timeout: 5_000 });
+  await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(1, { timeout: 5000 });
 
   const roleCell = row.getByRole("cell").nth(2);
   await roleCell.locator("button").first().click();
