@@ -17,7 +17,7 @@ async function main() {
     select: { id: true },
   });
 
-  const BATCH_SIZE = 500;
+  const BATCH_SIZE = 50;
   let backfilled = 0;
 
   for (let i = 0; i < postIds.length; i += BATCH_SIZE) {
@@ -52,9 +52,16 @@ async function main() {
       }
     }
 
-    if (data.length > 0) {
-      await db.teamMessageBoardPostTopCommenter.createMany({ data });
-    }
+    const postIdsInBatch = batch.map(({ id }) => id);
+    await db.$transaction(async (tx) => {
+      await tx.teamMessageBoardPostTopCommenter.deleteMany({
+        where: { postId: { in: postIdsInBatch } },
+      });
+
+      if (data.length > 0) {
+        await tx.teamMessageBoardPostTopCommenter.createMany({ data });
+      }
+    });
 
     backfilled += batch.length;
     console.log(`Backfilled ${backfilled}/${postIds.length} posts`);
