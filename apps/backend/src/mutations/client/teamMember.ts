@@ -258,6 +258,7 @@ export const teamMemberClientMutators = {
         id: teamMember.id,
         disabled: true,
         subscribed: false,
+        role: "member",
         updatedAt: Date.now(),
       });
     }),
