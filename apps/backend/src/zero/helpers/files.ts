@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { getMatchingNodes } from "@reintersect/ui/extensions";
-import { Effect } from "effect";
+import { Array, Effect, Match, pipe } from "effect";
 import { builder } from "@/zero/builder";
 
 export const associateUploads = Effect.fn("utils.associateUploads")(function* (
@@ -32,36 +32,39 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
     return yield* Effect.fail(new BadRequestError({ message: "File uploads not found" }));
   }
 
-  yield* Effect.all(
-    uploads.map((upload) =>
-      Effect.gen(function* () {
-        if (upload.memberId !== memberId) {
-          return yield* Effect.fail(
-            new NotAllowedError({ message: "Upload does not belong to this member" }),
-          );
-        }
-        if (upload.uploadLocation !== null || upload.locationId !== null) {
-          return yield* Effect.fail(
-            new NotAllowedError({ message: "Upload is already associated with another location" }),
-          );
-        }
-        if (upload.status !== "Uploaded") {
-          return yield* Effect.fail(
-            new BadRequestError({ message: "Upload has not completed successfully" }),
-          );
-        }
-      }),
+  yield* pipe(
+    uploads,
+    Array.map((upload) =>
+      Match.value(upload).pipe(
+        Match.when(
+          ({ memberId: mid }) => mid !== memberId,
+          () =>
+            Effect.fail(new NotAllowedError({ message: "Upload does not belong to this member" })),
+        ),
+        Match.when(
+          ({ uploadLocation, locationId: lid }) => uploadLocation !== null || lid !== null,
+          () =>
+            Effect.fail(
+              new NotAllowedError({
+                message: "Upload is already associated with another location",
+              }),
+            ),
+        ),
+        Match.when(
+          ({ status }) => status !== "Uploaded",
+          () =>
+            Effect.fail(new BadRequestError({ message: "Upload has not completed successfully" })),
+        ),
+        Match.orElse(() => Effect.void),
+      ),
     ),
+    Effect.all,
   );
 
-  yield* Effect.all(
-    uploadIds.map((id) =>
-      tx.mutate.fileUpload.update({
-        id,
-        uploadLocation: location,
-        locationId,
-      }),
-    ),
+  yield* pipe(
+    uploadIds,
+    Array.map((id) => tx.mutate.fileUpload.update({ id, uploadLocation: location, locationId })),
+    Effect.all,
   );
 });
 
@@ -89,13 +92,10 @@ export const deleteAssociatedUploads = Effect.fn("utils.deleteAssociatedUploads"
     return;
   }
 
-  yield* Effect.all(
-    filesToMark.map((file) =>
-      tx.mutate.fileUpload.update({
-        id: file.id,
-        status: "MarkedForDeletion",
-      }),
-    ),
+  yield* pipe(
+    filesToMark,
+    Array.map((file) => tx.mutate.fileUpload.update({ id: file.id, status: "MarkedForDeletion" })),
+    Effect.all,
   );
 
   yield* Effect.annotateCurrentSpan({ count: filesToMark.length });

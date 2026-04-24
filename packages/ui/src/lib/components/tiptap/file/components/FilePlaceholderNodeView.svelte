@@ -4,7 +4,7 @@
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { onDestroy, onMount } from "svelte";
+  import { getAbortSignal } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
   import ActionButton from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveFile/ActionButton.svelte";
@@ -27,14 +27,11 @@
   invariant(mutationOptions, "Upload mutation options not found");
   const uploadMutation = createMutation(() => mutationOptions);
 
-  let abortController: AbortController | null = null;
+  const getFile = () => editor.storage.fileHandler?.pendingFiles.get(id);
 
-  const getFile = (): File | undefined => editor.storage.fileHandler?.pendingFiles.get(id);
-
-  const upload = (file: File) => {
-    abortController = new AbortController();
-    return uploadMutation.mutate(
-      { file, abortSignal: abortController.signal },
+  const upload = (file: File, abortSignal?: AbortSignal) =>
+    uploadMutation.mutate(
+      { file, abortSignal },
       {
         onSuccess: ({ id: uploadedId }) => {
           toast.success("File uploaded successfully");
@@ -53,31 +50,22 @@
         },
       },
     );
-  };
 
-  onMount(() => {
-    // Read-only renderers shouldn't drive uploads or react to missing state —
-    // only the editable instance owns the placeholder lifecycle.
+  $effect(() => {
     if (!editor.isEditable) return;
     const file = getFile();
     if (!file) {
-      // Placeholder rendered without a corresponding pending file (e.g. doc
-      // re-hydrated mid-upload). Drop the placeholder so it doesn't sit there
-      // forever, and surface what happened.
       toast.error("Upload state lost — please re-add the file", {
         description: title,
       });
       editor.commands.deleteFilePlaceholder(id);
       return;
     }
-    upload(file);
-  });
+    upload(file, getAbortSignal());
 
-  onDestroy(() => {
-    abortController?.abort();
-    if (editor.isEditable) {
+    return () => {
       editor.storage.fileHandler?.pendingFiles.delete(id);
-    }
+    };
   });
 
   const onRetry = () => {

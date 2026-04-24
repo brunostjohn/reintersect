@@ -1,6 +1,6 @@
 import { HttpApiBuilder, HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { GetFileCause, NotFoundError, S3Error } from "@reintersect/effect/errors";
+import { NotFoundError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
@@ -54,11 +54,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           key,
           cdn: "aphrodite",
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
-        }).pipe(
-          Effect.mapError(
-            () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
-          ),
-        );
+        });
 
         return HttpServerResponse.redirect(file, {
           status: 302,
@@ -80,7 +76,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const path = request.url.split("?")[0].replace("/asset/image/", "");
         const [id] = path.split("/");
 
-        yield* Effect.log(`Asset ID: ${id}`);
+        yield* Effect.annotateCurrentSpan("asset.id", id);
 
         if (!id) {
           return yield* Effect.fail(new NotFoundError({ message: "Asset not found" }));
@@ -109,11 +105,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           cdn: imageUpload.bucket,
           fileName: imageUpload.fileName,
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
-        }).pipe(
-          Effect.mapError(
-            () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
-          ),
-        );
+        });
 
         return HttpServerResponse.redirect(file, {
           status: 302,

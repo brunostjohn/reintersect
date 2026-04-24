@@ -4,7 +4,7 @@
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { onDestroy, onMount } from "svelte";
+  import { getAbortSignal } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
   import ActionButton from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveFile/ActionButton.svelte";
@@ -44,8 +44,6 @@
   invariant(mutationOptions, "Upload mutation options not found");
   const uploadMutation = createMutation(() => mutationOptions);
 
-  let abortController: AbortController | null = null;
-
   const getFile = (): File | undefined =>
     editor.storage.fileHandler?.pendingFiles.get(placeholderId);
 
@@ -55,10 +53,9 @@
     }
   };
 
-  const upload = (file: File) => {
-    abortController = new AbortController();
-    return uploadMutation.mutate(
-      { file, abortSignal: abortController.signal },
+  const upload = (file: File, abortSignal?: AbortSignal) =>
+    uploadMutation.mutate(
+      { file, abortSignal },
       {
         onSuccess: ({ id }) => {
           editor.commands.replaceImagePlaceholder(placeholderId, {
@@ -79,11 +76,8 @@
         },
       },
     );
-  };
 
-  onMount(() => {
-    // Read-only renderers shouldn't drive uploads or react to missing state —
-    // only the editable instance owns the placeholder lifecycle.
+  $effect(() => {
     if (!editor.isEditable) return;
     const file = getFile();
     if (!file) {
@@ -93,15 +87,12 @@
       editor.commands.deleteImagePlaceholder(placeholderId);
       return;
     }
-    upload(file);
-  });
+    upload(file, getAbortSignal());
 
-  onDestroy(() => {
-    abortController?.abort();
-    if (editor.isEditable) {
+    return () => {
       editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
       cleanupPreview();
-    }
+    };
   });
 
   const onRetry = () => {

@@ -2,16 +2,9 @@ import { RateLimiter } from "@effect/experimental";
 import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import {
-  GenericError,
-  GetFileCause,
-  NotFoundError,
-  RateLimitError,
-  S3Error,
-  S3UploadCause,
-} from "@reintersect/effect/errors";
+import { GenericError, NotFoundError, RateLimitError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
 import { CurrentOrgAndMember, OrgMiddlewareLive, PaidMiddlewareLive } from "@/middleware";
@@ -86,12 +79,6 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           file: fileBuffer,
           bucket: "aphrodite",
         }).pipe(
-          Effect.mapError(
-            (error) =>
-              new S3Error({
-                cause: new S3UploadCause({ originalError: Option.fromNullable(error) }),
-              }),
-          ),
           Effect.tapError(() =>
             db.fileUpload
               .update({
@@ -155,11 +142,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           key: file.objectUrl,
           cdn: "aphrodite",
           fileName: file.fileName,
-        }).pipe(
-          Effect.mapError(
-            () => new S3Error({ cause: new GetFileCause({ message: "Failed to get file" }) }),
-          ),
-        );
+        });
 
         return yield* Effect.succeed({ url, fileName: file.fileName, mimeType: file.mimeType });
       }),
