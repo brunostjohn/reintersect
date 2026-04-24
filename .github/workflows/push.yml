@@ -19,7 +19,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Cache Docker images 🐳
         uses: ScribeMD/docker-cache@0.5.0
@@ -28,14 +28,14 @@ jobs:
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Docker meta 🐳
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/reintersect/server
@@ -47,7 +47,7 @@ jobs:
         with:
           bun-version: "1.3.12"
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -179,7 +179,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Cache Docker images 🐳
         uses: ScribeMD/docker-cache@0.5.0
@@ -188,14 +188,14 @@ jobs:
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Docker meta 🐳
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/reintersect/worker
@@ -207,7 +207,7 @@ jobs:
         with:
           bun-version: "1.3.12"
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -218,7 +218,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -338,7 +338,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Cache Docker images 🐳
         uses: ScribeMD/docker-cache@0.5.0
@@ -347,14 +347,14 @@ jobs:
       - name: Set up Docker Buildx 🐳
         uses: useblacksmith/setup-docker-builder@v1
       - name: Login to GitHub Container Registry 🔑
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Docker meta 🐳
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: |
             ghcr.io/reintersect/mcp
@@ -366,7 +366,7 @@ jobs:
         with:
           bun-version: "1.3.12"
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -377,7 +377,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -513,12 +513,12 @@ jobs:
     name: Deploy monorepo 🚀
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - uses: oven-sh/setup-bun@v2
         name: Install Bun 🍯
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -529,7 +529,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -619,12 +619,12 @@ jobs:
           - os: blacksmith-32vcpu-ubuntu-2404
             platform: linux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Set up pnpm 📦
-        uses: pnpm/action-setup@v4.2.0
+        uses: pnpm/action-setup@v6.0.3
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
           cache: "pnpm"
