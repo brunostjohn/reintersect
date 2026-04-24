@@ -1,6 +1,6 @@
 import "@/sentry";
 
-import { DevTools, Reactivity } from "@effect/experimental";
+import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
@@ -27,6 +27,7 @@ import {
   AuthOAuthAuthorizationServer,
   AuthOAuthProtectedResource,
   BetterAuth,
+  FileApiLive,
   Health,
   InviteApiLive,
   InviteRPCLive,
@@ -51,6 +52,7 @@ import {
 import { AllRPCs } from "@/rpc";
 import { effectOpenTelemetry } from "@/sentry";
 import { BetterAuth as BetterAuthService, Zero } from "@/services";
+import { RateLimiterRedisLayer } from "@/services/rateLimiter";
 
 export type { Auth } from "@/auth";
 export { ac } from "@/auth/acl";
@@ -76,6 +78,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
   Layer.provide(
     Layer.mergeAll(
       AssetApiLive,
+      FileApiLive,
       MemberApiLive,
       OnboardingApiLive,
       OrganisationApiLive,
@@ -137,6 +140,7 @@ const LayersLive = Layer.mergeAll(
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
+  RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),

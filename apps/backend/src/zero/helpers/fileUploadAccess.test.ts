@@ -1,0 +1,262 @@
+// @ts-expect-error: vitest exists at runtime
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  FABIA_MEMBER_ID,
+  PrismaService,
+} from "@reintersect/database";
+import { NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
+import { Effect, Equal, Exit } from "effect";
+import { createAllDbsLayer, createFileUpload, testPostId } from "@/__test__";
+import { hasAccessToFile } from "@/utils/fileUploadAccess";
+
+describe("hasAccessToFile", () => {
+  it.effect(
+    "should allow owner to access own unassociated upload",
+    Effect.fn(
+      function* () {
+        const file = yield* createFileUpload();
+
+        const result = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should deny non-owner access to unassociated upload",
+    Effect.fn(
+      function* () {
+        const file = yield* createFileUpload();
+
+        const error = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: FABIA_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
+        ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should return NotFoundError for nonexistent file",
+    Effect.fn(
+      function* () {
+        const error = yield* hasAccessToFile({
+          fileId: "nonexistent-id",
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
+        ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should return NotFoundError for file with non-Uploaded status",
+    Effect.fn(
+      function* () {
+        const file = yield* createFileUpload({ status: "Pending" });
+
+        const error = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(error, Exit.fail(new NotFoundError({ message: "File not found" }))),
+        ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow team member to access file in a Post",
+    Effect.fn(
+      function* () {
+        const file = yield* createFileUpload({
+          uploadLocation: "Post",
+          locationId: testPostId(0),
+        });
+
+        const result = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should deny non-team-member access to file in a Post",
+    Effect.fn(
+      function* () {
+        const file = yield* createFileUpload({
+          uploadLocation: "Post",
+          locationId: testPostId(0),
+        });
+
+        // Fabia is NOT in the "frens" team where testPostId(0) lives
+        const error = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: FABIA_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            error,
+            Exit.fail(new NotAllowedError({ message: "You don't have access to this post" })),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow sender to access file in a Message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const messageId = createId();
+        yield* db.memberChatMessage.create({
+          data: {
+            id: messageId,
+            content: { type: "doc", content: [] },
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+        });
+        const file = yield* createFileUpload({
+          uploadLocation: "Message",
+          locationId: messageId,
+        });
+
+        const result = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: BRUNO_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow receiver to access file in a Message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const messageId = createId();
+        yield* db.memberChatMessage.create({
+          data: {
+            id: messageId,
+            content: { type: "doc", content: [] },
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+        });
+        const file = yield* createFileUpload({
+          uploadLocation: "Message",
+          locationId: messageId,
+        });
+
+        const result = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: FABIA_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should deny third party access to file in a Message",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const messageId = createId();
+        yield* db.memberChatMessage.create({
+          data: {
+            id: messageId,
+            content: { type: "doc", content: [] },
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+        });
+        const file = yield* createFileUpload({
+          uploadLocation: "Message",
+          locationId: messageId,
+        });
+
+        // Austin is neither sender nor receiver
+        const error = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: AUSTIN_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            error,
+            Exit.fail(
+              new NotFoundError({ message: "Message not found, or you don't have access to it" }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should allow team member to access file in a Comment via parent Post",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const commentId = createId();
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: commentId,
+            content: { type: "doc", content: [] },
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+        const file = yield* createFileUpload({
+          uploadLocation: "Comment",
+          locationId: commentId,
+        });
+
+        // Austin is in "frens" team (admin), so has access via the parent post
+        const result = yield* hasAccessToFile({
+          fileId: file.id,
+          memberId: AUSTIN_MEMBER_ID,
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.succeed(true));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

@@ -1,0 +1,37 @@
+model FileUpload {
+  id             String         @id @default(cuid())
+  fileName       String
+  mimeType       String
+  fileSize       Int
+  memberId       String
+  member         Member         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  uploadLocation UploadLocation?
+  locationId     String?
+  bucket         String
+  objectUrl      String
+  status         FileUploadStatus @default(Pending)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([id])
+  @@index([memberId])
+  @@index([status])
+  @@index([uploadLocation, locationId])
+  @@map("fileUploads")
+}
+
+enum UploadLocation {
+  Post
+  Comment
+  Message
+}
+ 
+enum FileUploadStatus {
+  Pending
+  Cancelled
+  MarkedForDeletion
+  Deleted
+  Uploaded
+  Pruned
+  Failed
+}

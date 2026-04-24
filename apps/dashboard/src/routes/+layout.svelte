@@ -69,7 +69,7 @@
       <RegistryProvider>
         <UrScreenSmallBestie />
         {@render children()}
-        {#if dev}
+        {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
           <DevToolsTrigger />
 
           {#if !page.route.id?.startsWith("/(app)")}

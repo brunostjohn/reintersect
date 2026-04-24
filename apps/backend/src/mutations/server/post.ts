@@ -1,15 +1,19 @@
-import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid, defer } from "@reintersect/effect/utils";
+import { assertCuid, defer, isValidTiptapContent } from "@reintersect/effect/utils";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { Effect, Option, Schema } from "effect";
 import { postClientMutators } from "@/mutations/client/post";
 import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { hasActiveTeamMemberBySession, isActiveTeamMemberBySession } from "@/zero/helpers";
+import {
+  associateUploads,
+  deleteAssociatedUploads,
+  hasActiveTeamMemberBySession,
+  isActiveTeamMemberBySession,
+} from "@/zero/helpers";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
@@ -38,9 +42,11 @@ export const postServerMutators = {
       const posthog = yield* PosthogService;
       const schedule = yield* BackgroundJobs;
 
-      const postTitle = yield* slugifyPostTitle(title as JSONContent);
+      const postTitle = yield* slugifyPostTitle(title);
 
       yield* assertPostIdValid(id, postTitle);
+
+      yield* isValidTiptapContent(content);
 
       yield* postClientMutators.create.effect({
         args: { title, content, teamSlug, id },
@@ -70,6 +76,8 @@ export const postServerMutators = {
         teamMemberId: teamMember.id,
         receiveNotifications: true,
       });
+
+      yield* associateUploads(memberId, "Post", id, content);
 
       yield* posthog.capture({
         distinctId: userId,
@@ -114,10 +122,20 @@ export const postServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
+      const comments = yield* tx.run(
+        builder.teamMessageBoardPostComment.where("postId", "=", postId),
+      );
+      const commentIds = comments.map((c) => c.id);
+
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
       });
+
+      yield* deleteAssociatedUploads("Post", postId);
+      if (commentIds.length > 0) {
+        yield* deleteAssociatedUploads("Comment", commentIds);
+      }
 
       yield* defer(
         schedule("remove-notifications", {

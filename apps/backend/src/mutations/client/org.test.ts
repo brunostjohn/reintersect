@@ -1,3 +1,4 @@
+// @ts-expect-error: vitest exists at runtime
 import { describe, expect, it } from "@effect/vitest";
 import {
   AUSTIN_MEMBER_ID,

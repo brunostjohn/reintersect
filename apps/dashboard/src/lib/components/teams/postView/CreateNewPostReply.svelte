@@ -4,7 +4,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import { useDebounce } from "runed";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useZero } from "$lib/components/zero";
@@ -19,6 +19,7 @@
 
   let isFocused = $state(false);
   let isEmpty = $state(true);
+  let canSend = $state(false);
   let previousIsEmpty = $state(true);
   const shouldStick = $derived(!isEmpty || (isEmpty && isFocused && !previousIsEmpty));
 
@@ -26,8 +27,15 @@
   const z = useZero();
 
   const updateReadyToSend = useDebounce(() => {
-    const newIsEmpty = editorRef?.isContentEmpty() ?? true;
+    if (!editorRef) {
+      isEmpty = true;
+      canSend = false;
+      return;
+    }
+
+    const { isEmpty: newIsEmpty, ready } = getContentStatus(editorRef.getContent() as JSONContent);
     isEmpty = newIsEmpty;
+    canSend = ready;
   }, 100);
 
   const handleSend = () => {
@@ -70,7 +78,7 @@
       onSend={handleSend}
       onAttachFile={attachFile}
       {isFocused}
-      readyToSend={!isEmpty}
+      readyToSend={canSend}
       class="ml-auto"
     />
   </div>

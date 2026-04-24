@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { cn } from "@reintersect/ui";
-  import { Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
@@ -34,6 +35,8 @@
 
   const handleSendMessage = async () => {
     if (editor?.isContentEmpty()) return;
+    const { ready } = getContentStatus(editor?.getContent() as JSONContent);
+    if (!ready) return;
 
     const trimmedContent = editor?.getTrimmedContent();
 
@@ -50,8 +53,7 @@
     try {
       await message.client;
     } catch (e) {
-      console.error("Failed to send message");
-      console.error(e);
+      standardErrorHandlerFactory("Failed to send message")(e);
     }
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
@@ -63,7 +65,9 @@
   let readyToSend = $state(false);
 
   const updateReadyToSend = useDebounce(() => {
-    readyToSend = !editor?.isContentEmpty();
+    if (!editor) return;
+    const { ready } = getContentStatus(editor.getContent() as JSONContent);
+    readyToSend = ready;
   }, 100);
 
   const handleKeyDown = (e: KeyboardEvent) => {

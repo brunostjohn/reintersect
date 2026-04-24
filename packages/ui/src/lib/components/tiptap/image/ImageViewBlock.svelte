@@ -1,34 +1,33 @@
-<script lang="ts" module>
-  const MAX_HEIGHT = 600;
-  const MIN_HEIGHT = 120;
-  const MIN_WIDTH = 120;
-</script>
-
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import Info from "@lucide/svelte/icons/info";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash from "@lucide/svelte/icons/trash";
   import Zoom from "svelte-medium-image-zoom";
   import { cn } from "$lib/utils";
   import "svelte-medium-image-zoom/dist/styles.css";
-  import { DEV } from "esm-env";
+  import type { DownloadMutationOptions } from "$lib/components/tiptap/file/fileHandler";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { getAllContexts } from "svelte";
   import {
     ActionButton,
     ActionWrapper,
     ImageActions,
-    ImageOverlay,
     ResizeHandle,
   } from "$lib/components/tiptap/image/components";
   import { useDragResize } from "$lib/components/tiptap/image/dragResize.svelte";
   import {
-    blobUrlToBase64,
+    MAX_IMAGE_HEIGHT,
+    MIN_IMAGE_HEIGHT,
+    MIN_IMAGE_WIDTH,
+  } from "$lib/components/tiptap/image/extension";
+  import {
     type ElementDimensions,
     type ImageState,
     isUrl,
   } from "$lib/components/tiptap/image/utils";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
-  import { normalizeUploadResponse } from "$lib/components/tiptap/utils";
+  import { API_URL, invariant } from "$lib/components/tiptap/utils";
+  import { BlurhashCanvas } from "$lib/components/ui/blurhash";
 
   const { editor, node, selected, updateAttributes }: NodeViewProps = $props();
 
@@ -36,29 +35,31 @@
     src: initialSrc,
     width: initialWidth,
     height: initialHeight,
-    fileName,
+    title,
+    blurhash,
   } = $derived(node.attrs);
 
-  let newSrc = $state<string | undefined>();
-  const imageSrc = $derived(newSrc ?? initialSrc);
+  const imageSrc = $derived(
+    initialSrc?.startsWith("blob:") ? initialSrc : `${API_URL}/asset/image/${initialSrc}/${title}`,
+  );
+
+  let imageStatus = $state<"loading" | "loaded" | "error">("loading");
+
+  const onImageLoad = () => {
+    imageStatus = "loaded";
+  };
+
+  const onImageError = () => {
+    imageStatus = "error";
+  };
 
   let modifiedHeight = $state<number | undefined>(undefined);
-  const imageHeight = $derived(modifiedHeight ?? initialHeight);
+  const imageHeight = $derived(modifiedHeight ?? (initialHeight || MIN_IMAGE_HEIGHT));
 
   let modifiedWidth = $state<number | undefined>(undefined);
-  const imageWidth = $derived(modifiedWidth ?? initialWidth);
-
-  let uploadAttempted = false;
-
-  const initSrc = $derived.by(() => {
-    if (typeof initialSrc === "string") {
-      return initialSrc;
-    }
-    return initialSrc.src;
-  });
+  const imageWidth = $derived(modifiedWidth ?? (initialWidth || MIN_IMAGE_WIDTH));
 
   let imageState = $state<Omit<ImageState, "src" | "naturalSize">>({
-    isServerUploading: false,
     imageLoaded: false,
     isZoomed: false,
     error: false,
@@ -68,22 +69,37 @@
 
   let activeResizeHandle = $state<"left" | "right" | null>(null);
 
+  const showBlurhash = $derived(Boolean(blurhash) && imageStatus === "loading");
+
   const onDimensionsChange = ({ width, height }: ElementDimensions) => {
-    updateAttributes({ width, height });
+    updateAttributes({ width: Math.round(width), height: Math.round(height) });
   };
 
   const aspectRatio = $derived(imageWidth / imageHeight);
-  const maxWidth = $derived(MAX_HEIGHT * aspectRatio);
+  const maxWidth = $derived(MAX_IMAGE_HEIGHT * aspectRatio);
   const containerMaxWidth = $derived(
     containerRef
       ? parseFloat(getComputedStyle(containerRef).getPropertyValue("--editor-width"))
       : Infinity,
   );
 
-  const isLink = $derived(isUrl(initialSrc));
+  const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
 
-  const onDownload = () =>
-    editor.commands.downloadImage({ src: node.attrs.src, alt: node.attrs.alt });
+  const uploadProvider = getAllContexts().get("uploadProvider");
+  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
+    | DownloadMutationOptions
+    | undefined;
+  invariant(downloadMutationOptions, "Download mutation options not found");
+  const downloadMutation = createMutation(() => downloadMutationOptions);
+
+  const onDownload = async () => {
+    const data = await downloadMutation.mutateAsync(initialSrc);
+    const a = document.createElement("a");
+    a.href = data.url;
+    a.download = data.fileName;
+    a.click();
+  };
+
   const onCopy = () => editor.commands.copyImage({ src: node.attrs.src });
   const onCopyLink = () => editor.commands.copyLink({ src: node.attrs.src });
   const onRemoveImg = () =>
@@ -108,8 +124,8 @@
     contentHeight: imageHeight,
     gridInterval: 0.1,
     onDimensionsChange,
-    minWidth: MIN_WIDTH,
-    minHeight: MIN_HEIGHT,
+    minWidth: MIN_IMAGE_WIDTH,
+    minHeight: MIN_IMAGE_HEIGHT,
     maxWidth: containerMaxWidth > 0 ? containerMaxWidth : maxWidth,
   }));
 
@@ -126,7 +142,7 @@
 
     modifiedHeight = initialDisplayHeight;
     modifiedWidth = initialDisplayWidth;
-    imageState.imageLoaded = true;
+    imageStatus = "loaded";
 
     // Update dragResize with actual image dimensions if they weren't set initially
     if (!(initialWidth && initialHeight)) {
@@ -144,11 +160,6 @@
     });
   };
 
-  const handleImageError = () => {
-    imageState.error = true;
-    imageState.imageLoaded = true;
-  };
-
   const handleResizeStart = (direction: "left" | "right") => (event: PointerEvent) => {
     activeResizeHandle = direction;
     dragResize.initiateResize(direction)(event);
@@ -163,60 +174,6 @@
       handleResizeEnd();
     }
   });
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const handleImage = async () => {
-    if (!initSrc.startsWith("blob:") || uploadAttempted) {
-      return;
-    }
-
-    uploadAttempted = true;
-    const imageExtension = editor.options.extensions.find((ext) => ext.name === "image");
-    const { uploadFn } = imageExtension?.options ?? {};
-
-    if (!uploadFn) {
-      try {
-        const base64 = await blobUrlToBase64(initSrc);
-        newSrc = base64;
-        updateAttributes({ src: base64 });
-      } catch {
-        imageState = {
-          ...imageState,
-          error: true,
-        };
-      }
-      return;
-    }
-
-    try {
-      imageState = {
-        ...imageState,
-        isServerUploading: true,
-      };
-      const response = await fetch(initSrc);
-      const blob = await response.blob();
-      const file = new File([blob], fileName, { type: blob.type });
-
-      const url = await uploadFn(file, editor);
-      const normalizedData = normalizeUploadResponse(url);
-
-      imageState = {
-        ...imageState,
-        ...normalizedData,
-        isServerUploading: false,
-      };
-
-      updateAttributes(normalizedData);
-    } catch (error) {
-      if (DEV) console.error(error);
-
-      imageState = {
-        ...imageState,
-        error: true,
-        isServerUploading: false,
-      };
-    }
-  };
 </script>
 
 <NodeViewWrapper
@@ -225,8 +182,8 @@
   class="relative text-center leading-none"
 >
   <div
-    class="group/node-image relative rounded-md object-contain"
-    style={`max-width: min(${maxWidth}px, 100%); width: ${dragResize.currentWidth}px; max-height: ${MAX_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
+    class="group/node-image relative rounded-md object-contain p-2"
+    style={`max-width: min(${maxWidth}px, 100%); width: ${dragResize.currentWidth}px; max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
     <div
       class={cn("relative flex h-full cursor-default flex-col items-center gap-2 rounded", {
@@ -235,29 +192,39 @@
     >
       <div class="h-full">
         <div class="relative h-full">
-          {#if imageState.isServerUploading && !imageState.error}
-            <div class="absolute inset-0 flex items-center justify-center">
-              <LoaderCircle class="size-7 animate-spin" />
-            </div>
-          {/if}
-
-          {#if imageState.error}
+          {#if imageStatus === "error"}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
               <Info class="size-8 text-destructive" />
               <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
             </div>
           {/if}
 
+          {#if showBlurhash}
+            <div
+              class={cn("relative h-full w-full overflow-hidden", {
+                "opacity-0": imageStatus !== "loaded" && !showBlurhash,
+              })}
+            >
+              <BlurhashCanvas
+                hash={blurhash}
+                show={showBlurhash}
+                width={dragResize.currentWidth}
+                height={dragResize.currentHeight}
+                class="absolute left-1/2 top-0 -translate-x-1/2 rounded object-contain"
+              />
+            </div>
+          {/if}
+
           <Zoom is_zoomed={imageState.isZoomed} on_zoom_change={onViewClick}>
             <img
               class={cn("h-auto rounded object-contain transition-shadow", {
-                "opacity-0": !imageState.imageLoaded || imageState.error,
+                "opacity-0": imageStatus !== "loaded",
               })}
-              style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_WIDTH}px; max-height: ${MAX_HEIGHT}px;`}
+              style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_IMAGE_WIDTH}px; max-height: ${MAX_IMAGE_HEIGHT}px;`}
               width={dragResize.currentWidth}
               height={dragResize.currentHeight}
               src={imageSrc}
-              onerror={handleImageError}
+              onerror={onImageError}
               onload={handleImageLoad}
               alt={node.attrs.alt || ""}
               title={node.attrs.title || ""}
@@ -265,11 +232,7 @@
             >
           </Zoom>
 
-          {#if imageState.isServerUploading}
-            <ImageOverlay />
-          {/if}
-
-          {#if editor.isEditable && imageState.imageLoaded && !imageState.error && !imageState.isServerUploading}
+          {#if editor.isEditable && imageStatus === "loaded"}
             <ResizeHandle
               onpointerdown={handleResizeStart("left")}
               class={cn("left-1", {
@@ -286,7 +249,7 @@
             />
           {/if}
 
-          {#if imageState.error}
+          {#if imageStatus === "error"}
             <ActionWrapper>
               <ActionButton tooltip="Remove image" onclick={onRemoveImg}
                 ><Trash className="size-4" /></ActionButton
@@ -294,7 +257,7 @@
             </ActionWrapper>
           {/if}
 
-          {#if !(dragResize.isResizing || imageState.error || imageState.isServerUploading)}
+          {#if !dragResize.isResizing && imageStatus === "loaded"}
             <ImageActions
               {shouldMerge}
               {isLink}

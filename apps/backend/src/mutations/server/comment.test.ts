@@ -1,3 +1,4 @@
+// @ts-expect-error: vitest exists at runtime
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
@@ -10,9 +11,103 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { Effect } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
+import { InvalidTiptapContentError } from "@reintersect/effect/errors";
+import { IdError } from "@reintersect/effect/utils";
+import { Effect, Equal, Exit } from "effect";
+import {
+  createFileUpload,
+  createServerTestLayer,
+  emptyContent,
+  filePlaceholderContent,
+  MockConfigProvider,
+  runMutator,
+  validParagraphContent,
+} from "@/__test__";
 import { commentServerMutators } from "@/mutations/server/comment";
+
+describe("[zero.server] comment.create", () => {
+  it.effect(
+    "should fail with invalid CUID for id",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: "not-a-valid-cuid",
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(result).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should fail with InvalidTiptapContentError for empty content",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: createId(),
+            postId: testPostId(0),
+            content: emptyContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(new InvalidTiptapContentError({ message: "Content is empty" })),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should fail with InvalidTiptapContentError for content with placeholder nodes",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: createId(),
+            postId: testPostId(0),
+            content: filePlaceholderContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(new InvalidTiptapContentError({ message: "Content has placeholder nodes" })),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
 
 describe("[zero.server] comment.create — top commenters scheduling", () => {
   it.effect(
@@ -25,7 +120,7 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
           args: {
             id: createId(),
             postId: testPostId(0),
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -70,7 +165,7 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
           args: {
             id: createId(),
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -95,6 +190,57 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
   );
 });
 
+describe("[zero.server] comment.delete", () => {
+  it.effect(
+    "should mark uploads as MarkedForDeletion on comment.delete",
+    Effect.fn(
+      function* () {
+        // First create a comment via the create mutator
+        const commentId = createId();
+        const createResult = yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: commentId,
+            postId: testPostId(0),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(createResult)).toBe(true);
+
+        // Create a file upload associated with the comment
+        const fileUpload = yield* createFileUpload({
+          uploadLocation: "Comment",
+          locationId: commentId,
+        });
+
+        // Delete the comment
+        const deleteResult = yield* runMutator(commentServerMutators.delete, {
+          args: { id: commentId },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(deleteResult)).toBe(true);
+
+        // Verify file is marked for deletion
+        const db = yield* PrismaService;
+        const updated = yield* db.fileUpload.findUnique({ where: { id: fileUpload.id } });
+        expect(updated?.status).toBe("MarkedForDeletion");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
 describe("[zero.server] comment.delete — top commenters scheduling", () => {
   it.effect(
     "should schedule immediate recompute when deleted author is in top 3",
@@ -110,7 +256,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
           data: {
             id: commentId,
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             authorId: BRUNO_MEMBER_ID,
           },
         });
@@ -162,7 +308,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
           data: {
             id: commentId,
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             authorId: BRUNO_MEMBER_ID,
           },
         });

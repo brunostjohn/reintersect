@@ -1,0 +1,102 @@
+import { expect } from "@playwright/test";
+import {
+  addMemberToCircle,
+  attachFile,
+  deleteCircle,
+  fillEditor,
+  makeCircle,
+  shortId,
+  test,
+  testFilePath,
+  testImagePath,
+} from "$e2e/fixtures";
+
+test.describe("File uploads in posts", () => {
+  let circle = "";
+  let circleName = "";
+
+  test.beforeAll(async ({ adminPage }) => {
+    ({ slug: circle, name: circleName } = await makeCircle({ page: adminPage }));
+    await addMemberToCircle({ page: adminPage, circleSlug: circle });
+  });
+
+  test.afterAll(async ({ adminPage }) => {
+    await deleteCircle({ page: adminPage, name: circleName, slug: circle });
+  });
+
+  test("admin can create a post with an image attachment", async ({ adminPage }) => {
+    await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
+
+    await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
+    await adminPage.getByTestId("circleComposerButton").click();
+    await adminPage.getByRole("dialog").waitFor();
+
+    const titleEditor = adminPage.getByTestId("titleEditor");
+    const title = `Image Upload ${shortId()}`;
+
+    await fillEditor({ locator: titleEditor, text: title });
+
+    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
+
+    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
+
+    await expect(adminPage.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
+  });
+
+  test("admin can create a post with a file attachment", async ({ adminPage }) => {
+    await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
+
+    await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
+    await adminPage.getByTestId("circleComposerButton").click();
+    await adminPage.getByRole("dialog").waitFor();
+
+    const titleEditor = adminPage.getByTestId("titleEditor");
+    const title = `File Upload ${shortId()}`;
+
+    await fillEditor({ locator: titleEditor, text: title });
+
+    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    await attachFile({ page: adminPage, filePath: testFilePath, attachButton });
+
+    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
+
+    await expect(adminPage.getByText("test-file.txt")).toBeVisible();
+    await expect(adminPage.getByText("41 B")).toBeVisible();
+  });
+
+  test("file in a post is visible to another circle member", async ({ adminPage, userPage }) => {
+    await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
+
+    await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
+    await adminPage.getByTestId("circleComposerButton").click();
+    await adminPage.getByRole("dialog").waitFor();
+
+    const titleEditor = adminPage.getByTestId("titleEditor");
+    const title = `Cross-user Upload ${shortId()}`;
+
+    await fillEditor({ locator: titleEditor, text: title });
+
+    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
+
+    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
+
+    const postUrl = adminPage.url();
+    await userPage.goto(postUrl, { waitUntil: "load" });
+
+    await expect(userPage.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
+  });
+});

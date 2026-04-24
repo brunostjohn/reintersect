@@ -54,6 +54,7 @@
     "test:ci": "vitest run --passWithNoTests"
   },
   "devDependencies": {
+    "@effect/vitest": "catalog:",
     "@typescript/native-preview": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
@@ -102,6 +103,7 @@
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",
+    "@reintersect/ui": "workspace:*",
     "resend": "catalog:",
     "expo-server-sdk": "catalog:"
   }

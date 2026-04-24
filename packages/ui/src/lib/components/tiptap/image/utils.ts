@@ -1,3 +1,6 @@
+import { encode } from "blurhash";
+import { DEV } from "esm-env";
+
 export type UploadReturnType =
   | string
   | {
@@ -15,7 +18,6 @@ export type ElementDimensions = { width: number; height: number };
 
 export interface ImageState {
   src: string;
-  isServerUploading: boolean;
   imageLoaded: boolean;
   isZoomed: boolean;
   error: boolean;
@@ -25,14 +27,19 @@ export interface ImageState {
 export type FileValidationOptions = {
   allowedMimeTypes: string[];
   maxFileSize?: number;
-  allowBase64: boolean;
+  /** When omitted or false, base64/data: inputs are rejected. */
+  allowBase64?: boolean;
 };
 
 export type FileInput = File | { src: string | File; alt?: string; title?: string };
 
+export interface IsUrlOptions {
+  requireHostname: boolean;
+  allowBase64?: boolean;
+}
 export const isUrl = (
   text: string,
-  options: { requireHostname: boolean; allowBase64?: boolean } = {
+  options: IsUrlOptions = {
     requireHostname: false,
   },
 ): boolean => {
@@ -62,9 +69,13 @@ export const isUrl = (
   }
 };
 
+export interface SanitizeUrlOptions {
+  allowBase64?: boolean;
+}
+
 export const sanitizeUrl = (
   url: string | null | undefined,
-  options: { allowBase64?: boolean } = {},
+  options: SanitizeUrlOptions = {},
 ): string | undefined => {
   if (!url) return undefined;
 
@@ -99,6 +110,75 @@ export const blobUrlToBase64 = async (blobUrl: string): Promise<string> => {
 };
 
 export const randomId = (): string => Math.random().toString(36).slice(2, 11);
+
+const loadImage = (src: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = (...args: unknown[]) => reject(args);
+    img.src = src;
+  });
+
+export const blurhashImageFile = async (file: File) => {
+  try {
+    const imageUrl = URL.createObjectURL(file);
+    const result = await encodeImageToBlurhash(imageUrl);
+    URL.revokeObjectURL(imageUrl);
+    return result;
+  } catch (error) {
+    if (DEV) {
+      console.error("Failed to process image", error);
+    }
+    return undefined;
+  }
+};
+
+// Cap the longest side of the canvas used to compute the blurhash. Blurhash
+// only consumes a tiny downsampled view, so decoding a full-resolution bitmap
+// for a large photo wastes hundreds of MB of memory for nothing.
+const BLURHASH_MAX_DIMENSION = 128;
+const BLURHASH_X_COMPONENTS = 4;
+const BLURHASH_Y_COMPONENTS = 4;
+
+export const encodeImageToBlurhash = async (
+  imageUrl: string,
+): Promise<{ hash: string; width: number; height: number }> => {
+  const image = await loadImage(imageUrl);
+  const longestSide = Math.max(image.width, image.height) || 1;
+  const scale = Math.min(1, BLURHASH_MAX_DIMENSION / longestSide);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not get canvas 2d context");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const hash = encode(
+    data,
+    canvas.width,
+    canvas.height,
+    BLURHASH_X_COMPONENTS,
+    BLURHASH_Y_COMPONENTS,
+  );
+  // Return the original natural dimensions so callers can size previews
+  // accurately — the canvas is only a sampling buffer for the hash.
+  return { hash, width: image.width, height: image.height };
+};
+
+/** Decode a data URL (e.g. from readAsDataURL) into a File with correct binary content. */
+export const dataUrlToFile = (dataUrl: string, fileName: string): File => {
+  const [header, base64Data] = dataUrl.split(",");
+  const mimeMatch = header.match(/^data:([^;]+);/);
+  const mimeType = mimeMatch ? mimeMatch[1] : "application/octet-stream";
+  const byteCharacters = atob(base64Data);
+  const byteArray = new Uint8Array(byteCharacters.length);
+  for (let i = 0; i < byteCharacters.length; i++) {
+    byteArray[i] = byteCharacters.charCodeAt(i);
+  }
+  const blob = new Blob([byteArray], { type: mimeType });
+  return new File([blob], fileName, { type: mimeType });
+};
 
 export const fileToBase64 = (file: File | Blob): Promise<string> =>
   new Promise((resolve, reject) => {

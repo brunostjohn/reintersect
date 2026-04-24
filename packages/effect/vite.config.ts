@@ -10,7 +10,7 @@ export default defineConfig({
     sourcemap: true,
   },
   test: {
-    include: ["tests/**/*.test.ts"],
+    include: ["src/**/*.test.ts"],
     testTimeout: 30_000,
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "../../test-results/effect.xml" } : undefined,

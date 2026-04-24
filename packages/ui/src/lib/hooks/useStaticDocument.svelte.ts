@@ -14,17 +14,27 @@ export interface StaticDocumentConfig {
   contexts: Contexts;
 }
 
-export const useStaticDocument = (getConfig: () => StaticDocumentConfig) => {
-  const html = $derived(() => {
-    const { content, type, config, contexts } = getConfig();
-    if (!content) return "";
-    return renderToHTMLString({
-      content,
-      extensions: getExtensions(type, contexts, config),
-    });
-  });
+class StaticDocument {
+  #getOptions: () => StaticDocumentConfig;
+  html = $state("");
 
-  return {
-    html,
-  };
-};
+  constructor(options: () => StaticDocumentConfig) {
+    this.#getOptions = options;
+
+    $effect(() => {
+      const { content, type, config, contexts } = this.#getOptions();
+      if (!content) {
+        this.html = "";
+        return;
+      }
+
+      this.html = renderToHTMLString({
+        content,
+        extensions: getExtensions(type, contexts, config),
+      });
+    });
+  }
+}
+
+export const useStaticDocument = (options: () => StaticDocumentConfig) =>
+  new StaticDocument(options);

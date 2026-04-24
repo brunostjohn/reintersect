@@ -1,6 +1,5 @@
 import type { Extensions, JSONContent } from "@tiptap/core";
-import type { UploadReturnType } from "$lib/components/tiptap/image/utils";
-import { randomId } from "$lib/components/tiptap/image/utils";
+import { DEV } from "esm-env";
 
 export const appendIf = (condition: boolean, ...args: Extensions) => {
   if (condition) {
@@ -19,11 +18,6 @@ export const invariant: Invariant = (condition: unknown, msg?: string) => {
 
 export const runIfFn = <T>(value: T | ((...args: unknown[]) => T), ...args: unknown[]): T =>
   typeof value === "function" ? (value as (...args: unknown[]) => T)(...args) : value;
-
-export const normalizeUploadResponse = (res: UploadReturnType) => ({
-  src: typeof res === "string" ? res : res.src,
-  id: typeof res === "string" ? randomId() : res.id,
-});
 
 const ACCEPTED_TYPES = ["paragraph", "text", "hardBreak"];
 
@@ -131,25 +125,8 @@ export const trimJsonContent = (content: JSONContent) => {
   };
 };
 
-const INTERACTIVE_NODES = ["image", "codeBlock"] as const;
-
-export const hasInteractiveNode = (content: JSONContent) => {
-  if (!content?.content) return false;
-
-  for (const node of content.content) {
-    if (node.type && INTERACTIVE_NODES.includes(node.type as (typeof INTERACTIVE_NODES)[number])) {
-      return true;
-    }
-
-    if (node.content) {
-      const html = hasInteractiveNode(node);
-      if (html) {
-        return true;
-      }
-    }
-  }
-  return false;
-};
+const INTERACTIVE_NODES = ["image", "codeBlock", "file"] as const;
+export const hasInteractiveNode = (content: JSONContent) => hasNode(content, INTERACTIVE_NODES);
 
 export const hasMarks = (
   content: JSONContent | null | undefined,
@@ -160,6 +137,19 @@ export const hasMarks = (
   for (const node of content.content) {
     if (node.content && hasMarks(node, marksToCheck)) return true;
     if (node.marks?.some((m) => marksToCheck.includes(m.type))) return true;
+  }
+  return false;
+};
+
+export const hasNode = (content: JSONContent, type: string | readonly string[]) => {
+  if (!content?.content) return false;
+  for (const node of content.content) {
+    if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
+      return true;
+    }
+    if (node.content && hasNode(node, type)) {
+      return true;
+    }
   }
   return false;
 };
@@ -181,4 +171,41 @@ export const stripMarks = (content: JSONContent, marksToStrip: readonly string[]
   }
 
   return node;
+};
+
+export const getMatchingNodes = (node: JSONContent, type: string | readonly string[]) => {
+  const nodes: JSONContent[] =
+    node.content?.flatMap((child) => getMatchingNodes(child, type)) ?? [];
+  if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
+    nodes.push(node);
+  }
+  return nodes;
+};
+
+const PLACEHOLDER_NODES = ["filePlaceholder", "imagePlaceholder"] as const;
+export const hasPlaceholderNode = (content: JSONContent) => hasNode(content, PLACEHOLDER_NODES);
+
+export const getContentStatus = (content: JSONContent) => {
+  const isEmpty = isEmptyContent(content);
+  const hasPlaceholder = hasPlaceholderNode(content);
+  const hasInteractive = hasInteractiveNode(content);
+  const ready = !(isEmpty || hasPlaceholder);
+
+  return { isEmpty, hasPlaceholder, hasInteractive, ready };
+};
+
+const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
+  const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string;
+  if (subdomain === "production")
+    return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
+  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+};
+
+export const API_URL = DEV
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
+  : resolveRootSubdomain("api");
+
+export const getRedirectUrl = (type: string, id: string) => {
+  if (!id) return undefined;
+  return `${API_URL}/asset/${type}/${id}`;
 };

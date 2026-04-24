@@ -6,6 +6,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
 } from "./comment";
+export { associateUploads, deleteAssociatedUploads } from "./files";
 export { isActive, isActiveMemberByUserId, isAdminOrOwner, isMember, isMemberFull } from "./member";
 export {
   OptionalPaginationArgs,

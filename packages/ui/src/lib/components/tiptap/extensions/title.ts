@@ -22,7 +22,6 @@ export const getTitleExtensions = (config: ExtensionConfig) => {
     editorId = "",
     onEscapeStart,
     onEscapeEnd,
-    contexts,
   } = config;
 
   return [

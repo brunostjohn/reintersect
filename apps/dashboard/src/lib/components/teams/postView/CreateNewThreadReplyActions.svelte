@@ -17,7 +17,7 @@
   const { onSend, onAttachFile, isFocused, readyToSend, class: className }: Props = $props();
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused) {
+    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused && readyToSend) {
       e.preventDefault();
       handleSend();
     }

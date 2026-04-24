@@ -1,7 +1,5 @@
 <script lang="ts" module>
-  import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
   import Download from "@lucide/svelte/icons/download";
-  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Link2 from "@lucide/svelte/icons/link-2";
   import Scaling from "@lucide/svelte/icons/scaling";
 
@@ -16,11 +14,11 @@
       icon: Download,
       tooltip: "Download image",
     },
-    {
-      key: "onCopy",
-      icon: ClipboardCopy,
-      tooltip: "Copy image to clipboard",
-    },
+    // {
+    //   key: "onCopy",
+    //   icon: ClipboardCopy,
+    //   tooltip: "Copy image to clipboard",
+    // },
     {
       key: "onCopyLink",
       icon: Link2,
@@ -37,10 +35,11 @@
 </script>
 
 <script lang="ts">
-  import ActionButton from "$lib/components/tiptap/image/components/ActionButton.svelte";
-  import ActionWrapper from "$lib/components/tiptap/image/components/ActionWrapper.svelte";
+  import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Dropdown } from "$lib/components/ui";
   import { cn } from "$lib/utils";
+  import ActionButton from "./ActionButton.svelte";
+  import ActionWrapper from "./ActionWrapper.svelte";
 
   interface ImageActionsProps {
     shouldMerge?: boolean;
