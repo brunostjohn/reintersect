@@ -46,7 +46,8 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         const { getFile } = yield* S3Service;
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const key = request.url.replace("/asset/banner/", "");
+        // Strip query string before parsing the path to avoid it leaking into the key
+        const key = request.url.split("?")[0].replace("/asset/banner/", "");
 
         yield* memberHasAccessToAsset(member.id, key);
 

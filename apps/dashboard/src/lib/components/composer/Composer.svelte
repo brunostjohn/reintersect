@@ -196,7 +196,10 @@
     isPending = true;
 
     const title = titleEditorRef.getTrimmedContent();
-    if (!title) return;
+    if (!title) {
+      isPending = false;
+      return;
+    }
 
     const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
       lower: true,
@@ -214,7 +217,10 @@
       }),
     );
 
-    const result = await server;
+    const result = await server.catch((error) => {
+      isPending = false;
+      return { type: "error" as const, error };
+    });
     isPending = false;
 
     const teamSlug = selectedTeam.current;
