@@ -4,7 +4,7 @@
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { getAbortSignal } from "svelte";
+  import { getAbortSignal, onDestroy, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "$lib/components/tiptap/NodeViewWrapper.svelte";
   import ActionButton from "$lib/components/tiptap/SvelteRenderer/nodes/InteractiveFile/ActionButton.svelte";
@@ -78,21 +78,17 @@
     );
 
   $effect(() => {
-    if (!editor.isEditable) return;
-    const file = getFile();
-    if (!file) {
-      toast.error("Upload state lost — please re-add the image", {
-        description: title,
-      });
-      editor.commands.deleteImagePlaceholder(placeholderId);
-      return;
-    }
-    upload(file, getAbortSignal());
-
-    return () => {
-      editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
-      cleanupPreview();
-    };
+    untrack(() => {
+      if (!editor.isEditable) return;
+      const file = getFile();
+      if (!file) {
+        toast.error("Upload state lost — please re-add the image", {
+          description: title,
+        });
+        return;
+      }
+      upload(file, getAbortSignal());
+    });
   });
 
   const onRetry = () => {
