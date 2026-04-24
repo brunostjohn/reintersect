@@ -795,6 +795,9 @@ patchedDependencies:
   '@better-auth/stripe':
     hash: a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128
     path: patches/@better-auth__stripe.patch
+  '@effect/experimental':
+    hash: 564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c
+    path: patches/@effect__experimental.patch
   '@egoist/tipc':
     hash: bcd0d85c42de5139a6766921e4070b4325777adfea71489580c20a8826d31352
     path: patches/@egoist__tipc.patch
@@ -916,22 +919,22 @@ importers:
         version: 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.1.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.1.0)))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.1.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.1.0)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(nanostores@1.1.1)
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(stripe@20.2.0(@types/node@25.5.0))
+        version: 1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(stripe@20.2.0(@types/node@25.5.0))
       '@better-fetch/fetch':
         specifier: 'catalog:'
         version: 1.1.21
       better-auth:
         specifier: 1.5.4
-        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call:
         specifier: 1.3.2
         version: 1.3.2(zod@3.25.76)
@@ -974,16 +977,16 @@ importers:
         version: 3.749.0
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))
       '@better-auth/electron':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(conf@15.1.0)(electron@39.2.7)
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(conf@15.1.0)(electron@39.2.7)
       '@effect/cluster':
         specifier: 'catalog:'
-        version: 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/opentelemetry':
         specifier: 'catalog:'
         version: 0.61.0(@effect/platform@0.94.5(effect@3.19.18))(@opentelemetry/api@1.9.0)(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-logs@0.208.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-metrics@2.2.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-node@2.2.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-web@2.2.0(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
@@ -992,25 +995,25 @@ importers:
         version: 0.94.5(effect@3.19.18)
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 0.87.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.87.1(e53519a384183087c9be8c9af482e292)
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 0.104.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.104.1(e53519a384183087c9be8c9af482e292)
       '@effect/rpc':
         specifier: 'catalog:'
         version: 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 0.27.0(effect@3.19.18)(vitest@4.1.0)
       '@effect/workflow':
         specifier: 'catalog:'
-        version: 0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.3.14
@@ -1241,7 +1244,7 @@ importers:
         version: 6.9.1(@react-email/render@2.0.4(react-dom@19.1.0(react@19.1.0))(react@19.1.0))
       rivetkit:
         specifier: 'catalog:'
-        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))(ws@8.20.0)
+        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))(ws@8.20.0)
       slugify:
         specifier: 'catalog:'
         version: 1.6.6
@@ -1299,19 +1302,19 @@ importers:
         version: 3.0.8
       '@effect/ai':
         specifier: 'catalog:'
-        version: 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-anthropic':
         specifier: 'catalog:'
-        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openai':
         specifier: 'catalog:'
-        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openrouter':
         specifier: 'catalog:'
-        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/language-service':
         specifier: 'catalog:'
         version: 0.56.0
@@ -1323,22 +1326,22 @@ importers:
         version: 0.94.5(effect@3.19.18)
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 0.87.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.87.1(e53519a384183087c9be8c9af482e292)
       '@effect/rpc':
         specifier: 'catalog:'
         version: 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 0.27.0(effect@3.19.18)(vitest@4.1.0)
       '@effect/workflow':
         specifier: 'catalog:'
-        version: 0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@openrouter/ai-sdk-provider':
         specifier: 'catalog:'
         version: 2.2.5(ai@6.0.116(patch_hash=27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2)(zod@4.3.6))(zod@4.3.6)
@@ -1471,13 +1474,13 @@ importers:
         version: 4.24.0
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 0.87.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.87.1(e53519a384183087c9be8c9af482e292)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 0.27.0(effect@3.19.18)(vitest@4.1.0)
@@ -1577,7 +1580,7 @@ importers:
         version: 1.0.0-next.21(elysia@1.3.1(exact-mirror@0.2.3(@sinclair/typebox@0.34.41))(file-type@16.5.4)(typescript@5.9.3))
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
       '@effect/language-service':
         specifier: 'catalog:'
         version: 0.56.0
@@ -2089,7 +2092,7 @@ importers:
     devDependencies:
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)
@@ -2222,22 +2225,22 @@ importers:
     devDependencies:
       '@effect/ai':
         specifier: 'catalog:'
-        version: 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-anthropic':
         specifier: 'catalog:'
-        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openai':
         specifier: 'catalog:'
-        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openrouter':
         specifier: 'catalog:'
-        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/cluster':
         specifier: 'catalog:'
-        version: 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/language-service':
         specifier: 'catalog:'
         version: 0.56.0
@@ -2249,25 +2252,25 @@ importers:
         version: 0.94.5(effect@3.19.18)
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 0.87.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.87.1(e53519a384183087c9be8c9af482e292)
       '@effect/platform-node':
         specifier: 'catalog:'
-        version: 0.104.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.104.1(e53519a384183087c9be8c9af482e292)
       '@effect/rpc':
         specifier: 'catalog:'
         version: 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/vitest':
         specifier: 'catalog:'
         version: 0.27.0(effect@3.19.18)(vitest@4.1.0)
       '@effect/workflow':
         specifier: 'catalog:'
-        version: 0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(@cfworker/json-schema@4.1.1)(zod@4.3.5)
@@ -2372,7 +2375,7 @@ importers:
         version: 6.0.1(babel-plugin-react-compiler@1.0.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       better-auth:
         specifier: 1.5.4
-        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(a93ed6a25958b1754dd09cc03e1e87bd)
+        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(99806d2688e7db5e5ea10dd52b0be6e8)
       bun-plugin-pino:
         specifier: 'catalog:'
         version: 1.4.0(typescript@5.9.3)
@@ -2430,25 +2433,25 @@ importers:
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))
       '@better-auth/expo':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.2.0)))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.2.0)))
       '@better-auth/passkey':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))(nanostores@1.1.1)
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))(nanostores@1.1.1)
       '@better-auth/sso':
         specifier: 'catalog:'
-        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))
+        version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))
       '@better-auth/stripe':
         specifier: 'catalog:'
-        version: 1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))(stripe@20.2.0(@types/node@25.5.0))
+        version: 1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))(stripe@20.2.0(@types/node@25.5.0))
       '@effect-atom/atom-react':
         specifier: 'catalog:'
-        version: 0.5.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)(react@19.2.0)(scheduler@0.27.0)
+        version: 0.5.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)(react@19.2.0)(scheduler@0.27.0)
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
       '@effect/language-service':
         specifier: 'catalog:'
         version: 0.56.0
@@ -2463,10 +2466,10 @@ importers:
         version: 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@expo-google-fonts/inter':
         specifier: ^0.4.2
         version: 0.4.2
@@ -2499,10 +2502,10 @@ importers:
         version: link:../../config/typescript-config
       '@rivetkit/framework-base':
         specifier: 'catalog:'
-        version: 2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+        version: 2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
       '@rivetkit/react':
         specifier: 'catalog:'
-        version: 2.1.6(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(ws@8.20.0)
+        version: 2.1.6(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(ws@8.20.0)
       '@rn-primitives/accordion':
         specifier: ^1.2.0
         version: 1.2.0(@types/react-dom@19.2.0(@types/react@19.1.0))(@types/react@19.1.0)(react-dom@19.2.0(react@19.2.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.2.0))(react@19.2.0)
@@ -2676,7 +2679,7 @@ importers:
         version: 55.0.10(@babel/core@7.28.5)(@babel/runtime@7.29.2)(expo-widgets@55.0.2)(expo@55.0.5)(react-refresh@0.14.2)
       better-auth:
         specifier: 1.5.4
-        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+        version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       better-call:
         specifier: 1.3.2
         version: 1.3.2(zod@4.3.6)
@@ -2805,7 +2808,7 @@ importers:
         version: 4.7.0
       rivetkit:
         specifier: 'catalog:'
-        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
       tailwind-merge:
         specifier: 'catalog:'
         version: 2.6.0
@@ -2971,16 +2974,16 @@ importers:
     dependencies:
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
@@ -2992,7 +2995,7 @@ importers:
         version: 1.3.0(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.2.14)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3))
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-beta.15-859cf75(cddc3bf37141be77f0af08ad4413831b)
+        version: 1.0.0-beta.15-859cf75(f05799284a65b61d2c7f7535c5969b15)
       effect:
         specifier: 3.19.18
         version: 3.19.18
@@ -3087,13 +3090,13 @@ importers:
     dependencies:
       '@effect/experimental':
         specifier: 'catalog:'
-        version: 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+        version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/sql':
         specifier: 'catalog:'
-        version: 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/sql-pg':
         specifier: 'catalog:'
-        version: 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@prisma/adapter-pg':
         specifier: 'catalog:'
         version: 7.3.0
@@ -3127,16 +3130,16 @@ importers:
         version: 1.3.1
       '@effect/ai':
         specifier: 'catalog:'
-        version: 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-anthropic':
         specifier: 'catalog:'
-        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openai':
         specifier: 'catalog:'
-        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/ai-openrouter':
         specifier: 'catalog:'
-        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+        version: 0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@effect/platform':
         specifier: 'catalog:'
         version: 0.94.5(effect@3.19.18)
@@ -3196,7 +3199,7 @@ importers:
     devDependencies:
       '@effect-atom/atom':
         specifier: 'catalog:'
-        version: 0.5.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+        version: 0.5.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -3358,7 +3361,7 @@ importers:
         version: 3.19.18
       rivetkit:
         specifier: 'catalog:'
-        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
     devDependencies:
       '@hono/node-server':
         specifier: ^1.14.0
@@ -3416,7 +3419,7 @@ importers:
         version: 0.3.15
       rivetkit:
         specifier: 'catalog:'
-        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))(ws@8.20.0)
+        version: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))(ws@8.20.0)
       svelte:
         specifier: 'catalog:'
         version: 5.53.11
@@ -27293,11 +27296,11 @@ snapshots:
       better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(23868c1748a331cd9c0d0d37fcef1492)
       zod: 4.3.6
 
-  '@better-auth/api-key@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))':
+  '@better-auth/api-key@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       zod: 4.3.6
 
   '@better-auth/api-key@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.5))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(d01c28de0799ed0a6bfcd59e6d78e30d))':
@@ -27307,11 +27310,11 @@ snapshots:
       better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(d01c28de0799ed0a6bfcd59e6d78e30d)
       zod: 4.3.6
 
-  '@better-auth/api-key@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))':
+  '@better-auth/api-key@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       zod: 4.3.6
 
   '@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)':
@@ -27359,23 +27362,23 @@ snapshots:
       '@better-auth/utils': 0.3.1
       drizzle-orm: 1.0.0-beta.15-859cf75(@cloudflare/workers-types@4.20251121.0)(@electric-sql/pglite@0.3.15)(@opentelemetry/api@1.9.0)(@planetscale/database@1.19.0)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.2.14)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(typescript@5.9.3))(@sinclair/typebox@0.34.41)(@types/better-sqlite3@7.6.13)(@types/mssql@9.1.9(@azure/core-client@1.10.1))(@types/pg@8.16.0)(@upstash/redis@1.36.2)(arktype@2.2.0)(better-sqlite3@12.6.2)(bun-types@1.3.12)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3))(mssql@11.0.1(@azure/core-client@1.10.1))(mysql2@3.15.3)(pg@8.18.0)(postgres@3.4.7)(prisma@7.3.0(@types/react@19.2.14)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(sql.js@1.14.0)(typebox@1.1.6)(valibot@1.2.0(typescript@5.9.3))(zod@3.25.76)
 
-  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))':
+  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
-      drizzle-orm: 1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c)
+      drizzle-orm: 1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e)
 
-  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(92e6f70813d942691870ede75d8cc0de))':
+  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(2b8805aa7db0ae0486f63a7609babcd1))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
-      drizzle-orm: 1.0.0-beta.15-859cf75(92e6f70813d942691870ede75d8cc0de)
+      drizzle-orm: 1.0.0-beta.15-859cf75(2b8805aa7db0ae0486f63a7609babcd1)
 
-  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))':
+  '@better-auth/drizzle-adapter@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
-      drizzle-orm: 1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3)
+      drizzle-orm: 1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110)
 
   '@better-auth/drizzle-adapter@1.5.4(aba331f2fc9605f1b27b073c13192d52)':
     dependencies:
@@ -27395,12 +27398,12 @@ snapshots:
       conf: 15.1.0
       electron: 39.2.7
 
-  '@better-auth/electron@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(conf@15.1.0)(electron@39.2.7)':
+  '@better-auth/electron@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(conf@15.1.0)(electron@39.2.7)':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call: 1.3.2(zod@3.25.76)
       zod: 4.3.6
     optionalDependencies:
@@ -27432,11 +27435,11 @@ snapshots:
       expo-network: 55.0.8(expo@55.0.5)(react@19.2.3)
       expo-web-browser: 55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.2.14)(react@19.2.3))
 
-  '@better-auth/expo@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.1.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.1.0)))':
+  '@better-auth/expo@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.1.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.1.0)))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call: 1.3.2(zod@4.3.6)
       zod: 4.3.6
     optionalDependencies:
@@ -27445,11 +27448,11 @@ snapshots:
       expo-network: 55.0.8(expo@55.0.5)(react@19.1.0)
       expo-web-browser: 55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.1.0))
 
-  '@better-auth/expo@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.2.0)))':
+  '@better-auth/expo@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(expo-constants@55.0.7)(expo-linking@55.0.7)(expo-network@55.0.8(expo@55.0.5)(react@19.2.0))(expo-web-browser@55.0.9(expo@55.0.5)(react-native@0.83.2(@babel/core@7.28.5)(@react-native/metro-config@0.83.1(@babel/core@7.28.5))(@types/react@19.1.0)(react@19.2.0)))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       better-call: 1.3.2(zod@4.3.6)
       zod: 4.3.6
     optionalDependencies:
@@ -27521,14 +27524,14 @@ snapshots:
       nanostores: 1.1.1
       zod: 4.3.6
 
-  '@better-auth/passkey@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call: 1.3.2(zod@3.25.76)
       nanostores: 1.1.1
       zod: 4.3.6
@@ -27545,14 +27548,14 @@ snapshots:
       nanostores: 1.1.1
       zod: 4.3.6
 
-  '@better-auth/passkey@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))(nanostores@1.1.1)':
+  '@better-auth/passkey@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))(nanostores@1.1.1)':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
       '@simplewebauthn/browser': 13.2.2
       '@simplewebauthn/server': 13.3.0
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       better-call: 1.3.2(zod@4.3.6)
       nanostores: 1.1.1
       zod: 4.3.6
@@ -27604,12 +27607,12 @@ snapshots:
       samlify: 2.10.2
       zod: 4.3.6
 
-  '@better-auth/sso@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))':
+  '@better-auth/sso@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call: 1.3.2(zod@3.25.76)
       fast-xml-parser: 5.4.2
       jose: 6.2.1
@@ -27628,12 +27631,12 @@ snapshots:
       samlify: 2.10.2
       zod: 4.3.6
 
-  '@better-auth/sso@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))':
+  '@better-auth/sso@1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       better-call: 1.3.2(zod@4.3.6)
       fast-xml-parser: 5.4.2
       jose: 6.2.1
@@ -27649,10 +27652,10 @@ snapshots:
       stripe: 20.2.0(@types/node@20.19.25)
       zod: 4.3.6
 
-  '@better-auth/stripe@1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601))(better-call@1.3.2(zod@3.25.76))(stripe@20.2.0(@types/node@25.5.0))':
+  '@better-auth/stripe@1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b))(better-call@1.3.2(zod@3.25.76))(stripe@20.2.0(@types/node@25.5.0))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b)
       better-call: 1.3.2(zod@3.25.76)
       defu: 6.1.4
       stripe: 20.2.0(@types/node@25.5.0)
@@ -27667,10 +27670,10 @@ snapshots:
       stripe: 20.2.0(@types/node@25.5.0)
       zod: 4.3.6
 
-  '@better-auth/stripe@1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063))(better-call@1.3.2(zod@4.3.6))(stripe@20.2.0(@types/node@25.5.0))':
+  '@better-auth/stripe@1.5.4(patch_hash=a4e6a53bf769b1ef758b0543464ce68b662902bd58baf7be43cda00464f4a128)(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e))(better-call@1.3.2(zod@4.3.6))(stripe@20.2.0(@types/node@25.5.0))':
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
-      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063)
+      better-auth: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e)
       better-call: 1.3.2(zod@4.3.6)
       defu: 6.1.4
       stripe: 20.2.0(@types/node@25.5.0)
@@ -28257,9 +28260,9 @@ snapshots:
     dependencies:
       '@noble/ciphers': 1.3.0
 
-  '@effect-atom/atom-react@0.5.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)(react@19.2.0)(scheduler@0.27.0)':
+  '@effect-atom/atom-react@0.5.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)(react@19.2.0)(scheduler@0.27.0)':
     dependencies:
-      '@effect-atom/atom': 0.5.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect-atom/atom': 0.5.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       react: 19.2.0
       scheduler: 0.27.0
@@ -28268,54 +28271,54 @@ snapshots:
       - '@effect/platform'
       - '@effect/rpc'
 
-  '@effect-atom/atom@0.5.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect-atom/atom@0.5.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
 
-  '@effect/ai-anthropic@0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
+  '@effect/ai-anthropic@0.23.0(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
     dependencies:
       '@anthropic-ai/tokenizer': 0.0.4
-      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
 
-  '@effect/ai-openai@0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
+  '@effect/ai-openai@0.37.2(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
       gpt-tokenizer: 2.9.0
 
-  '@effect/ai-openrouter@0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
+  '@effect/ai-openrouter@0.8.4(@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/ai': 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
 
-  '@effect/ai@0.33.2(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/ai@0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       find-my-way-ts: 0.1.6
 
-  '@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
       '@effect/platform': 0.94.5(effect@3.19.18)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/workflow': 0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/workflow': 0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       kubernetes-types: 1.30.0
 
-  '@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)':
+  '@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)':
     dependencies:
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
@@ -28323,7 +28326,7 @@ snapshots:
     optionalDependencies:
       ioredis: 5.2.2
 
-  '@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)':
+  '@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)':
     dependencies:
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
@@ -28352,25 +28355,25 @@ snapshots:
       effect: 3.19.18
       multipasta: 0.2.7
 
-  '@effect/platform-bun@0.87.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/platform-bun@0.87.1(e53519a384183087c9be8c9af482e292)':
     dependencies:
-      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/platform': 0.94.5(effect@3.19.18)
-      '@effect/platform-node-shared': 0.57.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/platform-node-shared': 0.57.1(e53519a384183087c9be8c9af482e292)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       multipasta: 0.2.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@0.57.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/platform-node-shared@0.57.1(e53519a384183087c9be8c9af482e292)':
     dependencies:
-      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/platform': 0.94.5(effect@3.19.18)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       '@parcel/watcher': 2.5.1
       effect: 3.19.18
       multipasta: 0.2.7
@@ -28379,13 +28382,13 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@0.104.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/platform-node@0.104.1(e53519a384183087c9be8c9af482e292)':
     dependencies:
-      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/cluster': 0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@effect/platform': 0.94.5(effect@3.19.18)
-      '@effect/platform-node-shared': 0.57.1(@effect/cluster@0.56.4(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(effect@3.19.18))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/platform-node-shared': 0.57.1(e53519a384183087c9be8c9af482e292)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       mime: 3.0.0
       undici: 7.14.0
@@ -28407,11 +28410,11 @@ snapshots:
       effect: 3.19.18
       msgpackr: 1.11.5
 
-  '@effect/sql-pg@0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/sql-pg@0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       pg: 8.18.0
       pg-connection-string: 2.9.1
@@ -28421,11 +28424,11 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@effect/sql-pg@0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/sql-pg@0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
       pg: 8.18.0
       pg-connection-string: 2.9.1
@@ -28435,16 +28438,16 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
+  '@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
       uuid: 11.1.0
 
-  '@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
+  '@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       effect: 3.19.18
       uuid: 11.1.0
@@ -28454,9 +28457,9 @@ snapshots:
       effect: 3.19.18
       vitest: 4.1.0(@opentelemetry/api@1.9.0)(@types/node@25.5.0)(@vitest/ui@4.1.0)(happy-dom@18.0.1)(jsdom@27.3.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
 
-  '@effect/workflow@0.16.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
+  '@effect/workflow@0.16.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)':
     dependencies:
-      '@effect/experimental': 0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
+      '@effect/experimental': 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
       '@effect/platform': 0.94.5(effect@3.19.18)
       '@effect/rpc': 0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
       effect: 3.19.18
@@ -37455,11 +37458,11 @@ snapshots:
 
   '@rivetkit/fast-json-patch@3.1.2': {}
 
-  '@rivetkit/framework-base@2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)':
+  '@rivetkit/framework-base@2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)':
     dependencies:
       '@tanstack/store': 0.7.7
       fast-deep-equal: 3.1.3
-      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
     transitivePeerDependencies:
       - '@hono/node-server'
       - '@hono/node-ws'
@@ -37475,7 +37478,7 @@ snapshots:
     dependencies:
       '@tanstack/store': 0.7.7
       fast-deep-equal: 3.1.3
-      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))(ws@8.20.0)
+      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))(ws@8.20.0)
     transitivePeerDependencies:
       - '@hono/node-server'
       - '@hono/node-ws'
@@ -37489,13 +37492,13 @@ snapshots:
 
   '@rivetkit/on-change@6.0.2-rc.1': {}
 
-  '@rivetkit/react@2.1.6(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(ws@8.20.0)':
+  '@rivetkit/react@2.1.6(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(ws@8.20.0)':
     dependencies:
-      '@rivetkit/framework-base': 2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+      '@rivetkit/framework-base': 2.1.6(patch_hash=3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
       '@tanstack/react-store': 0.7.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       react: 19.2.0
       react-dom: 19.2.0(react@19.2.0)
-      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0)
+      rivetkit: 2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0)
     transitivePeerDependencies:
       - '@hono/node-server'
       - '@hono/node-ws'
@@ -41932,10 +41935,46 @@ snapshots:
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
 
-  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(a93ed6a25958b1754dd09cc03e1e87bd):
+  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(4b3983e722dc41e389f7e8f82c51ff5b):
+    dependencies:
+      '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
+      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))
+      '@better-auth/kysely-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(kysely@0.28.11)
+      '@better-auth/memory-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)
+      '@better-auth/mongo-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(mongodb@7.1.0(socks@2.8.7))
+      '@better-auth/prisma-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))
+      '@better-auth/telemetry': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))
+      '@better-auth/utils': 0.3.1
+      '@better-fetch/fetch': 1.1.21
+      '@noble/ciphers': 2.1.1
+      '@noble/hashes': 2.0.1
+      better-call: 1.3.2(zod@4.3.6)
+      defu: 6.1.4
+      jose: 6.2.1
+      kysely: 0.28.11
+      nanostores: 1.1.1
+      zod: 4.3.6
+    optionalDependencies:
+      '@prisma/client': 7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3)
+      '@sveltejs/kit': 2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
+      better-sqlite3: 12.6.2
+      drizzle-orm: 1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e)
+      mongodb: 7.1.0(socks@2.8.7)
+      mysql2: 3.15.3
+      next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+      pg: 8.18.0
+      prisma: 7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
+      react: 19.1.0
+      react-dom: 19.1.0(react@19.1.0)
+      svelte: 5.53.11
+      vitest: 4.1.0(@opentelemetry/api@1.9.0)(@types/node@25.5.0)(@vitest/ui@4.1.0)(happy-dom@18.0.1)(jsdom@27.3.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
+    transitivePeerDependencies:
+      - '@cloudflare/workers-types'
+
+  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(99806d2688e7db5e5ea10dd52b0be6e8):
     dependencies:
       '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
-      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(92e6f70813d942691870ede75d8cc0de))
+      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(2b8805aa7db0ae0486f63a7609babcd1))
       '@better-auth/kysely-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(kysely@0.28.11)
       '@better-auth/memory-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)
       '@better-auth/mongo-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(mongodb@7.1.0(socks@2.8.7))
@@ -41955,7 +41994,7 @@ snapshots:
       '@prisma/client': 7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3)
       '@sveltejs/kit': 2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       better-sqlite3: 12.6.2
-      drizzle-orm: 1.0.0-beta.15-859cf75(92e6f70813d942691870ede75d8cc0de)
+      drizzle-orm: 1.0.0-beta.15-859cf75(2b8805aa7db0ae0486f63a7609babcd1)
       mongodb: 7.1.0(socks@2.8.7)
       mysql2: 3.15.3
       next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
@@ -41963,42 +42002,6 @@ snapshots:
       prisma: 7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
       react: 19.1.0
       react-dom: 19.1.0(react@19.1.0)
-      svelte: 5.53.11
-      vitest: 4.1.0(@opentelemetry/api@1.9.0)(@types/node@25.5.0)(@vitest/ui@4.1.0)(happy-dom@18.0.1)(jsdom@27.3.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
-    transitivePeerDependencies:
-      - '@cloudflare/workers-types'
-
-  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(ad0851d0aec5eac8348f595f6823c063):
-    dependencies:
-      '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
-      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))
-      '@better-auth/kysely-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(kysely@0.28.11)
-      '@better-auth/memory-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)
-      '@better-auth/mongo-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(mongodb@7.1.0(socks@2.8.7))
-      '@better-auth/prisma-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))
-      '@better-auth/telemetry': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))
-      '@better-auth/utils': 0.3.1
-      '@better-fetch/fetch': 1.1.21
-      '@noble/ciphers': 2.1.1
-      '@noble/hashes': 2.0.1
-      better-call: 1.3.2(zod@4.3.6)
-      defu: 6.1.4
-      jose: 6.2.1
-      kysely: 0.28.11
-      nanostores: 1.1.1
-      zod: 4.3.6
-    optionalDependencies:
-      '@prisma/client': 7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))(typescript@5.9.3)
-      '@sveltejs/kit': 2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
-      better-sqlite3: 12.6.2
-      drizzle-orm: 1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3)
-      mongodb: 7.1.0(socks@2.8.7)
-      mysql2: 3.15.3
-      next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      pg: 8.18.0
-      prisma: 7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
-      react: 19.2.0
-      react-dom: 19.2.0(react@19.2.0)
       svelte: 5.53.11
       vitest: 4.1.0(@opentelemetry/api@1.9.0)(@types/node@25.5.0)(@vitest/ui@4.1.0)(happy-dom@18.0.1)(jsdom@27.3.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
     transitivePeerDependencies:
@@ -42040,15 +42043,15 @@ snapshots:
     transitivePeerDependencies:
       - '@cloudflare/workers-types'
 
-  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(e56cd9e9e365b7f616f1fc46bdbc9601):
+  better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(fcb1167f49ffc35dde1852d31c8ca62e):
     dependencies:
-      '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
-      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))
-      '@better-auth/kysely-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(kysely@0.28.11)
-      '@better-auth/memory-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)
-      '@better-auth/mongo-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(mongodb@7.1.0(socks@2.8.7))
-      '@better-auth/prisma-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))
-      '@better-auth/telemetry': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))
+      '@better-auth/core': 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
+      '@better-auth/drizzle-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))
+      '@better-auth/kysely-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(kysely@0.28.11)
+      '@better-auth/memory-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)
+      '@better-auth/mongo-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(mongodb@7.1.0(socks@2.8.7))
+      '@better-auth/prisma-adapter': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))
+      '@better-auth/telemetry': 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@4.3.6))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))
       '@better-auth/utils': 0.3.1
       '@better-fetch/fetch': 1.1.21
       '@noble/ciphers': 2.1.1
@@ -42060,17 +42063,17 @@ snapshots:
       nanostores: 1.1.1
       zod: 4.3.6
     optionalDependencies:
-      '@prisma/client': 7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3)
+      '@prisma/client': 7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3))(typescript@5.9.3)
       '@sveltejs/kit': 2.55.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.53.11)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.53.11)(typescript@5.9.3)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       better-sqlite3: 12.6.2
-      drizzle-orm: 1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c)
+      drizzle-orm: 1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110)
       mongodb: 7.1.0(socks@2.8.7)
       mysql2: 3.15.3
-      next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+      next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       pg: 8.18.0
-      prisma: 7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3)
-      react: 19.1.0
-      react-dom: 19.1.0(react@19.1.0)
+      prisma: 7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
+      react: 19.2.0
+      react-dom: 19.2.0(react@19.2.0)
       svelte: 5.53.11
       vitest: 4.1.0(@opentelemetry/api@1.9.0)(@types/node@25.5.0)(@vitest/ui@4.1.0)(happy-dom@18.0.1)(jsdom@27.3.0)(vite@8.0.0(@types/node@25.5.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
     transitivePeerDependencies:
@@ -43573,14 +43576,14 @@ snapshots:
       '@dprint/linux-x64-musl': 0.45.1
       '@dprint/win32-x64': 0.45.1
 
-  drizzle-orm@1.0.0-beta.15-859cf75(92e6f70813d942691870ede75d8cc0de):
+  drizzle-orm@1.0.0-beta.15-859cf75(2b8805aa7db0ae0486f63a7609babcd1):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1)
       mssql: 11.0.1(@azure/core-client@1.10.1)
     optionalDependencies:
       '@cloudflare/workers-types': 4.20251121.0
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@electric-sql/pglite': 0.3.15
       '@opentelemetry/api': 1.9.0
       '@planetscale/database': 1.19.0
@@ -43656,14 +43659,14 @@ snapshots:
       valibot: 1.2.0(typescript@5.9.3)
       zod: 4.3.5
 
-  drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3):
+  drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1)
       mssql: 11.0.1(@azure/core-client@1.10.1)
     optionalDependencies:
       '@cloudflare/workers-types': 4.20251121.0
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.8.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@electric-sql/pglite': 0.3.15
       '@opentelemetry/api': 1.9.0
       '@planetscale/database': 1.19.0
@@ -43685,14 +43688,14 @@ snapshots:
       valibot: 1.2.0(typescript@5.9.3)
       zod: 4.3.6
 
-  drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c):
+  drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1)
       mssql: 11.0.1(@azure/core-client@1.10.1)
     optionalDependencies:
       '@cloudflare/workers-types': 4.20251121.0
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@electric-sql/pglite': 0.3.14
       '@opentelemetry/api': 1.9.0
       '@planetscale/database': 1.19.0
@@ -43714,14 +43717,14 @@ snapshots:
       valibot: 1.2.0(typescript@5.9.3)
       zod: 3.25.76
 
-  drizzle-orm@1.0.0-beta.15-859cf75(cddc3bf37141be77f0af08ad4413831b):
+  drizzle-orm@1.0.0-beta.15-859cf75(f05799284a65b61d2c7f7535c5969b15):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1)
       mssql: 11.0.1(@azure/core-client@1.10.1)
     optionalDependencies:
       '@cloudflare/workers-types': 4.20251121.0
-      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
-      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql': 0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)
+      '@effect/sql-pg': 0.50.3(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/sql@0.49.0(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
       '@electric-sql/pglite': 0.3.15
       '@opentelemetry/api': 1.9.0
       '@planetscale/database': 1.19.0
@@ -52543,7 +52546,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  rivetkit@2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3))(ws@8.20.0):
+  rivetkit@2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.0.0)(drizzle-orm@1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110))(ws@8.20.0):
     dependencies:
       '@hono/standard-validator': 0.1.5(@standard-schema/spec@1.0.0)(hono@4.12.9)
       '@hono/zod-openapi': 1.2.0(hono@4.12.9)(zod@4.3.5)
@@ -52570,14 +52573,14 @@ snapshots:
     optionalDependencies:
       '@hono/node-server': 1.19.9(hono@4.12.9)
       '@hono/node-ws': 1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9)
-      drizzle-orm: 1.0.0-beta.15-859cf75(a5b804d8c62192c91bc4231f86066df3)
+      drizzle-orm: 1.0.0-beta.15-859cf75(c2e758694913bdf4b144b6b07c9e9110)
       ws: 8.20.0
     transitivePeerDependencies:
       - '@standard-schema/spec'
       - bufferutil
       - utf-8-validate
 
-  rivetkit@2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c))(ws@8.20.0):
+  rivetkit@2.1.6(patch_hash=b665201de1363af997cc44e43d13c47d52693d5bcd09fe49c794affc3c1597b8)(@hono/node-server@1.19.9(hono@4.12.9))(@hono/node-ws@1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9))(@standard-schema/spec@1.1.0)(drizzle-orm@1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e))(ws@8.20.0):
     dependencies:
       '@hono/standard-validator': 0.1.5(@standard-schema/spec@1.1.0)(hono@4.12.9)
       '@hono/zod-openapi': 1.2.0(hono@4.12.9)(zod@4.3.5)
@@ -52604,7 +52607,7 @@ snapshots:
     optionalDependencies:
       '@hono/node-server': 1.19.9(hono@4.12.9)
       '@hono/node-ws': 1.3.0(@hono/node-server@1.19.9(hono@4.12.9))(hono@4.12.9)
-      drizzle-orm: 1.0.0-beta.15-859cf75(c1f24c357d78935dc02f7e3cfb1a865c)
+      drizzle-orm: 1.0.0-beta.15-859cf75(dfb07ca0b544ef6aea44374f398ba64e)
       ws: 8.20.0
     transitivePeerDependencies:
       - '@standard-schema/spec'

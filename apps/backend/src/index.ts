@@ -52,7 +52,7 @@ import {
 import { AllRPCs } from "@/rpc";
 import { effectOpenTelemetry } from "@/sentry";
 import { BetterAuth as BetterAuthService, Zero } from "@/services";
-import { layerStoreRedis } from "@/services/rateLimiter";
+import { RateLimiterRedisLayer } from "@/services/rateLimiter";
 
 export type { Auth } from "@/auth";
 export { ac } from "@/auth/acl";
@@ -140,9 +140,7 @@ const LayersLive = Layer.mergeAll(
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
-  RateLimiter.layer.pipe(
-    Layer.provide(layerStoreRedis.pipe(Layer.provide(RedisClientService.Default))),
-  ),
+  RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),

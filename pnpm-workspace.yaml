@@ -327,6 +327,7 @@ overrides:
   unplugin: 3.0.0-beta.3
 
 patchedDependencies:
+  '@effect/experimental': patches/@effect__experimental.patch
   '@better-auth/stripe': patches/@better-auth__stripe.patch
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch

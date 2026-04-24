@@ -1,0 +1,42 @@
+diff --git a/dist/esm/PersistedQueue/Redis.js b/dist/esm/PersistedQueue/Redis.js
+index 222a43f..eb636fd 100644
+--- a/dist/esm/PersistedQueue/Redis.js
++++ b/dist/esm/PersistedQueue/Redis.js
+@@ -12,7 +12,8 @@ import * as MutableRef from "effect/MutableRef";
+ import * as Option from "effect/Option";
+ import * as RcMap from "effect/RcMap";
+ import * as Schedule from "effect/Schedule";
+-import { Redis } from "ioredis";
++import _Redis from "ioredis";
++const Redis = _Redis.default ?? _Redis;
+ import * as PersistedQueue from "../PersistedQueue.js";
+ /**
+  * @since 1.0.0
+diff --git a/dist/esm/Persistence/Redis.js b/dist/esm/Persistence/Redis.js
+index e22797e..b5e21cc 100644
+--- a/dist/esm/Persistence/Redis.js
++++ b/dist/esm/Persistence/Redis.js
+@@ -8,7 +8,8 @@ import * as Effect from "effect/Effect";
+ import { identity } from "effect/Function";
+ import * as Layer from "effect/Layer";
+ import * as Option from "effect/Option";
+-import { Redis } from "ioredis";
++import _Redis from "ioredis";
++const Redis = _Redis.default ?? _Redis;
+ import * as Persistence from "../Persistence.js";
+ /**
+  * @since 1.0.0
+diff --git a/dist/esm/RateLimiter/Redis.js b/dist/esm/RateLimiter/Redis.js
+index 59b435f..0670661 100644
+--- a/dist/esm/RateLimiter/Redis.js
++++ b/dist/esm/RateLimiter/Redis.js
+@@ -5,7 +5,8 @@ import * as Config from "effect/Config";
+ import * as Duration from "effect/Duration";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+-import { Redis } from "ioredis";
++import _Redis from "ioredis";
++const Redis = _Redis.default ?? _Redis;
+ import * as RateLimiter from "../RateLimiter.js";
+ /**
+  * @since 1.0.0

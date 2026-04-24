@@ -120,7 +120,7 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
           args: {
             id: createId(),
             postId: testPostId(0),
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -165,7 +165,7 @@ describe("[zero.server] comment.create — top commenters scheduling", () => {
           args: {
             id: createId(),
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -256,7 +256,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
           data: {
             id: commentId,
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             authorId: BRUNO_MEMBER_ID,
           },
         });
@@ -308,7 +308,7 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
           data: {
             id: commentId,
             postId,
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             authorId: BRUNO_MEMBER_ID,
           },
         });
