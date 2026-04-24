@@ -1,0 +1,138 @@
+version: 2
+
+updates:
+  # npm (pnpm monorepo — single root lockfile)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "dev"
+    open-pull-requests-limit: 15
+    labels:
+      - "dependencies"
+    groups:
+      effect:
+        patterns:
+          - "effect"
+          - "effect-*"
+          - "@effect/*"
+          - "@effect-atom/*"
+      sentry:
+        patterns:
+          - "@sentry/*"
+          - "@sentry-internal/*"
+      svelte:
+        patterns:
+          - "svelte"
+          - "svelte-*"
+          - "@sveltejs/*"
+      tiptap:
+        patterns:
+          - "@tiptap/*"
+      remotion:
+        patterns:
+          - "remotion"
+          - "@remotion/*"
+      electron:
+        patterns:
+          - "electron"
+          - "electron-*"
+          - "@electron/*"
+          - "@electron-forge/*"
+      opentelemetry:
+        patterns:
+          - "@opentelemetry/*"
+      tanstack:
+        patterns:
+          - "@tanstack/*"
+      aws:
+        patterns:
+          - "@aws-sdk/*"
+      better-auth:
+        patterns:
+          - "better-auth"
+          - "better-call"
+          - "@better-auth/*"
+          - "@better-fetch/*"
+      prisma:
+        patterns:
+          - "prisma"
+          - "@prisma/*"
+      ai-sdk:
+        patterns:
+          - "ai"
+          - "@ai-sdk/*"
+          - "@openrouter/*"
+      zero:
+        patterns:
+          - "@rocicorp/*"
+      rivetkit:
+        patterns:
+          - "rivetkit"
+          - "@rivetkit/*"
+      playwright:
+        patterns:
+          - "@playwright/*"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "dev"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Docker — backend
+  - package-ecosystem: "docker"
+    directory: "/apps/backend"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Docker — background-jobs
+  - package-ecosystem: "docker"
+    directory: "/apps/background-jobs"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Docker — mcp
+  - package-ecosystem: "docker"
+    directory: "/apps/mcp"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  # Docker — connect
+  - package-ecosystem: "docker"
+    directory: "/apps/connect"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    labels:
+      - "dependencies"
+      - "docker"
