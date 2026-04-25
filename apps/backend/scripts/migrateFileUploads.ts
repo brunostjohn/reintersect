@@ -1,15 +1,18 @@
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
-import { getPrismaClient } from "@reintersect/database";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@reintersect/database";
+import { S3Service } from "@reintersect/effect/services";
 import { getMatchingNodes } from "@reintersect/ui/extensions";
 import { Effect } from "effect";
-import { S3Service } from "@/services/s3";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set");
 }
 
-const { prisma } = getPrismaClient(process.env.DATABASE_URL, undefined, undefined, false);
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 const handleDataUrl = (src: string) => {
   const [header, base64Data] = src.split(",");
