@@ -40,12 +40,12 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - uses: oven-sh/setup-bun@v2
         name: Install Bun 🍯
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -133,9 +133,9 @@ jobs:
       checks: write
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
-      - uses: mongolyy/reviewdog-action-biome@v1
+      - uses: mongolyy/reviewdog-action-biome@v2
         name: Lint and check format 📝
         with:
           github_token: ${{ secrets.github_token }}
@@ -148,10 +148,10 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -164,7 +164,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -209,19 +209,19 @@ jobs:
           - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Cache Turbo 💾
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
       - name: Set up pnpm 📦
-        uses: pnpm/action-setup@v4.2.0
+        uses: pnpm/action-setup@v6.0.3
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
           cache: "pnpm"
@@ -312,10 +312,10 @@ jobs:
       checks: write
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -326,7 +326,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -362,7 +362,7 @@ jobs:
       shardIndexes: ${{ steps.set-shards.outputs.shardIndexes }}
       shardTotal: ${{ steps.set-shards.outputs.shardTotal }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Count test files and set shards 🔢
         id: set-shards
@@ -385,14 +385,14 @@ jobs:
       matrix:
         shardIndex: ${{ fromJson(needs.setup-e2e-shards.outputs.shardIndexes) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Cache Docker images 🐳
         uses: ScribeMD/docker-cache@0.5.0
         with:
           key: docker-${{ runner.os }}-${{ hashFiles('compose.test.yml') }}
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -403,7 +403,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -444,7 +444,7 @@ jobs:
           execute_install_scripts: true
       - name: Cache Playwright browsers 💾
         id: cache-playwright
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-browsers-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -467,7 +467,7 @@ jobs:
           TURBO_TELEMETRY_DISABLED: 1
       - name: Upload blob report to GitHub Actions Artifacts 📦
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: blob-report-${{ matrix.shardIndex }}
           path: apps/dashboard/blob-report
@@ -484,10 +484,10 @@ jobs:
       checks: write
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -498,7 +498,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -508,7 +508,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Download blob reports from GitHub Actions Artifacts 📥
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: all-blob-reports
           pattern: blob-report-*
@@ -538,7 +538,7 @@ jobs:
       svelte-paths: ${{ steps.detect.outputs.svelte_paths }}
       ts-projects: ${{ steps.detect.outputs.ts_projects }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Detect Svelte and TypeScript projects 🔍
         id: detect
@@ -598,10 +598,10 @@ jobs:
       checks: write
       actions: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -611,7 +611,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
@@ -648,10 +648,10 @@ jobs:
       matrix:
         project: ${{ fromJson(needs.discover-projects.outputs.ts-projects) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         name: Checkout 🔍
       - name: Install Node 🌍
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24.2.0"
       - name: Enable Corepack 🧳
@@ -661,7 +661,7 @@ jobs:
         shell: bash
         run: |
           echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v3
+      - uses: actions/cache@v5
         name: Setup pnpm cache 💾
         with:
           path: ${{ env.STORE_PATH }}
