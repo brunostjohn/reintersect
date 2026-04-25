@@ -63,7 +63,7 @@ const makeStream = Effect.fn("worker.makeStream")(function* <
                 removeOnFail: {
                   count: 5000,
                 },
-                concurrency: 50,
+                concurrency: 10,
                 telemetry: new BullMQOtel(`background-jobs-${id}`),
                 ...options,
               },

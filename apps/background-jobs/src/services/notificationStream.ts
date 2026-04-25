@@ -66,7 +66,7 @@ export class NotificationStream extends Effect.Service<NotificationStream>()(
                     removeOnFail: {
                       count: 5000,
                     },
-                    concurrency: 50,
+                    concurrency: 10,
                     telemetry: new BullMQOtel("background-jobs-notifications"),
                   },
                 ),

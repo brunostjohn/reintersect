@@ -49,6 +49,24 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
           })
         : yield* Effect.succeed({ bunRedis: redis, BunRedisClient: undefined });
 
+      yield* Effect.addFinalizer(() => {
+        const closeIoRedis = Effect.tryPromise({
+          try: async () => await redis.quit(),
+          catch: () => void 0,
+        }).pipe(Effect.ignore);
+
+        const closeBunRedis = BunRedisClient
+          ? Effect.try({
+              try: () => (bunRedis as unknown as { close: () => void }).close(),
+              catch: () => void 0,
+            }).pipe(Effect.ignore)
+          : Effect.void;
+
+        return Effect.all([closeIoRedis, closeBunRedis], { concurrency: "unbounded" }).pipe(
+          Effect.asVoid,
+        );
+      });
+
       return {
         getBunConnection: bunRedis,
         getConnection: redis,
