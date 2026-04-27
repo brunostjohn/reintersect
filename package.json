@@ -19,7 +19,7 @@
     "@infisical/cli": "catalog:",
     "@playwright/test": "catalog:",
     "@sentry/cli": "^3.2.2",
-    "@sveltejs/opencode": "^0.1.6",
+    "@sveltejs/opencode": "^0.1.8",
     "@turbo/gen": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "^20.16.1",
