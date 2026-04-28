@@ -8,8 +8,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Equal, Exit } from "effect";
+import { Effect, Equal, Exit, ParseResult } from "effect";
 import {
   createAllDbsLayer,
   emptyContent,
@@ -37,7 +36,10 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(mutatorResult)) {
+          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

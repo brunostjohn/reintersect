@@ -2,8 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Equal, Exit } from "effect";
+import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
 import { teamServerMutators } from "@/mutations/server/team";
 import { InvalidArgumentException } from "@/zero/effect/errors";
@@ -29,9 +28,10 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(Equal.equals(mutatorResult, Exit.fail(new IdError({ message: "Invalid ID" })))).toBe(
-          true,
-        );
+        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(mutatorResult)) {
+          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -58,9 +58,10 @@ describe("[zero.server] team.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(Equal.equals(mutatorResult, Exit.fail(new IdError({ message: "Invalid ID" })))).toBe(
-          true,
-        );
+        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(mutatorResult)) {
+          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

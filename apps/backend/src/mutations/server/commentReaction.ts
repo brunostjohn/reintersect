@@ -1,4 +1,4 @@
-import { assertCuid } from "@reintersect/effect/utils";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Schema } from "effect";
 import { commentReactionClientMutators } from "@/mutations/client/commentReaction";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -8,14 +8,12 @@ export const commentReactionServerMutators = {
     Schema.Struct({
       emoji: Schema.String,
       commentId: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
     }),
     Effect.fn("commentReaction.create.server")(function* ({
       args: { emoji, commentId, id },
       ctx: { memberId, ...restCtx },
     }) {
-      yield* assertCuid(id);
-
       yield* commentReactionClientMutators.create.effect({
         args: { emoji, commentId, id },
         ctx: { memberId, ...restCtx },

@@ -9,7 +9,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { Effect, Equal, Exit, Option } from "effect";
+import { Effect, Equal, Exit, Option, ParseResult } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
@@ -44,7 +44,10 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(Exit.isFailure(result)).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

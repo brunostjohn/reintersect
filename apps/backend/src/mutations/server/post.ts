@@ -1,8 +1,9 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid, defer, isValidTiptapContent } from "@reintersect/effect/utils";
+import { defer, isValidTiptapContent } from "@reintersect/effect/utils";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { Effect, Option, Schema } from "effect";
 import { postClientMutators } from "@/mutations/client/post";
@@ -19,11 +20,10 @@ export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(
     Schema.Struct({
       postId: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
       receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("post.subscribeComments.server")(function* ({ args: { id, ...restArgs }, ctx }) {
-      yield* assertCuid(id);
       yield* postClientMutators.subscribeComments.effect({ args: { id, ...restArgs }, ctx });
     }),
   ),
@@ -32,7 +32,7 @@ export const postServerMutators = {
       title: Schema.Any,
       content: Schema.Any,
       teamSlug: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
     }),
     Effect.fn("post.create.server")(function* ({
       args: { title, content, teamSlug, id },

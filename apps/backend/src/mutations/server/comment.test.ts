@@ -12,8 +12,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Equal, Exit } from "effect";
+import { Effect, Equal, Exit, ParseResult } from "effect";
 import {
   createFileUpload,
   createServerTestLayer,
@@ -43,7 +42,10 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

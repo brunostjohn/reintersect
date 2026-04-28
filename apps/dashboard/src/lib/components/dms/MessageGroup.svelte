@@ -58,6 +58,13 @@
 
   let deleteDialogOpen = $state(false);
 
+  $effect(() => {
+    if (isEditing) {
+      mouseInActions = false;
+      emojiPickerOpen = false;
+    }
+  });
+
   const handleEdit = () => {
     editDrafts.start(editKey, message.content as JSONContent);
   };

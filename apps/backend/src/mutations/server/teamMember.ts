@@ -5,8 +5,9 @@ import {
 } from "@reintersect/background-jobs";
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { PosthogService, RedisClientService } from "@reintersect/effect/services";
-import { assertCuid, defer } from "@reintersect/effect/utils";
+import { defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { teamMemberClientMutators } from "@/mutations/client/teamMember";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
@@ -18,7 +19,7 @@ export const teamMemberServerMutators = {
     Schema.Struct({
       teamSlug: Schema.String,
       memberId: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
     }),
     Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
       const tx = yield* TransactionService;
@@ -30,8 +31,6 @@ export const teamMemberServerMutators = {
         { teamSlug, memberId, id, addedBy: ctx.memberId, orgId: ctx.orgId },
         "Adding team member",
       );
-
-      yield* assertCuid(id);
 
       yield* teamMemberClientMutators.add.effect({ args: { teamSlug, memberId, id }, ctx });
 
