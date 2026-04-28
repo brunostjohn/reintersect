@@ -13,6 +13,7 @@
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
   import { composerState } from "$lib/components/composer";
+  import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import OrgAvatarWrapper from "$lib/components/ui/OrgAvatarWrapper.svelte";
   import NewOrgDialog from "$lib/components/ui/sidebar/NewOrgDialog.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -79,8 +80,10 @@
               <LoaderCircle class=" size-4 animate-spin" />
             {/if}
           {:else}
-            <img src="https://avatar.vercel.sh/acme" alt="Acme" class="size-6 rounded-md">
-            <Skeleton class="h-4 w-24" />
+            <StaggeredShow delay={100}>
+              <Skeleton class="size-6" />
+              <Skeleton class="h-4 w-24" />
+            </StaggeredShow>
           {/if}
           <ChevronsUpDown class="ml-auto size-4 text-muted-foreground" />
         </Button>

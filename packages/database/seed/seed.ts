@@ -52,7 +52,6 @@ export const seed = async (db: PrismaClient) => {
       id,
       email: `user${12 - idx}@reintersect.com`,
       emailVerified: true,
-      image: "testprofile.jpg",
       name: `Test User ${12 - idx}`,
       firstName: "Test",
       lastName: `User ${12 - idx}`,
