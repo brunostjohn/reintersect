@@ -165,10 +165,42 @@ export class Query<
     this.#options = $derived(options ? extract(options) : undefined);
     this.#firstTTL = this.#options?.ttl;
 
-    watch(
+    // Eagerly materialize initial view to avoid a one-frame loading flash.
+    // $derived values resolve synchronously on first read, and Zero's
+    // materialize reads from its in-memory cache, so the view is ready
+    // before the first render.
+    let eagerlyClaimed = false;
+    if (this.#q && this.#zero?.current) {
+      this.#view = this.#zero.materialize?.(
+        this.#q,
+        () => this.refetch(),
+        this.#options,
+        this.#queryArgs,
+        this.#queryName,
+      );
+      eagerlyClaimed = true;
+    }
+
+    const cleanupView = (hash: string) => {
+      this.#zero.destroyView?.(hash);
+
+      if (this.#zeroOverride && this.#view) {
+        this.#view.destroy();
+      }
+
+      this.#view = undefined;
+    };
+
+    watch.pre(
       [() => this.#hash, () => this.#refetchKey, () => this.#id, () => this.#zero.current],
       ([hash, _refetchKey, id], [prevHash, _prevRefetchKey, prevId]) => {
         if (!(this.#q && this.#zero?.current)) return;
+
+        if (eagerlyClaimed) {
+          eagerlyClaimed = false;
+          return () => cleanupView(hash);
+        }
+
         if (id === prevId && hash === prevHash) return;
 
         this.#view = this.#zero.materialize?.(
@@ -181,14 +213,7 @@ export class Query<
 
         return () => {
           if (id === prevId && hash === prevHash) return;
-
-          this.#zero.destroyView?.(hash);
-
-          if (this.#zeroOverride && this.#view) {
-            this.#view?.destroy();
-          }
-
-          this.#view = undefined;
+          cleanupView(hash);
         };
       },
     );
