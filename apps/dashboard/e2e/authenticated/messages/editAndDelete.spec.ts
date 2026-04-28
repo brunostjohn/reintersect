@@ -217,11 +217,12 @@ test.describe("Message reactions", () => {
     await sendMessage({ page: testUserPage, content });
     await makeMessageReaction({ page: testUserPage, messageContent: content });
 
-    const nameLocator = testUserPage.getByText(testUser.firstName);
-    const countBefore = await nameLocator.count();
-
     const badge = testUserPage.getByRole("button", { name: /😂/ });
-    await badge.hover();
-    await expect(nameLocator).toHaveCount(countBefore + 1);
+    await badge.focus();
+    await expect(
+      testUserPage.getByTestId("reactionTooltip").getByText(testUser.firstName),
+    ).toBeVisible({
+      timeout: 5000,
+    });
   });
 });
