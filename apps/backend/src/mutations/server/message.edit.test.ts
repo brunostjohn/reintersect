@@ -8,8 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { Effect, Equal, Exit, Option, ParseResult } from "effect";
+import { Effect, Exit, Option, ParseResult } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
@@ -55,7 +54,7 @@ describe("[zero.server] message.edit", () => {
   );
 
   it.effect(
-    "should fail with InvalidTiptapContentError for empty content",
+    "should fail with ParseError for empty content",
     Effect.fn(
       function* () {
         const id = createId();
@@ -71,12 +70,10 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content is empty" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content is empty");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -84,7 +81,7 @@ describe("[zero.server] message.edit", () => {
   );
 
   it.effect(
-    "should fail with InvalidTiptapContentError for content with placeholder nodes",
+    "should fail with ParseError for content with placeholder nodes",
     Effect.fn(
       function* () {
         const id = createId();
@@ -99,12 +96,10 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content has placeholder nodes" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content has placeholder nodes");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

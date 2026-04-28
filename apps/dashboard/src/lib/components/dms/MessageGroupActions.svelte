@@ -33,70 +33,68 @@
     "aspect-square h-fit w-fit rounded-full p-1 text-muted-foreground transition-colors hover:text-primary";
 </script>
 
-<Tooltip.Provider>
-  <div class="flex items-center gap-0.5">
-    <Tooltip.Root disabled={open}>
-      <Tooltip.Trigger>
-        {#snippet child({ props: tooltipProps })}
-          <div {...tooltipProps}>
-            <MessageBoardPostReactionPicker bind:open onEmojiClick={onSelectEmoji}>
-              <Popover.Trigger>
-                {#snippet child({ props: popoverProps })}
-                  <Button
-                    {...mergeProps(popoverProps, {
+<div class="flex items-center gap-0.5">
+  <Tooltip.Root disabled={open}>
+    <Tooltip.Trigger>
+      {#snippet child({ props: tooltipProps })}
+        <div {...tooltipProps}>
+          <MessageBoardPostReactionPicker bind:open onEmojiClick={onSelectEmoji}>
+            <Popover.Trigger>
+              {#snippet child({ props: popoverProps })}
+                <Button
+                  {...mergeProps(popoverProps, {
                       onclick: createNonPropagatingHandler(handlePressAddReaction),
                     })}
-                    variant="ghost"
-                    disabled={false}
-                    class={cn(actionButtonClass, open && "text-primary")}
-                    aria-label="Add reaction"
-                  >
-                    <Smile class="!size-4" />
-                  </Button>
-                {/snippet}
-              </Popover.Trigger>
-            </MessageBoardPostReactionPicker>
-          </div>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>Add reaction</Tooltip.Content>
-    </Tooltip.Root>
+                  variant="ghost"
+                  disabled={false}
+                  class={cn(actionButtonClass, open && "text-primary")}
+                  aria-label="Add reaction"
+                >
+                  <Smile class="!size-4" />
+                </Button>
+              {/snippet}
+            </Popover.Trigger>
+          </MessageBoardPostReactionPicker>
+        </div>
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content>Add reaction</Tooltip.Content>
+  </Tooltip.Root>
 
-    {#if isOwnMessage}
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props: tooltipProps })}
-            <Button
-              {...mergeProps(tooltipProps, {
+  {#if isOwnMessage}
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props: tooltipProps })}
+          <Button
+            {...mergeProps(tooltipProps, {
                 onclick: createNonPropagatingHandler(onEdit),
               })}
-              variant="ghost"
-              class={actionButtonClass}
-              aria-label="Edit message"
-            >
-              <Pencil class="!size-4" />
-            </Button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>Edit message</Tooltip.Content>
-      </Tooltip.Root>
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props: tooltipProps })}
-            <Button
-              {...mergeProps(tooltipProps, {
+            variant="ghost"
+            class={actionButtonClass}
+            aria-label="Edit message"
+          >
+            <Pencil class="!size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>Edit message</Tooltip.Content>
+    </Tooltip.Root>
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props: tooltipProps })}
+          <Button
+            {...mergeProps(tooltipProps, {
                 onclick: createNonPropagatingHandler(onDelete),
               })}
-              variant="ghost"
-              class={actionButtonClass}
-              aria-label="Delete message"
-            >
-              <Trash2 class="!size-4" />
-            </Button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content>Delete message</Tooltip.Content>
-      </Tooltip.Root>
-    {/if}
-  </div>
-</Tooltip.Provider>
+            variant="ghost"
+            class={actionButtonClass}
+            aria-label="Delete message"
+          >
+            <Trash2 class="!size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>Delete message</Tooltip.Content>
+    </Tooltip.Root>
+  {/if}
+</div>

@@ -1,5 +1,4 @@
-import { Cuid2Schema } from "@reintersect/effect/schema";
-import { isValidTiptapContent } from "@reintersect/effect/utils";
+import { Cuid2Schema, TiptapContentSchema } from "@reintersect/effect/schema";
 import { Effect, Schema } from "effect";
 import { messageClientMutators } from "@/mutations/client/message";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -8,7 +7,7 @@ import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "@
 export const messageServerMutators = {
   create: defineServerEffectMutator(
     Schema.Struct({
-      content: Schema.Any,
+      content: TiptapContentSchema,
       toMemberId: Schema.String,
       id: Cuid2Schema,
     }),
@@ -16,8 +15,6 @@ export const messageServerMutators = {
       args: { content, toMemberId, id },
       ctx: { memberId, ...restCtx },
     }) {
-      yield* isValidTiptapContent(content);
-
       yield* messageClientMutators.create.effect({
         args: { content, toMemberId, id },
         ctx: { memberId, ...restCtx },
@@ -30,14 +27,12 @@ export const messageServerMutators = {
   edit: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
-      content: Schema.Any,
+      content: TiptapContentSchema,
     }),
     Effect.fn("message.edit.server")(function* ({
       args: { id, content },
       ctx: { memberId, ...restCtx },
     }) {
-      yield* isValidTiptapContent(content);
-
       yield* messageClientMutators.edit.effect({
         args: { id, content },
         ctx: { memberId, ...restCtx },

@@ -69,23 +69,24 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
   );
 });
 
-const queryUploadedFiles = (location: UploadLocation, locationId: string | string[]) => {
+const queryUploadedFiles = Effect.fn("utils.queryUploadedFiles")(function* (
+  location: UploadLocation,
+  locationId: string | string[],
+) {
   const ids = Array.isArray(locationId) ? locationId : [locationId];
-  return Effect.gen(function* () {
-    if (ids.length === 0) return [];
-    const tx = yield* TransactionService;
-    return yield* tx.run(
-      builder.fileUpload
-        .where("uploadLocation", "=", location)
-        .where("locationId", "IN", ids)
-        .where("status", "=", "Uploaded"),
-    );
-  });
-};
+  if (ids.length === 0) return [];
+  const tx = yield* TransactionService;
+  return yield* tx.run(
+    builder.fileUpload
+      .where("uploadLocation", "=", location)
+      .where("locationId", "IN", ids)
+      .where("status", "=", "Uploaded"),
+  );
+});
 
-type FileUpload = {
+interface FileUpload {
   id: string;
-};
+}
 
 const markFilesForDeletion = Effect.fn("utils.markFilesForDeletion")(function* (
   files: FileUpload[],

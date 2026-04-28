@@ -4,15 +4,15 @@ import { Effect, Option } from "effect";
 import { builder } from "@/zero/builder";
 import { NotAllowedException } from "@/zero/effect/errors";
 
-type IncrementUnreadCountArgs = {
+interface IncrementUnreadCountOptions {
   fromMemberId: string;
   toMemberId: string;
-};
+}
 
 export const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.client")(function* ({
   fromMemberId,
   toMemberId,
-}: IncrementUnreadCountArgs) {
+}: IncrementUnreadCountOptions) {
   const tx = yield* TransactionService;
 
   const conversationMaybe = yield* tx
@@ -42,15 +42,15 @@ export const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.clie
   });
 });
 
-type ClearUnreadCountArgs = {
+interface ClearUnreadCountOptions {
   fromMemberId: string;
   toMemberId: string;
-};
+}
 
 export const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* ({
   fromMemberId,
   toMemberId,
-}: ClearUnreadCountArgs) {
+}: ClearUnreadCountOptions) {
   const tx = yield* TransactionService;
   const conversation = yield* tx
     .run(
@@ -71,17 +71,17 @@ export const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(fun
   });
 });
 
-type DecrementUnreadCountArgs = {
+interface DecrementUnreadCountOptions {
   fromMemberId: string;
   toMemberId: string;
   messageCreatedAt: number;
-};
+}
 
 export const decrementUnreadCount = Effect.fn("message.decrementUnreadCount.client")(function* ({
   fromMemberId,
   toMemberId,
   messageCreatedAt,
-}: DecrementUnreadCountArgs) {
+}: DecrementUnreadCountOptions) {
   const tx = yield* TransactionService;
 
   const conversationMaybe = yield* tx
