@@ -32,7 +32,7 @@ export const postServerMutators = {
       title: Schema.Any,
       content: Schema.Any,
       teamSlug: Schema.String,
-      id: Cuid2Schema,
+      id: Schema.String,
     }),
     Effect.fn("post.create.server")(function* ({
       args: { title, content, teamSlug, id },
