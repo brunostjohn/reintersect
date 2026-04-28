@@ -7,7 +7,7 @@ import {
   HttpServerRequest,
   HttpServerResponse,
 } from "@effect/platform";
-import { dev } from "@reintersect/effect";
+import { dev } from "@reintersect/effect/utils";
 import { Effect, FiberRef, Option, pipe } from "effect";
 
 export const PosthogProxy = HttpLayerRouter.route(

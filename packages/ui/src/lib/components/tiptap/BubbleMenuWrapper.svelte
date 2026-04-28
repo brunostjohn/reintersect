@@ -30,6 +30,7 @@
     if (!editor) return;
     const element = document.createElement("div");
     element.style.visibility = "hidden";
+    element.style.position = "absolute";
     element.dataset.linkBubbleMenu = "true";
     document.body.appendChild(element);
 

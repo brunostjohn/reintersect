@@ -3,6 +3,7 @@ model MemberChatMessage {
   content                 Json
   createdAt               DateTime                    @default(now())
   updatedAt               DateTime                    @updatedAt
+  editedAt                DateTime?
   fromMemberId            String
   fromMember              Member                      @relation(fields: [fromMemberId], references: [id], name: "fromMember")
   toMemberId              String
@@ -21,7 +22,7 @@ model MemberChatMessage {
 model MemberChatMessageReaction {
   id        String            @id @default(cuid())
   messageId String
-  message   MemberChatMessage @relation(fields: [messageId], references: [id], name: "message")
+  message   MemberChatMessage @relation(fields: [messageId], references: [id], name: "message", onDelete: Cascade)
   emoji     String
   memberId  String
   member    Member            @relation(fields: [memberId], references: [id])
@@ -56,7 +57,7 @@ model MemberChatConversation {
   toMemberId        String
   toMember          Member             @relation(fields: [toMemberId], references: [id], name: "toMember")
   lastReadMessageId String?
-  lastReadMessage   MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id])
+  lastReadMessage   MemberChatMessage? @relation("lastReadMessage", fields: [lastReadMessageId], references: [id], onDelete: SetNull)
   unreadCount       Int                @default(0)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt

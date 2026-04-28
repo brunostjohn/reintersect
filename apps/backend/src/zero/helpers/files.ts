@@ -6,21 +6,22 @@ import { getMatchingNodes } from "@reintersect/ui/extensions";
 import { Array, Effect, Match, pipe } from "effect";
 import { builder } from "@/zero/builder";
 
-export const associateUploads = Effect.fn("utils.associateUploads")(function* (
+const extractUploadIds = (content: JSONContent) =>
+  getMatchingNodes(content, ["file", "image"])
+    .map((node) => node.attrs?.id)
+    .filter(Boolean) as string[];
+
+const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploadIds")(function* (
   memberId: string,
   location: UploadLocation,
   locationId: string,
-  content: JSONContent,
+  uploadIds: string[],
 ) {
-  if (!content) return;
+  if (uploadIds.length === 0) return;
 
   const tx = yield* TransactionService;
-  const uploadNodes = getMatchingNodes(content, ["file", "image"]);
-  const uploadIds = uploadNodes.map((node) => node.attrs?.id).filter(Boolean);
 
   yield* Effect.annotateCurrentSpan({ uploads: uploadIds });
-
-  if (uploadIds.length === 0) return;
 
   const uploads = yield* tx.run(builder.fileUpload.where("id", "IN", uploadIds));
 
@@ -68,35 +69,73 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
   );
 });
 
+const queryUploadedFiles = (location: UploadLocation, locationId: string | string[]) => {
+  const ids = Array.isArray(locationId) ? locationId : [locationId];
+  return Effect.gen(function* () {
+    if (ids.length === 0) return [];
+    const tx = yield* TransactionService;
+    return yield* tx.run(
+      builder.fileUpload
+        .where("uploadLocation", "=", location)
+        .where("locationId", "IN", ids)
+        .where("status", "=", "Uploaded"),
+    );
+  });
+};
+
+type FileUpload = {
+  id: string;
+};
+
+const markFilesForDeletion = Effect.fn("utils.markFilesForDeletion")(function* (
+  files: FileUpload[],
+) {
+  if (files.length === 0) return;
+  const tx = yield* TransactionService;
+  yield* pipe(
+    files,
+    Array.map((file) => tx.mutate.fileUpload.update({ id: file.id, status: "MarkedForDeletion" })),
+    Effect.all,
+  );
+  yield* Effect.annotateCurrentSpan({ markedForDeletion: files.length });
+});
+
+export const associateUploads = Effect.fn("utils.associateUploads")(function* (
+  memberId: string,
+  location: UploadLocation,
+  locationId: string,
+  content: JSONContent,
+) {
+  if (!content) return;
+  yield* validateAndAssociateUploadIds(memberId, location, locationId, extractUploadIds(content));
+});
+
+export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function* (
+  memberId: string,
+  location: UploadLocation,
+  locationId: string,
+  content: JSONContent,
+) {
+  if (!content) return;
+
+  const newUploadIds = new Set(extractUploadIds(content));
+  const currentUploads = yield* queryUploadedFiles(location, locationId);
+  const currentIds = new Set(currentUploads.map((u) => u.id));
+
+  const removedUploads = currentUploads.filter((u) => !newUploadIds.has(u.id));
+  const addedIds = [...newUploadIds].filter((id) => !currentIds.has(id));
+
+  if (removedUploads.length === 0 && addedIds.length === 0) return;
+
+  yield* markFilesForDeletion(removedUploads);
+  yield* validateAndAssociateUploadIds(memberId, location, locationId, addedIds);
+});
+
 export const deleteAssociatedUploads = Effect.fn("utils.deleteAssociatedUploads")(function* (
   location: UploadLocation,
   locationId: string | string[],
 ) {
-  const ids = Array.isArray(locationId) ? locationId : [locationId];
-  if (ids.length === 0) return;
-
-  const tx = yield* TransactionService;
-  yield* Effect.annotateCurrentSpan({ location, locationIds: ids });
-
-  yield* Effect.log(location, ids, "Deleting associated uploads");
-
-  const filesToMark = yield* tx.run(
-    builder.fileUpload
-      .where("uploadLocation", "=", location)
-      .where("locationId", "IN", ids)
-      .where("status", "=", "Uploaded"),
-  );
-
-  if (filesToMark.length === 0) {
-    yield* Effect.annotateCurrentSpan({ count: 0 });
-    return;
-  }
-
-  yield* pipe(
-    filesToMark,
-    Array.map((file) => tx.mutate.fileUpload.update({ id: file.id, status: "MarkedForDeletion" })),
-    Effect.all,
-  );
-
-  yield* Effect.annotateCurrentSpan({ count: filesToMark.length });
+  yield* Effect.log(location, locationId, "Deleting associated uploads");
+  const uploads = yield* queryUploadedFiles(location, locationId);
+  yield* markFilesForDeletion(uploads);
 });

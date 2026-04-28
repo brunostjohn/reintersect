@@ -19,6 +19,7 @@
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useTitle, useTyping } from "$lib/hooks";
+  import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
 
   const { data }: PageProps = $props();
@@ -75,6 +76,14 @@
       e.preventDefault();
       e.stopPropagation();
       handleSendMessage();
+    }
+    if (e.key === "ArrowUp" && editor?.isContentEmpty()) {
+      const lastOwn = display?.getLastOwnMessage();
+      if (lastOwn) {
+        e.preventDefault();
+        e.stopPropagation();
+        editDrafts.start(messageEditKey(lastOwn.id), lastOwn.content as JSONContent);
+      }
     }
   };
 
@@ -147,7 +156,7 @@
     <!-- eslint-disable-next-line svelte/valid-compile -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class={cn("align-center absolute bottom-0 left-0 right-0 z-10 m-4 mb-0 overflow-x-hidden")}
+      class={cn("align-center absolute bottom-0 left-0 right-0 z-10 px-4 mb-0 overflow-x-hidden")}
       onkeydown={handleKeyDown}
       onkeypress={onKeyPress}
       onkeyup={onKeyUp}

@@ -104,6 +104,7 @@
   "dependencies": {
     "@reintersect/database": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@tiptap/core": "catalog:",
     "resend": "catalog:",
     "expo-server-sdk": "catalog:"
   }

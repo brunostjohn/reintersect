@@ -1,4 +1,4 @@
-import { createValidatedEnv } from "@reintersect/effect";
+import { createValidatedEnv } from "@reintersect/effect/utils";
 import { Schema } from "effect";
 
 export const env = createValidatedEnv(

@@ -1,83 +1,22 @@
-import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
+import {
+  assertMessageOwnership,
+  clearUnreadCount,
+  decrementUnreadCount,
+  incrementUnreadCount,
+} from "@/mutations/client/message.utils";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 import { NotAllowedException } from "@/zero/effect/errors";
-
-type IncrementUnreadCountArgs = {
-  fromMemberId: string;
-  toMemberId: string;
-};
-
-const incrementUnreadCount = Effect.fn("message.incrementUnreadCount.client")(function* ({
-  fromMemberId,
-  toMemberId,
-}: IncrementUnreadCountArgs) {
-  const tx = yield* TransactionService;
-
-  const conversationMaybe = yield* tx
-    .run(
-      builder.memberChatConversation
-        .where("fromMemberId", "=", fromMemberId)
-        .where("toMemberId", "=", toMemberId)
-        .one(),
-    )
-    .pipe(Effect.map(Option.fromNullable));
-
-  yield* Option.match(conversationMaybe, {
-    onSome: (conversation) =>
-      tx.mutate.memberChatConversation.update({
-        id: conversation.id,
-        unreadCount: conversation.unreadCount + 1,
-      }),
-    onNone: () =>
-      tx.mutate.memberChatConversation.insert({
-        id: createId(),
-        fromMemberId: fromMemberId,
-        toMemberId: toMemberId,
-        unreadCount: 1,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-  });
-});
-
-type ClearUnreadCountArgs = {
-  fromMemberId: string;
-  toMemberId: string;
-};
-
-const clearUnreadCount = Effect.fn("message.clearUnreadCount.client")(function* ({
-  fromMemberId,
-  toMemberId,
-}: ClearUnreadCountArgs) {
-  const tx = yield* TransactionService;
-  const conversation = yield* tx
-    .run(
-      builder.memberChatConversation
-        .where("fromMemberId", "=", fromMemberId)
-        .where("toMemberId", "=", toMemberId)
-        .one(),
-    )
-    .pipe(Effect.map(Option.fromNullable));
-
-  yield* Option.match(conversation, {
-    onSome: (conversation) =>
-      tx.mutate.memberChatConversation.update({
-        id: conversation.id,
-        unreadCount: 0,
-      }),
-    onNone: () => Effect.succeed(void 0),
-  });
-});
 
 export const messageClientMutators = {
   create: defineEffectMutator(
     Schema.Struct({
       content: Schema.Any,
       toMemberId: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
     }),
     Effect.fn("message.create.client")(function* ({
       args: { content, toMemberId, id },
@@ -102,6 +41,7 @@ export const messageClientMutators = {
         updatedAt: Date.now(),
         fromMemberId: memberId,
       });
+
       yield* incrementUnreadCount({ fromMemberId: memberId, toMemberId: toMemberId });
 
       yield* clearUnreadCount({ fromMemberId: toMemberId, toMemberId: memberId });
@@ -140,6 +80,44 @@ export const messageClientMutators = {
         lastReadMessageId: newestMessage?.id,
         unreadCount: 0,
       });
+    }),
+  ),
+
+  edit: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      content: Schema.Any,
+    }),
+    Effect.fn("message.edit.client")(function* ({ args: { id, content }, ctx: { memberId } }) {
+      yield* assertMessageOwnership(id, memberId);
+
+      const tx = yield* TransactionService;
+
+      yield* tx.mutate.memberChatMessage.update({
+        id,
+        content,
+        editedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    }),
+  ),
+
+  delete: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+    }),
+
+    Effect.fn("message.delete.client")(function* ({ args: { id }, ctx: { memberId } }) {
+      const tx = yield* TransactionService;
+      const message = yield* assertMessageOwnership(id, memberId);
+
+      yield* decrementUnreadCount({
+        fromMemberId: message.fromMemberId,
+        toMemberId: message.toMemberId,
+        messageCreatedAt: message.createdAt,
+      });
+
+      yield* tx.mutate.memberChatMessage.delete({ id });
     }),
   ),
 };

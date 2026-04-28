@@ -47,6 +47,14 @@
     await client;
   }, 300);
 
+  export const getLastOwnMessage = () => {
+    if (!Array.isArray(items)) return undefined;
+    for (const item of items) {
+      if (item?.toMemberId === id) return item;
+    }
+    return undefined;
+  };
+
   export const scrollToBottom = () => {
     if (!itemsCount) return;
 
@@ -146,7 +154,7 @@
   );
 </script>
 
-<div class="relative h-full w-full">
+<div class="relative h-full w-full min-w-0">
   <div
     class="z-0 flex h-full max-h-full min-h-full w-full max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden ![overflow-anchor:none]"
     bind:this={containerRef}

@@ -61,7 +61,9 @@
         {:else}
           <AppSidebar />
         {/if}
-        <Sidebar.Inset class="max-w-full overflow-x-hidden bg-background desktop:!bg-transparent">
+        <Sidebar.Inset
+          class="min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
+        >
           <!-- <AppHeader /> -->
           <div
             class="h-full w-full max-w-full overflow-x-hidden bg-background desktop:!bg-transparent desktop:p-4 desktop:pl-0 desktop:drag"

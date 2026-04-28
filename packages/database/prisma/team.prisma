@@ -35,6 +35,7 @@ model TeamMessageBoardPost {
   team               Team                            @relation(fields: [teamId], references: [id], onDelete: Cascade)
   createdAt          DateTime                        @default(now())
   updatedAt          DateTime                        @updatedAt
+  editedAt           DateTime?
   authorId           String
   author             Member                          @relation(fields: [authorId], references: [id], onDelete: Cascade)
   resolutionId       String?                         @unique
@@ -105,6 +106,7 @@ model TeamMessageBoardPostComment {
   post         TeamMessageBoardPost                   @relation(fields: [postId], references: [id], onDelete: Cascade)
   createdAt    DateTime                               @default(now())
   updatedAt    DateTime                               @updatedAt
+  editedAt     DateTime?
   authorId     String
   repliesToId  String?
   repliesTo    TeamMessageBoardPostComment?           @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)

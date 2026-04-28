@@ -2,7 +2,7 @@ import type { RemoteFormInput } from "@sveltejs/kit";
 import { DevTools } from "@effect/experimental";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
-import { Resend } from "@reintersect/effect";
+import { Resend } from "@reintersect/effect/services";
 import { Config, Effect, Layer, Logger, ManagedRuntime, Redacted, Schema } from "effect";
 import { dev } from "$app/environment";
 import { command, form, query } from "$app/server";
