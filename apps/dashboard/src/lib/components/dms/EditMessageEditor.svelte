@@ -89,20 +89,11 @@
       handleConfirm();
     }
   };
-
-  $effect(() => {
-    if (!editDrafts.has(editKey)) return;
-    const handleWindowKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        handleCancel();
-      }
-    };
-    window.addEventListener("keydown", handleWindowKeyDown);
-    return () => window.removeEventListener("keydown", handleWindowKeyDown);
-  });
 </script>
+
+<svelte:window
+  onkeydown={(e) => { if (editContent && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); handleCancel(); } }}
+/>
 
 {#if editContent}
   <!-- svelte-ignore a11y_no_static_element_interactions -->

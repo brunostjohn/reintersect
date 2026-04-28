@@ -36,15 +36,13 @@
   );
 </script>
 
-<Tooltip.Provider>
-  <div class="flex flex-wrap items-center gap-1 pb-2 pt-1">
-    {#each Object.entries(groupedReactions) as [ emoji, reactions ] (emoji)}
-      <MessageReaction
-        {reactions}
-        {emoji}
-        onReact={() => createReaction(messageId, emoji)}
-        onUnreact={() => removeReaction(messageId, emoji)}
-      />
-    {/each}
-  </div>
-</Tooltip.Provider>
+<div class="flex flex-wrap items-center gap-1 pb-2 pt-1">
+  {#each Object.entries(groupedReactions) as [ emoji, reactions ] (emoji)}
+    <MessageReaction
+      {reactions}
+      {emoji}
+      onReact={() => createReaction(messageId, emoji)}
+      onUnreact={() => removeReaction(messageId, emoji)}
+    />
+  {/each}
+</div>
