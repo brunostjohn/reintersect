@@ -119,7 +119,7 @@ catalog:
   '@rivetkit/react': 2.1.6
   '@rocicorp/logger': 5.4.0
   '@rocicorp/resolver': 1.0.2
-  '@rocicorp/zero': 0.26.1
+  '@rocicorp/zero': 1.3.0
   '@sentry/bun': 10.46.0
   '@sentry/bundler-plugin-core': 4.6.1
   '@sentry/core': 10.46.0

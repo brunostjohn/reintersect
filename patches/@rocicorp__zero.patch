@@ -2,10 +2,11 @@ diff --git a/out/zql/src/query/query-internals.js b/out/zql/src/query/query-inte
 index e66f9c5ebf562ed84972ca927396a603bdb71882..26be1077a2874a44858be1044f6f4e8c946939fb 100644
 --- a/out/zql/src/query/query-internals.js
 +++ b/out/zql/src/query/query-internals.js
-@@ -1,5 +1,5 @@
+@@ -1,6 +1,6 @@
  import { assert } from "../../../shared/src/asserts.js";
--const queryInternalsTag = Symbol();
-+const queryInternalsTag = "HELLO-I-AM-A-FUCKING-QUERY";
- function asQueryInternals(query) {
-   assert(queryInternalsTag in query, "Query does not implement QueryInternals");
-   return query;
+ //#region ../zql/src/query/query-internals.ts
+-var queryInternalsTag = Symbol();
++var queryInternalsTag = "HELLO-I-AM-A-FUCKING-QUERY";
+ /**
+ * Helper function to cast a Query to QueryInternals.
+ * This is used in tests and internal code to access query implementation details.
