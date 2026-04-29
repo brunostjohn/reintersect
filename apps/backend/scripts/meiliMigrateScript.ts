@@ -1,11 +1,15 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
+import { __convertToMarkdown as convertToMarkdown } from "@reintersect/tiptap/utils";
 import { Meilisearch } from "meilisearch";
 import removeMarkdown from "remove-markdown";
-import { convertToMarkdown } from "@/markdownConvert";
 
-const getFile = ({ key }: { key: string | null }) => {
+interface GetFileOptions {
+  key: string | null;
+}
+
+const getFile = ({ key }: GetFileOptions) => {
   if (!key) return undefined;
 
   if (process.env.APP_STAGE === "production") {
