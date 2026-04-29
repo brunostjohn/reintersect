@@ -13,6 +13,7 @@
     "vitest.explorer",
     "arktypeio.arkdark",
     "expo.vscode-expo-tools",
-    "typescriptteam.native-preview"
+    "typescriptteam.native-preview",
+    "graphite.gti-vscode"
   ]
 }
