@@ -133,8 +133,10 @@ const LayersLive = Layer.mergeAll(
   BunHttpServer.layer({
     port: process.env.IN_PLAYWRIGHT ? 3007 : 3000,
   }),
-  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
+  dev && !process.env.IN_PLAYWRIGHT
+    ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
+    : Layer.empty,
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,

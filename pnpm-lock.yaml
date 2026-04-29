@@ -183,10 +183,19 @@ catalogs:
     '@openrouter/ai-sdk-provider':
       specifier: 2.2.5
       version: 2.2.5
+    '@opentelemetry/api':
+      specifier: ^1.9.0
+      version: 1.9.0
     '@opentelemetry/auto-instrumentations-node':
       specifier: ^0.60.1
       version: 0.60.1
+    '@opentelemetry/context-async-hooks':
+      specifier: ^2.6.1
+      version: 2.6.1
     '@opentelemetry/exporter-trace-otlp-proto':
+      specifier: ^0.202.0
+      version: 0.202.0
+    '@opentelemetry/instrumentation':
       specifier: ^0.202.0
       version: 0.202.0
     '@opentelemetry/instrumentation-ioredis':
@@ -1023,10 +1032,19 @@ importers:
       '@openrouter/ai-sdk-provider':
         specifier: 'catalog:'
         version: 2.2.5(ai@6.0.116(patch_hash=27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2)(zod@3.25.76))(zod@3.25.76)
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.9.0
       '@opentelemetry/auto-instrumentations-node':
         specifier: 'catalog:'
         version: 0.60.1(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+      '@opentelemetry/context-async-hooks':
+        specifier: 'catalog:'
+        version: 2.6.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/exporter-trace-otlp-proto':
+        specifier: 'catalog:'
+        version: 0.202.0(@opentelemetry/api@1.9.0)
+      '@opentelemetry/instrumentation':
         specifier: 'catalog:'
         version: 0.202.0(@opentelemetry/api@1.9.0)
       '@opentelemetry/instrumentation-ioredis':
@@ -1106,7 +1124,7 @@ importers:
         version: 10.46.0
       '@sentry/effect':
         specifier: 'catalog:'
-        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
+        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
       '@sentry/node':
         specifier: 'catalog:'
         version: 10.46.0
@@ -1345,10 +1363,19 @@ importers:
       '@openrouter/ai-sdk-provider':
         specifier: 'catalog:'
         version: 2.2.5(ai@6.0.116(patch_hash=27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2)(zod@4.3.6))(zod@4.3.6)
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.9.0
       '@opentelemetry/auto-instrumentations-node':
         specifier: 'catalog:'
         version: 0.60.1(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+      '@opentelemetry/context-async-hooks':
+        specifier: 'catalog:'
+        version: 2.6.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/exporter-trace-otlp-proto':
+        specifier: 'catalog:'
+        version: 0.202.0(@opentelemetry/api@1.9.0)
+      '@opentelemetry/instrumentation':
         specifier: 'catalog:'
         version: 0.202.0(@opentelemetry/api@1.9.0)
       '@opentelemetry/instrumentation-ioredis':
@@ -1398,7 +1425,7 @@ importers:
         version: 10.46.0
       '@sentry/effect':
         specifier: 'catalog:'
-        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
+        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
       '@sentry/node':
         specifier: 'catalog:'
         version: 10.46.0
@@ -2277,10 +2304,19 @@ importers:
       '@openai/apps-sdk-ui':
         specifier: ^0.2.1
         version: 0.2.1(@types/react-dom@19.1.0(@types/react@19.1.0))(@types/react@19.1.0)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(tailwindcss@4.2.2)
+      '@opentelemetry/api':
+        specifier: 'catalog:'
+        version: 1.9.0
       '@opentelemetry/auto-instrumentations-node':
         specifier: 'catalog:'
         version: 0.60.1(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)
+      '@opentelemetry/context-async-hooks':
+        specifier: 'catalog:'
+        version: 2.6.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/exporter-trace-otlp-proto':
+        specifier: 'catalog:'
+        version: 0.202.0(@opentelemetry/api@1.9.0)
+      '@opentelemetry/instrumentation':
         specifier: 'catalog:'
         version: 0.202.0(@opentelemetry/api@1.9.0)
       '@opentelemetry/instrumentation-ioredis':
@@ -2339,7 +2375,7 @@ importers:
         version: 10.46.0
       '@sentry/effect':
         specifier: 'catalog:'
-        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
+        version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
       '@sentry/node':
         specifier: 'catalog:'
         version: 10.46.0
@@ -38922,6 +38958,21 @@ snapshots:
 
   '@sentry/core@9.46.0': {}
 
+  '@sentry/effect@10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)':
+    dependencies:
+      '@sentry/browser': 10.46.0
+      '@sentry/core': 10.46.0
+      '@sentry/node-core': 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
+      effect: 3.19.18
+    transitivePeerDependencies:
+      - '@opentelemetry/api'
+      - '@opentelemetry/context-async-hooks'
+      - '@opentelemetry/core'
+      - '@opentelemetry/instrumentation'
+      - '@opentelemetry/resources'
+      - '@opentelemetry/sdk-trace-base'
+      - '@opentelemetry/semantic-conventions'
+
   '@sentry/effect@10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)':
     dependencies:
       '@sentry/browser': 10.46.0
@@ -38944,6 +38995,20 @@ snapshots:
       '@sentry/node': 9.46.0
     transitivePeerDependencies:
       - supports-color
+
+  '@sentry/node-core@10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)':
+    dependencies:
+      '@sentry/core': 10.46.0
+      '@sentry/opentelemetry': 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
+      import-in-the-middle: 3.0.0
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.0
+      '@opentelemetry/context-async-hooks': 2.6.1(@opentelemetry/api@1.9.0)
+      '@opentelemetry/core': 2.6.1(@opentelemetry/api@1.9.0)
+      '@opentelemetry/instrumentation': 0.202.0(@opentelemetry/api@1.9.0)
+      '@opentelemetry/resources': 2.6.1(@opentelemetry/api@1.9.0)
+      '@opentelemetry/sdk-trace-base': 2.6.1(@opentelemetry/api@1.9.0)
+      '@opentelemetry/semantic-conventions': 1.40.0
 
   '@sentry/node-core@10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)':
     dependencies:

@@ -1,12 +1,15 @@
 import type { Notifications } from "@/exports/services/notifications";
 import type { LayersProvidedByMainLive } from "@/layers";
 import type { MakeOptions, WorkerData } from "./types";
+import * as OtelApi from "@opentelemetry/api";
 import { RedisClientService } from "@reintersect/effect/services";
 import { continueTrace, startSpan } from "@sentry/node";
 import { type Job, Queue, Worker, type WorkerOptions } from "bullmq";
 import { BullMQOtel } from "bullmq-otel";
 import { Effect, Layer, Option, Schema, type Scope, Sink, Stream } from "effect";
 import { CreateQueueError, CreateWorkerError } from "@/exports/errors";
+
+const tracer = OtelApi.trace.getTracer("reintersect-background-jobs");
 
 const makeStream = Effect.fn("worker.makeStream")(function* <
   Id extends string,
@@ -32,25 +35,48 @@ const makeStream = Effect.fn("worker.makeStream")(function* <
             new Worker<WorkerData<Fields>>(
               `background-jobs#job-{${id}}`,
               async (job) => {
-                await continueTrace(
-                  { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
-                  async () => {
-                    await startSpan(
-                      {
-                        name: "background-jobs-consumer-run",
-                        op: "queue.process",
-                        attributes: {
-                          "messaging.message.id": job.id,
-                          "messaging.destination.name": `background-jobs::job-{${id}}`,
-                          "messaging.message.body.size": JSON.stringify(job.data.payload).length,
-                          "messaging.message.receive.latency": Date.now() - job.data.timestamp,
-                          "messaging.message.retry.count": job.attemptsMade,
+                await tracer.startActiveSpan(
+                  `worker.${id}.process`,
+                  {
+                    attributes: {
+                      "job.id": job.id ?? "unknown",
+                      "job.name": job.name,
+                      "job.queue": `background-jobs::job-{${id}}`,
+                      "job.attempts": job.attemptsMade,
+                    },
+                  },
+                  async (span) => {
+                    try {
+                      await continueTrace(
+                        { sentryTrace: job.data.sentryTrace, baggage: job.data.sentryBaggage },
+                        async () => {
+                          await startSpan(
+                            {
+                              name: "background-jobs-consumer-run",
+                              op: "queue.process",
+                              attributes: {
+                                "messaging.message.id": job.id,
+                                "messaging.destination.name": `background-jobs::job-{${id}}`,
+                                "messaging.message.body.size": JSON.stringify(job.data.payload)
+                                  .length,
+                                "messaging.message.receive.latency":
+                                  Date.now() - job.data.timestamp,
+                                "messaging.message.retry.count": job.attemptsMade,
+                              },
+                            },
+                            async () => {
+                              await emit.single(job);
+                            },
+                          );
                         },
-                      },
-                      async () => {
-                        await emit.single(job);
-                      },
-                    );
+                      );
+                    } catch (error) {
+                      if (error instanceof Error) span.recordException(error);
+                      span.setStatus({ code: OtelApi.SpanStatusCode.ERROR });
+                      throw error;
+                    } finally {
+                      span.end();
+                    }
                   },
                 );
               },
@@ -92,7 +118,7 @@ const makeSink = Effect.fn("worker.makeSink")(function* <
   yield* Effect.log(`Creating sink for ${id}`);
 
   const sink = Sink.forEach(
-    Effect.fn("worker.${id}.sink.forEach")(
+    Effect.fn(`worker.${id}.sink.forEach`)(
       function* (job: Job<WorkerData<Fields>>) {
         yield* Effect.log(`Received job ${job.name}, running...`);
         const payload = yield* Schema.decodeUnknown(payloadSchema)(job.data.payload).pipe(
@@ -152,7 +178,7 @@ const makeLayer = <
     }).pipe(Effect.withSpan(`worker.${id}.makeLayer`)),
   );
 
-const makeClient = Effect.fn("worker.${id}.client")(function* <
+const makeClient = Effect.fn("worker.makeClient")(function* <
   Id extends string,
   Fields extends Schema.Struct.Fields,
   Errors,

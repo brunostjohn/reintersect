@@ -25,8 +25,10 @@ import { effectOpenTelemetry, SentryLayer } from "@/sentry";
 import { RateLimiterRedisLayer } from "@/services/rateLimiter";
 
 export const MainLiveUnmemoized = Layer.mergeAll(
-  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
+  dev && !process.env.IN_PLAYWRIGHT
+    ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
+    : Layer.empty,
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,

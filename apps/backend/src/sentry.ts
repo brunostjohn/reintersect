@@ -2,8 +2,11 @@
 
 import { register } from "node:module";
 import { NodeSdk } from "@effect/opentelemetry";
+import * as OtelApi from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
@@ -12,19 +15,18 @@ import { effectIntegration } from "@reintersect/effect/utils";
 import { bunServerIntegration } from "@sentry/bun";
 import { effectLayer as sentryEffectLayer } from "@sentry/effect";
 import * as Sentry from "@sentry/node";
-import {
-  postgresIntegration,
-  SentryContextManager,
-  vercelAIIntegration,
-  zodErrorsIntegration,
-} from "@sentry/node";
-import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
+import { postgresIntegration, vercelAIIntegration, zodErrorsIntegration } from "@sentry/node";
+import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
 import { posthog } from "@/posthog";
 
 declare const COMMIT_SHORT_SHA: string;
+
+// Set up global OTel context manager so span context propagates through async boundaries
+// (e.g. from the HTTP server runtime into ReintersectRuntime.runPromiseExit)
+OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 
 if (!process.env.VITEST) register("@opentelemetry/instrumentation/hook.mjs");
 
@@ -34,6 +36,17 @@ const prismaInstrumentation =
     : new PrismaInstrumentation({
         enabled: true,
       });
+
+if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
+  registerInstrumentations({
+    instrumentations: [
+      new IORedisInstrumentation(),
+      getNodeAutoInstrumentations(),
+      prismaInstrumentation!,
+      new PinoInstrumentation(),
+    ],
+  });
+}
 
 const traceExporter =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
@@ -94,39 +107,26 @@ const sentryOptions: Sentry.NodeOptions =
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
       };
 
-const client =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : Sentry.init(sentryOptions);
+const isTest = !!(process.env.VITEST || process.env.IN_PLAYWRIGHT);
+const isLocalDev = process.env.APP_STAGE === "local-dev";
+const isDeployed = !(isTest || isLocalDev);
+
+if (!isTest) Sentry.init(sentryOptions);
+
+const localExporter = new BatchSpanProcessor(new OTLPTraceExporter({}));
+
+const spanProcessors =
+  isTest || !traceExporter
+    ? [localExporter]
+    : [localExporter, new BatchSpanProcessor(traceExporter)];
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
     serviceName: "reintersect-backend",
   },
-  spanProcessor:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT
-      ? [new BatchSpanProcessor(new OTLPTraceExporter({}))]
-      : [
-          new BatchSpanProcessor(new OTLPTraceExporter({})),
-          new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter!),
-        ],
-  sampler: process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentrySampler(client!) : undefined,
-  instrumentations:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT
-      ? []
-      : [
-          new IORedisInstrumentation(),
-          getNodeAutoInstrumentations(),
-          prismaInstrumentation,
-          new PinoInstrumentation(),
-        ],
-  traceExporter: new OTLPTraceExporter({}),
-  textMapPropagator:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryPropagator() : undefined,
-  contextManager:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryContextManager() : undefined,
+  spanProcessor: isDeployed ? [...spanProcessors, new SentrySpanProcessor()] : spanProcessors,
 }));
 
-export const SentryLayer =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT ? Layer.empty : sentryEffectLayer(sentryOptions);
+export const SentryLayer = isTest ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) Sentry.validateOpenTelemetrySetup();
+if (!isTest) Sentry.validateOpenTelemetrySetup();

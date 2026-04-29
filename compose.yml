@@ -39,6 +39,13 @@ services:
       - redis
       - meilisearch
 
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    ports:
+      - 16686:16686 # Jaeger UI
+      - 4317:4317 # OTLP gRPC
+      - 4318:4318 # OTLP HTTP
+
   toxiproxy-init:
     image: curlimages/curl:latest
     depends_on:

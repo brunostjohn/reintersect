@@ -97,7 +97,7 @@ export const defineServerEffectMutator = <
             mutator: mutator.name,
             ...options.ctx,
           }),
-          Effect.withLogSpan(`zero.mutate.${mutator.name}`),
+          Effect.withSpan(`zero.mutate.${mutator.name}`),
           Effect.tap(() =>
             Effect.annotateCurrentSpan({
               mutationID: options.tx.mutationID,
@@ -131,7 +131,7 @@ export const defineServerEffectMutator = <
         mutator: mutator.name,
         ...options.ctx,
       }),
-      Effect.withLogSpan(`zero.mutate.${mutator.name}`),
+      Effect.withSpan(`zero.mutate.${mutator.name}`),
       Effect.tap(() =>
         Effect.annotateCurrentSpan({
           mutationID: options.tx.mutationID,

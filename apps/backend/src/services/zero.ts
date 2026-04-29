@@ -1,3 +1,4 @@
+import * as OtelApi from "@opentelemetry/api";
 import {
   type DefaultContext,
   mustGetMutator,
@@ -12,6 +13,8 @@ import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
 import { serverMutators } from "@/mutations/server";
 import { queries, schema } from "@/zero";
+
+const tracer = OtelApi.trace.getTracer("reintersect-backend");
 
 export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/zero", {
   effect: Effect.gen(function* () {
@@ -37,12 +40,27 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                 handleMutateRequest(
                   txn,
                   async (transact) =>
-                    transact(async (tx, name, args) => {
-                      const mutator = mustGetMutator(serverMutators, name);
+                    transact(async (tx, name, args) =>
+                      tracer.startActiveSpan(`zero.dispatch.${name}`, async (span) => {
+                        try {
+                          span.setAttributes({
+                            "zero.mutator": name,
+                            "zero.memberId": ctx.memberId,
+                            "zero.orgId": ctx.orgId,
+                          });
+                          const mutator = mustGetMutator(serverMutators, name);
 
-                      // @ts-expect-error - it doesn't need more arguments, no idea why you think this
-                      return await mutator.fn({ args, tx, ctx });
-                    }),
+                          // @ts-expect-error - it doesn't need more arguments, no idea why you think this
+                          return await mutator.fn({ args, tx, ctx });
+                        } catch (error) {
+                          if (error instanceof Error) span.recordException(error);
+                          span.setStatus({ code: OtelApi.SpanStatusCode.ERROR });
+                          throw error;
+                        } finally {
+                          span.end();
+                        }
+                      }),
+                    ),
                   query,
                   json as ReadonlyJSONValue,
                 ),

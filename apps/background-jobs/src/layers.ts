@@ -43,8 +43,10 @@ export const MainLive: Layer.Layer<
   ConfigError.ConfigError | StripeError | ResendError | SqlError.SqlError,
   Scope.Scope
 > = Layer.mergeAll(
-  dev && !process.env.IN_PLAYWRIGHT ? DevTools.layer() : Layer.empty,
   effectOpenTelemetry,
+  dev && !process.env.IN_PLAYWRIGHT
+    ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
+    : Layer.empty,
   dev ? Logger.pretty : getLoggerLayer(log),
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,

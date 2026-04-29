@@ -2,8 +2,11 @@
 
 import type { NodeOptions } from "@sentry/node";
 import { NodeSdk } from "@effect/opentelemetry";
+import * as OtelApi from "@opentelemetry/api";
 import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentations-node";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
+import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
 import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
@@ -16,12 +19,11 @@ import {
   postgresIntegration,
   prismaIntegration,
   redisIntegration,
-  SentryContextManager,
   validateOpenTelemetrySetup,
   vercelAIIntegration,
   zodErrorsIntegration,
 } from "@sentry/node";
-import { SentryPropagator, SentrySampler, SentrySpanProcessor } from "@sentry/opentelemetry";
+import { SentrySpanProcessor } from "@sentry/opentelemetry";
 import { Layer } from "effect";
 import { sentryIntegration } from "posthog-node";
 import { env } from "@/env";
@@ -34,12 +36,25 @@ if (!process.versions.bun) {
 
 declare const COMMIT_SHORT_SHA: string;
 
+OtelApi.context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+
 const prismaInstrumentation =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
     ? undefined
     : new PrismaInstrumentation({
         enabled: true,
       });
+
+if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
+  registerInstrumentations({
+    instrumentations: [
+      new IORedisInstrumentation(),
+      getNodeAutoInstrumentations(),
+      prismaInstrumentation!,
+      new PinoInstrumentation(),
+    ],
+  });
+}
 
 const traceExporter =
   process.env.VITEST || process.env.IN_PLAYWRIGHT
@@ -98,38 +113,26 @@ const sentryOptions: NodeOptions =
         ignoreErrors: ["Connection is closed.", "BuildMessage", "NOT_FOUND"],
       };
 
-const client = process.env.VITEST || process.env.IN_PLAYWRIGHT ? undefined : init(sentryOptions);
+const isTest = !!(process.env.VITEST || process.env.IN_PLAYWRIGHT);
+const isLocalDev = process.env.APP_STAGE === "local-dev";
+const isDeployed = !(isTest || isLocalDev);
+
+if (!isTest) init(sentryOptions);
+
+const localExporter = new BatchSpanProcessor(new OTLPTraceExporter({}));
+
+const spanProcessors =
+  isTest || !traceExporter
+    ? [localExporter]
+    : [localExporter, new BatchSpanProcessor(traceExporter)];
 
 export const effectOpenTelemetry = NodeSdk.layer(() => ({
   resource: {
     serviceName: "reintersect-mcp",
   },
-  spanProcessor:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT
-      ? [new BatchSpanProcessor(new OTLPTraceExporter({}))]
-      : [
-          new BatchSpanProcessor(new OTLPTraceExporter({})),
-          new SentrySpanProcessor(),
-          new BatchSpanProcessor(traceExporter!),
-        ],
-  sampler: process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentrySampler(client!) : undefined,
-  instrumentations:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT
-      ? []
-      : [
-          new IORedisInstrumentation(),
-          getNodeAutoInstrumentations(),
-          prismaInstrumentation,
-          new PinoInstrumentation(),
-        ],
-  traceExporter: new OTLPTraceExporter({}),
-  textMapPropagator:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryPropagator() : undefined,
-  contextManager:
-    process.env.VITEST || process.env.IN_PLAYWRIGHT ? new SentryContextManager() : undefined,
+  spanProcessor: isDeployed ? [...spanProcessors, new SentrySpanProcessor()] : spanProcessors,
 }));
 
-export const SentryLayer =
-  process.env.VITEST || process.env.IN_PLAYWRIGHT ? Layer.empty : sentryEffectLayer(sentryOptions);
+export const SentryLayer = isTest ? Layer.empty : sentryEffectLayer(sentryOptions);
 
-if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) validateOpenTelemetrySetup();
+if (!isTest) validateOpenTelemetrySetup();
