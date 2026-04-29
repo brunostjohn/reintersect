@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
+  import * as Tooltip from "$lib/components/ui/tooltip";
   import { useTimestamp } from "$lib/hooks";
   import { cn } from "$lib/utils";
 
@@ -12,11 +13,31 @@
 
   const dateTime = $derived(time instanceof Date ? time : new Date(time));
   const timestamp = useTimestamp(() => ({ time: dateTime }));
+
+  let tooltipOpen = $state(false);
+
+  const fullTimestamp = $derived(
+    tooltipOpen
+      ? dateTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })
+      : "",
+  );
 </script>
 
-<p
-  class={cn("leading-none text-muted-foreground", size === "xs" ? "text-xs" : "text-sm", className)}
-  {...rest}
->
-  <time datetime={dateTime.toISOString()}> {timestamp.time} </time>
-</p>
+<Tooltip.Root delayDuration={500} bind:open={tooltipOpen}>
+  <Tooltip.Trigger>
+    {#snippet child({ props: triggerProps })}
+      <p
+        class={cn(
+          "leading-none text-muted-foreground",
+          size === "xs" ? "text-xs" : "text-sm",
+          className,
+        )}
+        {...rest}
+        {...triggerProps}
+      >
+        <time datetime={dateTime.toISOString()}> {timestamp.time} </time>
+      </p>
+    {/snippet}
+  </Tooltip.Trigger>
+  <Tooltip.Content> {fullTimestamp} </Tooltip.Content>
+</Tooltip.Root>

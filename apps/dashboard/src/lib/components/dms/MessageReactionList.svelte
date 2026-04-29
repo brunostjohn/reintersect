@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import { Tooltip } from "@reintersect/ui";
   import MessageReaction from "$lib/components/dms/MessageReaction.svelte";
 
   interface Props {

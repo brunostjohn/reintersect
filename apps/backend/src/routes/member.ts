@@ -4,16 +4,17 @@ import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { sql } from "@reintersect/database/drizzle";
-import { Drizzle, Resend } from "@reintersect/effect";
 import {
   GenericError,
   MeilisearchError,
   MeilisearchGenericCause,
 } from "@reintersect/effect/errors";
 import {
+  Drizzle,
   MeilisearchService,
   PosthogService,
   RedisClientService,
+  Resend,
   S3Service,
 } from "@reintersect/effect/services";
 import { appUrl, assert } from "@reintersect/effect/utils";
@@ -262,8 +263,12 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
     ),
 ).pipe(Layer.provide(PaidMiddlewareLive));
 
+interface GetFeaturebaseJWTOptions {
+  headers?: EffectHeaders.Headers;
+}
+
 export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
-  function* (_?: unknown, { headers }: { headers?: EffectHeaders.Headers } = {}) {
+  function* (_?: unknown, { headers }: GetFeaturebaseJWTOptions = {}) {
     const { user } = yield* CurrentOrgAndMember;
     const { getFile } = yield* S3Service;
     const db = yield* Drizzle;

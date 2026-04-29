@@ -1,7 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { fillEditor } from "./tiptap";
 
-export const sendMessage = async ({ page, content }: { page: Page; content: string }) => {
+interface SendMessageOptions {
+  page: Page;
+  content: string;
+}
+
+export const sendMessage = async ({ page, content }: SendMessageOptions) => {
   await fillEditor({ locator: page.locator("body"), text: content });
 
   const sendButton = page.getByTestId("sendMessageButton");
@@ -13,13 +18,11 @@ export const sendMessage = async ({ page, content }: { page: Page; content: stri
   return { content };
 };
 
-export const navigateToPerson = async ({
-  page,
-  personName,
-}: {
+interface NavigateToPersonOptions {
   page: Page;
   personName: string;
-}) => {
+}
+export const navigateToPerson = async ({ page, personName }: NavigateToPersonOptions) => {
   await page.goto("/", { waitUntil: "load" });
   await expect(page).toHaveURL("/");
 
@@ -32,4 +35,35 @@ export const navigateToPerson = async ({
 
 export const waitForPeopleSidebar = async (page: Page) => {
   await expect(page.getByTestId("peopleSidebar")).toBeVisible({ timeout: 15_000 });
+};
+
+const DEFAULT_EMOJI = "😂";
+
+interface MakeMessageReactionOptions {
+  page: Page;
+  messageContent: string;
+  emoji?: string;
+}
+
+export const makeMessageReaction = async ({
+  page,
+  messageContent,
+  emoji = DEFAULT_EMOJI,
+}: MakeMessageReactionOptions) => {
+  await expect(page).toHaveURL(/\/people\/.+/);
+
+  await page.getByText(messageContent).hover();
+  await page.getByRole("button", { name: "Add reaction" }).click();
+  await page.locator("svelte=EmojiCategory").getByRole("button", { name: emoji }).click();
+
+  const badge = page.getByRole("button", { name: new RegExp(emoji) });
+  await expect(badge).toBeVisible();
+
+  return {
+    deleteReaction: async () => {
+      const badge = page.getByRole("button", { name: new RegExp(emoji) });
+      await badge.click();
+      await expect(badge).not.toBeVisible();
+    },
+  };
 };

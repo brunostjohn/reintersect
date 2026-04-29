@@ -1,8 +1,7 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle } from "@reintersect/effect";
 import { GenericError } from "@reintersect/effect/errors";
-import { PosthogService, S3Service } from "@reintersect/effect/services";
+import { Drizzle, PosthogService, S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";

@@ -2,13 +2,15 @@ import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { DrizzleClientLive, DrizzleLive, Resend } from "@reintersect/effect";
 import {
+  DrizzleClientLive,
+  DrizzleLive,
   LivePrismaLayer,
   MeilisearchService,
   PosthogService,
   RedisClientService,
   RedisKeyValueStoreLayer,
+  Resend,
   S3Service,
   Stripe,
   WaitTokens,

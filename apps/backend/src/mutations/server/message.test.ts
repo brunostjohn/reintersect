@@ -7,15 +7,14 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Equal, Exit } from "effect";
+import { Effect, Exit, ParseResult } from "effect";
 import {
   createAllDbsLayer,
   emptyContent,
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
+  validParagraphContent,
 } from "@/__test__";
 import { messageServerMutators } from "@/mutations/server/message";
 
@@ -27,7 +26,7 @@ describe("[zero.server] message.create", () => {
         const mutatorResult = yield* runMutator(messageServerMutators.create, {
           args: {
             id: "not-a-valid-cuid",
-            content: { type: "doc", content: [] },
+            content: validParagraphContent,
             toMemberId: FABIA_MEMBER_ID,
           },
           ctx: {
@@ -37,7 +36,10 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(mutatorResult)) {
+          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -61,12 +63,10 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content is empty" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content is empty");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -74,7 +74,7 @@ describe("[zero.server] message.create", () => {
   );
 
   it.effect(
-    "should fail with InvalidTiptapContentError for content with placeholder nodes",
+    "should fail with ParseError for content with placeholder nodes",
     Effect.fn(
       function* () {
         const result = yield* runMutator(messageServerMutators.create, {
@@ -90,12 +90,10 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content has placeholder nodes" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content has placeholder nodes");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

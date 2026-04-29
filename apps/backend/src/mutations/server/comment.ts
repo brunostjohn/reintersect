@@ -1,7 +1,8 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema, TiptapContentSchema } from "@reintersect/effect/schema";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
-import { assertCuid, defer, isValidTiptapContent } from "@reintersect/effect/utils";
+import { defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
@@ -19,17 +20,16 @@ export const commentServerMutators = {
   subscribeThread: defineServerEffectMutator(
     Schema.Struct({
       commentId: Schema.String,
-      id: Schema.String,
+      id: Cuid2Schema,
       receiveNotifications: Schema.Boolean,
     }),
     Effect.fn("comment.subscribeThread.server")(function* ({ args: { id, ...restArgs }, ctx }) {
-      yield* assertCuid(id);
       yield* commentClientMutators.subscribeThread.effect({ args: { id, ...restArgs }, ctx });
     }),
   ),
   delete: defineServerEffectMutator(
     Schema.Struct({
-      id: Schema.String,
+      id: Cuid2Schema,
     }),
     Effect.fn("comment.delete.server")(function* ({ args: { id }, ctx }) {
       const meilisearch = yield* MeilisearchService;
@@ -70,9 +70,9 @@ export const commentServerMutators = {
   ),
   create: defineServerEffectMutator(
     Schema.Struct({
-      id: Schema.String,
+      id: Cuid2Schema,
       postId: Schema.String,
-      content: Schema.Any,
+      content: TiptapContentSchema,
       repliesToId: Schema.optional(Schema.String),
     }),
     Effect.fn("comment.create.server")(function* ({
@@ -83,10 +83,6 @@ export const commentServerMutators = {
       const posthog = yield* PosthogService;
       const schedule = yield* BackgroundJobs;
       const notify = yield* Notifications;
-
-      yield* assertCuid(id);
-
-      yield* isValidTiptapContent(content);
 
       yield* commentClientMutators.create.effect({
         args: { id, postId, content, repliesToId },

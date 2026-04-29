@@ -11,9 +11,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Equal, Exit } from "effect";
+import { Effect, Exit, ParseResult } from "effect";
 import {
   createFileUpload,
   createServerTestLayer,
@@ -43,7 +41,10 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -51,7 +52,7 @@ describe("[zero.server] comment.create", () => {
   );
 
   it.effect(
-    "should fail with InvalidTiptapContentError for empty content",
+    "should fail with ParseError for empty content",
     Effect.fn(
       function* () {
         const result = yield* runMutator(commentServerMutators.create, {
@@ -67,12 +68,10 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content is empty" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content is empty");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -80,7 +79,7 @@ describe("[zero.server] comment.create", () => {
   );
 
   it.effect(
-    "should fail with InvalidTiptapContentError for content with placeholder nodes",
+    "should fail with ParseError for content with placeholder nodes",
     Effect.fn(
       function* () {
         const result = yield* runMutator(commentServerMutators.create, {
@@ -96,12 +95,10 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(
-          Equal.equals(
-            result,
-            Exit.fail(new InvalidTiptapContentError({ message: "Content has placeholder nodes" })),
-          ),
-        ).toBe(true);
+        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(result)) {
+          expect(result.cause.toString()).toContain("Content has placeholder nodes");
+        }
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

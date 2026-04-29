@@ -7,7 +7,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useEmojiColour } from "$lib/hooks";
-  import { createNonPropagatingHandler } from "$lib/utils";
+  import { createNonPropagatingHandler, testIdProps } from "$lib/utils";
 
   interface Props {
     emoji: string;
@@ -88,7 +88,7 @@
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Content>
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col gap-1" {...testIdProps("reactionTooltip")}>
       {#if isLizard}
         <div class="flex items-center gap-2.5">
           🦎

@@ -1,6 +1,7 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
-import { assert, assertCuid } from "@reintersect/effect/utils";
+import { assert } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { teamClientMutators } from "@/mutations/client/team";
@@ -24,8 +25,8 @@ const isEmoji = (str: string) => {
 export const teamServerMutators = {
   create: defineServerEffectMutator(
     Schema.Struct({
-      id: Schema.String,
-      teamMemberId: Schema.String,
+      id: Cuid2Schema,
+      teamMemberId: Cuid2Schema,
       slug: Schema.String,
       name: Schema.String,
       emoji: Schema.String,
@@ -46,8 +47,6 @@ export const teamServerMutators = {
 
       const slug = rawSlug.trim();
 
-      yield* assertCuid(id);
-      yield* assertCuid(teamMemberId);
       yield* assert(isAlphanumeric(slug), "Invalid slug").pipe(
         Effect.mapError(
           () => new InvalidArgumentException({ message: "Invalid slug", argumentName: "slug" }),

@@ -6,8 +6,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { IdError } from "@reintersect/effect/utils";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, ParseResult } from "effect";
 import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
 import { postReactionServerMutators } from "@/mutations/server/postReaction";
 
@@ -29,7 +28,10 @@ describe("[zero.server] postReaction.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(new IdError({ message: "Invalid ID" })));
+        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
+        if (Exit.isFailure(mutatorResult)) {
+          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
+        }
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

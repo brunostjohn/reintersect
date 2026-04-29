@@ -1,5 +1,5 @@
 import { PrismaService } from "@reintersect/database";
-import { Resend } from "@reintersect/effect";
+import { Resend } from "@reintersect/effect/services";
 // import { checkBotId as checkBotId__vercel } from "botid/server";
 import { Effect, Option, Schema } from "effect";
 import { getWaitlistCount } from "$lib/remote/getWaitlistCount.remote";

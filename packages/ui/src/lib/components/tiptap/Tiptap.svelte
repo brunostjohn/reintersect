@@ -2,7 +2,7 @@
   export interface TiptapProps {
     class?: string;
     className?: string;
-    autofocus?: boolean;
+    autofocus?: boolean | "start" | "end" | "all" | number;
     editable?: boolean;
     placeholder?: string;
     smallerHeadings?: boolean;

@@ -28,11 +28,14 @@ export type ServerMutatorDefinitionEffect<
   Success,
   Errors,
   Requirements,
-> = (options: {
-  args: TOutput;
-  /** this is an ugly fix and needs to go */
-  ctx: DefaultContext;
-}) => Effect.Effect<Success, Errors, Requirements>;
+> = (
+  // biome-ignore lint/plugin/no-inline-object-types: public mutator callback options shape
+  options: {
+    args: TOutput;
+    /** this is an ugly fix and needs to go */
+    ctx: DefaultContext;
+  },
+) => Effect.Effect<Success, Errors, Requirements>;
 
 export const defineServerEffectMutator = <
   TInput extends ReadonlyJSONValue | undefined = undefined,
@@ -65,13 +68,14 @@ export const defineServerEffectMutator = <
     Requirements
   >;
 } => {
-  const decode = EffectSchema.decodeUnknownSync(validator);
+  const decode = EffectSchema.decodeUnknown(validator);
 
   const runMutator: MutatorDefinitionFunction<
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>
   > = async (
+    // biome-ignore lint/plugin/no-inline-object-types: must match MutatorDefinitionFunction parameter shape from Zero
     options: {
       args: TOutput;
       ctx: TContext;
@@ -79,9 +83,9 @@ export const defineServerEffectMutator = <
     },
     context?: Context.Context<unknown>,
   ) => {
-    const args = decode(options.args);
     const altRunnable = context
-      ? mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
+      ? decode(options.args).pipe(
+          Effect.flatMap((args) => mutator({ args, ctx: options.ctx as DefaultContext })),
           Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
           Effect.provide(context),
           Effect.scoped,
@@ -113,7 +117,8 @@ export const defineServerEffectMutator = <
           Effect.withConfigProvider(MockConfigProvider),
         )
       : undefined;
-    const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
+    const runnable = decode(options.args).pipe(
+      Effect.flatMap((args) => mutator({ args, ctx: options.ctx as DefaultContext })),
       Effect.provide(
         Layer.mergeAll(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
       ),

@@ -1,7 +1,6 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle } from "@reintersect/effect";
-import { PosthogService } from "@reintersect/effect/services";
+import { Drizzle, PosthogService } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { DbError, InviteError } from "@/errors";

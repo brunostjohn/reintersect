@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2 } from "@reintersect/effect/schema";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
@@ -66,8 +66,8 @@ export const teamClientMutators = {
       name: Schema.Trim.pipe(Schema.nonEmptyString()),
       slug: Schema.Trim.pipe(Schema.nonEmptyString()),
       emoji: Schema.Trim.pipe(Schema.nonEmptyString()),
-      id: Cuid2,
-      teamMemberId: Cuid2,
+      id: Cuid2Schema,
+      teamMemberId: Cuid2Schema,
       visibility: Schema.Union(
         Schema.Literal("public"),
         Schema.Literal("private"),
@@ -145,7 +145,7 @@ export const teamClientMutators = {
   ),
   transitionToPrivate: defineEffectMutator(
     Schema.Struct({
-      id: Cuid2,
+      id: Cuid2Schema,
     }),
     Effect.fn("team.transitionToPrivate.client")(function* ({
       args: { id: teamId },
@@ -199,7 +199,7 @@ export const teamClientMutators = {
   ),
   transitionToPublic: defineEffectMutator(
     Schema.Struct({
-      id: Cuid2,
+      id: Cuid2Schema,
     }),
     Effect.fn("team.transitionToPublic.client")(function* ({
       args: { id: teamId },

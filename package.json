@@ -58,6 +58,7 @@
     "knip": "KNIP_RUNNING=1 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres knip",
     "lint": "biome lint --write .",
     "lint:check": "biome lint .",
+    "lint:staged": "biome check --staged --write --diagnostic-level=error",
     "prepare": "husky || true",
     "restart:dash": "cd ./packages/ui && pnpm build && cd ../.. && cd ./apps/dashboard && pnpm dev",
     "e2e": "turbo run e2e",

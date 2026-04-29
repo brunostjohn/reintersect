@@ -1,0 +1,228 @@
+import { expect } from "@playwright/test";
+import { makeMessageReaction, navigateToPerson, sendMessage, shortId, test } from "$e2e/fixtures";
+
+const editHint = "Escape to Cancel";
+
+test.describe("Editing messages", () => {
+  test("user can edit their own message", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const original = `Original msg ${shortId()}`;
+    await sendMessage({ page: testUserPage, content: original });
+
+    await testUserPage.getByText(original).hover();
+    await testUserPage.getByRole("button", { name: "Edit message" }).click();
+    await expect(testUserPage.getByText(editHint)).toBeVisible();
+
+    await testUserPage.keyboard.press("Meta+a");
+    const edited = `Edited msg ${shortId()}`;
+    await testUserPage.keyboard.press("Backspace");
+    await testUserPage.keyboard.type(edited);
+    await testUserPage.keyboard.press("Enter");
+
+    await expect(testUserPage.getByText(edited)).toBeVisible();
+    await expect(testUserPage.getByText("(edited)")).toBeVisible();
+  });
+
+  test("pressing Escape cancels editing", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `Cancel edit ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    await testUserPage.getByText(content).hover();
+    await testUserPage.getByRole("button", { name: "Edit message" }).click();
+    await expect(testUserPage.getByText(editHint)).toBeVisible();
+
+    await testUserPage.keyboard.press("Escape");
+
+    await expect(testUserPage.getByText(editHint)).not.toBeVisible();
+    await expect(testUserPage.getByText(content)).toBeVisible();
+  });
+
+  test("ArrowUp in empty editor opens edit for last own message", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `ArrowUp edit ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    const composer = testUserPage.locator("body").locator("[contenteditable]").first();
+    await composer.click();
+    await testUserPage.keyboard.press("ArrowUp");
+
+    await expect(testUserPage.getByText(editHint)).toBeVisible();
+    await testUserPage.keyboard.press("Escape");
+  });
+});
+
+test.describe("Deleting messages", () => {
+  test("user can delete their own message", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `Delete me ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    await testUserPage.getByText(content).hover();
+    await testUserPage.getByRole("button", { name: "Delete message" }).click();
+
+    const dialog = testUserPage.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+
+    await expect(testUserPage.getByText(content)).not.toBeVisible();
+  });
+
+  test("cancel button in delete dialog does not delete", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `Keep me ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    await testUserPage.getByText(content).hover();
+    await testUserPage.getByRole("button", { name: "Delete message" }).click();
+
+    const dialog = testUserPage.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await expect(dialog).not.toBeVisible();
+    await expect(testUserPage.getByText(content)).toBeVisible();
+  });
+
+  test("deleted message disappears for the other user too", async ({
+    testUserPage,
+    testUser,
+    adminPage,
+  }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Bruno" });
+
+    const content = `Cross delete ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await expect(adminPage.getByText(content)).toBeVisible();
+
+    await testUserPage.getByText(content).hover();
+    await testUserPage.getByRole("button", { name: "Delete message" }).click();
+    await testUserPage.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+
+    await expect(testUserPage.getByText(content)).not.toBeVisible();
+    await expect(adminPage.getByText(content)).not.toBeVisible();
+  });
+});
+
+test.describe("Message reactions", () => {
+  test("user can react to their own message", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `React own ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+    await makeMessageReaction({ page: testUserPage, messageContent: content });
+  });
+
+  test("user can remove a reaction", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `React remove ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    const { deleteReaction } = await makeMessageReaction({
+      page: testUserPage,
+      messageContent: content,
+    });
+    await deleteReaction();
+  });
+
+  test("user can remove a reaction and re-react", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `React toggle ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    const { deleteReaction } = await makeMessageReaction({
+      page: testUserPage,
+      messageContent: content,
+    });
+    await deleteReaction();
+    await makeMessageReaction({ page: testUserPage, messageContent: content });
+  });
+
+  test("user can react with multiple different emojis", async ({ testUserPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `React multi ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+
+    await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
+    await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "👍" });
+
+    await expect(testUserPage.getByRole("button", { name: /😂/ })).toBeVisible();
+    await expect(testUserPage.getByRole("button", { name: /👍/ })).toBeVisible();
+  });
+
+  test("two users can react with the same emoji", async ({ testUserPage, testUser, adminPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Bruno" });
+
+    const content = `React same ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+    await makeMessageReaction({ page: testUserPage, messageContent: content });
+
+    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await expect(adminPage.getByText(content)).toBeVisible();
+
+    const adminBadge = adminPage.getByRole("button", { name: /😂/ });
+    await expect(adminBadge).toContainText("1");
+    await adminBadge.click();
+    await expect(adminBadge).toContainText("2");
+  });
+
+  test("two users can react with different emojis", async ({
+    testUserPage,
+    testUser,
+    adminPage,
+  }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Bruno" });
+
+    const content = `React diff ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+    await makeMessageReaction({ page: testUserPage, messageContent: content, emoji: "😂" });
+
+    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await expect(adminPage.getByText(content)).toBeVisible();
+    await makeMessageReaction({ page: adminPage, messageContent: content, emoji: "👍" });
+
+    await expect(adminPage.getByRole("button", { name: /😂/ })).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: /👍/ })).toBeVisible();
+  });
+
+  test("reaction is visible to the other user", async ({ testUserPage, testUser, adminPage }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Bruno" });
+
+    const content = `React visible ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+    await makeMessageReaction({ page: testUserPage, messageContent: content });
+
+    await navigateToPerson({ page: adminPage, personName: testUser.firstName });
+    await expect(adminPage.getByText(content)).toBeVisible();
+    await expect(adminPage.getByRole("button", { name: /😂/ })).toBeVisible();
+  });
+
+  test("hovering a reaction shows tooltip with reactor name", async ({
+    testUserPage,
+    testUser,
+  }) => {
+    await navigateToPerson({ page: testUserPage, personName: "Fabia" });
+
+    const content = `React tooltip ${shortId()}`;
+    await sendMessage({ page: testUserPage, content });
+    await makeMessageReaction({ page: testUserPage, messageContent: content });
+
+    const badge = testUserPage.getByRole("button", { name: /😂/ });
+    await badge.focus();
+    await expect(
+      testUserPage.getByTestId("reactionTooltip").getByText(testUser.firstName),
+    ).toBeVisible({
+      timeout: 5000,
+    });
+  });
+});
