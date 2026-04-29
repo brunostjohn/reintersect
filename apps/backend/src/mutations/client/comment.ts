@@ -1,6 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { Effect, Option, Schema } from "effect";
+import { assertCommentOwnership } from "@/mutations/client/comment.utils";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 import { inAccessibleTeamBySession, isActiveTeamMemberBySession } from "@/zero/helpers";
@@ -326,6 +328,25 @@ export const commentClientMutators = {
           }),
         });
       }
+    }),
+  ),
+
+  edit: defineEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      content: Schema.Any,
+    }),
+    Effect.fn("comment.edit.client")(function* ({ args: { id, content }, ctx: { memberId } }) {
+      yield* assertCommentOwnership(id, memberId);
+
+      const tx = yield* TransactionService;
+
+      yield* tx.mutate.teamMessageBoardPostComment.update({
+        id,
+        content,
+        editedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
     }),
   ),
 };

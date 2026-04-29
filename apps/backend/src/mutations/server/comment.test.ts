@@ -11,11 +11,12 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { Effect, Exit, ParseResult } from "effect";
+import { Effect, Exit } from "effect";
 import {
   createFileUpload,
   createServerTestLayer,
   emptyContent,
+  expectParseError,
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
@@ -41,10 +42,7 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(result, "Invalid cuid2 ID");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -68,10 +66,7 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content is empty");
-        }
+        expectParseError(result, "Content is empty");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -95,10 +90,7 @@ describe("[zero.server] comment.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content has placeholder nodes");
-        }
+        expectParseError(result, "Content has placeholder nodes");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

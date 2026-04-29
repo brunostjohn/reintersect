@@ -12,6 +12,7 @@ import {
   associateUploads,
   deleteAssociatedUploads,
   inAccessibleTeamBySession,
+  reassociateUploads,
 } from "@/zero/helpers";
 
 const TOP_COMMENTERS_LIMIT = 3;
@@ -150,6 +151,33 @@ export const commentServerMutators = {
         schedule("add-comment-to-meilisearch", {
           payload: { commentId: id },
           idempotencyKey: id,
+        }),
+      );
+    }),
+  ),
+
+  edit: defineServerEffectMutator(
+    Schema.Struct({
+      id: Cuid2Schema,
+      content: TiptapContentSchema,
+    }),
+    Effect.fn("comment.edit.server")(function* ({
+      args: { id, content },
+      ctx: { memberId, ...restCtx },
+    }) {
+      const schedule = yield* BackgroundJobs;
+
+      yield* commentClientMutators.edit.effect({
+        args: { id, content },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* reassociateUploads(memberId, "Comment", id, content);
+
+      yield* defer(
+        schedule("add-comment-to-meilisearch", {
+          payload: { commentId: id },
+          idempotencyKey: `edit-${id}`,
         }),
       );
     }),

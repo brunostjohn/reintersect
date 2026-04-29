@@ -6,8 +6,13 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, ParseResult } from "effect";
-import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
+import { Effect, Exit } from "effect";
+import {
+  createServerTestLayer,
+  expectParseError,
+  MockConfigProvider,
+  runMutator,
+} from "@/__test__";
 import { teamMemberServerMutators } from "@/mutations/server/teamMember";
 
 describe("[zero.server] teamMember.add", () => {
@@ -28,10 +33,7 @@ describe("[zero.server] teamMember.add", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(mutatorResult)) {
-          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(mutatorResult, "Invalid cuid2 ID");
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

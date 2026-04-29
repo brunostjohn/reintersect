@@ -2,7 +2,7 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { Timestamp, Tooltip } from "@reintersect/ui";
+  import { Timestamp } from "@reintersect/ui";
   import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import DeleteMessageDialog from "$lib/components/dms/DeleteMessageDialog.svelte";
@@ -11,6 +11,7 @@
   import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -136,24 +137,12 @@
             {message?.fromMember?.user?.firstName}
             {message?.fromMember?.user?.lastName}
           </p>
-          <Tooltip.Provider>
-            <div class="flex items-center gap-1">
-              <Timestamp size="xs" time={message?.createdAt} />
-              {#if message?.editedAt}
-                <Tooltip.Root delayDuration={500}>
-                  <Tooltip.Trigger>
-                    {#snippet child({ props: triggerProps })}
-                      <span class="text-xs text-muted-foreground" {...triggerProps}>(edited)</span>
-                    {/snippet}
-                  </Tooltip.Trigger>
-                  <Tooltip.Content>
-                    Edited at
-                    {new Date(message.editedAt).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
-                  </Tooltip.Content>
-                </Tooltip.Root>
-              {/if}
-            </div>
-          </Tooltip.Provider>
+          <div class="flex items-center gap-1">
+            <Timestamp size="xs" time={message?.createdAt} />
+            {#if message?.editedAt}
+              <EditedTimestamp editedAt={message.editedAt} />
+            {/if}
+          </div>
         </div>
         <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
       </div>

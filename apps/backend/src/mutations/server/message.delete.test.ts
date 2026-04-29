@@ -8,9 +8,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option, ParseResult } from "effect";
+import { Effect, Exit, Option } from "effect";
 import {
   createAllDbsLayer,
+  expectParseError,
   MockConfigProvider,
   runMutator,
   validParagraphContent,
@@ -34,10 +35,7 @@ describe("[zero.server] message.delete", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(result, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

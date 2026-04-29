@@ -16,9 +16,6 @@ export const AddCommentToMeilisearch = createJob({
     const { getFile } = yield* S3Service;
     const meilisearch = yield* MeilisearchService;
 
-    // TODO: the mutation awaiter thingey doesn't have its impl on the mutation request side yet
-    // yield* awaitMutation(mutationId);
-
     yield* Effect.annotateCurrentSpan({ commentId });
 
     const comment = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
@@ -49,7 +46,7 @@ export const AddCommentToMeilisearch = createJob({
       teamEmoji: comment.post.team.emoji,
       teamName: comment.post.team.name,
       postId: comment.postId,
-      createdAt: Math.floor(new Date(Date.now()).getTime() / 1000),
+      createdAt: Math.floor(new Date(comment.createdAt).getTime() / 1000),
       content: comment.content as JsonValue,
       contentMarkdown: yield* convertToMarkdown("comments", comment.content as JSONContent),
       contentWithoutMarkdown: yield* convertToText("comments", comment.content as JSONContent),

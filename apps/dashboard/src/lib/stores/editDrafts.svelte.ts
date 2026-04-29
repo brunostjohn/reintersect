@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { SvelteMap } from "svelte/reactivity";
 
 export const messageEditKey = (messageId: string) => `message::${messageId}`;
+export const commentEditKey = (commentId: string) => `comment::${commentId}`;
 
 const drafts = new SvelteMap<string, JSONContent>();
 

@@ -3,6 +3,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LinkIcon from "@lucide/svelte/icons/link";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
   import { mutators, type queries } from "@reintersect/backend/zero";
@@ -18,6 +19,7 @@
     isSubReply?: boolean;
     teamSlug: string;
     onReplySelect?: () => void;
+    onEdit?: () => void;
     parentComment?: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
   }
 
@@ -26,6 +28,7 @@
     isSubReply = false,
     teamSlug,
     onReplySelect = () => {},
+    onEdit,
     parentComment: _parentComment,
   }: Props = $props();
 
@@ -39,9 +42,9 @@
     maybeReply as NonNullable<QueryResultType<typeof queries.replies.replies>>[number],
   );
 
-  const canDeleteReply = $derived(reply.author?.user?.id === auth.userId);
-  const canDeleteSubreply = $derived(subreply.author?.user?.id === auth.userId);
-  const canDelete = $derived(canDeleteReply || canDeleteSubreply);
+  const isAuthor = $derived(maybeReply.author?.user?.id === auth.userId);
+  const canDelete = $derived(isAuthor);
+  const canEdit = $derived(isAuthor);
 
   let openDeleteDialog = $state(false);
   const handleDelete = async () => {
@@ -99,6 +102,12 @@
   onCloseAutoFocus={(e) => e.preventDefault()}
   class="bg-opacity-30 backdrop-blur-lg backdrop-brightness-50 backdrop-saturate-150"
 >
+  {#if canEdit && onEdit}
+    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
+      <Pencil class="mr-2 size-4" />
+      Edit
+    </DropdownContextMenu.Item>
+  {/if}
   <DropdownContextMenu.Item onSelect={onReplySelect} closeOnSelect onlyContextMenu={!isSubReply}>
     <ReplyIcon class="mr-2 size-4" />
     Reply{isSubReply ? " to this thread" : ""}

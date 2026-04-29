@@ -1,3 +1,4 @@
+export * from "./assertions";
 export * from "./config";
 export * from "./db";
 export * from "./dbSetupHelpers";

@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
@@ -19,6 +20,8 @@
       | NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["replies"][number];
     hovering: boolean;
     onReplyClick?: () => void;
+    onEdit?: () => void;
+    isOwnComment?: boolean;
     dropdownOpen: boolean;
     emojiPickerOpen?: boolean;
     onEmojiPickerOpenChange: (open: boolean) => void;
@@ -28,6 +31,8 @@
     reply,
     hovering,
     onReplyClick,
+    onEdit,
+    isOwnComment = false,
     dropdownOpen,
     emojiPickerOpen = $bindable(false),
     onEmojiPickerOpenChange = () => {},
@@ -59,7 +64,9 @@
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
       onClick={onReplyClick}
     />
-    <!-- <ReplyActionButtonWithTooltip icon={Check} tooltip="Resolve" /> -->
+    {#if isOwnComment && onEdit}
+      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} />
+    {/if}
     <ReactionPicker
       bind:open={emojiPickerOpen}
       onEmojiClick={handleEmojiClick}

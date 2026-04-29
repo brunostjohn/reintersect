@@ -8,7 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option, ParseResult } from "effect";
+import { Effect, Exit, Option } from "effect";
 import {
   createAllDbsLayer,
   createContentWithFile,
@@ -16,6 +16,7 @@ import {
   createContentWithImage,
   createFileUpload,
   emptyContent,
+  expectParseError,
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
@@ -43,10 +44,7 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(result, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -70,10 +68,7 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content is empty");
-        }
+        expectParseError(result, "Content is empty");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -96,10 +91,7 @@ describe("[zero.server] message.edit", () => {
           ctx,
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content has placeholder nodes");
-        }
+        expectParseError(result, "Content has placeholder nodes");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

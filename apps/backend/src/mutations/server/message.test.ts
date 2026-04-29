@@ -1,5 +1,5 @@
 // @ts-expect-error: vitest exists at runtime
-import { describe, expect, it } from "@effect/vitest";
+import { describe, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
@@ -7,10 +7,11 @@ import {
   FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, ParseResult } from "effect";
+import { Effect } from "effect";
 import {
   createAllDbsLayer,
   emptyContent,
+  expectParseError,
   filePlaceholderContent,
   MockConfigProvider,
   runMutator,
@@ -36,10 +37,7 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(mutatorResult)) {
-          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(mutatorResult, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -63,10 +61,7 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content is empty");
-        }
+        expectParseError(result, "Content is empty");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -90,10 +85,7 @@ describe("[zero.server] message.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(result).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(result)) {
-          expect(result.cause.toString()).toContain("Content has placeholder nodes");
-        }
+        expectParseError(result, "Content has placeholder nodes");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

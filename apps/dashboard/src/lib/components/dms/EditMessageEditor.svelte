@@ -17,18 +17,7 @@
 
   const z = useZero();
 
-  const editDraft = $derived(editDrafts.get(editKey));
-
-  let editContent = $state<JSONContent | null>(null);
-
-  $effect(() => {
-    if (editDraft && !editContent) {
-      editContent = editDraft;
-    }
-    if (!editDraft) {
-      editContent = null;
-    }
-  });
+  let editContent = $state<JSONContent | null>(editDrafts.get(editKey) ?? null);
 
   const handleConfirm = async () => {
     if (!editContent) return;
@@ -50,12 +39,10 @@
     server.catch(standardErrorHandlerFactory("Failed to edit message"));
 
     editDrafts.confirm(editKey);
-    editContent = null;
   };
 
   const handleCancel = () => {
     editDrafts.cancel(editKey);
-    editContent = null;
   };
 
   const flushDraftUpdate = (key: string) => {
@@ -82,8 +69,7 @@
     if (e.key === "Escape") {
       e.preventDefault();
       handleCancel();
-    }
-    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+    } else if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       e.stopPropagation();
       handleConfirm();
@@ -91,32 +77,26 @@
   };
 </script>
 
-<svelte:window
-  onkeydown={(e) => { if (editContent && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); handleCancel(); } }}
-/>
-
-{#if editContent}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="w-full" onkeydown={handleKeyDown}>
-    <div class="w-full overflow-hidden">
-      <Tiptap
-        bind:json={editContent}
-        type="messages"
-        disableDefaultExtensions
-        fuckYourPadding
-        autofocus="end"
-        placeholder="Edit message..."
-        onContentChange={debouncedDraftUpdate}
-      />
-    </div>
-    <div class="flex items-center gap-2 py-1 text-xs text-muted-foreground">
-      <button type="button" onclick={handleCancel}>
-        Escape to <span class="text-blue-400 hover:text-blue-300">Cancel</span>
-      </button>
-      <span class="text-muted-foreground/50">·</span>
-      <button type="button" onclick={() => handleConfirm()}>
-        Enter to <span class="text-blue-400 hover:text-blue-300">Save</span>
-      </button>
-    </div>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="w-full" onkeydowncapture={handleKeyDown}>
+  <div class="w-full overflow-hidden">
+    <Tiptap
+      bind:json={editContent}
+      type="messages"
+      disableDefaultExtensions
+      fuckYourPadding
+      autofocus="end"
+      placeholder="Edit message..."
+      onContentChange={debouncedDraftUpdate}
+    />
   </div>
-{/if}
+  <div class="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+    <button type="button" onclick={handleCancel}>
+      Escape to <span class="text-blue-400 hover:text-blue-300">Cancel</span>
+    </button>
+    <span class="text-muted-foreground/50">·</span>
+    <button type="button" onclick={() => handleConfirm()}>
+      Enter to <span class="text-blue-400 hover:text-blue-300">Save</span>
+    </button>
+  </div>
+</div>

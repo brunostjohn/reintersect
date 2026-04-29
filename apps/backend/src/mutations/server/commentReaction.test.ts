@@ -1,5 +1,5 @@
 // @ts-expect-error: vitest exists at runtime
-import { describe, expect, it } from "@effect/vitest";
+import { describe, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
@@ -8,8 +8,8 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { Effect, Exit, ParseResult } from "effect";
-import { createAllDbsLayer, MockConfigProvider, runMutator } from "@/__test__";
+import { Effect } from "effect";
+import { createAllDbsLayer, expectParseError, MockConfigProvider, runMutator } from "@/__test__";
 import { commentReactionServerMutators } from "@/mutations/server/commentReaction";
 
 describe("[zero.server] commentReaction.create", () => {
@@ -42,10 +42,7 @@ describe("[zero.server] commentReaction.create", () => {
           },
         }).pipe(Effect.exit);
 
-        expect(mutatorResult).toStrictEqual(Exit.fail(expect.any(ParseResult.ParseError)));
-        if (Exit.isFailure(mutatorResult)) {
-          expect(mutatorResult.cause.toString()).toContain("Invalid cuid2 ID");
-        }
+        expectParseError(mutatorResult, "Invalid cuid2 ID");
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createAllDbsLayer({ seed: true })),
