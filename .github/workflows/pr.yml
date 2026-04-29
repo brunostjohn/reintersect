@@ -12,9 +12,22 @@ on:
       - ready_for_review
 
 jobs:
+  optimize_ci:
+    name: Optimize CI 🚦
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      skip: ${{ steps.check_skip.outputs.skip }}
+    steps:
+      - name: Optimize CI
+        id: check_skip
+        uses: withgraphite/graphite-ci-action@main
+        with:
+          graphite_token: ${{ secrets.GRAPHITE_CI_OPT_TOKEN }}
+
   warn-prod:
     name: Warn prod 🔔
-    if: ${{ github.event.pull_request.base.ref == 'main' }}
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.event.pull_request.base.ref == 'main' }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       pull-requests: write
@@ -34,8 +47,9 @@ jobs:
 
   check-migrations:
     name: Check if migrations have been generated 📝
+    needs: optimize_ci
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     permissions:
       contents: read
       pull-requests: write
@@ -126,6 +140,8 @@ jobs:
 
   lint:
     name: Lint 📝
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -145,7 +161,8 @@ jobs:
 
   build-monorepo:
     name: Build monorepo 🔨
-    if: ${{ !github.event.pull_request.draft }}
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
@@ -191,7 +208,8 @@ jobs:
 
   build-desktop:
     name: Build Desktop App 💻
-    if: ${{ !github.event.pull_request.draft }}
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -305,6 +323,8 @@ jobs:
 
   run-unit-tests:
     name: Run unit tests 🧪
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -357,6 +377,8 @@ jobs:
 
   setup-e2e-shards:
     name: Setup e2e shards 🔢
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       shardIndexes: ${{ steps.set-shards.outputs.shardIndexes }}
@@ -373,7 +395,8 @@ jobs:
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
-    needs: [setup-e2e-shards]
+    needs: [optimize_ci, setup-e2e-shards]
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -475,8 +498,8 @@ jobs:
 
   merge-e2e-reports:
     name: Merge e2e reports 📊
-    if: ${{ !cancelled() }}
-    needs: [run-e2e-tests]
+    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' }}
+    needs: [optimize_ci, run-e2e-tests]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -532,8 +555,9 @@ jobs:
 
   discover-projects:
     name: Discover projects 🔍
+    needs: optimize_ci
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     outputs:
       svelte-paths: ${{ steps.detect.outputs.svelte_paths }}
       ts-projects: ${{ steps.detect.outputs.ts_projects }}
@@ -590,7 +614,8 @@ jobs:
 
   svelte-typechecks:
     name: Svelte typechecks 📝
-    needs: [discover-projects]
+    needs: [optimize_ci, discover-projects]
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -636,7 +661,8 @@ jobs:
 
   typescript-typechecks:
     name: TypeScript typechecks 📝
-    needs: [discover-projects]
+    needs: [optimize_ci, discover-projects]
+    if: needs.optimize_ci.outputs.skip == 'false'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
