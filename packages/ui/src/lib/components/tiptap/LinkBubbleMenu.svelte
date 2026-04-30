@@ -28,7 +28,14 @@
     linkAttributes.target = target;
     selectedText = text;
   };
-  const shouldShow = ({ editor, from, to }: { editor: Editor; from: number; to: number }) => {
+
+  interface ShouldShowOptions {
+    editor: Editor;
+    from: number;
+    to: number;
+  }
+
+  const shouldShow = ({ editor, from, to }: ShouldShowOptions) => {
     if (from === to) {
       return false;
     }
@@ -52,12 +59,10 @@
     if (!editor) return;
 
     editor.on("selectionUpdate", editorChangeHandler);
-    editor.on("transaction", editorChangeHandler);
     editor.on("update", editorChangeHandler);
 
     return () => {
       editor.off("selectionUpdate", editorChangeHandler);
-      editor.off("transaction", editorChangeHandler);
       editor.off("update", editorChangeHandler);
     };
   });

@@ -3,6 +3,8 @@ import { SvelteMap } from "svelte/reactivity";
 
 export const messageEditKey = (messageId: string) => `message::${messageId}`;
 export const commentEditKey = (commentId: string) => `comment::${commentId}`;
+export const postTitleEditKey = (postId: string) => `post::title::${postId}`;
+export const postContentEditKey = (postId: string) => `post::content::${postId}`;
 
 const drafts = new SvelteMap<string, JSONContent>();
 

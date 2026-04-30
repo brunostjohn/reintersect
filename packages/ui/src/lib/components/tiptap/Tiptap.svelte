@@ -141,7 +141,11 @@
         ],
         autofocus,
         editable,
-        onTransaction: () => {
+        onTransaction: ({ transaction }) => {
+          // Blur-only transactions (no doc/selection changes) can fire during
+          // Svelte's template evaluation (tiptap unmounting), so skip the reactivity trigger to
+          // avoid state_unsafe_mutation. The onBlur callback handles focus state.
+          if (transaction.getMeta("blur")) return;
           // biome-ignore lint/correctness/noSelfAssign: this is tiptap being tiptap
           editor = editor;
         },

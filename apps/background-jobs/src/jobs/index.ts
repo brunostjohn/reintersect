@@ -3,6 +3,7 @@ export * from "./createAISummaryAndNotify";
 export * from "./deletedFileCleanup";
 export * from "./pendingFileCleanup";
 export * from "./recomputeTopCommenters";
+export * from "./reindexPostInMeilisearch";
 export * from "./removeNotifications";
 export * from "./sendMagicLinkEmail";
 export * from "./sendOrgInviteEmail";

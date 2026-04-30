@@ -14,9 +14,15 @@
 
 <div {...props} class={cn("flex items-center gap-2", props.class)}>
   <AvatarWrapper memberId={post.authorId} class="size-8" />
-
-  <p class="text-sm font-medium">
-    {post.author?.user?.firstName}
-    {post.author?.user?.lastName}
-  </p>
+  <div class="flex flex-col gap-1">
+    <p class="text-sm font-medium leading-none tracking-tighter">
+      {post.author?.user?.firstName}
+      {post.author?.user?.lastName}
+    </p>
+    {#if post.author?.subtitle}
+      <p class="text-xs leading-none tracking-tighter text-muted-foreground">
+        {post.author?.subtitle}
+      </p>
+    {/if}
+  </div>
 </div>

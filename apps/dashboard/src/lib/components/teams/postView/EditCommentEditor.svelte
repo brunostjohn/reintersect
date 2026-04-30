@@ -113,9 +113,8 @@
         >Cancel</Button
       >
       <Button
-        variant="outline"
         size="sm"
-        class="h-7 bg-secondary text-sm hover:bg-secondary/80"
+        class="h-7 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700"
         onclick={() => handleConfirm()}
         >Save</Button
       >

@@ -12,12 +12,15 @@
   import Actions from "$lib/components/teams/postView/Actions.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
+  import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
   import ReactionList from "$lib/components/teams/postView/ReactionList.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
+  import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useZero, ZeroVirtualizer } from "$lib/components/zero";
+  import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -33,6 +36,16 @@
     post.subscribers?.teamMember?.memberId === auth.memberId &&
       post.subscribers?.receiveNotifications,
   );
+
+  const titleEditKey = $derived(postTitleEditKey(post.id));
+  const contentEditKey = $derived(postContentEditKey(post.id));
+  const isEditing = $derived(editDrafts.has(contentEditKey));
+  const isOwnPost = $derived(post.author?.user?.id === auth.userId);
+
+  const handleEdit = () => {
+    editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
+    editDrafts.start(contentEditKey, post.content as JSONContent);
+  };
 
   const z = useZero();
 
@@ -59,45 +72,61 @@
 <Header {post} {teamSlug} />
 
 <div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pb-3 pt-4">
-  <div class="flex items-center justify-between">
-    <Author {post} />
-    <div class="ml-auto flex items-center gap-2">
-      <Timestamp time={post.createdAt} />
-      <DropdownContextMenu.Root exclusive>
-        <DropdownContextMenu.Area>
-          <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
-        </DropdownContextMenu.Area>
-        <PostPreviewDropdownActions {post} {teamSlug} redirectToCircleAfterDelete />
-      </DropdownContextMenu.Root>
-    </div>
-  </div>
+  <DropdownContextMenu.Root exclusive>
+    <DropdownContextMenu.Area>
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center justify-between">
+          <Author {post} />
+          <div class="ml-auto flex items-center gap-2">
+            <Timestamp time={post.createdAt} />
+            {#if post.editedAt}
+              <EditedTimestamp editedAt={post.editedAt} />
+            {/if}
+            <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
+          </div>
+        </div>
 
-  <MaybeStaticContent
-    {...testIdProps("postTitle")}
-    content={post.title as unknown as JSONContent}
-    type="title"
-    editable={false}
-    config={{
-      autofocus: false,
-      disableDefaultExtensions: true,
-    }}
-    class="text-3xl font-semibold"
-  />
+        {#if isEditing}
+          <EditPostEditor postId={post.id} {titleEditKey} {contentEditKey} />
+        {:else}
+          <MaybeStaticContent
+            {...testIdProps("postTitle")}
+            content={post.title as unknown as JSONContent}
+            type="title"
+            editable={false}
+            config={{
+              autofocus: false,
+              disableDefaultExtensions: true,
+            }}
+            class="text-3xl font-semibold"
+          />
 
-  <MaybeStaticContent
-    {...testIdProps("postContent")}
-    content={post.content as JSONContent}
-    editable={false}
-    config={{
-      autofocus: false,
-    }}
-    type="posts"
-  />
+          <MaybeStaticContent
+            {...testIdProps("postContent")}
+            content={post.content as JSONContent}
+            editable={false}
+            config={{
+              autofocus: false,
+            }}
+            type="posts"
+          />
+        {/if}
 
-  <div class="flex flex-wrap items-center gap-2">
-    <ReactionList {post} />
-    <Actions {post} {teamSlug} />
-  </div>
+        {#if !isEditing}
+          <div class="flex flex-wrap items-center gap-2">
+            <ReactionList {post} />
+            <Actions {post} {teamSlug} />
+          </div>
+        {/if}
+      </div>
+    </DropdownContextMenu.Area>
+    <PostPreviewDropdownActions
+      {post}
+      {teamSlug}
+      redirectToCircleAfterDelete
+      onEdit={isOwnPost ? handleEdit : undefined}
+    />
+  </DropdownContextMenu.Root>
 
   <Separator />
 

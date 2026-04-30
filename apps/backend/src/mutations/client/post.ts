@@ -1,5 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Effect, Option, Schema } from "effect";
+import { assertPostOwnership } from "@/mutations/client/post.utils";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 
@@ -144,6 +145,26 @@ export const postClientMutators = {
 
       yield* tx.mutate.teamMessageBoardPost.delete({
         id: postId,
+      });
+    }),
+  ),
+  edit: defineEffectMutator(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.Any,
+      content: Schema.Any,
+    }),
+    Effect.fn("post.edit.client")(function* ({ args: { id, title, content }, ctx: { memberId } }) {
+      yield* assertPostOwnership(id, memberId);
+
+      const tx = yield* TransactionService;
+
+      yield* tx.mutate.teamMessageBoardPost.update({
+        id,
+        title,
+        content,
+        editedAt: Date.now(),
+        updatedAt: Date.now(),
       });
     }),
   ),

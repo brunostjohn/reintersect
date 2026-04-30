@@ -3,6 +3,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LinkIcon from "@lucide/svelte/icons/link";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
   import { mutators, type queries } from "@reintersect/backend/zero";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
@@ -16,14 +17,15 @@
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
     teamSlug: string;
     redirectToCircleAfterDelete?: boolean;
+    onEdit?: () => void;
   }
 
-  const { post, teamSlug, redirectToCircleAfterDelete = false }: Props = $props();
+  const { post, teamSlug, redirectToCircleAfterDelete = false, onEdit }: Props = $props();
 
   const auth = useAuthContext();
   const z = useZero();
 
-  const canDelete = $derived(post.author?.user?.id === auth.userId);
+  const isAuthor = $derived(post.author?.user?.id === auth.userId);
 
   let openDeleteDialog = $state(false);
   const handleDelete = async () => {
@@ -82,6 +84,12 @@
   onCloseAutoFocus={(e) => e.preventDefault()}
   class="bg-opacity-30 backdrop-blur-lg backdrop-brightness-50 backdrop-saturate-150"
 >
+  {#if isAuthor && onEdit}
+    <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
+      <Pencil class="mr-2 size-4" />
+      Edit
+    </DropdownContextMenu.Item>
+  {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
     Copy link
@@ -95,7 +103,7 @@
       Subscribe to this conversation
     {/if}
   </DropdownContextMenu.Item>
-  {#if canDelete}
+  {#if isAuthor}
     <DropdownContextMenu.Item
       closeOnSelect
       onSelect={() => (openDeleteDialog = true)}

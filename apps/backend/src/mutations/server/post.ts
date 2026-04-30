@@ -14,6 +14,7 @@ import {
   deleteAssociatedUploads,
   hasActiveTeamMemberBySession,
   isActiveTeamMemberBySession,
+  reassociateUploads,
 } from "@/zero/helpers";
 
 export const postServerMutators = {
@@ -155,6 +156,33 @@ export const postServerMutators = {
           postId,
         },
       });
+    }),
+  ),
+  edit: defineServerEffectMutator(
+    Schema.Struct({
+      id: Schema.String,
+      title: TiptapContentSchema,
+      content: TiptapContentSchema,
+    }),
+    Effect.fn("post.edit.server")(function* ({
+      args: { id, title, content },
+      ctx: { memberId, ...restCtx },
+    }) {
+      const schedule = yield* BackgroundJobs;
+
+      yield* postClientMutators.edit.effect({
+        args: { id, title, content },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* reassociateUploads(memberId, "Post", id, content);
+
+      yield* defer(
+        schedule("reindex-post-in-meilisearch", {
+          payload: { postId: id },
+          idempotencyKey: `edit-${id}-${Date.now()}`,
+        }),
+      );
     }),
   ),
 };
