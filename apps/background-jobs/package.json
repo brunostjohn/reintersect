@@ -70,6 +70,8 @@
     "remove-markdown": "catalog:"
   },
   "devDependencies": {
+    "@axiomhq/js": "catalog:",
+    "@axiomhq/logging": "catalog:",
     "@typescript/native-preview": "catalog:",
     "@reintersect/emails": "workspace:*",
     "ioredis": "catalog:",
@@ -90,7 +92,6 @@
     "@effect/vitest": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@sentry/effect": "catalog:",
-    "bun-plugin-pino": "catalog:",
     "@effect/experimental": "catalog:",
     "@effect/opentelemetry": "catalog:",
     "@effect/platform": "catalog:",
@@ -102,7 +103,6 @@
     "@effect/workflow": "catalog:",
     "retoolrpc": "catalog:",
     "@reintersect/tiptap": "workspace:*",
-    "pino-pretty": "catalog:",
     "bullmq-otel": "catalog:",
     "@sentry/node": "catalog:",
     "@opentelemetry/api": "catalog:",
@@ -111,7 +111,6 @@
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
-    "@opentelemetry/instrumentation-pino": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
     "@prisma/instrumentation": "catalog:",
     "posthog-node": "catalog:",
@@ -129,8 +128,6 @@
     "@posthog/ai": "catalog:"
   },
   "dependencies": {
-    "pino": "catalog:",
-    "@axiomhq/pino": "catalog:",
     "ioredis": "catalog:"
   }
 }

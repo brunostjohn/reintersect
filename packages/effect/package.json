@@ -72,8 +72,6 @@
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
     "stripe": "catalog:",
-    "pino": "catalog:",
-    "@axiomhq/pino": "catalog:",
     "@sentry/core": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@effect/ai": "catalog:",
@@ -97,15 +95,17 @@
     "stripe": "catalog:",
     "@abcx3/prisma-bun-adapter": "catalog:",
     "@prisma/adapter-pg": "catalog:",
-    "pino": "catalog:",
-    "@axiomhq/pino": "catalog:",
-    "@paralleldrive/cuid2": "catalog:"
+    "@paralleldrive/cuid2": "catalog:",
+    "@axiomhq/js": "catalog:",
+    "@axiomhq/logging": "catalog:"
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",
     "@reintersect/ui": "workspace:*",
     "@tiptap/core": "catalog:",
     "resend": "catalog:",
-    "expo-server-sdk": "catalog:"
+    "expo-server-sdk": "catalog:",
+    "@axiomhq/js": "catalog:",
+    "@axiomhq/logging": "catalog:"
   }
 }

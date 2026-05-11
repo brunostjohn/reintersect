@@ -19,12 +19,12 @@
     "typecheck:ci": "tsc --noEmit"
   },
   "dependencies": {
-    "@axiomhq/pino": "catalog:",
     "ioredis": "catalog:",
-    "mcp-use": "1.22.3",
-    "pino": "catalog:"
+    "mcp-use": "1.22.3"
   },
   "devDependencies": {
+    "@axiomhq/js": "catalog:",
+    "@axiomhq/logging": "catalog:",
     "@effect/ai": "catalog:",
     "@effect/ai-anthropic": "catalog:",
     "@effect/ai-openai": "catalog:",
@@ -49,7 +49,6 @@
     "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
     "@opentelemetry/instrumentation": "catalog:",
     "@opentelemetry/instrumentation-ioredis": "catalog:",
-    "@opentelemetry/instrumentation-pino": "catalog:",
     "@opentelemetry/sdk-trace-node": "catalog:",
     "@prisma/instrumentation": "catalog:",
     "@redis/bloom": "^5.11.0",
@@ -78,7 +77,6 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^6.0.1",
     "better-auth": "catalog:",
-    "bun-plugin-pino": "catalog:",
     "effect": "catalog:",
     "lucide-react": "^1.8.0",
     "posthog-node": "catalog:",

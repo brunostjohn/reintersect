@@ -30,9 +30,12 @@ catalogs:
     '@aws-sdk/s3-request-presigner':
       specifier: 3.749.0
       version: 3.749.0
-    '@axiomhq/pino':
-      specifier: 1.3.1
-      version: 1.3.1
+    '@axiomhq/js':
+      specifier: 1.6.1
+      version: 1.6.1
+    '@axiomhq/logging':
+      specifier: 0.2.1
+      version: 0.2.1
     '@better-auth/api-key':
       specifier: 1.5.4
       version: 1.5.4
@@ -201,9 +204,6 @@ catalogs:
     '@opentelemetry/instrumentation-ioredis':
       specifier: ^0.50.0
       version: 0.50.1
-    '@opentelemetry/instrumentation-pino':
-      specifier: ^0.49.0
-      version: 0.49.1
     '@opentelemetry/sdk-metrics':
       specifier: ^2.0.1
       version: 2.2.0
@@ -516,9 +516,6 @@ catalogs:
     bullmq-otel:
       specifier: 1.0.1
       version: 1.0.1
-    bun-plugin-pino:
-      specifier: 1.4.0
-      version: 1.4.0
     bun-types:
       specifier: 1.3.12
       version: 1.3.12
@@ -615,12 +612,6 @@ catalogs:
     pg:
       specifier: 8.18.0
       version: 8.18.0
-    pino:
-      specifier: ^9.14.0
-      version: 9.14.0
-    pino-pretty:
-      specifier: ^13.0.0
-      version: 13.1.2
     posthog-js:
       specifier: 1.347.2
       version: 1.347.2
@@ -917,9 +908,6 @@ importers:
 
   apps/backend:
     dependencies:
-      '@axiomhq/pino':
-        specifier: 'catalog:'
-        version: 1.3.1
       '@better-auth/core':
         specifier: 1.5.4
         version: 1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1)
@@ -953,9 +941,6 @@ importers:
       meilisearch:
         specifier: 'catalog:'
         version: 0.53.0
-      pino:
-        specifier: 'catalog:'
-        version: 9.14.0
       postgres:
         specifier: ^3.4.7
         version: 3.4.7
@@ -981,6 +966,12 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 'catalog:'
         version: 3.749.0
+      '@axiomhq/js':
+        specifier: 'catalog:'
+        version: 1.6.1
+      '@axiomhq/logging':
+        specifier: 'catalog:'
+        version: 0.2.1(@axiomhq/js@1.6.1)
       '@better-auth/api-key':
         specifier: 'catalog:'
         version: 1.5.4(@better-auth/core@1.5.4(@better-auth/utils@0.3.1)(@better-fetch/fetch@1.1.21)(@cloudflare/workers-types@4.20251121.0)(better-call@1.3.2(zod@3.25.76))(jose@6.2.1)(kysely@0.28.11)(nanostores@1.1.1))(@better-auth/utils@0.3.1)(better-auth@1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(5d895e211aa804792303a1ba787664b3))
@@ -1047,9 +1038,6 @@ importers:
       '@opentelemetry/instrumentation-ioredis':
         specifier: 'catalog:'
         version: 0.50.1(@opentelemetry/api@1.9.0)
-      '@opentelemetry/instrumentation-pino':
-        specifier: 'catalog:'
-        version: 0.49.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-metrics':
         specifier: 'catalog:'
         version: 2.2.0(@opentelemetry/api@1.9.0)
@@ -1182,9 +1170,6 @@ importers:
       bullmq-otel:
         specifier: 'catalog:'
         version: 1.0.1
-      bun-plugin-pino:
-        specifier: 'catalog:'
-        version: 1.4.0(typescript@5.9.3)
       bun-types:
         specifier: 'catalog:'
         version: 1.3.12
@@ -1230,9 +1215,6 @@ importers:
       pglite-prisma-adapter:
         specifier: ^0.6.1
         version: 0.6.1(@electric-sql/pglite@0.3.14)(@prisma/client@7.3.0(prisma@7.3.0(@types/react@19.1.0)(better-sqlite3@12.6.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(typescript@5.9.3))(typescript@5.9.3))
-      pino-pretty:
-        specifier: 'catalog:'
-        version: 13.1.2
       posthog-node:
         specifier: 'catalog:'
         version: 5.28.9(rxjs@7.8.2)
@@ -1293,15 +1275,9 @@ importers:
 
   apps/background-jobs:
     dependencies:
-      '@axiomhq/pino':
-        specifier: 'catalog:'
-        version: 1.3.1
       ioredis:
         specifier: 'catalog:'
         version: 5.2.2
-      pino:
-        specifier: 'catalog:'
-        version: 9.14.0
     devDependencies:
       '@ai-sdk/azure':
         specifier: 'catalog:'
@@ -1312,6 +1288,12 @@ importers:
       '@ai-sdk/provider':
         specifier: 'catalog:'
         version: 3.0.8
+      '@axiomhq/js':
+        specifier: 'catalog:'
+        version: 1.6.1
+      '@axiomhq/logging':
+        specifier: 'catalog:'
+        version: 0.2.1(@axiomhq/js@1.6.1)
       '@effect/ai':
         specifier: 'catalog:'
         version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
@@ -1375,9 +1357,6 @@ importers:
       '@opentelemetry/instrumentation-ioredis':
         specifier: 'catalog:'
         version: 0.50.1(@opentelemetry/api@1.9.0)
-      '@opentelemetry/instrumentation-pino':
-        specifier: 'catalog:'
-        version: 0.49.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-node':
         specifier: 'catalog:'
         version: 0.205.0(@opentelemetry/api@1.9.0)
@@ -1441,15 +1420,9 @@ importers:
       bullmq-otel:
         specifier: 'catalog:'
         version: 1.0.1
-      bun-plugin-pino:
-        specifier: 'catalog:'
-        version: 1.4.0(typescript@5.9.3)
       effect:
         specifier: 3.19.18
         version: 3.19.18
-      pino-pretty:
-        specifier: 'catalog:'
-        version: 13.1.2
       posthog-node:
         specifier: 'catalog:'
         version: 5.28.9(rxjs@7.8.2)
@@ -1474,16 +1447,16 @@ importers:
 
   apps/connect:
     dependencies:
-      '@axiomhq/pino':
-        specifier: 'catalog:'
-        version: 1.3.1
       ioredis:
         specifier: 'catalog:'
         version: 5.2.2
-      pino:
-        specifier: 'catalog:'
-        version: 9.14.0
     devDependencies:
+      '@axiomhq/js':
+        specifier: 'catalog:'
+        version: 1.6.1
+      '@axiomhq/logging':
+        specifier: 'catalog:'
+        version: 0.2.1(@axiomhq/js@1.6.1)
       '@chat-adapter/slack':
         specifier: ^4.24.0
         version: 4.24.0
@@ -1529,18 +1502,12 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 4.1.0(vitest@4.1.0)
-      bun-plugin-pino:
-        specifier: 'catalog:'
-        version: 1.4.0(typescript@5.9.3)
       chat:
         specifier: ^4.24.0
         version: 4.26.0
       effect:
         specifier: 3.19.18
         version: 3.19.18
-      pino-pretty:
-        specifier: 'catalog:'
-        version: 13.1.2
       tsdown:
         specifier: 'catalog:'
         version: 0.20.1(@typescript/native-preview@7.0.0-dev.20260312.1)(oxc-resolver@11.17.0)(publint@0.3.15)(typescript@5.9.3)
@@ -2225,19 +2192,19 @@ importers:
 
   apps/mcp:
     dependencies:
-      '@axiomhq/pino':
-        specifier: 'catalog:'
-        version: 1.3.1
       ioredis:
         specifier: 'catalog:'
         version: 5.2.2
       mcp-use:
         specifier: 1.22.3
         version: 1.22.3(3f706202aa331be50c69db7fb5afda9c)
-      pino:
-        specifier: 'catalog:'
-        version: 9.14.0
     devDependencies:
+      '@axiomhq/js':
+        specifier: 'catalog:'
+        version: 1.6.1
+      '@axiomhq/logging':
+        specifier: 'catalog:'
+        version: 0.2.1(@axiomhq/js@1.6.1)
       '@effect/ai':
         specifier: 'catalog:'
         version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
@@ -2310,9 +2277,6 @@ importers:
       '@opentelemetry/instrumentation-ioredis':
         specifier: 'catalog:'
         version: 0.50.1(@opentelemetry/api@1.9.0)
-      '@opentelemetry/instrumentation-pino':
-        specifier: 'catalog:'
-        version: 0.49.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-trace-node':
         specifier: 'catalog:'
         version: 2.2.0(@opentelemetry/api@1.9.0)
@@ -2397,9 +2361,6 @@ importers:
       better-auth:
         specifier: 1.5.4
         version: 1.5.4(patch_hash=ee8504e9fcf1a86778d49f32e4d05111707c91b6828f61971c0620567889ee5a)(71d9b1e2dc52ce9fabe9ef9bbad2a9a8)
-      bun-plugin-pino:
-        specifier: 'catalog:'
-        version: 1.4.0(typescript@5.9.3)
       effect:
         specifier: 3.19.18
         version: 3.19.18
@@ -3088,6 +3049,12 @@ importers:
 
   packages/effect:
     dependencies:
+      '@axiomhq/js':
+        specifier: 'catalog:'
+        version: 1.6.1
+      '@axiomhq/logging':
+        specifier: 'catalog:'
+        version: 0.2.1(@axiomhq/js@1.6.1)
       '@effect/experimental':
         specifier: 'catalog:'
         version: 0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2)
@@ -3128,9 +3095,6 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 'catalog:'
         version: 3.749.0
-      '@axiomhq/pino':
-        specifier: 'catalog:'
-        version: 1.3.1
       '@effect/ai':
         specifier: 'catalog:'
         version: 0.33.2(@effect/experimental@0.58.0(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18)(ioredis@5.2.2))(@effect/platform@0.94.5(effect@3.19.18))(@effect/rpc@0.73.2(@effect/platform@0.94.5(effect@3.19.18))(effect@3.19.18))(effect@3.19.18)
@@ -3179,9 +3143,6 @@ importers:
       meilisearch:
         specifier: 'catalog:'
         version: 0.53.0
-      pino:
-        specifier: 'catalog:'
-        version: 9.14.0
       posthog-node:
         specifier: 'catalog:'
         version: 5.28.9(rxjs@7.8.2)
@@ -4253,13 +4214,18 @@ packages:
     resolution: {integrity: sha512-sIyFcoPZkTtNu9xFeEoynMef3bPJIAbOfUh+ueYcfhVl6xm2VRtMcMclSxmZCMnHHd4hlYKJeq/aggmBEWynww==}
     engines: {node: '>=18.0.0'}
 
-  '@axiomhq/js@1.3.1':
-    resolution: {integrity: sha512-Ytf5V3wKz8FKNiqJxnqZmUhjgJ7TItKUoyHVNE/H2V9dN1ozD6NNnsueenOjKdA48cm2sGRyP432nworst18aA==}
-    engines: {node: '>=16'}
+  '@axiomhq/js@1.6.1':
+    resolution: {integrity: sha512-iNWOnGvP+R2lIWYk9jkfvRI/rfhOR9hlWJOBJhMKwZ9mfpE0KdnFnG2XPLoMcrbyrOBKj6Jw0hpIH5GhPucLog==}
+    engines: {node: '>=20'}
 
-  '@axiomhq/pino@1.3.1':
-    resolution: {integrity: sha512-zf6p2rU+b5XAk8Nj6EdjqdXTCuWQlf+C8UGdumD9xbtDWBYvk/EYkxXKMqK8mo2Gp+Fi+p5eHgjuOtbeop2XBQ==}
-    engines: {node: '>=16'}
+  '@axiomhq/logging@0.2.1':
+    resolution: {integrity: sha512-q3qTrXMs0mL5cQwAzjTRXQJiMfsZxBxVU41gNlBVwWhBMgSMpmTyoqqHYMgf0upvrl6Lz8kMo8u5r3ueXSRf1g==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@axiomhq/js': ^1.0.0
+    peerDependenciesMeta:
+      '@axiomhq/js':
+        optional: true
 
   '@azure-rest/core-client@2.6.0':
     resolution: {integrity: sha512-iuFKDm8XPzNxPfRjhyU5/xKZmcRDzSuEghXDHHk4MjBV/wFL34GmYVBZnn9wmuoLBeS1qAw9ceMdaeJBPcB1QQ==}
@@ -15608,11 +15574,6 @@ packages:
   bullmq@5.58.5:
     resolution: {integrity: sha512-0A6Qjxdn8j7aOcxfRZY798vO/aMuwvoZwfE6a9EOXHb1pzpBVAogsc/OfRWeUf+5wMBoYB5nthstnJo/zrQOeQ==}
 
-  bun-plugin-pino@1.4.0:
-    resolution: {integrity: sha512-Ue+ZZTwrifKZkyau9yvLL689eRnBo6FsAK1C4QC8gAPKJMmj/U/9By+UgDsxas6OsTWArl0QqkWommdK/pzrCA==}
-    peerDependencies:
-      typescript: ^5.0.0
-
   bun-types@1.3.12:
     resolution: {integrity: sha512-HqOLj5PoFajAQciOMRiIZGNoKxDJSr6qigAttOX40vJuSp6DN/CxWp9s3C1Xwm4oH7ybueITwiaOcWXoYVoRkA==}
 
@@ -17630,9 +17591,6 @@ packages:
     resolution: {integrity: sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A==}
     engines: {node: '>=8.0.0'}
 
-  fast-copy@3.0.2:
-    resolution: {integrity: sha512-dl0O9Vhju8IrcLndv2eU4ldt1ftXMqqfgN4H1cpmGV7P6jeB9FwpN9a2c8DPGE1Ys88rNUJVYDHq73CGAGOPfQ==}
-
   fast-decode-uri-component@1.0.1:
     resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
 
@@ -17668,9 +17626,6 @@ packages:
 
   fast-querystring@1.1.2:
     resolution: {integrity: sha512-g6KuKWmFXc0fID8WWH0jit4g0AGBoJhCkJMb1RmbsSEUNvQ+ZC8D6CUZ+GtF8nMzSPXnhiePyyqqipzNNEnHjg==}
-
-  fast-safe-stringify@2.1.1:
-    resolution: {integrity: sha512-W+KJc2dmILlPplD/H4K9l9LcAHAfPtP6BY84uVLXQ6Evcz9Lcg33Y2z1IVblT6xdY54PXYVHEv+0Wpq8Io6zkA==}
 
   fast-sha256@1.3.0:
     resolution: {integrity: sha512-n11RGP/lrWEFI/bWdygLxhI+pVeo1ZYIVwvvPkW7azl/rOy+F3HYRZ2K5zeE9mmkhQppyv9sQFx0JM9UabnpPQ==}
@@ -19282,10 +19237,6 @@ packages:
 
   jose@6.2.1:
     resolution: {integrity: sha512-jUaKr1yrbfaImV7R2TN/b3IcZzsw38/chqMpo2XJ7i2F8AfM/lA4G1goC3JVEwg0H7UldTmSt3P68nt31W7/mw==}
-
-  joycon@3.1.1:
-    resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
-    engines: {node: '>=10'}
 
   js-base64@3.7.7:
     resolution: {integrity: sha512-7rCnleh0z2CkXhH67J8K1Ytz0b2Y+yxTPL+/KOJoa20hfnVQ/3/T6W/KflYI4bRHRagNeXeU2bkNGI3v1oS/lw==}
@@ -21547,15 +21498,8 @@ packages:
     resolution: {integrity: sha512-udgsAY+fTnvv7kI7aaxbqwWNb0AHiB0qBO89PZKPkoTmGOgdbrHDKD+0B2X4uTfJ/FT1R09r9gTsjUjNJotuog==}
     engines: {node: '>=0.10.0'}
 
-  pino-abstract-transport@1.2.0:
-    resolution: {integrity: sha512-Guhh8EZfPCfH+PMXAb6rKOjGQEoy0xlAIn+irODG5kgfYV+BQ0rGYYWTIel3P5mmyXqkYkPmdIkywsn6QKUR1Q==}
-
   pino-abstract-transport@2.0.0:
     resolution: {integrity: sha512-F63x5tizV6WCh4R6RHyi2Ml+M70DNRXt/+HANowMflpgGFMAym/VKm6G7ZOQRjqN7XbGxK1Lg9t6ZrtzOaivMw==}
-
-  pino-pretty@13.1.2:
-    resolution: {integrity: sha512-3cN0tCakkT4f3zo9RXDIhy6GTvtYD6bK4CRBLN9j3E/ePqN1tugAXD5rGVfoChW6s0hiek+eyYlLNqc/BG7vBQ==}
-    hasBin: true
 
   pino-std-serializers@7.0.0:
     resolution: {integrity: sha512-e906FRY0+tV27iq4juKzSYPbUj2do2X2JX4EzSca1631EB2QJQUqGbDuERal7LCtOpxl6x3+nvo9NPZcmjkiFA==}
@@ -26690,15 +26634,13 @@ snapshots:
 
   '@aws/lambda-invoke-store@0.2.1': {}
 
-  '@axiomhq/js@1.3.1':
+  '@axiomhq/js@1.6.1':
     dependencies:
       fetch-retry: 6.0.0
-      uuid: 11.1.0
 
-  '@axiomhq/pino@1.3.1':
-    dependencies:
-      '@axiomhq/js': 1.3.1
-      pino-abstract-transport: 1.2.0
+  '@axiomhq/logging@0.2.1(@axiomhq/js@1.6.1)':
+    optionalDependencies:
+      '@axiomhq/js': 1.6.1
 
   '@azure-rest/core-client@2.6.0':
     dependencies:
@@ -42683,10 +42625,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  bun-plugin-pino@1.4.0(typescript@5.9.3):
-    dependencies:
-      typescript: 5.9.3
-
   bun-types@1.3.12:
     dependencies:
       '@types/node': 20.19.25
@@ -45842,8 +45780,6 @@ snapshots:
     dependencies:
       pure-rand: 6.1.0
 
-  fast-copy@3.0.2: {}
-
   fast-decode-uri-component@1.0.1: {}
 
   fast-deep-equal@3.1.3: {}
@@ -45894,8 +45830,6 @@ snapshots:
   fast-querystring@1.1.2:
     dependencies:
       fast-decode-uri-component: 1.0.1
-
-  fast-safe-stringify@2.1.1: {}
 
   fast-sha256@1.3.0: {}
 
@@ -48044,8 +47978,6 @@ snapshots:
   jose@5.2.3: {}
 
   jose@6.2.1: {}
-
-  joycon@3.1.1: {}
 
   js-base64@3.7.7: {}
 
@@ -50882,30 +50814,9 @@ snapshots:
 
   pify@2.3.0: {}
 
-  pino-abstract-transport@1.2.0:
-    dependencies:
-      readable-stream: 4.7.0
-      split2: 4.2.0
-
   pino-abstract-transport@2.0.0:
     dependencies:
       split2: 4.2.0
-
-  pino-pretty@13.1.2:
-    dependencies:
-      colorette: 2.0.20
-      dateformat: 4.6.3
-      fast-copy: 3.0.2
-      fast-safe-stringify: 2.1.1
-      help-me: 5.0.0
-      joycon: 3.1.1
-      minimist: 1.2.8
-      on-exit-leak-free: 2.1.2
-      pino-abstract-transport: 2.0.0
-      pump: 3.0.3
-      secure-json-parse: 4.1.0
-      sonic-boom: 4.2.0
-      strip-json-comments: 5.0.3
 
   pino-std-serializers@7.0.0: {}
 

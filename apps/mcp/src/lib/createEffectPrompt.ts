@@ -77,7 +77,7 @@ export const createEffectPrompt = <
                 ? e.userMessage
                 : "Unknown error";
 
-            log.error({ error: e }, `Error in Effect prompt ${promptDefinition.name}`);
+            log.error(`Error in Effect prompt ${promptDefinition.name}`, { error: e });
             captureException(eUntyped, {
               mechanism: {
                 type: "mcp_server",

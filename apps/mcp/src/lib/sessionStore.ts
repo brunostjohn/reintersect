@@ -101,7 +101,7 @@ export class RedisSessionStore implements SessionStore {
 
       return JSON.parse(data);
     } catch (error) {
-      log.error({ error }, `[RedisSessionStore] Error getting session ${sessionId}`);
+      log.error(`[RedisSessionStore] Error getting session ${sessionId}`, { error });
       return null;
     }
   }
@@ -116,7 +116,7 @@ export class RedisSessionStore implements SessionStore {
 
       await this.client.set(key, value, "EX", this.defaultTTL);
     } catch (error) {
-      log.error({ error }, `[RedisSessionStore] Error setting session ${sessionId}`);
+      log.error(`[RedisSessionStore] Error setting session ${sessionId}`, { error });
       throw error;
     }
   }
@@ -129,7 +129,7 @@ export class RedisSessionStore implements SessionStore {
       const key = this.getKey(sessionId);
       await this.client.del(key);
     } catch (error) {
-      log.error({ error }, `[RedisSessionStore] Error deleting session ${sessionId}`);
+      log.error(`[RedisSessionStore] Error deleting session ${sessionId}`, { error });
       throw error;
     }
   }
@@ -144,7 +144,7 @@ export class RedisSessionStore implements SessionStore {
 
       return exists > 0;
     } catch (error) {
-      log.error({ error }, `[RedisSessionStore] Error checking session ${sessionId}`);
+      log.error(`[RedisSessionStore] Error checking session ${sessionId}`, { error });
       return false;
     }
   }
@@ -164,7 +164,7 @@ export class RedisSessionStore implements SessionStore {
       // Remove prefix from keys to get session IDs
       return keys.map((key) => key.substring(this.prefix.length));
     } catch (error) {
-      log.error({ error }, "[RedisSessionStore] Error listing session keys:");
+      log.error("[RedisSessionStore] Error listing session keys:", { error });
       return [];
     }
   }
@@ -180,7 +180,7 @@ export class RedisSessionStore implements SessionStore {
 
       await this.client.set(key, value, "EX", ttlSeconds);
     } catch (error) {
-      log.error({ error }, `[RedisSessionStore] Error setting session ${sessionId} with TTL`);
+      log.error(`[RedisSessionStore] Error setting session ${sessionId} with TTL`, { error });
       throw error;
     }
   }
@@ -193,7 +193,7 @@ export class RedisSessionStore implements SessionStore {
     try {
       await this.client.quit();
     } catch (error) {
-      log.error({ error }, "[RedisSessionStore] Error closing Redis connection:");
+      log.error("[RedisSessionStore] Error closing Redis connection:", { error });
       throw error;
     }
   }
@@ -214,7 +214,7 @@ export class RedisSessionStore implements SessionStore {
         await this.client.del(...keys);
       }
     } catch (error) {
-      log.error({ error }, "[RedisSessionStore] Error clearing sessions:");
+      log.error("[RedisSessionStore] Error clearing sessions:", { error });
       throw error;
     }
   }

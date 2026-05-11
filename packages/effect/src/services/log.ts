@@ -1,71 +1,76 @@
+import { Axiom } from "@axiomhq/js";
+import { AxiomJSTransport, Logger as AxiomLogger, ConsoleTransport } from "@axiomhq/logging";
 import { Logger } from "effect";
-import { type Logger as PinoLogger, default as pino, transport } from "pino";
 import { dev } from "@/utils";
 
-export const log = () =>
-  pino(
-    dev
-      ? {
-          level: "debug",
-          transport: {
-            target: "pino-pretty",
-            options: {
-              colorize: true,
-            },
-          },
-        }
-      : { level: "info" },
-    dev
-      ? undefined
-      : transport({
-          target: "@axiomhq/pino",
-          options: {
-            dataset: process.env.AXIOM_DATASET,
-            token: process.env.AXIOM_TOKEN,
-          },
-        }),
-  );
+const createAxiom = (token: string) =>
+  dev
+    ? undefined
+    : new Axiom({
+        token,
+      });
 
-const effectLog = (log: PinoLogger<never, boolean>) =>
+export const log = (dataset: string, token: string) =>
+  new AxiomLogger({
+    transports: dev
+      ? [new ConsoleTransport({ prettyPrint: true })]
+      : [
+          new AxiomJSTransport({
+            dataset,
+            axiom: createAxiom(token)!,
+          }),
+          new ConsoleTransport({ prettyPrint: true }),
+        ],
+  });
+
+const effectLog = (log: AxiomLogger) =>
   Logger.make(({ logLevel, message, context, cause, fiberId, annotations, date, spans }) => {
     switch (logLevel.label) {
       case "ALL": {
-        log.debug({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "TRACE": {
-        log.debug({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "DEBUG": {
-        log.debug({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.debug(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "INFO": {
-        log.info({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.info(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "WARN": {
-        log.warn({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.warn(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "ERROR": {
-        log.error({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.error(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
       case "FATAL": {
-        log.fatal({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.error(message as string, {
+          context,
+          cause,
+          fiberId,
+          annotations,
+          date,
+          spans,
+          fatal: true,
+        });
         break;
       }
       case "OFF": {
         break;
       }
       default: {
-        log.info({ context, cause, fiberId, annotations, date, spans }, message as string);
+        log.info(message as string, { context, cause, fiberId, annotations, date, spans });
         break;
       }
     }
   });
 
-export const getLoggerLayer = (log: PinoLogger<never, boolean>) =>
+export const getLoggerLayer = (log: AxiomLogger) =>
   Logger.replace(Logger.defaultLogger, effectLog(log));

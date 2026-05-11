@@ -136,7 +136,7 @@ export const createDigestedNotification = <
             Array.forEach(([err]) => {
               if (err) {
                 captureException(err);
-                log.error({ err }, "Failed to handle digests");
+                log.error("Failed to handle digests", { err });
               }
             }),
           ),
@@ -177,7 +177,7 @@ export const createDigestedNotification = <
             Array.map(([err, ...res]) => {
               if (err) {
                 captureException(err);
-                log.error({ err }, "Failed to handle digests");
+                log.error("Failed to handle digests", { err });
               }
 
               return [err, ...res];
@@ -191,7 +191,7 @@ export const createDigestedNotification = <
         results?.forEach(([err]) => {
           if (err) {
             captureException(err);
-            log.error({ err }, "Failed to get collected event idx");
+            log.error("Failed to get collected event idx", { err });
           }
         });
 

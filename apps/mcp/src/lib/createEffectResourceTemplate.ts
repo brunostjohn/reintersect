@@ -78,7 +78,7 @@ export const createEffectResourceTemplate = <
               e && typeof e === "object" && "userMessage" in e && typeof e.userMessage === "string"
                 ? e.userMessage
                 : "Unknown error";
-            log.error({ error: e }, `Error in Effect resource template ${templateDefinition.name}`);
+            log.error(`Error in Effect resource template ${templateDefinition.name}`, { error: e });
             captureException(eUntyped, {
               mechanism: {
                 type: "mcp_server",

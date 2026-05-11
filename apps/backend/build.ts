@@ -1,6 +1,5 @@
 import { execSync } from "node:child_process";
 import { rmSync } from "node:fs";
-import { bunPluginPino } from "bun-plugin-pino";
 
 const commitHash =
   process.env.RAILWAY_GIT_COMMIT_SHA ??
@@ -24,7 +23,6 @@ for (const { arch, target } of targets) {
       target,
     },
     bytecode: true,
-    plugins: [bunPluginPino({ transports: ["@axiomhq/pino"] })],
     define: {
       COMMIT_SHORT_SHA: `"${commitHash}"`,
     },

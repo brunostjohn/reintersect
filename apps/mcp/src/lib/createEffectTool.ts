@@ -73,7 +73,7 @@ export const createEffectTool = <
                 ? e.userMessage
                 : "Unknown error";
 
-            log.error({ error: e }, `Error in Effect tool ${toolDefinition.name}`);
+            log.error(`Error in Effect tool ${toolDefinition.name}`, { error: e });
             captureException(eUntyped, {
               mechanism: {
                 type: "mcp_server",

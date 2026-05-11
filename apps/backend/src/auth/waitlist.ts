@@ -90,7 +90,7 @@ export const waitlistPlugin = () =>
               };
             } catch (error) {
               span.setAttribute("error", true);
-              log.error({ error, email: normalizedEmail }, "Failed to add email to waitlist");
+              log.error("Failed to add email to waitlist", { error, email: normalizedEmail });
               captureException(error);
 
               throw new APIError("INTERNAL_SERVER_ERROR", {

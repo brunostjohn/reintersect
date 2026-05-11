@@ -153,7 +153,7 @@ export const auth = betterAuth({
         };
       } catch (error) {
         captureException(error);
-        log.error({ error, orgId, userId: user.id }, "Failed to get member in customSession");
+        log.error("Failed to get member in customSession", { error, orgId, userId: user.id });
         return {
           session,
           user,
@@ -329,7 +329,7 @@ export const auth = betterAuth({
             });
 
             if (!org) {
-              log.warn({ user, referenceId, action }, "User not found in organization");
+              log.warn("User not found in organization", { user, referenceId, action });
               return false;
             }
 
@@ -406,10 +406,11 @@ export const auth = betterAuth({
           });
 
           if (!(waitlist?.accepted || invite)) {
-            log.debug(
-              { email, otp, type },
-              "Rejecting user who doesn't already exist, and is not accepted or invited",
-            );
+            log.debug("Rejecting user who doesn't already exist, and is not accepted or invited", {
+              email,
+              otp,
+              type,
+            });
             throw new APIError("FORBIDDEN", {
               message: "You are not allowed to sign in",
             });
@@ -510,7 +511,7 @@ export const auth = betterAuth({
   onAPIError: {
     onError: (error, ctx) => {
       captureException(error);
-      log.error({ error }, "An auth error occurred");
+      log.error("An auth error occurred", { error });
     },
   },
   logger: {
@@ -599,10 +600,10 @@ export const auth = betterAuth({
             return ctx.context.returned;
           } catch (error) {
             captureException(error);
-            log.error(
-              { error, body: ctx.body },
-              "Failed to set last organization in middleware hook",
-            );
+            log.error("Failed to set last organization in middleware hook", {
+              error,
+              body: ctx.body,
+            });
             return ctx.context.returned;
           }
         }
@@ -632,7 +633,7 @@ export const auth = betterAuth({
           }
         } catch (error) {
           captureException(error);
-          log.error({ error }, "Failed to get user image in provideImage hook");
+          log.error("Failed to get user image in provideImage hook", { error });
           throw error;
         }
 

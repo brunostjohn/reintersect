@@ -11,9 +11,9 @@ import { log } from "@/log";
 
 export const redis = new Redis(env.REDIS_URL);
 
-redis.on("error", (e) => log.error({ error: e }, "Redis error"));
+redis.on("error", (e) => log.error("Redis error", { error: e }));
 
-redis.connect().catch((e) => log.error({ error: e }, "Redis connection error"));
+redis.connect().catch((e) => log.error("Redis connection error", { error: e }));
 
 process.on("SIGINT", () => {
   redis.quit();

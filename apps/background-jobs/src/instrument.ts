@@ -9,7 +9,6 @@ import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-ho
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
 import { IORedisInstrumentation } from "@opentelemetry/instrumentation-ioredis";
-import { PinoInstrumentation } from "@opentelemetry/instrumentation-pino";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { PrismaInstrumentation } from "@prisma/instrumentation";
 import { effectIntegration } from "@reintersect/effect/utils";
@@ -42,7 +41,6 @@ if (!(process.env.VITEST || process.env.IN_PLAYWRIGHT)) {
       new IORedisInstrumentation(),
       getNodeAutoInstrumentations(),
       prismaInstrumentation!,
-      new PinoInstrumentation(),
     ],
   });
 }

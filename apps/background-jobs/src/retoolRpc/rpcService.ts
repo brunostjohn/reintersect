@@ -31,6 +31,7 @@ export class RetoolRPCService extends Effect.Service<RetoolRPCService>()(
             environmentName: "production",
             pollingIntervalMs: 1000,
             pollingTimeoutMs: 5000,
+            // @ts-expect-error - please sybau
             logger: log,
           }),
         catch: (error) => new RetoolError({ originalError: error }),

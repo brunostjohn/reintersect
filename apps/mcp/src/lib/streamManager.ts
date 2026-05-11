@@ -176,7 +176,7 @@ export class RedisStreamManager implements StreamManager {
           const activeSessionsKey = this.getActiveSessionsKey();
           await this.client.expire(activeSessionsKey, this.heartbeatInterval * 2);
         } catch (error) {
-          log.warn({ error }, `[RedisStreamManager] Heartbeat failed for session ${sessionId}`);
+          log.warn(`[RedisStreamManager] Heartbeat failed for session ${sessionId}`, { error });
         }
       }, this.heartbeatInterval * 1000);
 
@@ -210,14 +210,14 @@ export class RedisStreamManager implements StreamManager {
           try {
             await this.delete(sessionId);
           } catch (error) {
-            log.error({ error }, `[RedisStreamManager] Error deleting stream for ${sessionId}`);
+            log.error(`[RedisStreamManager] Error deleting stream for ${sessionId}`, { error });
           }
         }
       });
 
-      console.log(`[RedisStreamManager] Created stream for session ${sessionId}`);
+      log.info(`[RedisStreamManager] Created stream for session ${sessionId}`);
     } catch (error) {
-      console.error(`[RedisStreamManager] Error creating stream for ${sessionId}:`, error);
+      log.error(`[RedisStreamManager] Error creating stream for ${sessionId}:`, { error });
       throw error;
     }
   }
@@ -258,7 +258,7 @@ export class RedisStreamManager implements StreamManager {
         }
       }
     } catch (error) {
-      log.error({ error }, "[RedisStreamManager] Error sending to sessions:");
+      log.error("[RedisStreamManager] Error sending to sessions:", { error });
       throw error;
     }
   }
@@ -304,14 +304,14 @@ export class RedisStreamManager implements StreamManager {
         try {
           controller.close();
         } catch (error) {
-          log.debug({ error }, `[RedisStreamManager] Controller already closed for ${sessionId}`);
+          log.debug(`[RedisStreamManager] Controller already closed for ${sessionId}`, { error });
         }
         this.localControllers.delete(sessionId);
       }
 
       log.info(`[RedisStreamManager] Deleted stream for session ${sessionId}`);
     } catch (error) {
-      log.error({ error }, `[RedisStreamManager] Error deleting stream for ${sessionId}`);
+      log.error(`[RedisStreamManager] Error deleting stream for ${sessionId}`, { error });
       throw error;
     }
   }
@@ -326,7 +326,7 @@ export class RedisStreamManager implements StreamManager {
 
       return exists > 0;
     } catch (error) {
-      log.error({ error }, `[RedisStreamManager] Error checking session ${sessionId}`);
+      log.error(`[RedisStreamManager] Error checking session ${sessionId}`, { error });
       return false;
     }
   }
@@ -367,7 +367,7 @@ export class RedisStreamManager implements StreamManager {
 
       log.info("[RedisStreamManager] Closed all streams");
     } catch (error) {
-      log.error({ error }, "[RedisStreamManager] Error during close:");
+      log.error("[RedisStreamManager] Error during close:", { error });
       throw error;
     }
   }
@@ -466,7 +466,7 @@ export class RedisStreamManager implements StreamManager {
           const { response, sessionId } = JSON.parse(message);
           this.forwardedResponseHandler?.(response, sessionId);
         } catch (error) {
-          log.warn({ error }, "[RedisStreamManager] Failed to parse forwarded response:");
+          log.warn("[RedisStreamManager] Failed to parse forwarded response:", { error });
         }
       }
     });
