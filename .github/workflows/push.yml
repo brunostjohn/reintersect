@@ -100,15 +100,13 @@ jobs:
           SENTRY_ORG: reintersect
           SENTRY_PROJECT: backend
         run: |
-          pnpm sentry-cli sourcemaps inject apps/backend/app-dist
-          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/backend/app-dist
+          pnpm sentry-cli sourcemaps inject apps/backend/app-dist/linux-amd64
+          pnpm sentry-cli sourcemaps inject apps/backend/app-dist/linux-arm64
+          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/backend/app-dist/linux-amd64
+          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/backend/app-dist/linux-arm64
           pnpm sentry-cli releases set-commits ${{ env.COMMIT_SHORT_SHA }} --auto || true
           pnpm sentry-cli releases finalize ${{ env.COMMIT_SHORT_SHA }}
           pnpm sentry-cli releases deploys ${{ env.COMMIT_SHORT_SHA }} new -e ${{ github.ref_name == 'main' && 'production' || 'dev' }}
-      - name: PNPM deploy backend 🚀
-        run: pnpm --filter=@reintersect/backend --legacy --prod deploy apps/backend/deploy
-        env:
-          NODE_OPTIONS: --max_old_space_size=65536
       - name: Build and push backend image 🚀
         uses: useblacksmith/build-push-action@v2
         with:
@@ -118,6 +116,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            TARGETARCH
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - name: Tell Railway to let's fucking go 🚀
@@ -262,13 +262,13 @@ jobs:
           SENTRY_ORG: reintersect
           SENTRY_PROJECT: background-tasks
         run: |
-          pnpm sentry-cli sourcemaps inject apps/background-jobs/app-dist
-          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/background-jobs/app-dist
+          pnpm sentry-cli sourcemaps inject apps/background-jobs/app-dist/linux-amd64
+          pnpm sentry-cli sourcemaps inject apps/background-jobs/app-dist/linux-arm64
+          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/background-jobs/app-dist/linux-amd64
+          pnpm sentry-cli sourcemaps upload --release=${{ env.COMMIT_SHORT_SHA }} apps/background-jobs/app-dist/linux-arm64
           pnpm sentry-cli releases set-commits ${{ env.COMMIT_SHORT_SHA }} --auto || true
           pnpm sentry-cli releases finalize ${{ env.COMMIT_SHORT_SHA }}
           pnpm sentry-cli releases deploys ${{ env.COMMIT_SHORT_SHA }} new -e ${{ github.ref_name == 'main' && 'production' || 'dev' }}
-      - name: PNPM deploy worker 🚀
-        run: pnpm --filter=@reintersect/background-jobs --legacy --prod deploy apps/background-jobs/deploy
       - name: Build and push worker image 🚀
         uses: useblacksmith/build-push-action@v2
         with:
@@ -278,6 +278,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            TARGETARCH
           cache-from: type=gha,scope=worker
           cache-to: type=gha,mode=max,scope=worker
 

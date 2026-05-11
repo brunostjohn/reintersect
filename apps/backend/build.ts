@@ -1,33 +1,40 @@
 import { execSync } from "node:child_process";
-import { sentryBunPlugin } from "@reintersect/bun-plugin-sentry";
+import { rmSync } from "node:fs";
 import { bunPluginPino } from "bun-plugin-pino";
 
 const commitHash =
   process.env.RAILWAY_GIT_COMMIT_SHA ??
   execSync("git rev-parse --short HEAD").toString().replace("\n", "");
 
-await Bun.build({
-  outdir: "app-dist",
-  sourcemap: "external",
-  minify: true,
-  entrypoints: ["./src/index.ts"],
-  target: "bun",
-  external: ["@axiomhq/pino", "ioredis", "pino", "postgres"],
-  plugins: [
-    bunPluginPino({ transports: ["@axiomhq/pino"] }),
-    sentryBunPlugin({
-      project: "backend",
-      org: "reintersect",
-      authToken: process.env.SENTRY_AUTH_TOKEN,
-      telemetry: false,
-      sourcemaps: { disable: true }, // Debug ID injection handled by sentry-cli (renderChunk hook unsupported in Bun)
-      release: {
-        name: commitHash,
-        inject: true,
-      },
-    }),
-  ],
-  define: {
-    COMMIT_SHORT_SHA: `"${commitHash}"`,
-  },
-});
+const targets = [
+  { arch: "amd64", target: "bun-linux-x64-musl" },
+  { arch: "arm64", target: "bun-linux-arm64-musl" },
+] as const;
+
+rmSync("app-dist", { force: true, recursive: true });
+
+for (const { arch, target } of targets) {
+  const result = await Bun.build({
+    sourcemap: "linked",
+    minify: true,
+    entrypoints: ["./src/index.ts"],
+    target: "bun",
+    compile: {
+      outfile: `app-dist/linux-${arch}/backend`,
+      target,
+    },
+    bytecode: true,
+    plugins: [bunPluginPino({ transports: ["@axiomhq/pino"] })],
+    define: {
+      COMMIT_SHORT_SHA: `"${commitHash}"`,
+    },
+  });
+
+  if (!result.success) {
+    for (const log of result.logs) {
+      console.error(log);
+    }
+
+    process.exit(1);
+  }
+}
