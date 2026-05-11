@@ -9,6 +9,8 @@ updates:
       day: "monday"
     target-branch: "dev"
     open-pull-requests-limit: 15
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
     groups:
@@ -89,6 +91,8 @@ updates:
       day: "monday"
     target-branch: "dev"
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
       - "ci"
@@ -103,6 +107,8 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
       - "docker"
@@ -113,6 +119,8 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
       - "docker"
@@ -123,6 +131,8 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
       - "docker"
@@ -133,6 +143,8 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "dev"
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
       - "docker"

@@ -3,6 +3,8 @@ packages:
   - apps/*
   - packages/*
 
+minimumReleaseAge: 10080
+
 catalog:
   '@axiomhq/js': 1.6.1
   '@axiomhq/logging': 0.2.1
