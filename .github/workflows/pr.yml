@@ -11,6 +11,10 @@ on:
       - synchronize
       - ready_for_review
 
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   optimize_ci:
     name: Optimize CI 🚦
@@ -45,11 +49,31 @@ jobs:
 
             Avoid fucking up production please.
 
-  check-migrations:
-    name: Check if migrations have been generated 📝
+  migration-changes:
+    name: Check migration changes 🔍
     needs: optimize_ci
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      prisma: ${{ steps.migration-changes.outputs.prisma }}
+    steps:
+      - name: Check for Prisma changes 🔍
+        id: migration-changes
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            prisma:
+              - 'packages/database/prisma/**/*.prisma'
+              - 'packages/database/prisma/migrations/**'
+
+  check-migrations:
+    name: Check if migrations have been generated 📝
+    needs: [optimize_ci, migration-changes]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && needs.migration-changes.outputs.prisma == 'true' }}
     permissions:
       contents: read
       pull-requests: write
@@ -280,7 +304,7 @@ jobs:
           $env:NODE_OPTIONS = "--max_old_space_size=4096"
           $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-windows-2025' }}
       - name: Build Desktop - macOS universal 🍎
         env:
           APP_ENV: development
@@ -296,7 +320,7 @@ jobs:
           pnpm turbo run make:macos --filter=@reintersect/desktop
         if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
       - name: Cache Flatpak dependencies 💾
-        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
         uses: awalsh128/cache-apt-pkgs-action@latest
         with:
           packages: elfutils flatpak flatpak-builder
@@ -307,7 +331,7 @@ jobs:
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
         env:
           APP_ENV: development
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -378,7 +402,7 @@ jobs:
   setup-e2e-shards:
     name: Setup e2e shards 🔢
     needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       shardIndexes: ${{ steps.set-shards.outputs.shardIndexes }}
@@ -386,17 +410,21 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      - name: Count test files and set shards 🔢
+      - name: Set e2e shards 🔢
         id: set-shards
         run: |
-          SHARD_TOTAL=$(( ($(find apps/dashboard -name "*.spec.ts" | wc -l | tr -d ' ') + 1) / 2 ))
+          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
+            SHARD_TOTAL=6
+          else
+            SHARD_TOTAL=4
+          fi
           echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
           SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
           echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
     needs: [optimize_ci, setup-e2e-shards]
-    if: needs.optimize_ci.outputs.skip == 'false'
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
@@ -478,8 +506,17 @@ jobs:
         run: cd apps/dashboard && pnpm playwright install
       - name: Install Playwright system deps 🎭
         run: cd apps/dashboard && pnpm playwright install-deps
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
       - name: Run e2e tests 🧪
-        run: pnpm e2e:ci:sharded
+        run: |
+          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
+            pnpm --filter @reintersect/dashboard e2e:ci:sharded
+          else
+            pnpm --filter @reintersect/dashboard e2e:ci:sharded:chromium
+          fi
         env:
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -498,7 +535,7 @@ jobs:
 
   merge-e2e-reports:
     name: Merge e2e reports 📊
-    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' }}
+    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
     needs: [optimize_ci, run-e2e-tests]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
@@ -553,17 +590,47 @@ jobs:
           comment-tag: e2e
           message: ${{ steps.playwright-report-summary.outputs.summary }}
 
-  discover-projects:
-    name: Discover projects 🔍
+  typechecks:
+    name: Typechecks 📝
     needs: optimize_ci
-    runs-on: blacksmith-2vcpu-ubuntu-2404
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft }}
-    outputs:
-      svelte-paths: ${{ steps.detect.outputs.svelte_paths }}
-      ts-projects: ${{ steps.detect.outputs.ts_projects }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.2.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Make JSONs 📝
+        run: pnpm make-jsons
+        working-directory: packages/ui
       - name: Detect Svelte and TypeScript projects 🔍
         id: detect
         run: |
@@ -594,7 +661,7 @@ jobs:
           #   - directories that have svelte.config.js (pure Svelte projects)
           #   - packages/database (generated code)
           # Note: packages/tiptap IS included here (it's in both)
-          ts_projects="[]"
+          : > ts-projects.txt
           for tsconfig in $(find apps packages -maxdepth 2 -name 'tsconfig.json' | sort); do
             dir="$(dirname "$tsconfig")"
             # Skip excluded directories
@@ -606,106 +673,58 @@ jobs:
             if [ -f "$dir/svelte.config.js" ] && [ "$dir" != "packages/tiptap" ]; then
               continue
             fi
-            ts_projects=$(echo "$ts_projects" | jq -c --arg p "$tsconfig" '. + [$p]')
+            echo "$tsconfig" >> ts-projects.txt
           done
           echo "Detected TypeScript projects:"
-          echo "$ts_projects" | jq .
-          echo "ts_projects=$ts_projects" >> "$GITHUB_OUTPUT"
-
-  svelte-typechecks:
-    name: Svelte typechecks 📝
-    needs: [optimize_ci, discover-projects]
-    if: needs.optimize_ci.outputs.skip == 'false'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        name: Checkout 🔍
-      - name: Install Node 🌍
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - name: Codegen everything 🔨
-        run: pnpm codegen
-        env:
-          TURBO_TELEMETRY_DISABLED: 1
-      - name: Make JSONs 📝
-        run: pnpm make-jsons
-        working-directory: packages/ui
+          cat ts-projects.txt
       - name: Typecheck Svelte projects 📝
+        id: svelte-typechecks
         uses: reintersect/svelte-check-action@main
+        continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           failOnError: true
-          paths: ${{ needs.discover-projects.outputs.svelte-paths }}
-
-  typescript-typechecks:
-    name: TypeScript typechecks 📝
-    needs: [optimize_ci, discover-projects]
-    if: needs.optimize_ci.outputs.skip == 'false'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        project: ${{ fromJson(needs.discover-projects.outputs.ts-projects) }}
-    steps:
-      - uses: actions/checkout@v6
-        name: Checkout 🔍
-      - name: Install Node 🌍
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24.2.0"
-      - name: Enable Corepack 🧳
-        run: |
-          npm install -g corepack
-      - name: Get pnpm store directory 📁
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
-      - uses: actions/cache@v5
-        name: Setup pnpm cache 💾
-        with:
-          path: ${{ env.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies 📦
-        run: pnpm install
-      - name: Codegen everything 🔨
-        run: pnpm codegen
+          paths: ${{ steps.detect.outputs.svelte_paths }}
+      - name: Set up reviewdog 🐶
+        uses: reviewdog/action-setup@v1
+      - name: Typecheck TypeScript projects 📝
+        id: typescript-typechecks
         env:
-          TURBO_TELEMETRY_DISABLED: 1
-      - name: Typecheck ${{ matrix.project }} 📝
-        uses: EPMatt/reviewdog-action-tsc@v1
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-review
-          level: error
-          fail_level: error
-          filter_mode: added
-          tsc_flags: "--noEmit --project ${{ matrix.project }}"
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          failed=0
+
+          while IFS= read -r project; do
+            echo "::group::Typecheck $project"
+
+            set +e
+            pnpm exec tsc --noEmit --project "$project" --pretty false 2>&1 \
+              | reviewdog \
+                  -f=tsc \
+                  -name="TypeScript typechecks 📝 ($project)" \
+                  -reporter=github-pr-review \
+                  -filter-mode=added \
+                  -level=error \
+                  -fail-level=error \
+                  -tee
+            statuses=("${PIPESTATUS[@]}")
+            tsc_status=${statuses[0]}
+            reviewdog_status=${statuses[1]}
+            set -e
+
+            echo "tsc exited with $tsc_status; reviewdog exited with $reviewdog_status"
+
+            if [ "$reviewdog_status" -ne 0 ]; then
+              failed=1
+            fi
+
+            echo "::endgroup::"
+          done < ts-projects.txt
+
+          echo "failed=$failed" >> "$GITHUB_OUTPUT"
+      - name: Fail if typechecks failed 📝
+        if: always()
+        run: |
+          if [ "${{ steps.svelte-typechecks.outcome }}" != "success" ] || [ "${{ steps.typescript-typechecks.outputs.failed }}" != "0" ]; then
+            exit 1
+          fi

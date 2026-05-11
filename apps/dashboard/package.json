@@ -11,6 +11,7 @@
     "e2e": "infisical run --env=dev -- playwright test",
     "e2e:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test",
     "e2e:ci:sharded": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
+    "e2e:ci:sharded:chromium": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project=chromium --project='authenticated chromium' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
     "e2e:report": "playwright show-report",
     "e2e:ui": "infisical run --env=dev -- playwright test --ui",
     "e2e:chrome": "infisical run --env=dev -- playwright test --project='authenticated chromium'",
