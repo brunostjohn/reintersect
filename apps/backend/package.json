@@ -94,7 +94,6 @@
     "@react-email/components": "catalog:",
     "@react-email/preview-server": "catalog:",
     "@reintersect/background-jobs": "workspace:*",
-    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/emails": "workspace:*",

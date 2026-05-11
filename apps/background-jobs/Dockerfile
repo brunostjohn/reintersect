@@ -1,4 +1,4 @@
-FROM alpine:3.22
+FROM gcr.io/distroless/cc
 
 ARG TARGETARCH
 COPY apps/background-jobs/app-dist/linux-${TARGETARCH}/background-jobs /prod/background-jobs/background-jobs

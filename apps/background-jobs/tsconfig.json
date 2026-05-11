@@ -30,9 +30,6 @@
     },
     {
       "path": "../../packages/emails"
-    },
-    {
-      "path": "../../packages/bun-plugin-sentry"
     }
   ],
   "plugins": [

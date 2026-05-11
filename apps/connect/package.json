@@ -29,7 +29,6 @@
     "@effect/platform-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
-    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

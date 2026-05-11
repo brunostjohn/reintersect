@@ -327,9 +327,6 @@ catalogs:
     '@sentry/bun':
       specifier: 10.46.0
       version: 10.46.0
-    '@sentry/bundler-plugin-core':
-      specifier: 4.6.1
-      version: 4.6.1
     '@sentry/core':
       specifier: 10.46.0
       version: 10.46.0
@@ -1092,9 +1089,6 @@ importers:
       '@reintersect/background-jobs':
         specifier: workspace:*
         version: link:../background-jobs
-      '@reintersect/bun-plugin-sentry':
-        specifier: workspace:*
-        version: link:../../packages/bun-plugin-sentry
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -1399,9 +1393,6 @@ importers:
       '@prisma/instrumentation':
         specifier: 'catalog:'
         version: 7.2.0(@opentelemetry/api@1.9.0)
-      '@reintersect/bun-plugin-sentry':
-        specifier: workspace:*
-        version: link:../../packages/bun-plugin-sentry
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -1514,9 +1505,6 @@ importers:
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
-      '@reintersect/bun-plugin-sentry':
-        specifier: workspace:*
-        version: link:../../packages/bun-plugin-sentry
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -2094,13 +2082,13 @@ importers:
         version: 0.10.4(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(rollup@4.59.0)(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       '@vercel/analytics':
         specifier: 'catalog:'
-        version: 1.6.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+        version: 1.6.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))
       '@vercel/speed-insights':
         specifier: 'catalog:'
-        version: 1.3.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+        version: 1.3.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))
       botid:
         specifier: ^1.5.10
-        version: 1.5.10(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)
+        version: 1.5.10(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)
       ioredis:
         specifier: 'catalog:'
         version: 5.2.2
@@ -2349,9 +2337,6 @@ importers:
       '@reintersect/background-jobs':
         specifier: workspace:*
         version: link:../background-jobs
-      '@reintersect/bun-plugin-sentry':
-        specifier: workspace:*
-        version: link:../../packages/bun-plugin-sentry
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -2984,27 +2969,6 @@ importers:
         version: 5.9.3
 
   config/typescript-config: {}
-
-  packages/bun-plugin-sentry:
-    devDependencies:
-      '@reintersect/typescript-config':
-        specifier: workspace:*
-        version: link:../../config/typescript-config
-      '@sentry/bundler-plugin-core':
-        specifier: 'catalog:'
-        version: 4.6.1(encoding@0.1.13)
-      '@typescript/native-preview':
-        specifier: 'catalog:'
-        version: 7.0.0-dev.20260312.1
-      tsdown:
-        specifier: 'catalog:'
-        version: 0.20.1(@typescript/native-preview@7.0.0-dev.20260312.1)(oxc-resolver@11.17.0)(publint@0.3.15)(typescript@5.9.3)
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
-      unplugin:
-        specifier: 3.0.0-beta.3
-        version: 3.0.0-beta.3
 
   packages/database:
     dependencies:
@@ -12647,10 +12611,6 @@ packages:
     resolution: {integrity: sha512-zmvUa4RpzDG3LQJFpGCE8lniz8Rk1Wa6ZvvK+yEH+snZeaHHRbSnAQBMR607GOClP+euGHNO2YtaY4UAdNTYbg==}
     engines: {node: '>= 14'}
 
-  '@sentry/babel-plugin-component-annotate@4.6.1':
-    resolution: {integrity: sha512-aSIk0vgBqv7PhX6/Eov+vlI4puCE0bRXzUG5HdCsHBpAfeMkI8Hva6kSOusnzKqs8bf04hU7s3Sf0XxGTj/1AA==}
-    engines: {node: '>= 14'}
-
   '@sentry/babel-plugin-component-annotate@4.8.0':
     resolution: {integrity: sha512-cy/9Eipkv23MsEJ4IuB4dNlVwS9UqOzI3Eu+QPake5BVFgPYCX0uP0Tr3Z43Ime6Rb+BiDnWC51AJK9i9afHYw==}
     engines: {node: '>= 14'}
@@ -12681,10 +12641,6 @@ packages:
 
   '@sentry/bundler-plugin-core@3.6.1':
     resolution: {integrity: sha512-/ubWjPwgLep84sUPzHfKL2Ns9mK9aQrEX4aBFztru7ygiJidKJTxYGtvjh4dL2M1aZ0WRQYp+7PF6+VKwdZXcQ==}
-    engines: {node: '>= 14'}
-
-  '@sentry/bundler-plugin-core@4.6.1':
-    resolution: {integrity: sha512-WPeRbnMXm927m4Kr69NTArPfI+p5/34FHftdCRI3LFPMyhZDzz6J3wLy4hzaVUgmMf10eLzmq2HGEMvpQmdynA==}
     engines: {node: '>= 14'}
 
   '@sentry/bundler-plugin-core@5.1.1':
@@ -38724,8 +38680,6 @@ snapshots:
 
   '@sentry/babel-plugin-component-annotate@3.6.1': {}
 
-  '@sentry/babel-plugin-component-annotate@4.6.1': {}
-
   '@sentry/babel-plugin-component-annotate@4.8.0': {}
 
   '@sentry/babel-plugin-component-annotate@5.1.1': {}
@@ -38777,20 +38731,6 @@ snapshots:
       dotenv: 16.6.1
       find-up: 5.0.0
       glob: 9.3.5
-      magic-string: 0.30.8
-      unplugin: 3.0.0-beta.3
-    transitivePeerDependencies:
-      - encoding
-      - supports-color
-
-  '@sentry/bundler-plugin-core@4.6.1(encoding@0.1.13)':
-    dependencies:
-      '@babel/core': 7.28.5
-      '@sentry/babel-plugin-component-annotate': 4.6.1
-      '@sentry/cli': 2.58.5(encoding@0.1.13)
-      dotenv: 16.6.1
-      find-up: 5.0.0
-      glob: 10.5.0
       magic-string: 0.30.8
       unplugin: 3.0.0-beta.3
     transitivePeerDependencies:
@@ -41417,7 +41357,7 @@ snapshots:
       react: 19.2.5
       svelte: 5.55.5(@typescript-eslint/types@8.57.2)
 
-  '@vercel/analytics@1.6.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))':
+  '@vercel/analytics@1.6.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))':
     optionalDependencies:
       '@sveltejs/kit': 2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5)
@@ -41452,7 +41392,7 @@ snapshots:
       react: 19.2.5
       svelte: 5.55.5(@typescript-eslint/types@8.57.2)
 
-  '@vercel/speed-insights@1.3.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))':
+  '@vercel/speed-insights@1.3.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5)(svelte@5.55.5(@typescript-eslint/types@8.57.2))':
     optionalDependencies:
       '@sveltejs/kit': 2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
       next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5)
@@ -42619,7 +42559,7 @@ snapshots:
   boolean@3.2.0:
     optional: true
 
-  botid@1.5.10(next@16.1.6(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5):
+  botid@1.5.10(next@16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5))(react@19.2.5):
     optionalDependencies:
       next: 16.1.6(@babel/core@7.28.5)(@opentelemetry/api@1.9.0)(@playwright/test@1.57.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.3(react@19.2.5))(react@19.2.5)
       react: 19.2.5

@@ -58,7 +58,6 @@
     }
   },
   "ignoreWorkspaces": [
-    "packages/bun-plugin-sentry",
     "packages/drizzle-prisma-generator",
     "packages/effect-atom-svelte",
     "packages/rivetkit-effect",

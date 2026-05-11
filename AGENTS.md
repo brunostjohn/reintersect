@@ -656,8 +656,6 @@ Same skeleton in all three, each in a single init file imported for side-effects
 3. `NodeSdk.layer` with dual `BatchSpanProcessor`s (one local exporter + one Axiom `OTLPTraceExporter`), `SentrySpanProcessor`, `IORedisInstrumentation`, `getNodeAutoInstrumentations()`, `PrismaInstrumentation`, `PinoInstrumentation`.
 4. Export `effectOpenTelemetry` (the `NodeSdk.layer`) and `SentryLayer` (`sentryEffectLayer(sentryOptions)` from `@sentry/effect`) — both short-circuit to `Layer.empty` under `VITEST` / `IN_PLAYWRIGHT`.
 
-Bundled via `sentryBunPlugin` from `packages/bun-plugin-sentry` in each app's `build.ts` — injects debug IDs and uploads source maps using `SENTRY_AUTH_TOKEN`.
-
 ### Effect ↔ Sentry Bridge
 
 `packages/effect/src/utils/effectSentry.ts` exports `effectIntegration`, a Sentry `Integration` whose `preprocessEvent` unwraps Effect `FiberFailure`s via `Cause.squash` so the actual domain error shows up in Sentry instead of the fiber wrapper. Used in every backend Sentry `init()`.

@@ -58,7 +58,6 @@
     "@redis/search": "^5.11.0",
     "@redis/time-series": "^5.11.0",
     "@reintersect/background-jobs": "workspace:*",
-    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/emails": "workspace:*",

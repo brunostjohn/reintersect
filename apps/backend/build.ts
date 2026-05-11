@@ -7,8 +7,8 @@ const commitHash =
   execSync("git rev-parse --short HEAD").toString().replace("\n", "");
 
 const targets = [
-  { arch: "amd64", target: "bun-linux-x64-musl" },
-  { arch: "arm64", target: "bun-linux-arm64-musl" },
+  { arch: "amd64", target: "bun-linux-x64" },
+  { arch: "arm64", target: "bun-linux-arm64" },
 ] as const;
 
 rmSync("app-dist", { force: true, recursive: true });

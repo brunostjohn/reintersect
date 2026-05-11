@@ -16,7 +16,6 @@
     { "path": "packages/drizzle-prisma-generator" },
     { "path": "packages/tiptap" },
     { "path": "packages/emails" },
-    { "path": "packages/bun-plugin-sentry" },
     { "path": "packages/facehash" },
     { "path": "apps/backend" },
     { "path": "apps/dashboard" },

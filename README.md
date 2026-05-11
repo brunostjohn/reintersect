@@ -50,7 +50,6 @@ https://dev.dashboard-internal.corp.reintersect.com
     │   ├── mobile/ ─ React Native app
     │   └── motion-videos/ ─ Remotion video generation
     ├── packages/
-    │   ├── bun-plugin-sentry/ ─ Sentry plugin for Bun builds
     │   ├── database/ ─ Drizzle schema and database utilities
     │   ├── drizzle-prisma-generator/ ─ generates Drizzle schema from Prisma
     │   ├── effect/ ─ shared Effect services and utilities

@@ -32,9 +32,6 @@
       "path": "../../packages/emails"
     },
     {
-      "path": "../../packages/bun-plugin-sentry"
-    },
-    {
       "path": "../background-jobs"
     },
     {

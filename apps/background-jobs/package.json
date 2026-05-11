@@ -71,7 +71,6 @@
   },
   "devDependencies": {
     "@typescript/native-preview": "catalog:",
-    "@reintersect/bun-plugin-sentry": "workspace:*",
     "@reintersect/emails": "workspace:*",
     "ioredis": "catalog:",
     "superjson": "catalog:",

@@ -23,9 +23,6 @@
     },
     {
       "path": "../../packages/effect"
-    },
-    {
-      "path": "../../packages/bun-plugin-sentry"
     }
   ],
   "plugins": [

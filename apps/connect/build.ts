@@ -1,5 +1,4 @@
 import { execSync } from "node:child_process";
-import { sentryBunPlugin } from "@reintersect/bun-plugin-sentry";
 import { bunPluginPino } from "bun-plugin-pino";
 
 const commitHash =
@@ -13,17 +12,8 @@ await Bun.build({
   entrypoints: ["./src/index.ts"],
   target: "bun",
   external: ["@axiomhq/pino", "ioredis", "pino"],
-  plugins: [
-    bunPluginPino({ transports: ["@axiomhq/pino"] }),
-    sentryBunPlugin({
-      project: "connect",
-      org: "reintersect",
-      telemetry: false,
-      authToken: process.env.SENTRY_AUTH_TOKEN,
-      release: {
-        name: commitHash,
-        inject: true,
-      },
-    }),
-  ],
+  plugins: [bunPluginPino({ transports: ["@axiomhq/pino"] })],
+  define: {
+    COMMIT_SHORT_SHA: `"${commitHash}"`,
+  },
 });

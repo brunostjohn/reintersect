@@ -1,4 +1,4 @@
-FROM alpine:3.22
+FROM gcr.io/distroless/cc
 
 ARG TARGETARCH
 COPY apps/backend/app-dist/linux-${TARGETARCH}/backend /prod/backend/backend
