@@ -1,5 +1,5 @@
-import type { Redis as RedisType } from "ioredis";
 import { Config, Duration, Effect, Option, Queue, Redacted, Stream } from "effect";
+import Redis from "ioredis";
 import {
   RedisDeleteCause,
   RedisError,
@@ -11,10 +11,6 @@ import {
   RedisSubscribeCause,
 } from "@/errors";
 import { isBunRuntime } from "@/utils/isBunRuntime";
-
-// stupid fucking otel
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Redis = require("ioredis") as typeof RedisType;
 
 interface RedisSetOptions {
   expire?: Duration.Duration;
