@@ -3,6 +3,7 @@
   import { createAIContext } from "@ai-sdk/svelte";
   import { Sidebar } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
+  import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { AuthGuard, FeatureBaseSDK } from "$lib/components";
   import { Composer, composerState } from "$lib/components/composer";
@@ -34,6 +35,12 @@
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
 
   createAIContext();
+
+  afterNavigate((navigation) => {
+    if (navigation.type !== "popstate") {
+      document.getElementById("main-content")?.scrollTo(0, 0);
+    }
+  });
 </script>
 
 <svelte:window onkeydown={handleKeyDown} />
