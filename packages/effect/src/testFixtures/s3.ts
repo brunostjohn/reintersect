@@ -13,6 +13,12 @@ interface DeletedFile {
   bucket: "apollo" | "aphrodite";
 }
 
+interface GetFileOptions {
+  key?: string | null;
+  cdn?: string;
+  expireIn?: number;
+}
+
 export class S3Test extends Context.Tag("@reintersect/effect/testFixtures/s3")<
   S3Test,
   {
@@ -50,14 +56,7 @@ const S3TestService = Layer.effect(
         files.push({ key, file, bucket });
         return { $metadata: {} } as any;
       }),
-      getFile: ({
-        key,
-        cdn = "apollo",
-      }: {
-        key?: string | null;
-        cdn?: string;
-        expireIn?: number;
-      }) => {
+      getFile: ({ key, cdn = "apollo" }: GetFileOptions) => {
         if (!key) return Effect.succeed(`https://${cdn}.cdn.reintersect.com/missing`);
         return Effect.succeed(`https://${cdn}.cdn.reintersect.com/${key}`);
       },

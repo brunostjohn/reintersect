@@ -12,13 +12,13 @@ import { createMutation } from "@tanstack/svelte-query";
 import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 import { useZero } from "$lib/components/zero/ZeroProvider.svelte";
 
-const createMutationForPromise = <T>(
-  opts: () => {
-    mutationKey: string[];
-    onSuccess: (data: T) => void;
-    onError: (error: Error) => void;
-  },
-) =>
+interface CreateMutationForPromiseOptions<T> {
+  mutationKey: string[];
+  onSuccess: (data: T) => void;
+  onError: (error: Error) => void;
+}
+
+const createMutationForPromise = <T>(opts: () => CreateMutationForPromiseOptions<T>) =>
   createMutation(() => ({
     mutationKey: opts().mutationKey,
     mutationFn: async (promise: Promise<T>): Promise<T> => {

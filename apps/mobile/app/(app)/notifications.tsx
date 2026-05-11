@@ -1,9 +1,9 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { queries } from "@reintersect/backend/zero";
+import { Text } from "@reintersect/ui-react-native";
 import { Bell, MessageCircle, MessageCircleReply } from "lucide-react-native";
 import { memo } from "react";
 import { useColorScheme, View } from "react-native";
-import { Text } from "@/components/ui";
 import { type RenderItemProps, ZeroList } from "@/components/zero";
 import { auth } from "@/lib";
 

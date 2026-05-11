@@ -1,5 +1,4 @@
-const path = require("node:path");
-
+const { join, resolve } = require("node:path");
 const { FileStore } = require("metro-cache");
 const { makeMetroConfig } = require("@rnx-kit/metro-config");
 const { getSentryExpoConfig } = require("@sentry/react-native/metro");
@@ -7,7 +6,7 @@ const MetroSymlinksResolver = require("@rnx-kit/metro-resolver-symlinks");
 const { withNativeWind } = require("nativewind/metro");
 
 const projectDir = __dirname;
-const workspaceRoot = path.resolve(projectDir, "../..");
+const workspaceRoot = resolve(projectDir, "../..");
 
 const symlinksResolver = MetroSymlinksResolver();
 
@@ -20,6 +19,7 @@ const moduleResolutionConfig = makeMetroConfig({
   resolver: {
     ...expoConfig.resolver,
     unstable_enablePackageExports: true,
+    disableHierarchicalLookup: true,
     extraNodeModules: {
       stream: require.resolve("readable-stream"),
     },
@@ -42,12 +42,13 @@ const moduleResolutionConfig = makeMetroConfig({
   watchFolders: [workspaceRoot],
   cacheStores: [
     new FileStore({
-      root: path.join(projectDir, "node_modules", ".cache", "metro"),
+      root: join(projectDir, "node_modules", ".cache", "metro"),
     }),
   ],
 });
 
 module.exports = withNativeWind(moduleResolutionConfig, {
-  input: "./app/globals.css",
+  input: require.resolve("@reintersect/ui-react-native/globals.css"),
+  configPath: "./tailwind.config.js",
   inlineRem: 16,
 });

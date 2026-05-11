@@ -80,8 +80,9 @@
         }
       },
       "nursery": {
-        "noFloatingPromises": "error",
-        "noMisusedPromises": "error",
+        // these rules cause a fucking stack overflow LMAO
+        // "noFloatingPromises": "error",
+        // "noMisusedPromises": "error",
         "noShadow": "warn",
         "useDestructuring": "error",
         "useImportsFirst": {
@@ -210,8 +211,27 @@
     {
       "includes": [
         "apps/mobile/app/**/*.tsx",
+        "packages/ui-react-native/app/**/*.tsx",
+        "packages/ui-react-native/app/**/*.ts",
+        "packages/ui-react-native/.rnstorybook/**/*.ts",
+        "packages/ui-react-native/.rnstorybook/**/*.tsx",
+        "packages/ui-react-native/.storybook/**/*.ts",
+        "packages/ui-react-native/.storybook/**/*.tsx",
+        "packages/ui-react-native/stories/**/*.tsx",
+        "packages/ui-react-native/stories/**/*.ts",
+        "packages/tiptap/stories/**/*.tsx",
+        "packages/tiptap/stories/**/*.ts",
+        "packages/tiptap/.rnstorybook/**/*.ts",
+        "packages/tiptap/.rnstorybook/**/*.tsx",
+        "packages/tiptap/.storybook/**/*.ts",
+        "packages/tiptap/.storybook/**/*.tsx",
+        "packages/tiptap/app/**/*.tsx",
+        "packages/tiptap/app/**/*.ts",
         "**/*.config.ts",
         "**/*.config.js",
+        "**/*.config.cjs",
+        "**/*.config.mjs",
+        "**/*.config.mts",
         "turbo/**/*.ts",
         "turbo/**/*.js",
         "**/e2e/**/*.ts",

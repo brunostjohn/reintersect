@@ -1,4 +1,5 @@
 import { effectTsResolver } from "@hookform/resolvers/effect-ts";
+import { Button, Input, Label, Text } from "@reintersect/ui-react-native";
 import { captureException } from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
 import { Schema } from "effect";
@@ -6,7 +7,6 @@ import { useRouter } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
 import { View } from "react-native";
 import { Logo } from "@/components/icons";
-import { Button, Input, Label, Text } from "@/components/ui";
 import { auth } from "@/lib";
 
 export default function Login() {

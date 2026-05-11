@@ -10,7 +10,7 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@biomejs/biome": "2.4.11",
+    "@biomejs/biome": "2.4.15",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@commitlint/cz-commitlint": "catalog:",
@@ -53,10 +53,10 @@
     "deploy:prod": "turbo run deploy:prod",
     "dev": "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres turbo watch dev dev:zero --filter=!@reintersect/connect",
     "dev:stripe": "stripe listen --forward-to localhost:3000/auth/stripe/webhook",
-    "format": "biome format --write .",
+    "format": "biome check --write .",
     "format:check": "biome format .",
     "knip": "KNIP_RUNNING=1 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres knip",
-    "lint": "biome lint --write .",
+    "lint": "biome check --write .",
     "lint:check": "biome lint .",
     "lint:staged": "biome check --staged --write --diagnostic-level=error",
     "prepare": "husky || true",

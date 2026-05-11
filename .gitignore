@@ -231,3 +231,5 @@ apps/motion-videos/build
 
 checks/.auth/admin.json
 checks/.auth/user.json
+*storybook.log
+storybook-static

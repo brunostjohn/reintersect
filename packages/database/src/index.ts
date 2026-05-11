@@ -3,6 +3,7 @@ export type {
   Account,
   Apikey,
   FileUpload,
+  FileUploadStatus,
   Invitation,
   Member,
   MemberChatMessage,
@@ -20,6 +21,7 @@ export type {
   TeamPin,
   TeamVisibility,
   TwoFactor,
+  UploadLocation,
   User,
   Verification,
 } from "../generatedClient/client";

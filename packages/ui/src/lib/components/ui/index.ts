@@ -50,7 +50,7 @@ export { Skeleton, SkeletonContext } from "$lib/components/ui/skeleton";
 export { Slider } from "$lib/components/ui/slider";
 export { Toaster } from "$lib/components/ui/sonner";
 export { Switch } from "$lib/components/ui/switch";
-export { type FormTextareaEvent, Textarea, type TextareaEvents } from "$lib/components/ui/textarea";
+export { Textarea } from "$lib/components/ui/textarea";
 export { Timestamp } from "$lib/components/ui/timestamp";
 export { Toggle, toggleVariants } from "$lib/components/ui/toggle";
 export { cn } from "$lib/utils";

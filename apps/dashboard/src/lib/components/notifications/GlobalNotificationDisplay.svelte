@@ -11,7 +11,10 @@
   const dispatch = createEventDispatcher();
 
   interface Props {
-    notification: QueryResultType<typeof queries.notifications.list>[number];
+    notification: Omit<
+      QueryResultType<typeof queries.notifications.list>[number],
+      "primaryActionIsCompleted" | "secondaryActionIsCompleted"
+    >;
   }
 
   const { notification }: Props = $props();

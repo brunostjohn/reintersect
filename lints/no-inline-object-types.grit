@@ -1,12 +1,13 @@
-// Warn when function parameters use inline object types.
+// Warn when function parameters use inline object types with 3+ properties.
 // Extract to a named interface or type alias instead.
-// Bad:  const fn = (arg: { a: string }) => {};
-// Good: interface FnOptions { a: string }
+// Bad:  const fn = (arg: { a: string; b: number; c: boolean }) => {};
+// Good: interface FnOptions { a: string; b: number; c: boolean }
 //       const fn = (arg: FnOptions) => {};
+// OK:   const fn = (arg: { a: string; b: number }) => {};  // <=2 props allowed
 // Suppress per-line with: // biome-ignore plugin/no-inline-object-types: <reason>
 
-TsObjectType() as $obj where {
+TsObjectType(members=[$m1, $m2, $m3, ...]) as $obj where {
   $obj <: within JsFormalParameter() ,
   not { $obj <: within TsTypeArguments() },
-  register_diagnostic(span=$obj, message="Extract inline object type to a named interface or type alias.", severity="warning")
+  register_diagnostic(span=$obj, message="Extract inline object type to a named interface or type alias (3+ properties).", severity="warning")
 }

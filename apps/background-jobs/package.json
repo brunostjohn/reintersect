@@ -50,7 +50,6 @@
     "@effect/sql-pg": "catalog:",
     "@tiptap/core": "catalog:",
     "@effect/workflow": "catalog:",
-    "@reintersect/tiptap": "workspace:*",
     "@effect/ai": "catalog:",
     "@effect/ai-openai": "catalog:",
     "@effect/ai-anthropic": "catalog:",
@@ -67,7 +66,8 @@
     "@paralleldrive/cuid2": "catalog:",
     "@sentry/node": "catalog:",
     "@sentry/bun": "catalog:",
-    "remove-markdown": "catalog:"
+    "remove-markdown": "catalog:",
+    "@reintersect/tiptap": "workspace:*"
   },
   "devDependencies": {
     "@axiomhq/js": "catalog:",

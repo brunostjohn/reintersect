@@ -10,3 +10,4 @@ export * from "./runTransaction";
 export * from "./runZql";
 export * from "./serverMutator";
 export * from "./tiptapContent";
+export * from "./vitest-extend";

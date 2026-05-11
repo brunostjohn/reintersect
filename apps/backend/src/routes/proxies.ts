@@ -56,62 +56,63 @@ export const PosthogProxy = HttpLayerRouter.route(
   ),
 );
 
-const sentryHandler = Effect.fn("sentry.proxy")(
-  function* (request) {
-    const client = yield* HttpClient.HttpClient;
+export const SentryProxy = HttpLayerRouter.route(
+  "*",
+  "/envelope",
+  Effect.fn("sentry.proxy")(
+    function* (request) {
+      const client = yield* HttpClient.HttpClient;
 
-    if (dev) return HttpServerResponse.text("Sentry proxy is disabled in development");
+      if (dev) return HttpServerResponse.text("Sentry proxy is disabled in development");
 
-    const body = yield* request.text;
-    const remoteAddr = EffectHeaders.get(request.headers, "Cf-Connecting-Ip").pipe(
-      Option.orElse(() => EffectHeaders.get(request.headers, "X-Forwarded-For")),
-      Option.getOrElse(() => ""),
-    );
+      const body = yield* request.text;
+      const remoteAddr = EffectHeaders.get(request.headers, "Cf-Connecting-Ip").pipe(
+        Option.orElse(() => EffectHeaders.get(request.headers, "X-Forwarded-For")),
+        Option.getOrElse(() => ""),
+      );
 
-    const header = yield* Effect.try({
-      try: () => JSON.parse(body.split("\n")[0]),
-      catch: () => new Error("Invalid envelope header"),
-    }).pipe(Effect.orElseSucceed(() => ({})));
+      const header = yield* Effect.try({
+        try: () => JSON.parse(body.split("\n")[0]),
+        catch: () => new Error("Invalid envelope header"),
+      }).pipe(Effect.orElseSucceed(() => ({})));
 
-    const dsn = typeof header?.dsn === "string" ? header.dsn : undefined;
-    if (!dsn) {
-      return HttpServerResponse.text("No DSN found", { status: 400 });
-    }
+      const dsn = typeof header?.dsn === "string" ? header.dsn : undefined;
+      if (!dsn) {
+        return HttpServerResponse.text("No DSN found", { status: 400 });
+      }
 
-    const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
-    if (!dsnParts) {
-      return HttpServerResponse.text("Invalid DSN", { status: 400 });
-    }
+      const dsnParts = /https:\/\/(.*)@(.*)\/(.*)/.exec(dsn);
+      if (!dsnParts) {
+        return HttpServerResponse.text("Invalid DSN", { status: 400 });
+      }
 
-    const [, , dsnHost, dsnProjectId] = dsnParts;
+      const [, , dsnHost, dsnProjectId] = dsnParts;
 
-    const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
+      const LEGIT_DOMAIN = "o4508829613686784.ingest.de.sentry.io";
 
-    if (dsnHost !== LEGIT_DOMAIN) {
-      return HttpServerResponse.text("Invalid DSN", { status: 400 });
-    }
+      if (dsnHost !== LEGIT_DOMAIN) {
+        return HttpServerResponse.text("Invalid DSN", { status: 400 });
+      }
 
-    const headers = pipe(
-      EffectHeaders.empty,
-      EffectHeaders.set("host", dsnHost),
-      EffectHeaders.set("x-forwarded-for", remoteAddr),
-      EffectHeaders.set("content-type", "application/x-sentry-envelope"),
-    );
+      const headers = pipe(
+        EffectHeaders.empty,
+        EffectHeaders.set("host", dsnHost),
+        EffectHeaders.set("x-forwarded-for", remoteAddr),
+        EffectHeaders.set("content-type", "application/x-sentry-envelope"),
+      );
 
-    const res = yield* client.post(`https://${dsnHost}/api/${dsnProjectId}/envelope/`, {
-      headers,
-      body: HttpBody.text(body),
-    });
+      const res = yield* client.post(`https://${dsnHost}/api/${dsnProjectId}/envelope/`, {
+        headers,
+        body: HttpBody.text(body),
+      });
 
-    const newHeaders = pipe(res.headers, EffectHeaders.remove("access-control-allow-origin"));
+      const newHeaders = pipe(res.headers, EffectHeaders.remove("access-control-allow-origin"));
 
-    return HttpServerResponse.text(yield* res.text).pipe(HttpServerResponse.setHeaders(newHeaders));
-  },
-  Effect.onError((e) => Effect.logError("Failed to handle sentry.proxy", { cause: e })),
-);
-
-export const SentryProxy = HttpLayerRouter.route("*", "/envelope", (request) =>
-  sentryHandler(request).pipe(
+      return HttpServerResponse.text(yield* res.text).pipe(
+        HttpServerResponse.setHeaders(newHeaders),
+      );
+    },
+    Effect.onError((e) => Effect.logError("Failed to handle sentry.proxy", { cause: e })),
     Effect.tap((response) =>
       response.status === 200 ? FiberRef.set(HttpMiddleware.loggerDisabled, true) : Effect.void,
     ),

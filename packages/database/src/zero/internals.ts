@@ -1,7 +1,10 @@
 export type { LogConfig } from "../../node_modules/@rocicorp/zero/out/otel/src/log-options";
 export type { ReadonlyJSONValue } from "../../node_modules/@rocicorp/zero/out/shared/src/json";
 export type { ViewChange } from "../../node_modules/@rocicorp/zero/out/zero-client/src/client/bindings";
-export type { EntryList, Query } from "../../node_modules/@rocicorp/zero/out/zero-client/src/mod";
+export type {
+  EntryList,
+  Query,
+} from "../../node_modules/@rocicorp/zero/out/zero-client/src/mod";
 export type { AST } from "../../node_modules/@rocicorp/zero/out/zero-protocol/src/ast";
 export type { PrimaryKey } from "../../node_modules/@rocicorp/zero/out/zero-protocol/src/primary-key";
 export type { SchemaValue } from "../../node_modules/@rocicorp/zero/out/zero-schema/src/table-schema";
@@ -27,7 +30,10 @@ export type {
 } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
 export type { QueryDefinitionFunction } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-registry";
 export { testLogConfig } from "../../node_modules/@rocicorp/zero/out/otel/src/test-log-config";
-export { assert, unreachable } from "../../node_modules/@rocicorp/zero/out/shared/src/asserts";
+export {
+  assert,
+  unreachable,
+} from "../../node_modules/@rocicorp/zero/out/shared/src/asserts";
 export { deepEqual } from "../../node_modules/@rocicorp/zero/out/shared/src/json";
 export { createSilentLogContext } from "../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
 export { must } from "../../node_modules/@rocicorp/zero/out/shared/src/must";

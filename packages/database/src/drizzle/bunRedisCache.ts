@@ -112,14 +112,13 @@ class BunRedisCache extends Cache {
   }
 }
 
-const bunRedisCache = ({
-  redis,
-  config,
-  global = false,
-}: {
+interface BunRedisCacheOptions {
   redis: CacheRedisClient;
   config?: CacheConfig;
   global?: boolean;
-}): BunRedisCache => new BunRedisCache(redis, config, global);
+}
+
+const bunRedisCache = ({ redis, config, global = false }: BunRedisCacheOptions): BunRedisCache =>
+  new BunRedisCache(redis, config, global);
 
 export { BunRedisCache, bunRedisCache, type CacheRedisClient };

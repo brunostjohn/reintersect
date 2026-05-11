@@ -1,3 +1,4 @@
+// biome-ignore lint: ignore this file bc its a vendored lib
 import type { FaceType } from "../core";
 
 /**

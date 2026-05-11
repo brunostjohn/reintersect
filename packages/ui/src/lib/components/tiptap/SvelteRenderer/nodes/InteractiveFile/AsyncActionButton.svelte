@@ -9,7 +9,7 @@
   import { cn } from "$lib/utils";
 
   interface Props extends ButtonProps {
-    action: () => Promise<void> | (() => void);
+    action: (() => Promise<void>) | (() => void);
     tooltips: AsyncActionTooltips;
     visible: boolean;
     children?: Snippet;

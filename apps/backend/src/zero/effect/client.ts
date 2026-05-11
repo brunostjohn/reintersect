@@ -27,6 +27,12 @@ export type MutatorDefinitionEffect<
   ctx: DefaultContext /** this is an ugly fix and needs to go */;
 }) => Effect.Effect<Success, Errors, Requirements>;
 
+interface RunMutatorOptions<TOutput, TContext, TSchema extends Schema, TWrappedTransaction> {
+  args: TOutput;
+  ctx: TContext;
+  tx: Transaction<TSchema, TWrappedTransaction>;
+}
+
 export const defineEffectMutator = <
   TContext = DefaultContext,
   TInput extends ReadonlyJSONValue | undefined = undefined,
@@ -48,11 +54,7 @@ export const defineEffectMutator = <
     TOutput,
     TContext,
     Transaction<TSchema, TWrappedTransaction>
-  > = async (options: {
-    args: TOutput;
-    ctx: TContext;
-    tx: Transaction<TSchema, TWrappedTransaction>;
-  }) => {
+  > = async (options: RunMutatorOptions<TOutput, TContext, TSchema, TWrappedTransaction>) => {
     const args = decode(options.args);
     const runnable = mutator({ args, ctx: options.ctx as DefaultContext }).pipe(
       Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),

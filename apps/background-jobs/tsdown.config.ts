@@ -10,6 +10,6 @@ export default defineConfig({
   clean: false,
   dts: { enabled: true, sourcemap: true },
   sourcemap: true,
-  tsconfig: "./tsconfig.json",
+  tsconfig: "./tsconfig.build.json",
   external: ["@opentelemetry/api"],
 });

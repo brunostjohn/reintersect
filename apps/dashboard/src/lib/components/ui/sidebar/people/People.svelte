@@ -86,7 +86,6 @@
               firstName={person.user.firstName}
               lastName={person.user.lastName}
               id={person.id}
-              image={wrapApollo(person.user?.image)}
             />
           {/if}
         {/each}

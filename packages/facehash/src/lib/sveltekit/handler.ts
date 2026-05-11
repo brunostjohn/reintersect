@@ -1,5 +1,6 @@
 import type { RequestHandler } from "@sveltejs/kit";
 import { computeFacehash, getColor, type Variant } from "../core";
+// biome-ignore lint: ignore this file bc its a vendored lib
 import { DEFAULT_COLORS } from "../core/colors";
 import { FACE_SVG_DATA } from "./faces-svg";
 
@@ -180,8 +181,9 @@ export function toFacehashHandler(options: FacehashHandlerOptions = {}): Request
     cacheControl = "public, max-age=31536000, immutable",
   } = options;
 
+  // biome-ignore lint/suspicious/useAwait: vendored lib
   const handler: RequestHandler = async ({ url }) => {
-    const searchParams = url.searchParams;
+    const { searchParams } = url;
 
     const name = searchParams.get("name");
     if (!name) {

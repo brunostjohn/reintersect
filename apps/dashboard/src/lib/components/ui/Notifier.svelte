@@ -24,6 +24,7 @@
 </script>
 
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
   import { IsIdle } from "runed";
@@ -60,10 +61,11 @@
   const isIdle = new IsIdle({ timeout: 1000 });
 
   const sendLocalNotification = (notification: NotificationType) => {
-    // @ts-expect-error - class component hell
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
-        notification,
+        notification: notification as unknown as QueryResultType<
+          typeof queries.notifications.list
+        >[number],
       },
       duration: 5000,
       classes: {

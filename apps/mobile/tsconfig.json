@@ -37,6 +37,9 @@
     },
     {
       "path": "../backend"
+    },
+    {
+      "path": "../../packages/ui-react-native"
     }
   ]
 }

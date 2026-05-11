@@ -1,4 +1,3 @@
-// @ts-expect-error: vitest exists at runtime
 import { expect } from "@effect/vitest";
 import { Exit, ParseResult } from "effect";
 

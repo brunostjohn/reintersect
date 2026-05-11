@@ -12,19 +12,21 @@ const PAUSE_SECONDS = 1;
 
 // Ideal composition size: 1280x720
 
+interface GetTypedTextOptions {
+  frame: number;
+  fullText: string;
+  pauseAfter: string;
+  charFrames: number;
+  pauseFrames: number;
+}
+
 const getTypedText = ({
   frame,
   fullText,
   pauseAfter,
   charFrames,
   pauseFrames,
-}: {
-  frame: number;
-  fullText: string;
-  pauseAfter: string;
-  charFrames: number;
-  pauseFrames: number;
-}): string => {
+}: GetTypedTextOptions): string => {
   const pauseIndex = fullText.indexOf(pauseAfter);
   const preLen = pauseIndex >= 0 ? pauseIndex + pauseAfter.length : fullText.length;
 

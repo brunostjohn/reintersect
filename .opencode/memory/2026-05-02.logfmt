@@ -1,0 +1,1 @@
+ts=2026-05-02T14:16:36.307Z type=pattern scope=project content="Function argument object types with 3+ properties must end with \"Options\" (e.g., CreateTeamOptions). Svelte/React component props types must end with \"Props\" (e.g., ButtonProps). See: AGENTS.md Naming Conventions table." tags=naming,typescript,types,conventions

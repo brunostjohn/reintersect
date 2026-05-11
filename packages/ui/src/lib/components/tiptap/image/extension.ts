@@ -29,6 +29,21 @@ interface ImageActionProps extends DownloadImageCommandProps {
   action: ImageAction;
 }
 
+interface SetImageAttrs {
+  src: string | File;
+  alt?: string;
+  title?: string;
+}
+
+interface ReplaceImagePlaceholderAttrs {
+  id: string;
+  title: string;
+  src: string;
+  blurhash?: string;
+  width?: number;
+  height?: number;
+}
+
 export interface CustomImageOptions
   extends ImageOptions,
     Omit<FileValidationOptions, "allowBase64"> {
@@ -47,7 +62,7 @@ export interface CustomImageOptions
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     setImages: {
-      setImages: (attrs: { src: string | File; alt?: string; title?: string }[]) => ReturnType;
+      setImages: (attrs: SetImageAttrs[]) => ReturnType;
     };
     downloadImage: {
       downloadImage: (attrs: DownloadImageCommandProps) => ReturnType;
@@ -62,17 +77,7 @@ declare module "@tiptap/core" {
       toggleImage: () => ReturnType;
     };
     replaceImagePlaceholder: {
-      replaceImagePlaceholder: (
-        id: string,
-        attrs: {
-          id: string;
-          title: string;
-          src: string;
-          blurhash?: string;
-          width?: number;
-          height?: number;
-        },
-      ) => ReturnType;
+      replaceImagePlaceholder: (id: string, attrs: ReplaceImagePlaceholderAttrs) => ReturnType;
     };
   }
 }
@@ -311,17 +316,7 @@ export const Image = TiptapImage.extend<CustomImageOptions>({
           return true;
         },
       replaceImagePlaceholder:
-        (
-          id: string,
-          attrs: {
-            id: string;
-            title: string;
-            src: string;
-            blurhash?: string;
-            width?: number;
-            height?: number;
-          },
-        ) =>
+        (id: string, attrs: ReplaceImagePlaceholderAttrs) =>
         ({ state, dispatch }) => {
           let from: number | null = null;
           state.doc.descendants((node, pos) => {

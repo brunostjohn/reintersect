@@ -2,15 +2,17 @@ import { expect, type Page } from "@playwright/test";
 
 const DEFAULT_EMOJI = "😂";
 
+interface MakePostReactionFromCircleViewOptions {
+  page: Page;
+  title: string;
+  emoji?: string;
+}
+
 const makePostReactionFromCircleView = async ({
   page,
   title,
   emoji = DEFAULT_EMOJI,
-}: {
-  page: Page;
-  title: string;
-  emoji?: string;
-}) => {
+}: MakePostReactionFromCircleViewOptions) => {
   await expect(page).toHaveURL(/\/circles\/.+/);
 
   const postPreview = page
@@ -43,19 +45,21 @@ const makePostReactionFromCircleView = async ({
   };
 };
 
+interface MakePostReactionOptions {
+  fromCircleView?: boolean;
+  page: Page;
+  title: string;
+  circle: string;
+  emoji?: string;
+}
+
 export const makePostReaction = async ({
   fromCircleView = false,
   page,
   title,
   circle,
   emoji = DEFAULT_EMOJI,
-}: {
-  fromCircleView?: boolean;
-  page: Page;
-  title: string;
-  circle: string;
-  emoji?: string;
-}) => {
+}: MakePostReactionOptions) => {
   if (fromCircleView) {
     return await makePostReactionFromCircleView({ page, title, emoji });
   }

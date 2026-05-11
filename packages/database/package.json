@@ -107,7 +107,6 @@
     "basti": "^1.7.1",
     "cross-env": "catalog:",
     "effect-prisma-generator": "0.7.1",
-
     "ioredis": "catalog:",
     "prisma": "catalog:",
     "prisma-zero": "catalog:",

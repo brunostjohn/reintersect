@@ -1,10 +1,10 @@
+import { Button, Text } from "@reintersect/ui-react-native";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { ChevronLeftIcon } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { View } from "react-native";
 import { Logo } from "@/components/icons";
-import { Button, Text } from "@/components/ui";
 import { THEME } from "@/lib";
 import { auth } from "@/lib/auth";
 

@@ -1,9 +1,9 @@
 import { queries } from "@reintersect/backend/zero";
 import { useQuery } from "@reintersect/database/zero/react";
+import { Avatar, Button, Text } from "@reintersect/ui-react-native";
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Avatar, Button, Text } from "@/components/ui";
 import { auth, wrapApollo } from "@/lib";
 
 export default function Index() {

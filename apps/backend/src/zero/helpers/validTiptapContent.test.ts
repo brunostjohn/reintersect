@@ -1,4 +1,3 @@
-// @ts-expect-error: vitest exists at runtime
 import { describe, expect, it } from "@effect/vitest";
 import { InvalidTiptapContentError } from "@reintersect/effect/errors";
 import { isValidTiptapContent } from "@reintersect/effect/utils";

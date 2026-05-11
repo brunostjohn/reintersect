@@ -33,7 +33,7 @@ export type GetPageQuery<TRow, TStartRow> = (
 
 export type GetSingleQuery<TRow> = (id: string) => GetQueryReturnType<TRow | undefined>;
 
-export type RenderItemProps<TRow, TStartRow> = {
+export type RenderItemProps<TStartRow> = {
   item: TStartRow;
   index: number;
   previousItem?: TStartRow | undefined;
@@ -50,7 +50,7 @@ export interface ZeroListProps<TRow, TStartRow>
   getSingleQuery: GetSingleQuery<TRow>;
   getRowKey: (row: TRow) => string;
   pageSize?: number;
-  renderItem: (data: RenderItemProps<TRow, TStartRow>) => ReactElement;
+  renderItem: (data: RenderItemProps<TStartRow>) => ReactElement;
   dir?: "forward" | "backward";
   listRef?: Ref<FlashListRef<TRow>>;
   basePageSize?: number;

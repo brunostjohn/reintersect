@@ -24,6 +24,7 @@ const config = {
     // See https://svelte.dev/docs/kit/adapters for more information about adapters.
     adapter: adapterVercel({
       regions: ["sfo1", "dub1"],
+      runtime: "nodejs24.x",
     }),
 
     experimental: {

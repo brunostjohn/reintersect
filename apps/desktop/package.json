@@ -36,7 +36,8 @@
     "@better-auth/electron": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/backend": "workspace:*",
-    "@egoist/tipc": "catalog:"
+    "@egoist/tipc": "catalog:",
+    "stripe": "catalog:"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "catalog:",

@@ -1,9 +1,11 @@
-export const fragmentShader = (settings: {
+interface FragmentShaderSettings {
   precision: string;
   stepMultiplier: number;
   iterations: number;
   waveIterations: number;
-}) => `
+}
+
+export const fragmentShader = (settings: FragmentShaderSettings) => `
       precision ${settings.precision} float;
 
       uniform float uTime;

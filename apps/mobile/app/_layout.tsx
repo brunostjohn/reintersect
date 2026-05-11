@@ -1,6 +1,6 @@
 import { NAV_THEME } from "@/lib/theme";
-import "./globals.css";
-
+import "@reintersect/ui-react-native/globals.css";
+import "react-native-reanimated";
 import { RegistryProvider } from "@effect-atom/atom-react";
 import { Inter_100Thin } from "@expo-google-fonts/inter/100Thin";
 import { Inter_100Thin_Italic } from "@expo-google-fonts/inter/100Thin_Italic";
@@ -28,7 +28,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useColorScheme } from "nativewind";
+import { useColorScheme, verifyInstallation } from "nativewind";
 import { useEffect } from "react";
 import { auth } from "@/lib/auth";
 import { sentryOptions } from "@/lib/sentry";
@@ -40,6 +40,8 @@ init(sentryOptions);
 SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
+  verifyInstallation();
+
   const { colorScheme } = useColorScheme();
 
   const {

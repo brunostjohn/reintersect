@@ -64,6 +64,13 @@ type Entry = {
   args: readonly ReadonlyJSONValue[] | undefined;
   ttl: TTL;
 };
+interface QueryDelegateOptions<TContext> {
+  // @ts-expect-error - infer ts
+  sources?: Record<string, Source> | undefined;
+  callGot?: boolean | undefined;
+  context?: TContext | undefined;
+}
+
 export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
   // @ts-expect-error - infer ts
   readonly #sources: Record<string, Source> = makeSources();
@@ -76,15 +83,7 @@ export class QueryDelegateImpl<TContext = undefined> extends QueryDelegateBase {
   readonly defaultQueryComplete = false;
   readonly enableNotExists = true; // Allow NOT EXISTS in tests
 
-  constructor({
-    sources = makeSources(),
-    callGot = false,
-  }: {
-    // @ts-expect-error - infer ts
-    sources?: Record<string, Source> | undefined;
-    callGot?: boolean | undefined;
-    context?: TContext | undefined;
-  } = {}) {
+  constructor({ sources = makeSources(), callGot = false }: QueryDelegateOptions<TContext> = {}) {
     super();
     this.#sources = sources;
     this.callGot = callGot;

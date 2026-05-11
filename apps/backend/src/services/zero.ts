@@ -32,7 +32,7 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
       ) =>
         Effect.gen(function* () {
           // biome-ignore lint/suspicious/noExplicitAny: type erasure for deferred storage
-          const deferred: Effect.Effect<any, any, any>[] = [];
+          const deferred: Effect.Effect<any, any, never>[] = [];
 
           const result = yield* Effect.tryPromise({
             try: () =>

@@ -1,5 +1,5 @@
+import { Text } from "@reintersect/ui-react-native";
 import { View } from "react-native";
-import { Text } from "@/components/ui";
 
 export default function Messages() {
   return (

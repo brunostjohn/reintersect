@@ -53,6 +53,12 @@ export const makeComment = async ({
   return { content, deleteComment };
 };
 
+interface MakeThreadReplyOptions {
+  page: Page;
+  parentCommentText: string;
+  content?: string;
+}
+
 /**
  * Creates a threaded sub-reply on an existing top-level comment.
  * Asserts the page is on a post conversation URL and the parent comment is visible.
@@ -61,11 +67,7 @@ export const makeThreadReply = async ({
   page,
   parentCommentText,
   content: rawContent,
-}: {
-  page: Page;
-  parentCommentText: string;
-  content?: string;
-}) => {
+}: MakeThreadReplyOptions) => {
   await expect(page).toHaveURL(/\/circles\/[^/]+\/conversation\/[^/]+/);
 
   const content = rawContent ?? `E2E thread reply ${shortId()}`;

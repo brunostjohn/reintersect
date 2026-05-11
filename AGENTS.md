@@ -137,6 +137,8 @@ Run `biome format --write .` or `biome lint --write .` to auto-fix.
 | Test ID constants | `SCREAMING_SNAKE_CASE` | `BRUNO_MEMBER_ID` |
 | Svelte components | `PascalCase` filenames | `PostActionsDropdown.svelte` |
 | Svelte modules | `camelCase.svelte.ts` | `useTimestamp.svelte.ts` |
+| Function arg types (3+ props) | `PascalCase` + `Options` | `CreateTeamOptions`, `SendMessageOptions` |
+| Component props types | `PascalCase` + `Props` | `ButtonProps`, `PostActionsDropdownProps` |
 
 ## Error Handling
 

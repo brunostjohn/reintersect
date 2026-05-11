@@ -1,9 +1,9 @@
+import { Button, Text } from "@reintersect/ui-react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeftIcon } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { View } from "react-native";
 import { Logo } from "@/components/icons";
-import { Button, Text } from "@/components/ui";
 import { THEME } from "@/lib";
 
 export default function Waitlist() {

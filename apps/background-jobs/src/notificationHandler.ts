@@ -73,17 +73,19 @@ const matchesName = (name: string) => (notification: (typeof notifications)[numb
     ? notification.first.isJob(name) || notification.digested.isJob(name)
     : notification.isJob(name);
 
+interface RunResolvedJobOptions {
+  job: (typeof notifications)[number];
+  actorId: string | undefined;
+  payload: { [key: string]: unknown };
+  name: string;
+}
+
 const runResolvedJob = Effect.fn("runResolvedJob")(function* ({
   job,
   actorId,
   name,
   payload: payloadUnknown,
-}: {
-  job: (typeof notifications)[number];
-  actorId: string | undefined;
-  payload: { [key: string]: unknown };
-  name: string;
-}) {
+}: RunResolvedJobOptions) {
   if (!job.isDigested) {
     const payload = yield* job.parsePayload(payloadUnknown);
     // todo: fix type error

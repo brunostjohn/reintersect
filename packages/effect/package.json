@@ -97,7 +97,8 @@
     "@prisma/adapter-pg": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@axiomhq/js": "catalog:",
-    "@axiomhq/logging": "catalog:"
+    "@axiomhq/logging": "catalog:",
+    "@tiptap/core": "catalog:"
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",

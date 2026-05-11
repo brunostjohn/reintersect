@@ -1,6 +1,6 @@
 import type { EditorView } from "@tiptap/pm/view";
 import { getMarkRange, mergeAttributes } from "@tiptap/core";
-import TiptapLink from "@tiptap/extension-link";
+import TiptapLink, { type LinkOptions } from "@tiptap/extension-link";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 
 export const Link = TiptapLink.extend({
@@ -29,7 +29,9 @@ export const Link = TiptapLink.extend({
 
   addOptions() {
     return {
-      ...("parent" in this && typeof this.parent === "function" ? this.parent() : {}),
+      ...("parent" in this && typeof this.parent === "function"
+        ? this.parent()
+        : ({} as LinkOptions)),
       openOnClick: false,
       HTMLAttributes: {
         class: "link",

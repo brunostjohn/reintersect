@@ -1,5 +1,4 @@
 import { RateLimiter } from "@effect/experimental";
-// @ts-expect-error: vitest exists at runtime
 import { describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Layer } from "effect";
 

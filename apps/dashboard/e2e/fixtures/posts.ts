@@ -2,19 +2,21 @@ import { expect, type Page } from "@playwright/test";
 import { shortId } from "./shortId";
 import { fillEditor } from "./tiptap";
 
+interface MakePostOptions {
+  page: Page;
+  circle: string;
+  postTitle: string;
+  postContent: string;
+  redirectToCircleAfterCreate?: boolean;
+}
+
 export const makePost = async ({
   page,
   circle,
   postTitle,
   postContent,
   redirectToCircleAfterCreate = false,
-}: {
-  page: Page;
-  circle: string;
-  postTitle: string;
-  postContent: string;
-  redirectToCircleAfterCreate?: boolean;
-}) => {
+}: MakePostOptions) => {
   const title = `${postTitle} ${shortId()}`;
 
   if (page.url() !== `/circles/${circle}`) {

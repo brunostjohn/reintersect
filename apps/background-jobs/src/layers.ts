@@ -23,9 +23,10 @@ import {
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, Logger, type Scope } from "effect";
+import { env } from "@/env";
 import { effectOpenTelemetry, SentryLayer } from "@/instrument";
 
-const log = createLog();
+const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN);
 
 export const MainLive: Layer.Layer<
   | Resource.Resource

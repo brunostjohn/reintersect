@@ -42,14 +42,23 @@ type OrderableQuery<TTable extends string> = Query<TTable, any, any> & {
   start(cursor: { id?: string | null }, options?: { inclusive?: boolean }): any;
 };
 
+interface PaginateOptions {
+  limit: number;
+  dir: PaginationDir;
+  start?: PaginationCursor;
+  orderBy?: string;
+}
+
+interface PaginateOptionalOptions {
+  limit?: number;
+  dir?: PaginationDir;
+  start?: PaginationCursor;
+  orderBy?: string;
+}
+
 export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>>(
   query: Q,
-  args: {
-    limit: number;
-    dir: PaginationDir;
-    start?: PaginationCursor;
-    orderBy?: string;
-  },
+  args: PaginateOptions,
 ): Q => {
   const { limit, dir, start, orderBy = "createdAt" } = args;
   const order = dir === "forward" ? "asc" : "desc";
@@ -64,12 +73,7 @@ export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>
 
 export const paginateOptional = <TTable extends string, Q extends OrderableQuery<TTable>>(
   query: Q,
-  args: {
-    limit?: number;
-    dir?: PaginationDir;
-    start?: PaginationCursor;
-    orderBy?: string;
-  },
+  args: PaginateOptionalOptions,
 ): Q => {
   const { limit, dir, start, orderBy = "createdAt" } = args;
 

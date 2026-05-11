@@ -5,15 +5,17 @@ const DEFAULT_EMOJI = "😂";
 const locateReply = (page: Page, text: string) =>
   page.locator('[id^="reply-"]').filter({ hasText: text }).first();
 
+interface MakeCommentReactionOptions {
+  page: Page;
+  commentContent: string;
+  emoji?: string;
+}
+
 export const makeCommentReaction = async ({
   page,
   commentContent,
   emoji = DEFAULT_EMOJI,
-}: {
-  page: Page;
-  commentContent: string;
-  emoji?: string;
-}) => {
+}: MakeCommentReactionOptions) => {
   await expect(page).toHaveURL(/\/circles\/[^/]+\/conversation\/[^/]+/);
 
   const replyElement = locateReply(page, commentContent);

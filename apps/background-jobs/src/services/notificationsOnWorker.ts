@@ -7,6 +7,12 @@ export class AddBulkError extends Schema.TaggedError<AddBulkError>("AddBulkError
   originalError: Schema.Option(Schema.Any),
 }) {}
 
+interface AddBulkJobOptions {
+  name: string;
+  data: unknown;
+  opts: JobsOptions;
+}
+
 export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>()(
   "@reintersect/worker/notificationsOnWorker",
   {
@@ -25,11 +31,7 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
 
       return {
         addBulk: Effect.fn("notificationsOnWorker.addBulk")(function* (
-          addBulkOptions: {
-            name: string;
-            data: unknown;
-            opts: JobsOptions;
-          }[],
+          addBulkOptions: AddBulkJobOptions[],
         ) {
           return yield* Effect.tryPromise({
             try: () => queue.addBulk(addBulkOptions),

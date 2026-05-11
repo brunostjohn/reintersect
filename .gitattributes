@@ -1,0 +1,4 @@
+.agents/skills/** linguist-generated
+.claude/skills/** linguist-generated
+pnpm-lock.yaml linguist-generated
+.opencode/memory/** linguist-generated

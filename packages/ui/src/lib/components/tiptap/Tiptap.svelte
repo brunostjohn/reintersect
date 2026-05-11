@@ -59,7 +59,7 @@
     disableLinkBubbleMenu = false,
     saveKey,
     ...rest
-  }: TiptapProps & HTMLAttributes<HTMLDivElement> = $props();
+  }: TiptapProps & Omit<HTMLAttributes<HTMLDivElement>, "autofocus"> = $props();
 
   let editor: Editor | null = $state.raw(null);
 

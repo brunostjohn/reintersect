@@ -1,23 +1,46 @@
 {
-  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "extends": [
+    "../../tsconfig.json",
+    "@reintersect/typescript-config/base.json",
+    "expo/tsconfig.base"
+  ],
   "disableSizeLimit": true,
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "jsx": "react-jsx",
     "incremental": true,
     "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "jsxImportSource": "nativewind",
+    "strict": true,
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": ".",
+    "noEmit": false,
+    "types": [],
     "paths": {
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*"],
+  "include": [
+    "src/**/*",
+    "app/**/*",
+    ".rnstorybook/**/*",
+    ".storybook/**/*",
+    "nativewind-env.d.ts",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ],
   "exclude": ["node_modules", "dist", ".turbo", "build"],
   "references": [
     {
       "path": "../effect"
+    },
+    {
+      "path": "../ui-react-native"
+    },
+    {
+      "path": "../ui"
     }
   ],
   "plugins": [

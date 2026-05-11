@@ -1,4 +1,3 @@
-// @ts-expect-error: vitest exists at runtime
 import { describe, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
