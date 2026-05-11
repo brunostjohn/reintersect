@@ -157,14 +157,11 @@ export const teamClientMutators = {
         .run(
           builder.team
             .where("id", "=", teamId)
-            .whereExists(
-              "teamMembers",
-              (q) =>
-                q
-                  .where("memberId", "=", memberId)
-                  .where("disabled", "=", false)
-                  .where("role", "IN", ["owner", "admin"]),
-              { scalar: true },
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .where("role", "IN", ["owner", "admin"]),
             )
             .one(),
         )
@@ -211,14 +208,11 @@ export const teamClientMutators = {
         .run(
           builder.team
             .where("id", "=", teamId)
-            .whereExists(
-              "teamMembers",
-              (q) =>
-                q
-                  .where("memberId", "=", memberId)
-                  .where("disabled", "=", false)
-                  .where("role", "IN", ["owner", "admin"]),
-              { scalar: true },
+            .whereExists("teamMembers", (q) =>
+              q
+                .where("memberId", "=", memberId)
+                .where("disabled", "=", false)
+                .where("role", "IN", ["owner", "admin"]),
             )
             .one(),
         )

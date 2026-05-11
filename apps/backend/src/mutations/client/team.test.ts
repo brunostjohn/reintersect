@@ -202,6 +202,44 @@ describe("[zero.client] team.create (public)", () => {
 
 describe("[zero.client] team.transitionToPrivate", () => {
   it.effect(
+    "should fail with invalid team id",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPrivate, {
+          args: { id: "not-a-valid-cuid" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail with non-existent team id",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPrivate, {
+          args: { id: createId() },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should disable non-admin/non-owner members when transitioning to private",
     Effect.fn(
       function* () {
@@ -249,6 +287,44 @@ describe("[zero.client] team.transitionToPrivate", () => {
 });
 
 describe("[zero.client] team.transitionToPublic", () => {
+  it.effect(
+    "should fail with invalid team id",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
+          args: { id: "not-a-valid-cuid" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(mutatorResult)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail with non-existent team id",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
+          args: { id: createId() },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
   it.effect(
     "should provision all org members when transitioning to public",
     Effect.fn(
