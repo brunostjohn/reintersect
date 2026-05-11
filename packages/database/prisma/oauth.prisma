@@ -1,5 +1,5 @@
 model OAuthApplication {
-  id           String             @id @unique @default(cuid())
+  id           String             @id @default(cuid())
   clientId     String             @unique
   clientSecret String?
   name         String
@@ -14,9 +14,6 @@ model OAuthApplication {
   updatedAt    DateTime           @updatedAt
   accessTokens OAuthAccessToken[]
   consents     OAuthConsent[]
-
-  @@index([id])
-  @@index([clientId])
 }
 
 model OAuthAccessToken {
@@ -33,7 +30,6 @@ model OAuthAccessToken {
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
 
-  @@index([id])
   @@index([clientId])
   @@index([userId])
 }
@@ -51,5 +47,4 @@ model OAuthConsent {
 
   @@index([userId])
   @@index([clientId])
-  @@index([id])
 }

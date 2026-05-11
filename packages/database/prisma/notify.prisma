@@ -27,8 +27,7 @@ model Notification {
   redirectUrl                String?
   notificationType           String
 
-  @@index([id])
-  @@index([memberId])
   @@index([memberId, isRead, isArchived, createdAt(sort: Desc)])
   @@index([memberId, isArchived, createdAt(sort: Desc)])
+  @@index([deleteKeys], type: Gin)
 }

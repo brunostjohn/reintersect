@@ -6,6 +6,6 @@ model Waitlist {
   accepted   Boolean   @default(false)
   acceptedAt DateTime?
 
-  @@index([id])
+  @@index([createdAt(sort: Desc)])
   @@map("waitlist")
 }

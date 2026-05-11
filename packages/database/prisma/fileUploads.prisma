@@ -1,22 +1,21 @@
 model FileUpload {
-  id             String         @id @default(cuid())
+  id             String           @id @default(cuid())
   fileName       String
   mimeType       String
   fileSize       Int
   memberId       String
-  member         Member         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  member         Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
   uploadLocation UploadLocation?
   locationId     String?
   bucket         String
   objectUrl      String
   status         FileUploadStatus @default(Pending)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
-  @@index([id])
   @@index([memberId])
-  @@index([status])
-  @@index([uploadLocation, locationId])
+  @@index([status, updatedAt])
+  @@index([uploadLocation, locationId, status])
   @@map("fileUploads")
 }
 
@@ -25,7 +24,7 @@ enum UploadLocation {
   Comment
   Message
 }
- 
+
 enum FileUploadStatus {
   Pending
   Cancelled

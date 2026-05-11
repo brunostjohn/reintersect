@@ -13,7 +13,7 @@ model SearchQuery {
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 
-  @@index([id])
+  @@index([memberId, createdAt(sort: Desc)])
   @@index([query])
   @@index([createdAt])
   @@index([updatedAt])

@@ -19,10 +19,8 @@ model Team {
   isFavourite MemberFavourite[]      @relation(name: "team")
   searchedFor SearchQuery[]
 
-  @@index([id])
-  @@index([slug])
   @@index([slug, orgId])
-  @@index([orgId])
+  @@index([orgId, visibility])
 }
 
 model TeamMessageBoardPost {
@@ -48,7 +46,6 @@ model TeamMessageBoardPost {
   topCommenters TeamMessageBoardPostTopCommenter[]
   searchedFor   SearchQuery[]
 
-  @@index([id])
   @@index([teamId, createdAt(sort: Desc)])
   @@index([authorId, createdAt(sort: Desc)])
 }
@@ -63,7 +60,6 @@ model TeamMessageBoardPostResolution {
   resolutionAuthor     Member                @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
   teamMessageBoardPost TeamMessageBoardPost?
 
-  @@index([id])
   @@index([resolutionAuthorId])
 }
 
@@ -78,8 +74,6 @@ model TeamMessageBoardPostSubscriber {
   lastSeenReply        TeamMessageBoardPostComment? @relation(fields: [lastSeenReplyId], references: [id], onDelete: SetNull)
   lastSeenReplyTime    DateTime?
 
-  @@index([id])
-  @@index([postId])
   @@index([lastSeenReplyId])
   @@index([postId, teamMemberId])
   @@index([teamMemberId])
@@ -96,7 +90,6 @@ model TeamMessageBoardPostTopCommenter {
 
   @@unique([postId, rank])
   @@unique([postId, memberId])
-  @@index([postId])
 }
 
 model TeamMessageBoardPostComment {
@@ -121,8 +114,6 @@ model TeamMessageBoardPostComment {
   lastSeenByPostSubscribers   TeamMessageBoardPostSubscriber[]
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
 
-  @@index([id])
-  @@index([postId])
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])
@@ -141,8 +132,6 @@ model TeamMessageBoardPostCommentThreadSubscriber {
   lastSeenSubreply     TeamMessageBoardPostComment? @relation("LastSeenSubreply", fields: [lastSeenSubreplyId], references: [id], onDelete: SetNull)
   lastSeenSubreplyTime DateTime?
 
-  @@index([id])
-  @@index([commentId])
   @@index([lastSeenSubreplyId])
   @@index([commentId, teamMemberId])
   @@index([teamMemberId])
@@ -158,7 +147,6 @@ model TeamMessageBoardPostCommentResolution {
   resolutionAuthorId String
   resolutionAuthor   Member                       @relation(fields: [resolutionAuthorId], references: [id], onDelete: Cascade)
 
-  @@index([id])
   @@index([resolutionAuthorId])
 }
 
@@ -170,8 +158,6 @@ model TeamPin {
   href    String
   teamId  String
   team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
-
-  @@index([id])
 }
 
 model TeamMember {
@@ -190,13 +176,9 @@ model TeamMember {
   postReactions                                TeamMessageBoardPostReaction[]
   teamMessageBoardPostCommentThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[]
 
-  @@index([id])
-  @@index([teamId])
-  @@index([memberId])
-  @@index([teamId, memberId])
+  @@unique([teamId, memberId])
   @@index([teamId, disabled, createdAt(sort: Desc)])
   @@index([memberId, disabled])
-  @@index([teamId, memberId, disabled])
 }
 
 enum TeamRole {

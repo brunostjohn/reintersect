@@ -8,8 +8,6 @@ model TeamMessageBoardPostReaction {
   post                  TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   emoji                 String
 
-  @@index([id])
-  @@index([createdByTeamMemberId])
   @@index([postId])
   @@index([createdByTeamMemberId, postId])
 }
@@ -24,8 +22,6 @@ model TeamMessageBoardPostCommentReaction {
   comment               TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
   emoji                 String
 
-  @@index([id])
-  @@index([createdByTeamMemberId])
   @@index([commentId])
   @@index([createdByTeamMemberId, commentId])
 }

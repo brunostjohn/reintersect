@@ -11,10 +11,6 @@ model MemberChatMessage {
   reactions               MemberChatMessageReaction[] @relation("message")
   memberChatConversations MemberChatConversation[]    @relation("lastReadMessage")
 
-  @@index([id])
-  @@index([fromMemberId])
-  @@index([toMemberId])
-  @@index([fromMemberId, toMemberId])
   @@index([fromMemberId, toMemberId, createdAt(sort: Asc)])
   @@index([toMemberId, fromMemberId, createdAt(sort: Asc)])
 }
@@ -27,8 +23,6 @@ model MemberChatMessageReaction {
   memberId  String
   member    Member            @relation(fields: [memberId], references: [id])
 
-  @@index([id])
-  @@index([messageId])
   @@index([memberId])
   @@index([messageId, memberId])
 }
@@ -44,7 +38,6 @@ model MemberFavourite {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([id])
   @@index([ownerId])
   @@index([personId])
   @@index([teamId])
@@ -63,8 +56,5 @@ model MemberChatConversation {
   updatedAt         DateTime           @updatedAt
 
   @@unique([fromMemberId, toMemberId])
-  @@index([id])
-  @@index([fromMemberId])
   @@index([toMemberId])
-  @@index([fromMemberId, toMemberId])
 }
