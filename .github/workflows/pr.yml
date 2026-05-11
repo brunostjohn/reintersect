@@ -240,13 +240,13 @@ jobs:
         os:
           [
             blacksmith-4vcpu-windows-2025,
-            warp-macos-26-arm64-6x,
+            blacksmith-6vcpu-macos-latest,
             blacksmith-4vcpu-ubuntu-2404,
           ]
         include:
           - os: blacksmith-4vcpu-windows-2025
             platform: win32
-          - os: warp-macos-26-arm64-6x
+          - os: blacksmith-6vcpu-macos-latest
             platform: darwin
           - os: blacksmith-4vcpu-ubuntu-2404
             platform: linux
@@ -272,7 +272,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
@@ -318,7 +318,7 @@ jobs:
           export NODE_OPTIONS="--max_old_space_size=4096"
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm turbo run make:macos --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
       - name: Cache Flatpak dependencies 💾
         if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' }}
         uses: awalsh128/cache-apt-pkgs-action@latest
@@ -341,7 +341,7 @@ jobs:
           TURBO_TELEMETRY_DISABLED: 1
           DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
       - name: Clean up keychain 🧹
-        if: ${{ always() && matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ always() && matrix.os == 'blacksmith-6vcpu-macos-latest' }}
         run: |
           security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
 

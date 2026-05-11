@@ -632,13 +632,13 @@ jobs:
         os:
           [
             blacksmith-32vcpu-windows-2025,
-            warp-macos-26-arm64-6x,
+            blacksmith-6vcpu-macos-latest,
             blacksmith-32vcpu-ubuntu-2404,
           ]
         include:
           - os: blacksmith-32vcpu-windows-2025
             platform: win32
-          - os: warp-macos-26-arm64-6x
+          - os: blacksmith-6vcpu-macos-latest
             platform: darwin
           - os: blacksmith-32vcpu-ubuntu-2404
             platform: linux
@@ -662,7 +662,7 @@ jobs:
       - name: Install dependencies 📦
         run: pnpm install
       - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
         env:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
           P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
@@ -706,7 +706,7 @@ jobs:
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           export NODE_OPTIONS="--max_old_space_size=4096"
           pnpm turbo run publish:macos --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
         env:
           APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
           CODESIGN_ME_DADDY: 1
@@ -752,6 +752,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
           AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
       - name: Clean up keychain 🧹
-        if: ${{ matrix.os == 'warp-macos-26-arm64-6x' }}
+        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
         run: |
           security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
