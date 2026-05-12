@@ -63,14 +63,13 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
 
     props: {
       handleDrop(view, event) {
-        event.preventDefault();
-        event.stopPropagation();
-
         const { dataTransfer } = event;
 
         if (!dataTransfer?.files.length) {
-          return;
+          return false;
         }
+
+        event.preventDefault();
 
         const pos = view.posAtCoords({
           left: event.clientX,
@@ -89,7 +88,9 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
 
         if (validFiles.length > 0 && onDrop) {
           onDrop(editor, validFiles, pos?.pos ?? 0);
+          return true;
         }
+        return false;
       },
 
       handlePaste(_, event) {

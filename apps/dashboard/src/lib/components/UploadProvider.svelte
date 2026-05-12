@@ -2,6 +2,7 @@
   import { Effect, Fiber } from "effect";
   import { setContext } from "svelte";
   import { APIClient, eq } from "$lib/effect";
+  import { sanitizeFileName } from "$lib/sanitizeFileName";
 
   const { children } = $props();
 
@@ -15,8 +16,7 @@
     mutationFn: Effect.fnUntraced(function* ({ file, abortSignal }: UploadPayload) {
       const client = yield* APIClient;
       const payload = new FormData();
-      payload.append("file", file);
-
+      payload.append("file", file, sanitizeFileName(file.name));
       const fiber = yield* Effect.fork(client.Files.upload({ payload }));
 
       abortSignal?.addEventListener("abort", () => {

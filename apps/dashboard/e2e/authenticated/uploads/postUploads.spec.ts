@@ -9,6 +9,7 @@ import {
   test,
   testFilePath,
   testImagePath,
+  testNonAsciiImagePath,
 } from "$e2e/fixtures";
 
 test.describe("File uploads in posts", () => {
@@ -46,6 +47,33 @@ test.describe("File uploads in posts", () => {
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
     await expect(adminPage.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
+  });
+
+  test("admin can upload image with non-ASCII macOS filename", async ({ adminPage }) => {
+    await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
+
+    await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
+    await adminPage.getByTestId("circleComposerButton").click();
+    await adminPage.getByRole("dialog").waitFor();
+
+    const titleEditor = adminPage.getByTestId("titleEditor");
+    const title = `Non-ASCII Upload ${shortId()}`;
+
+    await fillEditor({ locator: titleEditor, text: title });
+
+    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    await attachFile({ page: adminPage, filePath: testNonAsciiImagePath, attachButton });
+
+    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+
+    await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
+
+    // The sanitized filename replaces U+202F with a regular space
+    await expect(
+      adminPage.getByRole("img", { name: /Screenshot 2026-05-01 at 3\.07\.57\s*PM\.png/ }),
+    ).toBeVisible();
   });
 
   test("admin can create a post with a file attachment", async ({ adminPage }) => {
