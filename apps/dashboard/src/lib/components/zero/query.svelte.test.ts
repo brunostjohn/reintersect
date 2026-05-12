@@ -13,6 +13,8 @@ import {
   consume,
   idSymbol,
   MemorySource,
+  makeSourceChangeAdd,
+  makeSourceChangeEdit,
   must,
   newQuery,
   type Query,
@@ -40,8 +42,8 @@ function setupTestEnvironment() {
     schema.tables.table.columns,
     schema.tables.table.primaryKey,
   );
-  consume(ms.push({ row: { a: 1, b: "a" }, type: "add" }));
-  consume(ms.push({ row: { a: 2, b: "b" }, type: "add" }));
+  consume(ms.push(makeSourceChangeAdd({ a: 1, b: "a" })));
+  consume(ms.push(makeSourceChangeAdd({ a: 2, b: "b" })));
 
   const queryDelegate = new QueryDelegateImpl({ sources: { table: ms } });
   const tableQuery = newQuery(schema, "table");
@@ -108,7 +110,7 @@ test("useQuery", () => {
     void Promise.resolve();
     flushSync();
 
-    consume(ms.push({ row: { a: 3, b: "c" }, type: "add" }));
+    consume(ms.push(makeSourceChangeAdd({ a: 3, b: "c" })));
     queryDelegate.commit();
     flushSync();
 
@@ -684,7 +686,7 @@ test("useQuery query deps change testEffect", () => {
     $effect(() => {
       if (run === 0) {
         expect(query.current).toEqual([{ a: 1, b: "a", [refCountSymbol]: 1, [idSymbol]: "1" }]);
-        consume(ms.push({ type: "edit", oldRow: { a: 1, b: "a" }, row: { a: 1, b: "a2" } }));
+        consume(ms.push(makeSourceChangeEdit({ a: 1, b: "a2" }, { a: 1, b: "a" })));
         queryDelegate.commit();
       } else if (run === 1) {
         expect(query.current).toEqual([{ a: 1, b: "a2", [refCountSymbol]: 1, [idSymbol]: "1" }]);

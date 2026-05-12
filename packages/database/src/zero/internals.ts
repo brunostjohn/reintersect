@@ -29,21 +29,32 @@ export type {
   QueryDelegate,
 } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-delegate";
 export type { QueryDefinitionFunction } from "../../node_modules/@rocicorp/zero/out/zql/src/query/query-registry";
-export { testLogConfig } from "../../node_modules/@rocicorp/zero/out/otel/src/test-log-config";
-export {
-  assert,
-  unreachable,
-} from "../../node_modules/@rocicorp/zero/out/shared/src/asserts";
+export { assert, unreachable } from "../../node_modules/@rocicorp/zero/out/shared/src/asserts";
 export { deepEqual } from "../../node_modules/@rocicorp/zero/out/shared/src/json";
 export { createSilentLogContext } from "../../node_modules/@rocicorp/zero/out/shared/src/logging-test-utils";
 export { must } from "../../node_modules/@rocicorp/zero/out/shared/src/must";
 export { stringCompare } from "../../node_modules/@rocicorp/zero/out/shared/src/string-compare";
 export { executePostgresQuery } from "../../node_modules/@rocicorp/zero/out/zero-server/src/pg-query-executor";
 export { ZQLDatabase } from "../../node_modules/@rocicorp/zero/out/zero-server/src/zql-database";
+export {
+  makeAddChange,
+  makeChildChange,
+  makeEditChange,
+  makeRemoveChange,
+} from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/change";
+
+// Zero's bundler inlines ChangeType constants (no change-type.js in the output),
+// so we define and export them here for downstream consumers.
+export const ChangeType = { ADD: 0, REMOVE: 1, EDIT: 2, CHILD: 3 } as const;
 export { Join } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/join";
 export { MemorySource } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-source";
 export { MemoryStorage } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/memory-storage";
-export { skipYields } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/operator";
+export { skipYields } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/skip-yields";
+export {
+  makeSourceChangeAdd,
+  makeSourceChangeEdit,
+  makeSourceChangeRemove,
+} from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/source";
 export { consume } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/stream";
 export { Take } from "../../node_modules/@rocicorp/zero/out/zql/src/ivm/take";
 export {

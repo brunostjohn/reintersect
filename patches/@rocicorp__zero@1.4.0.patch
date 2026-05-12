@@ -1,5 +1,5 @@
 diff --git a/out/zql/src/query/query-internals.js b/out/zql/src/query/query-internals.js
-index e66f9c5ebf562ed84972ca927396a603bdb71882..26be1077a2874a44858be1044f6f4e8c946939fb 100644
+index 99c662d488afae77325f25fa0bae2eba75cc8a9f..fd5de8a3af352aad1db528fde336380930c56679 100644
 --- a/out/zql/src/query/query-internals.js
 +++ b/out/zql/src/query/query-internals.js
 @@ -1,6 +1,6 @@

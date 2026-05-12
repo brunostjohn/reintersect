@@ -17,6 +17,7 @@ import type {
 } from "@reintersect/database/zero";
 import {
   applyChange,
+  ChangeType,
   idSymbol,
   skipYields,
   type ViewChange,
@@ -198,10 +199,11 @@ export class SvelteView implements Output {
     // from an empty root), otherwise queue the changes to be applied
     // using produce at the end of the transaction but read the relationships
     // now as they are only valid to read when the push is received.
+    const materialized = materializeRelationships(change);
     if (this.#builderRoot) {
-      this.#applyChangeToRoot(change, this.#builderRoot);
+      this.#applyChangeToRoot(materialized, this.#builderRoot);
     } else {
-      this.#pendingChanges.push(materializeRelationships(change));
+      this.#pendingChanges.push(materialized);
     }
     return emptyArray;
   }
@@ -328,26 +330,33 @@ export class SvelteView implements Output {
 }
 
 function materializeRelationships(change: Change): ViewChange {
-  switch (change.type) {
-    case "add":
-      return { type: "add", node: materializeNodeRelationships(change.node) };
-    case "remove":
-      return { type: "remove", node: materializeNodeRelationships(change.node) };
-    case "child":
+  const [type, node, extra] = change;
+  switch (type) {
+    case ChangeType.ADD:
+      return { type: "add", node: materializeNodeRelationships(node) };
+    case ChangeType.REMOVE:
+      return { type: "remove", node: materializeNodeRelationships(node) };
+    case ChangeType.CHILD: {
+      const child = extra as { relationshipName: string; change: Change };
       return {
         type: "child",
-        node: { row: change.node.row },
+        node: { row: node.row },
         child: {
-          relationshipName: change.child.relationshipName,
-          change: materializeRelationships(change.child.change),
+          relationshipName: child.relationshipName,
+          change: materializeRelationships(child.change),
         },
       };
-    case "edit":
+    }
+    case ChangeType.EDIT: {
+      const oldNode = extra as Node;
       return {
         type: "edit",
-        node: { row: change.node.row },
-        oldNode: { row: change.oldNode.row },
+        node: { row: node.row },
+        oldNode: { row: oldNode.row },
       };
+    }
+    default:
+      throw new Error(`Unknown change type: ${type}`);
   }
 }
 

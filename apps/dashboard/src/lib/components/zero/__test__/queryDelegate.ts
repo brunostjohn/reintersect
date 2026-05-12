@@ -16,7 +16,6 @@ import {
   type LogConfig,
   MemorySource,
   QueryDelegateBase,
-  testLogConfig,
 } from "@reintersect/database/zero/internals";
 import {
   commentSchema,
@@ -26,6 +25,14 @@ import {
   revisionSchema,
   userSchema,
 } from "./schemas";
+
+const testLogConfig: LogConfig = {
+  format: "text",
+  level: "debug",
+  ivmSampling: 0,
+  slowRowThreshold: 0,
+  slowHydrateThreshold: 0,
+};
 
 // biome-ignore lint/nursery/useMaxParams: zero internals, no control over this
 type SourceFactory = (
