@@ -98,7 +98,7 @@
   };
 </script>
 
-<div class="relative w-fit p-2 text-center leading-none">
+<div class="relative max-w-md p-2 leading-none">
   <div
     contenteditable="false"
     class={cn(
@@ -106,10 +106,10 @@
       { "outline outline-2 outline-primary": selected }
     )}
   >
-    <div class="file-icon mr-4">📄</div>
+    <div class="file-icon mr-4 shrink-0">📄</div>
 
-    <div class="flex flex-col items-start gap-1">
-      <div class="file-name">{title}</div>
+    <div class="flex min-w-0 flex-col items-start gap-1">
+      <div class="file-name break-all text-left">{title}</div>
 
       <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
     </div>

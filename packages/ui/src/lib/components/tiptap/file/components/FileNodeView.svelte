@@ -17,6 +17,6 @@
   };
 </script>
 
-<NodeViewWrapper class="relative w-fit text-center leading-none">
+<NodeViewWrapper class="relative max-w-md leading-none">
   <InteractiveFile {id} {title} {size} {type} {file} {selected} />
 </NodeViewWrapper>
