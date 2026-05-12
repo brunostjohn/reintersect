@@ -19,7 +19,7 @@
     },
     "reintersect": {
       "type": "remote",
-      "url": "http://mcp.reintersect.com/mcp",
+      "url": "https://mcp.reintersect.com/mcp",
       "enabled": true
     },
     "sentry": {

@@ -2,7 +2,7 @@
 url = "https://mcp.svelte.dev/mcp"
 
 [mcp_servers.reintersect]
-url = "http://mcp.reintersect.com/mcp"
+url = "https://mcp.reintersect.com/mcp"
 
 [mcp_servers.sentry]
 url = "https://mcp.sentry.dev/mcp/reintersect"
