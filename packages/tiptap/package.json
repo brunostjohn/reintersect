@@ -25,22 +25,22 @@
     "svelte-move-lib": {
       "darwin": "mv dist-svelte-lib/NodeViewWrapper* temp-dist/lib/svelte/",
       "linux": "mv dist-svelte-lib/NodeViewWrapper* temp-dist/lib/svelte/",
-      "win32": ""
+      "win32": "move dist-svelte-lib\\NodeViewWrapper* temp-dist\\lib\\svelte\\"
     },
     "move-svelte-dist": {
       "darwin": "mv dist-svelte temp-dist/svelte",
       "linux": "mv dist-svelte temp-dist/svelte",
-      "win32": ""
+      "win32": "move dist-svelte temp-dist\\svelte"
     },
     "remove-excess-files": {
       "darwin": "find src -type f \\( -name \"*.d.ts\" -o -name \"*.d.ts.map\" \\) -delete",
       "linux": "find src -type f \\( -name \"*.d.ts\" -o -name \"*.d.ts.map\" \\) -delete",
-      "win32": ""
+      "win32": "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Get-ChildItem -Path src -Recurse -File -Include *.d.ts,*.d.ts.map | Remove-Item -Force\""
     },
     "build": {
       "darwin": "rm -rf temp-dist && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir -p temp-dist/ && pnpm run move-svelte-dist && mkdir -p temp-dist/lib/svelte && pnpm run svelte-move-lib && rm -rf dist-svelte-lib && tsdown && rm -rf dist && mv temp-dist dist",
       "linux": "rm -rf temp-dist && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir -p temp-dist/ && pnpm run move-svelte-dist && mkdir -p temp-dist/lib/svelte && pnpm run svelte-move-lib && rm -rf dist-svelte-lib && tsdown && rm -rf dist && mv temp-dist dist",
-      "win32": ""
+      "win32": "(if exist temp-dist rmdir /s /q temp-dist) && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir temp-dist && pnpm run move-svelte-dist && mkdir temp-dist\\lib\\svelte && pnpm run svelte-move-lib && (if exist dist-svelte-lib rmdir /s /q dist-svelte-lib) && tsdown && (if exist dist rmdir /s /q dist) && move temp-dist dist"
     }
   },
   "exports": {
