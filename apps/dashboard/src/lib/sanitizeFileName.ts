@@ -25,6 +25,7 @@ export const sanitizeFileName = (name: string): string => {
     strict: false,
     trim: true,
   });
+  const file = sanitized === "" ? undefined : sanitized;
 
-  return (sanitized || "file") + ext;
+  return `${file ?? "file"}${ext}`;
 };

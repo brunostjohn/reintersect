@@ -318,7 +318,7 @@
     <div class="flex w-full flex-row items-center gap-2 justify-between">
       <ActionTrigger
         {editorRef}
-        action={(editor) => editor.commands.attachFile({ multiple: true })}
+        action={(editor) => editor.commands.attachFile()}
         command={false}
         option
         key="A"

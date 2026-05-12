@@ -150,7 +150,7 @@ export const FileHandler = Extension.create<
           const input = document.createElement("input");
           input.type = "file";
           input.accept = this.options.allowedMimeTypes.join(",");
-          input.multiple = _options?.multiple ?? false;
+          input.multiple = _options?.multiple ?? true;
           input.onchange = () => {
             const { files } = input;
             if (!files) return;
