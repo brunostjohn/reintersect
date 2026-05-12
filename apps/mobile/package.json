@@ -116,7 +116,7 @@
     "better-call": "catalog:",
     "class-variance-authority": "catalog:react-native",
     "clsx": "catalog:",
-    "cross-os": "^1.5.0",
+    "cross-os": "catalog:",
     "eas-cli": "catalog:react-native",
     "effect": "catalog:",
     "effect-query": "catalog:",

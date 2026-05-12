@@ -5,11 +5,11 @@
   "main": "entry.js",
   "scripts": {
     "svelte-build-lib": "svelte-package --tsconfig tsconfig.svelte.json -i src/lib/svelte -o dist-svelte-lib",
-    "svelte-move-lib": "mv dist-svelte-lib/NodeViewWrapper* temp-dist/lib/svelte/",
+    "svelte-move-lib": "cross-os svelte-move-lib",
     "svelte-build": "svelte-package --tsconfig tsconfig.svelte.json -i src/svelte -o dist-svelte",
-    "remove-excess-files": "find src -type f \\( -name \"*.d.ts\" -o -name \"*.d.ts.map\" \\) -delete",
-    "move-svelte-dist": "mv dist-svelte temp-dist/svelte",
-    "build": "rm -rf temp-dist && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir -p temp-dist/ && pnpm run move-svelte-dist && mkdir -p temp-dist/lib/svelte && pnpm run svelte-move-lib && rm -rf dist-svelte-lib && tsdown && rm -rf dist && mv temp-dist dist",
+    "remove-excess-files": "cross-os remove-excess-files",
+    "move-svelte-dist": "cross-os move-svelte-dist",
+    "build": "cross-os build",
     "codegen": "pnpm run build",
     "test": "vitest run --passWithNoTests && jest --passWithNoTests",
     "test:ci": "vitest run --passWithNoTests && jest --passWithNoTests",
@@ -20,6 +20,28 @@
     "storybook:svelte": "SVELTE_STORYBOOK=1 storybook dev -p 6006 -c .storybook",
     "storybook:expo": "expo start",
     "build-storybook": "storybook build"
+  },
+  "cross-os": {
+    "svelte-move-lib": {
+      "darwin": "mv dist-svelte-lib/NodeViewWrapper* temp-dist/lib/svelte/",
+      "linux": "mv dist-svelte-lib/NodeViewWrapper* temp-dist/lib/svelte/",
+      "win32": ""
+    },
+    "move-svelte-dist": {
+      "darwin": "mv dist-svelte temp-dist/svelte",
+      "linux": "mv dist-svelte temp-dist/svelte",
+      "win32": ""
+    },
+    "remove-excess-files": {
+      "darwin": "find src -type f \\( -name \"*.d.ts\" -o -name \"*.d.ts.map\" \\) -delete",
+      "linux": "find src -type f \\( -name \"*.d.ts\" -o -name \"*.d.ts.map\" \\) -delete",
+      "win32": ""
+    },
+    "build": {
+      "darwin": "rm -rf temp-dist && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir -p temp-dist/ && pnpm run move-svelte-dist && mkdir -p temp-dist/lib/svelte && pnpm run svelte-move-lib && rm -rf dist-svelte-lib && tsdown && rm -rf dist && mv temp-dist dist",
+      "linux": "rm -rf temp-dist && pnpm run svelte-build && pnpm run svelte-build-lib && pnpm run remove-excess-files && mkdir -p temp-dist/ && pnpm run move-svelte-dist && mkdir -p temp-dist/lib/svelte && pnpm run svelte-move-lib && rm -rf dist-svelte-lib && tsdown && rm -rf dist && mv temp-dist dist",
+      "win32": ""
+    }
   },
   "exports": {
     ".": {
@@ -194,7 +216,7 @@
     "better-call": "catalog:",
     "class-variance-authority": "catalog:react-native",
     "clsx": "catalog:",
-    "cross-os": "^1.5.0",
+    "cross-os": "catalog:",
     "eas-cli": "catalog:react-native",
     "effect-query": "catalog:",
     "expo-constants": "catalog:react-native",
