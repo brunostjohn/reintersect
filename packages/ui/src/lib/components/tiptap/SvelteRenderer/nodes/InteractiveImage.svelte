@@ -6,13 +6,15 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { getAllContexts } from "svelte";
   import ImageActions from "$lib/components/tiptap/image/components/ImageActions.svelte";
+  import { MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "$lib/components/tiptap/image/extension";
+  import { isUrl } from "$lib/components/tiptap/image/utils";
   import { getRedirectUrl, invariant } from "$lib/components/tiptap/utils";
   import { BlurhashCanvas } from "$lib/components/ui/blurhash";
   import { cn } from "$lib/utils";
 
   const { src, alt, title, id, width, height, blurhash } = $props();
-  const realWidth = $derived(Math.round(width));
-  const realHeight = $derived(Math.round(height));
+  const realWidth = $derived(Math.round(width) || MIN_IMAGE_WIDTH);
+  const realHeight = $derived(Math.round(height) || MIN_IMAGE_HEIGHT);
 
   type ImageStatus = "loading" | "loaded" | "error";
 
@@ -22,9 +24,13 @@
     isZoomed = zoomed;
   };
 
-  const imageSrc = $derived(
-    src?.startsWith("blob:") ? src : getRedirectUrl("image", `${src}/${title}`),
-  );
+  const imageSrc = $derived.by(() => {
+    if (!src) return undefined;
+    if (src.startsWith("blob:")) return src;
+    if (isUrl(src)) return src;
+    return getRedirectUrl("image", `${src}/${title}`);
+  });
+
   const shouldMerge = $derived(width <= 180);
 
   let imageStatus = $state<ImageStatus>("loading");
@@ -94,3 +100,13 @@
     <ImageActions {shouldMerge} isLink={false} onView={() => onZoomChange(true)} {onDownload} />
   {/if}
 </div>
+
+<style>
+  :global([data-smiz-modal-overlay="hidden"]) {
+    background-color: rgba(0, 0, 0, 0) !important;
+  }
+
+  :global([data-smiz-modal-overlay="visible"]) {
+    background-color: rgba(0, 0, 0, 1) !important;
+  }
+</style>

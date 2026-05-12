@@ -39,9 +39,12 @@
     blurhash,
   } = $derived(node.attrs);
 
-  const imageSrc = $derived(
-    initialSrc?.startsWith("blob:") ? initialSrc : `${API_URL}/asset/image/${initialSrc}/${title}`,
-  );
+  const imageSrc = $derived.by(() => {
+    if (!initialSrc) return undefined;
+    if (initialSrc.startsWith("blob:")) return initialSrc;
+    if (isUrl(initialSrc)) return initialSrc;
+    return `${API_URL}/asset/image/${initialSrc}/${title}`;
+  });
 
   let imageStatus = $state<"loading" | "loaded" | "error">("loading");
 
@@ -186,12 +189,12 @@
     style={`max-width: min(${maxWidth}px, 100%); width: ${dragResize.currentWidth}px; max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
     <div
-      class={cn("relative flex h-full cursor-default flex-col items-center gap-2 rounded", {
+      class={cn("relative inline-flex cursor-default flex-col items-center gap-2 rounded", {
         "outline outline-2 outline-offset-1 outline-primary": selected || dragResize.isResizing,
       })}
     >
-      <div class="h-full">
-        <div class="relative h-full">
+      <div>
+        <div class="relative">
           {#if imageStatus === "error"}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
               <Info class="size-8 text-destructive" />
@@ -200,17 +203,13 @@
           {/if}
 
           {#if showBlurhash}
-            <div
-              class={cn("relative h-full w-full overflow-hidden", {
-                "opacity-0": imageStatus !== "loaded" && !showBlurhash,
-              })}
-            >
+            <div class="absolute inset-0 overflow-hidden">
               <BlurhashCanvas
                 hash={blurhash}
                 show={showBlurhash}
                 width={dragResize.currentWidth}
                 height={dragResize.currentHeight}
-                class="absolute left-1/2 top-0 -translate-x-1/2 rounded object-contain"
+                class="rounded object-contain"
               />
             </div>
           {/if}
@@ -272,3 +271,13 @@
     </div>
   </div>
 </NodeViewWrapper>
+
+<style>
+  :global([data-smiz-modal-overlay="hidden"]) {
+    background-color: rgba(0, 0, 0, 0) !important;
+  }
+
+  :global([data-smiz-modal-overlay="visible"]) {
+    background-color: rgba(0, 0, 0, 1) !important;
+  }
+</style>

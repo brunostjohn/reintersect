@@ -93,13 +93,10 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
       },
 
       handlePaste(_, event) {
-        event.preventDefault();
-        event.stopPropagation();
-
         const { clipboardData } = event;
 
         if (!clipboardData?.files.length) {
-          return;
+          return false;
         }
 
         const [validFiles, errors] = filterFiles(Array.from(clipboardData.files), {
@@ -114,8 +111,12 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
         }
 
         if (validFiles.length > 0 && onPaste) {
+          event.preventDefault();
           onPaste(editor, validFiles, html);
+          return true;
         }
+
+        return false;
       },
     },
   });
