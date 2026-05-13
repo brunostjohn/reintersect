@@ -1,4 +1,4 @@
-import { Container, Section } from "@react-email/components";
+import { Container, Section } from "react-email";
 import { Text } from "@/components";
 import { EmailShell } from "@/EmailShell";
 
