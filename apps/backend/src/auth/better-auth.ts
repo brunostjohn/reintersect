@@ -418,14 +418,14 @@ export const auth = betterAuth({
         }
 
         await Effect.gen(function* () {
-          // if (dev) {
-          //   yield* Effect.log("Skipping sending verification OTP to dev user", {
-          //     email,
-          //     otp,
-          //     type,
-          //   });
-          //   return;
-          // }
+          if (dev) {
+            yield* Effect.log("Skipping sending verification OTP to dev user", {
+              email,
+              otp,
+              type,
+            });
+            return;
+          }
 
           const schedule = yield* BackgroundJobs;
 
