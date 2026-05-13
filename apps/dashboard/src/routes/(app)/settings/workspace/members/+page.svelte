@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdminOnlyWorkspaceSettings from "$lib/components/ui/settings/AdminOnlyWorkspaceSettings.svelte";
   import { Members } from "$lib/components/ui/settings/parts/organisation";
   import { useTitle } from "$lib/hooks";
 
@@ -7,4 +8,4 @@
   });
 </script>
 
-<Members />
+<AdminOnlyWorkspaceSettings> <Members /> </AdminOnlyWorkspaceSettings>

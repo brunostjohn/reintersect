@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import { Download, Link2 } from "@lucide/svelte/icons";
-  import { cn } from "@reintersect/ui";
+  import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
   import { getAllContexts } from "svelte";
   import { toast } from "svelte-sonner";
   import { formatFileSize } from "@/svelte/nodes/file/utils";
   import { invariant } from "@/svelte/utils";
-  import AsyncActionButton from "./AsyncActionButton.svelte";
+  import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
 
   interface Props {
     id?: string;
@@ -29,6 +29,14 @@
   const downloadMutation = createMutation(() => downloadMutationOptions);
 
   const fileSize = $derived(formatFileSize(size ?? 0));
+
+  const downloadFeedback = useActionFeedback(() => ({
+    tooltips: DOWNLOAD_FILE_TOOLTIPS,
+  }));
+
+  const copyLinkFeedback = useActionFeedback(() => ({
+    tooltips: COPY_FILE_LINK_TOOLTIPS,
+  }));
 
   const onDownload = async () => {
     if (!file) {
@@ -115,30 +123,12 @@
     </div>
 
     <div class="ml-4 flex flex-row gap-1">
-      <AsyncActionButton
-        action={onDownload}
-        visible={true}
-        tooltips={{
-          running: "Downloading...",
-          completed: "Downloaded!",
-          idle: "Download file",
-          toast: "File downloaded",
-        }}
-      >
+      <AsyncActionButton feedback={downloadFeedback} run={onDownload}>
         <Download class="size-4" />
       </AsyncActionButton>
 
       {#if !!id}
-        <AsyncActionButton
-          action={onCopyLink}
-          visible={true}
-          tooltips={{
-            running: "Copying link...",
-            completed: "Link copied!",
-            idle: "Copy file link",
-            toast: "Link copied to clipboard",
-          }}
-        >
+        <AsyncActionButton feedback={copyLinkFeedback} run={onCopyLink}>
           <Link2 class="size-4" />
         </AsyncActionButton>
       {/if}

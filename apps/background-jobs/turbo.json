@@ -6,6 +6,7 @@
       "persistent": true,
       "dependsOn": [
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
       ]

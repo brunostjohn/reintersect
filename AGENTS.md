@@ -94,6 +94,7 @@ Backend tests need secrets via Infisical: `infisical run --env=dev -- vitest`. T
 - Line width: 100 characters
 - Line endings: LF
 - Semicolons: always (Biome default)
+- Biome `info` diagnostics are non-blocking for agents. Do not change code solely to satisfy info-level diagnostics such as `noMagicNumbers`; only fix warnings/errors unless the user explicitly asks for info diagnostics to be addressed.
 
 ### Import Ordering (enforced by Biome)
 
@@ -119,6 +120,7 @@ Run `biome format --write .` or `biome lint --write .` to auto-fix.
 ### Types & Language
 
 - **No enums** — use union types or `as const` objects.
+- **Prefer interfaces over type aliases** when describing object shapes. Use `type` for unions, intersections, primitives, utility-composed types, mapped types, and other cases interfaces cannot express cleanly.
 - **No inferrable type annotations** — let TypeScript infer when obvious.
 - **No nested ternaries**.
 - **Use destructuring** for object/array access.
@@ -747,6 +749,8 @@ For all `appId`/`appFullName`-accepting tools: pass either `appId: db64070f-5257
 
 ## Git Conventions
 
+- **Graphite first**: Prefer Graphite CLI (`gt`) over plain `git` wherever possible. Use `gt` for branch/stack management, commits, syncing, restacking, submitting PRs, and inspecting stacked changes.
+- **Git fallback**: Drop down to plain `git` only when Graphite does not support the needed operation, when diagnosing low-level repository state, or when the user explicitly asks for a specific `git` command.
 - **Conventional Commits** enforced via commitlint: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, etc.
 - **Pre-commit hook**: `lint-staged` runs `biome lint --write` + `biome format --write` on staged files.
 - **Interactive commit**: `pnpm commit` launches commitizen prompt.

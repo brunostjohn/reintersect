@@ -3,8 +3,15 @@ import { access } from "node:fs/promises";
 
 const requiredOutputs = [
   new URL("../dist/index.mjs", import.meta.url),
-  new URL("../dist/svelte/index.js", import.meta.url),
+  new URL("../dist/errors/index.js", import.meta.url),
+  new URL("../dist/isomorphic/contentHelpers.js", import.meta.url),
   new URL("../dist/isomorphic/index.js", import.meta.url),
+  new URL("../dist/isomorphic/validators.js", import.meta.url),
+  new URL("../dist/lib/index.js", import.meta.url),
+  new URL("../dist/lib/svelte/index.js", import.meta.url),
+  new URL("../dist/react-native/index.js", import.meta.url),
+  new URL("../dist/server/index.js", import.meta.url),
+  new URL("../dist/svelte/index.js", import.meta.url),
   new URL("../dist/utils/index.mjs", import.meta.url),
   new URL("../dist/utils/browser.mjs", import.meta.url),
 ];

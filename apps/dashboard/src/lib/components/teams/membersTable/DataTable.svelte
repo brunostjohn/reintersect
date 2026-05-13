@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { queries } from "@reintersect/backend/zero";
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
@@ -12,8 +13,11 @@
   import { membersTableColumns } from "$lib/components/teams/membersTable/index";
   import { useZeroQuery } from "$lib/components/zero";
 
+  const SEARCH_DEBOUNCE_MS = 200;
+  const USERS_PER_PAGE = 10;
+
   let searchValue = $state("");
-  const debouncedSearchValue = new Debounced(() => searchValue, 200);
+  const debouncedSearchValue = new Debounced(() => searchValue, SEARCH_DEBOUNCE_MS);
 
   const { slug }: DataTableProps = $props();
 
@@ -32,13 +36,29 @@
     }),
   );
 
-  const members = $derived(zeroQuery.current?.filter((member) => member?.member?.user) ?? []);
+  type CircleMember = QueryResultType<typeof queries.circles.members>[number];
+
+  const compareMembers = (a: CircleMember, b: CircleMember) => {
+    if (a.memberId === meMemberQuery.current?.memberId) return -1;
+    if (b.memberId === meMemberQuery.current?.memberId) return 1;
+
+    return (a.member?.user?.name ?? "").localeCompare(b.member?.user?.name ?? "", undefined, {
+      sensitivity: "base",
+    });
+  };
+
+  const members = $derived.by(() => {
+    const fetchedMembers = zeroQuery.current?.filter((member) => member?.member?.user) ?? [];
+    const sortedMembers = fetchedMembers.toSorted(compareMembers);
+
+    return sortedMembers;
+  });
 
   type DataTableProps = {
     slug: string;
   };
 
-  let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: 5 });
+  let pagination = $state<PaginationState>({ pageIndex: 0, pageSize: USERS_PER_PAGE });
 
   const columns = $derived(
     membersTableColumns(

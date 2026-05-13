@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["codegen", "^codegen", "@reintersect/tiptap#build"],
+      "outputs": ["app-dist/**"],
+      "env": ["SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "RAILWAY_GIT_COMMIT_SHA"]
+    },
+    "dev": {
+      "dependsOn": ["^codegen", "@reintersect/tiptap#build"],
+      "persistent": true,
+      "cache": false
+    }
+  }
+}

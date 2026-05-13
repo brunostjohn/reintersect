@@ -27,16 +27,14 @@ test.describe("Circle banner", () => {
 
     const bannerImg = adminPage.locator("#team-wrapper img").first();
     await expect(bannerImg).toBeVisible();
+    await expect(bannerImg).toHaveAttribute("src", /\/asset\/banner\//);
     const firstSrc = await bannerImg.getAttribute("src");
     expect(firstSrc).toBeTruthy();
 
     await uploadCircleBannerFromSettings({ page: adminPage, name, slug });
     await expect(bannerImg).toBeVisible();
-
-    const secondSrc = await bannerImg.getAttribute("src");
-
-    expect(secondSrc).toBeTruthy();
-    expect(secondSrc).not.toBe(firstSrc);
+    await expect.poll(() => bannerImg.getAttribute("src")).not.toBe(firstSrc);
+    await expect(bannerImg).toHaveAttribute("src", /\/asset\/banner\//);
 
     await deleteCircle();
   });

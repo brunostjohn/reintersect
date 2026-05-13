@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import CreditCard from "@lucide/svelte/icons/credit-card";
+  import Mail from "@lucide/svelte/icons/mail";
   import Settings from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import Users from "@lucide/svelte/icons/users";
@@ -16,6 +17,12 @@
   const isAdminOrOwner = $derived(
     meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
   );
+
+  const pendingInvitationsQuery = useZeroQuery(() =>
+    isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
+  );
+
+  const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
 
   const groups = $derived([
     {
@@ -59,6 +66,13 @@
                 href: "/settings/workspace/members",
                 mustExactMatch: false,
               },
+              {
+                name: "Invites",
+                icon: Mail,
+                href: "/settings/workspace/invites",
+                mustExactMatch: false,
+                badge: pendingInvitesCount,
+              },
             ] as const)
           : []),
       ],
@@ -100,6 +114,9 @@
                     <a href={subsection.href} {...props}>
                       <subsection.icon />
                       <span>{subsection.name}</span>
+                      {#if "badge" in subsection && subsection.badge}
+                        <Sidebar.MenuBadge>{subsection.badge}</Sidebar.MenuBadge>
+                      {/if}
                     </a>
                   {/snippet}
                 </Sidebar.MenuButton>

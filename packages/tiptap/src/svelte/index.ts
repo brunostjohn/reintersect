@@ -1,6 +1,5 @@
 export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
-
 export type { TiptapHandle, TiptapProps } from "./editor/types";
 export type { FileHandlerStorage } from "./nodes/file/fileHandler";
 export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/file/fileNode";

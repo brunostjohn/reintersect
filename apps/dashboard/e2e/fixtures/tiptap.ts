@@ -7,7 +7,7 @@ interface FillEditorOptions {
 }
 
 export const fillEditor = async ({ locator, text, validate = true }: FillEditorOptions) => {
-  const editor = locator.locator("[contenteditable]");
+  const editor = locator.getByRole("textbox");
   await expect(editor).toBeVisible();
   await expect(editor).toBeEditable();
   await editor.click();

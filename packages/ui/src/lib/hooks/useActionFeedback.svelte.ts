@@ -1,0 +1,179 @@
+import { Duration } from "effect";
+import { toast } from "svelte-sonner";
+
+export type ActionFeedbackStatus = "idle" | "running" | "completed" | "failed";
+
+const DEFAULT_COMPLETED_DURATION = 1000;
+const DEFAULT_FAILED_DURATION = 2000;
+
+const isPromiseLike = <T>(value: Promise<T> | T): value is Promise<T> =>
+  typeof value === "object" && value !== null && "then" in value;
+
+export interface ActionFeedbackTooltips {
+  /** Tooltip shown while the wrapped action is running. */
+  running: string;
+  /** Tooltip shown during the transient success state after the action resolves. */
+  completed: string;
+  /** Tooltip shown when no action is running and no transient state is active. */
+  idle: string;
+  /** Tooltip shown during the transient failed state. Falls back to `idle` when omitted. */
+  failed?: string;
+  /** Success copy for async actions that switch to a promise toast after becoming invisible. */
+  toast?: string;
+  /** Error toast shown when the wrapped action rejects. Errors are still rethrown. */
+  errorToast?: string;
+}
+
+export interface ActionFeedbackOptions {
+  /**
+   * Whether the action UI is currently visible to the user.
+   *
+   * Defaults to `true`. Pass hover/focus state for controls that disappear while an action may still
+   * be running; hidden promise-returning actions switch to a promise toast when `tooltips.toast` is
+   * provided. Synchronous actions cannot use promise toasts.
+   */
+  visible?: boolean;
+  /** Tooltip and optional toast copy for each transient action state. */
+  tooltips: ActionFeedbackTooltips;
+  /** Duration to show the transient `completed` state before returning to `idle`. Defaults to 2s. */
+  completedDuration?: Duration.Duration;
+  /** Duration to show the transient `failed` state before returning to `idle`. Defaults to 2s. */
+  failedDuration?: Duration.Duration;
+  /**
+   * Whether rejected actions should expose a transient `failed` status for inline X/error UI.
+   *
+   * Defaults to `false`; prefer error toasts for failures unless inline retry feedback is useful.
+   */
+  showFailedState?: boolean;
+}
+
+export class ActionFeedbackStore {
+  #getOptions: () => ActionFeedbackOptions;
+  #tooltips: ActionFeedbackTooltips;
+  #completedDuration: Duration.Duration;
+  #failedDuration: Duration.Duration;
+  #visible;
+  #showFailedState;
+  #promiseToastShown = false;
+  #currentPromise: Promise<unknown> | undefined;
+  #completed = $state(false);
+  #failed = $state(false);
+  #running = $state(false);
+
+  constructor(options: () => ActionFeedbackOptions) {
+    this.#getOptions = options;
+    this.#tooltips = $derived(this.#getOptions().tooltips);
+    this.#completedDuration = $derived(
+      this.#getOptions().completedDuration ?? Duration.millis(DEFAULT_COMPLETED_DURATION),
+    );
+    this.#failedDuration = $derived(
+      this.#getOptions().failedDuration ?? Duration.millis(DEFAULT_FAILED_DURATION),
+    );
+    this.#visible = $derived(this.#getOptions().visible ?? true);
+    this.#showFailedState = $derived(this.#getOptions().showFailedState ?? false);
+
+    $effect(() => {
+      if (!this.#completed) return;
+
+      const timeout = setTimeout(() => {
+        this.#completed = false;
+      }, Duration.toMillis(this.#completedDuration));
+
+      return () => clearTimeout(timeout);
+    });
+
+    $effect(() => {
+      if (!this.#failed) return;
+
+      const timeout = setTimeout(() => {
+        this.#failed = false;
+      }, Duration.toMillis(this.#failedDuration));
+
+      return () => clearTimeout(timeout);
+    });
+
+    $effect(() => {
+      if (this.#visible || !this.#running || this.#promiseToastShown || !this.#currentPromise)
+        return;
+      if (!this.#tooltips.toast) return;
+
+      this.#promiseToastShown = true;
+      toast.promise(this.#currentPromise, {
+        loading: this.#tooltips.running,
+        success: this.#tooltips.toast,
+        error: this.#tooltips.errorToast ?? this.#tooltips.failed ?? this.#tooltips.idle,
+      });
+    });
+  }
+
+  get status(): ActionFeedbackStatus {
+    if (this.#running) return "running";
+    if (this.#completed) return "completed";
+    if (this.#failed) return "failed";
+    return "idle";
+  }
+
+  get running(): boolean {
+    return this.#running;
+  }
+
+  get completed(): boolean {
+    return this.#completed;
+  }
+
+  get failed(): boolean {
+    return this.#failed;
+  }
+
+  get tooltip(): string {
+    if (this.status === "failed") return this.#tooltips.failed ?? this.#tooltips.idle;
+    return this.#tooltips[this.status];
+  }
+
+  /**
+   * Runs arbitrary work with transient UI feedback.
+   *
+   * The store owns only feedback state: `running`, temporary `completed`, optional temporary `failed`,
+   * and hidden-running promise toasts. It does not own TanStack/Effect mutation configuration.
+   * Rejected actions are rethrown after feedback state/toasts are updated so callers keep normal error
+   * handling semantics. Synchronous work is allowed, but it usually completes before the UI can paint a
+   * running state and cannot switch to a hidden promise toast.
+   */
+  run = async <T>(action: () => Promise<T> | T): Promise<T | undefined> => {
+    if (this.#running) return;
+
+    this.#completed = false;
+    this.#failed = false;
+    this.#promiseToastShown = false;
+    this.#running = true;
+
+    try {
+      const result = action();
+
+      if (isPromiseLike(result)) {
+        this.#currentPromise = result;
+      }
+
+      const awaitedResult = await result;
+
+      this.#completed = true;
+      return awaitedResult;
+    } catch (error) {
+      if (this.#showFailedState) {
+        this.#failed = true;
+      }
+
+      if (this.#tooltips.errorToast && !this.#promiseToastShown) {
+        toast.error(this.#tooltips.errorToast);
+      }
+
+      throw error;
+    } finally {
+      this.#running = false;
+      this.#currentPromise = undefined;
+    }
+  };
+}
+
+export const useActionFeedback = (options: () => ActionFeedbackOptions) =>
+  new ActionFeedbackStore(options);
