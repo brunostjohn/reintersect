@@ -99,7 +99,7 @@ export default defineConfig({
         bannerPlugin(banner),
       ],
   optimizeDeps: {
-    exclude: ["@reintersect/ui"],
+    exclude: ["@reintersect/ui", "@reintersect/tiptap"],
   },
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),

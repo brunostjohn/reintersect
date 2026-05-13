@@ -5,7 +5,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
   import { useDebounce } from "runed";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";

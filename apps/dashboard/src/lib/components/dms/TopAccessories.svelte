@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Tiptap } from "@reintersect/ui/tiptap";
+  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
+  import type { Editor } from "@tiptap/core";
   import Bold from "@lucide/svelte/icons/bold";
   import Code from "@lucide/svelte/icons/code";
   import CodeSquare from "@lucide/svelte/icons/code-square";
@@ -12,7 +13,7 @@
   import StyleToggle from "$lib/components/dms/StyleToggle.svelte";
 
   interface Props {
-    editorRef: ReturnType<typeof Tiptap> | null;
+    editorRef: TiptapHandle | null;
   }
 
   const { editorRef }: Props = $props();
@@ -27,7 +28,7 @@
     onEnable={({ editor }) => {
       editor.chain().focus().setBold().run();
     }}
-    onDisable={({ editor }) => {
+    onDisable={({ editor }: { editor: Editor }) => {
       editor.chain().focus().unsetBold().run();
     }}
   >
@@ -41,7 +42,7 @@
     onEnable={({ editor }) => {
       editor.chain().focus().setItalic().run();
     }}
-    onDisable={({ editor }) => {
+    onDisable={({ editor }: { editor: Editor }) => {
       editor.chain().focus().unsetItalic().run();
     }}
   >
@@ -56,7 +57,7 @@
     onEnable={({ editor }) => {
       editor.chain().focus().setStrike().run();
     }}
-    onDisable={({ editor }) => {
+    onDisable={({ editor }: { editor: Editor }) => {
       editor.chain().focus().unsetStrike().run();
     }}
   >
@@ -98,7 +99,7 @@
     onEnable={({ editor }) => {
       editor.chain().focus().setCode().run();
     }}
-    onDisable={({ editor }) => {
+    onDisable={({ editor }: { editor: Editor }) => {
       editor.chain().focus().unsetCode().run();
     }}
   >

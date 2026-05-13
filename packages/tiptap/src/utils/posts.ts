@@ -1,5 +1,5 @@
-import type { ExtensionType } from "@reintersect/ui/extensions";
 import type { JSONContent } from "@tiptap/core";
+import type { TiptapContentType } from "@/isomorphic";
 import { Effect } from "effect";
 import removeMarkdown from "remove-markdown";
 import slugifyLib from "slugify";
@@ -12,7 +12,7 @@ import {
 import { convertToMarkdownConsistentWithBrowser } from "@/utils/markdownConvert";
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
-  postType: ExtensionType,
+  postType: TiptapContentType,
   content: JSONContent,
 ) {
   return yield* Effect.try(() => convertToMarkdownConsistentWithBrowser(content, postType)).pipe(
@@ -24,7 +24,7 @@ export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
 });
 
 export const convertToText = Effect.fn("convertToText")(function* (
-  postType: ExtensionType,
+  postType: TiptapContentType,
   content: JSONContent,
   options?: Parameters<typeof removeMarkdown>[1],
 ) {

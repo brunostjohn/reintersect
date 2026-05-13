@@ -2,12 +2,11 @@
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { queries } from "@reintersect/backend/zero";
-  import { getExtensions } from "@reintersect/ui/extensions";
+  import { getSvelteExtensions } from "@reintersect/tiptap/svelte";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
   import { useTitle } from "$lib/hooks";
-  import { dev } from "$lib/utils";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
@@ -19,18 +18,18 @@
       try {
         const html = generateHTML(
           thisPostQuery.current?.title as JSONContent,
-          getExtensions("title", new Map(), {
-            editable: false,
-            autofocus: false,
-            smallerHeadings: true,
-            disableDragHandle: true,
-            disableDefaultExtensions: false,
+          getSvelteExtensions({
+            type: "title",
+            contexts: new Map(),
+            config: {
+              editable: false,
+            },
           }),
         ).replace(/<[^>]+>/g, "");
 
         titleStore.title = `${html} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;
-      } catch (error) {
-        if (dev) console.error(error);
+      } catch {
+        // Title generation is best-effort; leave the existing title unchanged on malformed content.
       }
     }
   });

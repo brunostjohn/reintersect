@@ -1,0 +1,43 @@
+import type { JSONContent, Editor as TiptapEditor } from "@tiptap/core";
+import type { TiptapContentType } from "@/isomorphic";
+
+export type ExtensionType = TiptapContentType;
+
+export interface TiptapHandle {
+  focusEditor: (pos?: "start" | "end") => void;
+  blurEditor: () => boolean | undefined;
+  getContent: () => JSONContent | undefined;
+  getTrimmedContent: () => JSONContent | undefined;
+  isContentEmpty: () => boolean;
+  setContent: (content: JSONContent) => boolean | undefined;
+  clearContent: () => boolean | undefined;
+  get: () => TiptapEditor | null;
+  isActive: (name: string) => boolean | undefined;
+  isEmpty: () => boolean | undefined;
+  getEditorId: () => string;
+  scollIntoView: () => void;
+}
+
+export interface TiptapProps {
+  class?: string;
+  className?: string;
+  autofocus?: boolean | "start" | "end" | "all" | number;
+  editable?: boolean;
+  placeholder?: string;
+  smallerHeadings?: boolean;
+  json?: JSONContent | null;
+  onFocusChange?: (focus: boolean) => void;
+  onContentChange?: (content: JSONContent) => void;
+  disableDragHandle?: boolean;
+  ignoreCmdEnter?: boolean;
+  ignoreEnter?: boolean;
+  disableDefaultExtensions?: boolean;
+  shiftEnterIsNewLine?: boolean;
+  fuckYourPadding?: boolean;
+  disableBubbleMenu?: boolean;
+  disableLinkBubbleMenu?: boolean;
+  type: ExtensionType;
+  saveKey?: string;
+  onEscapeStart?: () => void;
+  onEscapeEnd?: () => void;
+}

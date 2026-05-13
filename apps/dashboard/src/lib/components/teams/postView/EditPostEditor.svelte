@@ -2,8 +2,8 @@
   import type { JSONContent } from "@tiptap/core";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { mutators } from "@reintersect/backend/zero";
+  import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { Button, cn } from "@reintersect/ui";
-  import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/ui/tiptap";
   import { useDebounce } from "runed";
   import { untrack } from "svelte";
   import { useZero } from "$lib/components/zero";
@@ -21,7 +21,9 @@
 
   const z = useZero();
 
+  // svelte-ignore state_referenced_locally
   let editTitle = $state<JSONContent | null>(editDrafts.get(titleEditKey) ?? null);
+  // svelte-ignore state_referenced_locally
   let editContent = $state<JSONContent | null>(editDrafts.get(contentEditKey) ?? null);
   let titleEditorRef: Tiptap | undefined = $state();
   let contentEditorRef: Tiptap | undefined = $state();

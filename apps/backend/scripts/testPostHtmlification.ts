@@ -1,21 +1,12 @@
 import type { JSONContent } from "@tiptap/core";
 import { writeFileSync } from "node:fs";
-import { getExtensions } from "@reintersect/ui/extensions";
+import { getServerExtensions } from "@reintersect/tiptap/server";
 import { generateHTML } from "@tiptap/html/server";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { examplePost, examplePost2 } from "./examplePost";
 
 const generate = (content: JSONContent) =>
-  generateHTML(
-    content,
-    getExtensions("posts", new Map(), {
-      editable: false,
-      autofocus: false,
-      smallerHeadings: true,
-      disableDragHandle: true,
-      disableDefaultExtensions: false,
-    }),
-  );
+  generateHTML(content, getServerExtensions({ type: "posts" }));
 
 const nhm = new NodeHtmlMarkdown();
 

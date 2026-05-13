@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zero";
-  import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { useDebounce } from "runed";
   import { untrack } from "svelte";
   import { useZero } from "$lib/components/zero";
@@ -17,6 +17,7 @@
 
   const z = useZero();
 
+  // svelte-ignore state_referenced_locally
   let editContent = $state<JSONContent | null>(editDrafts.get(editKey) ?? null);
 
   const handleConfirm = async () => {

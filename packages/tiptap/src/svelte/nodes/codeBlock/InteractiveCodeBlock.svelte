@@ -1,0 +1,122 @@
+<script lang="ts" module>
+  const lowlight = createLowlight(all);
+</script>
+
+<script lang="ts">
+  import Check from "@lucide/svelte/icons/check";
+  import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
+  import Loader2 from "@lucide/svelte/icons/loader-2";
+  import { Button, cn, mergeProps, Tooltip, useAsyncAction } from "@reintersect/ui";
+  import { captureException } from "@sentry/svelte";
+  import { DEV } from "esm-env";
+  import { toHtml } from "hast-util-to-html";
+  import { all, createLowlight } from "lowlight";
+
+  interface Props {
+    language?: string | null;
+    content?: string;
+    languageClassPrefix?: string;
+  }
+
+  const { language = null, content = "", languageClassPrefix = "language-" }: Props = $props();
+
+  let isHovering = $state(false);
+
+  const copyAction = useAsyncAction(() => ({
+    action: async () => {
+      if (!content) return;
+      try {
+        await navigator.clipboard.writeText(content);
+      } catch (error) {
+        if (DEV) {
+        }
+        captureException(error);
+      }
+    },
+    visible: isHovering,
+    tooltips: {
+      running: "Copying...",
+      completed: "Copied!",
+      idle: "Copy code",
+      toast: "Copied to clipboard",
+    },
+  }));
+
+  const isLanguageRegistered = (lang: string) => {
+    const languages = lowlight.listLanguages();
+    return languages.includes(lang) || lowlight.registered?.(lang);
+  };
+
+  const escapeHtml = (text: string) => {
+    const map: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;",
+    };
+    return text.replace(/[&<>"']/g, (m) => map[m]);
+  };
+
+  const highlightedHTML = $derived.by(() => {
+    if (!content) {
+      return "";
+    }
+
+    try {
+      const result =
+        language && isLanguageRegistered(language)
+          ? lowlight.highlight(language, content)
+          : lowlight.highlightAuto(content);
+
+      return toHtml(result.children);
+    } catch {
+      return escapeHtml(content);
+    }
+  });
+
+  const codeClass = $derived(() => {
+    if (!(language && languageClassPrefix)) {
+      return null;
+    }
+    return `${languageClassPrefix}${language}`;
+  });
+</script>
+
+<!-- This formatting is load-bearing for codeblock layout. -->
+<pre
+  class="group/node-codeblock relative"
+  onmouseenter={() => (isHovering = true)}
+  onmouseleave={() => (isHovering = false)}
+><div
+    class={cn(
+      "absolute right-3 top-3 flex flex-row rounded px-0.5 opacity-0 group-hover/node-codeblock:opacity-100",
+      "border-[0.5px] border-opacity-10 bg-background bg-opacity-75 backdrop-blur-xl backdrop-saturate-150"
+    )}>
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props: tooltipProps })}
+          <Button
+            {...mergeProps(tooltipProps, {
+              onclick: copyAction.run,
+            })}
+            variant="ghost"
+            disabled={copyAction.status === "running"}
+            class={cn(
+              "h-7 w-7 rounded-none p-0 text-muted-foreground hover:text-foreground",
+              "bg-transparent hover:bg-transparent"
+            )}>
+            {#if copyAction.status === "running"}
+              <Loader2 class="size-4 animate-spin" />
+            {:else if copyAction.status === "completed"}
+              <Check class="size-4 text-green-500" />
+            {:else}
+              <ClipboardCopy class="size-4" />
+            {/if}
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content>{copyAction.tooltip}</Tooltip.Content>
+    </Tooltip.Root>
+  </div><code class={codeClass()}>{@html highlightedHTML}</code>
+</pre>

@@ -45,7 +45,10 @@
     "effect": "catalog:",
     "rivetkit": "catalog:",
     "stripe": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@reintersect/tiptap": "workspace:*",
+    "@tiptap/core": "catalog:",
+    "@tiptap/pm": "catalog:"
   },
   "devDependencies": {
     "@abcx3/prisma-bun-adapter": "catalog:",

@@ -1975,6 +1975,9 @@ importers:
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
+      '@reintersect/tiptap':
+        specifier: workspace:*
+        version: link:../../packages/tiptap
       '@reintersect/typescript-config':
         specifier: workspace:*
         version: link:../../config/typescript-config
@@ -2038,10 +2041,16 @@ importers:
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.22.4(@tiptap/pm@3.22.4)
+      '@tiptap/extension-code-block-lowlight':
+        specifier: 'catalog:'
+        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/extension-code-block@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(highlight.js@11.11.1)(lowlight@3.3.0)
       '@tiptap/extension-emoji':
         specifier: 'catalog:'
         version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(@tiptap/suggestion@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4))(emojibase@17.0.0)
       '@tiptap/pm':
+        specifier: 'catalog:'
+        version: 3.22.4
+      '@tiptap/starter-kit':
         specifier: 'catalog:'
         version: 3.22.4
       '@types/cli-progress':
@@ -3754,57 +3763,72 @@ importers:
 
   packages/tiptap:
     dependencies:
-      '@babel/core':
-        specifier: catalog:react-native
-        version: 7.29.0
-      '@gorhom/bottom-sheet':
-        specifier: catalog:react-native
-        version: 5.2.13(@types/react@19.2.0)(react-native-gesture-handler@2.30.0(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native-reanimated@4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.0)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      '@react-native-async-storage/async-storage':
-        specifier: catalog:react-native
-        version: 3.0.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      '@react-native-community/datetimepicker':
-        specifier: catalog:react-native
-        version: 9.1.0(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      '@react-native-community/slider':
-        specifier: catalog:react-native
-        version: 5.2.0
-      '@storybook/addon-ondevice-actions':
-        specifier: catalog:react-native
-        version: 10.3.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))
-      '@storybook/addon-ondevice-controls':
-        specifier: catalog:react-native
-        version: 10.3.2(53c26910a27d32d3cffa1c65f14ad71f)
-      '@storybook/react-native':
-        specifier: catalog:react-native
-        version: 10.3.2(d9e342957c2a82ecb367c2a0890d5d31)
+      '@humanspeak/svelte-render':
+        specifier: 'catalog:'
+        version: 5.1.1(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      '@lucide/svelte':
+        specifier: 'catalog:'
+        version: 0.482.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      '@paralleldrive/cuid2':
+        specifier: 'catalog:'
+        version: 2.2.2
+      '@reintersect/frecency':
+        specifier: workspace:*
+        version: link:../frecency
+      '@sentry/svelte':
+        specifier: 'catalog:'
+        version: 10.46.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      '@tanstack/query-core':
+        specifier: 5.90.20
+        version: 5.90.20
+      '@tanstack/svelte-query':
+        specifier: 'catalog:'
+        version: 6.0.18(svelte@5.55.5(@typescript-eslint/types@8.57.2))
       '@tiptap/html':
         specifier: 'catalog:'
         version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(happy-dom@18.0.1)
-      babel-loader:
-        specifier: catalog:react-native
-        version: 8.4.1(@babel/core@7.29.0)(webpack@5.96.1(@swc/core@1.15.3(@swc/helpers@0.5.17))(esbuild@0.27.1))
+      '@tiptap/starter-kit':
+        specifier: 'catalog:'
+        version: 3.22.4
+      '@tiptap/static-renderer':
+        specifier: 'catalog:'
+        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      bits-ui:
+        specifier: 'catalog:'
+        version: 1.8.0(patch_hash=7dd8a39cd665347cd623640989f14c493d1642edebb8a9e14dd51011937dfcad)(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      blurhash:
+        specifier: ^2.0.5
+        version: 2.0.5
+      fuse.js:
+        specifier: 'catalog:'
+        version: 7.1.0
+      hast-util-to-html:
+        specifier: ^9.0.1
+        version: 9.0.5
+      lowlight:
+        specifier: ^3.3.0
+        version: 3.3.0
       node-html-markdown:
         specifier: 'catalog:'
         version: 1.3.0
-      react-native-gesture-handler:
-        specifier: catalog:react-native
-        version: 2.30.0(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      react-native-reanimated:
-        specifier: catalog:react-native
-        version: 4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.0)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      react-native-safe-area-context:
-        specifier: catalog:react-native
-        version: 5.6.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
-      react-native-svg:
-        specifier: catalog:react-native
-        version: 15.15.3(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
       remove-markdown:
         specifier: 'catalog:'
         version: 0.6.2
-      storybook:
-        specifier: catalog:react-native
-        version: 10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
+      runed:
+        specifier: 'catalog:'
+        version: 0.37.1(@sveltejs/kit@2.58.0(@opentelemetry/api@1.9.0)(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(typescript@5.9.3)(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(zod@4.3.6)
+      svelte-medium-image-zoom:
+        specifier: 'catalog:'
+        version: 0.2.6(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      svelte-portal:
+        specifier: 'catalog:'
+        version: 2.2.1
+      svelte-sonner:
+        specifier: 'catalog:'
+        version: 1.1.1(svelte@5.55.5(@typescript-eslint/types@8.57.2))
+      tippy.js:
+        specifier: 'catalog:'
+        version: 6.3.7
     devDependencies:
       '@better-auth/api-key':
         specifier: 'catalog:'
@@ -3875,9 +3899,6 @@ importers:
       '@reintersect/database':
         specifier: workspace:*
         version: link:../database
-      '@reintersect/effect':
-        specifier: workspace:*
-        version: link:../effect
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -3998,6 +4019,12 @@ importers:
       '@storybook/addon-docs':
         specifier: catalog:react-native
         version: 10.3.6(@types/react@19.2.0)(esbuild@0.27.1)(rollup@4.59.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))(webpack@5.96.1(@swc/core@1.15.3(@swc/helpers@0.5.17))(esbuild@0.27.1))
+      '@storybook/addon-ondevice-actions':
+        specifier: catalog:react-native
+        version: 10.3.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))
+      '@storybook/addon-ondevice-controls':
+        specifier: catalog:react-native
+        version: 10.3.2(53c26910a27d32d3cffa1c65f14ad71f)
       '@storybook/addon-svelte-csf':
         specifier: 'catalog:'
         version: 5.1.2(@storybook/svelte@10.3.6(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(svelte@5.55.5(@typescript-eslint/types@8.57.2)))(@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1)))(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))
@@ -4007,6 +4034,9 @@ importers:
       '@storybook/react':
         specifier: catalog:react-native
         version: 10.3.6(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(typescript@5.9.3)
+      '@storybook/react-native':
+        specifier: catalog:react-native
+        version: 10.3.2(d9e342957c2a82ecb367c2a0890d5d31)
       '@storybook/react-native-web-vite':
         specifier: catalog:react-native
         version: 10.3.6(esbuild@0.27.1)(react-dom@19.2.0(react@19.2.0))(react-native-web@0.21.2(encoding@0.1.13)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)(rollup@4.59.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(typescript@5.9.3)(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))(webpack@5.96.1(@swc/core@1.15.3(@swc/helpers@0.5.17))(esbuild@0.27.1))
@@ -4067,12 +4097,6 @@ importers:
       '@tiptap/react':
         specifier: 'catalog:'
         version: 3.22.4(@floating-ui/dom@1.7.6)(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(@types/react-dom@19.2.0(@types/react@19.2.0))(@types/react@19.2.0)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      '@tiptap/starter-kit':
-        specifier: 'catalog:'
-        version: 3.22.4
-      '@tiptap/static-renderer':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       '@tiptap/suggestion':
         specifier: 'catalog:'
         version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)
@@ -4223,9 +4247,21 @@ importers:
       react-native-css-interop:
         specifier: catalog:react-native
         version: 0.2.1(react-native-reanimated@4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.0)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native-safe-area-context@5.6.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native-svg@15.15.3(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)(tailwindcss@3.4.18(tsx@4.21.0)(yaml@2.8.1))
+      react-native-gesture-handler:
+        specifier: catalog:react-native
+        version: 2.30.0(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
+      react-native-reanimated:
+        specifier: catalog:react-native
+        version: 4.2.1(react-native-worklets@0.7.2(@babel/core@7.29.0)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
+      react-native-safe-area-context:
+        specifier: catalog:react-native
+        version: 5.6.2(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
       react-native-screens:
         specifier: catalog:react-native
         version: 4.23.0(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
+      react-native-svg:
+        specifier: catalog:react-native
+        version: 15.15.3(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0)
       react-native-web:
         specifier: catalog:react-native
         version: 0.21.2(encoding@0.1.13)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
@@ -4238,6 +4274,9 @@ importers:
       slugify:
         specifier: 'catalog:'
         version: 1.6.6
+      storybook:
+        specifier: catalog:react-native
+        version: 10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
       storybook-dark-mode:
         specifier: 'catalog:'
         version: 5.0.0(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(storybook@10.3.6(@testing-library/dom@10.4.1)(prettier@3.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0))
@@ -4280,6 +4319,9 @@ importers:
       '@paralleldrive/cuid2':
         specifier: 'catalog:'
         version: 2.2.2
+      '@reintersect/frecency':
+        specifier: workspace:*
+        version: link:../frecency
       '@sentry/svelte':
         specifier: 'catalog:'
         version: 10.46.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))
@@ -4326,9 +4368,6 @@ importers:
       '@lucide/svelte':
         specifier: 'catalog:'
         version: 0.482.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))
-      '@reintersect/frecency':
-        specifier: workspace:*
-        version: link:../frecency
       '@reintersect/tailwind-config':
         specifier: workspace:*
         version: link:../../config/tailwind-config
@@ -4368,48 +4407,9 @@ importers:
       '@testing-library/svelte':
         specifier: 'catalog:'
         version: 5.3.1(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.6.0)(esbuild@0.27.1)(jiti@2.6.1)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.1))(vitest@4.1.0)
-      '@tiptap/core':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/pm@3.22.4)
-      '@tiptap/extension-bubble-menu':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)
-      '@tiptap/extension-code-block-lowlight':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/extension-code-block@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(highlight.js@11.11.1)(lowlight@3.3.0)
-      '@tiptap/extension-collaboration':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(@tiptap/y-tiptap@3.0.1(prosemirror-model@1.25.4)(prosemirror-state@1.4.4)(prosemirror-view@1.41.3)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27))(yjs@13.6.27)
       '@tiptap/extension-emoji':
         specifier: 'catalog:'
         version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(@tiptap/suggestion@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4))(emojibase@17.0.0)
-      '@tiptap/extension-image':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))
-      '@tiptap/extension-link':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)
-      '@tiptap/extension-placeholder':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/extensions@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4))
-      '@tiptap/extension-typography':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))
-      '@tiptap/extension-underline':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))
-      '@tiptap/pm':
-        specifier: 'catalog:'
-        version: 3.22.4
-      '@tiptap/starter-kit':
-        specifier: 'catalog:'
-        version: 3.22.4
-      '@tiptap/static-renderer':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(react-dom@19.2.3(react@19.2.5))(react@19.2.5)
-      '@tiptap/suggestion':
-        specifier: 'catalog:'
-        version: 3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)
       '@typeschema/class-validator':
         specifier: 'catalog:'
         version: 0.2.0(@types/json-schema@7.0.15)(class-validator@0.14.3)
@@ -4443,21 +4443,12 @@ importers:
       fuse.js:
         specifier: 'catalog:'
         version: 7.1.0
-      hast-util-to-html:
-        specifier: ^9.0.1
-        version: 9.0.5
       joi:
         specifier: 'catalog:'
         version: 17.13.3
       jsdom:
         specifier: 'catalog:'
         version: 27.3.0
-      lowlight:
-        specifier: ^3.3.0
-        version: 3.3.0
-      memoize:
-        specifier: ^10.1.0
-        version: 10.2.0
       mode-watcher:
         specifier: 'catalog:'
         version: 1.1.0(svelte@5.55.5(@typescript-eslint/types@8.57.2))
@@ -4518,12 +4509,6 @@ importers:
       tailwindcss:
         specifier: 'catalog:'
         version: 3.4.18(tsx@4.21.0)(yaml@2.8.1)
-      tippy.js:
-        specifier: 'catalog:'
-        version: 6.3.7
-      tiptap-extension-global-drag-handle:
-        specifier: 'catalog:'
-        version: 0.1.18
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -21754,10 +21739,6 @@ packages:
 
   memoize-weak@1.0.2:
     resolution: {integrity: sha512-gj39xkrjEw7nCn4nJ1M5ms6+MyMlyiGmttzsqAUsAKn6bYKwuTHh/AO3cKPF8IBrTIYTxb0wWXFs3E//Y8VoWQ==}
-
-  memoize@10.2.0:
-    resolution: {integrity: sha512-DeC6b7QBrZsRs3Y02A6A7lQyzFbsQbqgjI6UW0GigGWV+u1s25TycMr0XHZE4cJce7rY/vyw2ctMQqfDkIhUEA==}
-    engines: {node: '>=18'}
 
   memoizerific@1.11.3:
     resolution: {integrity: sha512-/EuHYwAPdLtXwAwSZkh/Gutery6pD2KYd44oQLhAvQp/50mpyduZh8Q7PYHXTCJ+wuXxt7oij2LXyIJOOYFPog==}
@@ -43213,13 +43194,6 @@ snapshots:
       react: 19.2.0
       react-dom: 19.2.3(react@19.2.0)
 
-  '@tiptap/static-renderer@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)(react-dom@19.2.3(react@19.2.5))(react@19.2.5)':
-    dependencies:
-      '@tiptap/core': 3.22.4(@tiptap/pm@3.22.4)
-      '@tiptap/pm': 3.22.4
-      react: 19.2.5
-      react-dom: 19.2.3(react@19.2.5)
-
   '@tiptap/suggestion@3.22.4(@tiptap/core@3.22.4(@tiptap/pm@3.22.4))(@tiptap/pm@3.22.4)':
     dependencies:
       '@tiptap/core': 3.22.4(@tiptap/pm@3.22.4)
@@ -51914,10 +51888,6 @@ snapshots:
   memoize-one@6.0.0: {}
 
   memoize-weak@1.0.2: {}
-
-  memoize@10.2.0:
-    dependencies:
-      mimic-function: 5.0.1
 
   memoizerific@1.11.3:
     dependencies:

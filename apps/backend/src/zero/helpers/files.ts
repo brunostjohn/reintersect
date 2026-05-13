@@ -2,7 +2,7 @@ import type { UploadLocation } from "@reintersect/database/zero";
 import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
-import { getMatchingNodes } from "@reintersect/ui/extensions";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, Match, pipe } from "effect";
 import { builder } from "@/zero/builder";
 

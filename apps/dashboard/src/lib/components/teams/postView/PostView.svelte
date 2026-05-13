@@ -4,8 +4,8 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
+  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";

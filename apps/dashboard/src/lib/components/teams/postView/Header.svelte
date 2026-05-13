@@ -2,8 +2,8 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { Tiptap } from "@reintersect/tiptap/svelte";
   import { Breadcrumb } from "@reintersect/ui";
-  import { Tiptap } from "@reintersect/ui/tiptap";
   import ProgressiveBlur from "$lib/components/ProgressiveBlur.svelte";
 
   interface Props {

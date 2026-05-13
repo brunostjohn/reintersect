@@ -24,3 +24,9 @@ export class AssertPostIdValidError extends Schema.TaggedError<AssertPostIdValid
 )("AssertPostIdValidError", {
   message: Schema.String,
 }) {}
+
+export class InvalidTiptapContentError extends Schema.TaggedError<InvalidTiptapContentError>(
+  "InvalidTiptapContentError",
+)("InvalidTiptapContentError", {
+  message: Schema.String,
+}) {}

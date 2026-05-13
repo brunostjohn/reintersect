@@ -96,7 +96,6 @@
         "noDefaultExport": "error",
         "noEnum": "error",
         "noInferrableTypes": "error",
-        "noMagicNumbers": "info",
         "noNestedTernary": "error",
         "noParameterAssign": "error",
         "noUnusedTemplateLiteral": {

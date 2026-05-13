@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { InvalidTiptapContentError } from "@reintersect/effect/errors";
-import { isValidTiptapContent } from "@reintersect/effect/utils";
+import { InvalidTiptapContentError } from "@reintersect/tiptap/errors";
+import { isValidTiptapContent } from "@reintersect/tiptap/utils";
 import { Effect, Equal, Exit } from "effect";
 import {
   createContentWithFile,

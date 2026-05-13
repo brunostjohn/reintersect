@@ -2,8 +2,8 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { onMount, tick } from "svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";

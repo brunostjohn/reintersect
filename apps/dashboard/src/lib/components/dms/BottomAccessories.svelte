@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { Tiptap } from "@reintersect/ui/tiptap";
+  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
 
   interface Props {
-    editorRef: ReturnType<typeof Tiptap> | null;
+    editorRef: TiptapHandle | null;
 
     readyToSend: boolean;
     onSendMessage: () => void;

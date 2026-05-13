@@ -3,8 +3,8 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
+  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, ScrollArea } from "@reintersect/ui";
-  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";
   import slugify from "slugify";
@@ -195,23 +195,27 @@
 
     isPending = true;
 
-    const title = titleEditorRef.getTrimmedContent();
-    if (!title) {
+    const trimmedTitle = titleEditorRef.getTrimmedContent();
+    const trimmedContent = editorRef.getTrimmedContent();
+    if (!(trimmedTitle && trimmedContent)) {
       isPending = false;
       return;
     }
 
-    const postTitle = slugify(removeMarkdown(convertToMarkdown(title as JSONContent, "title")), {
-      lower: true,
-      strict: true,
-      trim: true,
-    });
+    const postTitle = slugify(
+      removeMarkdown(convertToMarkdown(trimmedTitle as JSONContent, "title")),
+      {
+        lower: true,
+        strict: true,
+        trim: true,
+      },
+    );
     const id = `${postTitle}-${createId().slice(0, 8)}`;
 
     const { server } = z.mutate(
       mutators.post.create({
-        title,
-        content: editorRef.getTrimmedContent(),
+        title: trimmedTitle,
+        content: trimmedContent,
         teamSlug: selectedTeam.current!,
         id,
       }),

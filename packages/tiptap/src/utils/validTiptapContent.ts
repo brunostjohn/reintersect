@@ -1,0 +1,18 @@
+import type { JSONContent } from "@tiptap/core";
+import { Effect } from "effect";
+import { InvalidTiptapContentError } from "@/errors";
+import { getContentStatus } from "@/isomorphic";
+
+export const isValidTiptapContent = Effect.fn("isValidTiptapContent")(function* (
+  content: JSONContent,
+) {
+  const { hasPlaceholder, isEmpty } = getContentStatus(content);
+
+  if (isEmpty) {
+    yield* Effect.fail(new InvalidTiptapContentError({ message: "Content is empty" }));
+  }
+
+  if (hasPlaceholder) {
+    yield* Effect.fail(new InvalidTiptapContentError({ message: "Content has placeholder nodes" }));
+  }
+});

@@ -7,4 +7,3 @@ export * from "./effectSentry";
 export * from "./isBunRuntime";
 export * from "./objectIf";
 export * from "./validatedEnv";
-export * from "./validTiptapContent";

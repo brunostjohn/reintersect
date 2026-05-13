@@ -4,10 +4,8 @@
 
 expo-env.d.ts
 # @end expo-cli
-.expo
-
+.expo/
+dist/
 dist-svelte/
-
 dist-svelte-lib/
-
 temp-dist/

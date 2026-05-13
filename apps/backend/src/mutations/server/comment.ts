@@ -1,8 +1,9 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Cuid2Schema, TiptapContentSchema } from "@reintersect/effect/schema";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Option, Schema } from "effect";
 import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";

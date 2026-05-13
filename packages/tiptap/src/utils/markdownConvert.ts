@@ -1,46 +1,22 @@
-import type { ExtensionConfig, JSONContent } from "@tiptap/core";
-import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
+import type { JSONContent } from "@tiptap/core";
+import type { TiptapContentType } from "@/isomorphic";
 import { generateHTML } from "@tiptap/html/server";
 import { NodeHtmlMarkdown } from "node-html-markdown";
+import { getServerExtensions } from "@/server";
 
 const nhm = new NodeHtmlMarkdown();
 
-export const __convertToMarkdown = (
-  content: JSONContent,
-  type: ExtensionType,
-  options?: ExtensionConfig,
-) => {
-  const html = generateHTML(
-    content,
-    getExtensions(type, new Map(), {
-      editable: false,
-      autofocus: false,
-      smallerHeadings: true,
-      disableDragHandle: true,
-      disableDefaultExtensions: false,
-      ...options,
-    }),
-  );
+export const __convertToMarkdown = (content: JSONContent, type: TiptapContentType) => {
+  const html = generateHTML(content, getServerExtensions({ type }));
 
   return nhm.translate(html);
 };
 
 export const convertToMarkdownConsistentWithBrowser = (
   content: JSONContent,
-  type: ExtensionType,
-  options?: ExtensionConfig,
+  type: TiptapContentType,
 ) => {
-  const html = generateHTML(
-    content,
-    getExtensions(type, new Map(), {
-      editable: false,
-      autofocus: false,
-      smallerHeadings: true,
-      disableDragHandle: true,
-      disableDefaultExtensions: false,
-      ...options,
-    }),
-  );
+  const html = generateHTML(content, getServerExtensions({ type }));
 
   return html.replace(/<[^>]+>/g, "");
 };
