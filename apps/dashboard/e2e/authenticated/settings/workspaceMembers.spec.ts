@@ -14,7 +14,7 @@ test.describe("Settings — Workspace Members", () => {
 
     const table = page.getByRole("table");
     await expect(table).toBeVisible();
-    await expect(table.getByText("User")).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "User" })).toBeVisible();
     await expect(table.getByText("Email")).toBeVisible();
     await expect(table.getByText("Role")).toBeVisible();
 

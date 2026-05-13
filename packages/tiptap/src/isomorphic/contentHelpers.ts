@@ -1,0 +1,189 @@
+import type { JSONContent } from "@tiptap/core";
+
+const ACCEPTED_EMPTY_TYPES = ["paragraph", "text", "hardBreak"] as const;
+
+const isEmptyBlock = (block: JSONContent) => {
+  if (!ACCEPTED_EMPTY_TYPES.includes(block.type as (typeof ACCEPTED_EMPTY_TYPES)[number])) {
+    return false;
+  }
+
+  if (
+    !block.content?.length ||
+    (block.type === "text" && (!block.text || block.text.trim().length === 0))
+  ) {
+    return true;
+  }
+
+  return block.content.every(
+    (content) =>
+      content.type === "hardBreak" ||
+      (content.type === "text" && (!content.text || content.text.trim().length === 0)),
+  );
+};
+
+export const isEmptyContent = (content: JSONContent | null | undefined) => {
+  if (!content?.content?.length) return true;
+  return content.content.every(isEmptyBlock);
+};
+
+const trimContentArray = (contentArray: JSONContent[]) => {
+  if (!contentArray.length) return contentArray;
+
+  let startIndex = 0;
+  while (startIndex < contentArray.length && isEmptyBlock(contentArray[startIndex])) {
+    startIndex += 1;
+  }
+
+  let endIndex = contentArray.length - 1;
+  while (endIndex > startIndex && isEmptyBlock(contentArray[endIndex])) {
+    endIndex -= 1;
+  }
+
+  return contentArray.slice(startIndex, endIndex + 1);
+};
+
+const trimBlockStart = (block: JSONContent) => {
+  if (block.type !== "paragraph" || !block.content?.length) {
+    return block;
+  }
+
+  while (true) {
+    if (block.content.at(0)?.type === "hardBreak") {
+      block.content.shift();
+    } else if (block.content.at(0)?.type === "text") {
+      block.content[0].text = block.content[0].text?.trimStart();
+      if (block.content[0].text?.length) {
+        break;
+      }
+
+      block.content.shift();
+    } else {
+      break;
+    }
+  }
+
+  return block;
+};
+
+const trimBlockEnd = (block: JSONContent) => {
+  if (block.type !== "paragraph" || !block.content?.length) {
+    return block;
+  }
+
+  while (block.content.at(-1)?.type === "hardBreak" || block.content.at(-1)?.text?.trim() === "") {
+    block.content.pop();
+  }
+
+  const lastContent = block.content.at(-1);
+  if (lastContent?.type === "text") {
+    lastContent.text = lastContent.text?.trim();
+  }
+
+  return block;
+};
+
+export const trimJsonContent = (content: JSONContent) => {
+  if (!content.content) return content;
+
+  const trimmedContent = trimContentArray(content.content.map((block) => ({ ...block })));
+
+  if (trimmedContent.length) {
+    trimmedContent[0] = trimBlockStart(trimmedContent[0]);
+  }
+
+  if (trimmedContent.at(-1)) {
+    trimmedContent[trimmedContent.length - 1] = trimBlockEnd(trimmedContent.at(-1)!);
+
+    if (isEmptyBlock(trimmedContent.at(-1)!)) {
+      trimmedContent.pop();
+    }
+  }
+
+  return {
+    ...content,
+    content: trimmedContent,
+  };
+};
+
+const INTERACTIVE_NODES = ["image", "codeBlock", "file"] as const;
+const PLACEHOLDER_NODES = ["filePlaceholder", "imagePlaceholder"] as const;
+
+export const hasNode = (
+  content: JSONContent | null | undefined,
+  type: string | readonly string[],
+): boolean => {
+  if (!content?.content) return false;
+
+  for (const node of content.content) {
+    if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
+      return true;
+    }
+    if (hasNode(node, type)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+export const hasInteractiveNode = (content: JSONContent | null | undefined) =>
+  hasNode(content, INTERACTIVE_NODES);
+
+export const hasPlaceholderNode = (content: JSONContent | null | undefined) =>
+  hasNode(content, PLACEHOLDER_NODES);
+
+export const hasMarks = (
+  content: JSONContent | null | undefined,
+  marksToCheck: readonly string[],
+): boolean => {
+  if (!content?.content) return false;
+
+  for (const node of content.content) {
+    if (hasMarks(node, marksToCheck)) return true;
+    if (node.marks?.some((mark) => marksToCheck.includes(mark.type))) return true;
+  }
+
+  return false;
+};
+
+export const stripMarks = (content: JSONContent, marksToStrip: readonly string[]) => {
+  const node: JSONContent = { ...content };
+
+  if (node.content?.length) {
+    node.content = node.content.map((child) => stripMarks(child, marksToStrip));
+  }
+
+  if (node.marks?.length) {
+    const filtered = node.marks.filter((mark) => !marksToStrip.includes(mark.type));
+    if (filtered.length) {
+      node.marks = filtered;
+    } else {
+      delete node.marks;
+    }
+  }
+
+  return node;
+};
+
+export const getMatchingNodes = (
+  node: JSONContent | null | undefined,
+  type: string | readonly string[],
+): JSONContent[] => {
+  if (!node) return [];
+
+  const nodes = node.content?.flatMap((child) => getMatchingNodes(child, type)) ?? [];
+  if (node.type && (Array.isArray(type) ? type.includes(node.type) : node.type === type)) {
+    nodes.push(node);
+  }
+
+  return nodes;
+};
+
+export const getContentStatus = (content: JSONContent | null | undefined) => {
+  const isEmpty = isEmptyContent(content);
+  const hasPlaceholder = hasPlaceholderNode(content);
+  const hasInteractive = hasInteractiveNode(content);
+  const ready = !(isEmpty || hasPlaceholder);
+
+  return { isEmpty, hasPlaceholder, hasInteractive, ready };
+};

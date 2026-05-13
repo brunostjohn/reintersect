@@ -8,11 +8,7 @@ import {
   formatInviteUrl,
   shortId,
 } from "$e2e/fixtures";
-import {
-  findMemberRow,
-  inviteMemberToWorkspace,
-  openWorkspaceMembers,
-} from "$e2e/fixtures/settings";
+import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
 test.describe("invite flows", () => {
@@ -112,14 +108,13 @@ test.describe("invite flows", () => {
     await context.close();
   });
 
-  test("invitee invites as member from onboarding and completes onboarding", async ({
+  test("invitee joins as member from onboarding and completes onboarding", async ({
     adminPage,
     browser,
   }) => {
     const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
 
-    // Admin opens workspace members and invites a new user as admin
-    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail, role: "admin" });
+    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
 
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -129,11 +124,10 @@ test.describe("invite flows", () => {
       email: inviteeEmail,
     });
 
-    // Verify invitee is a admin
-    await openWorkspaceMembers(page);
-    const row = findMemberRow(page, inviteeEmail);
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText("Admin");
+    await expect(page).toHaveURL("/");
+    await expect(
+      page.getByRole("button", { name: "Switch workspace" }).getByText("Reintersect"),
+    ).toBeVisible();
 
     await context.close();
   });

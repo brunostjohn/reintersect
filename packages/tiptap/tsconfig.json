@@ -34,9 +34,6 @@
   "exclude": ["node_modules", "dist", ".turbo", "build"],
   "references": [
     {
-      "path": "../effect"
-    },
-    {
       "path": "../ui-react-native"
     },
     {

@@ -1,20 +1,21 @@
-import { type ExtensionType, getExtensions } from "@reintersect/ui/extensions";
+import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
+import { getSvelteExtensions } from "@reintersect/tiptap/svelte";
 import { type ExtensionConfig, generateHTML, type JSONContent } from "@tiptap/core";
 
 export const convertToMarkdown = (
   content: JSONContent,
-  type: ExtensionType,
+  type: TiptapContentType,
   options?: ExtensionConfig,
 ) => {
   const html = generateHTML(
     content,
-    getExtensions(type, new Map(), {
-      editable: false,
-      autofocus: false,
-      smallerHeadings: true,
-      disableDragHandle: true,
-      disableDefaultExtensions: false,
-      ...options,
+    getSvelteExtensions({
+      type,
+      contexts: new Map(),
+      config: {
+        editable: false,
+        ...options,
+      },
     }),
   );
 

@@ -2,6 +2,7 @@ import type { Headers as EffectHeaders } from "@effect/platform";
 import type { TokenSearchRules } from "meilisearch";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { sql } from "@reintersect/database/drizzle";
 import {
@@ -14,11 +15,10 @@ import {
   MeilisearchService,
   PosthogService,
   RedisClientService,
-  Resend,
   S3Service,
 } from "@reintersect/effect/services";
-import { appUrl, assert } from "@reintersect/effect/utils";
-import { createOrgInviteEmail } from "@reintersect/emails";
+import { assert } from "@reintersect/effect/utils";
+import { captureException } from "@sentry/bun";
 import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
@@ -32,6 +32,203 @@ import {
   generateMeilisearchToken,
   uploadUserImage,
 } from "@/utils";
+
+// biome-ignore lint/style/noMagicNumbers: org invitations expire after one week.
+const INVITATION_EXPIRATION = Duration.days(7);
+const EMAIL_REGEX = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
+const BULK_INVITE_CONCURRENCY = 5;
+
+interface InviteMemberCoreOptions {
+  email: string;
+  headers?: EffectHeaders.Headers;
+  role: "admin" | "member";
+}
+
+const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
+  email,
+  headers,
+  role,
+}: InviteMemberCoreOptions) {
+  const { user, member, org } = yield* CurrentPaid;
+  const auth = yield* BetterAuth;
+  const posthog = yield* PosthogService;
+
+  return yield* auth.invitation
+    .create(
+      {
+        email,
+        organizationId: org.id,
+        role: [role],
+      },
+      headers,
+    )
+    .pipe(
+      Effect.tap(() =>
+        posthog.capture({
+          distinctId: user.id,
+          event: "member_invited",
+          groups: {
+            company: org.id,
+          },
+          properties: {
+            action: "initial_invite",
+            email,
+            orgId: org.id,
+            role,
+          },
+        }),
+      ),
+      Effect.map((invitation) => ({
+        id: invitation.id,
+        inviterId: member.id,
+        organizationId: org.id,
+        role: invitation.role,
+      })),
+      Effect.catchTags({
+        UserAlreadyInvitedToThisOrganisationError: () =>
+          Effect.gen(function* () {
+            const invitations = yield* auth.invitation.list(headers);
+            const invitation = yield* pipe(
+              invitations,
+              Array.findFirst(
+                (existingInvitation) =>
+                  existingInvitation.email === email &&
+                  existingInvitation.organizationId === org.id,
+              ),
+              Option.fromNullable,
+              Effect.flatten,
+              Effect.mapError(() => new GenericError({ message: "Failed to find invitation" })),
+            );
+
+            yield* auth.invitation.cancel({
+              invitationId: invitation.id,
+            });
+
+            yield* posthog.capture({
+              distinctId: user.id,
+              event: "member_invited",
+              groups: {
+                company: org.id,
+              },
+              properties: {
+                action: "invite_recreated",
+                email,
+                orgId: org.id,
+                role,
+              },
+            });
+
+            const invitationNew = yield* auth.invitation.create(
+              {
+                email,
+                organizationId: org.id,
+                role: [role],
+              },
+              headers,
+            );
+
+            return {
+              id: invitationNew.id,
+              inviterId: member.id,
+              organizationId: org.id,
+              role: invitationNew.role,
+            };
+          }).pipe(
+            Effect.withSpan("member.inviteMember.UserAlreadyInvitedToThisOrganisationError"),
+            Effect.mapError(() => new BetterAuthError({ message: "Failed to create invitation" })),
+          ),
+        UserIsAlreadyAMemberOfThisOrganisationError: () =>
+          Effect.gen(function* () {
+            const db = yield* PrismaService;
+            const redis = yield* RedisClientService;
+            const schedule = yield* BackgroundJobs;
+
+            const memberInvited = yield* db.member
+              .findFirst({
+                where: {
+                  deactivated: true,
+                  organizationId: org.id,
+                  user: {
+                    email,
+                  },
+                },
+              })
+              .pipe(
+                Effect.andThen(Option.fromNullable),
+                Effect.mapError(() => new DbError({ message: "Member isn't deactivated" })),
+              );
+
+            const newInviteCode = `${createId()}rein`;
+
+            yield* redis.set(
+              `reintersect::invite::${newInviteCode}`,
+              {
+                inviterId: member.id,
+                memberId: memberInvited.id,
+                organizationId: org.id,
+                role,
+              },
+              {
+                expire: INVITATION_EXPIRATION,
+              },
+            );
+
+            yield* Effect.logDebug("Scheduling org invite email", {
+              email,
+              orgName: org.name,
+              userFirstName: user.firstName,
+            });
+
+            yield* schedule("send-org-invite-email", {
+              payload: {
+                email,
+                id: newInviteCode,
+                inviterName: [user.firstName, user.lastName].filter(Boolean).join(" "),
+                organizationName: org.name,
+              },
+            }).pipe(
+              Effect.mapError(
+                () => new GenericError({ message: "Failed to schedule invitation email" }),
+              ),
+            );
+
+            yield* posthog.capture({
+              distinctId: user.id,
+              event: "member_invited",
+              properties: {
+                email,
+                orgId: org.id,
+                role,
+              },
+            });
+
+            return {
+              id: newInviteCode,
+              inviterId: member.id,
+              organizationId: org.id,
+              role,
+            };
+          }).pipe(
+            Effect.withSpan("member.inviteMember.UserIsAlreadyAMemberOfThisOrganisationError"),
+          ),
+      }),
+    );
+});
+
+const prepareBulkInviteEmails = (emails: readonly string[]) =>
+  pipe(
+    emails,
+    Array.map((email) => email.trim().toLowerCase()),
+    Array.filter((email) => email.length > 0),
+    (normalizedEmails) => [...new Set(normalizedEmails)],
+    Effect.partition((email) =>
+      EMAIL_REGEX.test(email) ? Effect.succeed(email) : Effect.fail(email),
+    ),
+    Effect.map(([invalidEmails, emailsToInvite]) => ({
+      emailsToInvite,
+      failures: invalidEmails.map((email) => ({ email, reason: "Invalid email address" })),
+    })),
+  );
 
 export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
   handlers
@@ -511,12 +708,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
       GetMeilisearchJWT,
       InviteMember: Effect.fn("member.inviteMember")(
         function* ({ email, role }, { headers }) {
-          const { user, member, org } = yield* CurrentPaid;
           const auth = yield* BetterAuth;
-          const posthog = yield* PosthogService;
-          const db = yield* PrismaService;
-          const redis = yield* RedisClientService;
-          const resend = yield* Resend;
 
           yield* auth.hasPermission(
             {
@@ -525,175 +717,170 @@ export const MemberRPCLive = MemberRPC.toLayer(
             headers,
           );
 
-          const invite = yield* auth.invitation
-            .create(
-              {
-                email,
-                organizationId: org.id,
-                role: [role],
-              },
-              headers,
-            )
-            .pipe(
-              Effect.tap(() =>
-                posthog.capture({
-                  distinctId: user.id,
-                  event: "member_invited",
-                  groups: {
-                    company: org.id,
-                  },
-                  properties: {
-                    action: "initial_invite",
-                    email,
-                    orgId: org.id,
-                    role,
-                  },
-                }),
-              ),
-              Effect.map((invitation) => ({
-                id: invitation.id,
-                inviterId: member.id,
-                organizationId: org.id,
-                role: invitation.role,
-              })),
-              Effect.catchTags({
-                UserAlreadyInvitedToThisOrganisationError: () =>
-                  Effect.gen(function* () {
-                    const invitations = yield* auth.invitation.list(headers);
-                    const invitation = yield* pipe(
-                      invitations,
-                      Array.findFirst(
-                        (invitation) =>
-                          invitation.email === email && invitation.organizationId === org.id,
-                      ),
-                      Option.fromNullable,
-                      Effect.flatten,
-                      Effect.mapError(
-                        () => new GenericError({ message: "Failed to find invitation" }),
-                      ),
-                    );
-
-                    yield* auth.invitation.cancel({
-                      invitationId: invitation.id,
-                    });
-
-                    yield* posthog.capture({
-                      distinctId: user.id,
-                      event: "member_invited",
-                      groups: {
-                        company: org.id,
-                      },
-                      properties: {
-                        action: "invite_recreated",
-                        email,
-                        orgId: org.id,
-                        role,
-                      },
-                    });
-
-                    const invitationNew = yield* auth.invitation.create(
-                      {
-                        email,
-                        organizationId: org.id,
-                        role: [role],
-                      },
-                      headers,
-                    );
-
-                    return {
-                      id: invitationNew.id,
-                      inviterId: member.id,
-                      organizationId: org.id,
-                      role: invitationNew.role,
-                    };
-                  }).pipe(
-                    Effect.withSpan(
-                      "member.inviteMember.UserAlreadyInvitedToThisOrganisationError",
-                    ),
-                    Effect.mapError(
-                      () => new BetterAuthError({ message: "Failed to create invitation" }),
-                    ),
-                  ),
-                UserIsAlreadyAMemberOfThisOrganisationError: () =>
-                  Effect.gen(function* () {
-                    const memberInvited = yield* db.member
-                      .findFirst({
-                        where: {
-                          deactivated: true,
-                          organizationId: org.id,
-                          user: {
-                            email,
-                          },
-                        },
-                      })
-                      .pipe(
-                        Effect.andThen(Option.fromNullable),
-                        Effect.mapError(() => new DbError({ message: "Member isn't deactivated" })),
-                      );
-
-                    const newInviteCode = `${createId()}rein`;
-
-                    yield* redis.set(
-                      `reintersect::invite::${newInviteCode}`,
-                      {
-                        inviterId: member.id,
-                        memberId: memberInvited.id,
-                        organizationId: org.id,
-                        role,
-                      },
-                      {
-                        expire: Duration.days(7),
-                      },
-                    );
-
-                    const url = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(newInviteCode)}&email=${encodeURIComponent(email)}`;
-
-                    yield* Effect.logDebug("Sending org invite email", {
-                      email,
-                      url,
-                      orgName: org.name,
-                      userFirstName: user.firstName,
-                    });
-
-                    yield* resend.emails.send({
-                      from: "Reintersect <hello@reintersect.com>",
-                      to: email,
-                      subject: `${user.firstName!} has invited you to join ${org.name} on Reintersect.`,
-                      react: createOrgInviteEmail({
-                        url,
-                        inviterName: user.firstName!,
-                        organizationName: org.name,
-                      }),
-                    });
-
-                    yield* posthog.capture({
-                      distinctId: user.id,
-                      event: "member_invited",
-                      properties: {
-                        email,
-                        orgId: org.id,
-                        role,
-                      },
-                    });
-
-                    return {
-                      id: newInviteCode,
-                      inviterId: member.id,
-                      organizationId: org.id,
-                      role,
-                    };
-                  }).pipe(
-                    Effect.withSpan(
-                      "member.inviteMember.UserIsAlreadyAMemberOfThisOrganisationError",
-                    ),
-                  ),
-              }),
-            );
-
-          return invite;
+          return yield* inviteMemberCore({ email, headers, role });
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle member.inviteMember", { cause: e }),
+        ),
+      ),
+      BulkInviteMembers: Effect.fn("member.bulkInviteMembers")(
+        function* ({ emails }, { headers }) {
+          const { user, org } = yield* CurrentPaid;
+          const auth = yield* BetterAuth;
+          const posthog = yield* PosthogService;
+
+          yield* auth.hasPermission(
+            {
+              permissions: { member: ["create"] },
+            },
+            headers,
+          );
+
+          const { emailsToInvite, failures: validationFailures } =
+            yield* prepareBulkInviteEmails(emails);
+
+          const results = yield* Effect.forEach(
+            emailsToInvite,
+            (email) =>
+              inviteMemberCore({ email, headers, role: "member" }).pipe(
+                Effect.match({
+                  onFailure: () => ({
+                    _tag: "Failure" as const,
+                    email,
+                    reason: "Failed to create invitation",
+                  }),
+                  onSuccess: (invitation) => ({
+                    _tag: "Created" as const,
+                    email,
+                    id: invitation.id,
+                  }),
+                }),
+              ),
+            { concurrency: BULK_INVITE_CONCURRENCY },
+          );
+
+          const created: { email: string; id: string }[] = [];
+          const failures = [...validationFailures];
+
+          for (const result of results) {
+            if (result._tag === "Created") {
+              created.push({ email: result.email, id: result.id });
+              continue;
+            }
+
+            failures.push({ email: result.email, reason: result.reason });
+          }
+
+          yield* posthog
+            .capture({
+              distinctId: user.id,
+              event: "member_invited",
+              groups: {
+                company: org.id,
+              },
+              properties: {
+                action: "bulk_invite",
+                count: created.length,
+                failedCount: failures.length,
+                orgId: org.id,
+                role: "member",
+              },
+            })
+            .pipe(
+              Effect.catchAll((e) =>
+                Effect.gen(function* () {
+                  yield* Effect.logWarning("Failed to capture bulk invite analytics", { cause: e });
+                  yield* Effect.sync(() => captureException(e));
+                }),
+              ),
+            );
+
+          return { failures, invitations: created };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle member.bulkInviteMembers", { cause: e }),
+        ),
+      ),
+      CancelInvitation: Effect.fn("member.cancelInvitation")(
+        function* ({ invitationId }, { headers }) {
+          const { org } = yield* CurrentPaid;
+          const auth = yield* BetterAuth;
+          const db = yield* PrismaService;
+
+          yield* auth.hasPermission(
+            {
+              permissions: { member: ["create"] },
+            },
+            headers,
+          );
+
+          yield* db.invitation
+            .findFirst({
+              where: { id: invitationId, organizationId: org.id, status: "pending" },
+              select: { id: true },
+            })
+            .pipe(
+              Effect.andThen(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Invitation not found" })),
+            );
+
+          yield* auth.invitation.cancel({ invitationId }, headers);
+
+          return { id: invitationId };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle member.cancelInvitation", { cause: e }),
+        ),
+      ),
+      ResendInvitation: Effect.fn("member.resendInvitation")(
+        function* ({ invitationId }, { headers }) {
+          const { user, org } = yield* CurrentPaid;
+          const auth = yield* BetterAuth;
+          const db = yield* PrismaService;
+          const schedule = yield* BackgroundJobs;
+
+          yield* auth.hasPermission(
+            {
+              permissions: { member: ["create"] },
+            },
+            headers,
+          );
+
+          const existingInvitation = yield* db.invitation
+            .findFirst({
+              where: { id: invitationId, organizationId: org.id, status: "pending" },
+              select: { id: true },
+            })
+            .pipe(
+              Effect.andThen(Option.fromNullable),
+              Effect.mapError(() => new DbError({ message: "Invitation not found" })),
+            );
+
+          const invitation = yield* db.invitation
+            .update({
+              where: { id: existingInvitation.id },
+              data: { expiresAt: new Date(Date.now() + Duration.toMillis(INVITATION_EXPIRATION)) },
+              select: { id: true, email: true },
+            })
+            .pipe(Effect.mapError(() => new DbError({ message: "Failed to update invitation" })));
+
+          yield* schedule("send-org-invite-email", {
+            payload: {
+              email: invitation.email,
+              id: invitation.id,
+              inviterName: [user.firstName, user.lastName].filter(Boolean).join(" "),
+              organizationName: org.name,
+            },
+          }).pipe(
+            Effect.mapError(
+              () => new GenericError({ message: "Failed to schedule invitation email" }),
+            ),
+          );
+
+          return { id: invitationId };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle member.resendInvitation", { cause: e }),
         ),
       ),
     };

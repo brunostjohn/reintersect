@@ -96,10 +96,7 @@ catalog:
   '@prisma/extension-accelerate': ^1.2.2
   '@prisma/instrumentation': 7.2.0
   '@qwik.dev/partytown': 0.11.2
-  '@react-email/components': 1.0.8
-  '@react-email/preview-server': 5.2.9
-  '@react-email/render': 2.0.4
-  '@react-email/tailwind': 2.0.4
+  '@react-email/ui': 6.1.1
   '@remotion/animated-emoji': 4.0.409
   '@remotion/animation-utils': 4.0.409
   '@remotion/cli': 4.0.409
@@ -236,7 +233,7 @@ catalog:
   publint: ^0.3.2
   react: 19.2.0
   react-dom: 19.2.0
-  react-email: 5.2.9
+  react-email: 6.1.1
   remotion: 4.0.409
   remove-markdown: ^0.6.2
   resend: 6.9.1
@@ -292,6 +289,7 @@ catalog:
   "@storybook/sveltekit": "10.3.6"
   storybook: "10.3.6"
   "@storybook/types": "8.6.14"
+  cross-os: ^1.5.0
 
 catalogs:
   react-native:

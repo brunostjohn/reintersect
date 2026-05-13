@@ -1,4 +1,4 @@
-import { type ButtonProps, Button as ReactEmailButton } from "@react-email/components";
+import { type ButtonProps, Button as ReactEmailButton } from "react-email";
 
 export const Button = ({ children, ...props }: ButtonProps) => (
   <ReactEmailButton {...props} style={{ ...button, ...props.style }}>

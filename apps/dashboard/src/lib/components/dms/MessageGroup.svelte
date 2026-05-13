@@ -2,8 +2,8 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Timestamp } from "@reintersect/ui";
-  import { MaybeStaticContent } from "@reintersect/ui/tiptap";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import DeleteMessageDialog from "$lib/components/dms/DeleteMessageDialog.svelte";
   import EditMessageEditor from "$lib/components/dms/EditMessageEditor.svelte";

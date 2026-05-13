@@ -1,95 +1,177 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { Form, Input, Select } from "@reintersect/ui";
+  import { Button, Popover, Textarea } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
-  import { defaults, superForm } from "sveltekit-superforms";
-  import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
-  import { InviteMemberFormSchema } from "$lib/components/ui/settings/parts/organisation/membersTable/inviteMemberFormSchema";
   import { eq, MemberRPCClient } from "$lib/effect";
+  import InviteEmailChip from "./InviteEmailChip.svelte";
+  import InviteMemberSuggestions from "./InviteMemberSuggestions.svelte";
+  import { useInviteEmailChips } from "./useInviteEmailChips.svelte";
+  import {
+    normalizeInviteEmail,
+    useInviteMemberSuggestions,
+  } from "./useInviteMemberSuggestions.svelte";
 
   interface Props {
     onInvited: () => void;
   }
 
+  const EMAIL_SEPARATOR_REGEX = /[,\s]$/;
+
   const { onInvited }: Props = $props();
 
-  const inviteMemberMutation = createMutation(() =>
-    eq.mutationOptions({
-      mutationFn: Effect.fnUntraced(function* ({
-        email,
-        role,
-      }: {
-        email: string;
-        role: "admin" | "member";
-      }) {
-        const client = yield* MemberRPCClient;
+  let input = $state("");
+  let inputFocused = $state(false);
 
-        return yield* client.InviteMember({ email, role });
+  const inputEmail = $derived(normalizeInviteEmail(input));
+  const inviteMemberSuggestions = useInviteMemberSuggestions(() => inputEmail);
+  const emailChips = useInviteEmailChips({
+    currentUserEmail: () => inviteMemberSuggestions.currentUserEmail,
+    memberEmails: () => inviteMemberSuggestions.memberEmails,
+    pendingInviteEmails: () => inviteMemberSuggestions.pendingInviteEmails,
+  });
+
+  const hasSuggestions = $derived(inviteMemberSuggestions.suggestions.length > 0);
+  const showSuggestions = $derived(inputFocused && inputEmail.length > 0 && hasSuggestions);
+
+  const bulkInviteMembersMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationFn: Effect.fnUntraced(function* (emailsToInvite: string[]) {
+        const client = yield* MemberRPCClient;
+        return yield* client.BulkInviteMembers({ emails: emailsToInvite });
       }),
-      onSuccess: () => {
-        toast.success("Member invited");
-        onInvited();
-      },
       onError: (e) => {
         captureException(e);
-        toast.error("Failed to invite member");
+        toast.error("Failed to invite members");
       },
     }),
   );
 
-  const form = superForm(defaults(effectAdapter(InviteMemberFormSchema)), {
-    validators: effectClient(InviteMemberFormSchema),
-    SPA: true,
-    onUpdate: async () => {
-      await inviteMemberMutation.mutateAsync({
-        email: $formData.email,
-        role: $formData.role,
-      });
-    },
-  });
+  const handleInput = () => {
+    emailChips.clearInteractionState();
+    if (EMAIL_SEPARATOR_REGEX.test(input) && emailChips.stageTokens(input)) {
+      input = "";
+    }
+  };
 
-  const { form: formData, enhance, delayed } = form;
+  const handleKeyDown = async (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!bulkInviteMembersMutation.isPending) {
+        await handleSubmit();
+      }
+      return;
+    }
+
+    if (event.key === "Tab" && input.trim()) {
+      event.preventDefault();
+      if (emailChips.stageTokens(input)) input = "";
+      return;
+    }
+
+    if (event.key !== "Backspace" || input !== "" || emailChips.chips.length === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    if (emailChips.selectedChip) {
+      emailChips.removeChip(emailChips.selectedChip);
+    } else {
+      emailChips.selectLastChip();
+    }
+  };
+
+  const handleSubmit = async () => {
+    const { emailsToInvite, staged } = emailChips.prepareSubmit(input);
+    if (staged) input = "";
+    if (!emailsToInvite) return;
+
+    const result = await bulkInviteMembersMutation
+      .mutateAsync(emailsToInvite)
+      .catch(() => undefined);
+    if (!result) return;
+
+    const invitedCount = result.invitations.length;
+    const failedCount = result.failures.length;
+
+    if (failedCount === 0) {
+      onInvited();
+      return;
+    }
+
+    emailChips.setFailedEmails(result.failures.map(({ email }) => email).filter(Boolean));
+
+    toast.error(invitedCount > 0 ? "Some invites could not be sent" : "No invites sent");
+  };
 </script>
 
-<form use:enhance method="POST" class="grid gap-2">
-  <Form.Field {form} name="email">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>Email</Form.Label>
-        <Input {...props} bind:value={$formData.email} disabled={$delayed} />
-      {/snippet}
-    </Form.Control>
-  </Form.Field>
-  <Form.Field {form} name="role">
-    <Form.Control>
-      {#snippet children({ props })}
-        <Form.Label>Role</Form.Label>
-        <Select.Root
-          type="single"
-          bind:value={$formData.role}
-          name={props.name}
-          disabled={$delayed}
+<div class="grid gap-3">
+  <div class="grid gap-2">
+    <label for="workspace-invite-emails" class="text-sm font-medium">Emails</label>
+    <Popover.Root open={showSuggestions}>
+      <Popover.Trigger>
+        {#snippet child({ props })}
+          <div
+            {...props}
+            class={[
+              "flex min-h-10 flex-wrap items-start gap-1.5 rounded-md border bg-background px-3 py-2",
+              emailChips.hasFieldError && "border-destructive",
+            ]}
+          >
+            {#each emailChips.chips as chip (`${chip.status}-${chip.email}`)}
+              <InviteEmailChip
+                {chip}
+                selected={emailChips.selectedChip?.status === chip.status &&
+                  emailChips.selectedChip?.email === chip.email}
+                onRemove={emailChips.removeChip}
+              />
+            {/each}
+
+            <Textarea
+              id="workspace-invite-emails"
+              bind:value={input}
+              rows={1}
+              class="max-h-32 min-h-6 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-6 shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
+              autocomplete="off"
+              disabled={bulkInviteMembersMutation.isPending}
+              oninput={handleInput}
+              onkeydowncapture={handleKeyDown}
+              onblur={() => {
+                inputFocused = false;
+                if (emailChips.stageTokens(input)) input = "";
+              }}
+              onfocus={() => (inputFocused = true)}
+            />
+          </div>
+        {/snippet}
+      </Popover.Trigger>
+      {#if showSuggestions}
+        <Popover.Content
+          class="w-[var(--bits-popover-anchor-width)] p-0"
+          align="start"
+          sideOffset={4}
+          onOpenAutoFocus={(event) => event.preventDefault()}
         >
-          <Select.Trigger {...props}>
-            {$formData.role.charAt(0).toUpperCase() + $formData.role.slice(1)}
-          </Select.Trigger>
-          <Select.Content>
-            <Select.Item value="admin">Admin</Select.Item>
-            <Select.Item value="member">Member</Select.Item>
-          </Select.Content>
-        </Select.Root>
-      {/snippet}
-    </Form.Control>
-  </Form.Field>
-  <Form.Button aria-label="Send Invite" type="submit" class="mt-4 w-fit" disabled={$delayed}>
-    {#if $delayed}
+          <InviteMemberSuggestions suggestions={inviteMemberSuggestions.suggestions} />
+        </Popover.Content>
+      {/if}
+    </Popover.Root>
+    <p class="min-h-5 text-sm text-destructive-foreground">{emailChips.error ?? ""}</p>
+  </div>
+
+  <Button
+    aria-label="Send Invite"
+    class="mt-1 w-full"
+    disabled={bulkInviteMembersMutation.isPending || !emailChips.canSubmit(input) || emailChips.hasRejectedEmail}
+    onclick={handleSubmit}
+  >
+    {#if bulkInviteMembersMutation.isPending}
       <LoaderCircle class="size-4 animate-spin" />
       Please wait...
     {:else}
       Invite
     {/if}
-  </Form.Button>
-</form>
+  </Button>
+</div>

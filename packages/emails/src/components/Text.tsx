@@ -1,4 +1,4 @@
-import { Text as ReactEmailText, type TextProps } from "@react-email/components";
+import { Text as ReactEmailText, type TextProps } from "react-email";
 
 export const Text = ({ children, ...props }: TextProps) => (
   <ReactEmailText {...props} style={{ ...paragraph, ...props.style }}>

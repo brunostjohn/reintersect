@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Tiptap } from "@reintersect/ui/tiptap";
+  import type { TiptapHandle } from "@reintersect/tiptap/svelte";
   import type { Editor } from "@tiptap/core";
   import type { Snippet } from "svelte";
   import { cn, Tooltip, toggleVariants } from "@reintersect/ui";
@@ -13,7 +13,7 @@
     option?: boolean;
     command?: boolean;
     shift?: boolean;
-    editorRef: ReturnType<typeof Tiptap> | null;
+    editorRef: TiptapHandle | null;
     action?: (editor: Editor) => void;
   }
 

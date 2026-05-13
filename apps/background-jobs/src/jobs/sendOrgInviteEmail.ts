@@ -18,13 +18,14 @@ export const SendOrgInviteEmail = createJob({
     organizationName,
     id,
   }) {
-    const resend = yield* Resend;
-
-    const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}`;
+    const inviteLink = `${appUrl}/auth/accept-invite?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`;
 
     if (dev) {
       yield* Effect.logDebug({ email, inviteLink, inviterName, organizationName });
+      return;
     }
+
+    const resend = yield* Resend;
 
     yield* resend.emails
       .send({

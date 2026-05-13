@@ -118,6 +118,44 @@ export class MemberRPC extends RpcGroup.make(
       ResendError,
     ),
   }).middleware(PaidRpcMiddleware),
+  Rpc.make("BulkInviteMembers", {
+    payload: {
+      emails: Schema.Array(Schema.String).pipe(Schema.maxItems(50)),
+    },
+    success: Schema.Struct({
+      failures: Schema.Array(
+        Schema.Struct({
+          email: Schema.String,
+          reason: Schema.String,
+        }),
+      ),
+      invitations: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          email: Schema.String,
+        }),
+      ),
+    }),
+    error: Schema.Union(DbError, GenericError, BetterAuthError, UnauthorizedError, PosthogError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("CancelInvitation", {
+    payload: {
+      invitationId: Schema.String,
+    },
+    success: Schema.Struct({
+      id: Schema.String,
+    }),
+    error: Schema.Union(DbError, BetterAuthError, UnauthorizedError),
+  }).middleware(PaidRpcMiddleware),
+  Rpc.make("ResendInvitation", {
+    payload: {
+      invitationId: Schema.String,
+    },
+    success: Schema.Struct({
+      id: Schema.String,
+    }),
+    error: Schema.Union(DbError, BetterAuthError, UnauthorizedError, GenericError),
+  }).middleware(PaidRpcMiddleware),
 ) {}
 
 export class OrganisationRPC extends RpcGroup.make(

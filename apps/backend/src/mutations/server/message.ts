@@ -1,4 +1,5 @@
-import { Cuid2Schema, TiptapContentSchema } from "@reintersect/effect/schema";
+import { Cuid2Schema } from "@reintersect/effect/schema";
+import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Schema } from "effect";
 import { messageClientMutators } from "@/mutations/client/message";
 import { defineServerEffectMutator } from "@/zero/effect/server";

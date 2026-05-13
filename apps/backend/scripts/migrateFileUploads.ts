@@ -3,7 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
-import { getMatchingNodes } from "@reintersect/ui/extensions";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
 
 if (!process.env.DATABASE_URL) {

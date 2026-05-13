@@ -7,6 +7,7 @@
       "env": ["APP_ENV"],
       "dependsOn": [
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/background-jobs#codegen",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
@@ -16,6 +17,7 @@
       "persistent": true,
       "dependsOn": [
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
       ]
@@ -24,6 +26,7 @@
       "dependsOn": [
         "codegen",
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
       ],
@@ -33,6 +36,7 @@
     "codegen": {
       "dependsOn": [
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
       ],

@@ -2,9 +2,8 @@
   "name": "@reintersect/ui",
   "version": "0.0.1",
   "scripts": {
-    "build": "vite build && pnpm run prepack && vite build --config vite.extensions.config.ts",
+    "build": "vite build && pnpm run prepack",
     "build-storybook": "storybook build",
-    "build:extensions": "vite build --config vite.extensions.config.ts",
     "check": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "codegen": "pnpm run build",
@@ -54,20 +53,10 @@
       "svelte": "./dist/components/emoji.js",
       "import": "./dist/components/emoji.js"
     },
-    "./extensions": {
-      "types": "./dist/components/tiptap/extensions/index.d.ts",
-      "svelte": "./dist/components/tiptap/extensions/index.js",
-      "import": "./dist-extensions/extensions.js"
-    },
     "./emojiPicker": {
       "types": "./dist/components/emojiPicker/index.d.ts",
       "svelte": "./dist/components/emojiPicker/index.js",
       "import": "./dist/components/emojiPicker/index.js"
-    },
-    "./tiptap": {
-      "types": "./dist/components/tiptap/index.d.ts",
-      "svelte": "./dist/components/tiptap/index.js",
-      "import": "./dist/components/tiptap/index.js"
     }
   },
   "peerDependencies": {
@@ -79,7 +68,6 @@
     "@exodus/schemasafe": "catalog:",
     "@internationalized/date": "catalog:",
     "@lucide/svelte": "catalog:",
-    "@reintersect/frecency": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sinclair/typebox": "catalog:",
@@ -93,20 +81,7 @@
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@testing-library/svelte": "catalog:",
-    "@tiptap/core": "catalog:",
-    "@tiptap/extension-bubble-menu": "catalog:",
-    "@tiptap/extension-code-block-lowlight": "catalog:",
-    "@tiptap/extension-collaboration": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
-    "@tiptap/extension-image": "catalog:",
-    "@tiptap/extension-link": "catalog:",
-    "@tiptap/extension-placeholder": "catalog:",
-    "@tiptap/extension-typography": "catalog:",
-    "@tiptap/extension-underline": "catalog:",
-    "@tiptap/pm": "catalog:",
-    "@tiptap/starter-kit": "catalog:",
-    "@tiptap/static-renderer": "catalog:",
-    "@tiptap/suggestion": "catalog:",
     "@typeschema/class-validator": "catalog:",
     "@vinejs/vine": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -119,11 +94,8 @@
     "esm-env": "catalog:",
     "formsnap": "2.0.0-next.1",
     "fuse.js": "catalog:",
-    "hast-util-to-html": "^9.0.1",
     "joi": "catalog:",
     "jsdom": "catalog:",
-    "lowlight": "^3.3.0",
-    "memoize": "^10.1.0",
     "mode-watcher": "catalog:",
     "nock": "catalog:",
     "paneforge": "catalog:",
@@ -144,8 +116,6 @@
     "tailwind-merge": "catalog:",
     "tailwind-variants": "catalog:",
     "tailwindcss": "catalog:",
-    "tippy.js": "catalog:",
-    "tiptap-extension-global-drag-handle": "catalog:",
     "typescript": "catalog:",
     "valibot": "catalog:",
     "vaul-svelte": "catalog:",
@@ -157,6 +127,7 @@
   "dependencies": {
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/frecency": "workspace:*",
     "@sentry/svelte": "catalog:",
     "@tanstack/query-core": "catalog:",
     "@tanstack/svelte-query": "catalog:",

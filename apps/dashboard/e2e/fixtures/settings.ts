@@ -76,22 +76,45 @@ export const setSubTitle = async (page: Page, subtitle: string) => {
   }
 };
 
-/** Opens the workspace members settings page and waits for the table to load.
- *  Navigates to `/` first if the page isn't already there. */
+/** Opens the workspace members settings page and waits for the table to load. */
 export const openWorkspaceMembers = async (page: Page) => {
-  await page.goto("/", { waitUntil: "load" });
-
-  const { closeSettings } = await openSettings(page, "Members");
+  await page.goto("/settings/workspace/members", { waitUntil: "load" });
+  await expect(page).toHaveURL("/settings/workspace/members");
 
   await expect(page.getByText("Fetching members...")).not.toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
 
-  return { closeSettings };
+  return {
+    closeSettings: async () => {
+      await page.getByRole("button", { name: "Back to app" }).click();
+      await expect(page).toHaveURL("/");
+    },
+  };
 };
 
 /** Finds a member row in the workspace members table by matching text. */
 export const findMemberRow = (page: Page, text: string) =>
   page.getByRole("row").filter({ hasText: text });
+
+/** Opens the workspace invites settings page and waits for the table to load. */
+export const openWorkspaceInvites = async (page: Page) => {
+  await page.goto("/settings/workspace/invites", { waitUntil: "load" });
+  await expect(page).toHaveURL("/settings/workspace/invites");
+
+  await expect(page.getByText("Fetching invites...")).not.toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+
+  return {
+    closeSettings: async () => {
+      await page.getByRole("button", { name: "Back to app" }).click();
+      await expect(page).toHaveURL("/");
+    },
+  };
+};
+
+/** Finds an invitation row in the workspace invites table by email. */
+export const findInviteRow = (page: Page, email: string) =>
+  page.getByRole("row").filter({ hasText: email });
 
 /** Filters the members table by typing into the search input. */
 export const filterMembers = async (page: Page, query: string) => {
@@ -134,35 +157,20 @@ export const setWorkspaceMemberRole = async ({
 interface InviteMemberToWorkspaceInfo {
   page: Page;
   email: string;
-  role?: "admin" | "member";
 }
 
 /** Invites a member to the workspace via the invite popover in the members table.
  *  Assumes the members page is already open (call `openWorkspaceMembers` first). */
-export const inviteMemberToWorkspace = async ({
-  page,
-  email,
-  role = "member",
-}: InviteMemberToWorkspaceInfo) => {
+export const inviteMemberToWorkspace = async ({ page, email }: InviteMemberToWorkspaceInfo) => {
   await openWorkspaceMembers(page);
 
-  // Open the invite popover (trigger has aria-label="Invite member")
   await page.getByRole("button", { name: "Invite member" }).click();
-
-  await page.getByLabel("Email").fill(email);
-
-  // Change role if not the default "Member"
-  if (role !== "member") {
-    // Click the role select trigger (labeled "Role") and pick the option
-    await page.getByLabel("Role").click();
-    const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
-    await page.getByRole("option", { name: displayRole }).click();
-  }
-
-  // Submit button has aria-label="Send Invite"
+  await page.getByLabel("Emails").fill(email);
   await page.getByRole("button", { name: "Send Invite" }).click();
 
-  await expect(page.getByText("Member invited")).toBeVisible();
+  await page.getByRole("link", { name: /Invites/ }).click();
+  await expect(page.getByText("Fetching invites...")).not.toBeVisible();
+  await expect(findInviteRow(page, email)).toBeVisible();
 };
 
 interface RemoveWorkspaceMemberInfo {

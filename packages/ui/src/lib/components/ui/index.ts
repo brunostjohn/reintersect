@@ -2,6 +2,7 @@ import * as Accordion from "$lib/components/ui/accordion";
 import * as Alert from "$lib/components/ui/alert";
 import * as AlertDialog from "$lib/components/ui/alert-dialog";
 import { AspectRatio } from "$lib/components/ui/aspect-ratio";
+import { AsyncActionButton } from "$lib/components/ui/asyncActionButton";
 import * as Avatar from "$lib/components/ui/avatar";
 import * as Breadcrumb from "$lib/components/ui/breadcrumb";
 import * as Calendar from "$lib/components/ui/calendar";
@@ -59,6 +60,7 @@ export {
   Alert,
   AlertDialog,
   AspectRatio,
+  AsyncActionButton,
   Avatar,
   Breadcrumb,
   Calendar,

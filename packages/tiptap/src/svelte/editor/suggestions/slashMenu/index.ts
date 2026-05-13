@@ -1,0 +1,1 @@
+export { SlashCommandExtension } from "./extension";

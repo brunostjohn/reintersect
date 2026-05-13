@@ -19,10 +19,11 @@ export const orgQueries = {
   ),
   orgMembers: defineQuery(
     Schema.Struct({
-      search: Schema.UndefinedOr(Schema.String),
+      limit: Schema.optional(Schema.Number),
+      search: Schema.optional(Schema.String),
     }),
-    ({ args: { search }, ctx }) =>
-      builder.member
+    ({ args: { limit, search }, ctx }) => {
+      const query = builder.member
         .whereExists(
           "organization",
           (q) =>
@@ -47,7 +48,37 @@ export const orgQueries = {
           );
         })
         .where("deactivated", "=", false)
-        .orderBy("createdAt", "desc"),
+        .orderBy("createdAt", "desc");
+
+      if (limit) return query.limit(limit);
+      return query;
+    },
+  ),
+  pendingInvitations: defineQuery(
+    Schema.Struct({
+      limit: Schema.optional(Schema.Number),
+      search: Schema.optional(Schema.String),
+    }),
+    ({ args: { limit, search }, ctx }) => {
+      const query = builder.invitation
+        .where("organizationId", "=", ctx.orgId)
+        .where("status", "=", "pending")
+        .whereExists(
+          "organization",
+          (q) =>
+            q
+              .where("id", "=", ctx.orgId)
+              .whereExists("members", isAdminOrOwner(ctx), { scalar: true }),
+          { scalar: true },
+        )
+        .orderBy("createdAt", "desc");
+
+      const term = search?.trim();
+      const filteredQuery = term ? query.where("email", "ILIKE", `%${term}%`) : query;
+
+      if (limit) return filteredQuery.limit(limit);
+      return filteredQuery;
+    },
   ),
   thisOrg: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.organization
@@ -65,8 +96,8 @@ export const orgQueries = {
             .where("id", "=", ctx.orgId)
             .whereExists(
               "members",
-              (q) =>
-                q
+              (memberQuery) =>
+                memberQuery
                   .where("id", "=", ctx.memberId)
                   .where("userId", "=", ctx.userId)
                   .where("deactivated", "=", false)
@@ -84,4 +115,5 @@ export const orgQueries = {
 export type CurrentOrgResult = QueryResultType<typeof orgQueries.current>;
 export type MyOrgsResult = QueryResultType<typeof orgQueries.myOrgs>;
 export type OrgMembersResult = QueryResultType<typeof orgQueries.orgMembers>;
+export type PendingInvitationsResult = QueryResultType<typeof orgQueries.pendingInvitations>;
 export type ThisOrgResult = QueryResultType<typeof orgQueries.thisOrg>;

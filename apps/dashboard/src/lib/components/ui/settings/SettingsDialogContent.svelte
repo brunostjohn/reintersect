@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mail from "@lucide/svelte/icons/mail";
   import Settings from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import Users from "@lucide/svelte/icons/users";
@@ -6,13 +7,28 @@
   import { Sidebar } from "@reintersect/ui";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { type Component, onDestroy } from "svelte";
-  import { General, Members } from "$lib/components/ui/settings/parts/organisation";
+  import { General, Invites, Members } from "$lib/components/ui/settings/parts/organisation";
   import { Profile, WorkspaceProfile } from "$lib/components/ui/settings/parts/user";
   import { useZeroQuery } from "$lib/components/zero";
 
   // import { Billing } from "./parts/organisation/billing";
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const isAdminOrOwner = $derived(
+    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
+  );
+  const pendingInvitationsQuery = useZeroQuery(() =>
+    isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
+  );
+
+  const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
+
+  type SettingsItem = {
+    name: string;
+    icon: Component;
+    component: Component;
+    badge?: number;
+  };
 
   const data = $derived({
     user: {
@@ -23,20 +39,22 @@
       name: "Workspace",
       subsections: {
         profile: { name: "Profile", icon: User, component: WorkspaceProfile },
-        ...(meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner"
+        ...(isAdminOrOwner
           ? {
               general: { name: "General", icon: Settings, component: General },
               members: { name: "Members", icon: Users, component: Members },
+              invites: {
+                name: "Invites",
+                icon: Mail,
+                component: Invites,
+                badge: pendingInvitesCount,
+              },
             }
           : {}),
       },
       // Billing: { icon: CreditCard, component: Billing },
     },
-  } as Record<
-    string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    { name: string; subsections: Record<string, { name: string; icon: any; component: Component }> }
-  >);
+  } as Record<string, { name: string; subsections: Record<string, SettingsItem> }>);
 
   type Data = typeof data;
   type DataKeys = keyof Data;
@@ -89,6 +107,9 @@
                       <a {...props}>
                         <item.icon />
                         <span>{item.name}</span>
+                        {#if item.badge}
+                          <Sidebar.MenuBadge>{item.badge}</Sidebar.MenuBadge>
+                        {/if}
                       </a>
                     {/snippet}
                   </Sidebar.MenuButton>

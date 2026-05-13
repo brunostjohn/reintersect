@@ -4,7 +4,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { getContentStatus, Tiptap } from "@reintersect/ui/tiptap";
+  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { useDebounce } from "runed";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useZero } from "$lib/components/zero";

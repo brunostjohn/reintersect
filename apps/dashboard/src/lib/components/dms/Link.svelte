@@ -1,12 +1,12 @@
 <script lang="ts">
   import Link from "@lucide/svelte/icons/link";
+  import { LinkEditBlock, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { mergeProps, Popover, Toggle, Tooltip } from "@reintersect/ui";
-  import { LinkEditBlock, type Tiptap } from "@reintersect/ui/tiptap";
   import { type Editor, getMarkRange } from "@tiptap/core";
   import { TextSelection } from "@tiptap/pm/state";
 
   interface LinkProps {
-    editorRef: ReturnType<typeof Tiptap> | null;
+    editorRef: TiptapHandle | null;
   }
 
   const { editorRef }: LinkProps = $props();

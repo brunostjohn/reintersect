@@ -12,4 +12,5 @@ export default defineConfig({
   sourcemap: true,
   tsconfig: "./tsconfig.build.json",
   external: ["@opentelemetry/api"],
+  inlineOnly: ["marked", "prismjs", "react", "react-email", "tailwindcss"],
 });
