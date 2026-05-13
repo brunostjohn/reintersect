@@ -125,7 +125,12 @@
     "@ai-sdk/openai": "catalog:",
     "@ai-sdk/azure": "catalog:",
     "@openrouter/ai-sdk-provider": "catalog:",
-    "@posthog/ai": "catalog:"
+    "@posthog/ai": "catalog:",
+    "react-email": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
   },
   "dependencies": {
     "ioredis": "catalog:"

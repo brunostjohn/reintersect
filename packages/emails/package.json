@@ -33,5 +33,10 @@
     "react-dom": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-email": "catalog:"
   }
 }

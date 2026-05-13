@@ -77,7 +77,12 @@
     "@effect/ai": "catalog:",
     "@effect/ai-openai": "catalog:",
     "@effect/ai-anthropic": "catalog:",
-    "@effect/ai-openrouter": "catalog:"
+    "@effect/ai-openrouter": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react-email": "catalog:"
   },
   "peerDependencies": {
     "@effect/sql": "catalog:",

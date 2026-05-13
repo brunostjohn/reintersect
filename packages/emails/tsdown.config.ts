@@ -6,5 +6,5 @@ export default defineConfig({
   tsconfig: "./tsconfig.json",
   dts: { enabled: true, sourcemap: true },
   sourcemap: true,
-  inlineOnly: ["react", "react-email", "marked", "prismjs", "tailwindcss"],
+  inlineOnly: ["marked", "prismjs", "tailwindcss"],
 });
