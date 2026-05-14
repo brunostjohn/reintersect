@@ -1,0 +1,31 @@
+---
+title: "Add a Prisma model"
+description: "How to add database models, migrations, generated clients, and docs updates."
+---
+
+Database schema changes live in `packages/database` and ripple into backend, Zero, tests, and docs.
+
+<Steps>
+  <Step title="Edit the Prisma schema">
+    Add the model, relation, index, or enum-like representation in the database package schema. Prefer union-style application types over TypeScript enums.
+  </Step>
+  <Step title="Generate and migrate">
+    Run the package scripts that generate Prisma clients and migrations for this repository.
+  </Step>
+  <Step title="Update Zero schema consumers">
+    Add or update Zero builder/schema references if the model is synced.
+  </Step>
+  <Step title="Update seeds and tests">
+    Update seed data, factories, and PGlite tests when the model is required for test setup.
+  </Step>
+  <Step title="Document the change">
+    Update `/packages/database` and any architecture page affected by the new model.
+  </Step>
+</Steps>
+
+## Safety checks
+
+- Add indexes for query paths you introduce.
+- Make destructive migrations explicit in PR description.
+- Avoid nullable columns unless there is a real transitional or product reason.
+- Keep generated artifacts consistent with repository conventions.

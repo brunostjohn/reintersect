@@ -1,0 +1,46 @@
+---
+title: "UI and frontend packages"
+description: "Reference for @reintersect/ui and @reintersect/effect-atom-svelte exports and usage."
+---
+
+## `@reintersect/ui`
+
+`packages/ui` is the shared Svelte component library. It uses Svelte 5, bits-ui, shadcn-style components, Storybook, and the shared Tailwind config.
+
+### Exports
+
+- `@reintersect/ui`
+- `@reintersect/ui/components`
+- `@reintersect/ui/utils`
+- `@reintersect/ui/emoji`
+- `@reintersect/ui/emojiPicker`
+
+### Root exports
+
+The root exports `components`, `hooks`, and `utils`.
+
+### Component groups
+
+`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, Button, Calendar, Card, Command, Dialog, Drawer, Dropdown, Form, Input, Popover, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+
+### Hooks
+
+`src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useSkeleton`, `useTimestamp`, and `createReactiveContext` types.
+
+### Utilities
+
+`cn(...inputs)` combines `clsx` and `tailwind-merge`. `mergeProps` is re-exported from bits-ui.
+
+## `@reintersect/effect-atom-svelte`
+
+This package wraps `@effect-atom/atom` for Svelte.
+
+Root exports include Atom namespaces, hooks such as `useAtom`, `useAtomValue`, `useAtomSet`, `useAtomSubscribe`, registry helpers, `RegistryProvider`, `scheduleTask`, and `RenderResult`.
+
+Dashboard root layout wraps the app with `RegistryProvider`.
+
+## Gotchas
+
+- Apps consume packaged outputs and include `packages/ui/dist` in Tailwind content.
+- Source of truth remains `src/lib`, not generated `dist` files.
+- Keep component props typed with `interface Props` and Svelte 5 runes.

@@ -1,0 +1,51 @@
+---
+title: "Agent workflow"
+description: "The practical opencode workflow for Reintersect tasks."
+---
+
+Use this workflow for non-trivial tasks. Skip ceremony for one-line answers or single obvious edits.
+
+## 1. Establish context
+
+- Recall project memory at session start and before answering project questions.
+- Read the nearest `AGENTS.md` files and the docs page for the area you are changing.
+- Use `Glob` and `Grep` for fast code discovery.
+- Use `Task` with `subagent_type: explore` when the surface area is broad.
+
+## 2. Plan only when useful
+
+Use `TodoWrite` when there are at least three meaningful steps, multiple files, or requested validation. Keep one item `in_progress` at a time.
+
+Do not stop at a plan unless the user explicitly asked for one. If the request implies implementation, execute.
+
+## 3. Edit minimally
+
+- Use `apply_patch` for manual edits.
+- Preserve existing design language and code structure.
+- Prefer helpers already present in the repo over new abstractions.
+- Update Mintlify docs when changing public entrypoints, package exports, app architecture, workflows, test flows, or onboarding-relevant patterns.
+
+## 4. Validate
+
+Run narrow validation first:
+
+| Change type | First validation |
+| --- | --- |
+| Backend Effect code | Targeted Vitest through the package script |
+| Svelte code | `pnpm --filter @reintersect/dashboard typecheck` or the relevant app typecheck |
+| E2E behavior | Targeted Playwright spec or project |
+| Docs | `mint validate` and `mint broken-links` from `docs/` under Node `20.20.0` |
+| Formatting/lint | `pnpm exec biome check --write <paths>` or root `pnpm lint` when appropriate |
+
+Mintlify commands must run with the LTS Node version accepted by the CLI:
+
+```sh
+source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint validate
+source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint broken-links
+```
+
+## 5. Finish cleanly
+
+- Report what changed and what validation ran.
+- If validation was skipped or failed, say why.
+- Ask whether to remember non-obvious discoveries; only store memory when the user approves or explicitly requested it.

@@ -1,0 +1,20 @@
+---
+title: "RivetKit packages"
+description: "Actor runtime and Svelte client integration packages."
+---
+
+The RivetKit packages wrap actor runtime and client concerns for Reintersect.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `packages/rivetkit-effect` | Effect runtime integration for actor-backed services. |
+| `packages/rivetkit-svelte` | Svelte client helpers for actor interactions. |
+
+## Maintenance rules
+
+- Export typed APIs only.
+- Keep actor protocols explicit and documented.
+- Add package reference updates when public exports change.
+- Validate callers in apps after changing actor client behavior.

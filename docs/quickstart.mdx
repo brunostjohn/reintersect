@@ -1,0 +1,70 @@
+---
+title: "Quickstart"
+description: "Set up Reintersect locally and run the main development loop."
+---
+
+This repo is optimized for local development with pnpm, Bun, Docker Compose, Infisical, and Turborepo.
+
+## Prerequisites
+
+- Node.js compatible with the repo tooling. CI uses Node `24.2.0`; Mintlify validation currently needs `nvm use 20.20.0` because the CLI rejects Node 25+.
+- pnpm `10.30.0` from the root `packageManager` field.
+- Bun `1.3.12`.
+- Docker for Postgres, Redis, Meilisearch, Toxiproxy, and Jaeger.
+- Infisical CLI for app secrets.
+- Stripe CLI only when testing billing webhooks.
+- Graphite CLI for stacked branch and PR workflow.
+
+## First run
+
+<Steps>
+  <Step title="Install dependencies">
+    Run `pnpm install` from the repository root.
+  </Step>
+  <Step title="Start local infrastructure">
+    Run `pnpm containers:reset`. This tears down old volumes, starts Docker services, seeds the database, and configures Meilisearch.
+  </Step>
+  <Step title="Run the monorepo">
+    Run `pnpm dev`. Turbo starts persistent dev tasks and the Zero cache while excluding `@reintersect/connect`.
+  </Step>
+  <Step title="Open the dashboard">
+    The dashboard dev server is a SvelteKit/Vite app. Backend API traffic goes to the Bun backend and Zero sync goes through the Zero cache.
+  </Step>
+</Steps>
+
+## Common root commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Run the main dev graph with `DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres`. |
+| `pnpm containers:up` | Start Docker services after cleaning old volumes. |
+| `pnpm containers:reset` | Start containers, seed data, and configure Meilisearch. |
+| `pnpm build` | Build all packages and apps through Turbo. |
+| `pnpm typecheck` | Typecheck through Turbo with dependency-aware continuation. |
+| `pnpm test` | Run unit tests through Turbo. |
+| `pnpm e2e` | Run dashboard Playwright tests and all required local services. |
+| `pnpm lint` | Run Biome with fixes. |
+| `pnpm format` | Run Biome formatting with writes. |
+| `pnpm knip` | Find unused files, dependencies, and exports. |
+
+## Local infrastructure
+
+`compose.yml` starts Postgres `16`, Redis Stack, Meilisearch, Toxiproxy, and Jaeger. Test infra uses `compose.test.yml` with Postgres `5437`, Redis `6377`, and Meilisearch `7707`.
+
+See `/reference/ports` for the full local, E2E, and mobile port map.
+
+## Authentication test data
+
+Development and Playwright login flows use OTP `111111`. Seeded test user emails are documented in `/reference/test-accounts`.
+
+## Stripe webhooks
+
+Run `pnpm dev:stripe` when working on billing flows. It forwards Stripe events to `localhost:3000/auth/stripe/webhook`.
+
+## Gotchas
+
+- Backend tests need Infisical secrets: use package scripts instead of invoking Vitest blindly.
+- Zero depends on generated database artifacts. If generated files look stale, run `pnpm codegen` or the relevant database generation script.
+- Playwright launches its own frontend, backend, worker, Zero cache, and Docker services. Do not manually reuse dev ports for E2E runs.
+- Biome is the formatter and linter. Do not add ESLint or Prettier configuration.
+- Add new environment variables through `/recipes/add-env-var` and document them in `/reference/env-vars`.

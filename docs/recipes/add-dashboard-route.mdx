@@ -1,0 +1,30 @@
+---
+title: "Add a dashboard route"
+description: "How to add SvelteKit dashboard routes with shared data and testability."
+---
+
+Dashboard routes live in `apps/dashboard` and use Svelte 5, SvelteKit, Zero, and shared UI packages.
+
+<Steps>
+  <Step title="Place the route">
+    Add the route under the SvelteKit route tree that matches the product surface.
+  </Step>
+  <Step title="Load data through Zero or APIs">
+    Use Zero for synced app data and backend APIs for server-only operations.
+  </Step>
+  <Step title="Use shared UI carefully">
+    Reuse `packages/ui` components when appropriate; keep route-specific components local.
+  </Step>
+  <Step title="Add test selectors intentionally">
+    Prefer `data-testid` through the project helper when E2E needs a stable selector.
+  </Step>
+  <Step title="Test access and visibility">
+    Use Playwright for navigation, permissions, and two-user visibility flows.
+  </Step>
+</Steps>
+
+## Related docs
+
+- `/apps/dashboard`
+- `/architecture/frontend`
+- `/engineering/testing`

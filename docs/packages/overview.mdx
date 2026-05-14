@@ -1,0 +1,45 @@
+---
+title: "Packages overview"
+description: "How shared packages are organized and when to update package docs."
+---
+
+Packages are shared boundaries. They should expose stable entrypoints through `package.json` exports and avoid accidental cross-runtime imports.
+
+<Warning>
+Every package export change must update the relevant package page in this section. If you add, remove, rename, or repurpose an entrypoint, document it here.
+</Warning>
+
+## Package groups
+
+| Group | Packages |
+| --- | --- |
+| Data and backend services | `@reintersect/database`, `@reintersect/effect` |
+| Frontend UI/editor | `@reintersect/ui`, `@reintersect/tiptap`, `@reintersect/effect-atom-svelte` |
+| Platform bindings | `@reintersect/rivetkit-effect`, `@reintersect/rivetkit-svelte`, `@reintersect/frecency`, `@reintersect/facehash`, `@reintersect/drizzle-prisma-generator` |
+| Email/mobile UI | `@reintersect/emails`, `@reintersect/ui-react-native` |
+| Config | `@reintersect/tailwind-config`, shared TypeScript config |
+
+## Package reference pages
+
+| Package | Reference |
+| --- | --- |
+| `@reintersect/database` | `/packages/database` |
+| `@reintersect/effect` | `/packages/effect` |
+| `@reintersect/ui` | `/packages/ui` |
+| `@reintersect/tiptap` | `/packages/tiptap` |
+| `@reintersect/effect-atom-svelte` | `/packages/effect-atom-svelte` |
+| `@reintersect/emails` | `/packages/emails` |
+| `@reintersect/rivetkit-effect`, `@reintersect/rivetkit-svelte` | `/packages/rivetkit` |
+| `@reintersect/frecency` | `/packages/frecency` |
+| `@reintersect/facehash` | `/packages/facehash` |
+| `@reintersect/drizzle-prisma-generator` | `/packages/drizzle-prisma-generator` |
+| `@reintersect/tailwind-config` | `/packages/tailwind-config` |
+| `@reintersect/ui-react-native` | `/packages/ui-react-native` |
+
+## Rules
+
+- Prefer named exports. Default exports are banned except where tooling requires them.
+- Keep server-only code out of browser entrypoints.
+- Keep Svelte/browser-only code out of backend, worker, and MCP imports.
+- Export from package barrels instead of importing package internals from apps.
+- Update docs and tests when entrypoints change.

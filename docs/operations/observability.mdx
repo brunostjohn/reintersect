@@ -1,0 +1,63 @@
+---
+title: "Observability"
+description: "Sentry, Axiom, OpenTelemetry, PostHog, logging, and proxy behavior across Reintersect."
+---
+
+Reintersect uses Sentry for errors/performance/replays/source maps, Axiom for OTel traces and Pino logs, and PostHog for product analytics.
+
+## Axiom datasets
+
+| Dataset | Kind | Service name |
+| --- | --- | --- |
+| `dev-reintersect-backend` / `production-reintersect-backend` | OTel traces | `reintersect-backend` |
+| `dev-reintersect-worker` / `production-reintersect-worker` | OTel traces | `reintersect-background-jobs` |
+| `dev-reintersect-mcp` | OTel traces | `reintersect-mcp` |
+| `production-reintersect-mcp` | events | Pino logs only |
+
+Backend, worker, and MCP export traces to `https://api.axiom.co/v1/traces` with `AXIOM_TOKEN` and `AXIOM_DATASET`. Pino logs use `@axiomhq/pino` transports.
+
+## Sentry projects
+
+| Project | App |
+| --- | --- |
+| `backend` | `apps/backend` |
+| `background-tasks` | `apps/background-jobs` |
+| `mcp` | `apps/mcp` |
+| `mcp-widgets` | React widgets inside `apps/mcp/resources` |
+| `dashboard` | `apps/dashboard` |
+| `desktop` | `apps/desktop` |
+| `mobile` | `apps/mobile` |
+
+Backend-style apps initialize Sentry and OTel before other imports. They skip or reduce setup under `VITEST` and `IN_PLAYWRIGHT`.
+
+## Required env vars
+
+| Variable | Use |
+| --- | --- |
+| `SENTRY_DSN` | Server-side Sentry DSN for backend, worker, and MCP. |
+| `SENTRY_ORG` | Sentry org metadata used by PostHog/Sentry integration. |
+| `SENTRY_PROJECT_ID` | Sentry project id metadata used by PostHog/Sentry integration. |
+| `SENTRY_AUTH_TOKEN` | Build-time source map or debug ID upload token. |
+| `PUBLIC_SENTRY_DSN` | Dashboard browser Sentry DSN. |
+| `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
+| `AXIOM_TOKEN` | Axiom trace/log ingestion token. |
+| `AXIOM_DATASET` | Dataset selected by the app script or environment. |
+
+See `/reference/env-vars` for the broader variable inventory.
+
+## Browser proxies
+
+`apps/backend/src/routes/proxies.ts` exposes:
+
+- `/envelope` for Sentry browser envelopes with DSN allowlist checks.
+- `/events/*` for PostHog event and asset proxying.
+
+Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
+
+## Effect and Sentry
+
+`packages/effect/src/utils/effectSentry.ts` exposes an integration that unwraps Effect `FiberFailure` errors via `Cause.squash`, so Sentry shows the domain error instead of the fiber wrapper.
+
+## MCP instrumentation
+
+`apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in spans and annotates method, tool, resource, prompt, session, request args, result error state, and result content counts.

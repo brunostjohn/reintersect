@@ -1,0 +1,40 @@
+---
+title: "Tooling"
+description: "Required local tools and the versions expected by the repository."
+---
+
+Reintersect is a pnpm monorepo with Bun services, SvelteKit apps, Expo mobile, Electron desktop, Prisma, Zero, and Effect.
+
+## Required tools
+
+| Tool | Use |
+| --- | --- |
+| `nvm` | Select Node versions. Use Node `20.20.0` for Mintlify validation. |
+| `pnpm` | Workspace package manager. The repository expects pnpm 10.30. |
+| `bun` | Runtime for backend, worker, MCP, and scripts. |
+| Docker Desktop | Local Postgres, Redis Stack, Meilisearch, Toxiproxy, and Jaeger. |
+| Infisical CLI | Inject development and build secrets. |
+| Graphite CLI `gt` | Preferred branch, stack, commit, and PR workflow. |
+| Mintlify CLI `mint` | Preview and validate `docs/`. |
+| Expo CLI and EAS CLI | Mobile local runs, builds, submissions, updates, and diagnostics. |
+| Stripe CLI | Local billing webhook forwarding with `pnpm dev:stripe`. |
+
+## Repository commands
+
+| Command | Use |
+| --- | --- |
+| `pnpm build` | Build all apps and packages through Turbo. |
+| `pnpm test` | Run all tests through Turbo. |
+| `pnpm lint` | Run Biome lint with auto-fix. |
+| `pnpm lint:check` | Run Biome lint without writes. |
+| `pnpm format` | Format with Biome. |
+| `pnpm typecheck` | Typecheck all apps and packages. |
+| `pnpm e2e` | Run dashboard Playwright E2E tests. |
+| `pnpm dev:stripe` | Forward Stripe webhooks to `localhost:3000/auth/stripe/webhook`. |
+
+## Notes
+
+- Do not use ESLint or Prettier. Biome owns formatting and linting.
+- Use `workspace:*` for local package dependencies.
+- Use `catalog:` for shared external dependency versions.
+- Use Graphite first for git workflow unless a low-level git command is required.

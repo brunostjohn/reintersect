@@ -1,0 +1,42 @@
+---
+title: "Tiptap package"
+description: "Reference for @reintersect/tiptap exports, runtime boundaries, editor modules, and gotchas."
+---
+
+`packages/tiptap` is the shared editor package. It is split into explicit runtime entrypoints so backend code, dashboard UI, mobile code, and server rendering do not import the wrong dependencies.
+
+## Export surface
+
+- `@reintersect/tiptap`
+- `@reintersect/tiptap/svelte`
+- `@reintersect/tiptap/utils`
+- `@reintersect/tiptap/isomorphic`
+- `@reintersect/tiptap/isomorphic/contentHelpers`
+- `@reintersect/tiptap/isomorphic/validators`
+- `@reintersect/tiptap/react-native`
+- `@reintersect/tiptap/server`
+- `@reintersect/tiptap/errors`
+
+## Entrypoint boundaries
+
+| Entrypoint | Use for | Must not import |
+| --- | --- | --- |
+| `isomorphic` | Shared types, schemas, validators, content helpers, extension metadata. | Svelte, browser-only modules, UI package, server-only APIs. |
+| `server` | Server rendering, conversion, backend helpers. | Svelte components. |
+| `svelte` | Dashboard editor components, node views, editor UI. | Backend-only modules. |
+| `react-native` | Expo/React Native editor usage. | Svelte/browser DOM assumptions. |
+| `utils` | Legacy/general utility bridge. | Prefer narrower imports for new consumers. |
+
+## Svelte exports
+
+`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, and editor/node option types.
+
+## Workflows
+
+`build` cleans `dist`, removes excess files, runs `tsdown`, packages Svelte entrypoints, and removes generated source type files. `codegen` updates generated package files.
+
+## Gotchas
+
+- Backend and worker code should import only `isomorphic` or `server` entrypoints.
+- Dashboard editor UI should import from `@reintersect/tiptap/svelte`.
+- Public entrypoint changes require updates to `package.json`, `tsdown.config.ts`, `scripts/codegen.mjs`, and this page.

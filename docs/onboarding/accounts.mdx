@@ -1,0 +1,38 @@
+---
+title: "Accounts and test users"
+description: "Internal account and credential conventions for local and test environments."
+---
+
+This page documents identifiers that are safe to share internally. Never commit secret values.
+
+## Test users
+
+| User | Email | Purpose |
+| --- | --- | --- |
+| Admin | `brunost.john@icloud.com` | Playwright admin storage state and elevated workspace flows. |
+| User | `fabia@reintersect.com` | Playwright normal member storage state and cross-user visibility flows. |
+
+## OTP behavior
+
+| Environment | OTP |
+| --- | --- |
+| Development and Playwright | `111111` |
+| Production | Delivered by the configured email flow. |
+
+## Secret handling
+
+- Use Infisical for real secret values.
+- Document environment variable names, not values.
+- Keep local `.env` files out of git.
+- Rotate any value that appears in chat, logs, commits, screenshots, or docs.
+
+## External services
+
+| Service | Used for |
+| --- | --- |
+| Sentry | Errors, performance, replays, source maps, and mobile symbolication. |
+| Axiom | OTel traces and Pino logs for backend-style services. |
+| PostHog | Product analytics and session behavior. |
+| Stripe | Billing, checkout, subscriptions, and webhook events. |
+| Resend | OTP, magic link, invite, and admin emails. |
+| Expo | Mobile builds, submissions, TestFlight, and updates. |

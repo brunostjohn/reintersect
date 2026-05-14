@@ -1,0 +1,30 @@
+---
+title: "Desktop release"
+description: "Operational notes for Electron desktop releases."
+---
+
+`apps/desktop` is the Electron app. It has separate runtime, packaging, signing, updater, and Sentry concerns from the web apps.
+
+## Checklist
+
+- Confirm desktop build and package commands pass.
+- Confirm Sentry debug ID or source map upload behavior is intact.
+- Confirm updater configuration points at the intended release channel.
+- Smoke test auth handoff and core dashboard embedding behavior.
+- Verify crash reporting in the Sentry `desktop` project.
+
+## Packaging and publishing
+
+Desktop releases use Electron Forge from `apps/desktop`. CI publishes platform builds through these package scripts:
+
+| Platform | Script |
+| --- | --- |
+| Windows | `pnpm turbo run publish --filter=@reintersect/desktop` |
+| macOS universal | `pnpm turbo run publish:macos --filter=@reintersect/desktop` |
+| Linux x64 | `pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop` |
+
+The app uses Squirrel-style updates, macOS DMG packaging, Linux Flatpak packaging, and an S3 publisher configured with `DESKTOP_AWS_ACCESS_KEY_ID`, `DESKTOP_AWS_SECRET_ACCESS_KEY`, and `DESKTOP_AWS_ENDPOINT`. `packageAfterCopy` prepares packaged dashboard assets, including the `/_app` rewrite needed by the embedded SvelteKit build.
+
+## Documentation updates
+
+Update this page when signing, notarization, publishing, updater, or desktop-specific observability changes.

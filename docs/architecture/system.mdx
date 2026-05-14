@@ -1,0 +1,92 @@
+---
+title: "System architecture"
+description: "How Reintersect's apps, packages, data layer, sync layer, jobs, and clients fit together."
+---
+
+Reintersect is organized around one shared domain model and several deployable clients/services.
+
+```mermaid
+flowchart TD
+  Dashboard[Dashboard SvelteKit app]
+  Mobile[Expo mobile app]
+  Desktop[Electron desktop app]
+  MCP[MCP app]
+  Backend[Effect Platform backend]
+  Zero[Zero cache and sync]
+  Worker[Background jobs]
+  DB[(Postgres)]
+  Redis[(Redis)]
+  Search[(Meilisearch)]
+  ObjectStorage[(R2/S3 object storage)]
+  Providers[Stripe, Resend, PostHog, Sentry, Axiom]
+
+  Dashboard --> Backend
+  Dashboard --> Zero
+  Mobile --> Backend
+  Mobile --> Zero
+  Desktop --> Dashboard
+  MCP --> Backend
+  Backend --> DB
+  Backend --> Redis
+  Backend --> Search
+  Backend --> ObjectStorage
+  Backend --> Providers
+  Zero --> DB
+  Zero --> Redis
+  Worker --> DB
+  Worker --> Redis
+  Worker --> Search
+  Worker --> Providers
+```
+
+## Runtime boundaries
+
+| Boundary | Owner | Responsibilities |
+| --- | --- | --- |
+| Backend API | `apps/backend` | Auth, org/session middleware, Effect HTTP API, RPC, file/asset routes, Zero push/query forwarding, Sentry/PostHog proxying. |
+| Sync server | `apps/backend` + Zero cache | Serves Zero queries and accepts client/server mutations. Query results are cached in Redis by stable hash and session context. |
+| Dashboard | `apps/dashboard` | Main authenticated SvelteKit SPA. Initializes Better Auth session, Zero, app shell, uploads, notifications, and product integrations. |
+| Worker | `apps/background-jobs` | BullMQ jobs, notification fanout, AI summaries, search indexing, cleanup, email delivery, Retool RPC. |
+| Mobile | `apps/mobile` | Expo client with Expo Router, Better Auth, Zero, Sentry, NativeWind, and mobile-specific navigation. |
+| Desktop | `apps/desktop` | Electron wrapper for the dashboard build, app protocol auth, type-safe IPC, updater/publisher. |
+| MCP | `apps/mcp` | MCP tools and widgets backed by the same auth/data/runtime layers. |
+
+## Deep dives
+
+| System | Page |
+| --- | --- |
+| Auth, sessions, workspace context | `/architecture/auth` |
+| Billing and Stripe | `/architecture/billing` |
+| Files and R2/S3 assets | `/architecture/files` |
+| Search and Meilisearch | `/architecture/search` |
+| Notifications | `/architecture/notifications` |
+| AI provider flows | `/architecture/ai` |
+| Realtime, Zero, streams, and actors | `/architecture/realtime` |
+| Rivet actors | `/architecture/rivet` |
+
+## Data flow
+
+1. Prisma owns the schema in `packages/database/prisma`.
+2. Code generation emits Prisma, Zero, Effect Prisma, and Drizzle artifacts.
+3. Backend services use Prisma/Drizzle through Effect layers.
+4. Dashboard and mobile initialize Zero with generated schema, generated queries, generated mutators, and authenticated session context.
+5. Client mutators update optimistic state. Server mutators run authoritative Effect logic, database writes, and deferred effects after commit.
+6. Background jobs handle expensive or async work such as email, notification digests, AI summaries, file cleanup, and search indexing.
+
+## Shared packages
+
+Shared packages are not dumping grounds. Each one has an explicit boundary:
+
+- `@reintersect/database` owns generated database and Zero artifacts.
+- `@reintersect/effect` owns reusable Effect services, errors, schemas, utilities, and test layers.
+- `@reintersect/ui` owns Svelte UI primitives and shared hooks.
+- `@reintersect/tiptap` owns editor rendering, validation, conversion, and platform-specific entrypoints.
+- `@reintersect/background-jobs` exposes worker job/service/test APIs that backend code can enqueue against.
+
+## Environment model
+
+Development uses Docker Compose and Infisical. CI uses Blacksmith runners, Infisical, Docker Buildx, Turbo, and Sentry releases. Production services are deployed through Railway and image updates in `.github/workflows/push.yml`; desktop artifacts are published to S3-compatible storage; mobile builds run through EAS.
+
+## Observability model
+
+Backend, worker, and MCP initialize Sentry before other imports and add OpenTelemetry span processors for Sentry and Axiom. Browser clients tunnel Sentry envelopes through the backend `/envelope` route. PostHog browser events can proxy through `/events/*`.

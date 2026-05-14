@@ -1,0 +1,36 @@
+---
+title: "Rivet actors"
+description: "How Rivet actor packages and runtime patterns fit into the monorepo."
+---
+
+Rivet packages provide actor runtime bindings and Svelte/client integration for actor-backed workflows.
+
+## Backend runtime
+
+The backend mounts Rivet routes from `apps/backend/src/routes/additional.ts`:
+
+- `/api/rivet`
+- `/api/rivet/*`
+
+The registry lives in `apps/backend/src/rivet/registry.ts` and is configured with `managerPort: 2137`. The current example actor is `counter` in `apps/backend/src/rivet/counter.ts` with `increment` and `getCount` actions plus a `newCount` broadcast event.
+
+The mobile client wiring lives in `apps/mobile/lib/rivet.ts`.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `@reintersect/rivetkit-effect` | Effect-oriented actor integration. |
+| `@reintersect/rivetkit-svelte` | Svelte helpers for actor clients and state. |
+
+## Guidelines
+
+- Keep actor registry and runtime concerns out of UI components.
+- Use typed actions and explicit input validation.
+- Treat actor communication as a distributed boundary: validate inputs, handle retries, and instrument failures.
+- Document new actor protocols in the owning app and package page.
+
+## Related docs
+
+- `/packages/rivetkit`
+- `/architecture/realtime`

@@ -1,0 +1,35 @@
+---
+title: "First PR"
+description: "How to make a safe first change in the Reintersect monorepo."
+---
+
+Use the smallest correct change and validate the package or app you touched.
+
+<Steps>
+  <Step title="Create a branch">
+    Use Graphite for branch and stack management. Prefer `gt create` over plain `git checkout -b`.
+  </Step>
+  <Step title="Understand the owner area">
+    Read the nearest `AGENTS.md` and relevant page under `/apps`, `/packages`, `/architecture`, or `/recipes`.
+  </Step>
+  <Step title="Make the change">
+    Keep logic local unless the pattern is reused. Do not add compatibility layers without a concrete need.
+  </Step>
+  <Step title="Update docs when needed">
+    If you changed exports, public entrypoints, architecture, workflows, testing flows, or onboarding-relevant patterns, update `docs/` in the same change.
+  </Step>
+  <Step title="Validate locally">
+    Run the narrowest relevant test or typecheck. Use root checks when the change crosses package boundaries.
+  </Step>
+</Steps>
+
+## Commit style
+
+Use Conventional Commits: `feat`, `fix`, `docs`, `refactor`, `test`, or `chore`.
+
+## Review checklist
+
+- Tests cover behavior when behavior changed.
+- Types are strict and no promises float.
+- Imports follow the repository order.
+- Docs are updated when the change affects future onboarding or operations.

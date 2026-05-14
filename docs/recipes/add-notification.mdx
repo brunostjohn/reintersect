@@ -1,0 +1,43 @@
+---
+title: "Add a notification"
+description: "How to add a new notification type, recipients, delivery, and tests."
+---
+
+Notifications must be correct about recipients and durable enough for both realtime UI and digest flows.
+
+<Steps>
+  <Step title="Define the product event">
+    Identify the actor, target entity, workspace, and recipients.
+  </Step>
+  <Step title="Persist notification records">
+    Create records in the same transaction as the product event when consistency matters.
+  </Step>
+  <Step title="Deliver realtime updates">
+    Fan out only to authorized recipients.
+  </Step>
+  <Step title="Handle digest behavior">
+    Decide whether the notification is digested, undigested, or both.
+  </Step>
+  <Step title="Test recipient rules">
+    Test author exclusion, membership checks, deactivated members, and cross-workspace isolation.
+  </Step>
+</Steps>
+
+## Registration points
+
+| File | Use |
+| --- | --- |
+| `apps/background-jobs/src/lib/notifications` | Notification helpers and utility functions. |
+| `apps/background-jobs/src/notificationsList.ts` | Register notification definitions. |
+| `apps/background-jobs/src/exports/services/notifications.ts` | Queue service used by producers. |
+| `apps/backend/src/routes/notifications.ts` | Realtime Redis subscription and RPC stream implementation. |
+
+Realtime fanout publishes to `reintersect::notifications::{memberId}` and streams through `/wsrpc/notifications`.
+
+## Checklist
+
+- Notification type is named consistently.
+- Recipient query is authorization-safe.
+- Digest rendering has enough context.
+- UI can render the notification state.
+- Tests cover at least one non-recipient.

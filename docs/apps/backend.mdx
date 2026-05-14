@@ -1,0 +1,53 @@
+---
+title: "Backend app"
+description: "Reference for apps/backend: API, auth, routes, Zero, RPC, runtime, tests, and deployment."
+---
+
+`apps/backend` is the main Bun service. It owns the public HTTP API, Better Auth, organization and paid middleware, Zero query/mutation endpoints, RPC endpoints, file/asset routes, and browser telemetry proxies.
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `src/index.ts` | Entrypoint. Imports Sentry first, builds middleware/routes/docs, starts Bun server. |
+| `src/api.ts` | Effect Platform API definition. |
+| `src/routes` | HTTP route implementations. |
+| `src/auth/better-auth.ts` | Better Auth configuration and plugins. |
+| `src/middleware` | Auth, org, and paid middleware. |
+| `src/effects.ts` | Main Effect runtime layer composition. |
+| `src/rpc.ts` | Effect RPC groups and layers. |
+| `src/zero` | Zero schema, builder, query/mutator wrappers, permissions. |
+| `src/queries` | Registered Zero query modules. |
+| `src/mutations` | Client optimistic mutators and server overrides. |
+| `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `dev` | Infisical dev env, Bun watch, local Meilisearch, Axiom dev dataset. |
+| `dev:zero` | Runs Zero cache dev against backend query and push URLs. |
+| `test` | Vitest with Infisical dev env. |
+| `build` | Runs `build.ts` to compile deployable backend artifacts. |
+| `codegen` | Runs `tsdown`. |
+| `meili:setup` | Sets up Meilisearch indexes/settings. |
+
+## Testing
+
+Backend unit tests use Vitest and PGlite. The test setup builds and seeds a PGlite snapshot once, then exposes helpers for Zero-compatible queries, transactions, server mutator layers, and file upload assertions.
+
+Use package scripts so Infisical and test env are applied correctly:
+
+```sh
+pnpm --filter @reintersect/backend test
+```
+
+## Deployment
+
+The push workflow builds backend binaries, uploads Sentry sourcemaps to the `backend` Sentry project, builds a multi-arch GHCR image `ghcr.io/reintersect/server`, and triggers Railway deployment through GraphQL.
+
+## Gotchas
+
+- Keep instrumentation import ordering intact.
+- Use route/API definitions and route implementation modules together; do not define ad hoc Hono-style routes for domain APIs unless they are explicitly custom routes like proxies or Better Auth.
+- Backend exports used by dashboard come through package exports; keep those boundaries stable.

@@ -1,0 +1,45 @@
+---
+title: "Development loop"
+description: "How day-to-day development works in the Reintersect monorepo."
+---
+
+Most changes follow the same loop: understand the owning app or package, make the smallest correct change, run the narrowest useful check, then update docs if the change affects onboarding or public entrypoints.
+
+## Default loop
+
+<Steps>
+  <Step title="Find the owner">
+    Use `/repo-map`, package exports, and app docs to identify where the behavior belongs. Prefer changing the owning package instead of duplicating logic in an app.
+  </Step>
+  <Step title="Make the minimal change">
+    Keep changes local to the owning module. Use existing helpers for Effect, Zero, Svelte runes, auth, and test fixtures.
+  </Step>
+  <Step title="Run a narrow check">
+    Run the package test, typecheck, or build first. Use root `pnpm test`, `pnpm typecheck`, or `pnpm build` for cross-cutting changes.
+  </Step>
+  <Step title="Update docs when needed">
+    If exports, architecture, workflows, or onboarding knowledge changed, update `docs/` before finishing.
+  </Step>
+</Steps>
+
+## Package filters
+
+Use pnpm filters for focused commands:
+
+```sh
+pnpm --filter @reintersect/backend test
+pnpm --filter @reintersect/dashboard typecheck
+pnpm --filter @reintersect/ui build
+```
+
+## Typechecking
+
+SvelteKit apps use `svelte-fast-check --incremental` locally and `svelte-check` in CI. Non-Svelte packages use `tsgo --noEmit` locally and `tsc --noEmit` in CI.
+
+## Formatting and linting
+
+Biome enforces formatting, linting, and import order. `pnpm lint` and `pnpm format` both write fixes. Biome info diagnostics are non-blocking unless explicitly requested.
+
+## Git
+
+Use Graphite (`gt`) for branch and stack work by default. Commit messages follow Conventional Commits and commitlint. Pre-commit hooks run lint-staged with Biome on staged files.

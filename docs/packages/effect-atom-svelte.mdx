@@ -1,0 +1,30 @@
+---
+title: "effect-atom-svelte package"
+description: "Svelte bindings for Effect atom state patterns."
+---
+
+`packages/effect-atom-svelte` bridges Effect atom state with Svelte 5 components.
+
+## Use it when
+
+- A Svelte component needs reactive access to an Effect-backed atom.
+- State belongs in a reusable package or cross-route store.
+- You need Effect error, layer, or resource semantics at the UI boundary.
+
+## Exports
+
+The root entrypoint re-exports Effect Atom namespaces and Svelte hooks from `packages/effect-atom-svelte/src/lib/index.ts`.
+
+| Export | Use |
+| --- | --- |
+| `Atom`, `AtomHttpApi`, `AtomRef`, `AtomRpc`, `Hydration`, `Registry`, `Result` | Effect Atom primitives and integrations. |
+| `useAtom`, `useAtomValue`, `useAtomSet`, `useAtomSubscribe` | Common Svelte component hooks for reading, writing, and subscribing. |
+| `useAtomMount`, `useAtomRefresh`, `useAtomRef`, `useAtomRefProp`, `useAtomRefPropValue` | Lifecycle, refresh, and reference helpers. |
+| `RegistryProvider`, `registryContext` | Svelte registry context wiring. |
+| `scheduleTask`, `RenderResult` | Scheduling and render-result helpers. |
+
+## Rules
+
+- Use Svelte 5 runes in Svelte modules and components.
+- Keep service construction outside component render paths.
+- Document exported helpers when package entrypoints change.

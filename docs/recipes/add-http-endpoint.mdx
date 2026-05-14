@@ -1,0 +1,30 @@
+---
+title: "Add an HTTP endpoint"
+description: "How to add Effect Platform HTTP API endpoints."
+---
+
+Backend HTTP endpoints use Effect Platform API definitions and handler layers.
+
+<Steps>
+  <Step title="Define the API shape">
+    Add the endpoint to the appropriate `HttpApi` or `HttpApiGroup` with request and response schemas.
+  </Step>
+  <Step title="Add typed errors">
+    Use HTTP-annotated Effect Schema errors for API responses.
+  </Step>
+  <Step title="Implement the handler layer">
+    Use `HttpApiBuilder.group` and `Effect.fn` with required service layers.
+  </Step>
+  <Step title="Apply middleware">
+    Use `AuthMiddleware`, `OrgMiddleware`, or `PaidMiddleware` as needed.
+  </Step>
+  <Step title="Test behavior">
+    Cover success, validation failure, and unauthorized access.
+  </Step>
+</Steps>
+
+## Related docs
+
+- `/architecture/backend`
+- `/architecture/auth`
+- `/packages/effect`

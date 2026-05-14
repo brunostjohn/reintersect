@@ -1,0 +1,47 @@
+---
+title: "Billing"
+description: "How Stripe billing is modeled and operated in Reintersect."
+---
+
+Billing is handled through Stripe and enforced in backend capabilities with paid middleware and subscription state stored in the database.
+
+## Responsibilities
+
+| Area | Responsibility |
+| --- | --- |
+| Backend | Checkout/session creation, webhook handling, paid capability checks. |
+| Stripe | Customer, subscription, invoice, and payment method lifecycle. |
+| Database | Persist workspace billing state used by product code. |
+| Dashboard | Display plan state and start billing flows. |
+
+## Backend wiring
+
+Billing is configured through the Better Auth Stripe plugin in `apps/backend/src/auth/better-auth.ts`. It uses organization subscriptions and creates Stripe customers when workspaces are created.
+
+| Piece | Detail |
+| --- | --- |
+| Plans | `cartographer_partner` and `cartographer`, with price IDs selected by `APP_STAGE`. |
+| Webhook | Stripe events are handled under `/auth/stripe/webhook`. |
+| Authorization | Org `admin` and `owner` roles can manage subscriptions; members can list subscriptions. |
+| Paid gate | `PaidMiddleware` checks latest active or `past_due` subscription state before paid-only backend routes. |
+| Invite adjustment | `apps/backend/src/routes/invite.ts` updates subscription item quantity after invite acceptance/reactivation. |
+
+## Environment variables
+
+| Variable | Use |
+| --- | --- |
+| `STRIPE_SECRET_KEY_V2` | Server-side Stripe API access. |
+| `STRIPE_WEBHOOK_SECRET_V2` | Webhook signature verification. |
+
+## Development notes
+
+- Use `pnpm dev:stripe` for local webhook forwarding to `localhost:3000/auth/stripe/webhook` when testing subscription changes.
+- Never hardcode prices or secrets in UI code.
+- Treat webhook handlers as idempotent; Stripe can retry deliveries.
+- Update `/operations/release-runbook` if billing release steps change.
+
+## Related docs
+
+- `/architecture/backend`
+- `/operations/secrets`
+- `/reference/env-vars`

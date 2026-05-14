@@ -1,0 +1,53 @@
+---
+title: "Dashboard app"
+description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared UI, testing, and gotchas."
+---
+
+`apps/dashboard` is the primary authenticated web app. It is built as a SvelteKit static SPA with `adapter-static` and `fallback: "index.html"`.
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `src/routes/+layout.svelte` | Global providers and shared CSS. |
+| `src/routes/(app)/+layout.svelte` | Authenticated app shell. |
+| `src/lib/components/zero` | Zero initialization, provider, query, mutation, and virtualizer bindings. |
+| `src/lib/hooks` | Frontend hooks like prefetch, typing, unread comments, subscriptions, Tippy, desktop detection, virtualizer helpers. |
+| `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
+| `vite.config.ts` | SvelteKit, Sentry, Partytown, aliases, optimizeDeps. |
+| `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
+
+## Main routes
+
+- `/` authenticated home.
+- `/circles/[slug]` circle feed.
+- `/circles/[slug]/conversation/[id]` post conversation.
+- `/people/[id]` member/person view.
+- `/search` search UI.
+- `/settings/**` settings shell.
+- `/auth/**` auth flows.
+- `/onboarding/**` onboarding flows.
+
+## Public lib exports
+
+`src/lib/index.ts` exports `authClient`, `backendClient`, `hooks`, and `posthog`.
+
+`src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| `dev` | Vite dev server. |
+| `build` | Vite production build. |
+| `typecheck` | `svelte-kit sync && svelte-fast-check --incremental`. |
+| `typecheck:ci` | `svelte-check`. |
+| `test` | Vitest. |
+| `e2e` | Playwright with Infisical. |
+
+## Gotchas
+
+- Vite maps `@` to `../backend/src`, so backend source imports are possible in dashboard code. Be deliberate with this boundary.
+- `dev` is treated as true during Playwright.
+- `@reintersect/ui` and `@reintersect/tiptap` are excluded from Vite optimizeDeps.
+- The Zero virtualizer depends on `#main-content` in the app layout when using `scrollRef="mainContent"`.

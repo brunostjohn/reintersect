@@ -1,0 +1,77 @@
+---
+title: "Environment variables"
+description: "Reference for documented environment variables by app and service."
+---
+
+This page documents names and purpose only. Secret values live in Infisical or provider dashboards.
+
+## Backend, worker, and MCP-style services
+
+| Variable | Use |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string. |
+| `REDIS_URL` | Redis connection string. |
+| `GOOGLE_CLIENT_ID` | Google OAuth client id. |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. |
+| `RESEND_API_KEY` | Resend email provider key. |
+| `SENTRY_DSN` | Server-side Sentry project DSN. |
+| `POSTHOG_API_TOKEN` | PostHog server token. |
+| `R2_ACCESS_KEY_ID` | Object storage access key id. |
+| `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
+| `R2_ENDPOINT` | S3-compatible object storage endpoint. |
+| `STRIPE_SECRET_KEY_V2` | Stripe secret key. |
+| `STRIPE_WEBHOOK_SECRET_V2` | Stripe webhook signing secret. |
+| `INTERCOM_API_SECRET` | Intercom API secret. |
+| `INTERCOM_HMAC_KEY` | Intercom HMAC key. |
+| `FEATUREBASE_USER_HASH_KEY` | Featurebase user hash key. |
+| `FEATUREBASE_JWT_SECRET` | Featurebase JWT secret. |
+| `AI_PROVIDER` | AI provider selector. |
+| `AI_KEY` | AI provider key. |
+| `AI_SUMMARY_MODEL` | AI summary model name. |
+| `MEILISEARCH_MASTER_KEY` | Meilisearch administrative key. |
+| `AXIOM_TOKEN` | Axiom ingestion token. |
+| `AXIOM_DATASET` | Axiom dataset name. |
+| `APOLLO_BUCKET_NAME` | Public/CDN object bucket. |
+| `APHRODITE_BUCKET_NAME` | Private file object bucket. |
+| `APP_STAGE` | Runtime stage selector. |
+| `APP_ENV` | Runtime app environment. |
+| `SENTRY_ORG` | Sentry organization metadata for PostHog/Sentry integration. |
+| `SENTRY_PROJECT_ID` | Sentry project id metadata for PostHog/Sentry integration. |
+| `MEILISEARCH_URL` | Meilisearch endpoint. |
+| `OPENAI_API_KEY` | Meilisearch embedder setup key. |
+| `IN_PLAYWRIGHT` | Test runtime flag that disables or changes instrumentation and ports. |
+| `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. |
+
+## Dashboard
+
+| Variable | Use |
+| --- | --- |
+| `PUBLIC_SENTRY_DSN` | Browser Sentry DSN. |
+| `PUBLIC_SENTRY_ORG` | Sentry org metadata for dashboard integration. |
+| `PUBLIC_SENTRY_PROJECT_ID` | Sentry project metadata for dashboard integration. |
+| `PUBLIC_AXIOM_DEV_DATASET` | Browser-facing Axiom dev dataset metadata. |
+| `PUBLIC_AXIOM_DEV_TOKEN` | Browser-facing Axiom dev token. |
+| `PUBLIC_AXIOM_PROD_DATASET` | Browser-facing Axiom production dataset metadata. |
+| `PUBLIC_AXIOM_PROD_TOKEN` | Browser-facing Axiom production token. |
+| `PUBLIC_POSTHOG_API_TOKEN` | Production PostHog browser token. |
+| `PUBLIC_POSTHOG_DEV_API_TOKEN` | Development PostHog browser token. |
+| `PUBLIC_STRIPE_PUBLISHABLE_KEY_DEV` | Development Stripe publishable key. |
+| `PUBLIC_STRIPE_PUBLISHABLE_KEY_PROD` | Production Stripe publishable key. |
+| `PUBLIC_INTERCOM_APP_ID` | Intercom browser app id. |
+| `PUBLIC_GOOGLE_ONETAP_CLIENT_ID` | Google One Tap client id. |
+| `PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID` | Public annual price id for Cartographer plan. |
+| `VITE_PLAYWRIGHT` | Enables test-only Svelte metadata and selectors. |
+
+## Mobile
+
+| Variable | Use |
+| --- | --- |
+| `EXPO_APP_STAGE` | Mobile runtime stage selector. |
+| `EXPO_IN_E2E` | Enables E2E URL routing. |
+| `EXPO_IN_EAS` | Build/runtime flag for EAS execution contexts. |
+| `EXPO_SENTRY_DSN` | Mobile Sentry DSN. |
+| `SENTRY_AUTH_TOKEN` | Build-time source map upload token. |
+
+## Rule
+
+Add new variables here when adding them to code.

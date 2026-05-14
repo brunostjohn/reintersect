@@ -1,0 +1,44 @@
+---
+title: "MCP app"
+description: "Reference for apps/mcp: mcp-use server, tools, widgets, auth, runtime, and deployment."
+---
+
+`apps/mcp` is a `mcp-use` server backed by Better Auth MCP OAuth, Redis sessions, Effect services, and React widgets.
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `src/index.ts` | Entrypoint and side-effect registration imports. |
+| `src/server.ts` | MCP server setup. |
+| `src/runtime.ts` | Effect runtime composition. |
+| `src/lib/createEffectTool.ts` | Effect-aware tool helper. |
+| `src/lib/sentryMcpMiddleware.ts` | MCP method tracing and exception capture. |
+| `src/tools` | Tool definitions. |
+| `resources/**/widget.tsx` | React widget resources. |
+| `resources/lib/components/MCPWidgetShell.tsx` | Widget shell and widget Sentry setup. |
+
+## Registered tools
+
+| Tool | Arguments | Notes |
+| --- | --- | --- |
+| `get-workspaces` | `returnWidget` | Reads user workspaces, resolves logos, marks the Redis-backed last workspace, and can return a widget. |
+| `get-circles` | `workspaceId`, `returnWidget` | Lists circles for a workspace. |
+| `get-conversations` | `workspaceId`, `circleId`, `cursor`, `returnWidget` | Lists conversations in pages of `20`. |
+| `get-conversation-contents` | `workspaceId`, `circleId`, `conversationId`, `returnWidget` | Returns one conversation body and reply count. |
+| `get-conversation-replies` | `workspaceId`, `circleId`, `conversationId`, `cursor`, `returnWidget` | Lists replies in pages of `20`. |
+
+Tools use `createEffectTool` from `src/lib/createEffectTool.ts`, which keeps Zod/Effect schema validation, auth context, Effect runtime dependencies, and MCP result handling consistent. Use `apps/mcp/src/tools/getWorkspaces.ts` as the concrete reference: it reads `auth.user.userId`, uses Prisma/S3/Redis services, reads `reintersect::{better-auth}::lastOrg::{userId}`, and registers the optional `get-workspaces-result` widget.
+
+## Runtime
+
+The MCP runtime composes Prisma, Drizzle, Redis, Meilisearch, PostHog, S3, Stripe, Resend, Sentry, background jobs, and notifications. It listens on port `4000` and exposes `/healthz`.
+
+Production exposes OAuth protected resource metadata at `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, and `/.well-known/oauth-protected-resource/sse`.
+
+## Gotchas
+
+- Tool registration happens through side-effect imports in `src/index.ts`.
+- Prompts and resource templates are currently empty.
+- MCP widget Sentry environment/release is patched in CI before build.
+- When changing tools, widgets, resources, or prompts, use the MCP app builder skill and update these docs.

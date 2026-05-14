@@ -1,0 +1,35 @@
+---
+title: "Desktop app"
+description: "Reference for apps/desktop: Electron Forge wrapper, auth, IPC, packaging, and publishing."
+---
+
+`apps/desktop` is an Electron Forge app that packages the dashboard build as a native desktop application.
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `src/index.ts` | Main process. |
+| `src/auth.ts` | Better Auth Electron integration. |
+| `src/preload.ts` | Exposes desktop env and navigation hooks to the dashboard. |
+| `src/tipc.ts` | Type-safe IPC router using `@egoist/tipc`. |
+| `src/constants.ts` | Desktop constants and URL behavior. |
+| `forge.config.js` | Makers, publishers, packaging hooks, ignore rules. |
+| `vite.config.ts` | Electron main/preload build config and Sentry plugin behavior. |
+
+## Exports
+
+- `@reintersect/desktop/auth` exports auth-related types.
+- Root package types are generated in `dist/exports.d.ts`.
+
+## Packaging
+
+Forge makers are configured for Windows Squirrel, macOS DMG, and Linux Flatpak. The S3-compatible publisher writes artifacts to prod or dev desktop buckets using `${platform}/${arch}/${filename}` keys.
+
+`packageAfterCopy` copies `apps/dashboard/build` into app resources and rewrites `/_app` paths to `./_app` so the static dashboard works inside Electron.
+
+## Gotchas
+
+- Sentry is initialized only when packaged.
+- macOS publishing requires Apple signing/notarization environment variables.
+- Desktop-specific Tailwind styles use the `desktop:` variant from the shared Tailwind config, which targets `body.re-in-desktop-env`.

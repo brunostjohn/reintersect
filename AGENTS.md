@@ -51,6 +51,13 @@ Use scopes to organize memories logically:
 - `packages/effect-atom-svelte` — Effect atom state for Svelte
 - `config/` — Shared Tailwind config
 
+## Documentation Maintenance
+
+- Internal docs live in `docs/` and are a Mintlify site configured by `docs/docs.json`.
+- When changing package exports, public entrypoints, app architecture, build/deploy workflows, testing flows, or code patterns that affect onboarding, update the relevant docs in the same change.
+- When you discover non-obvious implementation details while making changes, capture them in the docs instead of leaving them only in chat context.
+- Package export changes must update the corresponding package reference page under `docs/packages/`.
+
 ## Build / Lint / Test Commands
 
 ### From the root

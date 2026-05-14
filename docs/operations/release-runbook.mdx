@@ -1,0 +1,36 @@
+---
+title: "Release runbook"
+description: "Operational checklist for shipping application changes."
+---
+
+Use this as a high-level release checklist. App-specific deployment details live in the relevant app and operations pages.
+
+## Before merge
+
+- Confirm CI is green.
+- Confirm database migrations are reviewed for safety.
+- Confirm env vars exist in target environments.
+- Confirm docs changed when workflows, exports, architecture, or onboarding changed.
+- Confirm Sentry source map or debug ID upload requirements are satisfied for affected apps.
+
+## Branch deploys
+
+| Branch | Environment | Root task |
+| --- | --- | --- |
+| `dev` | Development/staging-style environment | `pnpm run deploy:dev` |
+| `main` | Production | `pnpm run deploy:prod` |
+
+`.github/workflows/push.yml` also builds and deploys backend, worker, MCP, monorepo resources, and desktop publish jobs on `dev` and `main` pushes.
+
+## After deploy
+
+- Check Sentry for new issues.
+- Check Axiom traces/logs for elevated errors or latency.
+- Check PostHog or product metrics when the change affects user flows.
+- Verify critical flows manually when the release touches auth, billing, or data sync.
+
+## Rollback
+
+- Prefer reverting the application change when no irreversible migration shipped.
+- For migrations, follow `/operations/migrations-playbook`.
+- For mobile builds, use Expo/TestFlight and app store rollback procedures where applicable.

@@ -1,0 +1,14 @@
+---
+title: "Drizzle Prisma generator package"
+description: "Reference notes for database code generation support."
+---
+
+`packages/drizzle-prisma-generator` supports database code generation around Prisma and Drizzle-style consumers. It is a Prisma generator that reads DMMF and emits Drizzle schema files.
+
+The package exposes a CLI bin at `./dist/index.js` and supports `postgres`/`postgresql`, `mysql`, `sqlite`, and `sqlserver` providers. Generated output goes to the configured generator output path or the package default.
+
+## Guidelines
+
+- Keep generated output deterministic.
+- Document required generation commands on `/packages/database` when they change.
+- Treat generator output as a build artifact contract for downstream packages.

@@ -1,0 +1,28 @@
+---
+title: "Add an environment variable"
+description: "How to add and document environment variables safely."
+---
+
+Environment variables are part of the runtime contract. Add them deliberately and document them.
+
+<Steps>
+  <Step title="Choose the scope">
+    Decide whether the variable belongs to backend, worker, MCP, dashboard, mobile, desktop, or build tooling.
+  </Step>
+  <Step title="Add typed access">
+    Use the app's existing environment validation or constant pattern.
+  </Step>
+  <Step title="Add Infisical values">
+    Store secret values in Infisical, not in docs or committed files.
+  </Step>
+  <Step title="Update references">
+    Add the variable to `/reference/env-vars` and any app-specific page.
+  </Step>
+  <Step title="Validate deployment">
+    Ensure deploy, EAS, or desktop build environments have the variable before merging.
+  </Step>
+</Steps>
+
+## Rule
+
+Document variable names and purpose. Never document secret values.

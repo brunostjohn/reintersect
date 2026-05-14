@@ -1,0 +1,20 @@
+---
+title: "Frecency package"
+description: "Reference notes for frecency scoring utilities."
+---
+
+`packages/frecency` contains scoring utilities for ranking by frequency and recency. The `Frecency` class stores data in `localStorage` under `frecency_${key}`.
+
+Scoring favors exact query matches, then subquery matches at `0.7x`, then id-only matches at `0.5x`.
+
+## Use cases
+
+- Ranking recently and frequently used entities.
+- Sorting suggestions or picker results.
+- Keeping ranking logic shared across apps or backend services.
+
+## Guidelines
+
+- Keep scoring formulas documented next to code and in this page when they affect product behavior.
+- Add tests when changing scoring weights or decay behavior.
+- Avoid duplicating scoring logic in app code.

@@ -1,0 +1,72 @@
+---
+title: "Backend architecture"
+description: "Effect Platform API, auth, middleware, routes, runtime layers, RPC, and service patterns."
+---
+
+The backend is a Bun service built around Effect Platform. `apps/backend/src/index.ts` imports Sentry first, wires API routes and middleware, exposes dev docs, and listens on port `3000` or `3007` under Playwright.
+
+## API definition
+
+`apps/backend/src/api.ts` defines the HTTP API using `HttpApi`, `HttpApiGroup`, and `HttpApiEndpoint`.
+
+Primary API groups:
+
+- `AssetApi`: banner/image asset routes.
+- `WorkspaceApi`: workspace routes and workspace image upload.
+- `MemberApi`: member profile, image, FeatureBase SSO.
+- `OnboardingApi`: onboarding profile updates.
+- `OrganisationApi`: organization routes.
+- `TeamApi`: circle/team routes by slug.
+- `FileApi`: upload and download routes.
+- `ZeroApi`: `/zero/push` and `/zero/queries`.
+- `UserApi`: auth data.
+- `InviteApi`: invite lookup.
+
+Route implementations live in `apps/backend/src/routes`. `additional.ts` owns Better Auth `/auth/*`, Rivet routes, OAuth metadata, and `/healthz`. `proxies.ts` owns Sentry and PostHog proxy routes.
+
+## Runtime layers
+
+`apps/backend/src/effects.ts` composes `MainLive`, `MainLiveUnmemoized`, and `ReintersectRuntime`.
+
+The backend runtime provides Prisma, Drizzle, Redis, Redis KV, Meilisearch, PostHog, S3, Stripe, Resend, WaitTokens, background jobs, notifications, Sentry, OpenTelemetry, logging, filesystem, and rate limiter layers.
+
+## Auth and middleware
+
+Better Auth configuration lives in `apps/backend/src/auth/better-auth.ts`.
+
+It uses Prisma, Redis secondary storage, email OTP, organization plugin, Stripe plugin, Expo/Electron/MCP plugins, custom session data, waitlist behavior, and org/member cache lookups.
+
+Middleware lives under `apps/backend/src/middleware`:
+
+- `AuthMiddleware` validates session/user.
+- `OrgMiddleware` requires an active organization and loads member context.
+- `PaidMiddleware` requires an active or past-due subscription.
+
+HTTP and RPC variants exist for these boundaries.
+
+## RPC
+
+`apps/backend/src/rpc.ts` defines Effect RPC groups for workspace, invite, member, organisation, and notifications. It uses NDJSON serialization and exposes websocket notification RPC at `/wsrpc/notifications`.
+
+`apps/backend/src/client.ts` exports browser-facing API definitions, errors, middleware definitions, and RPC definitions.
+
+## Backend code pattern
+
+Use `Effect.fn` with generator functions for service logic:
+
+```ts
+Effect.fn("team.create.server")(function* ({ args, ctx }) {
+  const tx = yield* TransactionService;
+  yield* assertCuid(args.id);
+  yield* tx.mutate.team.insert({ id: args.id, orgId: ctx.orgId });
+});
+```
+
+Wrap external async work with `Effect.tryPromise({ try, catch })`, expose dependencies through services/layers, and annotate spans where behavior crosses IO boundaries.
+
+## Gotchas
+
+- Sentry/OTel setup must stay imported before the rest of the backend.
+- Dev Scalar docs are exposed only in development at `/docs` and OpenAPI at `/docs/openapi.json`.
+- `/zero/push` requires paid org context; `/zero/queries` requires org context.
+- CORS allows localhost in dev and Reintersect/app-protocol origins in production.

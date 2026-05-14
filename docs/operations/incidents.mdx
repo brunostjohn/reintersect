@@ -1,0 +1,31 @@
+---
+title: "Incident response"
+description: "How to triage production issues across Sentry, Axiom, and app services."
+---
+
+## Triage flow
+
+<Steps>
+  <Step title="Identify the affected app">
+    Use Sentry project, Axiom dataset, route, release, and service name to scope the issue.
+  </Step>
+  <Step title="Find the first failing boundary">
+    Check whether the failure is frontend, backend, worker, database, external provider, or mobile build related.
+  </Step>
+  <Step title="Stabilize">
+    Disable risky behavior, roll back, retry jobs, or pause integrations as appropriate.
+  </Step>
+  <Step title="Verify recovery">
+    Confirm error rate, latency, and user reports have returned to expected levels.
+  </Step>
+  <Step title="Document follow-up">
+    Update runbooks or architecture docs when the incident reveals missing knowledge.
+  </Step>
+</Steps>
+
+## Tools
+
+- Sentry for grouped errors, events, traces, replays, profiles, and releases.
+- Axiom for OTel traces and Pino logs.
+- PostHog for product analytics and session behavior.
+- Expo for mobile build and TestFlight diagnostics.

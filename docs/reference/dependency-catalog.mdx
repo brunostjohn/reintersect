@@ -1,0 +1,21 @@
+---
+title: "Dependency catalog"
+description: "How workspace dependencies and shared catalog versions are managed."
+---
+
+Dependency policy is defined in `pnpm-workspace.yaml`.
+
+## Workspace rules
+
+| Pattern | Use |
+| --- | --- |
+| `workspace:*` | Local packages in this monorepo. |
+| `catalog:` | Shared external dependency versions. |
+| `minimumReleaseAge: 10080` | Delay newly published packages by `10080` minutes, or `7` days, before installation. |
+
+## Guidelines
+
+- Add shared dependency versions to the catalog instead of duplicating versions across packages.
+- Keep app-only dependencies scoped to that app.
+- Run targeted typecheck and tests after dependency upgrades.
+- Use `/engineering/workflows` for release and PR process guidance.

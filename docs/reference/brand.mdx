@@ -1,0 +1,30 @@
+---
+title: "Brand reference"
+description: "Engineering-facing brand assets and token references."
+---
+
+## Docs branding
+
+| Asset | Path |
+| --- | --- |
+| Light logo | `/logo/light.svg` |
+| Dark logo | `/logo/dark.svg` |
+| Favicon | `/favicon.svg` |
+
+## Colors
+
+| Name | Hex |
+| --- | --- |
+| Primary | `#773AED` |
+| Light | `#9068F7` |
+| Dark | `#C2B5FD` |
+
+## Typography and tokens
+
+The shared Tailwind config uses Geist Sans for interface text and imports Instrument Serif from `config/tailwind-config/styles.css`. App themes should use the CSS variable layer from the shared config instead of local color literals.
+
+## Guidelines
+
+- Prefer shared Tailwind tokens in apps and packages.
+- Keep docs branding aligned with `docs/docs.json`.
+- Do not add one-off brand colors without updating the relevant shared config or reference docs.

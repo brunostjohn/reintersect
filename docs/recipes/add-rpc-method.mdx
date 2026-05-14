@@ -1,0 +1,18 @@
+---
+title: "Add an RPC method"
+description: "How to add Retool or internal RPC methods."
+---
+
+Use RPC methods for internal admin operations that do not belong in user-facing APIs.
+
+## Rules
+
+- Load and follow the `retool-rpc` skill before editing Retool RPC code.
+- Validate inputs with schemas.
+- Require explicit authorization for administrative actions.
+- Prefer Effect services and typed errors over ad hoc promise chains.
+- Log enough metadata to debug actions without exposing secret values.
+
+## Documentation
+
+Update the owning app or operations page with purpose, permissions, and rollback steps for high-impact RPC methods.

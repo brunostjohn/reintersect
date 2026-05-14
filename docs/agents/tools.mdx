@@ -1,0 +1,57 @@
+---
+title: "Agent tools"
+description: "Internal MCP servers, subagents, and skills agents should prefer for Reintersect work."
+---
+
+Prefer specialized tools over shell commands. They preserve context, reduce accidental writes, and make the work easier to audit.
+
+## MCP servers
+
+| Server | Use for |
+| --- | --- |
+| Context7 MCP | Current docs for libraries, frameworks, SDKs, APIs, CLIs, and cloud services. Resolve a library ID before querying docs. |
+| Mintlify docs MCP | Current Mintlify docs, components, navigation, validation, and `docs.json` behavior. |
+| Mintlify MCP | Editing the Mintlify site through branch sessions when working directly against the hosted docs workflow. |
+| Sentry MCP | Issues, events, replays, releases, profiles, project settings, SDK docs, and Seer root-cause analysis. |
+| Axiom MCP | OTel traces, Pino logs, dashboards, monitors, and metrics in Axiom datasets. |
+| Expo MCP | Expo docs, EAS builds, EAS workflows, submissions, TestFlight crashes, and Expo library installation. |
+| Reintersect MCP | Product data exposed through tools such as `get-workspaces`, `get-circles`, `get-conversations`, `get-conversation-contents`, and `get-conversation-replies`. |
+| Memory MCP | Project/user memory recall and approved memory updates. Keep each memory one line. |
+
+## Subagents
+
+Use the `Task` tool for broad parallel exploration. The `explore` subagent is appropriate for mapping directories, finding symbols, and collecting file-path-backed facts. Ask it to return exact paths and names, not prose guesses.
+
+Good prompts include:
+
+```text
+Explore apps/backend for auth, billing, file uploads, notifications, and websocket routes. Do not edit. Return exact paths, symbols, routes, and commands to document.
+```
+
+Use the `general` subagent for multi-step research that is not just code search.
+
+## Skills
+
+Load skills proactively when the task matches their domain.
+
+| Skill | Use when |
+| --- | --- |
+| `effect-best-practices`, `effect-ts` | Editing Effect services, layers, tagged errors, or Effect Platform code. |
+| `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` | Editing Zero query builders, mutators, dashboard Zero usage, or scalar subqueries. |
+| `svelte-code-writer`, `svelte5-best-practices` | Creating, editing, or reviewing `.svelte` and `.svelte.ts` files. |
+| `background-jobs`, `notifications`, `retool-rpc` | Editing BullMQ jobs, notification handlers, or Retool RPCs. |
+| `mcp-apps-builder` | Any MCP server tool, resource, prompt, or widget work. |
+| `playwright-best-practices` | Writing, debugging, or reviewing Playwright tests. |
+| `rivetkit`, `rivetkit-client-javascript` | Editing Rivet actors or clients. |
+| `graphite`, `turborepo`, `knip`, `tsdown` | Stack management, task graph work, cleanup, or library bundling. |
+| Better Auth skills | Auth setup, email/password, organization, security, or 2FA changes. |
+| `mintlify`, `mintlify-api` | Documentation site structure, navigation, API docs, or deployments. |
+
+See `/reference/skills` for the full local skill inventory.
+
+## Shell rules
+
+- Use `Read` for files, `Glob` for file paths, and `Grep` for content search.
+- Use `bash` for commands that execute tools: tests, builds, package managers, Git, Graphite, Docker, or Mintlify CLI.
+- Use `apply_patch` for manual edits.
+- Do not use destructive Git commands unless explicitly requested.

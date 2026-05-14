@@ -1,0 +1,45 @@
+---
+title: "AI flows"
+description: "How AI provider configuration and summary models are represented."
+---
+
+AI behavior is configured through backend environment variables and should be isolated behind server-side services.
+
+## Post summary flow
+
+`postServerMutators.create` in `apps/backend/src/mutations/server/post.ts` schedules the `create-ai-summary-and-notify` background job after post creation. The job implementation is `apps/background-jobs/src/jobs/createAISummaryAndNotify.ts`.
+
+The job:
+
+- Converts Tiptap title/content to Markdown and plain text.
+- Calls `summarizePost` from `createAISummaryAndNotify.utils.ts`.
+- Writes `aiGeneratedSummary` and `aiGeneratedTitle` on the post.
+- Sends the `new-circle-post` notification.
+- Adds the post document to Meilisearch.
+
+In Playwright, the summary helper skips provider calls and returns deterministic content for tests.
+
+## Environment variables
+
+| Variable | Use |
+| --- | --- |
+| `AI_PROVIDER` | Selects the provider implementation. |
+| `AI_KEY` | Provider API key. |
+| `AI_SUMMARY_MODEL` | Model used for summarization flows. |
+
+## Providers
+
+`apps/background-jobs/src/ai.ts` supports `openai`, `azure`, and `openrouter` providers and wraps model calls with PostHog AI tracing via `withTracing`.
+
+## Guidelines
+
+- Never expose provider keys to frontend, mobile, or desktop clients.
+- Wrap provider calls with Effect errors and spans.
+- Capture enough metadata for debugging without logging sensitive prompts or user data.
+- Add tests around prompt assembly, fallback behavior, and domain-specific post-processing.
+
+## Related docs
+
+- `/packages/effect`
+- `/operations/observability`
+- `/reference/env-vars`

@@ -1,0 +1,45 @@
+---
+title: "Documentation maintenance"
+description: "How and when to update the internal Mintlify docs."
+---
+
+The internal docs live in `docs/` and are built with Mintlify. `docs/docs.json` owns navigation, branding, links, and the page list.
+
+## Update docs in the same change
+
+Update docs when you change:
+
+- package exports or public entrypoints
+- app architecture or runtime boundaries
+- build, deploy, release, CI, EAS, or desktop packaging workflows
+- test setup or fixture behavior
+- Zero query/mutation patterns
+- Effect service/layer patterns
+- Svelte/UI conventions
+- onboarding instructions
+- non-obvious implementation details that future engineers need
+
+## Package export rule
+
+Package export changes must update the relevant page under `/packages`. If the change spans multiple packages, update `/packages/overview` too.
+
+## Mintlify conventions
+
+- Every MDX page needs frontmatter with `title` and `description`.
+- Add every visible page to `docs/docs.json` navigation.
+- Use root-relative internal links without `.mdx` extensions.
+- Use code block language tags.
+- Prefer concise, direct, internal engineering language.
+
+## Validation
+
+When the Mintlify CLI is available, run:
+
+```sh
+source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint validate
+source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint broken-links
+```
+
+Run these from `docs/`. The Mintlify CLI currently rejects Node `25+`, so use Node `20.20.0` for validation and local `mint dev` previews.
+
+If the CLI is unavailable, at least run repository formatting checks and inspect `docs/docs.json` for stale navigation entries.

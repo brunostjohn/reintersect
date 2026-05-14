@@ -1,0 +1,15 @@
+---
+title: "React Native UI package"
+description: "Shared mobile UI package notes."
+---
+
+`packages/ui-react-native` contains shared React Native UI building blocks for `apps/mobile`, plus global NativeWind CSS and a preset entrypoint.
+
+The root entrypoint augments React Native types for `className` and exports components plus `cn`. Component families include mobile primitives such as `Button`, `Card`, `Dialog`, `DropdownMenu`, `Input`, `Select`, `Tabs`, `Text`, and `Tooltip`. Keep story assets and examples near this package when documenting mobile UI behavior.
+
+## Guidelines
+
+- Keep native-specific components separate from Svelte UI components.
+- Prefer Expo-compatible dependencies.
+- Validate changes in `apps/mobile` before changing exports.
+- Document any public component export changes on this page.

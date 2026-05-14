@@ -1,0 +1,24 @@
+---
+title: "Add a UI component"
+description: "How to add reusable Svelte UI components."
+---
+
+Reusable Svelte UI belongs in `packages/ui`; app-specific UI belongs in the owning app.
+
+<Steps>
+  <Step title="Check reuse first">
+    Add to `packages/ui` only when more than one app or feature should share the component.
+  </Step>
+  <Step title="Use Svelte 5 conventions">
+    Use runes, `interface Props`, keyed each blocks, snippets for composition, and `onclick` instead of `on:click`.
+  </Step>
+  <Step title="Follow styling conventions">
+    Use shared Tailwind tokens and existing component patterns.
+  </Step>
+  <Step title="Export intentionally">
+    Package export changes must update `/packages/ui`.
+  </Step>
+  <Step title="Validate consumers">
+    Run typecheck for the package and any app consuming the new component.
+  </Step>
+</Steps>

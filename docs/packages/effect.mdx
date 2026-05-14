@@ -1,0 +1,47 @@
+---
+title: "Effect package"
+description: "Reference for @reintersect/effect services, errors, schema, utilities, client services, and tests."
+---
+
+`packages/effect` provides shared Effect services, errors, schemas, utility functions, and test layers.
+
+## Export surface
+
+- `@reintersect/effect`
+- `@reintersect/effect/services`
+- `@reintersect/effect/clientServices`
+- `@reintersect/effect/errors`
+- `@reintersect/effect/schema`
+- `@reintersect/effect/types`
+- `@reintersect/effect/utils`
+- `@reintersect/effect/test`
+
+## Services
+
+`src/services/index.ts` exports services for Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
+
+Services should expose Effect-returning methods and be provided through layers in apps.
+
+## Client services
+
+`src/clientServices/zeroTxn.ts` defines `TransactionService`, which wraps Zero transaction CRUD operations in Effect APIs and spans. Client and server mutators use this service.
+
+## Errors
+
+Shared tagged errors live under `src/errors`. Use the two-level cause/error pattern for IO-heavy services and simpler tagged errors for small domain failures.
+
+For service IO, define specific cause classes with `Schema.TaggedError`, union them into a cause schema, then wrap them in one exported service error. This keeps Sentry payloads structured and serializable.
+
+## Observability bridge
+
+`src/utils/effectSentry.ts` exposes the Sentry integration that unwraps Effect `FiberFailure` values with `Cause.squash`, so Sentry reports the domain error instead of the fiber wrapper.
+
+## Test layer
+
+`src/testFixtures/testLayer.ts` merges Expo, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Backend and worker tests use these layers instead of real external services.
+
+## Gotchas
+
+- Do not return raw promises from service methods. Return `Effect` values.
+- Keep errors serializable and tagged.
+- Use `Effect.Service` for service definitions and `Layer` composition for runtime wiring.

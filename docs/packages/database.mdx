@@ -1,0 +1,61 @@
+---
+title: "Database package"
+description: "Reference for @reintersect/database exports, Prisma schema, generated clients, and database workflows."
+---
+
+`packages/database` owns the database schema, migrations, generated clients, and database-facing exports.
+
+## Export surface
+
+Package exports include:
+
+- `@reintersect/database`
+- `@reintersect/database/zero`
+- `@reintersect/database/zero/server`
+- `@reintersect/database/zero/internals`
+- `@reintersect/database/zero/drizzle`
+- `@reintersect/database/zero/react`
+- `@reintersect/database/drizzle`
+- `@reintersect/database/drizzle/bun`
+- `@reintersect/database/drizzle/pg`
+- `@reintersect/database/effect`
+- generated Prisma and Zero clients
+
+Update this page when those exports change.
+
+## Prisma schema layout
+
+The root schema is `prisma/schema.prisma`, with domain model files under `prisma/*.prisma`.
+
+Important domains:
+
+- `auth.prisma`: users, sessions, orgs, billing/auth data.
+- `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
+- `reaction.prisma`: reactions.
+- `member.prisma`: members, DMs, conversations, favorites.
+- `notify.prisma`: notifications.
+- `search.prisma`: searches.
+- `oauth.prisma`: OAuth and MCP auth data.
+- `fileUploads.prisma`: file uploads.
+- `waitlist.prisma`: waitlist entries.
+
+## Generators
+
+The schema generates:
+
+- Prisma client in `generatedClient`
+- Zero schema in `generatedZero`
+- Effect Prisma in `generatedEffect`
+- Drizzle schema in `generatedDrizzle`
+
+## Workflows
+
+Use package scripts for Prisma generate, migrate, deploy, seed, studio, and Zero cache dev. Root Turbo tasks depend on database generation before builds, tests, and E2E runs.
+
+The main entrypoint exports Prisma model types, `PrismaClient`, `TeamRole`, generated Effect Prisma services, and seed helpers. The Zero entrypoints re-export `@rocicorp/zero` plus generated schema and React/server integrations. Drizzle entrypoints re-export `drizzle-orm`, generated schema, Redis cache helpers, `EffectCache`, `EffectLogger`, and `PgDrizzle`.
+
+## Gotchas
+
+- Migrations are part of the product contract. Do not edit applied migrations casually.
+- Zero and Drizzle generated files must be kept in sync with Prisma schema changes.
+- E2E uses Docker Postgres. Unit tests use PGlite snapshots.

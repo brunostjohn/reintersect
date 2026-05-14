@@ -1,0 +1,30 @@
+---
+title: "Emails package"
+description: "React Email templates and shared email components."
+---
+
+`packages/emails` contains React Email templates used by backend email flows.
+
+## Templates
+
+| Template | Use |
+| --- | --- |
+| `OTP.tsx` | Login and verification OTP emails. |
+| `MagicLink.tsx` | Magic link authentication emails. |
+| `OrgInvite.tsx` | Workspace invitation emails. |
+| `NewOrgAdmin.tsx` | Workspace admin notification emails. |
+| `EmailShell.tsx` | Shared email layout shell. |
+
+## Shared components
+
+Reusable components live under `packages/emails/src/components`, including `Text.tsx` and `Button.tsx`.
+
+## Development
+
+Run `pnpm --filter @reintersect/emails dev` to start the React Email preview server on port `4000`. Templates are exported from `packages/emails/src/index.ts` and rendered by backend/worker email flows before sending through Resend.
+
+## Rules
+
+- Keep templates deterministic and easy to preview.
+- Do not include secret values or environment-specific URLs directly in templates.
+- Update `/recipes/add-email-template` when adding new conventions.

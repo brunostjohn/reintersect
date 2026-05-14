@@ -1,0 +1,49 @@
+---
+title: "Ports"
+description: "Local development and test port reference."
+---
+
+## Local infrastructure
+
+| Service | Port |
+| --- | --- |
+| Postgres through Toxiproxy | `5432` |
+| Redis Stack | `6379` |
+| Redis Stack UI | `8001` |
+| Meilisearch through Toxiproxy | `7700` |
+| Toxiproxy API | `8474` |
+| Jaeger UI | `16686` |
+| Jaeger OTLP gRPC | `4317` |
+| Jaeger OTLP HTTP | `4318` |
+
+## Local app ports
+
+| Service | Port |
+| --- | --- |
+| Backend | `3000` |
+| Background worker health server | `3001` |
+| Connect service | `3002` |
+| MCP dev server | `4000` |
+| Dashboard dev server | `5173` |
+| Zero cache dev server | `4848` |
+
+## Playwright and test infrastructure
+
+| Service | Port |
+| --- | --- |
+| Test Postgres | `5437` |
+| Test Redis | `6377` |
+| Test Meilisearch | `7707` |
+| Dashboard preview | `5177` |
+| Backend | `3007` |
+| Background worker | `3008` |
+| Zero cache | `4747` |
+
+## Mobile local URLs
+
+| Service | Development | E2E |
+| --- | --- | --- |
+| API | `http://localhost:3000` | `http://localhost:3007` |
+| Dashboard | `http://localhost:5173` | `http://localhost:5177` |
+| Zero | `http://localhost:4848` | `http://localhost:4747` |
+| Meilisearch | `http://localhost:7700` | `http://localhost:7707` |

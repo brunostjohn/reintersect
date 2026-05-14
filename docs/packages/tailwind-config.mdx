@@ -1,0 +1,24 @@
+---
+title: "Tailwind config package"
+description: "Shared Tailwind configuration and brand token reference."
+---
+
+Shared Tailwind configuration lives under `config/` and is consumed by Svelte apps and UI packages.
+
+The package is `@reintersect/tailwind-config`. It exports the shared Tailwind config and `./styles.css`.
+
+## Brand colors
+
+| Token | Value |
+| --- | --- |
+| Primary | `#773AED` |
+| Light accent | `#9068F7` |
+| Dark accent | `#C2B5FD` |
+
+The Tailwind config defines the full `brand.50` through `brand.950` scale. `styles.css` defines light/dark CSS variables and imports Instrument Serif. The shared config also includes Geist Sans usage, `tailwindcss-animate`, a custom `desktop:` variant, and `.drag` / `.no-drag` utilities for desktop shells.
+
+## Guidelines
+
+- Prefer shared tokens over local one-off color values.
+- Keep app-specific layout decisions in apps.
+- Move reusable component styling into `packages/ui` when reused.

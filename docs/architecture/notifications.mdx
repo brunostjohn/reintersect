@@ -1,0 +1,49 @@
+---
+title: "Notifications"
+description: "How realtime, digested, and undigested notification flows work."
+---
+
+Notifications combine product events, persisted notification records, realtime delivery, and digest jobs.
+
+```mermaid
+flowchart LR
+  ProductEvent[Product event] --> Mutator[Server mutator or API]
+  Mutator --> Database[(Database)]
+  Mutator --> Queue[BullMQ notification queue]
+  Queue --> Realtime[Realtime fanout]
+  Database --> DigestJob[Digest background job]
+  DigestJob --> Email[Resend email]
+  Realtime --> Dashboard[Dashboard notification UI]
+```
+
+## Delivery modes
+
+| Mode | Use |
+| --- | --- |
+| Realtime | Immediate in-app updates for active users. |
+| Undigested | Individual notification records that should not wait for a digest. |
+| Digested | Batched notification emails over a digest window. |
+
+## Registered handlers
+
+Notification definitions are registered in `apps/background-jobs/src/notificationsList.ts`:
+
+| Notification | Typical event |
+| --- | --- |
+| `AddedToCircleNotification` | Member added to a circle. |
+| `NewPostNotification` | New post in an accessible circle. |
+| `PostReplyNotification` | Reply to a post. |
+| `PostSubReplyNotification` | Reply to a subscribed post. |
+
+The `Notifications` service in `apps/background-jobs/src/exports/services/notifications.ts` enqueues jobs on `background-jobs#{notifications}`. Realtime fanout publishes through Redis channels shaped as `reintersect::notifications::{memberId}`.
+
+## Realtime endpoint
+
+The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationSchema` with `superjson`, and emits a stream mailbox to connected clients.
+
+## Implementation rules
+
+- Use the notification skill patterns when adding notification types.
+- Keep notification creation inside the same transactional boundary as the product event when correctness depends on it.
+- Add tests for recipient selection and visibility.
+- Update `/recipes/add-notification` when the workflow changes.

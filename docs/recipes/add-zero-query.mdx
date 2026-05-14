@@ -1,0 +1,49 @@
+---
+title: "Add a Zero query"
+description: "How to add a backend Zero query and consume it safely."
+---
+
+Use this recipe when the dashboard needs new synced read data.
+
+<Steps>
+  <Step title="Create the query module">
+    Add or update a file in `apps/backend/src/queries`. Use `defineQuery` with an Effect `Schema.Struct` for args.
+  </Step>
+  <Step title="Use shared helpers">
+    Import auth and relationship helpers from `@/zero/helpers`. Prefer `hasAccess(ctx)` and entity helpers over inline chains.
+  </Step>
+  <Step title="Register the query">
+    Add the module to `apps/backend/src/queries/index.ts` through `defineQueries`.
+  </Step>
+  <Step title="Export the result type">
+    Export `QueryResultType<typeof myQuery>` for frontend consumers when needed.
+  </Step>
+  <Step title="Consume from Svelte">
+    Use the dashboard Zero frontend pattern from `/architecture/zero` and `/architecture/frontend`.
+  </Step>
+</Steps>
+
+```typescript
+import type { QueryResultType } from "@reintersect/database/zero";
+import { Schema } from "effect";
+
+import { builder } from "@/zero/builder";
+import { defineQuery } from "@/zero/effect/query";
+import { bySlug } from "@/zero/helpers";
+
+export const postsInCircle = defineQuery(
+  Schema.Struct({ circleSlug: Schema.String }),
+  ({ args: { circleSlug }, ctx }) =>
+    builder.teamMessageBoardPost
+      .whereExists("team", bySlug(ctx, circleSlug), { scalar: true })
+      .orderBy("createdAt", "desc"),
+);
+
+export type PostsInCircleResult = QueryResultType<typeof postsInCircle>;
+```
+
+## Checks
+
+- Use `{ scalar: true }` only when the subquery returns at most one row.
+- Add tests for authorization-sensitive data.
+- Update docs when a new public query becomes a reusable pattern.

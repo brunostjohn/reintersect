@@ -1,0 +1,82 @@
+---
+title: "Auth and authorization"
+description: "How authentication, workspace membership, and API middleware fit together."
+---
+
+Reintersect uses Better Auth for identity and sessions, then layers workspace membership and billing checks on top of backend APIs and Zero access helpers.
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant Dashboard
+  participant Backend
+  participant BetterAuth
+  participant Database
+  User->>Dashboard: Enter email and OTP
+  Dashboard->>Backend: Auth request
+  Backend->>BetterAuth: Validate credential/session
+  BetterAuth->>Database: Read or update user/session
+  Backend->>Database: Resolve member and workspace
+  Backend-->>Dashboard: Session context
+  Dashboard->>Backend: API or Zero request
+  Backend->>Backend: AuthMiddleware -> OrgMiddleware -> PaidMiddleware
+```
+
+## Core concepts
+
+| Concept | Meaning |
+| --- | --- |
+| User | Auth identity. Use this term for login and account state. |
+| Workspace | User-facing organization container. |
+| Member | User membership inside a workspace. |
+| Team | Database/API term for product circles. |
+| Circle | User-facing name for teams. |
+
+## Middleware stack
+
+| Middleware | Responsibility |
+| --- | --- |
+| `AuthMiddleware` | Require a valid session and expose user identity. |
+| `OrgMiddleware` | Resolve active workspace/member context. |
+| `PaidMiddleware` | Gate paid-only backend capabilities. |
+
+## Better Auth wiring
+
+The main auth configuration lives in `apps/backend/src/auth/better-auth.ts` and is mounted at `/auth/*` from `apps/backend/src/routes/additional.ts`.
+
+| Plugin | Use |
+| --- | --- |
+| `expo()` | Expo/mobile auth integration. |
+| `electron()` | Desktop deep-link auth integration. |
+| `mcp(...)` | OAuth/MCP auth flow for `apps/mcp`. |
+| `organization(...)` | Workspace membership, roles, invitations, and org-scoped auth. |
+| `stripePlugin(...)` | Organization subscription and Stripe customer integration. |
+| `emailOTP(...)` | OTP login flow. Dev and Playwright use `111111`; the static demo OTP is `235678`. |
+| `waitlistPlugin()` | `POST /auth/waitlist/add` for waitlist access checks. |
+| `customSession(...)` | Adds workspace/member/session context used by clients and middleware. |
+
+The backend also serves OAuth metadata routes:
+
+- `/.well-known/oauth-authorization-server`
+- `/.well-known/oauth-authorization-server/auth`
+- `/.well-known/oauth-protected-resource`
+- `/.well-known/oauth-protected-resource/auth`
+
+## Session and cache behavior
+
+Sessions last `365` days and update every `3` hours. Better Auth secondary storage uses Redis. Important cache keys include:
+
+| Key shape | Use |
+| --- | --- |
+| `reintersect::{better-auth}::member::{userId}::{orgId}` | Cached member lookup for session enrichment. |
+| `reintersect::{better-auth}::lastOrg::{userId}` | Last active workspace for the user. |
+| `reintersect::{better-auth}::organization::{userId}::{referenceId}` | Org authorization cache. |
+| `reintersect::{orgForUser}::{orgId}::{userId}` | `OrgMiddleware` workspace/member context cache. |
+
+## Authorization in Zero
+
+Zero queries and mutators should rely on shared helpers from `apps/backend/src/zero/helpers`. Prefer `hasAccess(ctx)`, `isMember(ctx)`, and entity-specific helpers over inline auth chains.
+
+## Local login
+
+Development and Playwright use OTP `111111`. See `/reference/test-accounts` for the seeded test users.

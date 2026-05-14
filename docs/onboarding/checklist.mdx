@@ -1,0 +1,52 @@
+---
+title: "Onboarding checklist"
+description: "Day-one checklist for getting productive in the Reintersect monorepo."
+---
+
+Use this checklist when setting up a new machine or onboarding a new engineer.
+
+## Access
+
+| Need | Why |
+| --- | --- |
+| GitHub repository access | Clone the monorepo, push branches, and open stacked PRs. |
+| Infisical access | Run backend, worker, MCP, and mobile builds with the correct secrets. |
+| Sentry access | Debug backend, dashboard, desktop, mobile, worker, and MCP errors. |
+| Axiom access | Inspect traces and Pino logs for instrumented services. |
+| Expo access | Trigger and inspect EAS builds for `apps/mobile`. |
+| Stripe dashboard access | Inspect billing behavior and webhook deliveries. |
+
+## Machine setup
+
+<Steps>
+  <Step title="Install runtime tools">
+    Install Node through `nvm`, Bun, pnpm, Docker Desktop, Infisical CLI, Graphite CLI, and the Mintlify CLI.
+  </Step>
+  <Step title="Install dependencies">
+    Run `pnpm install` from the repository root.
+  </Step>
+  <Step title="Start infrastructure">
+    Run `pnpm containers:reset` to start Postgres, Redis Stack, Meilisearch, Toxiproxy, and Jaeger, then seed data and configure Meilisearch.
+  </Step>
+  <Step title="Run the app stack">
+    Use package scripts from the root or targeted `pnpm --filter` commands. Backend tests use Infisical and PGlite; E2E starts its own test services.
+  </Step>
+  <Step title="Validate the setup">
+    Run `pnpm typecheck`, then run a targeted app or package test before starting feature work.
+  </Step>
+</Steps>
+
+## First tasks
+
+- Read `/quickstart`, `/development`, and `/repo-map`.
+- Read `/agents` before delegating broad exploration or implementation to opencode subagents.
+- Read `/engineering/standards` before editing TypeScript or Svelte.
+- Use `/recipes/add-zero-query` and `/recipes/add-zero-mutator` for dashboard data work.
+- Use `/operations/observability` before debugging production behavior.
+
+## Done criteria
+
+- You can run root `pnpm install` successfully.
+- You can start local infrastructure with Docker.
+- You can run a targeted package test.
+- You can preview docs with `nvm use 20.20.0 && mint dev` from `docs/`.

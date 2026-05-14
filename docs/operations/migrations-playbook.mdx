@@ -1,0 +1,31 @@
+---
+title: "Migrations playbook"
+description: "How to plan and review database migrations safely."
+---
+
+Database migrations are operational changes. Review them separately from application code.
+
+## Safe migration pattern
+
+<Steps>
+  <Step title="Additive change">
+    Add nullable columns, new tables, or indexes without breaking old code.
+  </Step>
+  <Step title="Backfill">
+    Backfill with a script or job when existing data needs values.
+  </Step>
+  <Step title="Read/write switch">
+    Deploy app code that reads or writes the new shape.
+  </Step>
+  <Step title="Cleanup">
+    Remove old columns or behavior in a later deploy after verifying no callers remain.
+  </Step>
+</Steps>
+
+## Review checklist
+
+- Does the migration lock large tables?
+- Is there a rollback path?
+- Does Zero sync need schema updates?
+- Do tests and seed data still work?
+- Are indexes aligned with new query paths?

@@ -1,0 +1,60 @@
+---
+title: "Background jobs app"
+description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Retool RPC, runtime, and deployment."
+---
+
+`apps/background-jobs` is a Bun + Effect worker. It runs a health server, BullMQ jobs, notification processing, and Retool RPC endpoints.
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `src/index.ts` | Entrypoint. Starts health server and worker layers. |
+| `src/instrument.ts` | Sentry and OpenTelemetry initialization. |
+| `src/jobsList.ts` | Registered jobs. |
+| `src/notificationsList.ts` | Registered notification handlers. |
+| `src/lib/jobs/createJob.ts` | Job definition helper. |
+| `src/lib/notifications` | Notification creation helpers. |
+| `src/retoolRpc` | Retool RPC transport and schema helpers. |
+| `src/rpcs` | Waitlist RPC implementations. |
+| `src/exports/index.ts` | Package export surface. |
+
+## Registered jobs
+
+- `AddCommentToMeilisearch`
+- `CreateAISummaryAndNotify`
+- `DeletedFileCleanup`
+- `PendingFileCleanup`
+- `RecomputeTopCommenters`
+- `ReindexPostInMeilisearch`
+- `RemoveNotifications`
+- `SendVerificationOTP`
+- `SendOrgInviteEmail`
+- `SendWaitlistEmail`
+- `SendMagicLinkEmail`
+
+## Registered notifications
+
+- `AddedToCircleNotification`
+- `NewPostNotification`
+- `PostReplyNotification`
+- `PostSubReplyNotification`
+
+## Exports
+
+The package exports root APIs, errors, services, and test helpers:
+
+- `@reintersect/background-jobs`
+- `@reintersect/background-jobs/errors`
+- `@reintersect/background-jobs/services`
+- `@reintersect/background-jobs/test`
+
+## Deployment
+
+`build.ts` compiles Bun binaries for `linux-amd64` and `linux-arm64` into `app-dist/linux-${arch}/background-jobs`. The Docker image is distroless. Push workflow uploads Sentry sourcemaps to `background-tasks`, pushes `ghcr.io/reintersect/worker`, and redeploys Railway.
+
+## Gotchas
+
+- The worker health server listens on `3001`, or `3008` under Playwright.
+- BullMQ queue names use braces for Redis cluster slotting.
+- Instrumentation short-circuits under `VITEST` and `IN_PLAYWRIGHT`.

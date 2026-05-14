@@ -1,0 +1,65 @@
+---
+title: "Workflows"
+description: "Build, codegen, deploy, package, and Git workflows used across the monorepo."
+---
+
+## Turbo task graph
+
+`turbo.json` defines the repository task graph. Important behavior:
+
+- `build` depends on `codegen` and upstream `codegen`.
+- `test` and `typecheck` depend on generated artifacts.
+- `dev` and `dev:zero` are persistent and uncached.
+- deploy tasks pass through Infisical and provider credentials.
+- desktop make/package/publish tasks depend on the dashboard build.
+- MCP has a special `@reintersect/mcp#build` override.
+
+## Codegen
+
+Run codegen when database schema, package exports, generated package files, or Zero artifacts change.
+
+```sh
+pnpm codegen
+```
+
+For database-specific changes, use package database scripts so Prisma, Zero, Drizzle, and Effect Prisma outputs stay aligned.
+
+## Builds
+
+Use root `pnpm build` for cross-cutting changes. Use package filters for local changes.
+
+```sh
+pnpm --filter @reintersect/tiptap build
+pnpm --filter @reintersect/ui build
+```
+
+## Graphite and commits
+
+Prefer Graphite (`gt`) for branch and stack workflows. Commit messages are Conventional Commits and commitlint-enforced. Pre-commit runs Biome over staged files.
+
+Use `/agents/workflow` when coordinating larger changes with opencode, subagents, skills, or MCP-backed production lookups.
+
+## Deploy tasks
+
+Root deploy tasks are environment-specific Turbo tasks:
+
+| Task | Branch/context | Notes |
+| --- | --- | --- |
+| `pnpm run deploy:dev` | `dev` branch deploys | Uses `APP_DEPLOYMENT_ENV=dev` and dev provider/database variables in CI. |
+| `pnpm run deploy:prod` | `main` branch deploys | Uses `APP_DEPLOYMENT_ENV=production` and production provider/database variables in CI. |
+
+`.github/workflows/push.yml` deploys backend, worker, MCP, monorepo resources, and desktop publishing on pushes to `main` and `dev`.
+
+## Package export changes
+
+When changing exports:
+
+1. Update package source barrels.
+2. Update `package.json` exports.
+3. Update build/codegen config if the package generates exports.
+4. Run package build/typecheck.
+5. Update the relevant docs under `/packages`.
+
+## Dependency cleanup
+
+Use `pnpm knip` to find unused files, dependencies, and exports. Do not remove generated files or package exports without checking consumers.

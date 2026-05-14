@@ -1,0 +1,41 @@
+---
+title: "Memory and AGENTS.md"
+description: "How agents should use persistent memory and instruction files in Reintersect."
+---
+
+`AGENTS.md` files are instructions. Memory is durable project context. Use both carefully.
+
+## Instruction hierarchy
+
+Read the closest applicable instruction file before editing. The root `AGENTS.md` covers repository-wide standards. `docs/AGENTS.md` adds Mintlify and terminology rules for documentation work.
+
+When instructions conflict, follow the more specific file for files under its directory unless a higher-priority system or user instruction says otherwise.
+
+## Memory rules
+
+- Recall memory at the start of a session and before answering project questions.
+- Store each memory as one detailed line to avoid merge conflicts.
+- Do not store memory automatically.
+- Store memory only when the user explicitly asks or approves at the end of a task.
+- If new information contradicts existing memory, ask before replacing it.
+
+## Good memory candidates
+
+| Type | Example |
+| --- | --- |
+| `decision` | Architecture decisions that future agents must not re-litigate. |
+| `learning` | Non-obvious codebase discoveries with file references. |
+| `preference` | User or project preferences not already documented. |
+| `blocker` | Known issues that affect future work. |
+| `context` | Stable operational facts such as validation requirements. |
+| `pattern` | Reusable implementation patterns with file references. |
+
+## End-of-task prompt
+
+When the task reveals durable information, ask a specific question:
+
+```text
+Would you like me to remember that Mintlify validation must run under Node 20.20.0 from docs/ because the CLI rejects Node 25+?
+```
+
+Do not ask to remember broad summaries when the fact is already in `AGENTS.md` or `docs/`.

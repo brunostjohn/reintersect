@@ -1,0 +1,44 @@
+---
+title: "Mobile app"
+description: "Reference for apps/mobile: Expo Router, auth, Zero, Sentry, EAS, and runtime behavior."
+---
+
+`apps/mobile` is the Expo React Native app. It uses Expo Router, NativeWind, Better Auth, Zero, Sentry React Native, React Query, FlashList, and RivetKit client bindings.
+
+## Identity
+
+| Field | Value |
+| --- | --- |
+| Expo owner | `reintersect` |
+| Expo slug | `reintersect` |
+| App full name | `@reintersect/reintersect` |
+| EAS project ID | `db64070f-5257-4375-bff9-8463cc431832` |
+| Bundle/package ID | `com.reintersect.mobile` |
+| Updates URL | `https://u.expo.dev/db64070f-5257-4375-bff9-8463cc431832` |
+
+## Key files
+
+| Path | Purpose |
+| --- | --- |
+| `entry.js` | Package main entry. |
+| `app/_layout.tsx` | Root app layout, Sentry init, fonts, auth/org/subscription guards. |
+| `lib/auth.ts` | Better Auth client setup. |
+| `lib/constants.ts` | Environment-dependent URLs and constants. |
+| `lib/rivet.ts` | Rivet client setup. |
+| `lib/sentry.ts` | Sentry React Native options. |
+| `components/zero/ZeroList.tsx` | Mobile Zero list helper. |
+| `app.json` | Expo config, plugins, Sentry, bundle IDs. |
+| `eas.json` | EAS build and submit profiles. |
+| `.eas/workflows` | EAS workflow YAML files. |
+
+## Route groups
+
+- `app/login.tsx`, `otp.tsx`, `waitlist.tsx`, `onboarding.tsx`, `pick-org.tsx`, `subscription.tsx` for auth and setup.
+- `app/(app)/index.tsx`, messages, notifications, search, circle, and conversation routes for authenticated app screens.
+
+## Gotchas
+
+- `postinstall` runs a workspace Turbo build on Darwin/Linux unless `EXPO_IN_EAS` is set.
+- `lib/constants.ts` switches local/E2E URLs with `EXPO_IN_E2E`; production URLs use `EXPO_APP_STAGE`.
+- Root layout currently has custom session fields that require TypeScript suppression.
+- `ZeroList` uses an increasing-limit pagination pattern rather than cursor continuation.

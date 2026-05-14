@@ -1,0 +1,47 @@
+---
+title: "Files and assets"
+description: "How uploaded files, static assets, and object storage are organized."
+---
+
+Backend file flows use S3-compatible object storage, currently wired through Cloudflare R2-style environment variables.
+
+## Backend APIs
+
+| API | Route | Detail |
+| --- | --- | --- |
+| `FileApi` | `POST /files/upload` | Uploads to the `aphrodite` bucket under `${org.id}/files/${fileId}` and records `fileUpload` metadata. |
+| `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a download URL. |
+| `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. |
+| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. |
+
+Upload and download routes enforce a `2GB/hour/member` rate limit. Signed URLs expire after `7` days.
+
+## Buckets and access
+
+| Bucket alias | Behavior |
+| --- | --- |
+| `apollo` | Public/CDN-style object URLs. |
+| `aphrodite` | Private signed S3-compatible URLs. |
+
+`hasAccessToFile` in `apps/backend/src/utils/fileUploadAccess.ts` supports files attached to `Message`, `Post`, and `Comment`. A member can also access their own unassociated uploads before attachment.
+
+## Environment variables
+
+| Variable | Use |
+| --- | --- |
+| `R2_ACCESS_KEY_ID` | Object storage access key id. |
+| `R2_SECRET_ACCESS_KEY` | Object storage secret access key. |
+| `R2_ENDPOINT` | S3-compatible endpoint. |
+| `APOLLO_BUCKET_NAME` | Public/CDN bucket name. |
+| `APHRODITE_BUCKET_NAME` | Private file bucket name. |
+
+## Rules
+
+- Backend code owns signed URL or upload authorization logic.
+- Browser code should never receive object storage credentials.
+- Store durable metadata in the database, not only in object keys.
+- Use stable object key conventions that include workspace or entity ownership when possible.
+
+## Documentation updates
+
+Update this page when adding new upload surfaces, changing object key conventions, or changing storage providers.

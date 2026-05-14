@@ -1,0 +1,43 @@
+---
+title: "Realtime and RPC"
+description: "Realtime communication patterns across dashboard, backend, Zero, and actor services."
+---
+
+Realtime behavior is split across Zero sync, backend RPC or stream endpoints, notification fanout, and actor-backed workflows.
+
+```mermaid
+flowchart TD
+  Dashboard[Dashboard SvelteKit app]
+  ZeroClient[Zero client]
+  Backend[Backend HTTP API]
+  ZeroCache[Zero cache]
+  Worker[Background jobs]
+  Actors[Rivet actors]
+  Dashboard --> ZeroClient
+  ZeroClient --> ZeroCache
+  Dashboard --> Backend
+  Backend --> Worker
+  Backend --> Actors
+  Worker --> Backend
+```
+
+## Patterns
+
+| Pattern | Use |
+| --- | --- |
+| Zero sync | Offline-friendly query and mutation data. |
+| Backend HTTP | Command-style APIs and proxy endpoints. |
+| HTTP RPC | `/rpc/workspace`, `/rpc/invite`, `/rpc/member`, and `/rpc/organisation`. |
+| WebSocket RPC | `/wsrpc/notifications` for streamed notification delivery. |
+| NDJSON or stream endpoints | Long-running or incremental server responses. |
+| Rivet actors | Stateful actor workflows and coordination. |
+| Background jobs | Delayed or fanout work that should survive requests. |
+
+## Rules
+
+- Prefer Zero for app data that belongs in the sync model.
+- Prefer backend HTTP for operations that require server-only credentials.
+- Prefer background jobs for expensive or retryable fanout.
+- Prefer actors for stateful coordination that should not live in one request.
+
+`apps/backend/src/rpc.ts` owns RPC routing. Notification streaming uses Redis pub/sub and `NotificationRPCLive` in `apps/backend/src/routes/notifications.ts`.

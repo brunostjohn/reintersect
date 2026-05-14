@@ -1,0 +1,96 @@
+---
+title: "Engineering standards"
+description: "Code style, naming, Effect, Svelte, Zero, testing, and package standards for Reintersect."
+---
+
+## Formatter and linting
+
+Biome is the formatter and linter. Indentation is two spaces, line width is 100, semicolons are always used, and line endings are LF.
+
+Do not introduce ESLint or Prettier.
+
+## Custom lint rules
+
+Custom GritQL plugins live under `lints/` and are wired from `biome.jsonc`.
+
+| Rule | Enforces |
+| --- | --- |
+| `use-absolute-imports` | Use `@/` absolute imports instead of relative imports where configured. |
+| `enforce-pascal-case-types` | Type aliases, interfaces, and classes use PascalCase. |
+| `enforce-screaming-snake-constants` | Exported primitive constants use `SCREAMING_SNAKE_CASE`. |
+| `enforce-camel-case` | Function names and `let`/`var` names use camelCase. |
+| `enforce-effect-pascal-case` | Effect layers, groups, schemas, RPCs, jobs, and notifications use PascalCase values. |
+| `no-data-tagged-error` | Prefer `Schema.TaggedError` over `Data.TaggedError`. |
+| `enforce-zero-camel-case` | Zero query and mutator members use camelCase. |
+| `enforce-actor-camel-case` | Rivet actor names use camelCase. |
+| `no-export-let` | Ban legacy Svelte `export let`. |
+| `no-inline-object-types` | Warn on function parameter inline object types with three or more props. |
+| `no-svelte-hooks-in-derived` | Ban hooks inside `$derived`. |
+| `no-svelte-hooks-in-effect` | Ban hooks inside `$effect`. |
+| `no-svelte-hooks-in-blocks` | Ban hooks inside blocks. |
+| `no-svelte-hooks-in-ternary` | Ban hooks inside ternaries. |
+| `no-svelte-hooks-in-non-svelte-ts` | Ban Svelte hooks in non-Svelte TypeScript. |
+| `no-svelte-hooks-outside-constructor` | Keep hooks in valid component/store construction context. |
+| `dont-fucking-async-in-onmount` | Ban async `onMount` callbacks. |
+
+## Imports
+
+Biome enforces strict import grouping:
+
+1. Type imports.
+2. Node built-ins with `node:`.
+3. External packages.
+4. Svelte framework imports.
+5. Effect framework imports.
+6. Workspace packages.
+7. SvelteKit aliases.
+8. `@/` path aliases.
+9. Relative imports.
+
+## Exports
+
+- Use named exports.
+- Default exports are banned except where tooling requires them.
+- Barrel files should use `export * from "./module"`.
+- Package export changes must update docs under `/packages`.
+
+## TypeScript
+
+- Prefer interfaces for object shapes.
+- Use type aliases for unions, intersections, primitives, mapped types, and utility-composed types.
+- Do not use enums; use unions or `as const` objects.
+- Avoid inferrable annotations.
+- Avoid nested ternaries.
+- Destructure object/array access where it improves clarity.
+- Await or return all promises.
+
+## Effect
+
+- Use `Effect.fn` with generator functions for effectful logic.
+- Define reusable dependencies with `Effect.Service` and layers.
+- Wrap fallible async work with `Effect.tryPromise`.
+- Wrap fallible sync work with `Effect.try`.
+- Use tagged errors and serializable causes.
+- Add spans around IO boundaries and important domain operations.
+
+## Svelte
+
+- Use Svelte 5 runes.
+- Prefer `$derived` over `$effect` for computed state.
+- Use `onclick`, not `on:click`.
+- Use `interface Props` and `$props()`.
+- Use snippets instead of slots.
+- Key every `{#each}` block.
+
+## Zero
+
+- Define queries with `defineQuery` and Effect Schema args.
+- Prefer helpers from `apps/backend/src/zero/helpers`.
+- Use scalar subqueries only when uniqueness is guaranteed.
+- Keep client mutators optimistic and server mutators authoritative.
+
+## Documentation
+
+Update docs when changes affect exports, architecture, workflows, tests, public entrypoints, or onboarding context. If a discovery would help the next engineer avoid a bug or bad assumption, write it down.
+
+Use `/agents/code-attitudes` for agent-specific code review and implementation expectations.

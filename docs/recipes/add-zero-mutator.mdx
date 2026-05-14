@@ -1,0 +1,50 @@
+---
+title: "Add a Zero mutator"
+description: "How to add offline-aware client and server Zero mutations."
+---
+
+Zero mutators use a two-tier pattern: client mutators for optimistic local changes and server mutators for authoritative validation and side effects.
+
+<Steps>
+  <Step title="Define the schema">
+    Validate args with Effect Schema. Keep the shape explicit and stable.
+  </Step>
+  <Step title="Implement the client mutator">
+    Apply local optimistic changes only when they match server behavior.
+  </Step>
+  <Step title="Implement the server mutator">
+    Use `Effect.fn`, session context, transaction services, and shared auth helpers.
+  </Step>
+  <Step title="Register the mutator">
+    Add it to the mutator index for the owning domain.
+  </Step>
+  <Step title="Test both authorization and persistence">
+    Cover forbidden users, invalid IDs, and successful writes.
+  </Step>
+</Steps>
+
+## Rules
+
+- Server mutators are the source of truth.
+- Do not trust client state for authorization.
+- Wrap external side effects in Effect errors.
+- Put retryable side effects in background jobs when request latency or reliability matters.
+
+## Server pattern
+
+Server mutators should use the established `Effect.fn` shape:
+
+```ts
+Effect.fn("post.create.server")(function* ({ args, ctx }) {
+  const tx = yield* TransactionService;
+
+  yield* assertCuid(args.id);
+  yield* tx.mutate.post.insert({
+    id: args.id,
+    authorId: ctx.memberId,
+    orgId: ctx.orgId,
+  });
+});
+```
+
+Schedule expensive side effects through the deferred/background-job pattern after durable writes exist. See `apps/backend/src/mutations/server/post.ts` for post creation scheduling `create-ai-summary-and-notify`.

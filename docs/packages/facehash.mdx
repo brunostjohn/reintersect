@@ -1,0 +1,16 @@
+---
+title: "Facehash package"
+description: "Reference notes for facehash utilities."
+---
+
+`packages/facehash` contains shared utilities for deterministic avatar generation. It exports a Svelte `Facehash` component, core hashing helpers, face component/types, and a SvelteKit handler.
+
+## SvelteKit handler
+
+`toFacehashHandler(options)` in `packages/facehash/src/lib/sveltekit/handler.ts` returns SVG avatar responses. It requires a `name` query param and supports `size`, `variant`, `showInitial`, and `colors`. The default cache header is `public, max-age=31536000, immutable`.
+
+## Guidelines
+
+- Treat output stability as product behavior if generated values are persisted or displayed to users.
+- Add tests for deterministic behavior.
+- Document export changes in this package reference page.

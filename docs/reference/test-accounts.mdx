@@ -1,0 +1,23 @@
+---
+title: "Test accounts"
+description: "Seeded users and local authentication values used in tests."
+---
+
+## Users
+
+| Role | Email |
+| --- | --- |
+| Admin | `brunost.john@icloud.com` |
+| User | `fabia@reintersect.com` |
+
+## OTP
+
+Use `111111` for development and Playwright login flows.
+
+## Playwright storage state
+
+Dashboard E2E tests log in these users during setup and write storage state under `apps/dashboard/e2e/.auth`.
+
+## Safety
+
+These are internal development identifiers, not secret values. Do not document passwords, real tokens, or production session values.

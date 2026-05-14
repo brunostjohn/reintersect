@@ -1,0 +1,73 @@
+---
+title: "Testing"
+description: "Unit, Effect, PGlite, Playwright E2E, and test fixture conventions."
+---
+
+## Test framework
+
+Vitest is used for unit tests. Effect tests use `@effect/vitest`. Playwright is used for E2E tests.
+
+## Test files
+
+- Unit tests are colocated with source as `feature.test.ts`.
+- E2E specs live under `apps/dashboard/e2e` and use `*.spec.ts`.
+
+## Backend tests
+
+Backend tests use PGlite for in-memory PostgreSQL and do not require Docker for unit tests. Fixtures under `apps/backend/src/__test__` provide database setup, PGlite Zero compatibility, transactions, server mutator layers, ZQL helpers, assertions, and file upload helpers.
+
+Effect tests should use generator style and layers:
+
+```ts
+it.effect(
+  "validates input",
+  Effect.fn(function* () {
+    const result = yield* runMutator(...).pipe(Effect.exit);
+    expect(result).toStrictEqual(...);
+  }, Effect.provide(createServerTestLayer({ seed: true }))),
+);
+```
+
+## E2E tests
+
+Playwright launches five services:
+
+- Docker containers from `compose.test.yml`
+- dashboard preview on `5177`
+- backend on `3007`
+- background worker on `3008`
+- Zero cache on `4747`
+
+Auth setup logs in admin and user accounts with OTP `111111` and stores auth state under `apps/dashboard/e2e/.auth`.
+
+## E2E fixtures
+
+Import from `$e2e/fixtures`. Helpers create and clean up circles, posts, reactions, messages, members, uploads, onboarding state, workspace settings, and users.
+
+Use cleanup-returning helpers and call cleanup at the end of tests.
+
+Common helpers include `makeCircle`, `makePost`, `makeComment`, `makeThreadReply`, `makePostReaction`, `makeCommentReaction`, `sendMessage`, `navigateToPerson`, `addMemberToCircle`, `removeMemberFromCircle`, `setCircleMemberRole`, `createTestUser`, `createTestWorkspace`, `inviteMemberToWorkspace`, `uploadAndCropImage`, and `fillEditor`.
+
+## Selector priority
+
+1. `data-testid` via `testIdProps`.
+2. `svelte=ComponentName` custom selector.
+3. ARIA role/name.
+4. Label or placeholder.
+5. CSS selector.
+
+Example custom Svelte selector:
+
+```ts
+const postPreview = page
+  .locator("svelte=MessageBoardPostPreview")
+  .filter({ hasText: postTitle });
+
+await postPreview.locator("svelte=PostActionsDropdown").click();
+```
+
+## Gotchas
+
+- `svelte=` works only with `VITE_PLAYWRIGHT=true` and Svelte dev metadata.
+- Some components render fragments or library internals and cannot be found by filename.
+- Use explicit waits and assertions. Avoid arbitrary sleeps unless documenting a Zero sync limitation.

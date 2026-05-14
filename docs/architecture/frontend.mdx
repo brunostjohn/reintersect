@@ -1,0 +1,60 @@
+---
+title: "Frontend architecture"
+description: "SvelteKit, Svelte 5, Tailwind, UI package, app shell, and frontend data patterns."
+---
+
+The main frontend is `apps/dashboard`, a SvelteKit 5 SPA with Svelte runes, shared Tailwind styling, shared UI components, Better Auth, Zero, TanStack Query, and product integrations.
+
+## Dashboard layout stack
+
+`apps/dashboard/src/routes/+layout.svelte` provides global app infrastructure:
+
+- shared Tailwind CSS from `@reintersect/tailwind-config/styles.css`
+- TanStack `QueryClientProvider`
+- `RegistryProvider` from `@reintersect/effect-atom-svelte`
+- `NuqsAdapter`
+- global `Toaster` and tooltip provider
+- update prompts and desktop environment integration
+- devtools outside Playwright
+
+`apps/dashboard/src/routes/(app)/+layout.svelte` provides the authenticated app shell:
+
+- `AuthGuard`
+- `ZeroInit`
+- upload provider
+- composer and sidebars
+- Intercom, FeatureBase, tracking, and notifier integrations
+- `svelte:boundary` with Sentry capture
+- `#main-content` scroll container used by the Zero virtualizer
+
+## Svelte conventions
+
+- Use Svelte 5 runes: `$state`, `$derived`, `$effect`, `$props`, `$bindable`.
+- Prefer `$derived` for computed values.
+- Use `onclick`, not deprecated `on:click`.
+- Define component props with `interface Props` and `const { ... }: Props = $props()`.
+- Move complex component state into class-based stores when state grows beyond a few fields.
+- Use snippets with `{#snippet}` and `{@render}` instead of slots.
+- Key each blocks with stable IDs.
+
+## Shared UI
+
+`packages/ui` owns shared Svelte components and hooks. Apps should import from `@reintersect/ui`, `@reintersect/ui/components`, `@reintersect/ui/utils`, `@reintersect/ui/emoji`, or `@reintersect/ui/emojiPicker` rather than reaching into source files.
+
+## Styling
+
+`config/tailwind-config` provides the shared preset. Brand colors are purple-based (`brand.50` through `brand.950`) with primary `#773AED`, shared CSS variables, Geist Sans, Instrument Serif, and custom `desktop:` variant for Electron styles.
+
+Dashboard and landing import the shared CSS in root layouts. Their local `src/app.css` files only import Tailwind layers.
+
+## Playwright selectors
+
+Preferred selector order:
+
+1. `data-testid` from `testIdProps("id")`
+2. `svelte=ComponentName` custom selector
+3. ARIA role/name selectors
+4. labels/placeholders
+5. CSS as last resort
+
+`testIdProps` emits attributes only when `VITE_PLAYWRIGHT=true`. The custom `svelte=` selector depends on Svelte dev metadata and can fail for fragments or third-party components.

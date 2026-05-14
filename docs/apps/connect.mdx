@@ -1,0 +1,12 @@
+---
+title: "Connect app"
+description: "Notes for the connect application workspace."
+---
+
+`apps/connect` is a separate application workspace in the monorepo. Treat it as its own app boundary when changing routes, builds, or dependencies.
+
+## Guidelines
+
+- Keep app-specific UI, routes, and configuration inside `apps/connect`.
+- Move shared logic into packages only when another app actually consumes it.
+- Update this page when the app gains new runtime, deployment, or observability requirements.

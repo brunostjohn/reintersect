@@ -1,0 +1,36 @@
+---
+title: "Add an MCP tool"
+description: "How to add MCP tools or widgets safely."
+---
+
+MCP server work must follow the `mcp-apps-builder` skill and existing `apps/mcp` factories.
+
+<Warning>
+Load the `mcp-apps-builder` skill before changing `server.tool()`, resources, prompts, widgets, or MCP middleware.
+</Warning>
+
+<Steps>
+  <Step title="Find the existing factory pattern">
+    Prefer `createEffectTool`, `createEffectPrompt`, or `createEffectResourceTemplate` patterns over raw handlers. Use `apps/mcp/src/tools/getWorkspaces.ts` as the tool reference.
+  </Step>
+  <Step title="Define schema and permissions">
+    Validate all inputs and enforce session or workspace permissions before side effects.
+  </Step>
+  <Step title="Instrument failures">
+    Use existing Sentry capture and Effect error patterns.
+  </Step>
+  <Step title="Add widget code only when needed">
+    Keep React widget state small and avoid exposing secrets through widget props.
+  </Step>
+  <Step title="Document the surface">
+    Update `/apps/mcp` with tool name, purpose, inputs, and operational notes.
+  </Step>
+</Steps>
+
+## Tool checklist
+
+- Add the tool module under `apps/mcp/src/tools`.
+- Register it through `apps/mcp/src/tools/index.ts` so the side-effect import in `src/index.ts` loads it.
+- Use `returnWidget` only when a graphical widget helps the caller.
+- Keep widget props small and derived from authorized data.
+- Update `/apps/mcp` with the tool name, args, pagination behavior, and widget name.

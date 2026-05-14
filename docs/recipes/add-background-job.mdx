@@ -1,0 +1,40 @@
+---
+title: "Add a background job"
+description: "How to add BullMQ jobs in the background worker."
+---
+
+Use background jobs for delayed, retryable, expensive, or fanout work.
+
+<Steps>
+  <Step title="Pick the job boundary">
+    Keep request-critical writes in the request transaction. Move retries, fanout, and external calls to the job.
+  </Step>
+  <Step title="Define payload schema">
+    Keep payloads small and stable. Pass IDs, not whole records.
+  </Step>
+  <Step title="Implement the worker handler">
+    Use Effect services, typed errors, and spans. Do not let external SDK errors leak unwrapped.
+  </Step>
+  <Step title="Enqueue from the producer">
+    Enqueue only after required durable state exists.
+  </Step>
+  <Step title="Test idempotency">
+    Jobs can retry. Design handlers so duplicate execution is safe.
+  </Step>
+</Steps>
+
+## Registration points
+
+| File | Use |
+| --- | --- |
+| `apps/background-jobs/src/lib/jobs/createJob.ts` | Job factory and shared worker pattern. |
+| `apps/background-jobs/src/jobsList.ts` | Register the job so the worker runs it. |
+| `apps/background-jobs/src/queue.ts` | Shared BullMQ queue `{reintersect-background-jobs}` and OTel setup. |
+
+Use existing jobs such as `CreateAISummaryAndNotify`, `AddCommentToMeilisearch`, and `ReindexPostInMeilisearch` as references.
+
+## Related docs
+
+- `/apps/background-jobs`
+- `/architecture/notifications`
+- `/operations/observability`

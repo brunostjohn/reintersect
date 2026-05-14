@@ -1,0 +1,101 @@
+---
+title: "Zero architecture"
+description: "How Reintersect uses Zero queries, mutators, helpers, caching, and frontend bindings."
+---
+
+Zero provides offline-first sync for dashboard and mobile clients.
+
+```mermaid
+sequenceDiagram
+  participant Client as Dashboard or mobile
+  participant Zero as Zero client/cache
+  participant Backend as Backend Zero bridge
+  participant ServerMutator as Server mutator
+  participant DB as Postgres
+  Client->>Zero: Subscribe to registered query
+  Zero->>Backend: Query with session context
+  Backend->>DB: Read through generated schema and helpers
+  Backend-->>Zero: Synced result
+  Client->>Zero: Run client mutator
+  Zero-->>Client: Optimistic state
+  Zero->>ServerMutator: Push mutation
+  ServerMutator->>DB: Validate, authorize, write
+  ServerMutator-->>Zero: Commit or reject
+```
+
+## Backend exports
+
+`apps/backend/src/zero/index.ts` exports:
+
+- `schema`
+- `builder`
+- `queries`
+- `mutators`
+- session context shape `{ memberId, orgId, userId }`
+
+`apps/backend/src/zero/schema.ts` wraps generated Zero schema and disables legacy queries/mutators. `builder.ts` creates the typed query builder.
+
+## Queries
+
+Queries live in `apps/backend/src/queries` and are registered in `apps/backend/src/queries/index.ts` through `defineQueries`.
+
+Registered modules:
+
+- `circles`
+- `orgs`
+- `people`
+- `posts`
+- `searches`
+- `notifications`
+- `replies`
+
+Every query uses `defineQuery` from `apps/backend/src/zero/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
+
+```ts
+export const meMember = defineQuery(Schema.Struct({}), ({ ctx }) =>
+  builder.member.where("id", "=", ctx.memberId).one(),
+);
+```
+
+## Mutators
+
+Client mutators live in `apps/backend/src/mutations/client`. Server overrides live in `apps/backend/src/mutations/server`.
+
+Registered client groups include comments, comment reactions, members, messages, message reactions, notifications, orgs, posts, post reactions, searches, teams, and team members.
+
+Server mutators are composed with `defineMutators(clientMutators, __serverOverrides)`.
+
+## Helpers
+
+ZQL helpers live in `apps/backend/src/zero/helpers` and should be preferred over inline authorization chains.
+
+Use helpers like `hasAccess(ctx)`, `bySlug(ctx, slug)`, `isMember(ctx)`, `isAdminOrOwner(ctx)`, `inAccessibleTeam(ctx)`, `myPostSub(ctx)`, and pagination helpers from `pagination.ts`.
+
+## Scalar subqueries
+
+Use `{ scalar: true }` only when the subquery returns at most one row, usually because it is pinned by `id` or a unique application-level key like `team.slug + orgId`.
+
+Do not use scalar subqueries for search, many-side membership listings, or intentional multi-row existence checks.
+
+## Frontend bindings
+
+Dashboard bindings live in `apps/dashboard/src/lib/components/zero`.
+
+- `ZeroInit.svelte` builds `ZeroOptions` from backend schema/mutators and auth context.
+- `ZeroProvider.svelte` puts the reactive `Z` wrapper into Svelte context.
+- `useZeroQuery` materializes queries and exposes `current`, `details`, `complete`, `incomplete`, `loading`, `notFound`, `error`, and `refetch`.
+- `useZeroMutation` tracks client and server mutation states separately.
+- `ZeroVirtualizer.svelte` wraps virtualized paginated Zero lists.
+
+## Gotchas
+
+- Zero is initialized client-side; the dashboard wrapper does not support SSR for Zero.
+- Query responses are cached in Redis by stable JSON hash and org/member/user context for one hour.
+- Server mutator deferred effects run after transaction commit.
+- Loading, incomplete-with-data, complete, not-found, and error states are different. Do not collapse them into one boolean.
+
+## Recipes
+
+- Add reads with `/recipes/add-zero-query`.
+- Add writes with `/recipes/add-zero-mutator`.
+- Audit scalar usage with the `zero-scalar-check` skill and the rules in this page.

@@ -1,0 +1,58 @@
+---
+title: "Code attitudes"
+description: "How agents should make code changes in this repository."
+---
+
+The best agent change is usually the smallest correct change that matches the existing codebase.
+
+## General stance
+
+- Build context before editing.
+- Prefer existing helpers, services, components, and package entrypoints.
+- Keep changes focused on the user's goal.
+- Preserve user changes in the worktree.
+- Avoid compatibility shims unless persisted data, shipped behavior, external consumers, or explicit requirements justify them.
+
+## TypeScript
+
+- Named exports only, except approved config and route exceptions.
+- No enums. Use unions or `as const` objects.
+- Prefer `interface` for object shapes and `type` for unions, mapped types, intersections, primitives, and utility-composed types.
+- No inferrable type annotations.
+- No nested ternaries.
+- Use `node:` protocol for Node built-ins.
+- Await or return promises.
+
+## Effect
+
+- Use `Effect.fn` with generator functions for Effectful code.
+- Define services with `Effect.Service` and compose dependencies through layers.
+- Use `Schema.TaggedError` for structured errors.
+- Use `Effect.tryPromise` or `Effect.try` around fallible external calls.
+- Use `Option.fromNullable` for null handling.
+- Add spans and span annotations when behavior is operationally important.
+
+## Svelte
+
+- Use Svelte 5 runes: `$state`, `$derived`, `$effect`, `$props`, and `$bindable`.
+- Prefer `$derived` over `$effect` for computed state.
+- Use `onclick`, not deprecated `on:click`.
+- Declare `interface Props` and destructure `$props()`.
+- Use snippets rather than slots for new composition.
+- Key every `{#each}` block.
+- Move complex state to class-based `.svelte.ts` stores when state grows.
+
+## Zero
+
+- Define backend queries with `defineQuery` and Effect Schema args.
+- Prefer helper callbacks from `apps/backend/src/zero/helpers` over repeated auth chains.
+- Use `{ scalar: true }` only when the subquery is guaranteed to return at most one row.
+- Register new query groups in `apps/backend/src/queries/index.ts`.
+- For mutators, keep client and server behavior aligned and schedule post-commit effects through the established deferred job pattern.
+
+## Docs
+
+- Update package pages when package exports change.
+- Update workflow and onboarding docs when commands, ports, validation, or release behavior changes.
+- Use "workspace" for user-visible organizations and "circle" for user-facing teams.
+- Use "team" only when documenting backend/database/package identifiers that use that name.

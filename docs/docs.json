@@ -1,0 +1,208 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "palm",
+  "name": "Reintersect Engineering",
+  "colors": {
+    "primary": "#773AED",
+    "light": "#9068F7",
+    "dark": "#C2B5FD"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Handbook",
+        "icon": "book-open",
+        "groups": [
+          {
+            "group": "Start here",
+            "icon": "rocket",
+            "pages": ["index", "quickstart", "repo-map", "development"]
+          },
+          {
+            "group": "Onboarding",
+            "icon": "list-checks",
+            "pages": [
+              "onboarding/checklist",
+              "onboarding/tooling",
+              "onboarding/accounts",
+              "onboarding/first-pr"
+            ]
+          },
+          {
+            "group": "Architecture",
+            "icon": "network",
+            "pages": [
+              "architecture/system",
+              "architecture/backend",
+              "architecture/auth",
+              "architecture/billing",
+              "architecture/files",
+              "architecture/search",
+              "architecture/notifications",
+              "architecture/ai",
+              "architecture/zero",
+              "architecture/frontend",
+              "architecture/realtime",
+              "architecture/rivet"
+            ]
+          },
+          {
+            "group": "Apps",
+            "icon": "boxes",
+            "pages": [
+              "apps/backend",
+              "apps/dashboard",
+              "apps/background-jobs",
+              "apps/mobile",
+              "apps/desktop",
+              "apps/mcp",
+              "apps/landing",
+              "apps/connect",
+              "apps/motion-videos"
+            ]
+          },
+          {
+            "group": "Packages",
+            "icon": "package",
+            "pages": [
+              "packages/overview",
+              "packages/database",
+              "packages/effect",
+              "packages/ui",
+              "packages/tiptap",
+              "packages/effect-atom-svelte",
+              "packages/emails",
+              "packages/rivetkit",
+              "packages/frecency",
+              "packages/facehash",
+              "packages/drizzle-prisma-generator",
+              "packages/tailwind-config",
+              "packages/ui-react-native"
+            ]
+          },
+          {
+            "group": "Engineering practice",
+            "icon": "workflow",
+            "pages": [
+              "engineering/standards",
+              "engineering/workflows",
+              "engineering/testing",
+              "engineering/documentation"
+            ]
+          },
+          {
+            "group": "Agent-driven development",
+            "icon": "bot",
+            "pages": [
+              "agents/index",
+              "agents/workflow",
+              "agents/tools",
+              "agents/code-attitudes",
+              "agents/memory-and-agents-md"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Recipes",
+        "icon": "chef-hat",
+        "groups": [
+          {
+            "group": "Backend and data",
+            "pages": [
+              "recipes/add-http-endpoint",
+              "recipes/add-zero-query",
+              "recipes/add-zero-mutator",
+              "recipes/add-prisma-model",
+              "recipes/add-background-job",
+              "recipes/add-notification"
+            ]
+          },
+          {
+            "group": "Clients and platform",
+            "pages": [
+              "recipes/add-dashboard-route",
+              "recipes/add-ui-component",
+              "recipes/add-email-template",
+              "recipes/add-mcp-tool",
+              "recipes/add-rpc-method",
+              "recipes/add-env-var"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "icon": "library",
+        "groups": [
+          {
+            "group": "Reference",
+            "pages": [
+              "reference/env-vars",
+              "reference/ports",
+              "reference/glossary",
+              "reference/brand",
+              "reference/skills",
+              "reference/test-accounts",
+              "reference/dependency-catalog"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Operations",
+        "icon": "radar",
+        "groups": [
+          {
+            "group": "Runbooks",
+            "pages": [
+              "operations/deployment",
+              "operations/release-runbook",
+              "operations/migrations-playbook",
+              "operations/incidents",
+              "operations/secrets",
+              "operations/observability",
+              "operations/mobile-eas",
+              "operations/desktop-release"
+            ]
+          }
+        ]
+      }
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "Repository",
+          "href": "https://github.com/reintersect/reintersect",
+          "icon": "github"
+        }
+      ]
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "App",
+        "href": "https://app.reintersect.com"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "GitHub",
+      "href": "https://github.com/reintersect/reintersect"
+    }
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude", "perplexity", "mcp", "cursor", "vscode"]
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/reintersect/reintersect"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+---
+title: "Mobile EAS"
+description: "Expo and EAS build, submit, updates, and TestFlight details for the mobile app."
+---
+
+The mobile app is `apps/mobile`, Expo project `db64070f-5257-4375-bff9-8463cc431832`, app full name `@reintersect/reintersect`.
+
+## Build profiles
+
+| Profile | Channel | Distribution | Notes |
+| --- | --- | --- | --- |
+| `production` | `production` | store | Auto-increments build numbers. |
+| `preview` | `preview` | internal | Extends production. |
+| `development` | `development` | internal | Development client. |
+
+## Submit profile
+
+Production iOS submit uses App Store Connect app ID `6759608225`. Android production submit targets the internal track.
+
+## Workflows
+
+EAS workflow files are in `apps/mobile/.eas/workflows`.
+
+- `publish-production.yaml` builds Android and iOS on pushes to `main`, then submits iOS to TestFlight.
+- `build-dev-client.yaml` builds iOS and Android development clients on pushes to `dev`.
+
+## Sentry
+
+`@sentry/react-native/expo` is configured in `app.json` for project `mobile` and organization `reintersect`. Runtime options read `EXPO_SENTRY_DSN` from `apps/mobile/lib/sentry.ts`. Metro is wrapped by Sentry config for symbolication.
+
+## Gotchas
+
+- EAS owns build number source through `appVersionSource: "remote"`.
+- Runtime version policy is `appVersion`.
+- Use Expo MCP tools for build and workflow inspection when available instead of guessing EAS state.

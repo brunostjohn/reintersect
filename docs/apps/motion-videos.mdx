@@ -1,0 +1,18 @@
+---
+title: "Motion videos"
+description: "Remotion video generation workspace notes."
+---
+
+`apps/motion-videos` contains Remotion video generation work.
+
+## Responsibilities
+
+- Video compositions and rendering code.
+- Motion assets that are not runtime dashboard components.
+- Build-time video generation workflows.
+
+## Guidelines
+
+- Keep generated video outputs out of source unless they are intentional static assets.
+- Document any render pipeline or deployment step that future contributors need to reproduce.
+- The app is not currently part of the backend Sentry/Axiom instrumentation pattern.

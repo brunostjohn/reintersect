@@ -1,0 +1,31 @@
+---
+title: "Add an email template"
+description: "How to add React Email templates and wire them into backend flows."
+---
+
+Email templates live in `packages/emails` and are sent by backend services.
+
+<Steps>
+  <Step title="Create the template">
+    Add a React Email component under `packages/emails/src`. Use `EmailShell` and shared components where possible.
+  </Step>
+  <Step title="Keep props explicit">
+    Template props should contain display data and URLs, not service clients or secret values.
+  </Step>
+  <Step title="Export it">
+    Update package exports if the template is consumed outside the package internals.
+  </Step>
+  <Step title="Wire the backend flow">
+    Use the existing email service pattern and wrap provider failures with Effect errors.
+  </Step>
+  <Step title="Document the template">
+    Update `/packages/emails` with the template purpose.
+  </Step>
+</Steps>
+
+## Existing templates
+
+- `OTP.tsx`
+- `MagicLink.tsx`
+- `OrgInvite.tsx`
+- `NewOrgAdmin.tsx`

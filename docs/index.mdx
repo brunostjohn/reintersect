@@ -1,0 +1,59 @@
+---
+title: "Reintersect engineering handbook"
+description: "Internal documentation for onboarding, architecture, workflows, apps, packages, and operating Reintersect."
+---
+
+Reintersect is a pnpm monorepo for the Reintersect product, internal tooling, platform services, mobile app, desktop app, and shared packages.
+
+Use these docs as the first source of truth when joining the codebase or changing shared systems. The docs intentionally focus on how the repository is wired, where code lives, how packages are exported, and what patterns are expected.
+
+<Warning>
+When you change package exports, public entrypoints, app architecture, build/deploy workflows, test flows, or reusable code patterns, update `docs/` in the same change.
+</Warning>
+
+<Columns cols={2}>
+  <Card title="Onboarding checklist" icon="list-checks" href="/onboarding/checklist">
+    Follow the day-one setup path for access, tooling, local runs, and first validation.
+  </Card>
+  <Card title="Start locally" icon="terminal" href="/quickstart">
+    Install dependencies, boot infrastructure, seed data, and run the monorepo.
+  </Card>
+  <Card title="Repository map" icon="map" href="/repo-map">
+    Learn what each app, package, config directory, and workflow owns.
+  </Card>
+  <Card title="System architecture" icon="network" href="/architecture/system">
+    Understand the backend, dashboard, Zero, worker, MCP, mobile, and desktop boundaries.
+  </Card>
+  <Card title="Engineering standards" icon="badge-check" href="/engineering/standards">
+    Follow code style, Effect, Svelte, Zero, and documentation expectations.
+  </Card>
+  <Card title="Agent-driven development" icon="bot" href="/agents">
+    Use opencode, subagents, MCP servers, skills, memory, and `AGENTS.md` without drifting from repository standards.
+  </Card>
+  <Card title="Recipes" icon="chef-hat" href="/recipes/add-zero-query">
+    Use task-focused guides for adding queries, mutators, jobs, notifications, routes, and endpoints.
+  </Card>
+  <Card title="Reference" icon="book-open" href="/reference/env-vars">
+    Look up environment variables, ports, test accounts, brand tokens, skills, and dependency policy.
+  </Card>
+  <Card title="Operations" icon="radar" href="/operations/release-runbook">
+    Run releases, migrations, incidents, secrets, mobile builds, and desktop releases.
+  </Card>
+</Columns>
+
+## Stack snapshot
+
+| Area | Tools |
+| --- | --- |
+| Monorepo | pnpm `10.30`, Turborepo, Biome, Graphite |
+| Backend | Bun, Effect Platform HTTP API, Effect-TS, Better Auth, Prisma, Drizzle |
+| Sync | Zero, generated Zero schema, client/server mutators, Redis query cache |
+| Frontend | SvelteKit 5, Svelte runes, Tailwind CSS, shadcn-style UI, TanStack Query |
+| Worker | Bun, Effect, BullMQ, Redis, Retool RPC |
+| Mobile | Expo, Expo Router, React Native, NativeWind, Zero, Better Auth |
+| Desktop | Electron Forge wrapping the dashboard build |
+| Observability | Sentry, Axiom OTel traces and Pino logs, PostHog |
+
+## How to read these docs
+
+Start with `/onboarding/checklist` if you are new to the repo. Use `/quickstart` if you need to run the app. Read `/architecture/system`, `/repo-map`, and `/agents` before making cross-cutting changes with an agent. Use `/recipes` for common implementation tasks and the package pages under `/packages` whenever you change exports or add shared utilities.
