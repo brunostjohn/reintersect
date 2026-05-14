@@ -74,7 +74,7 @@
   };
 </script>
 
-<NodeViewWrapper class="relative max-w-md p-2 leading-none">
+<NodeViewWrapper class="relative w-full max-w-md p-2 leading-none">
   <div
     contenteditable="false"
     class={cn(
@@ -87,7 +87,7 @@
   >
     <div class="file-icon mr-4 shrink-0">📄</div>
 
-    <div class="flex min-w-0 flex-col items-start gap-1">
+    <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
       <div class="file-name break-all text-left">{title}</div>
       {#if uploadMutation.isPending}
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -102,7 +102,7 @@
       {/if}
     </div>
 
-    <div class="ml-4 flex flex-row gap-1">
+    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-4">
       {#if uploadMutation.isError}
         <ActionButton onclick={onRetry} tooltip="Retry upload">
           <RefreshCcw class="size-4" />

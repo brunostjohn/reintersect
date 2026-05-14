@@ -106,7 +106,7 @@
   };
 </script>
 
-<div class="relative max-w-md p-2 leading-none">
+<div class="relative w-full max-w-md p-2 leading-none">
   <div
     contenteditable="false"
     class={cn(
@@ -116,13 +116,13 @@
   >
     <div class="file-icon mr-4 shrink-0">📄</div>
 
-    <div class="flex min-w-0 flex-col items-start gap-1">
+    <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
       <div class="file-name break-all text-left">{title}</div>
 
       <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
     </div>
 
-    <div class="ml-4 flex flex-row gap-1">
+    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-4">
       <AsyncActionButton feedback={downloadFeedback} run={onDownload}>
         <Download class="size-4" />
       </AsyncActionButton>
