@@ -51,7 +51,6 @@
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
         "RAILWAY_GIT_COMMIT_SHA",
-        "DATABASE_URL"
       ],
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
