@@ -1,10 +1,7 @@
 import { DEV } from "esm-env";
 
-const { env } = import.meta as ImportMeta & {
-  env?: Record<string, string | boolean | undefined>;
-};
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
-  const subdomain = env?.APP_DEPLOYMENT_ENV as string | undefined;
+  const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string | undefined;
   if (subdomain === "production") {
     return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
   }
@@ -12,7 +9,7 @@ const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sh
 };
 
 export const API_URL = DEV
-  ? `http://localhost:${env?.VITE_PLAYWRIGHT ? "3007" : "3000"}`
+  ? `http://localhost:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
   : resolveRootSubdomain("api");
 
 export const getAssetUrl = (type: string, id: string) => {
