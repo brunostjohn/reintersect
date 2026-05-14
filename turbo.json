@@ -10,7 +10,7 @@
     "codegen": {
       "dependsOn": ["^codegen"],
       "outputs": ["dist/**", "dist-extensions/**"],
-      "env": ["DATABASE_URL"]
+      "env": ["DATABASE_URL", "SENTRY_AUTH_TOKEN", "APP_DEPLOYMENT_ENV"]
     },
     "db:generate:prod": {
       "outputs": ["generatedClient/**", "generatedZero/**"],
@@ -50,7 +50,8 @@
         "VERCEL",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
-        "RAILWAY_GIT_COMMIT_SHA"
+        "RAILWAY_GIT_COMMIT_SHA",
+        "DATABASE_URL"
       ],
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
