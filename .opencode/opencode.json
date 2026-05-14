@@ -68,6 +68,16 @@
       "type": "remote",
       "url": "https://mcp.expo.dev/mcp",
       "enabled": true
+    },
+    "mintlify-docs": {
+      "type": "remote",
+      "url": "https://mintlify.com/docs/mcp",
+      "enabled": true
+    },
+    "mintlify": {
+      "type": "remote",
+      "url": "https://mcp.mintlify.com",
+      "enabled": true
     }
   }
 }

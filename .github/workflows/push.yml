@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - dev
+    paths-ignore:
+      - "docs/**"
 
 concurrency:
   group: ${{ github.ref_name == 'main' && 'production' || 'dev' }}

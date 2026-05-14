@@ -62,16 +62,25 @@
           <AvatarWrapper memberId={reply.authorId} class="mb-auto size-6" />
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex w-full flex-row items-center gap-2">
-              <p class="mt-[0.1rem] text-sm font-medium">
-                {reply.author?.user?.firstName}
-                {reply.author?.user?.lastName}
-              </p>
+              <div class="flex min-w-0 flex-col gap-1">
+                <p class="mt-[0.1rem] text-sm font-medium leading-none">
+                  {reply.author?.user?.firstName}
+                  {reply.author?.user?.lastName}
+                </p>
+                {#if reply.author?.subtitle}
+                  <p class="text-xs leading-none text-muted-foreground">{reply.author.subtitle}</p>
+                {/if}
+              </div>
               <Timestamp time={reply.createdAt} />
               {#if reply.editedAt}
                 <EditedTimestamp editedAt={reply.editedAt} />
               {/if}
               {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
-                <p class="text-xs text-muted-foreground">New</p>
+                <p
+                  class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
+                >
+                  New
+                </p>
               {/if}
             </div>
 

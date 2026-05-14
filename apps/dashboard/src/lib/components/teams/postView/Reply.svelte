@@ -69,20 +69,31 @@
     <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
       <DropdownContextMenu.Area class={cn("pt-4", isEditing ? "pb-2" : "pb-4")}>
         <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-          <div class="relative flex items-center gap-1.5 px-4">
+          <div class="relative flex items-start gap-1.5 px-4">
             <AvatarWrapper memberId={reply.authorId} class="size-6" />
-            <p class="text-sm font-medium">
-              {reply.author?.user?.firstName}
-              {reply.author?.user?.lastName}
-            </p>
-            <Timestamp time={reply.createdAt} />
-            {#if reply.editedAt}
-              <EditedTimestamp editedAt={reply.editedAt} />
-            {/if}
-            <ReplySubscriptionIndicator commentId={reply.id} />
-            {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
-              <p class="text-xs text-muted-foreground">New</p>
-            {/if}
+            <div class="flex min-w-0 flex-col gap-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <p class="text-sm font-medium leading-none">
+                  {reply.author?.user?.firstName}
+                  {reply.author?.user?.lastName}
+                </p>
+                <Timestamp time={reply.createdAt} />
+                {#if reply.editedAt}
+                  <EditedTimestamp editedAt={reply.editedAt} />
+                {/if}
+                <ReplySubscriptionIndicator commentId={reply.id} />
+                {#if !commentReadObserver.hasSeenReply && reply.author?.user?.id !== auth.userId}
+                  <p
+                    class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
+                  >
+                    New
+                  </p>
+                {/if}
+              </div>
+              {#if reply.author?.subtitle}
+                <p class="text-xs leading-none text-muted-foreground">{reply.author.subtitle}</p>
+              {/if}
+            </div>
             {#if !isEditing}
               <ReplyActions
                 {reply}

@@ -13,6 +13,12 @@ url = "https://mcp.axiom.co/mcp"
 [mcp_servers.expo]
 url = "https://mcp.expo.dev/mcp"
 
+[mcp_servers.mintlify-docs]
+url = "https://mintlify.com/docs/mcp"
+
+[mcp_servers.mintlify]
+url = "https://mcp.mintlify.com"
+
 [mcp_servers.playwright]
 command = "npx"
 args = ["-y", "@playwright/mcp@latest"]
