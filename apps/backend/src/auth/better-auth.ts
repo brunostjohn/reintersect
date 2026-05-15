@@ -360,6 +360,7 @@ export const auth = betterAuth({
         getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
           return {
             params: {
+              allow_promotion_codes: true,
               // tax_id_collection: {
               //   enabled: true,
               // },
