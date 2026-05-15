@@ -393,27 +393,34 @@ export const auth = betterAuth({
         });
 
         if (!existingUser) {
-          const [waitlist] = await drizzle
-            .select()
-            .from(Waitlist)
-            .where(eq(Waitlist.email, email))
-            .limit(1);
+          if (env.DISABLE_WAITLIST) {
+            log.debug("Allowing new user because waitlist is disabled", { email, type });
+          } else {
+            const [waitlist] = await drizzle
+              .select()
+              .from(Waitlist)
+              .where(eq(Waitlist.email, email))
+              .limit(1);
 
-          const now = new Date();
+            const now = new Date();
 
-          const invite = await drizzle.query.Invitation.findFirst({
-            where: { email, status: "pending", expiresAt: { gt: now } },
-          });
-
-          if (!(waitlist?.accepted || invite)) {
-            log.debug("Rejecting user who doesn't already exist, and is not accepted or invited", {
-              email,
-              otp,
-              type,
+            const invite = await drizzle.query.Invitation.findFirst({
+              where: { email, status: "pending", expiresAt: { gt: now } },
             });
-            throw new APIError("FORBIDDEN", {
-              message: "You are not allowed to sign in",
-            });
+
+            if (!(waitlist?.accepted || invite)) {
+              log.debug(
+                "Rejecting user who doesn't already exist, and is not accepted or invited",
+                {
+                  email,
+                  otp,
+                  type,
+                },
+              );
+              throw new APIError("FORBIDDEN", {
+                message: "You are not allowed to sign in",
+              });
+            }
           }
         }
 

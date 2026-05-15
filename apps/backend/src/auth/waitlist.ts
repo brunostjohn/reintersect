@@ -5,6 +5,7 @@ import { captureException, startSpan } from "@sentry/bun";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { z } from "zod";
 import { drizzle } from "@/db";
+import { env } from "@/env";
 import { log } from "@/log";
 
 export const waitlistPlugin = () =>
@@ -28,6 +29,7 @@ export const waitlistPlugin = () =>
             const normalizedEmail = ctx.body.email.toLowerCase();
 
             span.setAttribute("email", normalizedEmail);
+            span.setAttribute("waitlist.disabled", env.DISABLE_WAITLIST);
 
             try {
               const existingInvitation = await drizzle.query.Invitation.findFirst({
@@ -37,6 +39,17 @@ export const waitlistPlugin = () =>
               });
 
               const invitationExists = !!existingInvitation;
+
+              if (env.DISABLE_WAITLIST) {
+                span.setAttribute("action", "allowed_waitlist_disabled");
+
+                return {
+                  success: true,
+                  allowedAccess: true,
+                  invitationExists,
+                  alreadyOnWaitlist: false,
+                };
+              }
 
               const existingUser = await drizzle.query.User.findFirst({
                 where: { email: normalizedEmail },
