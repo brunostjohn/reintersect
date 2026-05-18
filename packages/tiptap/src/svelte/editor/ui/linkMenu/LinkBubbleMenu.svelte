@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import BubbleMenuWrapper from "@/svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
-  import LinkEditBlock from "./LinkEditBlock.svelte";
   import LinkPopoverBlock from "./LinkPopoverBlock.svelte";
 
   interface Props {
@@ -10,25 +9,34 @@
 
   const { editor }: Props = $props();
 
-  interface LinkAttributes {
-    href: string;
-    target: string;
-  }
+  let menuRange = $state<{ from: number; to: number } | null>(null);
 
-  const linkAttributes = $state<LinkAttributes>({ href: "", target: "" });
-  let selectedText = $state("");
-  let showEdit = $state(false);
+  const linkUrl = $derived.by(() => {
+    menuRange;
 
-  const recalculateLinkAttributes = () => {
-    if (!editor) return;
+    const { href } = editor.getAttributes("link");
+    return typeof href === "string" ? href : "";
+  });
 
-    const { from, to } = editor.state.selection;
-    const { href, target } = editor.getAttributes("link");
-    const text = editor.state.doc.textBetween(from, to, " ");
+  const selectionIsEntirelyLink = () => {
+    const { from, to, empty } = editor.state.selection;
+    const linkMarkType = editor.state.schema.marks.link;
 
-    linkAttributes.href = href;
-    linkAttributes.target = target;
-    selectedText = text;
+    if (empty || !linkMarkType) return false;
+
+    let hasText = false;
+    let isEntirelyLink = true;
+
+    editor.state.doc.nodesBetween(from, to, (node) => {
+      if (!node.isText) return;
+
+      hasText = true;
+      if (!node.marks.some((mark) => mark.type === linkMarkType)) {
+        isEntirelyLink = false;
+      }
+    });
+
+    return hasText && isEntirelyLink;
   };
 
   interface ShouldShowOptions {
@@ -40,12 +48,8 @@
   const shouldShow = ({ editor: currentEditor, from, to }: ShouldShowOptions) => {
     if (from === to) return false;
 
-    const { href } = currentEditor.getAttributes("link");
-
-    if (!(currentEditor.isActive("link") && currentEditor.isEditable)) return false;
-
-    if (href) {
-      recalculateLinkAttributes();
+    if (selectionIsEntirelyLink() && currentEditor.isEditable) {
+      menuRange = { from, to };
       return true;
     }
 
@@ -53,7 +57,13 @@
   };
 
   const editorChangeHandler = () => {
-    recalculateLinkAttributes();
+    if (selectionIsEntirelyLink()) {
+      const { from, to } = editor.state.selection;
+      menuRange = { from, to };
+      return;
+    }
+
+    menuRange = null;
   };
 
   $effect(() => {
@@ -68,50 +78,47 @@
     };
   });
 
-  const onSetLink = (url: string, text?: string) => {
+  const onSetLink = (url: string, options: { close?: boolean } = {}) => {
+    const trimmedUrl = url.trim();
+    const range = menuRange;
+
+    if (!range) return;
+
     editor
       .chain()
-      .focus()
+      .setTextSelection(range)
       .extendMarkRange("link")
-      .insertContent({
-        type: "text",
-        text: text || url,
-        marks: [
-          {
-            type: "link",
-            attrs: {
-              href: url,
-              target: "_blank",
-            },
-          },
-        ],
-      })
-      .setLink({ href: url, target: "_blank" })
+      .setLink({ href: trimmedUrl, target: "_blank" })
+      .setTextSelection(range)
       .run();
-    showEdit = false;
-    recalculateLinkAttributes();
+
+    if (options.close) {
+      editor.chain().focus().setTextSelection(range.to).unsetMark("link").run();
+    }
   };
 
   const onUnsetLink = () => {
-    editor.chain().focus().extendMarkRange("link").unsetLink().run();
-    showEdit = false;
-    recalculateLinkAttributes();
+    const range = menuRange;
+    const chain = editor.chain();
+
+    if (range) {
+      chain.setTextSelection(range);
+    }
+
+    chain.extendMarkRange("link").unsetLink().run();
   };
 
-  const handleEdit = () => {
-    showEdit = true;
+  const onClose = () => {
+    const range = menuRange;
+
+    menuRange = null;
+
+    if (range) {
+      editor.chain().focus().setTextSelection(range.to).unsetMark("link").run();
+    }
   };
 </script>
 
 <BubbleMenuWrapper {editor} {shouldShow} pluginKey="linkBubbleMenu">
-  {#if showEdit}
-    <LinkEditBlock
-      defaultUrl={linkAttributes.href}
-      defaultText={selectedText}
-      onSave={onSetLink}
-      class="w-full min-w-80 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none"
-    />
-  {:else}
-    <LinkPopoverBlock onClear={onUnsetLink} url={linkAttributes.href} onEdit={handleEdit} />
-  {/if}
+  <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={linkUrl} onSave={onSetLink} />
 </BubbleMenuWrapper>

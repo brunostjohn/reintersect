@@ -1,4 +1,11 @@
+export { default as Blockquote } from "./Blockquote.svelte";
 export { default as Bold } from "./Bold.svelte";
+export { default as ClearFormatting } from "./ClearFormatting.svelte";
+export { default as CodeBlock } from "./CodeBlock.svelte";
+export { default as HeadingDropdown } from "./HeadingDropdown.svelte";
+export { default as InlineCode } from "./InlineCode.svelte";
 export { default as Italic } from "./Italic.svelte";
+export { default as Link } from "./Link.svelte";
+export { default as ListDropdown } from "./ListDropdown.svelte";
 export { default as Strike } from "./Strike.svelte";
 export { default as Underline } from "./Underline.svelte";

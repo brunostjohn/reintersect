@@ -1,20 +1,18 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
+  import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import Info from "@lucide/svelte/icons/info";
   import Trash from "@lucide/svelte/icons/trash";
+  import { BlurhashCanvas, cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { getAllContexts } from "svelte";
-  import Zoom from "svelte-medium-image-zoom";
-  import "svelte-medium-image-zoom/dist/styles.css";
-  import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
-  import { BlurhashCanvas, cn } from "@reintersect/ui";
   import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
   import { getAssetUrl } from "@/svelte/nodes/utils";
   import { invariant } from "@/svelte/utils";
   import { ActionButton, ActionWrapper, ImageActions, ResizeHandle } from "./components";
   import { useDragResize } from "./dragResize.svelte";
   import { MAX_IMAGE_HEIGHT, MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "./extension";
-  import { type ElementDimensions, type ImageState, isUrl } from "./utils";
+  import { type ElementDimensions, isUrl } from "./utils";
 
   const { editor, node, selected, updateAttributes }: NodeViewProps = $props();
 
@@ -44,12 +42,6 @@
 
   let modifiedWidth = $state<number | undefined>(undefined);
   const imageWidth = $derived(modifiedWidth ?? (initialWidth || MIN_IMAGE_WIDTH));
-
-  let imageState = $state<Omit<ImageState, "src" | "naturalSize">>({
-    imageLoaded: false,
-    isZoomed: false,
-    error: false,
-  });
 
   let containerRef = $state<HTMLElement | undefined>();
 
@@ -101,8 +93,6 @@
       }
       return false;
     });
-  const onViewClick = (isZoomed: boolean) => (imageState.isZoomed = isZoomed);
-
   const dragResize = useDragResize(() => ({
     initialWidth: imageWidth,
     initialHeight: imageHeight,
@@ -195,22 +185,20 @@
             </div>
           {/if}
 
-          <Zoom is_zoomed={imageState.isZoomed} on_zoom_change={onViewClick}>
-            <img
-              class={cn("h-auto rounded object-contain transition-shadow", {
-                "opacity-0": imageStatus !== "loaded",
-              })}
-              style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_IMAGE_WIDTH}px; max-height: ${MAX_IMAGE_HEIGHT}px;`}
-              width={dragResize.currentWidth}
-              height={dragResize.currentHeight}
-              src={imageSrc}
-              onerror={onImageError}
-              onload={handleImageLoad}
-              alt={node.attrs.alt || ""}
-              title={node.attrs.title || ""}
-              id={node.attrs.id}
-            >
-          </Zoom>
+          <img
+            class={cn("h-auto rounded object-contain transition-shadow", {
+              "opacity-0": imageStatus !== "loaded",
+            })}
+            style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_IMAGE_WIDTH}px; max-height: ${MAX_IMAGE_HEIGHT}px;`}
+            width={dragResize.currentWidth}
+            height={dragResize.currentHeight}
+            src={imageSrc}
+            onerror={onImageError}
+            onload={handleImageLoad}
+            alt={node.attrs.alt || ""}
+            title={node.attrs.title || ""}
+            id={node.attrs.id}
+          >
 
           {#if editor.isEditable && imageStatus === "loaded"}
             <ResizeHandle
@@ -238,14 +226,7 @@
           {/if}
 
           {#if !dragResize.isResizing && imageStatus === "loaded"}
-            <ImageActions
-              {shouldMerge}
-              {isLink}
-              onView={() => onViewClick(true)}
-              {onDownload}
-              {onCopy}
-              {onCopyLink}
-            />
+            <ImageActions {shouldMerge} {isLink} {onDownload} {onCopy} {onCopyLink} />
           {/if}
         </div>
       </div>

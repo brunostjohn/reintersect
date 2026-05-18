@@ -3835,9 +3835,6 @@ importers:
       svelte-sonner:
         specifier: 'catalog:'
         version: 1.1.1(svelte@5.55.5(@typescript-eslint/types@8.57.2))
-      tippy.js:
-        specifier: 'catalog:'
-        version: 6.3.7
       yjs:
         specifier: 'catalog:'
         version: 13.6.27
@@ -38721,9 +38718,7 @@ snapshots:
       metro-runtime: 0.83.3
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 

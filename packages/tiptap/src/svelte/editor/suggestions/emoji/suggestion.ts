@@ -1,11 +1,13 @@
+import type { Editor } from "@tiptap/core";
 import type { EmojiItem } from "@tiptap/extension-emoji";
-import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { ComponentProps } from "svelte";
+import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import Frecency from "@reintersect/frecency";
+import { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
-import tippy, { type Instance } from "tippy.js";
 import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
 import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
+import { fallbackClientRect, updateFloatingPosition } from "../floatingPosition";
 import EmojiList from "./EmojiList.svelte";
 
 export const emojiFrecency = new Frecency({
@@ -34,7 +36,11 @@ export const emojiSuggestion = {
   },
   render: () => {
     let renderer: SvelteRenderer<typeof EmojiList, ComponentProps<typeof EmojiList>> | null = null;
-    let popup: Instance | null = null;
+    let container: HTMLElement | null = null;
+    let cleanupAutoUpdate: (() => void) | null = null;
+    let currentClientRect: (() => DOMRect | null) | null = null;
+    let currentEditor: Editor | null = null;
+    let reference: VirtualElement | null = null;
 
     const suggestionState = useSuggestionState();
 
@@ -42,45 +48,36 @@ export const emojiSuggestion = {
       onStart: ({ items, clientRect, command, query, editor }) => {
         if (query.trim().length < 2) return;
 
+        currentEditor = editor;
+
+        container = document.createElement("div");
+        container.style.position = "fixed";
+        container.style.width = "max-content";
+        document.body.appendChild(container);
+
         renderer = new SvelteRenderer(EmojiList, {
           props: {
             items,
             command,
             query,
           },
-          element: document.body,
+          element: container,
           context: new Map(),
         });
 
-        popup = tippy(document.body, {
-          getReferenceClientRect: () =>
-            clientRect?.() ?? {
-              right: 0,
-              bottom: 0,
-              left: 0,
-              top: 0,
-              width: 0,
-              height: 0,
-              x: 0,
-              y: 0,
-              toJSON: () => ({
-                right: 0,
-                bottom: 0,
-                left: 0,
-                top: 0,
-                width: 0,
-                height: 0,
-                x: 0,
-                y: 0,
-              }),
-            },
-          appendTo: () => document.body,
-          content: renderer.dom,
-          showOnCreate: true,
-          interactive: true,
-          trigger: "manual",
-          placement: "bottom-start",
+        currentClientRect = clientRect ?? null;
+        reference = {
+          contextElement: editor.view.dom,
+          getBoundingClientRect: () => currentClientRect?.() ?? fallbackClientRect(),
+        };
+        const activeReference = reference;
+
+        cleanupAutoUpdate = autoUpdate(activeReference, container, () => {
+          if (container) {
+            updateFloatingPosition(activeReference, container);
+          }
         });
+        updateFloatingPosition(activeReference, container);
 
         suggestionState.attachSuggestion(`${editor.commands.getEditorId()}-emojilist`, true);
       },
@@ -88,41 +85,29 @@ export const emojiSuggestion = {
       onUpdate(props) {
         if (props.query.trim().length < 2) return;
 
-        if (!(renderer && popup)) this?.onStart?.(props);
+        if (!(renderer && container)) this?.onStart?.(props);
 
         renderer?.updateProps(props);
 
-        popup?.setProps({
-          getReferenceClientRect: () =>
-            props.clientRect?.() ?? {
-              right: 0,
-              bottom: 0,
-              left: 0,
-              top: 0,
-              width: 0,
-              height: 0,
-              x: 0,
-              y: 0,
-              toJSON: () => ({
-                right: 0,
-                bottom: 0,
-                left: 0,
-                top: 0,
-                width: 0,
-                height: 0,
-                x: 0,
-                y: 0,
-              }),
-            },
-        });
+        currentClientRect = props.clientRect ?? null;
+        if (container) {
+          container.style.display = "";
+          if (reference) {
+            updateFloatingPosition(reference, container);
+          }
+        }
       },
 
       onKeyDown(props) {
-        if (!(renderer && popup)) return false;
+        if (!(renderer && container)) return false;
 
         if (props.event.key === "Escape") {
-          popup.hide();
-          renderer.destroy();
+          container.style.display = "none";
+          cleanupAutoUpdate?.();
+          cleanupAutoUpdate = null;
+          if (currentEditor) {
+            exitSuggestion(currentEditor.view);
+          }
 
           return true;
         }
@@ -131,14 +116,16 @@ export const emojiSuggestion = {
       },
 
       onExit({ editor }) {
-        if (popup) {
-          popup.destroy();
-          popup = null;
-        }
+        cleanupAutoUpdate?.();
+        cleanupAutoUpdate = null;
         if (renderer) {
           renderer.destroy();
           renderer = null;
         }
+        container?.remove();
+        container = null;
+        currentEditor = null;
+        reference = null;
         suggestionState.detachSuggestion(`${editor.commands.getEditorId()}-emojilist`);
       },
     };

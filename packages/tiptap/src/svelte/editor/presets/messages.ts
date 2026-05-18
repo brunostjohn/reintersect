@@ -16,7 +16,11 @@ import {
   PasteCleanupWord,
   shiftEnter,
 } from "@/isomorphic";
-import { ignoreEnter } from "@/svelte/editor/editorExtensions";
+import {
+  collapseSelectionOnEscape,
+  ignoreEnter,
+  linkWithKeyboardShortcut,
+} from "@/svelte/editor/editorExtensions";
 import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
 import {
   FileHandler,
@@ -69,7 +73,12 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
           class: "tiptap-heading",
         },
       },
+      link: false,
       codeBlock: false,
+    }),
+    linkWithKeyboardShortcut.configure({
+      enableClickSelection: true,
+      openOnClick: false,
     }),
     CodeBlockLowlight.configure({
       lowlight,
@@ -99,6 +108,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     PasteCleanupGoogleDocs,
     PasteCleanupGranola,
     PasteCleanupWord,
+    collapseSelectionOnEscape,
     ...(shouldIgnoreCmdEnter ? [ignoreCmdEnter] : []),
     ...(shouldIgnoreEnter ? [ignoreEnter] : []),
     ...(shiftEnterIsNewLine ? [shiftEnter] : []),

@@ -1,34 +1,52 @@
 <script lang="ts">
   import type { Component } from "svelte";
-  import { Toggle, Tooltip } from "@reintersect/ui";
+  import { cn, Toggle, Tooltip, toggleVariants } from "@reintersect/ui";
 
   interface Props {
     label: string;
     icon: Component;
-    shortcut: string;
-    pressed: boolean;
-    onPressedChange: (pressed: boolean) => void;
+    shortcut?: string;
+    pressed?: boolean;
+    onPressedChange?: (pressed: boolean) => void;
+    onclick?: () => void;
   }
 
-  const { label, icon: Icon, shortcut, pressed, onPressedChange }: Props = $props();
+  const { label, icon: Icon, shortcut, pressed, onPressedChange, onclick }: Props = $props();
 </script>
 
 <Tooltip.Root delayDuration={500}>
   <Tooltip.Trigger>
     {#snippet child({ props: triggerProps })}
-      <Toggle
-        {...triggerProps}
-        {pressed}
-        {onPressedChange}
-        aria-label="toggle bold"
-        class="h-7 w-7 min-w-6 p-0 hover:bg-muted/50 hover:text-primary"
-      >
-        <Icon class="size-4" />
-      </Toggle>
+      {#if onPressedChange}
+        <Toggle
+          {...triggerProps}
+          {pressed}
+          {onPressedChange}
+          aria-label={label}
+          class="h-7 w-7 min-w-6 p-0 hover:bg-muted/50 hover:text-primary"
+        >
+          <Icon class="size-4" />
+        </Toggle>
+      {:else}
+        <button
+          {...triggerProps}
+          type="button"
+          aria-label={label}
+          {onclick}
+          class={cn(
+            toggleVariants({ variant: "default" }),
+            "h-7 w-7 min-w-6 p-0 hover:bg-muted/50 hover:text-primary",
+          )}
+        >
+          <Icon class="size-4" />
+        </button>
+      {/if}
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-row items-center gap-2">
     <p>{label}</p>
-    <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⌘{shortcut}</span>
+    {#if shortcut}
+      <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⌘{shortcut}</span>
+    {/if}
   </Tooltip.Content>
 </Tooltip.Root>

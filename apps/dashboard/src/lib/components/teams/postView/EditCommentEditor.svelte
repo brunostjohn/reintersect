@@ -93,7 +93,6 @@
       bind:this={editorRef}
       bind:json={editContent}
       type="comments"
-      disableDefaultExtensions
       fuckYourPadding
       autofocus="end"
       placeholder="Edit comment..."

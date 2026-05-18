@@ -1,72 +1,116 @@
 <script lang="ts">
-  import Copy from "@lucide/svelte/icons/copy";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Unlink from "@lucide/svelte/icons/unlink";
   import { Separator } from "@reintersect/ui";
-  import { tick } from "svelte";
+  import { Debounced } from "runed";
   import ToolbarButton from "@/svelte/editor/ui/toolbar/ToolbarButton.svelte";
-
-  const COPY_FEEDBACK_MS = 1000;
 
   interface LinkPopoverBlockProps {
     url: string;
     onClear: () => void;
-    onEdit: () => void;
+    onClose: () => void;
+    onSave: (url: string, options?: { close?: boolean }) => void;
   }
 
-  const { url, onClear, onEdit }: LinkPopoverBlockProps = $props();
+  const { url, onClear, onClose, onSave }: LinkPopoverBlockProps = $props();
 
-  let copyTitle = $state("Copy");
-  let keepItOpen = $state(false);
+  const AUTOSAVE_DELAY_MS = 200;
 
-  const handleOpenLink = () => window.open(url, "_blank", "noopener,noreferrer");
-
-  const handleCopy = async () => {
+  let currentUrl = $state("");
+  let shouldAutosave = false;
+  const debouncedUrl = new Debounced(() => currentUrl, AUTOSAVE_DELAY_MS);
+  const isValidUrl = $derived.by(() => {
     try {
-      await navigator.clipboard.writeText(url);
-      copyTitle = "Copied!";
-      keepItOpen = true;
-      setTimeout(() => {
-        keepItOpen = false;
-        void tick().then(() => {
-          copyTitle = "Copy";
-        });
-      }, COPY_FEEDBACK_MS);
+      new URL(currentUrl);
+      return true;
     } catch {
-      copyTitle = "Copy failed";
+      return false;
     }
+  });
+
+  $effect(() => {
+    currentUrl = url ?? "";
+    shouldAutosave = false;
+  });
+
+  $effect(() => {
+    if (!shouldAutosave) return;
+
+    onSave(debouncedUrl.current ?? "");
+  });
+
+  const handleOpenLink = () => {
+    if (!isValidUrl) return;
+
+    window.open(currentUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const saveAndClose = () => {
+    const nextUrl = currentUrl ?? "";
+
+    shouldAutosave = false;
+    onSave(nextUrl, { close: true });
+  };
+
+  const handleSave = (event: Event) => {
+    event.preventDefault();
+    saveAndClose();
+  };
+
+  const handleInput = (event: Event) => {
+    const nextUrl =
+      event.currentTarget instanceof HTMLInputElement ? event.currentTarget.value : "";
+
+    currentUrl = nextUrl;
+    shouldAutosave = true;
+  };
+
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      saveAndClose();
+      return;
+    }
+
+    if (event.key !== "Escape") return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
   };
 </script>
 
-<div class="flex h-10 overflow-hidden rounded bg-background p-2 shadow-lg">
+<form
+  tabindex="-1"
+  onsubmit={handleSave}
+  class="flex rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+>
   <div class="inline-flex items-center gap-1">
-    <ToolbarButton
-      tooltip="Edit link"
-      onclick={onEdit}
-      class="w-fit text-nowrap px-2"
-      disableTooltip
-      >Edit link</ToolbarButton
+    <input
+      value={currentUrl}
+      type="url"
+      placeholder="Paste link"
+      oninput={handleInput}
+      onkeydown={handleKeydown}
+      class="h-7 w-72 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
     >
     <Separator orientation="vertical" />
-    <ToolbarButton tooltip="Open link in a new tab" onclick={handleOpenLink}>
+    <ToolbarButton
+      tooltip="Open link in a new tab"
+      onclick={handleOpenLink}
+      disabled={!isValidUrl}
+      class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
+    >
       <ExternalLink class="size-4" />
     </ToolbarButton>
     <Separator orientation="vertical" />
-    <ToolbarButton tooltip="Clear link" onclick={onClear}>
+    <ToolbarButton
+      tooltip="Clear link"
+      onclick={onClear}
+      class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
+    >
       <Unlink class="size-4" />
     </ToolbarButton>
-    <Separator orientation="vertical" />
-    <ToolbarButton
-      tooltip={copyTitle}
-      onclick={handleCopy}
-      keepTooltipOpen={keepItOpen}
-      tooltipOptions={{
-        onpointerdown: (event) => {
-          if (event.target === event.currentTarget) event.preventDefault();
-        },
-      }}
-    >
-      <Copy class="size-4" />
-    </ToolbarButton>
   </div>
-</div>
+</form>

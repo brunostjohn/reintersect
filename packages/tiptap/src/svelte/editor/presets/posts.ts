@@ -16,6 +16,10 @@ import {
   PasteCleanupGranola,
   PasteCleanupWord,
 } from "@/isomorphic";
+import {
+  collapseSelectionOnEscape,
+  linkWithKeyboardShortcut,
+} from "@/svelte/editor/editorExtensions";
 import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
 import { SlashCommandExtension } from "@/svelte/editor/suggestions/slashMenu";
 import {
@@ -66,7 +70,12 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
           class: "tiptap-heading",
         },
       },
+      link: false,
       codeBlock: false,
+    }),
+    linkWithKeyboardShortcut.configure({
+      enableClickSelection: true,
+      openOnClick: false,
     }),
     CodeBlockLowlight.configure({
       lowlight,
@@ -96,6 +105,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     PasteCleanupGoogleDocs,
     PasteCleanupGranola,
     PasteCleanupWord,
+    collapseSelectionOnEscape,
     ignoreCmdEnter,
     ...(editable
       ? [

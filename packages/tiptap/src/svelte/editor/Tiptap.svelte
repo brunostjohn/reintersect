@@ -4,11 +4,11 @@
   import type { TiptapProps } from "./types";
   import { cn } from "@reintersect/ui";
   import { Editor } from "@tiptap/core";
-  import BubbleMenuExt from "@tiptap/extension-bubble-menu";
   import { PersistedState, watch } from "runed";
   import { getAllContexts, untrack } from "svelte";
   import { isEmptyContent, trimJsonContent } from "@/isomorphic";
   import BubbleMenu from "@/svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
+  import BubbleMenuWrapper from "@/svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "@/svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
   import { getSvelteExtensions } from "./extensions";
   import { splitter } from "./stateOriginSplitter.svelte";
@@ -63,7 +63,6 @@
   });
 
   let editorContainer: HTMLDivElement | null = $state(null);
-  let bubbleMenuContainer: HTMLDivElement | null = $state(null);
 
   export const focusEditor = (pos: "start" | "end" | undefined = undefined) => {
     editor?.commands.focus(pos);
@@ -89,20 +88,6 @@
     untrack(() => {
       if (!editorContainer) return;
 
-      const bubbleMenuExtensions =
-        !(disableDefaultExtensions || disableBubbleMenu) &&
-        bubbleMenuContainer &&
-        (type === "posts" || type === "comments")
-          ? [
-              BubbleMenuExt.configure({
-                element: bubbleMenuContainer,
-                options: {
-                  strategy: "fixed",
-                },
-              }),
-            ]
-          : [];
-
       editor = new Editor({
         element: editorContainer,
         extensions: [
@@ -121,7 +106,6 @@
               shiftEnterIsNewLine,
             },
           }),
-          ...bubbleMenuExtensions,
         ],
         autofocus,
         editable,
@@ -162,8 +146,15 @@
 </script>
 
 <div {...rest} class="w-full {className}">
-  {#if !(disableDefaultExtensions || disableBubbleMenu) && editable && (type === "posts" || type === "comments")}
-    <div tabindex="-1" bind:this={bubbleMenuContainer}><BubbleMenu {editor} /></div>
+  {#if !(disableDefaultExtensions || disableBubbleMenu) && editable && editor && (type === "posts" || type === "comments")}
+    <BubbleMenuWrapper
+      {editor}
+      onlyText
+      pluginKey="formatBubbleMenu"
+      options={{ strategy: "fixed" }}
+    >
+      <BubbleMenu {editor} />
+    </BubbleMenuWrapper>
   {/if}
 
   {#if editable && editor && !disableLinkBubbleMenu}

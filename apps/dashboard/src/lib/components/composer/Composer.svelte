@@ -310,7 +310,6 @@
             ignoreCmdEnter
             type="posts"
             saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
-            disableBubbleMenu
             class="w-full min-w-0 flex-1 pr-2 [flex-basis:max-content]"
             onEscapeStart={() => {
               titleEditorRef?.focusEditor("end");

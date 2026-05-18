@@ -1,14 +1,18 @@
+import type { Component, ComponentProps } from "svelte";
+import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import { type Editor, Extension, type Range } from "@tiptap/core";
-import Suggestion, { type SuggestionKeyDownProps } from "@tiptap/suggestion";
+import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
-import { type Component, mount, unmount } from "svelte";
-import { writable } from "svelte/store";
-import tippy, { type Instance } from "tippy.js";
+import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
+import { fallbackClientRect, updateFloatingPosition } from "../floatingPosition";
 import { blocks } from "./blocks";
 import SlashMenu from "./SlashMenu.svelte";
 
-interface SlashMenuHandle {
-  onKeyDown: (props: SuggestionKeyDownProps) => boolean;
+interface SlashMenuItem {
+  title: string;
+  description: string;
+  icon: Component;
+  command: (props: { editor: Editor; range: Range }) => void;
 }
 
 export const SlashCommandExtension = Extension.create({
@@ -33,80 +37,72 @@ export const SlashCommandExtension = Extension.create({
                 .sort(({ score: scoreA }, { score: scoreB }) => (scoreA ?? 0) - (scoreB ?? 0))
                 .map(({ item }) => item),
         render: () => {
-          let component: SlashMenuHandle | null = null;
+          const { editor } = this;
+          let renderer: SvelteRenderer<typeof SlashMenu, ComponentProps<typeof SlashMenu>> | null =
+            null;
           let container: HTMLElement | null = null;
-          let popup: Instance | null = null;
-          const itemsStore = writable<
-            {
-              title: string;
-              description: string;
-              icon: Component;
-              command: (props: { editor: Editor; range: Range }) => void;
-            }[]
-          >([]);
-          const rangeStore = writable<Range>({ from: 0, to: 0 });
-          const queryStore = writable<string>("");
+          let cleanupAutoUpdate: (() => void) | null = null;
+          let currentClientRect: (() => DOMRect | null) | null = null;
+          let currentItems: SlashMenuItem[] = [];
+          let currentRange: Range = { from: 0, to: 0 };
+          const reference: VirtualElement = {
+            contextElement: editor.view.dom,
+            getBoundingClientRect: () => currentClientRect?.() ?? fallbackClientRect(),
+          };
+
+          const dismissSuggestion = () => {
+            if (container) {
+              container.style.display = "none";
+            }
+            exitSuggestion(editor.view);
+          };
+
+          const syncItems = (items: SlashMenuItem[]) => {
+            currentItems = items;
+            renderer?.updateProps({ items });
+          };
+
+          const syncRange = (range: Range) => {
+            currentRange = range;
+            renderer?.updateProps({ range });
+          };
 
           return {
             onStart: (props) => {
               container = document.createElement("div");
+              container.style.position = "fixed";
+              container.style.width = "max-content";
+              document.body.appendChild(container);
 
-              component = mount(SlashMenu, {
-                target: container,
+              renderer = new SvelteRenderer(SlashMenu, {
+                element: container,
+                context: new Map(),
                 props: {
-                  editor: this.editor,
-                  items: itemsStore,
-                  range: rangeStore,
-                  query: queryStore,
+                  editor,
+                  items: currentItems,
+                  range: currentRange,
+                  onNoResultsSelect: dismissSuggestion,
                 },
-              }) as SlashMenuHandle;
+              });
 
-              itemsStore.set(props.items);
-              rangeStore.set(props.range);
-              queryStore.set(props.query);
+              syncItems(props.items);
+              syncRange(props.range);
+
               if (!props.clientRect) {
                 return;
               }
 
-              popup = tippy(document.body, {
-                getReferenceClientRect: () =>
-                  props.clientRect?.() ?? {
-                    right: 0,
-                    bottom: 0,
-                    left: 0,
-                    top: 0,
-                    width: 0,
-                    height: 0,
-                    x: 0,
-                    y: 0,
-                    toJSON: () => ({
-                      right: 0,
-                      bottom: 0,
-                      left: 0,
-                      top: 0,
-                      width: 0,
-                      height: 0,
-                      x: 0,
-                      y: 0,
-                    }),
-                  },
-                appendTo: () => document.body,
-                content: container,
-                showOnCreate: true,
-                interactive: true,
-                trigger: "manual",
-                placement: "bottom-start",
+              currentClientRect = props.clientRect;
+              cleanupAutoUpdate = autoUpdate(reference, container, () => {
+                if (container) {
+                  updateFloatingPosition(reference, container);
+                }
               });
+              updateFloatingPosition(reference, container);
             },
 
             onKeyDown(props) {
-              if (props.event.key === "Escape") {
-                popup?.hide();
-
-                return true;
-              }
-
-              return component?.onKeyDown?.(props) ?? false;
+              return renderer?.component.onKeyDown?.(props) ?? false;
             },
 
             onUpdate(props) {
@@ -114,40 +110,19 @@ export const SlashCommandExtension = Extension.create({
                 return;
               }
 
-              itemsStore.set(props.items);
-              rangeStore.set(props.range);
-              queryStore.set(props.query);
+              syncItems(props.items);
+              syncRange(props.range);
 
-              popup?.setProps({
-                getReferenceClientRect: () =>
-                  props.clientRect?.() ?? {
-                    right: 0,
-                    bottom: 0,
-                    left: 0,
-                    top: 0,
-                    width: 0,
-                    height: 0,
-                    x: 0,
-                    y: 0,
-                    toJSON: () => ({
-                      right: 0,
-                      bottom: 0,
-                      left: 0,
-                      top: 0,
-                      width: 0,
-                      height: 0,
-                      x: 0,
-                      y: 0,
-                    }),
-                  },
-              });
+              currentClientRect = props.clientRect;
+              if (container) {
+                container.style.display = "";
+                updateFloatingPosition(reference, container);
+              }
             },
 
             onExit() {
-              popup?.destroy();
-              if (component) {
-                unmount(component);
-              }
+              cleanupAutoUpdate?.();
+              renderer?.destroy();
               container?.remove();
             },
           };

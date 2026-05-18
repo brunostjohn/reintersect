@@ -5,7 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { EditorIdExtension, EditorNavExtension, ignoreCmdEnter } from "@/isomorphic";
-import { ignoreEnter } from "@/svelte/editor/editorExtensions";
+import { collapseSelectionOnEscape, ignoreEnter } from "@/svelte/editor/editorExtensions";
 import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
 
 export interface TitlePresetConfig {
@@ -48,6 +48,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     }),
     Typography.configure({}),
     Emoji.configure({ suggestion: emojiSuggestion }),
+    collapseSelectionOnEscape,
     ignoreEnter,
     ignoreCmdEnter,
     EditorNavExtension.configure({

@@ -112,6 +112,10 @@
   @apply my-2 rounded-lg bg-muted/70 p-4 text-sm;
 }
 
+.tiptapEditor :not(pre) > code {
+  @apply rounded-md border border-card-foreground/10 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.875em] font-normal text-primary;
+}
+
 .tiptapEditor hr {
   @apply my-2 border-primary/30;
 }

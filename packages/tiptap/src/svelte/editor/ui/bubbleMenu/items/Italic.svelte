@@ -1,37 +1,14 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import Italic from "@lucide/svelte/icons/italic";
-  import { useDebounce, watch } from "runed";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface Props {
     editor: Editor | null;
+    pressed: boolean;
   }
 
-  const { editor }: Props = $props();
-
-  let pressed = $state(false);
-
-  watch(
-    () => editor,
-    () => {
-      if (!editor) return;
-
-      const updatePressedState = useDebounce(() => {
-        pressed = editor.isActive("italic");
-      }, 100);
-
-      updatePressedState();
-
-      editor.on("selectionUpdate", updatePressedState);
-      editor.on("transaction", updatePressedState);
-
-      return () => {
-        editor.off("selectionUpdate", updatePressedState);
-        editor.off("transaction", updatePressedState);
-      };
-    },
-  );
+  const { editor, pressed }: Props = $props();
 
   const onPressedChange = () => {
     editor?.chain().focus().toggleItalic().run();

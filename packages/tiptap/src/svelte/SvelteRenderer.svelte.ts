@@ -17,6 +17,8 @@ export class SvelteRenderer<
   Props extends Record<string, any> = NodeViewProps,
   Context extends Map<any, any> = Map<any, any>,
 > {
+  #destroyed = false;
+
   component: ReturnType<C>;
 
   props: Props;
@@ -52,6 +54,9 @@ export class SvelteRenderer<
   }
 
   destroy(): void {
+    if (this.#destroyed) return;
+
+    this.#destroyed = true;
     unmount(this.component);
   }
 }

@@ -18,6 +18,9 @@ export const FABIA_TEAM_ID = "cmdofvr1v000jslkanldmtyyl";
 export const AUSTIN_TEAM_ID = "cmdofvr21000nslkare6cwx6f";
 export const FRENS_TEAM_ID = "cmdofvr28000rslkayemretc8";
 export const BRUNO_AND_FABIA_TEAM_ID = "cmdofvr2e000vslkazap3sv8k";
+export const AUSTIN_FORMATTED_POST_ID = "x9u6f0a1b2c3d4e5f6g7h8i9";
+export const AUSTIN_FAKE_FILE_ID = "y9u6f0a1b2c3d4e5f6g7h8i9";
+export const AUSTIN_PLACEHOLDER_IMAGE_ID = "z9u6f0a1b2c3d4e5f6g7h8i9";
 
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
 
@@ -200,6 +203,149 @@ export const seed = async (db: PrismaClient) => {
           role: "owner",
         },
       },
+    },
+  });
+
+  await db.fileUpload.create({
+    data: {
+      id: AUSTIN_FAKE_FILE_ID,
+      fileName: "formatted-blocks-brief.pdf",
+      mimeType: "application/pdf",
+      fileSize: 245_760,
+      memberId: austinMember.id,
+      uploadLocation: "Post",
+      locationId: AUSTIN_FORMATTED_POST_ID,
+      bucket: "seed-fixtures",
+      objectUrl: "https://placehold.co/formatted-blocks-brief.pdf",
+      status: "Uploaded",
+    },
+  });
+
+  await db.teamMessageBoardPost.create({
+    data: {
+      id: AUSTIN_FORMATTED_POST_ID,
+      title: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Formatted block examples" }],
+          },
+        ],
+      },
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 1 },
+            content: [{ type: "text", text: "Formatted content playground" }],
+          },
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "This seeded post exercises " },
+              { type: "text", marks: [{ type: "bold" }], text: "bold" },
+              { type: "text", text: ", " },
+              { type: "text", marks: [{ type: "italic" }], text: "italic" },
+              { type: "text", text: ", " },
+              { type: "text", marks: [{ type: "strike" }], text: "strike" },
+              { type: "text", text: ", " },
+              { type: "text", marks: [{ type: "code" }], text: "inline code" },
+              { type: "text", text: ", and " },
+              {
+                type: "text",
+                marks: [
+                  { type: "link", attrs: { href: "https://reintersect.com", target: "_blank" } },
+                ],
+                text: "links",
+              },
+              { type: "text", text: "." },
+            ],
+          },
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "Lists" }],
+          },
+          {
+            type: "bulletList",
+            content: [
+              {
+                type: "listItem",
+                content: [{ type: "paragraph", content: [{ type: "text", text: "First bullet" }] }],
+              },
+              {
+                type: "listItem",
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "Second bullet" }] },
+                ],
+              },
+            ],
+          },
+          {
+            type: "orderedList",
+            attrs: { start: 1 },
+            content: [
+              {
+                type: "listItem",
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "First numbered item" }] },
+                ],
+              },
+              {
+                type: "listItem",
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "Second numbered item" }] },
+                ],
+              },
+            ],
+          },
+          {
+            type: "blockquote",
+            content: [
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "A blockquote for testing quote styling." }],
+              },
+            ],
+          },
+          {
+            type: "codeBlock",
+            attrs: { language: "typescript" },
+            content: [
+              {
+                type: "text",
+                text: "const formatted = true;\nconsole.log({ formatted });",
+              },
+            ],
+          },
+          {
+            type: "image",
+            attrs: {
+              id: AUSTIN_PLACEHOLDER_IMAGE_ID,
+              src: "https://placehold.co/1200x675/png?text=Seeded+Image",
+              alt: "A placeholder image for seeded formatted content",
+              title: "seeded-placeholder.png",
+              width: 1200,
+              height: 675,
+              blurhash: null,
+            },
+          },
+          {
+            type: "file",
+            attrs: {
+              id: AUSTIN_FAKE_FILE_ID,
+              title: "formatted-blocks-brief.pdf",
+              type: "application/pdf",
+              size: 245_760,
+            },
+          },
+        ],
+      },
+      teamId: AUSTIN_TEAM_ID,
+      authorId: austinMember.id,
+      createdAt: new Date("2026-01-15T09:00:00.000Z"),
     },
   });
 

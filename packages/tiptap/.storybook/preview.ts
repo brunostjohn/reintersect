@@ -1,4 +1,5 @@
 import "@reintersect/tailwind-config/styles.css";
+import "../src/svelte/staticRenderer/tiptap.css";
 import type { Preview } from "@storybook/sveltekit";
 import { themes } from "storybook/theming";
 
