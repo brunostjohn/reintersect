@@ -1,5 +1,5 @@
 import { getContext, setContext } from "svelte";
-import { SIDEBAR_KEYBOARD_SHORTCUT } from "$lib/components/ui/sidebar/constants.js";
+
 import { IsTabletOrBelow } from "$lib/hooks/is-mobile.svelte.js";
 
 type Getter<T> = () => T;
@@ -39,14 +39,6 @@ class SidebarState {
   get isMobile() {
     return this.#isTabletOrBelow.current;
   }
-
-  // Event handler to apply to the `<svelte:window>`
-  handleShortcutKeydown = (e: KeyboardEvent) => {
-    if (e.key === SIDEBAR_KEYBOARD_SHORTCUT && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      this.toggle();
-    }
-  };
 
   setOpenMobile = (value: boolean) => {
     this.openMobile = value;
