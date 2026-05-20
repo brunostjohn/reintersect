@@ -68,6 +68,10 @@
     "typecheck": "turbo run typecheck --continue=dependencies-successful",
     "typecheck:ci": "turbo run typecheck:ci --continue=dependencies-successful",
     "codegen": "turbo run codegen",
+    "security:disable": "pnpm socket wrapper off",
+    "security:enable": "pnpm socket wrapper on",
+    "security:socket": "pnpm dlx @socketsecurity/cli@latest ci",
+    "socket": "pnpm dlx @socketsecurity/cli@latest",
     "test": "turbo run test --continue=dependencies-successful",
     "test:ci": "turbo run test:ci --continue=dependencies-successful",
     "checkly:login": "checkly login",
@@ -79,5 +83,5 @@
       "path": "@commitlint/cz-commitlint"
     }
   },
-  "packageManager": "pnpm@10.30.0+sha512.2b5753de015d480eeb88f5b5b61e0051f05b4301808a82ec8b840c9d2adf7748eb352c83f5c1593ca703ff1017295bc3fdd3119abb9686efc96b9fcb18200937"
+  "packageManager": "pnpm@10.33.0+sha512.10568bb4a6afb58c9eb3630da90cc9516417abebd3fabbe6739f0ae795728da1491e9db5a544c76ad8eb7570f5c4bb3d6c637b2cb41bfdcdb47fa823c8649319"
 }

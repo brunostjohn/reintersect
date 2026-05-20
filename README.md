@@ -19,10 +19,11 @@ Before you submit a PR:
 
 1. Install Corepack, Node.JS, Bun, and Docker (or OrbStack, if on macOS) on your machine (likely already on your work machine).
 2. Run `corepack enable`.
-3. In the project directory, run `pnpm -w infisical login` to get access to the secrets you'll _need_ to work in this repo.
-4. Run `pnpm -w containers:reset` to start postgres, redis, and all that dev container shit.
-5. Run `pnpm -w dev` to start _all_ the dev servers.
-6.  Good luck!
+3. Run `pnpm -w security:enable` to enable Socket's package-manager wrapper. This scans `pnpm install`, `pnpm add`, and `pnpm dlx` before they pull sketchy packages onto your machine.
+4. In the project directory, run `pnpm -w infisical login` to get access to the secrets you'll _need_ to work in this repo.
+5. Run `pnpm -w containers:reset` to start postgres, redis, and all that dev container shit.
+6. Run `pnpm -w dev` to start _all_ the dev servers.
+7. Good luck!
 
 ## Tools you might find useful
 
