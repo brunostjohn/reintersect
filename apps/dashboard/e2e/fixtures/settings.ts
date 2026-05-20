@@ -165,8 +165,12 @@ export const inviteMemberToWorkspace = async ({ page, email }: InviteMemberToWor
   await openWorkspaceMembers(page);
 
   await page.getByRole("button", { name: "Invite member" }).click();
+  const inviteDialog = page.getByRole("dialog", { name: "Invite members" });
+  await expect(inviteDialog).toBeVisible();
+
   await page.getByLabel("Emails").fill(email);
-  await page.getByRole("button", { name: "Send Invite" }).click();
+  await page.getByRole("button", { name: "Send Invite", exact: true }).click();
+  await expect(inviteDialog).not.toBeVisible();
 
   await page.getByRole("link", { name: /Invites/ }).click();
   await expect(page.getByText("Fetching invites...")).not.toBeVisible();

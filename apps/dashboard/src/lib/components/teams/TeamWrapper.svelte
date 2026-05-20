@@ -42,35 +42,39 @@
 {#if thisCircleQuery.current}
   {@const { emoji, name, teamMembers, visibility } = thisCircleQuery.current}
   <div
-    class="relative m-4 mx-auto w-full max-w-screen-xl bg-background px-8 pb-4 desktop:pt-4"
+    class="relative mx-auto w-full max-w-screen-xl bg-background p-4 pb-4 sm:p-6 lg:p-8 lg:pb-4 desktop:pt-4"
     id="team-wrapper"
   >
     <div
-      class="relative aspect-[44_/_9] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-['']"
+      class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-lg after:absolute after:left-0 after:top-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-50% after:to-background after:content-[''] sm:aspect-[44_/_9]"
     >
       <img src={bannerUrl} alt="{slug}'s banner" class="h-full w-full" loading="eager">
     </div>
 
-    <div class="relative -top-12 mx-6">
-      <p class="mb-2 text-7xl">{emoji}</p>
+    <div class="relative -top-8 mx-2 sm:-top-12 sm:mx-6">
+      <p class="mb-2 text-5xl sm:text-6xl xl:text-7xl">{emoji}</p>
       <div class="flex items-center gap-2">
-        <p class="mr-auto text-4xl font-bold">{name}</p>
+        <p class="mr-auto min-w-0 truncate text-2xl font-bold sm:text-3xl xl:text-4xl">{name}</p>
         {#if canEdit}
           {#if visibility === "private"}
-            <InviteTrigger {slug} />
+            <div class="hidden md:block">
+              <InviteTrigger {slug} />
+            </div>
           {/if}
-          <EditModal {name} {slug} imageUrl={bannerUrl} />
+          <div class="hidden md:block">
+            <EditModal {name} {slug} imageUrl={bannerUrl} />
+          </div>
         {/if}
 
         <CircleActionsTrigger {slug} />
       </div>
     </div>
-    <div class="relative -top-12 mt-6 flex w-full gap-4">
-      <div class="w-[70%]">
+    <div class="relative -top-8 mt-4 flex w-full gap-4 sm:-top-12 sm:mt-6">
+      <div class="min-w-0 flex-1 xl:w-[70%] xl:flex-none">
         {@render children?.()}
         {@render child?.(thisCircleQuery.current)}
       </div>
-      <Separator orientation="vertical" class="" />
+      <Separator orientation="vertical" class="hidden xl:block" />
       <TeamSidebar members={teamMembers} />
     </div>
   </div>

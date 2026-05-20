@@ -16,14 +16,16 @@
 </script>
 
 {#if personQuery.current}
-  <AvatarWrapper {memberId} class="size-10" />
-  <div>
-    <p class="mb-1 text-xl font-semibold leading-none">
+  <AvatarWrapper {memberId} class="size-8 sm:size-10" />
+  <div class="min-w-0">
+    <p class="truncate text-sm font-semibold leading-tight sm:mb-1 sm:text-xl sm:leading-none">
       {personQuery.current.user?.firstName}
       {personQuery.current.user?.lastName}
     </p>
     {#if personQuery.current.subtitle}
-      <p class="text-sm leading-none text-muted-foreground">{personQuery.current.subtitle}</p>
+      <p class="truncate text-xs leading-tight text-muted-foreground sm:text-sm sm:leading-none">
+        {personQuery.current.subtitle}
+      </p>
     {/if}
   </div>
 {:else if personQuery.loading}

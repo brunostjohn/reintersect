@@ -71,7 +71,9 @@
 
 <Header {post} {teamSlug} />
 
-<div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pb-3 pt-4">
+<div
+  class="mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
+>
   <DropdownContextMenu.Root exclusive>
     <DropdownContextMenu.Area>
       <div class="flex flex-col gap-6">
@@ -98,7 +100,7 @@
               autofocus: false,
               disableDefaultExtensions: true,
             }}
-            class="text-3xl font-semibold"
+            class="post-title-content text-3xl font-semibold"
           />
 
           <MaybeStaticContent
@@ -109,6 +111,7 @@
               autofocus: false,
             }}
             type="posts"
+            class="post-body-content text-sm sm:text-base"
           />
         {/if}
 

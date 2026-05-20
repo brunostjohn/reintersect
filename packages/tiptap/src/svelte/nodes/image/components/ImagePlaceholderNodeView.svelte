@@ -9,7 +9,12 @@
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
   import { invariant } from "@/svelte/utils";
-  import { MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "../extension";
+  import {
+    getPreferredImageDimensions,
+    MAX_IMAGE_HEIGHT,
+    MIN_IMAGE_HEIGHT,
+    MIN_IMAGE_WIDTH,
+  } from "../extension";
   import ActionButton from "./ActionButton.svelte";
 
   interface ImagePlaceholderAttributes {
@@ -36,6 +41,9 @@
 
   const realWidth = $derived(Math.round((width ?? 0) / 2) || MIN_IMAGE_WIDTH);
   const realHeight = $derived(Math.round((height ?? 0) / 2) || MIN_IMAGE_HEIGHT);
+  const imageLayout = $derived(
+    getPreferredImageDimensions({ width: realWidth, height: realHeight }),
+  );
 
   // svelte-ignore state_referenced_locally
   const fileHandlerExt = editor.extensionManager.extensions.find((e) => e.name === "fileHandler");
@@ -64,8 +72,8 @@
             title,
             src: id,
             blurhash: blurhash ?? undefined,
-            width: realWidth,
-            height: realHeight,
+            width: width ?? realWidth,
+            height: height ?? realHeight,
           });
           editor.storage.fileHandler?.pendingFiles.delete(placeholderId);
           cleanupPreview();
@@ -99,7 +107,7 @@
   };
 </script>
 
-<NodeViewWrapper class="relative w-fit p-2 text-center leading-none">
+<NodeViewWrapper class="relative flex justify-center p-2 text-center leading-none">
   <div
     contenteditable="false"
     class={cn(
@@ -109,17 +117,16 @@
         "outline outline-2 outline-offset-1 outline-red-500": uploadMutation.isError,
       }
     )}
+    style={`width: min(${imageLayout.preferredWidth}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${realWidth} / ${realHeight};`}
   >
-    <div
-      class="relative flex aspect-video w-full items-center justify-center bg-gray-200 dark:bg-gray-700"
-    >
+    <div class="relative flex size-full items-center justify-center bg-gray-200 dark:bg-gray-700">
       {#if previewUrl}
         <img
           src={previewUrl}
           alt={title}
-          width={realWidth}
-          height={realHeight}
-          class="object-contain"
+          width={imageLayout.preferredWidth}
+          height={imageLayout.preferredHeight}
+          class="size-full object-contain"
         >
       {/if}
       {#if uploadMutation.isPending}

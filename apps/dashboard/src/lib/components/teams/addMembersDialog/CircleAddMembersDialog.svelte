@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import { Button, Dialog } from "@reintersect/ui";
+  import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { Debounced } from "runed";
   import { SvelteMap } from "svelte/reactivity";
   import { addMembersDialogState } from "$lib/components/teams/addMembersDialogState.svelte";
@@ -25,6 +25,7 @@
   const selectedMembers = new SvelteMap<string, StagedMember>();
 
   const z = useZero();
+  const isPhone = new IsPhone();
 
   const thisCircleQuery = useZeroQuery(() =>
     slug ? queries.circles.thisCircle({ circleSlug: slug }) : undefined,
@@ -114,14 +115,37 @@
   };
 </script>
 
-<Dialog.Root open={!!slug && open} onOpenChange={handleOpenChange}>
-  <Dialog.Content class="sm:max-w-lg">
-    <Dialog.Header>
-      <Dialog.Title class="pb-3 text-2xl font-bold"
-        >Add people to {circleDisplayName}.</Dialog.Title
-      >
-    </Dialog.Header>
+{#if isPhone.current}
+  <Drawer.Root open={!!slug && open} onOpenChange={handleOpenChange}>
+    <Drawer.Content class="max-h-[90dvh] overflow-hidden">
+      <Drawer.Header class="text-left">
+        <Drawer.Title class="pb-3 text-2xl font-bold"
+          >Add people to {circleDisplayName}.</Drawer.Title
+        >
+      </Drawer.Header>
 
+      <div class="min-w-0 overflow-y-auto overflow-x-hidden px-4 pb-4">
+        {@render content(true)}
+      </div>
+      <Drawer.Footer class="px-4 pb-6 pt-2"> {@render inviteButton()} </Drawer.Footer>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <Dialog.Root open={!!slug && open} onOpenChange={handleOpenChange}>
+    <Dialog.Content class="sm:max-w-lg">
+      <Dialog.Header>
+        <Dialog.Title class="pb-3 text-2xl font-bold"
+          >Add people to {circleDisplayName}.</Dialog.Title
+        >
+      </Dialog.Header>
+
+      {@render content(false)}
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}
+
+{#snippet content(mobile: boolean)}
+  <div class="flex min-w-0 flex-col gap-4">
     <MemberSearchInput
       {selectedMembers}
       bind:search
@@ -131,19 +155,25 @@
       onConfirm={handleConfirm}
     />
 
-    <Button
-      class="w-full"
-      disabled={isPending || selectedMembers.size === 0}
-      onclick={handleConfirm}
-    >
-      {#if isPending}
-        <LoaderCircle class="size-4 animate-spin" />
-        Inviting...
-      {:else}
-        Invite
-      {/if}
-    </Button>
+    {#if !mobile}
+      {@render inviteButton()}
+    {/if}
 
     <ExistingMembersList slug={slug ?? ""} circleName={circleDisplayName} {existingMembers} />
-  </Dialog.Content>
-</Dialog.Root>
+  </div>
+{/snippet}
+
+{#snippet inviteButton()}
+  <Button
+    class="w-full bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-600/60 disabled:text-white/80"
+    disabled={isPending || selectedMembers.size === 0}
+    onclick={handleConfirm}
+  >
+    {#if isPending}
+      <LoaderCircle class="size-4 animate-spin" />
+      Inviting...
+    {:else}
+      Invite
+    {/if}
+  </Button>
+{/snippet}

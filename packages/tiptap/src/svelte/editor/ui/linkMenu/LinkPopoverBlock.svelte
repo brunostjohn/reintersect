@@ -90,6 +90,7 @@
     <input
       value={currentUrl}
       type="url"
+      aria-label="Link URL"
       placeholder="Paste link"
       oninput={handleInput}
       onkeydown={handleKeydown}

@@ -25,7 +25,7 @@
         )}
         variant="ghost"
         size="sm"
-        class="h-6 w-6 p-1 text-muted-foreground hover:text-primary"
+        class="size-8 p-1 text-muted-foreground hover:text-primary md:size-6"
       >
         <Icon class="!h-4 !w-4" />
       </Button>

@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import Send from "@lucide/svelte/icons/send";
+  import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
+  import { mutators, queries } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
-  import { Button, Dialog, ScrollArea } from "@reintersect/ui";
+  import { Button, Dialog, Drawer, IsPhone, ScrollArea } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";
   import slugify from "slugify";
@@ -14,16 +17,17 @@
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
-  import SelectedTeam from "$lib/components/composer/SelectedTeam.svelte";
-  import TeamInput from "$lib/components/composer/TeamInput.svelte";
+  import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
-  import { useZero } from "$lib/components/zero";
+  import { useZero, useZeroQuery } from "$lib/components/zero";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { posthog } from "$lib/posthog";
   import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
+  const isPhone = new IsPhone();
   const auth = useAuthContext();
+  const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   const handleInitTasks = async () => {
     await tick();
@@ -35,7 +39,6 @@
       titleEditorRef?.clearContent();
       editorRef?.clearContent();
       selectedTeam.current = null;
-      selectedTeamIsLegit = false;
     }
 
     await tick();
@@ -47,18 +50,18 @@
 
     await tick();
 
-    if (selectedTeam.current !== null && !titleEditorRef?.isContentEmpty()) {
+    if (selectedCircle && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam.current !== null && titleEditorRef?.isContentEmpty()) {
+    if (selectedCircle && titleEditorRef?.isContentEmpty()) {
       titleEditorRef?.focusEditor();
       return;
     }
 
-    if (selectedTeam.current === null) {
-      teamInputRef?.focus();
+    if (!selectedCircle) {
+      teamSelectorRef?.focus();
       return;
     }
   };
@@ -131,22 +134,19 @@
   };
 
   const selectedTeam = new PersistedState<string | null>(
-    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeam`,
+    `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeamId`,
     null,
   );
-  let teamInputRef: ReturnType<typeof TeamInput> | null = $state(null);
-  let selectedTeamRef: ReturnType<typeof SelectedTeam> | null = $state(null);
-  const handleTeamSelect = (slug: string) => {
-    selectedTeam.current = slug;
-    titleEditorRef?.focusEditor();
-  };
-
-  const handleTeamRemove = () => {
-    selectedTeam.current = null;
-    selectedTeamIsLegit = false;
-    tick().then(() => {
-      teamInputRef?.focus();
-    });
+  const selectedCircle = $derived(
+    circlesQuery.current?.find(({ team }) => team?.id === selectedTeam.current)?.team,
+  );
+  let teamSelectorRef: ReturnType<typeof TeamSelector> | null = $state(null);
+  const handleTeamSelect = (teamId: string) => {
+    selectedTeam.current = teamId;
+    recalculateIsSubmittable();
+    if (!isPhone.current) {
+      titleEditorRef?.focusEditor();
+    }
   };
 
   let isSubmittable = $state(false);
@@ -165,11 +165,7 @@
       return false;
     }
 
-    if (selectedTeam.current === null) {
-      return false;
-    }
-
-    if (!selectedTeamIsLegit) {
+    if (!selectedCircle) {
       return false;
     }
 
@@ -180,18 +176,14 @@
     isSubmittable = canSubmit();
   }, 50);
 
-  let selectedTeamIsLegit = $state(false);
-  const handleSelectedTeamIsLegit = () => {
-    selectedTeamIsLegit = true;
-    recalculateIsSubmittable();
-  };
-
   const z = useZero();
   let isPending = $state(false);
 
   const handleSubmit = async () => {
     if (!canSubmit()) return; // No racing the debounce
     if (!(editorRef && titleEditorRef)) return;
+    const teamSlug = selectedCircle?.slug;
+    if (!teamSlug) return;
 
     isPending = true;
 
@@ -216,7 +208,7 @@
       mutators.post.create({
         title: trimmedTitle,
         content: trimmedContent,
-        teamSlug: selectedTeam.current!,
+        teamSlug,
         id,
       }),
     );
@@ -226,8 +218,6 @@
       return { type: "error" as const, error };
     });
     isPending = false;
-
-    const teamSlug = selectedTeam.current;
 
     if (result.type === "error") {
       if (dev) console.error(result.error);
@@ -245,7 +235,6 @@
     titleEditorRef.clearContent();
     editorRef.clearContent();
     selectedTeam.current = null;
-    selectedTeamIsLegit = false;
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
@@ -253,37 +242,51 @@
 
 <svelte:window onkeydown={handleKeyDown} />
 
-<Dialog.Root bind:open onOpenChange={handleOpenChange}>
-  <Dialog.Content
-    class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
-  >
-    {#key selectedTeam.current}
-      {#if selectedTeam.current && selectedTeam.current !== null}
-        <SelectedTeam
-          slug={selectedTeam.current ?? ""}
-          onRemove={handleTeamRemove}
-          onSelectedTeamIsLegit={handleSelectedTeamIsLegit}
-          bind:this={selectedTeamRef}
-          onArrowDownToNext={() => titleEditorRef?.focusEditor()}
-        />
-      {:else}
-        <TeamInput
-          bind:this={teamInputRef}
-          onSelect={handleTeamSelect}
-          onArrowDownToNext={() => titleEditorRef?.focusEditor()}
-        />
-      {/if}
-    {/key}
-
-    <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="mb-4 mr-4 flex w-full max-w-full flex-col overflow-x-hidden"
-      onkeydown={handleSubmitKeyDown}
+{#if isPhone.current}
+  <Drawer.Root bind:open fixed repositionInputs={false} onOpenChange={handleOpenChange}>
+    <Drawer.Content hideHandle class="max-h-[92dvh] overflow-hidden rounded-t-[2.25rem] border-0">
+      <Drawer.Header class="px-4 pb-2 pt-4 text-left">
+        <Drawer.Title class="sr-only">New conversation</Drawer.Title>
+        <div class="relative flex min-w-0 items-center justify-between gap-2">
+          <Drawer.Close
+            class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent hover:text-foreground active:bg-muted"
+            aria-label="Close composer"
+          >
+            <X class="size-5" />
+          </Drawer.Close>
+          <div class="absolute left-1/2 max-w-[56%] -translate-x-1/2">
+            {@render teamSelector(true)}
+          </div>
+          {@render submitButton(true)}
+        </div>
+      </Drawer.Header>
+      <div class="min-w-0 overflow-y-auto overflow-x-hidden pb-6">
+        {@render composerContent(true)}
+      </div>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <Dialog.Root bind:open onOpenChange={handleOpenChange}>
+    <Dialog.Content
+      class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
     >
+      {@render composerContent(false)}
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}
+
+{#snippet composerContent(mobile: boolean)}
+  {#if !mobile}
+    {@render teamSelector(false)}
+  {/if}
+
+  <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden" onkeydown={handleSubmitKeyDown}>
+    <div>
       <Tiptap
         {...testIdProps("titleEditor")}
-        class="mb-4 text-3xl font-semibold"
+        class={mobile ? "mb-3 text-xl font-semibold" : "mb-4 text-3xl font-semibold"}
         placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
         json={titleContent}
@@ -292,16 +295,17 @@
         saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
         onEscapeStart={() => {
-          teamInputRef?.focus();
-          selectedTeamRef?.focus();
+          teamSelectorRef?.focus();
         }}
         onEscapeEnd={() => {
           editorRef?.focusEditor("start");
         }}
       />
+    </div>
 
-      <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
-        <div class="contents" onkeydown={handleContentKeyDown}>
+    <ScrollArea.Root class={mobile ? "max-h-[80vh] w-full" : "max-h-[60vh] w-full"} type="always">
+      <div class="contents" onkeydown={handleContentKeyDown}>
+        <div>
           <Tiptap
             {...testIdProps("contentEditor")}
             onContentChange={recalculateIsSubmittable}
@@ -310,15 +314,17 @@
             ignoreCmdEnter
             type="posts"
             saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
-            class="w-full min-w-0 flex-1 pr-2 [flex-basis:max-content]"
+            class="w-full min-w-0 flex-1 [flex-basis:max-content]"
             onEscapeStart={() => {
               titleEditorRef?.focusEditor("end");
             }}
           />
         </div>
-      </ScrollArea.Root>
-    </div>
-    <div class="flex w-full flex-row items-center gap-2 justify-between">
+      </div>
+    </ScrollArea.Root>
+  </div>
+  {#if !mobile}
+    <div class="flex w-full flex-row items-center justify-between gap-2">
       <ActionTrigger
         {editorRef}
         action={(editor) => editor.commands.attachFile()}
@@ -330,9 +336,38 @@
       >
         Attach
       </ActionTrigger>
-      <Button disabled={!isSubmittable || isPending} onclick={handleSubmit}>
-        Start Conversation <span class="text-xs text-muted-foreground">⌘+Enter</span>
-      </Button>
+      {@render submitButton(false)}
     </div>
-  </Dialog.Content>
-</Dialog.Root>
+  {/if}
+{/snippet}
+
+{#snippet teamSelector(compact: boolean)}
+  <TeamSelector
+    circles={circlesQuery.current ?? []}
+    selectedCircleId={selectedTeam.current}
+    {compact}
+    bind:this={teamSelectorRef}
+    onSelect={handleTeamSelect}
+  />
+{/snippet}
+
+{#snippet submitButton(mobile: boolean)}
+  <Button
+    class={mobile
+      ? "size-10 shrink-0 rounded-full bg-brand-600 p-0 text-white hover:bg-brand-700"
+      : "bg-brand-600 text-white hover:bg-brand-700"}
+    disabled={!isSubmittable || isPending}
+    onclick={handleSubmit}
+    aria-label={mobile ? "Start conversation" : undefined}
+  >
+    {#if mobile}
+      {#if isPending}
+        <LoaderCircle class="size-5 animate-spin" />
+      {:else}
+        <Send class="size-5" />
+      {/if}
+    {:else}
+      Start Conversation <span class="text-xs text-white/70">⌘+Enter</span>
+    {/if}
+  </Button>
+{/snippet}

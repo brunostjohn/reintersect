@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { Separator } from "@reintersect/ui";
-  import { Iterable, pipe } from "effect";
   import { useDebounce, watch } from "runed";
   import {
     Blockquote,
@@ -43,10 +42,8 @@
   const getFocusableItems = (): HTMLElement[] => {
     if (!menuElement) return [];
 
-    return pipe(
-      menuElement.querySelectorAll<HTMLElement>(focusableSelector),
-      Iterable.filter((element) => element.tabIndex !== -1),
-      (items) => Array.from(items),
+    return Array.from(menuElement.querySelectorAll<HTMLElement>(focusableSelector)).filter(
+      (element) => element.tabIndex !== -1,
     );
   };
 

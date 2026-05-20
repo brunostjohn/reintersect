@@ -52,18 +52,17 @@
   });
 </script>
 
-<Sidebar.Footer class="flex flex-col items-center justify-between desktop:no-drag">
-  <UserFooterWarnings />
+{#snippet accountMenu()}
   <Dropdown.Root>
     <Dropdown.Trigger>
       {#snippet child({ props })}
         <Button
           {...props}
           variant="ghost"
-          class="flex h-full w-full flex-row items-center justify-start gap-2 p-2"
+          class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2")}
         >
           <UserAvatar class="size-8" placeholderClass="text-xs" />
-          <div class="flex flex-col justify-start items-start">
+          <div class="flex flex-col items-start justify-start">
             <p class="text-sm font-medium">
               {meMemberQuery.current?.user?.firstName}
               {meMemberQuery.current?.user?.lastName}
@@ -150,7 +149,12 @@
       </Dropdown.Item>
     </Dropdown.Content>
   </Dropdown.Root>
-  <!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
+{/snippet}
+
+<Sidebar.Footer class="flex flex-col items-center justify-between desktop:no-drag">
+  <UserFooterWarnings />
+  {@render accountMenu()}
+</Sidebar.Footer>
+<!-- <Button variant="ghost" class="ml-auto aspect-square h-full w-auto p-2">
     <Moon class="size-4" />
   </Button> -->
-</Sidebar.Footer>

@@ -67,7 +67,6 @@
   <Tooltip.Provider delayDuration={700}>
     <QueryClientProvider client={queryClient}>
       <RegistryProvider>
-        <UrScreenSmallBestie />
         {@render children()}
         {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
           <DevToolsTrigger />

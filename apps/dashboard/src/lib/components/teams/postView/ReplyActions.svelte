@@ -7,8 +7,7 @@
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, type queries } from "@reintersect/backend/zero";
-  import { DropdownContextMenu, Popover } from "@reintersect/ui";
-  import { fade } from "svelte/transition";
+  import { cn, DropdownContextMenu, Popover } from "@reintersect/ui";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";
   import { useZero } from "$lib/components/zero";
@@ -54,11 +53,13 @@
   };
 </script>
 
-{#if open}
-  <div
-    class="absolute right-0 top-0 flex items-center gap-1 px-3"
-    transition:fade={{ duration: 80 }}
-  >
+<div
+  class={cn(
+    "relative ml-auto flex shrink-0 items-center gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-3",
+    open ? "lg:flex" : "lg:hidden"
+  )}
+>
+  <div class="hidden items-center gap-1 lg:flex">
     <ReplyActionButtonWithTooltip
       icon={ReplyIcon}
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
@@ -78,16 +79,16 @@
         {/snippet}
       </Popover.Trigger>
     </ReactionPicker>
-    <DropdownContextMenu.Button>
-      {#snippet child({ props: dropdownProps })}
-        <ReplyActionButtonWithTooltip
-          reversePropsOrder
-          icon={Ellipsis}
-          tooltip="More options"
-          {...testIdProps("replyMoreOptions")}
-          {...dropdownProps}
-        />
-      {/snippet}
-    </DropdownContextMenu.Button>
   </div>
-{/if}
+  <DropdownContextMenu.Button>
+    {#snippet child({ props: dropdownProps })}
+      <ReplyActionButtonWithTooltip
+        reversePropsOrder
+        icon={Ellipsis}
+        tooltip="More options"
+        {...testIdProps("replyMoreOptions")}
+        {...dropdownProps}
+      />
+    {/snippet}
+  </DropdownContextMenu.Button>
+</div>

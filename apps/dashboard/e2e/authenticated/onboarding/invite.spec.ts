@@ -8,6 +8,7 @@ import {
   formatInviteUrl,
   shortId,
 } from "$e2e/fixtures";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
@@ -16,7 +17,7 @@ test.describe("invite flows", () => {
     const email = `e2e-${createId()}@reintersect.com`;
     const invite = await createTestInvite({ email });
 
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto(formatInviteUrl(invite.id, invite.email));
@@ -43,7 +44,7 @@ test.describe("invite flows", () => {
     const invite = await createTestInvite({ email });
     await expireTestInvite(invite.id);
 
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto(formatInviteUrl(invite.id, invite.email));
@@ -74,7 +75,7 @@ test.describe("invite flows", () => {
     const wrongEmail = `e2e-${createId()}@reintersect.com`;
     const invite = await createTestInvite({ email: invitedEmail });
 
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto(formatInviteUrl(invite.id, invite.email));
@@ -100,7 +101,7 @@ test.describe("invite flows", () => {
     // Admin opens workspace members and invites a new user
     await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
 
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await acceptOrgInvite({ page, email: inviteeEmail });
@@ -116,7 +117,7 @@ test.describe("invite flows", () => {
 
     await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
 
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await acceptOrgInvite({

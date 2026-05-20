@@ -1,4 +1,5 @@
 import type { createReactiveContext } from "$lib/hooks/createReactiveContext.svelte";
+import { IsMobile, IsPhone, IsTabletOrBelow } from "$lib/hooks/is-mobile.svelte";
 import {
   type ActionFeedbackOptions,
   type ActionFeedbackStatus,
@@ -17,4 +18,13 @@ export type {
   ActionFeedbackTooltips,
   createReactiveContext,
 };
-export { useActionFeedback, useBlurhash, useDerivedWithDtor, useSkeleton, useTimestamp };
+export {
+  IsMobile,
+  IsPhone,
+  IsTabletOrBelow,
+  useActionFeedback,
+  useBlurhash,
+  useDerivedWithDtor,
+  useSkeleton,
+  useTimestamp,
+};

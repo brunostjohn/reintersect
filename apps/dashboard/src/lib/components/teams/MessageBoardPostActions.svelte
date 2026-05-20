@@ -72,9 +72,9 @@
             })}
             variant="ghost"
             bind:ref={replyTooltipTrigger}
-            class="aspect-square h-fit w-fit rounded-full p-2 text-muted-foreground transition-colors hover:text-primary"
+            class="aspect-square size-10 rounded-full p-0 text-muted-foreground transition-colors hover:text-primary md:size-auto md:p-2"
           >
-            <MessageCircle class="!size-4" />
+            <MessageCircle class="!size-5 md:!size-4" />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
@@ -101,11 +101,11 @@
                 variant="ghost"
                 bind:ref={reactionTooltipTrigger}
                 class={cn(
-                  "aspect-square h-fit w-fit rounded-full p-2 transition-colors hover:text-primary",
+                  "aspect-square size-10 rounded-full p-0 transition-colors hover:text-primary md:size-auto md:p-2",
                   reactionPickerOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
-                <SmilePlus class="!size-4" />
+                <SmilePlus class="!size-5 md:!size-4" />
               </Button>
             {/snippet}
           </Popover.Trigger>

@@ -2,12 +2,13 @@
   /// TODO VIRTUALIZER HELL
   /// https://stackblitz.com/edit/vitejs-vite-e28dau?file=src%2FVirtualList.tsx
 
-  import type { Virtualizer } from "virtua/svelte";
+  import type { VirtualizerHandle } from "virtua/svelte";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { IsIdle, useDebounce, watch } from "runed";
+  import { onMount } from "svelte";
   import MessageGroup from "$lib/components/dms/MessageGroup.svelte";
   import MessageGroupSkeleton from "$lib/components/dms/MessageGroupSkeleton.svelte";
   import {
@@ -30,7 +31,19 @@
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
 
   let containerRef = $state<HTMLDivElement | undefined>();
-  let list = $state<ReturnType<typeof Virtualizer> | undefined>();
+  let list = $state<VirtualizerHandle | undefined>();
+
+  onMount(() => {
+    if (!containerRef) return;
+
+    window.dispatchEvent(
+      new CustomEvent("reintersect:mobile-scroll-source", { detail: containerRef }),
+    );
+
+    return () => {
+      window.dispatchEvent(new CustomEvent("reintersect:mobile-scroll-source", { detail: null }));
+    };
+  });
 
   let zeroVirtualizer = $state<ZeroVirtualizerRef>();
   const itemsCount = $derived(zeroVirtualizer?.getTotalItems());

@@ -54,13 +54,13 @@
   const attachFile = () => {
     const editor = editorRef?.get();
     invariant(editor, "editor not found");
-    editor!.commands.attachFile();
+    editor.commands.attachFile();
   };
 </script>
 
 <div
   {...rest}
-  class={cn("mb-4 mt-2 flex items-center gap-1 overflow-x-hidden px-4 [flex:initial]", className)}
+  class={cn("mb-2 mt-2 flex items-center gap-1 overflow-x-hidden px-2 [flex:initial] sm:mb-4 sm:px-4", className)}
 >
   <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
   <div
@@ -68,7 +68,7 @@
   >
     <Tiptap
       type="comments"
-      class="w-full min-w-0 flex-1 [flex-basis:max-content]"
+      class="ml-1 w-full min-w-0 flex-1 [flex-basis:max-content] sm:ml-0"
       fuckYourPadding
       placeholder="Leave a reply..."
       onFocusChange={(focus) => {

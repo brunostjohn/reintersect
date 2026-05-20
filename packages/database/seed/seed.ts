@@ -324,9 +324,9 @@ export const seed = async (db: PrismaClient) => {
             type: "image",
             attrs: {
               id: AUSTIN_PLACEHOLDER_IMAGE_ID,
-              src: "https://placehold.co/1200x675/png?text=Seeded+Image",
-              alt: "A placeholder image for seeded formatted content",
-              title: "seeded-placeholder.png",
+              src: "https://picsum.photos/id/237/1200/675",
+              alt: "A seeded example image",
+              title: "seeded-picsum-image.jpg",
               width: 1200,
               height: 675,
               blurhash: null,

@@ -17,7 +17,7 @@
   const hasMoreMembers = $derived(memberCount > (members?.length ?? 0));
 </script>
 
-<div class="w-[30%]">
+<div class="hidden w-[30%] xl:block">
   <!-- <p class="text-muted-foreground mb-3 text-xs font-semibold uppercase">Pinned</p>
   <ul class="mb-8 flex w-full flex-col gap-2">
     <li class="align-center flex flex-row items-center gap-2">

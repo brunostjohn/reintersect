@@ -1,6 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { queries } from "@reintersect/backend/zero";
+  import { IsTabletOrBelow } from "@reintersect/ui";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
   import { useAuthContext } from "$lib/components";
@@ -22,8 +23,9 @@
 
   const ctx = useAuthContext();
 
-  const supportsNotifications = $derived("Notification" in window);
-  let notificationPermissionGranted = $state(Notification.permission === "granted");
+  let notificationPermission = $state<NotificationPermission | undefined>(
+    globalThis.Notification?.permission,
+  );
   const dismissed = new PersistedState("reintersect::notifications-dismissed", false);
 
   const dismiss = () => {
@@ -31,18 +33,30 @@
   };
 
   const enable = () => {
-    Notification.requestPermission().then((permission) => {
+    void globalThis.Notification?.requestPermission().then((permission) => {
+      if (!permission) return;
+
+      notificationPermission = permission;
+
       if (permission === "granted") {
         dismissed.current = false;
-        notificationPermissionGranted = true;
+        return;
       }
+
+      dismissed.current = true;
     });
   };
 
   const isDesktop = useIsDesktop();
+  const isTabletOrBelow = new IsTabletOrBelow();
+  const shouldShowNotificationPrompt = $derived(
+    !(isDesktop.current || isTabletOrBelow.current) &&
+      notificationPermission === "default" &&
+      !dismissed.current,
+  );
 </script>
 
-{#if !isDesktop.current && supportsNotifications && !notificationPermissionGranted && !dismissed.current}
+{#if shouldShowNotificationPrompt}
   <NoPermission {dismiss} {enable} />
 {/if}
 

@@ -46,6 +46,11 @@
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
 
   let leaveDialogOpen = $state(false);
+  const sidebar = Sidebar.useSidebar();
+
+  const closeMobileSidebar = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+  };
 </script>
 
 <LeaveCircleDialog {slug} bind:open={leaveDialogOpen} />
@@ -59,7 +64,12 @@
         {...testIdProps("circleButton")}
       >
         {#snippet child({ props })}
-          <a href={resolve(`/circles/${slug}`)} {...props} data-sveltekit-preload-code="viewport">
+          <a
+            href={resolve(`/circles/${slug}`)}
+            {...props}
+            data-sveltekit-preload-code="viewport"
+            onclick={closeMobileSidebar}
+          >
             <p>{emoji}</p>
             <span class:font-medium={isNotify}>{name}</span>
             {#if visibility === "private"}
@@ -73,11 +83,13 @@
           {notificationCount}
         </Sidebar.MenuBadge>
       {/if}
-      <DropdownContextMenu.Button>
-        {#snippet child({ props: dropdownProps })}
-          <Sidebar.MenuAction showOnHover {...dropdownProps}> <Ellipsis /> </Sidebar.MenuAction>
-        {/snippet}
-      </DropdownContextMenu.Button>
+      <div class="max-lg:hidden">
+        <DropdownContextMenu.Button>
+          {#snippet child({ props: dropdownProps })}
+            <Sidebar.MenuAction showOnHover {...dropdownProps}> <Ellipsis /> </Sidebar.MenuAction>
+          {/snippet}
+        </DropdownContextMenu.Button>
+      </div>
     </Sidebar.MenuItem>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>

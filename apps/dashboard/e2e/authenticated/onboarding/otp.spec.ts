@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { createTestUser } from "$e2e/fixtures";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 test.describe("OTP flows", () => {
   test("invalid OTP shows error and clears input", async ({ browser }) => {
     const { email } = await createTestUser();
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto("/auth");
@@ -23,7 +24,7 @@ test.describe("OTP flows", () => {
 
   test("OTP auto-submits when all 6 digits entered", async ({ browser }) => {
     const { email } = await createTestUser();
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto("/auth");

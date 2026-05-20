@@ -6,13 +6,13 @@
 <div>
   <!-- Header skeleton -->
   <div class="sticky top-0 z-10">
-    <div class="relative h-full w-full p-4 px-8">
-      <div class="relative z-30 mx-auto max-w-screen-xl px-8"><Skeleton class="h-6 w-64" /></div>
+    <div class="relative h-full w-full p-4 sm:px-6 lg:px-8">
+      <div class="relative z-30 mx-auto max-w-screen-xl"><Skeleton class="h-6 w-64" /></div>
     </div>
   </div>
 
   <!-- Main content skeleton -->
-  <div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-8 pt-4">
+  <div class="mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pt-4 sm:p-6 sm:pt-4 lg:p-8 lg:pt-4">
     <!-- Author and timestamp row -->
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-2">

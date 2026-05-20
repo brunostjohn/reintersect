@@ -45,7 +45,7 @@
 {#if thisPostQuery.current}
   <PostView post={thisPostQuery.current} {teamSlug} />
 {:else if thisPostQuery?.details?.type === "complete" && !thisPostQuery.current}
-  <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-y-auto overflow-x-hidden">
+  <div class="z-0 h-full max-h-full min-h-full w-full max-w-full overflow-x-hidden">
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
       <Sticker class="size-10 text-muted-foreground" />
       <p class="max-w-sm text-center text-muted-foreground">

@@ -145,7 +145,7 @@
               <img
                 alt="Profile"
                 src={notification.avatar ?? replyNotificationAuthors[0].avatar}
-                class="size-12 min-h-12 min-w-12 rounded-full bg-opacity-100"
+                class="size-10 min-h-10 min-w-10 rounded-full bg-opacity-100 xl:size-12 xl:min-h-12 xl:min-w-12"
               >
               {@const Icon =
                 workflowIdToIconMap[
@@ -169,7 +169,7 @@
               {/if}
             {:else if isReplyNotification && replyNotificationAuthors.length > 1}
               <div
-                class="relative grid aspect-square h-12 min-h-12 w-12 min-w-12 grid-cols-2 grid-rows-2"
+                class="relative grid aspect-square h-10 min-h-10 w-10 min-w-10 grid-cols-2 grid-rows-2 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
               >
                 {#each replyNotificationAuthors
                   .slice(0, 3)
@@ -207,21 +207,25 @@
               </div>
             {:else}
               {@const Icon = workflowIdToIconMap[((notification as unknown as {workflow: {identifier: string}}).workflow)?.identifier ?? ""]}
-              <div class="flex size-12 items-center justify-center rounded-full bg-muted">
+              <div
+                class="flex size-10 items-center justify-center rounded-full bg-muted xl:size-12"
+              >
                 {#if Icon}
-                  <Icon class="size-6" />
+                  <Icon class="size-5 xl:size-6" />
                 {:else}
-                  <Bell class="size-6" />
+                  <Bell class="size-5 xl:size-6" />
                 {/if}
               </div>
             {/if}
           </div>
-          <div>
+          <div class="min-w-0">
             <div class="flex items-center gap-1 align-middle">
-              <p class="text-lg font-semibold">{notification.subject}</p>
+              <p class="truncate text-base font-semibold xl:text-lg">{notification.subject}</p>
             </div>
             <div class="flex items-center gap-2 align-middle">
-              <p class="max-w-screen-md text-sm text-muted-foreground">{notification.body}</p>
+              <p class="max-w-screen-md truncate text-xs text-muted-foreground xl:text-sm">
+                {notification.body}
+              </p>
             </div>
           </div>
           <div class="ml-auto">
@@ -237,7 +241,7 @@
                     })}
                     variant="ghost"
                     size="icon"
-                    class="rounded-full"
+                    class="size-10 rounded-full xl:size-9"
                   >
                     <Ellipsis class="size-4" />
                   </Button>

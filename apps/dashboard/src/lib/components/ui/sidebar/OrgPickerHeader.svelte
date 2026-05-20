@@ -54,6 +54,17 @@
   const onPick = (organizationId: string) => {
     pickOrgMutation.mutate(organizationId);
   };
+
+  const sidebar = Sidebar.useSidebar();
+
+  const closeMobileSidebar = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+  };
+
+  const openComposer = () => {
+    closeMobileSidebar();
+    composerState.open = true;
+  };
 </script>
 
 <Sidebar.Header class="desktop:no-drag">
@@ -113,7 +124,7 @@
     <Button
       variant="secondary"
       class="h-fit w-full p-2 !outline-none !ring-0 !ring-transparent"
-      onclick={() => (composerState.open = true)}
+      onclick={openComposer}
     >
       New Conversation
       <span class="text-xs text-muted-foreground">{optionOrAlt}+N</span>
@@ -124,6 +135,7 @@
         "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
       })}
       href="/search"
+      onclick={closeMobileSidebar}
     >
       <Search class="size-4" />
       <span class="sr-only">Search</span>

@@ -37,7 +37,7 @@
     {@render children?.()}
   </div>
 {:else if sidebar.isMobile}
-  <Sheet.Root bind:open={() => sidebar.openMobile, (v) => sidebar.setOpenMobile(v)} {...restProps}>
+  <Sheet.Root bind:open={sidebar.openMobile} {...restProps}>
     <Sheet.Content
       data-sidebar="sidebar"
       data-mobile="true"
@@ -45,13 +45,14 @@
       style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
       {side}
     >
+      <Sheet.Title class="sr-only">Navigation</Sheet.Title>
       <div class="flex h-full w-full flex-col">{@render children?.()}</div>
     </Sheet.Content>
   </Sheet.Root>
 {:else}
   <div
     bind:this={ref}
-    class="group peer hidden text-sidebar-foreground md:block"
+    class="group peer hidden text-sidebar-foreground lg:block"
     data-state={sidebar.state}
     data-collapsible={sidebar.state === "collapsed" ? collapsible : ""}
     data-variant={variant}
@@ -70,7 +71,7 @@
     ></div>
     <div
       class={cn(
-        "fixed inset-y-0 z-10 hidden h-svh w-[var(--sidebar-width)] transition-[left,right,width] duration-200 ease-linear md:flex",
+        "fixed inset-y-0 z-10 hidden h-svh w-[var(--sidebar-width)] transition-[left,right,width] duration-200 ease-linear lg:flex",
         side === "left"
           ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
           : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",

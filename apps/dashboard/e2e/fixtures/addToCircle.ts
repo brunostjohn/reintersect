@@ -21,13 +21,14 @@ export const removeMemberFromCircle = async ({
   await expect(table.getByText(memberEmail)).toBeVisible();
 
   const row = dialog.getByRole("row").filter({ hasText: memberEmail });
+  await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Open menu" }).click();
 
   await page.getByRole("menuitem", { name: "Remove member" }).click();
 
   await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
 
-  await expect(table.getByText(memberEmail)).not.toBeVisible();
+  await expect(row).toHaveCount(0, { timeout: 15_000 });
 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(dialog).not.toBeVisible();

@@ -1,10 +1,11 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { waitForCircleSidebar } from "$e2e/fixtures/circles";
 import { createTestUser } from "$e2e/fixtures/db";
 import { test as base } from "$e2e/fixtures/extendedTest";
 
 export const loginAs = async (browser: Browser, email: string): Promise<Page> => {
-  const context = await browser.newContext();
+  const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
   const page = await context.newPage();
 
   await page.goto("/auth");
@@ -32,7 +33,10 @@ export const test = base.extend<{
   testUserPage: Page;
 }>({
   adminContext: async ({ browser }, use) => {
-    const context = await browser.newContext({ storageState: "e2e/.auth/admin.json" });
+    const context = await browser.newContext({
+      ...DESKTOP_CONTEXT_OPTIONS,
+      storageState: "e2e/.auth/admin.json",
+    });
     await use(context);
     await context.close();
   },
@@ -43,7 +47,10 @@ export const test = base.extend<{
     await use(page);
   },
   userContext: async ({ browser }, use) => {
-    const context = await browser.newContext({ storageState: "e2e/.auth/user.json" });
+    const context = await browser.newContext({
+      ...DESKTOP_CONTEXT_OPTIONS,
+      storageState: "e2e/.auth/user.json",
+    });
     await use(context);
     await context.close();
   },
@@ -60,7 +67,7 @@ export const test = base.extend<{
     await user.deleteUser();
   },
   testUserContext: async ({ browser, testUser }, use) => {
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto("/auth");

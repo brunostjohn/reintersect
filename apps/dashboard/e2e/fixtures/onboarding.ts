@@ -1,5 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/fixtures/db";
 import { shortId } from "$e2e/fixtures/shortId";
 
@@ -9,7 +10,7 @@ const TEST_OTP = "111111";
  *  and asserts we land on /onboarding/you. Returns page + context for the test. */
 export const loginAsBareUser = async (browser: Browser) => {
   const { email } = await createTestBareUser();
-  const context = await browser.newContext();
+  const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
   const page = await context.newPage();
 
   await page.goto("/auth");

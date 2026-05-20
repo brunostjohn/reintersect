@@ -163,7 +163,7 @@
 
   <Button
     aria-label="Send Invite"
-    class="mt-1 w-full"
+    class="mt-1 w-full bg-brand-600 text-white hover:bg-brand-700"
     disabled={bulkInviteMembersMutation.isPending || !emailChips.canSubmit(input) || emailChips.hasRejectedEmail}
     onclick={handleSubmit}
   >

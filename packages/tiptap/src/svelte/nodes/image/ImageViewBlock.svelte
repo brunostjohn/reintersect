@@ -9,10 +9,16 @@
   import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
   import { getAssetUrl } from "@/svelte/nodes/utils";
   import { invariant } from "@/svelte/utils";
-  import { ActionButton, ActionWrapper, ImageActions, ResizeHandle } from "./components";
-  import { useDragResize } from "./dragResize.svelte";
-  import { MAX_IMAGE_HEIGHT, MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "./extension";
-  import { type ElementDimensions, isUrl } from "./utils";
+  import { ActionButton, ActionWrapper, ImageActions } from "./components";
+  import {
+    getPreferredImageDimensions,
+    IMAGE_ACTIONS_MERGE_WIDTH,
+    MAX_IMAGE_HEIGHT,
+    MAX_IMAGE_WIDTH,
+    MIN_IMAGE_HEIGHT,
+    MIN_IMAGE_WIDTH,
+  } from "./extension";
+  import { isUrl } from "./utils";
 
   const { editor, node, selected, updateAttributes }: NodeViewProps = $props();
 
@@ -37,28 +43,25 @@
     imageStatus = "error";
   };
 
-  let modifiedHeight = $state<number | undefined>(undefined);
-  const imageHeight = $derived(modifiedHeight ?? (initialHeight || MIN_IMAGE_HEIGHT));
+  let naturalHeight = $state<number | undefined>(undefined);
+  const imageHeight = $derived(naturalHeight ?? (initialHeight || MIN_IMAGE_HEIGHT));
 
-  let modifiedWidth = $state<number | undefined>(undefined);
-  const imageWidth = $derived(modifiedWidth ?? (initialWidth || MIN_IMAGE_WIDTH));
+  let naturalWidth = $state<number | undefined>(undefined);
+  const imageWidth = $derived(naturalWidth ?? (initialWidth || MIN_IMAGE_WIDTH));
 
   let containerRef = $state<HTMLElement | undefined>();
 
-  let activeResizeHandle = $state<"left" | "right" | null>(null);
-
   const showBlurhash = $derived(Boolean(blurhash) && imageStatus === "loading");
 
-  const onDimensionsChange = ({ width, height }: ElementDimensions) => {
-    updateAttributes({ width: Math.round(width), height: Math.round(height) });
-  };
-
-  const aspectRatio = $derived(imageWidth / imageHeight);
-  const maxWidth = $derived(MAX_IMAGE_HEIGHT * aspectRatio);
   const containerMaxWidth = $derived(
     containerRef
       ? parseFloat(getComputedStyle(containerRef).getPropertyValue("--editor-width"))
       : Infinity,
+  );
+  const boundedContainerWidth = $derived(
+    Number.isFinite(containerMaxWidth) && containerMaxWidth > 0
+      ? containerMaxWidth
+      : MAX_IMAGE_WIDTH,
   );
 
   const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
@@ -93,79 +96,47 @@
       }
       return false;
     });
-  const dragResize = useDragResize(() => ({
-    initialWidth: imageWidth,
-    initialHeight: imageHeight,
-    contentWidth: imageWidth,
-    contentHeight: imageHeight,
-    gridInterval: 0.1,
-    onDimensionsChange,
-    minWidth: MIN_IMAGE_WIDTH,
-    minHeight: MIN_IMAGE_HEIGHT,
-    maxWidth: containerMaxWidth > 0 ? containerMaxWidth : maxWidth,
-  }));
-
-  const shouldMerge = $derived(dragResize.currentWidth <= 180);
+  const imageLayout = $derived(
+    getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
+  );
+  const renderedImageWidth = $derived(Math.min(imageLayout.preferredWidth, boundedContainerWidth));
 
   const handleImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;
-    const naturalWidth = img.naturalWidth || img.width;
-    const naturalHeight = img.naturalHeight || img.height;
+    const loadedNaturalWidth = img.naturalWidth || img.width;
+    const loadedNaturalHeight = img.naturalHeight || img.height;
 
-    const initialDisplayWidth = initialWidth ?? Math.round(naturalWidth / 2);
-    const initialDisplayHeight = initialHeight ?? Math.round(naturalHeight / 2);
-
-    modifiedHeight = initialDisplayHeight;
-    modifiedWidth = initialDisplayWidth;
+    naturalHeight = loadedNaturalHeight;
+    naturalWidth = loadedNaturalWidth;
     imageStatus = "loaded";
 
     if (!(initialWidth && initialHeight)) {
-      dragResize.updateDimensions(() => ({
-        width: initialDisplayWidth,
-        height: initialDisplayHeight,
-      }));
+      updateAttributes({
+        width: loadedNaturalWidth,
+        height: loadedNaturalHeight,
+        alt: img.alt,
+        title: img.title,
+      });
     }
-
-    updateAttributes({
-      width: initialDisplayWidth,
-      height: initialDisplayHeight,
-      alt: img.alt,
-      title: img.title,
-    });
   };
-
-  const handleResizeStart = (direction: "left" | "right") => (event: PointerEvent) => {
-    activeResizeHandle = direction;
-    dragResize.initiateResize(direction)(event);
-  };
-
-  const handleResizeEnd = () => {
-    activeResizeHandle = null;
-  };
-
-  $effect(() => {
-    if (!dragResize.isResizing) {
-      handleResizeEnd();
-    }
-  });
 </script>
 
 <NodeViewWrapper
   bind:element={containerRef}
   data-drag-handle
-  class="relative text-center leading-none"
+  class="relative flex justify-center text-center leading-none"
 >
   <div
     class="group/node-image relative rounded-md object-contain p-2"
-    style={`max-width: min(${maxWidth}px, 100%); width: ${dragResize.currentWidth}px; max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
+    style={`width: min(${imageLayout.preferredWidth}px, ${boundedContainerWidth}px, 100%); min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageWidth} / ${imageHeight};`}
   >
     <div
-      class={cn("relative inline-flex cursor-default flex-col items-center gap-2 rounded", {
-        "outline outline-2 outline-offset-1 outline-primary": selected || dragResize.isResizing,
+      class={cn("relative flex size-full cursor-default flex-col items-center gap-2 rounded", {
+        "outline outline-2 outline-offset-1 outline-primary": selected,
       })}
     >
-      <div>
-        <div class="relative">
+      <div class="size-full">
+        <div class="relative size-full">
           {#if imageStatus === "error"}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
               <Info class="size-8 text-destructive" />
@@ -178,20 +149,20 @@
               <BlurhashCanvas
                 hash={blurhash}
                 show={showBlurhash}
-                width={dragResize.currentWidth}
-                height={dragResize.currentHeight}
-                class="rounded object-contain"
+                width={imageLayout.preferredWidth}
+                height={imageLayout.preferredHeight}
+                class="size-full rounded object-contain"
               />
             </div>
           {/if}
 
           <img
-            class={cn("h-auto rounded object-contain transition-shadow", {
+            class={cn("size-full rounded object-contain transition-shadow", {
               "opacity-0": imageStatus !== "loaded",
             })}
-            style={`max-width: min(100%, ${maxWidth}px); min-width: ${MIN_IMAGE_WIDTH}px; max-height: ${MAX_IMAGE_HEIGHT}px;`}
-            width={dragResize.currentWidth}
-            height={dragResize.currentHeight}
+            style={`min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px;`}
+            width={imageWidth}
+            height={imageHeight}
             src={imageSrc}
             onerror={onImageError}
             onload={handleImageLoad}
@@ -199,23 +170,6 @@
             title={node.attrs.title || ""}
             id={node.attrs.id}
           >
-
-          {#if editor.isEditable && imageStatus === "loaded"}
-            <ResizeHandle
-              onpointerdown={handleResizeStart("left")}
-              class={cn("left-1", {
-                hidden: dragResize.isResizing && activeResizeHandle === "right",
-              })}
-              isResizing={dragResize.isResizing && activeResizeHandle === "left"}
-            />
-            <ResizeHandle
-              onpointerdown={handleResizeStart("right")}
-              class={cn("right-1", {
-                hidden: dragResize.isResizing && activeResizeHandle === "left",
-              })}
-              isResizing={dragResize.isResizing && activeResizeHandle === "right"}
-            />
-          {/if}
 
           {#if imageStatus === "error"}
             <ActionWrapper>
@@ -225,8 +179,14 @@
             </ActionWrapper>
           {/if}
 
-          {#if !dragResize.isResizing && imageStatus === "loaded"}
-            <ImageActions {shouldMerge} {isLink} {onDownload} {onCopy} {onCopyLink} />
+          {#if imageStatus === "loaded"}
+            <ImageActions
+              shouldMerge={renderedImageWidth <= IMAGE_ACTIONS_MERGE_WIDTH}
+              {isLink}
+              {onDownload}
+              {onCopy}
+              {onCopyLink}
+            />
           {/if}
         </div>
       </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import PlusCircle from "@lucide/svelte/icons/plus-circle";
-  import { Dialog, Dropdown } from "@reintersect/ui";
+  import { Dialog, Drawer, Dropdown, IsPhone } from "@reintersect/ui";
   import { OrganisationForm } from "$lib/components/onboarding";
 
   interface Props {
@@ -10,25 +10,52 @@
   const { onDone = () => {} }: Props = $props();
 
   let open = $state(false);
+  const isPhone = new IsPhone();
 </script>
 
-<Dialog.Root bind:open>
-  <Dialog.Trigger>
-    {#snippet child({ props })}
-      <Dropdown.Item {...props} closeOnSelect={false}>
-        <PlusCircle class="m-1 size-6" />
-        <p>Create new workspace</p>
-      </Dropdown.Item>
-    {/snippet}
-  </Dialog.Trigger>
-  <Dialog.Content>
-    <Dialog.Header> <Dialog.Title>Create new workspace</Dialog.Title> </Dialog.Header>
-    <OrganisationForm
-      renderInCard={false}
-      onDone={() => {
-        open = false;
-        onDone();
-      }}
-    />
-  </Dialog.Content>
-</Dialog.Root>
+{#if isPhone.current}
+  <Drawer.Root bind:open>
+    <Drawer.Trigger>
+      {#snippet child({ props })}
+        {@render trigger(props)}
+      {/snippet}
+    </Drawer.Trigger>
+    <Drawer.Content class="max-h-[90dvh]">
+      <Drawer.Header class="text-left">
+        <Drawer.Title>Create new workspace</Drawer.Title>
+      </Drawer.Header>
+      <div class="overflow-y-auto px-4 pb-6">
+        {@render form()}
+      </div>
+    </Drawer.Content>
+  </Drawer.Root>
+{:else}
+  <Dialog.Root bind:open>
+    <Dialog.Trigger>
+      {#snippet child({ props })}
+        {@render trigger(props)}
+      {/snippet}
+    </Dialog.Trigger>
+    <Dialog.Content>
+      <Dialog.Header> <Dialog.Title>Create new workspace</Dialog.Title> </Dialog.Header>
+      {@render form()}
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}
+
+{#snippet trigger(props: Record<string, unknown>)}
+  <Dropdown.Item {...props} closeOnSelect={false}>
+    <PlusCircle class="m-1 size-6" />
+    <p>Create new workspace</p>
+  </Dropdown.Item>
+{/snippet}
+
+{#snippet form()}
+  <OrganisationForm
+    renderInCard={false}
+    onDone={() => {
+      open = false;
+      onDone();
+    }}
+  />
+{/snippet}

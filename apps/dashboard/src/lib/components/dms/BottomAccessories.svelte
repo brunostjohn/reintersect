@@ -15,17 +15,21 @@
 </script>
 
 <div class="flex w-full flex-row items-center gap-2 p-1">
-  <ActionTrigger
-    {editorRef}
-    action={(editor) => editor.commands.attachFile()}
-    command={false}
-    option
-    key="A"
-    icon={Paperclip}
-    label="Attach"
-  >
-    Attach
-  </ActionTrigger>
+  <div class="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div class="flex w-max items-center gap-2">
+      <ActionTrigger
+        {editorRef}
+        action={(editor) => editor.commands.attachFile()}
+        command={false}
+        option
+        key="A"
+        icon={Paperclip}
+        label="Attach"
+      >
+        Attach
+      </ActionTrigger>
+    </div>
+  </div>
 
   <SendMessageButton {readyToSend} {onSendMessage} />
 </div>

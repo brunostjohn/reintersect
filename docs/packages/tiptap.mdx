@@ -93,6 +93,22 @@ Emoji and slash-command suggestions render with `@floating-ui/dom` and the packa
 | `Mod-K` | Create or edit a link on the current selection. |
 | `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
 | `Enter` / `Mod-Enter` | Owned by the surface when `ignoreEnter` / `ignoreCmdEnter` are enabled. |
+## Image sizing helpers
+
+`@reintersect/tiptap/isomorphic` includes shared image sizing constants and helpers used by the Svelte image node view:
+
+| Export | Purpose |
+| --- | --- |
+| `MAX_IMAGE_WIDTH` | Maximum preferred image display width. |
+| `MAX_IMAGE_HEIGHT` | Maximum preferred image display height. |
+| `MIN_IMAGE_WIDTH` | Minimum image display width. |
+| `MIN_IMAGE_HEIGHT` | Minimum image display height. |
+| `IMAGE_ACTIONS_MERGE_WIDTH` | Width threshold for merging image actions into a menu. |
+| `ImageDimensions` | Input shape for image width and height. |
+| `PreferredImageDimensions` | Computed preferred image layout shape. |
+| `getPreferredImageDimensions` | Computes aspect ratio and preferred dimensions from natural image dimensions. |
+
+The Svelte image node view still computes container-bounded layout concerns locally because available editor width is DOM-dependent.
 
 ## Workflows
 

@@ -2,7 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapProps } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { cn, IsPhone } from "@reintersect/ui";
   import { Editor } from "@tiptap/core";
   import { PersistedState, watch } from "runed";
   import { getAllContexts, untrack } from "svelte";
@@ -38,6 +38,7 @@
   }: TiptapProps & Omit<HTMLAttributes<HTMLDivElement>, "autofocus"> = $props();
 
   let editor: Editor | null = $state.raw(null);
+  const isPhone = new IsPhone();
 
   const { set: editorSetContent } = splitter({
     originalGetter: () => json,
@@ -146,7 +147,7 @@
 </script>
 
 <div {...rest} class="w-full {className}">
-  {#if !(disableDefaultExtensions || disableBubbleMenu) && editable && editor && (type === "posts" || type === "comments")}
+  {#if !(disableDefaultExtensions || disableBubbleMenu) && editable && editor && !isPhone.current && (type === "posts" || type === "comments")}
     <BubbleMenuWrapper
       {editor}
       onlyText
@@ -157,7 +158,7 @@
     </BubbleMenuWrapper>
   {/if}
 
-  {#if editable && editor && !disableLinkBubbleMenu}
+  {#if editable && editor && !disableLinkBubbleMenu && !isPhone.current}
     <LinkBubbleMenu {editor} />
   {/if}
 

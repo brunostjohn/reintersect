@@ -94,7 +94,7 @@
 
 {#if devToolsStore.open}
   <div
-    class="fixed bottom-0 left-0 right-0 z-[9999999999] flex min-h-[200px] w-full min-w-full flex-col items-stretch overflow-hidden bg-background"
+    class="fixed bottom-0 left-0 right-0 z-[9999999999] hidden min-h-[200px] w-full min-w-full flex-col items-stretch overflow-hidden bg-background lg:flex"
     bind:this={containerRef}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->

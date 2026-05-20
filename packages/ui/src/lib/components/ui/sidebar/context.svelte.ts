@@ -1,6 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { SIDEBAR_KEYBOARD_SHORTCUT } from "$lib/components/ui/sidebar/constants.js";
-import { IsMobile } from "$lib/hooks/is-mobile.svelte.js";
+import { IsTabletOrBelow } from "$lib/hooks/is-mobile.svelte.js";
 
 type Getter<T> = () => T;
 
@@ -25,19 +25,19 @@ class SidebarState {
   open = $derived.by(() => this.props.open());
   openMobile = $state(false);
   setOpen: SidebarStateProps["setOpen"];
-  #isMobile: IsMobile;
+  #isTabletOrBelow: IsTabletOrBelow;
   state = $derived.by(() => (this.open ? "expanded" : "collapsed"));
 
   constructor(props: SidebarStateProps) {
     this.setOpen = props.setOpen;
-    this.#isMobile = new IsMobile();
+    this.#isTabletOrBelow = new IsTabletOrBelow();
     this.props = props;
   }
 
   // Convenience getter for checking if the sidebar is mobile
   // without this, we would need to use `sidebar.isMobile.current` everywhere
   get isMobile() {
-    return this.#isMobile.current;
+    return this.#isTabletOrBelow.current;
   }
 
   // Event handler to apply to the `<svelte:window>`
@@ -54,7 +54,7 @@ class SidebarState {
 
   toggle = () =>
     // biome-ignore lint/suspicious/noAssignInExpressions: this aint written by me, i aint touching this
-    this.#isMobile.current ? (this.openMobile = !this.openMobile) : this.setOpen(!this.open);
+    this.#isTabletOrBelow.current ? (this.openMobile = !this.openMobile) : this.setOpen(!this.open);
 }
 
 const SYMBOL_KEY = "scn-sidebar";

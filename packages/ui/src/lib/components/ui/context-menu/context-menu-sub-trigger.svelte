@@ -17,7 +17,7 @@
 <ContextMenuPrimitive.SubTrigger
   bind:ref
   class={cn(
-    "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent data-[highlighted]:text-accent-foreground data-[state=open]:text-accent-foreground",
+    "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent data-[highlighted]:text-accent-foreground data-[state=open]:text-accent-foreground max-md:min-h-10 max-md:px-3 max-md:py-2.5 max-md:text-base max-md:[&_svg]:size-5",
     inset && "pl-8",
     className
   )}

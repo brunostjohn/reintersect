@@ -72,15 +72,23 @@
   import RecentEmoji from "$lib/components/emojiPicker/RecentEmoji.svelte";
   import { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
   import { Card } from "$lib/components/ui";
+  import { cn } from "$lib/utils";
 
   interface Props {
     emojis?: EmojiMartData;
     emojiIndex?: FuseIndex<Emoji>;
     renderInCard?: boolean;
+    fullWidth?: boolean;
     onSelect?: (emoji: Emoji) => void;
   }
 
-  const { emojis, emojiIndex, renderInCard = false, onSelect: onSelectProp }: Props = $props();
+  const {
+    emojis,
+    emojiIndex,
+    renderInCard = false,
+    fullWidth = false,
+    onSelect: onSelectProp,
+  }: Props = $props();
 
   let scrollDiv: HTMLDivElement | null = $state(null);
 
@@ -161,7 +169,7 @@
 {/if}
 
 {#snippet picker()}
-  <div class="w-fit">
+  <div class={cn(fullWidth ? "w-full" : "w-fit")}>
     <div class="flex w-full justify-around gap-2 border-b p-3">
       {#each (emojis ?? getEmojis()).categories as category (category.id)}
         <EmojiCategoryButton id={category.id} {transition} {isSearchEmpty} />
@@ -173,7 +181,10 @@
         aria-hidden="true"
       ></div>
       <div
-        class="flex h-80 max-h-80 w-fit flex-col overflow-y-auto overflow-x-hidden"
+        class={cn(
+          "flex h-80 max-h-80 flex-col overflow-y-auto overflow-x-hidden",
+          fullWidth ? "w-full" : "w-fit"
+        )}
         bind:this={scrollDiv}
       >
         <EmojiSearch bind:value={searchValue} />
@@ -184,9 +195,9 @@
             {onSelect}
           />
         {:else}
-          <RecentEmoji emoji={emojis ?? getEmojis()} {onSelect} />
+          <RecentEmoji emoji={emojis ?? getEmojis()} {fullWidth} {onSelect} />
           {#each (emojis ?? getEmojis()).categories as category (category.id)}
-            <EmojiCategory {category} emojis={emojis ?? getEmojis()} {onSelect} />
+            <EmojiCategory {category} emojis={emojis ?? getEmojis()} {fullWidth} {onSelect} />
           {/each}
         {/if}
       </div>

@@ -22,9 +22,9 @@
   });
 </script>
 
-<NewPost teamName={teamQuery.current?.name} teamSlug={data.slug} />
+<NewPost teamName={teamQuery.current?.name} teamId={teamQuery.current?.id} />
 
-<div class="mt-6 flex flex-col">
+<div class="flex flex-col md:mt-6">
   <ZeroVirtualizer
     scrollRef="mainContent"
     getSingleQuery={(id) => queries.circles.postById({ circleSlug: data.slug, id })}

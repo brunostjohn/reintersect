@@ -33,6 +33,7 @@
   }));
 
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
+  const sidebar = Sidebar.useSidebar();
 
   let unreadCount = $state(conversationQuery.current?.unreadCount ?? 0);
   const isIdle = new IsIdle({ timeout: 1000 });
@@ -50,12 +51,17 @@
       }
     },
   );
+
+  const handleSelectPerson = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+    goto(resolve(`/people/${id}`));
+  };
 </script>
 
 <Sidebar.MenuItem>
   <Sidebar.MenuButton
     isActive={page.url.pathname === `/people/${id}`}
-    onclick={() => goto(resolve(`/people/${id}`))}
+    onclick={handleSelectPerson}
     {...testIdProps("personButton")}
   >
     <AvatarWrapper memberId={id} class="size-4" />

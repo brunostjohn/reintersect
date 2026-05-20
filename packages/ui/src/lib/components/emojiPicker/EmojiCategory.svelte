@@ -3,14 +3,16 @@
   import type { Category, Emoji, EmojiMartData } from "$lib/components/emojiPicker/types";
   import { getContext } from "svelte";
   import { getEmojiCategoryPrettyName } from "$lib/components/emojiPicker/utils";
+  import { cn } from "$lib/utils";
 
   interface Props {
     category: Category;
     emojis: EmojiMartData;
+    fullWidth?: boolean;
     onSelect: (emoji: Emoji) => void;
   }
 
-  const { category, emojis, onSelect }: Props = $props();
+  const { category, emojis, fullWidth = false, onSelect }: Props = $props();
 
   const prettyName = $derived(getEmojiCategoryPrettyName(category));
 
@@ -30,13 +32,21 @@
     {prettyName}
   </p>
 
-  <div class="grid max-w-fit grid-cols-9 px-2">
+  <div
+    class={cn(
+      "grid px-2",
+      fullWidth ? "w-full grid-cols-8 sm:grid-cols-9" : "max-w-fit grid-cols-9"
+    )}
+  >
     {#each category.emojis as emojiCode (emojiCode)}
       {@const emoji = emojis.emojis[emojiCode]}
 
       <button
         type="button"
-        class="aspect-square max-w-fit rounded-full p-2 text-xl leading-none transition-all hover:bg-muted"
+        class={cn(
+          "aspect-square rounded-full p-2 text-xl leading-none transition-all hover:bg-muted",
+          fullWidth ? "size-11" : "max-w-fit"
+        )}
         onclick={() => handleClick(emoji)}
       >
         {emoji.skins[0].native}

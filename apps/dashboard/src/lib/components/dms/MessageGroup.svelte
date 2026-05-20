@@ -99,7 +99,7 @@
 <div
   class="flex max-w-full flex-col overflow-x-clip"
   class:pt-20={isLastMessage}
-  class:pb-40={isFirstMessage}
+  class:pb-2={isFirstMessage}
 >
   {#if isFirstNewMessage}
     <NewMessageIndicator />

@@ -1,15 +1,11 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import CreditCard from "@lucide/svelte/icons/credit-card";
-  import Mail from "@lucide/svelte/icons/mail";
-  import Settings from "@lucide/svelte/icons/settings";
-  import User from "@lucide/svelte/icons/user";
-  import Users from "@lucide/svelte/icons/users";
   import { queries } from "@reintersect/backend/zero";
   import { Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
@@ -24,60 +20,18 @@
 
   const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
 
-  const groups = $derived([
-    {
-      id: "personal",
-      name: "General",
-      subsections: [
-        {
-          name: "Profile",
-          icon: User,
-          href: "/settings",
-          mustExactMatch: true,
-        },
-      ],
-    },
-    {
-      id: "workspace",
-      name: "Workspace",
-      subsections: [
-        {
-          name: "Workspace Profile",
-          icon: Users,
-          href: "/settings/workspace/profile",
-          mustExactMatch: true,
-        },
-        ...(isAdminOrOwner
-          ? ([
-              {
-                name: "General",
-                icon: Settings,
-                href: "/settings/workspace",
-                mustExactMatch: true,
-              },
-              {
-                name: "Billing",
-                href: "/settings/workspace/billing",
-                icon: CreditCard,
-              },
-              {
-                name: "Members",
-                icon: Users,
-                href: "/settings/workspace/members",
-                mustExactMatch: false,
-              },
-              {
-                name: "Invites",
-                icon: Mail,
-                href: "/settings/workspace/invites",
-                mustExactMatch: false,
-                badge: pendingInvitesCount,
-              },
-            ] as const)
-          : []),
-      ],
-    },
-  ]);
+  const settingsGroups = $derived(getSettingsNavigation({ isAdminOrOwner, pendingInvitesCount }));
+
+  const isSubsectionActive = (
+    href: string,
+    mobileHref: string | undefined,
+    mustExactMatch = false,
+  ) => {
+    const paths = mobileHref ? [href, mobileHref] : [href];
+
+    if (mustExactMatch) return paths.includes(page.url.pathname);
+    return paths.some((path) => page.url.pathname.startsWith(path));
+  };
 </script>
 
 <Sidebar.Root
@@ -96,19 +50,21 @@
       <ChevronLeft class="size-4" />
       <span>Back to app</span>
     </button>
-    {#each groups as group (group.id)}
+    {#each settingsGroups as group (group.id)}
       <Sidebar.Group>
         {#if "name" in group}
           <Sidebar.GroupLabel class="font-semibold uppercase">{group.name}</Sidebar.GroupLabel>
         {/if}
         <Sidebar.GroupContent>
           <Sidebar.Menu>
-            {#each group.subsections as subsection (subsection.name)}
+            {#each group.subsections as subsection (subsection.id)}
               <Sidebar.MenuItem>
                 <Sidebar.MenuButton
-                  isActive={subsection.mustExactMatch
-                    ? page.url.pathname === subsection.href
-                    : page.url.pathname.startsWith(subsection.href)}
+                  isActive={isSubsectionActive(
+                    subsection.href,
+                    subsection.mobileHref,
+                    subsection.mustExactMatch,
+                  )}
                 >
                   {#snippet child({ props })}
                     <a href={subsection.href} {...props}>

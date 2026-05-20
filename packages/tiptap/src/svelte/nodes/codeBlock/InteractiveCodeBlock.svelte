@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
-  import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
+  import { AsyncActionButton, cn, IsPhone, useActionFeedback } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
   import { toHtml } from "hast-util-to-html";
   import { all, createLowlight } from "lowlight";
@@ -18,9 +18,10 @@
   const { language = null, content = "", languageClassPrefix = "language-" }: Props = $props();
 
   let isHovering = $state(false);
+  const isPhone = new IsPhone();
 
   const copyFeedback = useActionFeedback(() => ({
-    visible: isHovering,
+    visible: isHovering || isPhone.current,
     showFailedState: true,
     tooltips: {
       running: "Copying...",
@@ -90,7 +91,7 @@
   onmouseleave={() => (isHovering = false)}
 ><div
     class={cn(
-      "absolute right-3 top-3 flex flex-row rounded px-0.5 opacity-0 group-hover/node-codeblock:opacity-100",
+      "absolute right-3 top-3 flex flex-row rounded px-0.5 opacity-100 md:opacity-0 md:group-hover/node-codeblock:opacity-100",
       "border-[0.5px] border-opacity-10 bg-background bg-opacity-75 backdrop-blur-xl backdrop-saturate-150"
     )}>
     <AsyncActionButton feedback={copyFeedback} run={copyCode}>

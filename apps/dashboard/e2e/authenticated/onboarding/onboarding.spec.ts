@@ -7,6 +7,7 @@ import {
   completeWorkspaceSetup,
   loginAsBareUser,
 } from "$e2e/fixtures";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
@@ -163,7 +164,7 @@ test.describe("onboarding flows", () => {
       email,
     });
     // Accept the invite in a fresh context
-    const newContext = await browser.newContext();
+    const newContext = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const newPage = await newContext.newPage();
 
     await acceptOrgInvite({

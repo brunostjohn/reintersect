@@ -18,6 +18,11 @@
   );
   const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
   const unreadCountLabel = $derived(unreadCount >= 100 ? "99+" : String(unreadCount));
+  const sidebar = Sidebar.useSidebar();
+
+  const closeMobileSidebar = () => {
+    if (sidebar.isMobile) sidebar.setOpenMobile(false);
+  };
 
   const items = $derived([
     {
@@ -29,6 +34,7 @@
     {
       title: "Settings",
       onclick: () => {
+        closeMobileSidebar();
         goto(resolve("/settings"), {
           state: {
             settingsReturnMeToUrl: page.url.pathname,
@@ -58,7 +64,7 @@
                   <span>{item.title}</span>
                 </button>
               {:else if item.url}
-                <a href={item.url} {...props}>
+                <a href={item.url} {...props} onclick={closeMobileSidebar}>
                   <item.icon />
                   <span>{item.title}</span>
                 </a>

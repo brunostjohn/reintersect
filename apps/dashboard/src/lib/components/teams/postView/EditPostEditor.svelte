@@ -124,22 +124,26 @@
     onContentChange={debouncedContentUpdate}
     onEscapeStart={() => titleEditorRef?.get()?.commands.focus("end")}
   />
-  <div class="flex items-center gap-2 py-1">
+  <div class="flex items-center gap-2 pt-1">
     <Button
       variant="ghost"
-      class="h-7 w-7 rounded-full text-muted-foreground hover:text-primary"
+      class="size-8 rounded-full text-muted-foreground hover:text-primary md:size-7"
       size="icon"
       onclick={handleAttachFile}
     >
-      <Paperclip class="size-4" />
+      <Paperclip class="size-4 md:size-4" />
     </Button>
     <div class="ml-auto flex items-center gap-2">
-      <Button variant="outline" size="sm" class="h-7 bg-transparent text-sm" onclick={handleCancel}
+      <Button
+        variant="outline"
+        size="sm"
+        class="h-8 bg-transparent text-sm md:h-7"
+        onclick={handleCancel}
         >Cancel</Button
       >
       <Button
         size="sm"
-        class="h-7 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700"
+        class="h-8 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700 md:h-7"
         onclick={() => handleConfirm()}
         >Save</Button
       >

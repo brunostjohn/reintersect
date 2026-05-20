@@ -4,7 +4,6 @@
   import type { JSONContent } from "@tiptap/core";
   import { Tiptap } from "@reintersect/tiptap/svelte";
   import { Breadcrumb } from "@reintersect/ui";
-  import ProgressiveBlur from "$lib/components/ProgressiveBlur.svelte";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -15,11 +14,9 @@
   let { post, teamSlug, ref = $bindable() }: Props = $props();
 </script>
 
-<div class="sticky top-0 z-10 mx-auto flex max-w-screen-xl" bind:this={ref}>
-  <div class="relative w-full py-4">
-    <ProgressiveBlur position="top" height="150%" />
-
-    <Breadcrumb.Root class="relative z-30 mx-auto max-w-screen-xl px-8">
+<div class="mx-auto flex max-w-screen-xl p-4 pb-0 sm:p-6 sm:pb-1 lg:p-8 lg:pb-2" bind:this={ref}>
+  <div class="relative w-full">
+    <Breadcrumb.Root class="mx-auto max-w-screen-xl">
       <Breadcrumb.List>
         <Breadcrumb.Item>
           <Breadcrumb.Link href={`/circles/${teamSlug}`}>

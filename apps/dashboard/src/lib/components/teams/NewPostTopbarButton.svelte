@@ -1,0 +1,21 @@
+<script lang="ts">
+  import PenLine from "@lucide/svelte/icons/pen-line";
+  import { Button } from "@reintersect/ui";
+  import { composerState } from "$lib/components/composer/composerState.svelte";
+  import { testIdProps } from "$lib/utils";
+
+  const handleOpenComposer = () => {
+    composerState.open = true;
+  };
+</script>
+
+<Button
+  {...testIdProps("circleComposerButtonMobile")}
+  type="button"
+  aria-label="New post"
+  variant="ghost"
+  class="size-10 rounded-full p-0 [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
+  onclick={handleOpenComposer}
+>
+  <PenLine class="size-5" />
+</Button>

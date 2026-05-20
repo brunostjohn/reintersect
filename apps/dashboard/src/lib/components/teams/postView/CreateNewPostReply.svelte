@@ -57,14 +57,15 @@
   const attachFile = () => {
     const editor = editorRef?.get();
     invariant(editor, "editor not found");
-    editor!.commands.attachFile();
+    editor.commands.attachFile();
   };
 </script>
 
-<div class="mx-auto max-w-screen-xl px-8 pb-4 pt-4" bind:this={ref}>
-  <div class="flex flex-col gap-2 rounded-lg border bg-muted/50 p-4">
+<div class="mx-auto max-w-screen-xl px-2 pb-0 pt-3 sm:px-6 sm:pb-4 sm:pt-4 lg:px-8" bind:this={ref}>
+  <div class="flex flex-col gap-1 rounded-lg border bg-muted/50 p-2 sm:gap-2 sm:p-4">
     <Tiptap
       type="comments"
+      class="ml-1 sm:ml-0"
       fuckYourPadding
       placeholder="Leave a reply..."
       onFocusChange={(focus) => {
@@ -79,7 +80,6 @@
       onAttachFile={attachFile}
       {isFocused}
       readyToSend={canSend}
-      class="ml-auto"
     />
   </div>
 </div>

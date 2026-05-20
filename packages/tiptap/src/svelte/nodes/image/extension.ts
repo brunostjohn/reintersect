@@ -11,7 +11,14 @@ export type {
   ReplaceImagePlaceholderAttrs,
   SetImageAttrs,
 } from "@/isomorphic";
-export { MAX_IMAGE_HEIGHT, MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "@/isomorphic";
+export {
+  getPreferredImageDimensions,
+  IMAGE_ACTIONS_MERGE_WIDTH,
+  MAX_IMAGE_HEIGHT,
+  MAX_IMAGE_WIDTH,
+  MIN_IMAGE_HEIGHT,
+  MIN_IMAGE_WIDTH,
+} from "@/isomorphic";
 
 export interface CustomImageOptions extends BaseCustomImageOptions {
   contexts: Contexts;

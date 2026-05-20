@@ -8,9 +8,11 @@
     class: className,
     portalProps,
     children,
+    hideHandle = false,
     ...restProps
   }: DrawerPrimitive.ContentProps & {
     portalProps?: DrawerPrimitive.PortalProps;
+    hideHandle?: boolean;
   } = $props();
 </script>
 
@@ -24,7 +26,9 @@
     )}
     {...restProps}
   >
-    <div class="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted"></div>
+    {#if !hideHandle}
+      <div class="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted"></div>
+    {/if}
     {@render children?.()}
   </DrawerPrimitive.Content>
 </DrawerPrimitive.Portal>

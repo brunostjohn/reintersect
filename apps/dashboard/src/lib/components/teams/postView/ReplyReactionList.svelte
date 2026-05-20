@@ -4,7 +4,7 @@
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, type queries } from "@reintersect/backend/zero";
-  import { Button, cn, Popover, Tooltip } from "@reintersect/ui";
+  import { Button, cn, IsPhone, Popover, Tooltip } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyReaction from "$lib/components/teams/postView/ReplyReaction.svelte";
@@ -46,6 +46,8 @@
   );
 
   const reactionsList = $derived(Object.entries(groupedReactions));
+  const isPhone = new IsPhone();
+  const showReactions = $derived(reactionsList.length > 0 || isPhone.current);
 
   const handleEmojiClick = (emoji: Emoji) => {
     z.mutate(
@@ -88,14 +90,12 @@
   // });
 </script>
 
-{#if reactionsList.length > 0}
-  <!-- {#if showReactions} -->
-  <div class={cn("flex items-start gap-2 px-4", className)} bind:this={reactionListRef}>
+{#if showReactions}
+  <div class={cn("flex items-center gap-2 px-4", className)} bind:this={reactionListRef}>
     {#each reactionsList as [ emoji, reactions ] (emoji)}
       <ReplyReaction {reactions} {emoji} onReact={reactMutate} onUnreact={unreactMutate} />
     {/each}
 
-    <!-- {#if reactionsList.length > 0} -->
     <Tooltip.Root delayDuration={700}>
       <ReactionPicker onEmojiClick={handleEmojiClick}>
         <Popover.Trigger>
@@ -107,12 +107,9 @@
                   variant="ghost"
                   size="sm"
                   bind:ref={reactionPickerTrigger}
-                  class="h-6 w-6 rounded-full p-1 text-muted-foreground hover:text-primary {reactionsList.length ===
-                  0
-                    ? 'hidden'
-                    : ''}"
+                  class="h-7 w-7 rounded-full p-1 text-muted-foreground hover:text-primary"
                 >
-                  <SmilePlus class="!h-4 !w-4" />
+                  <SmilePlus class="!size-4" />
                 </Button>
               {/snippet}
             </Tooltip.Trigger>
@@ -127,7 +124,5 @@
         aria-hidden="true"
       ></div>
     {/if}
-    <!-- {/if} -->
   </div>
-<!-- {/if} -->
 {/if}

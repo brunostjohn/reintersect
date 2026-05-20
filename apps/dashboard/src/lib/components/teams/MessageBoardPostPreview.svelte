@@ -65,10 +65,10 @@
         class:border-opacity-30={!expandComments}
         class:hover:border-muted-foreground={!expandComments}
       >
-        <div class="mb-4 flex items-center gap-2 p-6 pb-0">
-          <AvatarWrapper memberId={post.authorId} class="size-10" />
-          <div class="flex flex-col gap-1">
-            <p class="tracking-tigher leading-none">
+        <div class="mb-4 flex items-center gap-2 p-4 pb-0 sm:p-6 sm:pb-0">
+          <AvatarWrapper memberId={post.authorId} class="size-9 sm:size-10" />
+          <div class="flex min-w-0 flex-col gap-1">
+            <p class="tracking-tigher truncate text-sm leading-none sm:text-base">
               {post.author?.user?.firstName}
               {post.author?.user?.lastName}
               posted...
@@ -79,8 +79,8 @@
               </p>
             {/if}
           </div>
-          <div class="ml-auto flex items-center gap-2">
-            <Timestamp time={post.createdAt} />
+          <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+            <Timestamp time={post.createdAt} class="hidden sm:inline-flex" />
             <PostPreviewSubscriptionIndicator postId={post.id} />
             <PostActionsDropdown postId={post.id} {teamSlug} />
           </div>
@@ -94,7 +94,7 @@
             autofocus: false,
             disableDefaultExtensions: true,
           }}
-          class="mb-2 px-6 text-3xl font-semibold"
+          class="mb-2 px-4 text-3xl font-semibold sm:px-6"
         />
         <div
           class="max-h-[150px] overflow-hidden"
@@ -108,21 +108,24 @@
             config={{
               autofocus: false,
             }}
-            class={cn("pointer-events-none relative mb-6 overflow-hidden px-6", {
+            class={cn("pointer-events-none relative mb-6 overflow-hidden px-4 text-sm sm:px-6", {
               "after:absolute after:inset-0 after:h-full after:w-full after:bg-gradient-to-b after:from-transparent after:from-[0px] after:to-card after:to-[100px] after:content-['']":
                 tiptapOverflowing,
             })}
           />
         </div>
 
-        <div class="relative flex flex-wrap items-center gap-2 px-6" class:mb-6={!expandComments}>
-          <MessageBoardPostActions {post} {teamSlug} />
+        <div
+          class="relative flex flex-wrap items-center gap-2 px-4 sm:px-6"
+          class:mb-6={!expandComments}
+        >
           {#if post?.commentCount > 0}
             <HighCommenters {post} />
           {/if}
           {#if post?.reactions?.length > 0}
             <MessageBoardPostReactionList {post} />
           {/if}
+          <MessageBoardPostActions {post} {teamSlug} hideReply />
         </div>
       </div>
     </DropdownContextMenu.Area>

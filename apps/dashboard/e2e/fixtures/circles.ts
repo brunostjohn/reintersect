@@ -120,8 +120,9 @@ export const makeCircle = async ({
 
   await page.getByRole("dialog", { name: /Create new circle/i }).waitFor({ state: "hidden" });
 
-  await expect(page.locator("#team-wrapper").getByText(name, { exact: true })).toBeVisible();
-  await expect(page.locator("#team-wrapper .text-7xl")).toHaveText(emoji);
+  const teamWrapper = page.locator("#team-wrapper");
+  await expect(teamWrapper.getByText(name, { exact: true })).toBeVisible();
+  await expect(teamWrapper.getByText(emoji, { exact: true })).toBeVisible();
 
   await page.waitForTimeout(1000);
 

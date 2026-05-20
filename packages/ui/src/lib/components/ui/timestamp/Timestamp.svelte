@@ -29,7 +29,7 @@
       <p
         class={cn(
           "leading-none text-muted-foreground",
-          size === "xs" ? "text-xs" : "text-sm",
+          size === "xs" ? "text-[0.65rem] sm:text-xs" : "text-xs sm:text-sm",
           className,
         )}
         {...rest}

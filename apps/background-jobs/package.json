@@ -66,8 +66,7 @@
     "@paralleldrive/cuid2": "catalog:",
     "@sentry/node": "catalog:",
     "@sentry/bun": "catalog:",
-    "remove-markdown": "catalog:",
-    "@reintersect/tiptap": "workspace:*"
+    "remove-markdown": "catalog:"
   },
   "devDependencies": {
     "@axiomhq/js": "catalog:",
@@ -102,7 +101,6 @@
     "@tiptap/core": "catalog:",
     "@effect/workflow": "catalog:",
     "retoolrpc": "catalog:",
-    "@reintersect/tiptap": "workspace:*",
     "bullmq-otel": "catalog:",
     "@sentry/node": "catalog:",
     "@opentelemetry/api": "catalog:",
@@ -133,6 +131,7 @@
     "@types/react-dom": "catalog:"
   },
   "dependencies": {
+    "@reintersect/tiptap": "workspace:*",
     "ioredis": "catalog:"
   }
 }

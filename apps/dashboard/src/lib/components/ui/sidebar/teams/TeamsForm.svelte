@@ -19,9 +19,10 @@
 
   interface Props {
     onCancel?: () => void;
+    hideCancel?: boolean;
   }
 
-  const { onCancel }: Props = $props();
+  const { onCancel, hideCancel = false }: Props = $props();
 
   const z = useZero();
   let isPending = $state(false);
@@ -242,8 +243,11 @@
   </div>
 </form>
 <Dialog.Footer>
-  <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}>Cancel</Button>
+  {#if !hideCancel}
+    <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}>Cancel</Button>
+  {/if}
   <Button
+    class="bg-brand-600 text-white hover:bg-brand-700"
     onclick={submit}
     disabled={isPending || $allErrors.length > 0 || Boolean(findTeamBySlugQuery.current)}
   >

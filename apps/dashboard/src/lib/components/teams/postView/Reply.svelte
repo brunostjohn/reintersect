@@ -60,16 +60,16 @@
   };
 </script>
 
-<div class="mx-auto w-full max-w-screen-xl px-8 py-2">
+<div class="mx-auto w-full max-w-screen-xl px-2 py-2 sm:px-6 lg:px-8">
   <div
     class="mx-auto flex flex-col rounded-lg border bg-muted/50"
     id={`reply-${reply.id}`}
     bind:this={commentReadObserver.target}
   >
     <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-      <DropdownContextMenu.Area class={cn("pt-4", isEditing ? "pb-2" : "pb-4")}>
+      <DropdownContextMenu.Area class={cn("pt-3 sm:pt-4", isEditing ? "pb-2" : "pb-3 sm:pb-4")}>
         <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-          <div class="relative flex items-start gap-1.5 px-4">
+          <div class="relative flex items-center gap-1.5 px-3 sm:px-4">
             <AvatarWrapper memberId={reply.authorId} class="size-6" />
             <div class="flex min-w-0 flex-col gap-1">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -90,9 +90,6 @@
                   </p>
                 {/if}
               </div>
-              {#if reply.author?.subtitle}
-                <p class="text-xs leading-none text-muted-foreground">{reply.author.subtitle}</p>
-              {/if}
             </div>
             {#if !isEditing}
               <ReplyActions
@@ -112,7 +109,7 @@
           </div>
 
           {#if isEditing}
-            <EditCommentEditor class="mt-1 px-4" commentId={reply.id} {editKey} />
+            <EditCommentEditor class="mt-1 px-3 sm:px-4" commentId={reply.id} {editKey} />
           {:else}
             <MaybeStaticContent
               content={reply.content as JSONContent}
@@ -121,7 +118,7 @@
                 autofocus: false,
               }}
               type="comments"
-              class="mb-1 mt-1 px-4"
+              class="mb-1 mt-1 px-3 sm:px-4"
             />
           {/if}
           {#if !isEditing}

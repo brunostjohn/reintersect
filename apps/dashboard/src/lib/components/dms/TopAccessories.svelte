@@ -19,7 +19,9 @@
   const { editorRef }: Props = $props();
 </script>
 
-<div class="flex w-full flex-row gap-2 p-0.5">
+<div
+  class="flex w-full flex-row gap-1 overflow-x-auto p-0.5 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden"
+>
   <StyleToggle
     icon={Bold}
     key="B"
@@ -64,7 +66,7 @@
     Strikethrough
   </StyleToggle>
   <Link {editorRef} />
-  <Separator orientation="vertical" class="my-2" />
+  <Separator orientation="vertical" class="my-2 shrink-0" />
   <StyleToggle
     icon={List}
     key="8"

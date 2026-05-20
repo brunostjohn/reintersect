@@ -113,15 +113,27 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   SentryProxy,
 ]);
 
+const devAllowedOrigin = (origin: string) => {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "http:") return false;
+    if (url.hostname === "localhost") return ["5173", "5177", "4000"].includes(url.port);
+
+    return /^(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+)$/.test(
+      url.hostname,
+    );
+  } catch {
+    return false;
+  }
+};
+
+const productionAllowedOrigin = (origin: string) =>
+  /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
+
 const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer).pipe(
   Layer.provide(
     HttpLayerRouter.cors({
-      allowedOrigins: dev
-        ? [
-            `http://localhost:${process.env.IN_PLAYWRIGHT ? "5177" : "5173"}`,
-            "http://localhost:4000",
-          ]
-        : (o) => /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(o),
+      allowedOrigins: dev ? devAllowedOrigin : productionAllowedOrigin,
       allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
       credentials: true,
       maxAge: 7200,

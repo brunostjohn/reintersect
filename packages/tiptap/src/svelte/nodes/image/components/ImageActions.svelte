@@ -54,7 +54,9 @@
     action?.();
   };
 
-  const filteredActions = $derived(ACTIONS.filter((item) => isLink || !item.isLink));
+  const filteredActions = $derived(
+    ACTIONS.filter((item) => actions[item.key] && (isLink || !item.isLink)),
+  );
 </script>
 
 <ActionWrapper class={cn({ "opacity-100": isOpen })}>

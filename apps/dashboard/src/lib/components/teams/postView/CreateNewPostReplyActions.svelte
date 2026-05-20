@@ -33,7 +33,7 @@
 <div class={cn("mt-auto flex w-full items-center justify-between gap-2", className)}>
   <Button
     variant="ghost"
-    class="h-6 w-6 rounded-full text-muted-foreground hover:text-primary"
+    class="ml-1 size-8 rounded-full text-muted-foreground hover:text-primary md:ml-0 md:size-6"
     size="icon"
     aria-label="Attach"
     onclick={onAttachFile}
@@ -48,7 +48,7 @@
             onclick: handleSend,
           })}
           {...testIdProps("sendReplyButton")}
-          class="aspect-square h-6 w-6 rounded-full border border-brand-500 bg-brand-600 text-white hover:border-brand-600 hover:bg-brand-700"
+          class="aspect-square size-8 rounded-full border border-brand-500 bg-brand-600 text-white hover:border-brand-600 hover:bg-brand-700 md:size-6"
           size="icon"
           disabled={!readyToSend}
         >

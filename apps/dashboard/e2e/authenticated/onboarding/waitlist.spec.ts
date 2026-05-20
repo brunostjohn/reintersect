@@ -1,11 +1,12 @@
 import { createId } from "@paralleldrive/cuid2";
 import { expect, test } from "@playwright/test";
 import { acceptTestWaitlist, completeOTP } from "$e2e/fixtures";
+import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 test.describe("waitlist flows", () => {
   test("unknown email goes to waitlist page", async ({ browser }) => {
     const email = `e2e-waitlist-${createId()}@reintersect.com`;
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     await page.goto("/auth");
@@ -22,7 +23,7 @@ test.describe("waitlist flows", () => {
 
   test("already-on-waitlist email shows correct message", async ({ browser }) => {
     const email = `e2e-waitlist-${createId()}@reintersect.com`;
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     // First visit — adds to waitlist
@@ -44,7 +45,7 @@ test.describe("waitlist flows", () => {
 
   test("accepted waitlist user can sign in", async ({ browser }) => {
     const email = `e2e-waitlist-${createId()}@reintersect.com`;
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     // First, trigger waitlist creation via the auth flow
@@ -77,7 +78,7 @@ test.describe("waitlist flows", () => {
     const id = createId();
     const mixedCaseEmail = `E2E-Waitlist-${id}@Reintersect.COM`;
     const lowerCaseEmail = mixedCaseEmail.toLowerCase();
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     // First visit with mixed-case email — adds to waitlist
@@ -101,7 +102,7 @@ test.describe("waitlist flows", () => {
     const id = createId();
     const mixedCaseEmail = `E2E-Waitlist-${id}@Reintersect.COM`;
     const lowerCaseEmail = `e2e-waitlist-${id}@reintersect.com`;
-    const context = await browser.newContext();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
 
     // Create waitlist entry with mixed-case email

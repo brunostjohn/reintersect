@@ -6,15 +6,27 @@
   import Zoom from "svelte-medium-image-zoom";
   import "svelte-medium-image-zoom/dist/styles.css";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
-  import { MIN_IMAGE_HEIGHT, MIN_IMAGE_WIDTH } from "@/svelte/nodes/image/extension";
+  import {
+    getPreferredImageDimensions,
+    MAX_IMAGE_HEIGHT,
+    MIN_IMAGE_HEIGHT,
+    MIN_IMAGE_WIDTH,
+  } from "@/svelte/nodes/image/extension";
   import { isUrl } from "@/svelte/nodes/image/utils";
   import { getAssetUrl } from "@/svelte/nodes/utils";
   import { invariant } from "@/svelte/utils";
   import ImageActions from "./ImageActions.svelte";
 
   const { src, alt, title, id, width, height, blurhash } = $props();
-  const realWidth = $derived(Math.round(width) || MIN_IMAGE_WIDTH);
-  const realHeight = $derived(Math.round(height) || MIN_IMAGE_HEIGHT);
+
+  let naturalWidth = $state<number | undefined>(undefined);
+  let naturalHeight = $state<number | undefined>(undefined);
+
+  const imageWidth = $derived(naturalWidth ?? (Math.round(width) || MIN_IMAGE_WIDTH));
+  const imageHeight = $derived(naturalHeight ?? (Math.round(height) || MIN_IMAGE_HEIGHT));
+  const imageLayout = $derived(
+    getPreferredImageDimensions({ width: imageWidth, height: imageHeight }),
+  );
 
   type ImageStatus = "loading" | "loaded" | "error";
 
@@ -31,8 +43,6 @@
     return getAssetUrl("image", `${src}/${title}`);
   });
 
-  const shouldMerge = $derived(width <= 180);
-
   let imageStatus = $state<ImageStatus>("loading");
 
   const uploadProvider = getAllContexts().get("uploadProvider");
@@ -42,7 +52,10 @@
   invariant(downloadMutationOptions, "Download mutation options not found");
   const downloadMutation = createMutation(() => downloadMutationOptions);
 
-  const onImageLoad = () => {
+  const onImageLoad = (ev: Event) => {
+    const img = ev.target as HTMLImageElement;
+    naturalWidth = img.naturalWidth || img.width;
+    naturalHeight = img.naturalHeight || img.height;
     imageStatus = "loaded";
   };
 
@@ -59,44 +72,51 @@
   };
 </script>
 
-<div
-  class="tiptap-image group/node-image group relative object-contain"
-  contenteditable="false"
-  role="presentation"
-  style={`width: ${realWidth}px; height: ${realHeight}px;`}
->
-  {#if imageStatus === "error"}
-    <div class="absolute inset-0 flex flex-col items-center justify-center">
-      <Info class="size-8 text-destructive" />
-      <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
-    </div>
-  {/if}
+<div class="flex justify-center">
+  <div
+    class="tiptap-image group/node-image group relative object-contain"
+    contenteditable="false"
+    role="presentation"
+    style={`width: min(${imageLayout.preferredWidth}px, 100%); min-width: min(${MIN_IMAGE_WIDTH}px, 100%); max-height: ${MAX_IMAGE_HEIGHT}px; aspect-ratio: ${imageLayout.aspectRatio};`}
+  >
+    {#if imageStatus === "error"}
+      <div class="absolute inset-0 flex flex-col items-center justify-center">
+        <Info class="size-8 text-destructive" />
+        <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
+      </div>
+    {/if}
 
-  {#if imageStatus === "loading"}
-    <BlurhashCanvas
-      show={true}
-      hash={blurhash}
-      width={realWidth}
-      height={realHeight}
-      class="absolute left-1/2 top-0 -translate-x-1/2 rounded object-contain"
-    />
-  {/if}
-  <Zoom is_zoomed={isZoomed} on_zoom_change={onZoomChange}>
-    <img
-      src={imageSrc}
-      alt={alt || ""}
-      {title}
-      {id}
-      width={realWidth}
-      height={realHeight}
-      class={cn("cursor-pointer", {
-        "opacity-0": imageStatus !== "loaded",
-      })}
-      onload={onImageLoad}
-      onerror={onImageError}
-    >
-  </Zoom>
-  {#if imageStatus === "loaded"}
-    <ImageActions {shouldMerge} isLink={false} onView={() => onZoomChange(true)} {onDownload} />
-  {/if}
+    {#if imageStatus === "loading"}
+      <BlurhashCanvas
+        show={true}
+        hash={blurhash}
+        width={imageLayout.preferredWidth}
+        height={imageLayout.preferredHeight}
+        class="absolute inset-0 size-full rounded object-contain"
+      />
+    {/if}
+    <Zoom is_zoomed={isZoomed} on_zoom_change={onZoomChange}>
+      <img
+        src={imageSrc}
+        alt={alt || ""}
+        {title}
+        {id}
+        width={imageWidth}
+        height={imageHeight}
+        class={cn("size-full cursor-pointer object-contain", {
+          "opacity-0": imageStatus !== "loaded",
+        })}
+        onload={onImageLoad}
+        onerror={onImageError}
+      >
+    </Zoom>
+    {#if imageStatus === "loaded"}
+      <ImageActions
+        shouldMerge={imageLayout.shouldMergeActions}
+        isLink={false}
+        onView={() => onZoomChange(true)}
+        {onDownload}
+      />
+    {/if}
+  </div>
 </div>

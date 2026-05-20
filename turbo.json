@@ -50,12 +50,12 @@
         "VERCEL",
         "NODE_OPTIONS",
         "APP_DEPLOYMENT_ENV",
-        "RAILWAY_GIT_COMMIT_SHA",
+        "RAILWAY_GIT_COMMIT_SHA"
       ],
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]
     },
     "@reintersect/mcp#build": {
-      "dependsOn": ["codegen", "^codegen"],
+      "dependsOn": ["codegen", "^codegen", "@reintersect/tiptap#build"],
       "outputs": ["app-dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "RAILWAY_GIT_COMMIT_SHA"],
       "passThroughEnv": ["INFISICAL_TOKEN", "INFISICAL_PROJECT_ID"]

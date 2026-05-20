@@ -27,6 +27,16 @@ The root exports `components`, `hooks`, and `utils`.
 
 `src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useSkeleton`, `useTimestamp`, and `createReactiveContext` types.
 
+It also exports responsive media-query helpers:
+
+| Export | Breakpoint | Use for |
+| --- | --- | --- |
+| `IsMobile` | `< 768px` | Existing phone-width checks. |
+| `IsPhone` | `< 768px` | Phone-specific branches where the name should describe product intent. |
+| `IsTabletOrBelow` | `< 1024px` | Suppressing desktop-only chrome and interactions on tablet-sized layouts and below. |
+
+Instantiate these helpers inside Svelte components or Svelte modules and read `.current` for reactive layout branches.
+
 ### Utilities
 
 `cn(...inputs)` combines `clsx` and `tailwind-merge`. `mergeProps` is re-exported from bits-ui.

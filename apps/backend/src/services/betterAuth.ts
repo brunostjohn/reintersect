@@ -117,23 +117,15 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
           body: NonNullable<Parameters<typeof auth.api.hasPermission>[0]>["body"],
           headersMaybe?: EffectHeaders.Headers,
         ) {
-          const req = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
-            Effect.andThen((r) =>
-              r.pipe(
-                Option.map(({ headers }) => ({ headers })),
-                Option.getOrElse(() => ({ headers: headersMaybe })),
-              ),
-            ),
-          );
-
-          const { headers } = req;
-
-          if (!headers) {
-            return yield* Effect.fail(new BetterAuthError({ message: "Failed to get headers" }));
-          }
+          const headers = yield* extractHeaders(headersMaybe);
+          const bodyWithDeprecatedPermission = {
+            ...body,
+            permission: undefined,
+          } as typeof body;
 
           const { success } = yield* Effect.tryPromise({
-            try: async () => await auth.api.hasPermission({ body, headers }),
+            try: async () =>
+              await auth.api.hasPermission({ body: bodyWithDeprecatedPermission, headers }),
             catch: (error) =>
               new BetterAuthError({
                 message: "Failed to check permission",
@@ -186,20 +178,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
           list: Effect.fn("betterAuth.invitation.list")(function* (
             headersMaybe?: EffectHeaders.Headers,
           ) {
-            const req = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
-              Effect.andThen((r) =>
-                r.pipe(
-                  Option.map(({ headers }) => ({ headers })),
-                  Option.getOrElse(() => ({ headers: headersMaybe })),
-                ),
-              ),
-            );
-
-            const { headers } = req;
-
-            if (!headers) {
-              return yield* Effect.fail(new BetterAuthError({ message: "Failed to get headers" }));
-            }
+            const headers = yield* extractHeaders(headersMaybe);
 
             const invitations = yield* Effect.tryPromise({
               try: async () => await auth.api.listInvitations({ headers }),
