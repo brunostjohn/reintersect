@@ -40,8 +40,8 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 
 - `tsdown.config.ts` intentionally builds TS entrypoints separately and disables code splitting for package entrypoints. This prevents stale shared chunk references in `dist` from breaking runtime imports during Turbo/codegen workflows.
 - `pnpm run build` cleans `dist`, builds TS outputs, packages Svelte outputs into `dist/svelte` and `dist/lib/svelte`, then removes generated type files from `src`.
-- `pnpm run codegen` is a Turbo preflight: it only builds if required `dist` outputs are missing.
-- If you add or rename public entrypoints, update `package.json` `exports`, `tsdown.config.ts`, and `scripts/codegen.mjs` together.
+- `pnpm run codegen` is the Turbo dev preflight: it rebuilds outputs in place without cleaning `dist`, so running apps never observe missing package exports during `turbo watch`.
+- If you add or rename public entrypoints, update `package.json` `exports` and `tsdown.config.ts` together.
 
 ## Verification
 

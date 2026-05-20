@@ -3,12 +3,12 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["codegen", "^codegen", "@reintersect/tiptap#build"],
+      "dependsOn": ["codegen", "^codegen"],
       "outputs": ["app-dist/**"],
       "env": ["SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "RAILWAY_GIT_COMMIT_SHA"]
     },
     "dev": {
-      "dependsOn": ["^codegen", "@reintersect/tiptap#build"],
+      "dependsOn": ["^codegen"],
       "persistent": true,
       "cache": false
     }
