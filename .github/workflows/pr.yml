@@ -64,7 +64,7 @@ jobs:
     steps:
       - name: Check for Prisma changes 🔍
         id: migration-changes
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             prisma:
@@ -263,7 +263,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
       - name: Set up pnpm 📦
-        uses: pnpm/action-setup@v6.0.3
+        uses: pnpm/action-setup@v6.0.7
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
