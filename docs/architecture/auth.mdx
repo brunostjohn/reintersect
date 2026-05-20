@@ -52,7 +52,7 @@ The main auth configuration lives in `apps/backend/src/auth/better-auth.ts` and 
 | `organization(...)` | Workspace membership, roles, invitations, and org-scoped auth. |
 | `stripePlugin(...)` | Organization subscription and Stripe customer integration. |
 | `emailOTP(...)` | OTP login flow. Dev and Playwright use `111111`; the static demo OTP is `235678`. |
-| `waitlistPlugin()` | `POST /auth/waitlist/add` for waitlist access checks. |
+| `waitlistPlugin()` | `POST /auth/waitlist/add` for waitlist access checks. Bypassed when `DISABLE_WAITLIST=true`. |
 | `customSession(...)` | Adds workspace/member/session context used by clients and middleware. |
 
 The backend also serves OAuth metadata routes:
@@ -76,6 +76,17 @@ Sessions last `365` days and update every `3` hours. Better Auth secondary stora
 ## Authorization in Zero
 
 Zero queries and mutators should rely on shared helpers from `apps/backend/src/zero/helpers`. Prefer `hasAccess(ctx)`, `isMember(ctx)`, and entity-specific helpers over inline auth chains.
+
+## Waitlist and invitations
+
+New users that do not yet exist must either be accepted on the waitlist or hold a non-expired invitation before email OTP sign-in succeeds. Existing users are unaffected.
+
+Set `DISABLE_WAITLIST=true` to open sign-ups to anyone with a valid OTP. When enabled:
+
+- `POST /auth/waitlist/add` short-circuits and returns `{ success: true, allowedAccess: true }` without writing to the waitlist.
+- Email OTP sign-in skips the waitlist and pending-invitation lookups for new users.
+
+Use this flag for local development, internal staging stages, or any environment that should not gate access. Keep it unset (or `false`) in production so the waitlist and invitation flows stay enforced. See [Environment variables](/reference/env-vars) for the variable reference.
 
 ## Local login
 
