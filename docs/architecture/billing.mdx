@@ -25,6 +25,36 @@ Billing is configured through the Better Auth Stripe plugin in `apps/backend/src
 | Authorization | Org `admin` and `owner` roles can manage subscriptions; members can list subscriptions. |
 | Paid gate | `PaidMiddleware` checks latest active or `past_due` subscription state before paid-only backend routes. |
 | Invite adjustment | `apps/backend/src/routes/invite.ts` updates subscription item quantity after invite acceptance/reactivation. |
+| Promotion codes | Checkout sessions are created with `allow_promotion_codes: true`, so customers can redeem Stripe promotion codes at checkout. |
+
+## Promotion codes
+
+Stripe Checkout sessions for new subscriptions accept promotion codes. An "Add promotion code" field appears on the hosted checkout page; customers paste a code generated in the Stripe dashboard and the discount applies to the subscription.
+
+When to use:
+
+- Run time-limited launch or partner discounts without changing plan price IDs.
+- Issue per-customer codes for support or sales concessions.
+
+How to configure:
+
+1. In the Stripe dashboard, create a coupon (percent-off or amount-off, optional duration).
+2. Create one or more promotion codes that reference that coupon. Set redemption limits, expiry, and customer restrictions as needed.
+3. Share the code with the customer. They redeem it on the Checkout page during subscription signup.
+
+No backend change is required to enable a new code — promotion codes are managed entirely in Stripe. The checkout session is configured in `apps/backend/src/auth/better-auth.ts`:
+
+```ts
+getCheckoutSessionParams: async ({ user, session, plan, subscription }) => {
+  return {
+    params: {
+      allow_promotion_codes: true,
+    },
+  };
+},
+```
+
+Promotion codes only apply at the moment of checkout. To discount an existing subscription, apply the coupon directly to the subscription in Stripe.
 
 ## Environment variables
 
