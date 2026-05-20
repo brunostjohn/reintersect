@@ -71,7 +71,7 @@
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@sinclair/typebox": "catalog:",
-    "@storybook/addon-docs": "^9.0.16",
+    "@storybook/addon-docs": "^10.3.6",
     "@storybook/addon-svelte-csf": "catalog:",
     "@storybook/sveltekit": "catalog:",
     "@storybook/types": "catalog:",
