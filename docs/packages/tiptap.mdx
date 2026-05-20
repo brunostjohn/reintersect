@@ -1,6 +1,6 @@
 ---
 title: "Tiptap package"
-description: "Reference for @reintersect/tiptap exports, runtime boundaries, editor modules, and gotchas."
+description: "Reference for @reintersect/tiptap exports, runtime boundaries, editor modules, bubble menus, and keyboard shortcuts."
 ---
 
 `packages/tiptap` is the shared editor package. It is split into explicit runtime entrypoints so backend code, dashboard UI, mobile code, and server rendering do not import the wrong dependencies.
@@ -31,6 +31,69 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 `@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, and editor/node option types.
 
+## Editor extensions
+
+Reusable extensions live in `@/svelte/editor/editorExtensions` and are re-exported from the package barrel. Add them to a preset's extension list to opt in.
+
+| Extension | Behavior |
+| --- | --- |
+| `ignoreEnter` | Suppresses the default `Enter` handler so the caller can wire submit-on-enter. |
+| `ignoreCmdEnter` | Suppresses `Cmd/Ctrl+Enter` so the form layer can own the shortcut. |
+| `collapseSelectionOnEscape` | When `Escape` is pressed with a non-empty selection, collapses the selection to its end instead of bubbling up. Useful for dismissing the bubble menu without leaving the editor. |
+| `linkWithKeyboardShortcut` | Extends `@tiptap/extension-link` with a `createLinkFromSelection` command and binds it to `Mod-K`. If the selection already contains a link, it reuses the existing `href`; if the selected text starts with `http`, it pre-fills the URL. |
+
+`linkWithKeyboardShortcut` must replace the StarterKit's built-in `link` (`StarterKit.configure({ link: false })`) so the bindings are not duplicated.
+
+```ts
+import { StarterKit } from "@tiptap/starter-kit";
+import {
+  collapseSelectionOnEscape,
+  linkWithKeyboardShortcut,
+} from "@reintersect/tiptap/svelte";
+
+const extensions = [
+  StarterKit.configure({ link: false, codeBlock: false }),
+  linkWithKeyboardShortcut.configure({
+    enableClickSelection: true,
+    openOnClick: false,
+  }),
+  collapseSelectionOnEscape,
+];
+```
+
+The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
+
+## Bubble menu
+
+`@/svelte/editor/ui/bubbleMenu` exposes a `BubbleMenu` component and a `BubbleMenuWrapper` that controls when the menu is shown. The wrapper uses [`@floating-ui/dom`](https://floating-ui.com/) to position the menu against the current selection and hides automatically inside code blocks or when only a link mark is selected.
+
+The following toolbar items are available from `@/svelte/editor/ui/bubbleMenu/items`:
+
+| Item | Purpose |
+| --- | --- |
+| `Bold`, `Italic`, `Underline`, `Strike` | Inline marks. |
+| `InlineCode` | Toggles the `code` mark. |
+| `Link` | Inserts or edits a link on the current selection. Opens an inline URL editor with autosave. |
+| `HeadingDropdown` | Switches the current block between paragraph and headings H1–H3. |
+| `ListDropdown` | Switches the current block between bullet, ordered, and task lists. |
+| `Blockquote` | Toggles a blockquote. |
+| `CodeBlock` | Toggles a fenced code block. |
+| `ClearFormatting` | Removes all marks from the selection. |
+
+Compose only the items the surface needs. For example, message composers typically omit `HeadingDropdown` and `CodeBlock`.
+
+## Suggestion popovers
+
+Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency — do not reintroduce it. Positioning helpers live in `@/svelte/editor/suggestions/floatingPosition.ts`.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Mod-K` | Create or edit a link on the current selection. |
+| `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
+| `Enter` / `Mod-Enter` | Owned by the surface when `ignoreEnter` / `ignoreCmdEnter` are enabled. |
+
 ## Workflows
 
 `build` cleans `dist`, removes excess files, runs `tsdown`, packages Svelte entrypoints, and removes generated source type files. `codegen` updates generated package files.
@@ -39,4 +102,5 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 - Backend and worker code should import only `isomorphic` or `server` entrypoints.
 - Dashboard editor UI should import from `@reintersect/tiptap/svelte`.
+- When enabling `linkWithKeyboardShortcut`, disable StarterKit's built-in link (`link: false`) to avoid duplicate registrations.
 - Public entrypoint changes require updates to `package.json`, `tsdown.config.ts`, `scripts/codegen.mjs`, and this page.
