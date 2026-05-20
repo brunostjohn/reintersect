@@ -93,7 +93,7 @@
     "electron-store": "^10.1.0",
     "tough-cookie": "^6.0.0",
     "update-electron-app": "catalog:",
-    "zod": "^4.0.17",
+    "zod": "^4.4.3",
     "@reintersect/effect": "workspace:*"
   },
   "exports": {

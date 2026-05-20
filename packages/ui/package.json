@@ -122,7 +122,7 @@
     "vite": "catalog:",
     "vitest": "catalog:",
     "yup": "catalog:",
-    "zod": "^3.23.8"
+    "zod": "^4.4.3"
   },
   "dependencies": {
     "@humanspeak/svelte-render": "catalog:",

@@ -88,6 +88,6 @@
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "zod": "4.3.5"
+    "zod": "4.4.3"
   }
 }
