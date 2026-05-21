@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import { Separator } from "@reintersect/ui";
-  import { useDebounce, watch } from "runed";
+  import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
+  import { watch } from "runed";
+  import { debounce } from "@/svelte/editor/debounce";
   import {
     Blockquote,
     Bold,
@@ -68,30 +70,12 @@
     focusFirstItem();
   };
 
-  const handleKeydown = (event: KeyboardEvent) => {
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      focusSiblingItem(1);
-      return;
-    }
-
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      focusSiblingItem(-1);
-      return;
-    }
-
-    if (event.key === "Home") {
-      event.preventDefault();
-      focusFirstItem();
-      return;
-    }
-
-    if (event.key === "End") {
-      event.preventDefault();
-      getFocusableItems().at(-1)?.focus();
-    }
-  };
+  const toolbarHotkeys = createHotkeysAttachment([
+    { hotkey: "ArrowRight", callback: () => focusSiblingItem(1) },
+    { hotkey: "ArrowLeft", callback: () => focusSiblingItem(-1) },
+    { hotkey: "Home", callback: focusFirstItem },
+    { hotkey: "End", callback: () => getFocusableItems().at(-1)?.focus() },
+  ]);
 
   const selectionContainsLink = () => {
     const { from, to, empty } = editor.state.selection;
@@ -117,7 +101,7 @@
     () => {
       if (!editor) return;
 
-      const updateActiveMarks = useDebounce(() => {
+      const updateActiveMarks = debounce(() => {
         activeMarks = {
           blockquote: editor.isActive("blockquote"),
           bold: editor.isActive("bold"),
@@ -138,6 +122,7 @@
       return () => {
         editor.off("selectionUpdate", updateActiveMarks);
         editor.off("transaction", updateActiveMarks);
+        updateActiveMarks.cancel();
       };
     },
   );
@@ -148,8 +133,8 @@
   role="toolbar"
   aria-label="Text formatting"
   tabindex="-1"
+  {@attach toolbarHotkeys}
   onfocus={handleFocus}
-  onkeydown={handleKeydown}
   class="flex rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
 >
   <HeadingDropdown {editor} />

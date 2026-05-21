@@ -7,6 +7,7 @@
   import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
+  import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
@@ -38,6 +39,7 @@
 
   const handleSend = () => {
     if (editorRef?.isContentEmpty()) return;
+    if (!readyToSend) return;
 
     z.mutate(
       mutators.comment.create({
@@ -50,6 +52,8 @@
 
     editorRef?.clearContent();
   };
+
+  const sendHotkey = createHotkeyAttachment("Mod+Enter", handleSend, { ignoreInputs: false });
 
   const attachFile = () => {
     const editor = editorRef?.get();
@@ -64,6 +68,7 @@
 >
   <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
   <div
+    {@attach sendHotkey}
     class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"
   >
     <Tiptap
@@ -77,11 +82,6 @@
       onContentChange={updateReadyToSend}
       bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions
-      onSend={handleSend}
-      onAttachFile={attachFile}
-      {isFocused}
-      {readyToSend}
-    />
+    <CreateNewThreadReplyActions onSend={handleSend} onAttachFile={attachFile} {readyToSend} />
   </div>
 </div>

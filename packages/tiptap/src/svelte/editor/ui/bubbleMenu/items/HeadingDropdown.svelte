@@ -3,7 +3,8 @@
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { useDebounce, watch } from "runed";
+  import { watch } from "runed";
+  import { debounce } from "@/svelte/editor/debounce";
 
   interface HeadingDropdownProps {
     editor: Editor | null;
@@ -36,7 +37,7 @@
     () => {
       if (!editor) return;
 
-      const updateActiveLevel = useDebounce(() => {
+      const updateActiveLevel = debounce(() => {
         if (editor.isActive("heading", { level: 1 })) {
           activeLevel = 1;
           return;
@@ -63,6 +64,7 @@
       return () => {
         editor.off("selectionUpdate", updateActiveLevel);
         editor.off("transaction", updateActiveLevel);
+        updateActiveLevel.cancel();
       };
     },
   );

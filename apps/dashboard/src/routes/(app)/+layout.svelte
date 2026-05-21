@@ -4,6 +4,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { cn, IsTabletOrBelow, Sidebar } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
+  import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { onMount } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -31,12 +32,9 @@
 
   const { children }: Props = $props();
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.shiftKey && e.key === "n") {
-      e.preventDefault();
-      composerState.open = true;
-    }
-  };
+  createHotkey("Shift+N", () => {
+    composerState.open = true;
+  });
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
   const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
@@ -120,8 +118,6 @@
     void goto(resolve("/settings"));
   };
 </script>
-
-<svelte:window onkeydown={handleKeyDown} />
 
 <AuthGuard>
   <ZeroInit>

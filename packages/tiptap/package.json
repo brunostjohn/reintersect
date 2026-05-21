@@ -73,6 +73,7 @@
   "packageManager": "pnpm@10.30.0",
   "peerDependencies": {
     "@reintersect/ui": "workspace:*",
+    "@tanstack/svelte-hotkeys": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-collaboration": "catalog:",
     "@tiptap/extension-image": "catalog:",
@@ -108,6 +109,7 @@
     "@storybook/sveltekit": "catalog:",
     "@sveltejs/package": "catalog:",
     "@sveltejs/adapter-static": "catalog:",
+    "@tanstack/svelte-hotkeys": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-bubble-menu": "catalog:",
     "@tiptap/extension-code-block-lowlight": "catalog:",

@@ -90,6 +90,7 @@
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@tanstack/query-core": "catalog:",
     "@tanstack/query-devtools": "catalog:",
+    "@tanstack/svelte-hotkeys": "catalog:",
     "@tanstack/svelte-query": "catalog:",
     "@tanstack/svelte-query-devtools": "catalog:",
     "@tanstack/svelte-virtual": "^3.13.8",

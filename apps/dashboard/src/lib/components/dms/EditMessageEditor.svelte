@@ -2,6 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
+  import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { untrack } from "svelte";
   import { useZero } from "$lib/components/zero";
@@ -66,20 +67,14 @@
     };
   });
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      handleCancel();
-    } else if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      handleConfirm();
-    }
-  };
+  const editHotkeys = createHotkeysAttachment([
+    { hotkey: "Escape", callback: handleCancel },
+    { hotkey: "Enter", callback: handleConfirm, options: { ignoreInputs: false } },
+  ]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="w-full" onkeydowncapture={handleKeyDown}>
+<div class="w-full" {@attach editHotkeys}>
   <div class="w-full overflow-hidden">
     <Tiptap
       bind:json={editContent}

@@ -5,6 +5,7 @@
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
+  import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useZero } from "$lib/components/zero";
@@ -40,6 +41,7 @@
 
   const handleSend = () => {
     if (editorRef?.isContentEmpty()) return;
+    if (!canSend) return;
 
     z.mutate(
       mutators.comment.create({
@@ -54,6 +56,8 @@
     isEmpty = true;
   };
 
+  const sendHotkey = createHotkeyAttachment("Mod+Enter", handleSend, { ignoreInputs: false });
+
   const attachFile = () => {
     const editor = editorRef?.get();
     invariant(editor, "editor not found");
@@ -62,7 +66,10 @@
 </script>
 
 <div class="mx-auto max-w-screen-xl px-2 pb-0 pt-3 sm:px-6 sm:pb-4 sm:pt-4 lg:px-8" bind:this={ref}>
-  <div class="flex flex-col gap-1 rounded-lg border bg-muted/50 p-2 sm:gap-2 sm:p-4">
+  <div
+    class="flex flex-col gap-1 rounded-lg border bg-muted/50 p-2 sm:gap-2 sm:p-4"
+    {@attach sendHotkey}
+  >
     <Tiptap
       type="comments"
       class="ml-1 sm:ml-0"
@@ -78,7 +85,6 @@
     <CreateNewPostReplyActions
       onSend={handleSend}
       onAttachFile={attachFile}
-      {isFocused}
       readyToSend={canSend}
     />
   </div>

@@ -200,7 +200,6 @@
               placeholder="Type a message"
               disableDefaultExtensions
               fuckYourPadding
-              ignoreEnter
               onFocusChange={(focus) => (editorFocused = focus)}
               onContentChange={updateReadyToSend}
               class="p-3"

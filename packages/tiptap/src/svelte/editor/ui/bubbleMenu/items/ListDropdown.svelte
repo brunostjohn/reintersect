@@ -6,7 +6,8 @@
   import List from "@lucide/svelte/icons/list";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
-  import { useDebounce, watch } from "runed";
+  import { watch } from "runed";
+  import { debounce } from "@/svelte/editor/debounce";
 
   interface ListDropdownProps {
     editor: Editor | null;
@@ -37,7 +38,7 @@
     () => {
       if (!editor) return;
 
-      const updateActiveType = useDebounce(() => {
+      const updateActiveType = debounce(() => {
         if (editor.isActive("bulletList")) {
           activeType = "bulletList";
           return;
@@ -59,6 +60,7 @@
       return () => {
         editor.off("selectionUpdate", updateActiveType);
         editor.off("transaction", updateActiveType);
+        updateActiveType.cancel();
       };
     },
   );

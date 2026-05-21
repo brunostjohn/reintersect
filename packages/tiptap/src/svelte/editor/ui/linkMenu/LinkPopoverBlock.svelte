@@ -2,6 +2,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Unlink from "@lucide/svelte/icons/unlink";
   import { Separator } from "@reintersect/ui";
+  import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { Debounced } from "runed";
   import ToolbarButton from "@/svelte/editor/ui/toolbar/ToolbarButton.svelte";
 
@@ -65,20 +66,13 @@
     shouldAutosave = true;
   };
 
-  const handleKeydown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      saveAndClose();
-      return;
-    }
-
-    if (event.key !== "Escape") return;
-
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
+  const inputHotkeys = createHotkeysAttachment(
+    [
+      { hotkey: "Enter", callback: saveAndClose },
+      { hotkey: "Escape", callback: () => onClose() },
+    ],
+    { ignoreInputs: false },
+  );
 </script>
 
 <form
@@ -92,8 +86,8 @@
       type="url"
       aria-label="Link URL"
       placeholder="Paste link"
+      {@attach inputHotkeys}
       oninput={handleInput}
-      onkeydown={handleKeydown}
       class="h-7 w-72 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
     >
     <Separator orientation="vertical" />

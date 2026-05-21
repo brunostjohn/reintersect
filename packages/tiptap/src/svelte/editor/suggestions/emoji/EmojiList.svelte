@@ -2,6 +2,7 @@
   import type { EmojiItem } from "@tiptap/extension-emoji";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import { Command } from "@reintersect/ui";
+  import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
   import { emojiFrecency } from "./suggestion";
 
   interface Props {
@@ -36,30 +37,41 @@
   const goDown = () => selectByOffset(1);
   const goUp = () => selectByOffset(-1);
 
-  export const onKeyDown = (props: SuggestionKeyDownProps) => {
-    if (props.event.key === "ArrowDown") {
+  const selectActiveItem = () => {
+    const item = sortedItems[activeIndex] ?? sortedItems[0];
+    if (item) {
+      selectItem(item);
+    }
+  };
+
+  let hotkeyHandled = false;
+  const markHandled = () => {
+    hotkeyHandled = true;
+  };
+
+  const suggestionHotkeys = createMultiHotkeyHandler({
+    ArrowDown: () => {
+      markHandled();
       goDown();
-      return true;
-    }
-
-    if (props.event.key === "ArrowUp") {
+    },
+    ArrowUp: () => {
+      markHandled();
       goUp();
-      return true;
-    }
+    },
+    Enter: () => {
+      markHandled();
+      selectActiveItem();
+    },
+    Tab: () => {
+      markHandled();
+      selectActiveItem();
+    },
+  });
 
-    if (props.event.key === "Enter" || props.event.key === "Tab") {
-      props.event.preventDefault();
-      props.event.stopPropagation();
-
-      const item = sortedItems[activeIndex] ?? sortedItems[0];
-      if (item) {
-        selectItem(item);
-      }
-
-      return true;
-    }
-
-    return false;
+  export const onKeyDown = (props: SuggestionKeyDownProps) => {
+    hotkeyHandled = false;
+    suggestionHotkeys(props.event);
+    return hotkeyHandled;
   };
 </script>
 

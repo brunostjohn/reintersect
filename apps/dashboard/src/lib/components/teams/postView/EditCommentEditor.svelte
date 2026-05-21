@@ -4,6 +4,7 @@
   import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { Button, cn } from "@reintersect/ui";
+  import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { untrack } from "svelte";
   import { useZero } from "$lib/components/zero";
@@ -74,20 +75,14 @@
     };
   });
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      handleCancel();
-    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      e.stopPropagation();
-      handleConfirm();
-    }
-  };
+  const editHotkeys = createHotkeysAttachment([
+    { hotkey: "Escape", callback: handleCancel },
+    { hotkey: "Mod+Enter", callback: handleConfirm },
+  ]);
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn("w-full", className)} onkeydowncapture={handleKeyDown}>
+<div class={cn("w-full", className)} {@attach editHotkeys}>
   <div class="w-full overflow-hidden">
     <Tiptap
       bind:this={editorRef}

@@ -8,6 +8,7 @@
   import { mutators, queries } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, Drawer, IsPhone, ScrollArea } from "@reintersect/ui";
+  import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";
   import slugify from "slugify";
@@ -85,19 +86,16 @@
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.altKey && (e.key === "N" || e.key === "n" || e.keyCode === 78)) {
-      e.preventDefault();
-      open = !open;
-      posthog.capture("composer_opened", {
-        properties: {
-          using_shortcut: true,
-          $set_once: { used_any_shortcut: true },
-        },
-      });
-      handleOpenChange(open);
-    }
-  };
+  createHotkey("Alt+N", () => {
+    open = !open;
+    posthog.capture("composer_opened", {
+      properties: {
+        using_shortcut: true,
+        $set_once: { used_any_shortcut: true },
+      },
+    });
+    handleOpenChange(open);
+  });
 
   const handleComposerStateChange = (newOpen: boolean) => {
     open = newOpen;
@@ -115,23 +113,6 @@
 
   let titleContent = $state<JSONContent | null>(null);
   let content = $state<JSONContent | null>(null);
-
-  const handleSubmitKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey && e.key === "Enter") {
-      e.preventDefault();
-      e.stopPropagation();
-      handleSubmit();
-      return;
-    }
-  };
-
-  const handleContentKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && !e.metaKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      editorRef?.focusEditor();
-    }
-  };
 
   const selectedTeam = new PersistedState<string | null>(
     `drafts::${auth.orgId}::${auth.memberId}::composer::selectedTeamId`,
@@ -238,9 +219,9 @@
 
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
-</script>
 
-<svelte:window onkeydown={handleKeyDown} />
+  const submitHotkey = createHotkeyAttachment("Mod+Enter", handleSubmit);
+</script>
 
 {#if isPhone.current}
   <Drawer.Root bind:open fixed repositionInputs={false} onOpenChange={handleOpenChange}>
@@ -282,7 +263,7 @@
 
   <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden" onkeydown={handleSubmitKeyDown}>
+  <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden" {@attach submitHotkey}>
     <div>
       <Tiptap
         {...testIdProps("titleEditor")}
@@ -304,7 +285,7 @@
     </div>
 
     <ScrollArea.Root class={mobile ? "max-h-[80vh] w-full" : "max-h-[60vh] w-full"} type="always">
-      <div class="contents" onkeydown={handleContentKeyDown}>
+      <div class="contents">
         <div>
           <Tiptap
             {...testIdProps("contentEditor")}
@@ -367,6 +348,9 @@
         <Send class="size-5" />
       {/if}
     {:else}
+      {#if isPending}
+        <LoaderCircle class="size-4 animate-spin" />
+      {/if}
       Start Conversation <span class="text-xs text-white/70">⌘+Enter</span>
     {/if}
   </Button>

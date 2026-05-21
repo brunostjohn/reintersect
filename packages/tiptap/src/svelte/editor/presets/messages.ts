@@ -51,7 +51,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     onEscapeStart,
     onEscapeEnd,
     ignoreCmdEnter: shouldIgnoreCmdEnter = false,
-    ignoreEnter: shouldIgnoreEnter = false,
+    ignoreEnter: shouldIgnoreEnter = true,
     shiftEnterIsNewLine = false,
     contexts,
   } = config;

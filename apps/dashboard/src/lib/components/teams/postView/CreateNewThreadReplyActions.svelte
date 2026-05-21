@@ -3,37 +3,27 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { Button, cn, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
-  import { isMac } from "$lib/hooks";
   import { invariant, testIdProps } from "$lib/utils";
 
   interface Props {
     onSend?: () => void;
     onAttachFile?: () => void;
-    isFocused: boolean;
     readyToSend: boolean;
     class?: string;
   }
 
-  const { onSend, onAttachFile, isFocused, readyToSend, class: className }: Props = $props();
-
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && isFocused && readyToSend) {
-      e.preventDefault();
-      handleSend();
-    }
-  };
+  const { onSend, onAttachFile, readyToSend, class: className }: Props = $props();
 
   const handleSend = () => {
     invariant(onSend, "onSend not found");
     onSend();
   };
+
   const handleAttachFile = () => {
     invariant(onAttachFile, "onAttachFile not found");
     onAttachFile();
   };
 </script>
-
-<svelte:window on:keydown={handleKeyDown} />
 
 <div class={cn("mt-auto flex w-full items-center justify-between gap-2", className)}>
   <Button

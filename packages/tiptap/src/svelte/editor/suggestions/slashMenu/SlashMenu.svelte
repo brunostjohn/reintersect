@@ -3,6 +3,7 @@
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { Component } from "svelte";
   import { cn } from "@reintersect/ui";
+  import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
 
   interface SlashMenuItem {
     title: string;
@@ -63,41 +64,41 @@
     }
   };
 
-  const handleHandledKey = (event: KeyboardEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
+  let hotkeyHandled = false;
+  const markHandled = () => {
+    hotkeyHandled = true;
   };
 
-  export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
-    if (event.key === "ArrowDown") {
-      handleHandledKey(event);
-      selectNext();
-      return true;
-    }
-
-    if (event.key === "ArrowUp") {
-      handleHandledKey(event);
-      selectPrevious();
-      return true;
-    }
-
-    if (event.key === "Enter") {
-      handleHandledKey(event);
-      if (items.length === 0) {
+  const suggestionHotkeys = createMultiHotkeyHandler(
+    {
+      ArrowDown: () => {
+        markHandled();
+        selectNext();
+      },
+      ArrowUp: () => {
+        markHandled();
+        selectPrevious();
+      },
+      Enter: () => {
+        markHandled();
+        if (items.length === 0) {
+          onNoResultsSelect();
+        } else {
+          runCommand(activeIndex ?? 0);
+        }
+      },
+      Escape: () => {
+        markHandled();
         onNoResultsSelect();
-      } else {
-        runCommand(activeIndex ?? 0);
-      }
-      return true;
-    }
+      },
+    },
+    { ignoreInputs: false },
+  );
 
-    if (event.key === "Escape") {
-      handleHandledKey(event);
-      onNoResultsSelect();
-      return true;
-    }
-
-    return false;
+  export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
+    hotkeyHandled = false;
+    suggestionHotkeys(event);
+    return hotkeyHandled;
   };
 </script>
 
