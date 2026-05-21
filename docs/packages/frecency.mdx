@@ -1,6 +1,6 @@
 ---
 title: "Frecency package"
-description: "Reference notes for frecency scoring utilities."
+description: "Reference notes for frecency scoring utilities in the @reintersect/frecency package."
 ---
 
 `packages/frecency` contains scoring utilities for ranking by frequency and recency. The `Frecency` class stores data in `localStorage` under `frecency_${key}`.
@@ -13,8 +13,42 @@ Scoring favors exact query matches, then subquery matches at `0.7x`, then id-onl
 - Sorting suggestions or picker results.
 - Keeping ranking logic shared across apps or backend services.
 
+## Sorting results
+
+`Frecency.sort` is pure and Svelte-derived safe: it returns a new array and does not mutate the items you pass in, so you can call it directly inside `$derived` without triggering reactive loops.
+
+### Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `items` | `Result[]` | The list of items to rank. The original array is not modified. |
+| `searchQuery` | `string \| undefined` | Optional query string used to look up exact and subquery matches. |
+| `limit` | `number \| undefined` | Optional maximum number of items to return. Applied after sorting. When `localStorage` is unavailable, the limit is still respected. |
+
+`sort` is generic over `Result`, so the returned array preserves the item type you passed in.
+
+### Example
+
+```ts
+import { Frecency } from "@reintersect/frecency";
+
+const emojiFrecency = new Frecency<Emoji>({ key: "emoji-picker" });
+
+// Inside a Svelte $derived, no .slice() needed — pass `limit` instead.
+const sortedItems = $derived(
+  emojiFrecency.sort({ items, limit: maxResults, searchQuery: query }),
+);
+```
+
+Omit `limit` to return the full ranked list:
+
+```ts
+const ranked = emojiFrecency.sort({ items: searchResults, searchQuery });
+```
+
 ## Guidelines
 
 - Keep scoring formulas documented next to code and in this page when they affect product behavior.
 - Add tests when changing scoring weights or decay behavior.
 - Avoid duplicating scoring logic in app code.
+- Prefer `sort`'s built-in `limit` over a trailing `.slice()` so the scoring loop can short-circuit and reactive frameworks see a single derived value.
