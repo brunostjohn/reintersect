@@ -20,6 +20,7 @@
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import { DevToolsScreen } from "$lib/devtools";
+  import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { dev } from "$lib/utils";
   import ErrorBoundary from "./ErrorBoundary.svelte";
@@ -132,6 +133,7 @@
       <Intercom />
       <FeatureBaseSDK />
       <FeatureBase />
+      <AppPrefetches />
       <Tracker />
       <Notifier />
       <Sidebar.Provider

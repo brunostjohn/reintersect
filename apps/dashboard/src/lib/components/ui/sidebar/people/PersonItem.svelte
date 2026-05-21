@@ -7,7 +7,6 @@
   import { page } from "$app/state";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { usePrefetch } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -17,20 +16,6 @@
   }
 
   const { firstName, lastName, id }: Props = $props();
-
-  const _personPrefetch = usePrefetch(() => ({
-    queries: queries.people.person({ memberId: id }),
-    ttl: "10m",
-  }));
-
-  const _messagesWithPersonPrefetch = usePrefetch(() => ({
-    queries: queries.people.messagesPaginated({
-      personId: id,
-      dir: "backward",
-      limit: 100,
-    }),
-    ttl: "5m",
-  }));
 
   const conversationQuery = useZeroQuery(() => queries.people.conversation({ fromMemberId: id }));
   const sidebar = Sidebar.useSidebar();

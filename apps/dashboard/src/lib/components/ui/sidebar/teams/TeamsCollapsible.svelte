@@ -8,7 +8,6 @@
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";
   import LeaveCircleDialog from "$lib/components/teams/LeaveCircleDialog.svelte";
-  import { usePrefetch } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -22,25 +21,6 @@
   const { name, emoji, slug, notificationCount, visibility }: Props = $props();
 
   const isNotify = $derived(notificationCount > 0);
-
-  const _thisCirclePrefetch = usePrefetch(() => ({
-    queries: queries.circles.thisCircle({ circleSlug: slug }),
-    ttl: "10m",
-  }));
-
-  const _meMemberPrefetch = usePrefetch(() => ({
-    queries: queries.circles.meMember({ teamSlug: slug }),
-    ttl: "10m",
-  }));
-
-  const _postsInCirclePrefetch = usePrefetch(() => ({
-    queries: queries.circles.postsInCircle({
-      circleSlug: slug,
-      limit: 20,
-      dir: "backward",
-    }),
-    ttl: "10m",
-  }));
 
   // const isHomeActive = $derived(page.url.pathname === `/circles/${slug}`);
   // const isCollapsibleOpen = $derived(!!slug && page.url.pathname.startsWith(`/circles/${slug}`));
