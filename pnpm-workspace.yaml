@@ -97,26 +97,26 @@ catalog:
   '@prisma/instrumentation': 7.2.0
   '@qwik.dev/partytown': 0.11.2
   '@react-email/ui': 6.1.1
-  '@remotion/animated-emoji': 4.0.409
-  '@remotion/animation-utils': 4.0.409
-  '@remotion/cli': 4.0.409
-  '@remotion/fonts': 4.0.409
-  '@remotion/gif': 4.0.409
-  '@remotion/google-fonts': 4.0.409
-  '@remotion/layout-utils': 4.0.409
-  '@remotion/lottie': 4.0.409
-  '@remotion/media-utils': 4.0.409
-  '@remotion/motion-blur': 4.0.409
-  '@remotion/noise': 4.0.409
-  '@remotion/paths': 4.0.409
-  '@remotion/renderer': 4.0.409
-  '@remotion/rive': 4.0.409
-  '@remotion/rounded-text-box': 4.0.409
-  '@remotion/shapes': 4.0.409
-  '@remotion/tailwind': 4.0.409
-  '@remotion/three': 4.0.409
-  '@remotion/transitions': 4.0.409
-  '@remotion/zod-types': 4.0.409
+  '@remotion/animated-emoji': 4.0.460
+  '@remotion/animation-utils': 4.0.460
+  '@remotion/cli': 4.0.460
+  '@remotion/fonts': 4.0.460
+  '@remotion/gif': 4.0.460
+  '@remotion/google-fonts': 4.0.460
+  '@remotion/layout-utils': 4.0.460
+  '@remotion/lottie': 4.0.460
+  '@remotion/media-utils': 4.0.460
+  '@remotion/motion-blur': 4.0.460
+  '@remotion/noise': 4.0.460
+  '@remotion/paths': 4.0.460
+  '@remotion/renderer': 4.0.460
+  '@remotion/rive': 4.0.460
+  '@remotion/rounded-text-box': 4.0.460
+  '@remotion/shapes': 4.0.460
+  '@remotion/tailwind': 4.0.460
+  '@remotion/three': 4.0.460
+  '@remotion/transitions': 4.0.460
+  '@remotion/zod-types': 4.0.460
   '@rivetkit/framework-base': 2.1.6
   '@rivetkit/react': 2.1.6
   '@rocicorp/logger': 5.4.0
@@ -234,7 +234,7 @@ catalog:
   react: 19.2.0
   react-dom: 19.2.0
   react-email: 6.1.1
-  remotion: 4.0.409
+  remotion: 4.0.460
   remove-markdown: ^0.6.2
   resend: 6.9.1
   retoolrpc: 0.1.7
