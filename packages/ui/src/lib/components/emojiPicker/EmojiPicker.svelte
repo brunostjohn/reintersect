@@ -136,8 +136,8 @@
 
   const sortedSearchResults = $derived(
     emojiFrecency.sort({
+      items: searchResults as Emoji[],
       searchQuery: debouncedSearchValue.current,
-      results: searchResults as Emoji[],
     }),
   );
 

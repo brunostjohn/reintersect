@@ -53,7 +53,8 @@ export type SaveParams = {
   selectedId: string;
 };
 
-export type SortParams = {
+export type SortParams<Result> = {
+  items: Result[];
+  limit?: number;
   searchQuery?: string;
-  results: any[];
 };

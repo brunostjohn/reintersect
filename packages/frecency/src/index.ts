@@ -227,27 +227,28 @@ class Frecency {
    * Sorts a list of search results based on the saved frecency data.
    * @param params
    *   @prop searchQuery - The search query the user entered.
-   *   @prop results - The list of search results to sort.
+   *   @prop items - The list of search results to sort.
    * @return Search results sorted by frecency.
    */
-  sort({ searchQuery, results }: SortParams): any[] {
-    if (!this._localStorageEnabled) return results;
-    this._calculateFrecencyScores(results, searchQuery);
+  sort<Result>({ items, limit, searchQuery }: SortParams<Result>): Result[] {
+    if (!this._localStorageEnabled) return limit === undefined ? items : items.slice(0, limit);
+    const now = Date.now();
+    const subQueries = Object.keys(this._frecency.queries).filter((query) =>
+      isSubQuery(searchQuery, query),
+    );
+    const scoredResults = items.map((result) => ({
+      result,
+      score: this._calculateFrecencyScore(result, searchQuery, subQueries, now),
+    }));
 
     // For recent selections, sort by frecency. Otherwise, fall back to
     // server-side sorting.
-    const recentSelections = results.filter((result) => (result as any)._frecencyScore > 0);
-    const otherSelections = results.filter((result) => (result as any)._frecencyScore === 0);
+    const recentSelections = scoredResults.filter(({ score }) => score > 0);
+    const otherSelections = scoredResults.filter(({ score }) => score === 0);
 
-    const sortedResults = [
-      ...recentSelections.sort((a, b) => (b as any)._frecencyScore - (a as any)._frecencyScore),
-      ...otherSelections,
-    ];
-
-    return sortedResults.map((result) => {
-      delete (result as any)._frecencyScore;
-      return result;
-    });
+    return [...recentSelections.sort((a, b) => b.score - a.score), ...otherSelections]
+      .slice(0, limit)
+      .map(({ result }) => result);
   }
 
   /**
@@ -262,64 +263,35 @@ class Frecency {
     return result[this._idAttribute];
   }
 
-  /**
-   * Calculates frecency scores for each search results and saves the score
-   * on the result object.
-   * @param results - List of search results to calculate scores for.
-   * @param searchQuery - Search query the user entered.
-   */
-  private _calculateFrecencyScores(results: any[], searchQuery?: string): void {
-    const now = Date.now();
+  private _calculateFrecencyScore(
+    result: any,
+    searchQuery: string | undefined,
+    subQueries: string[],
+    now: number,
+  ): number {
+    const resultId = this._getId(result);
 
-    results.forEach((result) => {
-      const resultId = this._getId(result);
+    const frecencyForQuery = searchQuery ? this._frecency.queries[searchQuery] : undefined;
+    const exactSelection = frecencyForQuery?.find((selection) => selection.id === resultId);
+    if (exactSelection) {
+      return this._calculateScore(exactSelection.selectedAt, exactSelection.timesSelected, now);
+    }
 
-      // Try calculating frecency score by exact query match.
-      const frecencyForQuery = searchQuery && this._frecency.queries[searchQuery];
-
-      if (frecencyForQuery) {
-        const selection = frecencyForQuery.find((selection) => selection.id === resultId);
-
-        if (selection) {
-          (result as any)._frecencyScore = this._calculateScore(
-            selection.selectedAt,
-            selection.timesSelected,
-            now,
-          );
-          return;
-        }
-      }
-
-      // Try calculating frecency score by sub-query match.
-      const subQueries = Object.keys(this._frecency.queries).filter((query) =>
-        isSubQuery(searchQuery, query),
+    for (const subQuery of subQueries) {
+      const selection = this._frecency.queries[subQuery].find(
+        (selection) => selection.id === resultId,
       );
-
-      // Use for-loop to allow early-return.
-      for (const subQuery of subQueries) {
-        const selection = this._frecency.queries[subQuery].find(
-          (selection) => selection.id === resultId,
-        );
-
-        if (selection) {
-          // Reduce the score because this is not an exact query match.
-          (result as any)._frecencyScore =
-            0.7 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
-          return;
-        }
-      }
-
-      // Try calculating frecency score by ID.
-      const selection = this._frecency.selections[resultId];
       if (selection) {
-        // Reduce the score because this is not an exact query match.
-        (result as any)._frecencyScore =
-          0.5 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
-        return;
+        return 0.7 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
       }
+    }
 
-      (result as any)._frecencyScore = 0;
-    });
+    const selection = this._frecency.selections[resultId];
+    if (selection) {
+      return 0.5 * this._calculateScore(selection.selectedAt, selection.timesSelected, now);
+    }
+
+    return 0;
   }
 
   /**

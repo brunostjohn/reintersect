@@ -15,7 +15,7 @@
 
   let activeIndex = $state(0);
   const sortedItems = $derived(
-    emojiFrecency.sort({ results: items, searchQuery: query }).slice(0, maxResults),
+    emojiFrecency.sort({ items, limit: maxResults, searchQuery: query }),
   );
   const selectedValue = $derived(sortedItems[activeIndex]?.shortcodes[0] ?? "");
 
