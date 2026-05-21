@@ -11,6 +11,7 @@
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
@@ -22,12 +23,11 @@
 
   const auth = useAuthContext();
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
-  const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
+  const circlePermissions = useCirclePermissions(() => ({ slug }));
 
-  const role = $derived(meMemberQuery.current?.role);
-  const canEdit = $derived(role === "owner" || role === "admin");
+  const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   const isPublic = $derived(thisCircleQuery.current?.visibility === "public");
-  const subscribed = $derived(meMemberQuery.current?.subscribed);
+  const subscribed = $derived(circlePermissions.member?.subscribed);
 
   const z = useZero();
 

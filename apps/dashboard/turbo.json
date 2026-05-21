@@ -11,10 +11,18 @@
         "@reintersect/effect-atom-svelte#codegen",
         "@reintersect/rivetkit-svelte#codegen",
         "@reintersect/rivetkit-effect#codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/backend#codegen"
       ],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
-      "env": ["VERCEL", "SENTRY_AUTH_TOKEN", "NODE_OPTIONS", "APP_DEPLOYMENT_ENV"]
+      "env": [
+        "VERCEL",
+        "VERCEL_GIT_COMMIT_SHA",
+        "SENTRY_AUTH_TOKEN",
+        "NODE_OPTIONS",
+        "APP_DEPLOYMENT_ENV",
+        "RAILWAY_GIT_COMMIT_SHA"
+      ]
     },
     "deploy:dev": {
       "dependsOn": ["^codegen", "@reintersect/dashboard#build"],

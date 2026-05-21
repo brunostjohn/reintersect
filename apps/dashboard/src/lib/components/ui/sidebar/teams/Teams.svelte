@@ -11,6 +11,7 @@
     TeamsSkeleton,
   } from "$lib/components/ui/sidebar/teams";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgPermissions } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
 
   const teamsQuery = useZeroQuery(() => queries.circles.myCircles());
@@ -40,13 +41,11 @@
       ) ?? {},
   );
 
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+  const orgPermissions = useOrgPermissions();
 
   let createNewOpen = $state(false);
 
-  const isAdmin = $derived(
-    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
-  );
+  const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
 <Sidebar.Group class="desktop:no-drag" {...testIdProps("circlesSidebar")}>

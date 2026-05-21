@@ -5,6 +5,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
@@ -15,9 +16,9 @@
   let { slug, open = $bindable() }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
-  const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
+  const circlePermissions = useCirclePermissions(() => ({ slug }));
 
-  const isOwner = $derived(meMemberQuery.current?.role === "owner");
+  const isOwner = $derived(circlePermissions.hasRole("owner"));
   let isPending = $state(false);
 
   const z = useZero();

@@ -12,6 +12,7 @@
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
   import TeamSubscribeToggle from "$lib/components/teams/TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
   import { getRedirectUrl } from "$lib/utils";
 
   interface Props {
@@ -26,7 +27,7 @@
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
 
-  const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
+  const circlePermissions = useCirclePermissions(() => ({ slug }));
 
   const bannerUrl = $derived(
     thisCircleQuery.current?.image
@@ -34,9 +35,7 @@
       : `https://avatar.vercel.sh/${slug}`,
   );
 
-  const canEdit = $derived(
-    meMemberQuery.current?.role === "owner" || meMemberQuery.current?.role === "admin",
-  );
+  const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
 </script>
 
 {#if thisCircleQuery.current}

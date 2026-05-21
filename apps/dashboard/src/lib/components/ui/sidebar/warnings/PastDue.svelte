@@ -1,15 +1,11 @@
 <script lang="ts">
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
-  import { queries } from "@reintersect/backend/zero";
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgPermissions } from "$lib/hooks";
 
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-
-  const isAdminOrOwner = $derived(
-    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
-  );
+  const orgPermissions = useOrgPermissions();
+  const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
 <div

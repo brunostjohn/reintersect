@@ -4,12 +4,10 @@
   import { Badge } from "@reintersect/ui";
   import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgPermissions } from "$lib/hooks";
 
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-
-  const isAdminOrOwner = $derived(
-    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
-  );
+  const orgPermissions = useOrgPermissions();
+  const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
   const pendingInvitationsQuery = useZeroQuery(() =>
     isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,

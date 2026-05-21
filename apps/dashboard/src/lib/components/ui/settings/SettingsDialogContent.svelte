@@ -10,13 +10,12 @@
   import { General, Invites, Members } from "$lib/components/ui/settings/parts/organisation";
   import { Profile, WorkspaceProfile } from "$lib/components/ui/settings/parts/user";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgPermissions } from "$lib/hooks";
 
   // import { Billing } from "./parts/organisation/billing";
 
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-  const isAdminOrOwner = $derived(
-    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
-  );
+  const orgPermissions = useOrgPermissions();
+  const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const pendingInvitationsQuery = useZeroQuery(() =>
     isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
   );

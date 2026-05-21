@@ -14,6 +14,7 @@
     PersonItem,
   } from "$lib/components/ui/sidebar/people";
   import { useZeroQuery } from "$lib/components/zero";
+  import { useOrgPermissions } from "$lib/hooks";
   import { testIdProps, wrapApollo } from "$lib/utils";
 
   const personQuery = useZeroQuery(() => queries.people.myPeople());
@@ -43,11 +44,8 @@
 
   const sortedPeople = $derived(sortPeople(personQuery.current ?? []));
 
-  const meMemberQuery = useZeroQuery(() => queries.people.meMember());
-
-  const isAdmin = $derived(
-    meMemberQuery.current?.role === "admin" || meMemberQuery.current?.role === "owner",
-  );
+  const orgPermissions = useOrgPermissions();
+  const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
 <Sidebar.Group class="desktop:no-drag" {...testIdProps("peopleSidebar")}>
