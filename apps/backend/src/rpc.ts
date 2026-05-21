@@ -12,7 +12,7 @@ import { NotificationSchema } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
 import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
-import { InviteSchema } from "@/schema";
+import { InviteSchema, SubscriptionSchema } from "@/schema";
 
 export class WorkspaceRPC extends RpcGroup.make(
   Rpc.make("WorkspaceGetInvite", {
@@ -63,6 +63,8 @@ export class MemberRPC extends RpcGroup.make(
       meilisearch: Schema.Struct({
         token: Schema.String,
       }),
+      subscriptions: Schema.Array(SubscriptionSchema),
+      activeSubscription: Schema.optional(SubscriptionSchema),
     }),
     error: Schema.Union(
       GenericError,

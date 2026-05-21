@@ -1,3 +1,4 @@
+import type { Subscription as StripeSubscription } from "@better-auth/stripe";
 import type { Member } from "@reintersect/database";
 import { createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
@@ -5,7 +6,7 @@ import { auth } from "$lib/authClient";
 import { APIClient, eq, MemberRPCClient } from "$lib/effect";
 import { BetterAuthClientError } from "$lib/effect/errors";
 
-export type Subscription = Effect.Effect.Success<ReturnType<typeof getSubs>>[number];
+export type Subscription = StripeSubscription;
 
 const wrapBetterAuth = <R>(errorText: string, fn: (client: typeof auth) => Promise<R>) =>
   Effect.tryPromise({
@@ -14,14 +15,16 @@ const wrapBetterAuth = <R>(errorText: string, fn: (client: typeof auth) => Promi
   });
 
 const getSubs = (id: string) =>
-  wrapBetterAuth("Failed to get subscriptions", (client) =>
-    client.subscription.list({
-      query: {
-        customerType: "organization",
-        referenceId: id,
-      },
-      fetchOptions: { throw: true },
-    }),
+  wrapBetterAuth<Subscription[]>(
+    "Failed to get subscriptions",
+    async (client) =>
+      (await client.subscription.list({
+        query: {
+          customerType: "organization",
+          referenceId: id,
+        },
+        fetchOptions: { throw: true },
+      })) as Subscription[],
   );
 
 type TAuthClient = typeof auth;
@@ -32,8 +35,8 @@ type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
   intercomToken?: string;
   genericJWT?: string;
   meilisearchToken?: string;
-  activeSubscription?: Effect.Effect.Success<ReturnType<typeof getSubs>>[number];
-  subscriptions?: Effect.Effect.Success<ReturnType<typeof getSubs>>;
+  activeSubscription?: Subscription;
+  subscriptions?: Subscription[];
 };
 
 const getSessionExtras = Effect.fnUntraced(function* (orgId: string) {

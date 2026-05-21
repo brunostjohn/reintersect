@@ -1,3 +1,4 @@
+import type { Subscription } from "@better-auth/stripe";
 import { type Headers as EffectHeaders, HttpServerRequest } from "@effect/platform";
 import { Effect, Option } from "effect";
 import { auth } from "@/auth";
@@ -45,6 +46,27 @@ const validateBetterAuthError = (error: unknown, code: string) =>
   "code" in error.body &&
   error.body?.code === code;
 
+type OrganizationRole = "admin" | "member" | "owner";
+
+interface Invitation {
+  id: string;
+  email: string;
+  role: OrganizationRole;
+  organizationId: string;
+}
+
+interface AcceptedInvitation {
+  member: {
+    id: string;
+  };
+}
+
+interface Organization {
+  id: string;
+  name: string;
+  createdAt: Date;
+}
+
 export class BetterAuth extends Effect.Service<BetterAuth>()(
   "@reintersect/backend/services/betterAuth/BetterAuth",
   {
@@ -68,7 +90,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }),
             });
 
-            return subscriptions;
+            return subscriptions as Subscription[];
           }),
         },
         user: {
@@ -118,14 +140,9 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
           headersMaybe?: EffectHeaders.Headers,
         ) {
           const headers = yield* extractHeaders(headersMaybe);
-          const bodyWithDeprecatedPermission = {
-            ...body,
-            permission: undefined,
-          } as typeof body;
 
           const { success } = yield* Effect.tryPromise({
-            try: async () =>
-              await auth.api.hasPermission({ body: bodyWithDeprecatedPermission, headers }),
+            try: async () => await auth.api.hasPermission({ body, headers }),
             catch: (error) =>
               new BetterAuthError({
                 message: "Failed to check permission",
@@ -159,7 +176,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }),
             });
 
-            return invitation;
+            return invitation as AcceptedInvitation;
           }),
           get: Effect.fn("betterAuth.invitation.get")(function* (
             opts: NonNullable<Parameters<typeof auth.api.getInvitation>[0]>["query"],
@@ -173,7 +190,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 new BetterAuthError({ message: "Failed to get invitation", originalError: error }),
             });
 
-            return invitation;
+            return invitation as Invitation;
           }),
           list: Effect.fn("betterAuth.invitation.list")(function* (
             headersMaybe?: EffectHeaders.Headers,
@@ -189,7 +206,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }),
             });
 
-            return invitations;
+            return invitations as Invitation[];
           }),
           cancel: Effect.fn("betterAuth.invitation.cancel")(function* (
             opts: NonNullable<Parameters<typeof auth.api.cancelInvitation>[0]>["body"],
@@ -206,7 +223,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }),
             });
 
-            return invitation;
+            return invitation as Invitation;
           }),
           create: Effect.fn("betterAuth.invitation.create")(function* (
             opts: NonNullable<Parameters<typeof auth.api.createInvitation>[0]>["body"],
@@ -238,7 +255,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
               },
             });
 
-            return invitation;
+            return invitation as Invitation;
           }),
         },
         organisation: {
@@ -256,7 +273,7 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
                 }),
             });
 
-            return orgs;
+            return orgs as Organization[];
           }),
           create: Effect.fn("betterAuth.organisation.create")(function* (
             opts: NonNullable<Parameters<typeof auth.api.createOrganization>[0]>["body"],

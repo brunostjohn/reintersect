@@ -4,6 +4,34 @@
  * It exists solely to allow consumers to import Auth types without pulling in Node.js dependencies.
  */
 
-import type { auth } from "@/auth/better-auth";
+import type { BetterAuthOptions } from "better-auth";
 
-export type Auth = typeof auth;
+interface CustomSessionPlugin {
+  id: "custom-session";
+  $Infer: {
+    Session: {
+      session: {
+        activeMemberId?: string;
+      };
+      user: Record<string, unknown>;
+    };
+  };
+}
+
+export interface Auth {
+  options: {
+    plugins: [CustomSessionPlugin];
+    user: {
+      additionalFields: {
+        firstName: {
+          type: "string";
+          required: false;
+        };
+        lastName: {
+          type: "string";
+          required: false;
+        };
+      };
+    };
+  } & BetterAuthOptions;
+}

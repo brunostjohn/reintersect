@@ -15,7 +15,7 @@ import { eq, Organization, sql, Team, TeamMember, Waitlist } from "@reintersect/
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
-import { APIError, betterAuth } from "better-auth";
+import { APIError, type Auth as BetterAuth, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
@@ -527,6 +527,7 @@ export const auth = betterAuth({
   },
   session: {
     expiresIn: Duration.days(365).pipe(Duration.toSeconds),
+    freshAge: 0,
     updateAge: Duration.hours(3).pipe(Duration.toSeconds),
     cookieCache: {
       enabled: true,
@@ -633,7 +634,6 @@ export const auth = betterAuth({
             return {
               ...ctx.context.returned,
               user: {
-                // @ts-expect-error - user is not in the type, this is fine
                 ...ctx.context.returned.user,
                 image: url,
               },
@@ -649,4 +649,4 @@ export const auth = betterAuth({
       }),
     ),
   },
-});
+}) as unknown as BetterAuth;
