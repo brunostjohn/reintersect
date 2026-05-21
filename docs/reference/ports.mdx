@@ -47,3 +47,17 @@ description: "Local development and test port reference."
 | Dashboard | `http://localhost:5173` | `http://localhost:5177` |
 | Zero | `http://localhost:4848` | `http://localhost:4747` |
 | Meilisearch | `http://localhost:7700` | `http://localhost:7707` |
+
+## Testing on a phone over LAN
+
+The dashboard derives its API, Zero, and Meilisearch URLs from `window.location.hostname` in dev, so opening the dashboard from a phone at `http://192.168.x.y:5173` automatically points the other services at the same host. The backend's dev CORS predicate also accepts private LAN ranges (`10.x`, `172.16–31.x`, `192.168.x`) on the dev ports, so no extra configuration is needed.
+
+To try it:
+
+```sh
+# from your laptop
+pnpm dev
+
+# on your phone, open the dashboard at your laptop's LAN address
+# e.g. http://192.168.1.42:5173
+```

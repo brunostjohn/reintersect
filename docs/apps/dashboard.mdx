@@ -13,6 +13,7 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/routes/(app)/+layout.svelte` | Authenticated app shell. |
 | `src/lib/components/zero` | Zero initialization, provider, query, mutation, and virtualizer bindings. |
 | `src/lib/hooks` | Frontend hooks like prefetch, typing, unread comments, subscriptions, Tippy, desktop detection, virtualizer helpers. |
+| `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
 | `vite.config.ts` | SvelteKit, Sentry, Partytown, aliases, optimizeDeps. |
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
@@ -24,7 +25,7 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 - `/circles/[slug]/conversation/[id]` post conversation.
 - `/people/[id]` member/person view.
 - `/search` search UI.
-- `/settings/**` settings shell.
+- `/settings/**` settings shell. On phones and tablets, `/settings` renders a mobile settings index and `/settings/profile` is a dedicated route.
 - `/auth/**` auth flows.
 - `/onboarding/**` onboarding flows.
 
@@ -44,6 +45,29 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `typecheck:ci` | `svelte-check`. |
 | `test` | Vitest. |
 | `e2e` | Playwright with Infisical. |
+
+## Mobile app shell
+
+The `(app)` layout renders a phone-only topbar that auto-hides on scroll for touch devices and falls back to a static topbar on tablets. The main `<main id="main-content">` element is padded so content does not slide under the topbar.
+
+Pages can opt out of that padding (for example, full-bleed conversation views with their own header) by clearing the flag on the app-shell context:
+
+```svelte
+<script lang="ts">
+  import { useAppShellContext } from "$lib/stores/appShell.svelte";
+
+  const appShell = useAppShellContext();
+
+  $effect(() => {
+    appShell.setShouldPadMainForTopbar(false);
+    return () => appShell.setShouldPadMainForTopbar(true);
+  });
+</script>
+```
+
+If a route needs the topbar to react to a nested scroll container instead of `#main-content`, dispatch a `reintersect:mobile-scroll-source` `CustomEvent` with that element as its detail. The layout listens for the event and rebinds its scroll handler.
+
+For responsive branches inside components, instantiate `IsPhone` or `IsTabletOrBelow` from `@reintersect/ui` and read `.current`. See `/packages/ui` for details.
 
 ## Gotchas
 

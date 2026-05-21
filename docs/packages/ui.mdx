@@ -37,6 +37,34 @@ It also exports responsive media-query helpers:
 
 Instantiate these helpers inside Svelte components or Svelte modules and read `.current` for reactive layout branches.
 
+```svelte
+<script lang="ts">
+  import { IsTabletOrBelow } from "@reintersect/ui";
+
+  const isTabletOrBelow = new IsTabletOrBelow();
+</script>
+
+{#if isTabletOrBelow.current}
+  <MobileNav />
+{:else}
+  <DesktopSidebar />
+{/if}
+```
+
+### Emoji picker
+
+`@reintersect/ui/emojiPicker` exposes `EmojiPicker` for reactions and inline insertion.
+
+| Prop | Default | Purpose |
+| --- | --- | --- |
+| `emojis` | `getEmojis()` | Emoji catalog to render. |
+| `fullWidth` | `false` | Stretch the picker and its category lists to fill the parent container. Use this in drawer layouts on phones; leave it off when the picker is anchored inside a popover. |
+| `onSelect` | — | Called with the selected emoji. |
+
+```svelte
+<EmojiPicker fullWidth onSelect={(emoji) => insertEmoji(emoji)} />
+```
+
 ### Utilities
 
 `cn(...inputs)` combines `clsx` and `tailwind-merge`. `mergeProps` is re-exported from bits-ui.
