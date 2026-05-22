@@ -24,6 +24,7 @@
       "dependsOn": [
         "codegen",
         "^codegen",
+        "@reintersect/tiptap#build",
         "@reintersect/database#db:generate",
         "@reintersect/database#codegen"
       ],

@@ -316,8 +316,8 @@ catalogs:
       specifier: 2.1.6
       version: 2.1.6
     '@rocicorp/zero':
-      specifier: 1.4.0
-      version: 1.4.0
+      specifier: 1.5.0
+      version: 1.5.0
     '@sentry/bun':
       specifier: 10.46.0
       version: 10.46.0
@@ -634,8 +634,8 @@ catalogs:
       specifier: 7.3.0
       version: 7.3.0
     prisma-zero:
-      specifier: 0.1.1
-      version: 0.1.1
+      specifier: 0.1.3
+      version: 0.1.3
     publint:
       specifier: ^0.3.2
       version: 0.3.15
@@ -1129,9 +1129,9 @@ patchedDependencies:
   '@rivetkit/framework-base':
     hash: 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
     path: patches/@rivetkit__framework-base.patch
-  '@rocicorp/zero@1.4.0':
+  '@rocicorp/zero@1.5.0':
     hash: 18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4
-    path: patches/@rocicorp__zero@1.4.0.patch
+    path: patches/@rocicorp__zero@1.5.0.patch
   ai:
     hash: 27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2
     path: patches/ai.patch
@@ -1440,7 +1440,7 @@ importers:
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
       '@sentry/opentelemetry-node':
         specifier: 'catalog:'
-        version: 7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
+        version: 7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
       '@sentry/profiling-node':
         specifier: 'catalog:'
         version: 10.46.0
@@ -2697,7 +2697,7 @@ importers:
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
       '@sentry/opentelemetry-node':
         specifier: 'catalog:'
-        version: 7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
+        version: 7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)
       '@sentry/profiling-node':
         specifier: 'catalog:'
         version: 10.46.0
@@ -2947,7 +2947,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
@@ -3342,7 +3342,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@types/bun':
         specifier: latest
         version: 1.3.14
@@ -3363,7 +3363,7 @@ importers:
         version: 7.3.0(@types/react@19.2.14)(better-sqlite3@12.6.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0)(typescript@5.9.3)
       prisma-zero:
         specifier: 'catalog:'
-        version: 0.1.1
+        version: 0.1.3
       tsdown:
         specifier: 'catalog:'
         version: 0.20.1(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@typescript/native-preview@7.0.0-dev.20260312.1)(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))(publint@0.3.15)(typescript@5.9.3)
@@ -4015,7 +4015,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
@@ -4758,7 +4758,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@rolldown/plugin-babel':
         specifier: catalog:react-native
         version: 0.2.3(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(rolldown@1.0.0-rc.17)(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.7.0)(esbuild@0.28.0)(jiti@2.6.1)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.1))
@@ -11682,11 +11682,17 @@ packages:
   '@prisma/debug@7.4.0':
     resolution: {integrity: sha512-fZicwzgFHvvPMrRLCUinrsBTdadJsi/1oirzShjmFvNLwtu2DYlkxwRVy5zEGhp85mrEGnLeS/PdNRCdE027+Q==}
 
+  '@prisma/debug@7.8.0':
+    resolution: {integrity: sha512-p+QZReysDUqXC+mk17q9a+Y/qzh4c2KYliDK30buYUyfrGeTGSyfmc0AIrJRhZJrLHhRiJa9Au/J72h3C+szvA==}
+
   '@prisma/dev@0.20.0':
     resolution: {integrity: sha512-ovlBYwWor0OzG+yH4J3Ot+AneD818BttLA+Ii7wjbcLHUrnC4tbUPVGyNd3c/+71KETPKZfjhkTSpdS15dmXNQ==}
 
   '@prisma/dmmf@7.3.0':
     resolution: {integrity: sha512-LkalLBNFCmxpmnIuWI63363fWZqCS0oQa0+Zjv+xUaJjBKvRDgrU6MgTbkMib7XNekilhPHTUl2qSBOWnPK5vA==}
+
+  '@prisma/dmmf@7.8.0':
+    resolution: {integrity: sha512-7xzcSFWO6J+dFUgIX7jL7QqUhEDfaa8GSZGsjjHyZct1Su+6KrvMl3S2+fnRkuKUIoTPg3Mj02oZuUdaNSfsaw==}
 
   '@prisma/driver-adapter-utils@6.10.1':
     resolution: {integrity: sha512-MJ7NiiMA5YQUD1aMHiOcLmRpW0U0NTpygyeuLMxHXnKbcq+HX/cy10qilFMLVzpveuIEHuwxziR67z6i0K1MKA==}
@@ -11715,8 +11721,14 @@ packages:
   '@prisma/generator-helper@7.3.0':
     resolution: {integrity: sha512-zqo63nu3ptu2CzAFjg6LXm4VQlB/XXaEFRUK3TjGViNosKr7izz6U/v2yVMXqEOL5tz2bUsSg2JxfcmNPl0IJw==}
 
+  '@prisma/generator-helper@7.8.0':
+    resolution: {integrity: sha512-i+2Gad6D/0dS0YHKFdYX3M8KYN1gwNkET813WXKfW2HeWmgipmSJsNSzOA44kTM+Rx6Dev3yBQwx5sZXXdtgtQ==}
+
   '@prisma/generator@7.3.0':
     resolution: {integrity: sha512-PRjhVXu+oNLY2PDahZRRmOgctT17rtKCp9+2odfw2GIqHhdOTeGhX9scGNPsZujiGRz6txJwvor24FdxZfEWLw==}
+
+  '@prisma/generator@7.8.0':
+    resolution: {integrity: sha512-KHGB0b8/9pNWyiK9EPJNE2/v1bMtqJgJldqjNNVvoE4uOhNSSWTmhHhPVfRsiuOVybzHCdCUQ/gdidCbpYAD5w==}
 
   '@prisma/get-platform@7.2.0':
     resolution: {integrity: sha512-k1V0l0Td1732EHpAfi2eySTezyllok9dXb6UQanajkJQzPUGi3vO2z7jdkz67SypFTdmbnyGYxvEvYZdZsMAVA==}
@@ -13443,8 +13455,8 @@ packages:
     engines: {bun: '>=1.1.0', node: 20.x || 22.x || 23.x || 24.x || 25.x}
     hasBin: true
 
-  '@rocicorp/zero@1.4.0':
-    resolution: {integrity: sha512-BRgdF64JWNgIsHG4Fajgjr5ms0HBTdmZUWoJy09KE3TNwMo0Rmz1r1fte1MMH1zY4witcUJsFhGj4aHLsZAfTA==}
+  '@rocicorp/zero@1.5.0':
+    resolution: {integrity: sha512-D94kldhTAQWqcCZpW6oSLphwBQmJ3ErFs1AYC6Mw0l+qW2DYPJPnJIQ9JZFsK20r+XjTkV8H9ILLsI1ya8Bm2Q==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -23621,8 +23633,8 @@ packages:
     resolution: {integrity: sha512-gjVS5hOP+M3wMm5nmNOucbIrqudzs9v/57bWRHQWLYklXqoXKrVfYW2W9+glfGsqtPgpiz5WwyEEB+ksXIx3gQ==}
     engines: {node: '>=18'}
 
-  prisma-zero@0.1.1:
-    resolution: {integrity: sha512-BDc0QhyCUQXA5/37gAlA0u20bWZ4ipI5RAofAmQYcrEIREzFcxyMm3XEzg6GrjYSRVchPb98HH25dliE6wxAlA==}
+  prisma-zero@0.1.3:
+    resolution: {integrity: sha512-Dj8s74blnLop8DldnHChEjwG+p2xTfLdeVPhUgb4oWwq1JNrQSkzT0Q+gJWRzP6whWY0c36jaL1G+1yMCvseQw==}
     hasBin: true
 
   prisma@7.3.0:
@@ -27295,7 +27307,7 @@ snapshots:
     dependencies:
       '@andrewbranch/untar.js': 1.0.3
       fflate: 0.8.2
-      semver: 7.7.4
+      semver: 7.8.0
       ts-expose-internals-conditionally: 1.0.0-empty.0
       typescript: 5.3.3
       validate-npm-package-name: 5.0.1
@@ -36666,7 +36678,7 @@ snapshots:
       '@langchain/core': 1.1.31(@opentelemetry/api@1.9.0)(@opentelemetry/exporter-trace-otlp-proto@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(openai@6.33.0(ws@8.20.0)(zod@4.4.3))
       '@posthog/core': 1.23.2
       langchain: 1.2.30(@langchain/core@1.1.31(@opentelemetry/api@1.9.0)(@opentelemetry/exporter-trace-otlp-proto@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(openai@6.33.0(ws@8.20.0)(zod@4.4.3)))(@opentelemetry/api@1.9.0)(@opentelemetry/exporter-trace-otlp-proto@0.202.0(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(openai@6.33.0(ws@8.20.0)(zod@4.4.3))(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(zod-to-json-schema@3.25.2(zod@3.25.76))
-      openai: 6.33.0(ws@8.20.0)(zod@3.25.76)
+      openai: 6.33.0(ws@8.20.0)(zod@4.4.3)
       posthog-node: 5.28.9(rxjs@7.8.2)
       uuid: 11.1.0
       zod: 4.4.3
@@ -36791,6 +36803,8 @@ snapshots:
 
   '@prisma/debug@7.4.0': {}
 
+  '@prisma/debug@7.8.0': {}
+
   '@prisma/dev@0.20.0(typescript@5.9.3)':
     dependencies:
       '@electric-sql/pglite': 0.3.15
@@ -36814,6 +36828,8 @@ snapshots:
       - typescript
 
   '@prisma/dmmf@7.3.0': {}
+
+  '@prisma/dmmf@7.8.0': {}
 
   '@prisma/driver-adapter-utils@6.10.1':
     dependencies:
@@ -36852,7 +36868,15 @@ snapshots:
       '@prisma/dmmf': 7.3.0
       '@prisma/generator': 7.3.0
 
+  '@prisma/generator-helper@7.8.0':
+    dependencies:
+      '@prisma/debug': 7.8.0
+      '@prisma/dmmf': 7.8.0
+      '@prisma/generator': 7.8.0
+
   '@prisma/generator@7.3.0': {}
+
+  '@prisma/generator@7.8.0': {}
 
   '@prisma/get-platform@7.2.0':
     dependencies:
@@ -40430,7 +40454,7 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
+  '@rocicorp/zero@1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -40492,7 +40516,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@rocicorp/zero@1.4.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
+  '@rocicorp/zero@1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -41374,10 +41398,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@sentry/opentelemetry-node@7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)':
+  '@sentry/opentelemetry-node@7.114.0(@opentelemetry/api@1.9.0)(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)':
     dependencies:
       '@opentelemetry/api': 1.9.0
-      '@opentelemetry/core': 2.6.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-trace-base': 2.6.1(@opentelemetry/api@1.9.0)
       '@opentelemetry/semantic-conventions': 1.40.0
       '@sentry/core': 7.114.0
@@ -41561,7 +41584,7 @@ snapshots:
 
   '@slack/logger@4.0.1':
     dependencies:
-      '@types/node': 20.19.39
+      '@types/node': 20.19.41
 
   '@slack/types@2.20.1': {}
 
@@ -41569,7 +41592,7 @@ snapshots:
     dependencies:
       '@slack/logger': 4.0.1
       '@slack/types': 2.20.1
-      '@types/node': 20.19.39
+      '@types/node': 20.19.41
       '@types/retry': 0.12.0
       axios: 1.13.6(debug@4.4.3)
       eventemitter3: 5.0.1
@@ -43845,7 +43868,7 @@ snapshots:
 
   '@types/readable-stream@4.0.23':
     dependencies:
-      '@types/node': 20.19.39
+      '@types/node': 20.19.41
 
   '@types/resolve@1.20.2': {}
 
@@ -43919,7 +43942,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 20.19.39
+      '@types/node': 20.19.41
 
   '@types/yargs-parser@21.0.3': {}
 
@@ -46439,7 +46462,7 @@ snapshots:
       dot-prop: 9.0.0
       env-paths: 3.0.0
       json-schema-typed: 8.0.2
-      semver: 7.7.4
+      semver: 7.8.0
       uint8array-extras: 1.5.0
 
   conf@15.1.0:
@@ -51255,7 +51278,7 @@ snapshots:
       '@opentelemetry/api': 1.9.0
       '@opentelemetry/exporter-trace-otlp-proto': 0.202.0(@opentelemetry/api@1.9.0)
       '@opentelemetry/sdk-trace-base': 2.6.1(@opentelemetry/api@1.9.0)
-      openai: 6.33.0(ws@8.20.0)(zod@3.25.76)
+      openai: 6.33.0(ws@8.20.0)(zod@4.4.3)
 
   lazystream@1.0.1:
     dependencies:
@@ -51671,7 +51694,7 @@ snapshots:
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.0
 
   make-error@1.3.6: {}
 
@@ -53325,11 +53348,6 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@6.33.0(ws@8.20.0)(zod@3.25.76):
-    optionalDependencies:
-      ws: 8.20.0
-      zod: 3.25.76
-
   openai@6.33.0(ws@8.20.0)(zod@4.4.3):
     optionalDependencies:
       ws: 8.20.0
@@ -54289,9 +54307,9 @@ snapshots:
     dependencies:
       parse-ms: 4.0.0
 
-  prisma-zero@0.1.1:
+  prisma-zero@0.1.3:
     dependencies:
-      '@prisma/generator-helper': 7.3.0
+      '@prisma/generator-helper': 7.8.0
       camelcase: 9.0.0
 
   prisma@7.3.0(@types/react@19.2.0)(better-sqlite3@12.6.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(typescript@5.9.3):
@@ -56267,7 +56285,7 @@ snapshots:
     dependencies:
       color: 4.2.3
       detect-libc: 2.1.2
-      semver: 7.7.4
+      semver: 7.8.0
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.33.5
       '@img/sharp-darwin-x64': 0.33.5

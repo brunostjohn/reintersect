@@ -37,9 +37,9 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
           const result = yield* Effect.tryPromise({
             try: () =>
               deferredJobStore.run(deferred, () =>
-                handleMutateRequest(
-                  txn,
-                  async (transact) =>
+                handleMutateRequest({
+                  dbProvider: txn,
+                  handler: async (transact) =>
                     transact(async (tx, name, args) =>
                       tracer.startActiveSpan(`zero.dispatch.${name}`, async (span) => {
                         try {
@@ -62,8 +62,9 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
                       }),
                     ),
                   query,
-                  json as ReadonlyJSONValue,
-                ),
+                  body: json as ReadonlyJSONValue,
+                  userID: ctx.userId,
+                }),
               ),
             catch: (error) =>
               new ZeroError({ message: "Failed to handle mutate request", originalError: error }),
@@ -83,15 +84,17 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
       handleQueryRequest: (json: unknown, ctx: DefaultContext) =>
         Effect.tryPromise({
           try: async () =>
-            await handleQueryRequest(
-              (name, args) => {
+            await handleQueryRequest({
+              handler: (name, args) => {
                 const query = mustGetQuery(queries, name);
 
                 return query.fn({ args, ctx });
               },
               schema,
-              json as ReadonlyJSONValue,
-            ),
+              query: {},
+              body: json as ReadonlyJSONValue,
+              userID: ctx.userId,
+            }),
           catch: (error) =>
             new ZeroError({ message: "Failed to handle query request", originalError: error }),
         }).pipe(Effect.withSpan("zero.handleQueryRequest")),
