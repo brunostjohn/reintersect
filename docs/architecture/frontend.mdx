@@ -37,6 +37,44 @@ The main frontend is `apps/dashboard`, a SvelteKit 5 SPA with Svelte runes, shar
 - Use snippets with `{#snippet}` and `{@render}` instead of slots.
 - Key each blocks with stable IDs.
 
+## Keyboard shortcuts
+
+Dashboard and shared editor surfaces register shortcuts through [`@tanstack/svelte-hotkeys`](https://tanstack.com/hotkeys) instead of attaching `keydown` listeners to `svelte:window`. Hotkeys are scoped to the component that owns the behavior, which keeps shortcut propagation predictable inside editors, dialogs, and nested modals.
+
+Pick the API that matches the scope you need:
+
+| API | Use for |
+| --- | --- |
+| `createHotkey(binding, handler)` | A shortcut that should fire while the component is mounted. Cleans up automatically. |
+| `createHotkeyAttachment(binding, handler)` | A shortcut that should fire only while a specific element is focused or contains focus. Apply with `{@attach ...}`. |
+| `createMultiHotkeyHandler({ ... })` | Returns a `KeyboardEvent` handler that maps multiple keys to actions. Use it to forward keys from a parent (for example, a Tiptap suggestion `onKeyDown`) into in-component navigation. |
+
+Use platform-aware modifiers (`Mod+Enter` rather than `Meta+Enter` or `Ctrl+Enter`) so the binding works on macOS, Windows, and Linux without branching. Capitalize letter keys (`Shift+N`, not `Shift+n`).
+
+```svelte
+<script lang="ts">
+  import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
+
+  let open = $state(false);
+
+  // Global while this component is mounted.
+  createHotkey("Alt+N", () => {
+    open = !open;
+  });
+
+  // Scoped to the form element it is attached to.
+  const submitHotkey = createHotkeyAttachment("Mod+Enter", () => {
+    submit();
+  });
+</script>
+
+<form {@attach submitHotkey}>
+  <!-- ... -->
+</form>
+```
+
+Do not reintroduce `<svelte:window onkeydown={...} />` for app shortcuts — global listeners bypass the editor's focus-aware handling and tend to fire inside Tiptap when they should not.
+
 ## Shared UI
 
 `packages/ui` owns shared Svelte components and hooks. Apps should import from `@reintersect/ui`, `@reintersect/ui/components`, `@reintersect/ui/utils`, `@reintersect/ui/emoji`, or `@reintersect/ui/emojiPicker` rather than reaching into source files.

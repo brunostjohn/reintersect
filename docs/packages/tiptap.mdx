@@ -86,6 +86,63 @@ Compose only the items the surface needs. For example, message composers typical
 
 Emoji and slash-command suggestions render with `@floating-ui/dom` and the package's `SvelteRenderer`. There is no longer a `tippy.js` dependency — do not reintroduce it. Positioning helpers live in `@/svelte/editor/suggestions/floatingPosition.ts`.
 
+Suggestion components route arrow-key navigation, `Enter`, and `Escape` through `createMultiHotkeyHandler` from `@tanstack/svelte-hotkeys`. The Tiptap `onKeyDown` callback forwards the event into the returned handler and reports back whether the key was consumed so Tiptap can stop default handling:
+
+```ts
+import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
+
+let hotkeyHandled = false;
+const markHandled = () => {
+  hotkeyHandled = true;
+};
+
+const suggestionHotkeys = createMultiHotkeyHandler({
+  ArrowDown: () => {
+    markHandled();
+    selectNext();
+  },
+  ArrowUp: () => {
+    markHandled();
+    selectPrevious();
+  },
+  Enter: () => {
+    markHandled();
+    runCommand(activeIndex ?? 0);
+  },
+  Escape: () => {
+    markHandled();
+    close();
+  },
+});
+
+export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
+  hotkeyHandled = false;
+  suggestionHotkeys(event);
+  return hotkeyHandled;
+};
+```
+
+## Debouncing editor events
+
+`@/svelte/editor/debounce.ts` exports a minimal `debounce(callback, wait)` helper that returns a callable with a `.cancel()` method. Use it for `editor.on("selectionUpdate", ...)`, `editor.on("transaction", ...)`, and other Tiptap event listeners that fire frequently — for example, the bubble menu and heading/list dropdowns.
+
+The shared `useDebounce` from `runed` captures a Svelte `$state` rune locally and is not safe to register directly with Tiptap's event emitter; use this helper instead inside the editor package.
+
+```ts
+import { debounce } from "@/svelte/editor/debounce";
+
+const recomputeMenu = debounce(() => {
+  // read selection, reposition menu
+}, 80);
+
+editor.on("selectionUpdate", recomputeMenu);
+
+onDestroy(() => {
+  recomputeMenu.cancel();
+  editor.off("selectionUpdate", recomputeMenu);
+});
+```
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
