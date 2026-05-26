@@ -9,6 +9,7 @@ import {
   NotAllowedException,
 } from "@/zero/effect/errors";
 import { bySlug, isTeamAdminOrOwner } from "@/zero/helpers";
+import { hasName } from "@/zero/helpers/user";
 
 export const teamMemberClientMutators = {
   add: defineEffectMutator(
@@ -357,9 +358,7 @@ export const teamMemberClientMutators = {
               q
                 .where("id", "=", memberId)
                 .where("deactivated", "=", false)
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                ),
+                .whereExists("user", hasName),
             )
             .one(),
         )
@@ -393,9 +392,7 @@ export const teamMemberClientMutators = {
               q
                 .where("id", "=", memberId)
                 .where("deactivated", "=", false)
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                ),
+                .whereExists("user", hasName),
             )
             .one(),
         )

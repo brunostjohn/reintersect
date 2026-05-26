@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { assertPostOwnership } from "@/mutations/client/post.utils";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
+import { hasName } from "@/zero/helpers/user";
 
 export const postClientMutators = {
   subscribeComments: defineEffectMutator(
@@ -81,11 +82,7 @@ export const postClientMutators = {
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
                 .whereExists("member", (q) =>
-                  q
-                    .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                  q.where("deactivated", "=", false).whereExists("user", hasName),
                 ),
             )
             .where("slug", "=", teamSlug)
@@ -121,11 +118,7 @@ export const postClientMutators = {
                 .where("memberId", "=", memberId)
                 .where("disabled", "=", false)
                 .whereExists("member", (q) =>
-                  q
-                    .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                  q.where("deactivated", "=", false).whereExists("user", hasName),
                 ),
             )
             .where("slug", "=", teamSlug)

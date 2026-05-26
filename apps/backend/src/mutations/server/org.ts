@@ -6,6 +6,7 @@ import { orgClientMutators } from "@/mutations/client/org";
 import { builder } from "@/zero/builder";
 import { NoActionsOnYourselfException } from "@/zero/effect/errors";
 import { defineServerEffectMutator } from "@/zero/effect/server";
+import { hasName } from "@/zero/helpers";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(
@@ -37,18 +38,14 @@ export const orgServerMutators = {
                 .where("id", "=", memberId)
                 .where("deactivated", "=", false)
                 .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                )
+                .whereExists("user", hasName)
                 .where("id", "!=", removedMemberId),
             )
             .whereExists("members", (q) =>
               q
                 .where("id", "=", removedMemberId)
                 .where("deactivated", "=", false)
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                ),
+                .whereExists("user", hasName),
             )
             .one(),
         )

@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 import { AlreadyExistsException } from "@/zero/effect/errors";
+import { hasName } from "@/zero/helpers/user";
 
 export const messageReactionClientMutators = {
   create: defineEffectMutator(
@@ -27,17 +28,13 @@ export const messageReactionClientMutators = {
                   q
                     .where("id", "=", memberId)
                     .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                    .whereExists("user", hasName),
                 ),
                 exists("toMember", (q) =>
                   q
                     .where("id", "=", memberId)
                     .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                    .whereExists("user", hasName),
                 ),
               ),
             )
@@ -92,17 +89,13 @@ export const messageReactionClientMutators = {
                   q
                     .where("id", "=", memberId)
                     .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                    .whereExists("user", hasName),
                 ),
                 exists("toMember", (q) =>
                   q
                     .where("id", "=", memberId)
                     .where("deactivated", "=", false)
-                    .whereExists("user", (q) =>
-                      q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                    ),
+                    .whereExists("user", hasName),
                 ),
               ),
             )

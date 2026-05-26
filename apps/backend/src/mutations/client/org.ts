@@ -3,6 +3,7 @@ import { Effect, Option, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 import { InvalidArgumentException, NoActionsOnYourselfException } from "@/zero/effect/errors";
+import { hasName } from "@/zero/helpers/user";
 
 export const orgClientMutators = {
   update: defineEffectMutator(
@@ -23,9 +24,7 @@ export const orgClientMutators = {
                 .where("id", "=", memberId)
                 .where("deactivated", "=", false)
                 .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                ),
+                .whereExists("user", hasName),
             )
             .one(),
         )
@@ -63,18 +62,14 @@ export const orgClientMutators = {
                 .where("id", "=", memberId)
                 .where("deactivated", "=", false)
                 .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                )
+                .whereExists("user", hasName)
                 .where("id", "!=", removedMemberId),
             )
             .whereExists("members", (q) =>
               q
                 .where("id", "=", removedMemberId)
                 .where("deactivated", "=", false)
-                .whereExists("user", (q) =>
-                  q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-                ),
+                .whereExists("user", hasName),
             )
             .one(),
         )
@@ -130,9 +125,7 @@ export const orgClientMutators = {
             .where("id", "=", updatedMemberId)
             .where("organizationId", "=", orgId)
             .where("deactivated", "=", false)
-            .whereExists("user", (q) =>
-              q.where("firstName", "!=", "null").where("lastName", "!=", "null"),
-            )
+            .whereExists("user", hasName)
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
