@@ -39,6 +39,10 @@
     "mintlify": {
       "type": "http",
       "url": "https://mcp.mintlify.com"
+    },
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp"
     }
   }
 }

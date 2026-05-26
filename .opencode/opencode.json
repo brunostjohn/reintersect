@@ -78,6 +78,11 @@
       "type": "remote",
       "url": "https://mcp.mintlify.com",
       "enabled": true
+    },
+    "linear": {
+      "type": "remote",
+      "url": "https://mcp.linear.app/mcp",
+      "enabled": true
     }
   }
 }
