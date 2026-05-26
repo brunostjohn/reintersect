@@ -33,15 +33,15 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
 
       const { bunRedis, BunRedisClient } = isBunRuntime()
         ? yield* Effect.gen(function* () {
-            const BunRedisClient = yield* Effect.promise(() => import("bun")).pipe(
-              Effect.map(({ RedisClient: BunRedisClient }) => BunRedisClient),
+            const BunRedisClientClass = yield* Effect.promise(() => import("bun")).pipe(
+              Effect.map(({ RedisClient }) => RedisClient),
             );
 
             const client = yield* Effect.sync(
-              () => new BunRedisClient(Redacted.value(backendRedis)),
+              () => new BunRedisClientClass(Redacted.value(backendRedis)),
             );
 
-            return { bunRedis: client, BunRedisClient };
+            return { bunRedis: client, BunRedisClient: BunRedisClientClass };
           })
         : yield* Effect.succeed({ bunRedis: redis, BunRedisClient: undefined });
 
@@ -62,6 +62,24 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
           Effect.asVoid,
         );
       });
+
+      const setValue = BunRedisClient
+        ? async (key: string, value: string, expire?: Duration.Duration) => {
+            if (expire) {
+              await bunRedis.set(key, value, "EX", Duration.toSeconds(expire));
+              return;
+            }
+
+            await bunRedis.set(key, value);
+          }
+        : async (key: string, value: string, expire?: Duration.Duration) => {
+            if (expire) {
+              await redis.set(key, value, "EX", Duration.toSeconds(expire));
+              return;
+            }
+
+            await redis.set(key, value);
+          };
 
       return {
         getBunConnection: bunRedis,
@@ -224,29 +242,8 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
           return yield* Effect.tryPromise({
             try: async () => {
               const valueResolved = typeof value === "object" ? JSON.stringify(value) : value;
-
-              if (BunRedisClient && expire && redis instanceof BunRedisClient) {
-                await redis.set(key, valueResolved, "EX", Duration.toSeconds(expire));
-                return get ? await redis.get(key) : true;
-              }
-
-              if (!BunRedisClient && expire && redis instanceof Redis) {
-                await bunRedis.set(key, valueResolved, "EX", Duration.toSeconds(expire));
-                return get ? await bunRedis.get(key) : true;
-              }
-
-              if (BunRedisClient && !expire && redis instanceof BunRedisClient) {
-                await redis.set(key, valueResolved);
-                return get ? await redis.get(key) : true;
-              }
-
-              if (!(BunRedisClient || expire) && redis instanceof Redis) {
-                await redis.set(key, valueResolved);
-                return get ? await redis.get(key) : true;
-              }
-
-              await redis.set(key, valueResolved);
-              return get ? await redis.get(key) : true;
+              await setValue(key, valueResolved, expire);
+              return get ? await bunRedis.get(key) : true;
             },
             catch: (error) =>
               new RedisError({
