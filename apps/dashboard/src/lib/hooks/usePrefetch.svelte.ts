@@ -10,6 +10,8 @@ import type { MaybeGetter } from "runed";
 import { extract } from "runed";
 import { useZeroGeneric } from "$lib/components/zero";
 
+export const DEFAULT_PREFETCH_TTL: TTL = "10m";
+
 interface PrefetchOptions<
   TInput extends ReadonlyJSONValue | undefined,
   TOutput extends ReadonlyJSONValue | undefined,
@@ -55,7 +57,7 @@ export class PrefetchStore<
 
       // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
       const { cleanup, complete } = z.current?.preload(this.#options.queries, {
-        ttl: this.#options.ttl,
+        ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
       }) ?? { cleanup: () => {}, complete: Promise.resolve() };
 
       let effectDone = false;

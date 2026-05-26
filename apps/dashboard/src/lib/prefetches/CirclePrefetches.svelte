@@ -10,12 +10,10 @@
 
   const _thisCirclePrefetch = usePrefetch(() => ({
     queries: queries.circles.thisCircle({ circleSlug: slug }),
-    ttl: "10m",
   }));
 
   const _meMemberPrefetch = usePrefetch(() => ({
     queries: queries.circles.meMember({ teamSlug: slug }),
-    ttl: "10m",
   }));
 
   const _postsInCirclePrefetch = usePrefetch(() => ({
@@ -24,6 +22,5 @@
       limit: 20,
       dir: "backward",
     }),
-    ttl: "10m",
   }));
 </script>

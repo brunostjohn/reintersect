@@ -10,7 +10,6 @@
 
   const _personPrefetch = usePrefetch(() => ({
     queries: queries.people.person({ memberId: id }),
-    ttl: "10m",
   }));
 
   const _messagesWithPersonPrefetch = usePrefetch(() => ({
@@ -19,6 +18,5 @@
       dir: "backward",
       limit: 100,
     }),
-    ttl: "5m",
   }));
 </script>

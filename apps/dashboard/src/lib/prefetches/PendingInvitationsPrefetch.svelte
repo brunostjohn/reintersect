@@ -4,6 +4,5 @@
 
   const _pendingInvitationsPrefetch = usePrefetch(() => ({
     queries: queries.orgs.pendingInvitations({ search: undefined }),
-    ttl: "10m",
   }));
 </script>

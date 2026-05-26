@@ -116,7 +116,9 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 - `PersonPrefetches.svelte` — DM-related queries per person.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
 
-Prefetches are subscriptions with a TTL (typically `"10m"`). Their source rows stay cached after the TTL expires.
+Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current docs, equivalent to the older `ttl: 0` behavior), so data is discarded as soon as the component that owns the preload handle unmounts. Use `usePrefetch(...)` instead of calling `preload(...)` directly in dashboard code. It applies a `"10m"` default TTL when callers omit one, which keeps prefetched rows warm across route transitions and matches the longest TTL currently documented for Zero 1.5.
+
+Prefetches are subscriptions with a TTL (typically `"10m"`). Their source rows stay cached after the TTL expires. For ephemeral queries like typeahead search, prefer `ttl: "none"` while input is changing, then debounce to a longer-lived query if the final result should stay warm.
 
 Critical for query design: if you're adding a new query whose data already lives in a prefetch (e.g. a different shape of "this circle's team members" alongside `circles.thisCircle`), you're not adding a new wire/source-table cost — only a new derived-view cost. Optimize for clarity of the derived view, not for trimming the underlying sync.
 
