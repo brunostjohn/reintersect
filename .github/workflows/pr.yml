@@ -263,7 +263,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-turbo-${{ hashFiles('**/pnpm-lock.yaml') }}-
       - name: Set up pnpm 📦
-        uses: pnpm/action-setup@v6.0.7
+        uses: pnpm/action-setup@v6.0.8
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
