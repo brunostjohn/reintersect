@@ -7,7 +7,12 @@ import { S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
-import { CurrentOrgAndMember, OrgMiddlewareLive, PaidMiddlewareLive } from "@/middleware";
+import {
+  CurrentOrgAndMember,
+  CurrentPaid,
+  OrgMiddlewareLive,
+  PaidMiddlewareLive,
+} from "@/middleware";
 import { hasAccessToFile } from "@/utils/fileUploadAccess";
 
 const FILE_UPLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
@@ -18,7 +23,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
     .handle(
       "upload",
       Effect.fn("files.upload")(function* ({ payload: { file } }) {
-        const { member, org } = yield* CurrentOrgAndMember;
+        const { member, org } = yield* CurrentPaid;
         const { uploadFile } = yield* S3Service;
         const db = yield* PrismaService;
         const fs = yield* FileSystem.FileSystem;

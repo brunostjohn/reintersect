@@ -281,7 +281,7 @@ export const FileApi = HttpApiGroup.make("Files")
       .addError(GenericError)
       .addError(UnauthorizedError)
       .addError(RateLimitError)
-      .middleware(OrgMiddleware),
+      .middleware(PaidMiddleware),
   )
   .add(
     HttpApiEndpoint.get("download", "/files/download/:id")
