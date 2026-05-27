@@ -35,6 +35,32 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 
 `src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
 
+## FeatureBase integration
+
+`src/lib/components/FeatureBase.svelte` initializes the Featurebase SDK through the `featurebase-js` npm package (no third-party `<script>` tag). It runs inside the authenticated `(app)` layout and:
+
+- bootstraps the SDK with `PUBLIC_FEATUREBASE_APP_ID` and the signed-in user's Featurebase JWT
+- mounts a bottom-right changelog card and the changelog popup
+- calls `update(...)` with member details (org, email, name, user id, JWT, user hash, profile picture, companies) once Zero hydrates the current user and orgs
+- tears the changelog down on unmount via `destroyChangelog()`
+
+`UserFooter.svelte` exposes two related entry points in the account menu:
+
+- **Roadmap** — a `data-featurebase-link` anchor that opens the Featurebase portal in a new tab.
+- **Changelog** — calls `openChangelogPopup()` from `featurebase-js` to open the popup inline.
+
+To open the changelog from another surface, import the helper directly:
+
+```svelte
+<script lang="ts">
+  import { openChangelogPopup } from "featurebase-js";
+</script>
+
+<button onclick={() => openChangelogPopup()}>What's new</button>
+```
+
+Set `PUBLIC_FEATUREBASE_APP_ID` in the dashboard environment for the widget to load. See [Environment variables](/reference/env-vars).
+
 ## Scripts
 
 | Script | Purpose |
