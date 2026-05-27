@@ -280,7 +280,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             },
           });
 
-          if (justReturnToken) {
+          if (Option.getOrElse(justReturnToken, () => false)) {
             return { hash, token };
           }
 
@@ -292,7 +292,9 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 
           redirectUrl.searchParams.set("jwt", token);
 
-          return HttpServerResponse.redirect(redirectUrl.toString());
+          return HttpServerResponse.redirect(redirectUrl.toString(), {
+            status: 302,
+          });
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle member.featurebaseSSORedirect", { cause: e }),

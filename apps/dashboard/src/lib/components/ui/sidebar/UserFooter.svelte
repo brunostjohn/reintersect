@@ -1,10 +1,13 @@
 <script lang="ts">
   import { hide, onUnreadCountChange, show } from "@intercom/messenger-js-sdk";
+  import BadgePlus from "@lucide/svelte/icons/badge-plus";
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LogOut from "@lucide/svelte/icons/log-out";
+  import SquareKanban from "@lucide/svelte/icons/square-kanban";
   import { queries } from "@reintersect/backend/zero";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { handleSignOut } from "$lib/authClient";
@@ -17,6 +20,13 @@
   const qc = useQueryClient();
   const z = useZero();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
+
+  let accountMenuOpen = $state(false);
+
+  const handleChangelog = () => {
+    openChangelogPopup();
+    accountMenuOpen = false;
+  };
 
   const signOut = async () => {
     await handleSignOut(qc, z);
@@ -53,7 +63,7 @@
 </script>
 
 {#snippet accountMenu()}
-  <Dropdown.Root>
+  <Dropdown.Root bind:open={accountMenuOpen}>
     <Dropdown.Trigger>
       {#snippet child({ props })}
         <Button
@@ -131,7 +141,7 @@
           </div>
         {/if}
       </Dropdown.Item>
-      <!-- <Dropdown.Item>
+      <Dropdown.Item>
         <a
           class="contents"
           data-featurebase-link
@@ -142,7 +152,11 @@
           <SquareKanban />
           Roadmap
         </a>
-      </Dropdown.Item> -->
+      </Dropdown.Item>
+      <Dropdown.Item onSelect={handleChangelog}>
+        <BadgePlus />
+        Changelog
+      </Dropdown.Item>
       <Dropdown.Item onSelect={signOut}>
         <LogOut />
         Sign out

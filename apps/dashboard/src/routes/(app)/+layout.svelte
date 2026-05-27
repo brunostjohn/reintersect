@@ -9,7 +9,7 @@
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { AuthGuard, FeatureBaseSDK } from "$lib/components";
+  import { AuthGuard } from "$lib/components";
   import { Composer, composerState } from "$lib/components/composer";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
@@ -127,7 +127,6 @@
       {/if}
       <TitleGuy />
       <Intercom />
-      <FeatureBaseSDK />
       <FeatureBase />
       <AppPrefetches />
       <Tracker />

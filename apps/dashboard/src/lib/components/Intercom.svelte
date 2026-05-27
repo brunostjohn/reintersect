@@ -52,10 +52,11 @@
 </script>
 
 <svelte:head>
-  <script type="text/partytown">
+  <script type="text/javascript">
     (() => {
       var w = window;
       var ic = w.Intercom;
+      var ic;
       if (typeof ic === "function") {
         ic("reattach_activator");
         ic("update", w.intercomSettings);
@@ -72,10 +73,11 @@
         var l = () => {
           var s = d.createElement("script");
           s.type = "text/javascript";
-          s.async = true;
           s.src = "https://widget.intercom.io/widget/vxq786hb";
+          s.async = true;
           var x = d.getElementsByTagName("script")[0];
           x.parentNode.insertBefore(s, x);
+          window.dispatchEvent(new CustomEvent("ptupdate"));
         };
         if (document.readyState === "complete") {
           l();

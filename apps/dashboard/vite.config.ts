@@ -78,7 +78,7 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: process.env.VITEST
-    ? [sveltekit(), partytownVite()]
+    ? [sveltekit(), partytownVite({})]
     : [
         sentrySvelteKit({
           sourceMapsUploadOptions: {
@@ -94,7 +94,7 @@ export default defineConfig({
           autoInstrument: false,
         }),
         sveltekit(),
-        partytownVite(),
+        partytownVite({}),
         devtoolsJson(),
         bannerPlugin(banner),
       ],

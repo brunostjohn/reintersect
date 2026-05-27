@@ -41,14 +41,14 @@
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
+    "@reintersect/tiptap": "workspace:*",
+    "@tiptap/core": "catalog:",
+    "@tiptap/pm": "catalog:",
     "arktype": "catalog:",
     "effect": "catalog:",
     "rivetkit": "catalog:",
     "stripe": "catalog:",
-    "zod": "catalog:",
-    "@reintersect/tiptap": "workspace:*",
-    "@tiptap/core": "catalog:",
-    "@tiptap/pm": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@abcx3/prisma-bun-adapter": "catalog:",
@@ -123,6 +123,7 @@
     "ai": "catalog:",
     "arktype": "catalog:",
     "better-auth": "catalog:",
+    "better-auth-attio-plugin": "^0.3.3",
     "bullmq": "catalog:",
     "bullmq-otel": "catalog:",
     "bun-types": "catalog:",

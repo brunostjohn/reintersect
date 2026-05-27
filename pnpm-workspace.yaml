@@ -95,7 +95,7 @@ catalog:
   '@prisma/client': 7.3.0
   '@prisma/extension-accelerate': ^1.2.2
   '@prisma/instrumentation': 7.2.0
-  '@qwik.dev/partytown': 0.11.2
+  '@qwik.dev/partytown': 0.13.2
   '@react-email/ui': 6.1.1
   '@remotion/animated-emoji': 4.0.460
   '@remotion/animation-utils': 4.0.460

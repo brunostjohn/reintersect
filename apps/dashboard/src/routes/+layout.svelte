@@ -44,16 +44,11 @@
       }
     }, 500);
   });
+
+  const ptSnippet = partytownSnippet({});
 </script>
 
-<svelte:head>
-  <script>
-    partytown = {
-      forward: ["Intercom", "Featurebase"],
-    };
-  </script>
-  {@html '<script>' + partytownSnippet() + '</script>'}
-</svelte:head>
+<svelte:head> {@html '<script>' + ptSnippet + '</script>'} </svelte:head>
 
 <!-- {#if dev}
   <RenderScan />
