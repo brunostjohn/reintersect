@@ -1,15 +1,39 @@
+import type { ComposerEntrypoint } from "$lib/analytics";
+import { analytics } from "$lib/analytics";
+
+interface OpenComposerOptions {
+  entrypoint: ComposerEntrypoint;
+  circleId?: string;
+}
+
 const createComposerState = () => {
   let open = $state(false);
   let subscribers = $state<((open: boolean) => void)[]>([]);
   let hasUserFuckedWithComposer = $state(false);
   let resetOnNextOpen = $state(false);
+  const setOpen = (value: boolean) => {
+    open = value;
+    subscribers.forEach((callback) => void callback(open));
+  };
+
   return {
     set open(value: boolean) {
-      open = value;
-      subscribers.forEach((callback) => void callback(open));
+      setOpen(value);
     },
     get open() {
       return open;
+    },
+    openFrom({ circleId, entrypoint }: OpenComposerOptions) {
+      if (open) return;
+
+      analytics.capture("composer_opened", {
+        circle_id: circleId,
+        entrypoint,
+        ...(entrypoint === "keyboard_shortcut"
+          ? { $set_once: { used_any_shortcut: new Date() } }
+          : {}),
+      });
+      setOpen(true);
     },
     get hasUserFuckedWithComposer() {
       return hasUserFuckedWithComposer;

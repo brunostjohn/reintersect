@@ -1,6 +1,8 @@
 <script lang="ts">
   import { queries } from "@reintersect/backend/zero";
   import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
+  import { onDestroy } from "svelte";
+  import { clearAnalyticsContext, setAnalyticsContext } from "$lib/analytics";
   import { useZeroQuery } from "$lib/components/zero";
   import { posthog } from "$lib/posthog";
 
@@ -8,50 +10,64 @@
   const activeOrg = useZeroQuery(() => queries.orgs.current());
 
   $effect(() => {
-    if (meMemberQuery.current?.user) {
+    const member = meMemberQuery.current;
+
+    if (member?.user) {
+      setAnalyticsContext({
+        memberId: member.id,
+        userId: member.user.id,
+        workspaceId: activeOrg.current?.id,
+      });
+
       setUser({
-        id: meMemberQuery.current?.user.id,
-        email: meMemberQuery.current?.user.email,
-        name: `${meMemberQuery.current?.user.firstName} ${meMemberQuery.current?.user.lastName}`,
-        firstName: meMemberQuery.current?.user.firstName,
-        lastName: meMemberQuery.current?.user.lastName,
+        id: member.user.id,
+        email: member.user.email,
+        name: `${member.user.firstName} ${member.user.lastName}`,
+        firstName: member.user.firstName,
+        lastName: member.user.lastName,
       });
 
       if (!posthog._isIdentified()) {
-        posthog.identify(meMemberQuery.current?.user.id, {
-          email: meMemberQuery.current?.user.email,
-          name: `${meMemberQuery.current?.user.firstName} ${meMemberQuery.current?.user.lastName}`,
-          firstName: meMemberQuery.current?.user.firstName,
-          lastName: meMemberQuery.current?.user.lastName,
+        posthog.identify(member.user.id, {
+          email: member.user.email,
+          name: `${member.user.firstName} ${member.user.lastName}`,
+          firstName: member.user.firstName,
+          lastName: member.user.lastName,
         });
+      }
 
-        if (activeOrg.current) {
-          posthog.group("organization", activeOrg.current.id, {
-            name: activeOrg.current.name,
-            dateJoined: activeOrg.current.createdAt,
-          });
-        }
+      if (activeOrg.current) {
+        posthog.group("organization", activeOrg.current.id, {
+          name: activeOrg.current.name,
+          dateJoined: activeOrg.current.createdAt,
+        });
       }
 
       const featureFlags =
         getClient()?.getIntegrationByName<FeatureFlagsIntegration>("FeatureFlags");
 
       if (featureFlags) {
-        posthog.onFeatureFlags((flags: string[], variants: Record<string, string | boolean>) => {
-          flags.forEach((flag) => {
-            featureFlags.addFeatureFlag(flag, true);
-          });
+        return posthog.onFeatureFlags(
+          (flags: string[], variants: Record<string, string | boolean>) => {
+            flags.forEach((flag) => {
+              featureFlags.addFeatureFlag(flag, true);
+            });
 
-          Object.entries(variants).forEach(([flag, value]) => {
-            featureFlags.addFeatureFlag(flag, value);
-          });
-        });
+            Object.entries(variants).forEach(([flag, value]) => {
+              featureFlags.addFeatureFlag(flag, value);
+            });
+          },
+        );
       }
+      return;
     }
 
-    return () => {
-      setUser(null);
-      posthog.reset();
-    };
+    return;
+  });
+
+  onDestroy(() => {
+    clearAnalyticsContext();
+    setUser(null);
+    posthog.reset();
   });
 </script>

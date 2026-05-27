@@ -33,7 +33,7 @@
   const { children }: Props = $props();
 
   createHotkey("Shift+N", () => {
-    composerState.open = true;
+    composerState.openFrom({ entrypoint: "keyboard_shortcut" });
   });
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));

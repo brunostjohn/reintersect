@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, type queries } from "@reintersect/backend/zero";
+  import { analytics } from "$lib/analytics";
   import MessageBoardPostReaction from "$lib/components/teams/MessageBoardPostReaction.svelte";
   import { useZero } from "$lib/components/zero";
 
@@ -14,10 +15,24 @@
   const z = useZero();
 
   const reactMutate = (emoji: string) => {
+    analytics.capture("post_reaction_selected", {
+      action: "add",
+      circle_id: post.teamId,
+      emoji,
+      post_id: post.id,
+      source: "reaction_chip",
+    });
     z.mutate(mutators.postReaction.create({ emoji, postId: post.id, id: createId() }));
   };
 
   const unreactMutate = (emoji: string) => {
+    analytics.capture("post_reaction_selected", {
+      action: "remove",
+      circle_id: post.teamId,
+      emoji,
+      post_id: post.id,
+      source: "reaction_chip",
+    });
     z.mutate(mutators.postReaction.delete({ emoji, postId: post.id }));
   };
 

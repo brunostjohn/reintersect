@@ -1,13 +1,15 @@
 <script lang="ts">
   import type { MeiliIndexDocument, MeiliIndexName } from "@reintersect/backend/meilisearch";
+  import type { SearchFilter } from "$lib/analytics";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import { Command } from "@reintersect/ui";
   import { type Hit, Meilisearch, type MultiSearchQueryWithFederation } from "meilisearch";
-  import { resource } from "runed";
+  import { resource, useDebounce } from "runed";
   import { onMount } from "svelte";
   import { crossfade, fade } from "svelte/transition";
   import { VList } from "virtua/svelte";
+  import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
   import { MEILISEARCH_URL } from "$lib/constants";
@@ -40,13 +42,16 @@
 
   const possibleFilters = ["everything", "conversations", "people", "circles"] as const;
   const multiToggleState = useQueryMultiToggleState("everything", possibleFilters);
+  const activeFilter = $derived(
+    possibleFilters.find((filter) => multiToggleState.get(filter)) ?? "everything",
+  );
 
-  const getQueriesByFilter = (search: string) => {
+  const getQueriesByFilter = (searchTerm: string) => {
     if (multiToggleState.get("conversations"))
       return [
         {
           indexUid: "posts",
-          q: search,
+          q: searchTerm,
           showMatchesPosition: true,
           hybrid: {
             embedder: "posts-openai",
@@ -58,7 +63,7 @@
       return [
         {
           indexUid: "members",
-          q: search,
+          q: searchTerm,
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
@@ -66,22 +71,22 @@
       return [
         {
           indexUid: "circles",
-          q: search,
+          q: searchTerm,
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
     return [
       {
         indexUid: "members",
-        q: search,
+        q: searchTerm,
       },
       {
         indexUid: "circles",
-        q: search,
+        q: searchTerm,
       },
       {
         indexUid: "posts",
-        q: search,
+        q: searchTerm,
         showMatchesPosition: true,
         hybrid: {
           embedder: "posts-openai",
@@ -93,15 +98,15 @@
   const queriesFilter = $derived(getQueriesByFilter(searchCleaned));
 
   const searchQuery = resource(
-    [() => searchCleaned, () => meili, () => queriesFilter],
-    async ([searchGot, meiliGot, queriesFilter], _, { signal }) => {
+    [() => searchCleaned, () => meili, () => queriesFilter, () => activeFilter],
+    async ([searchGot, meiliGot, queriesForRequest, filterForRequest], _, { signal }) => {
       if (searchGot.length === 0) return null;
       if (!meiliGot) return null;
 
       const results = await meiliGot?.multiSearch(
         {
           federation: { limit: 50 },
-          queries: queriesFilter,
+          queries: queriesForRequest,
         },
         {
           signal,
@@ -110,13 +115,44 @@
 
       if (!results) throw new Error("Failed to search");
 
-      return results.hits;
+      return {
+        filter: filterForRequest,
+        hits: results.hits,
+        query: searchGot,
+      };
     },
     {
       debounce: 80,
       lazy: true,
     },
   );
+
+  const trackedSearches = new Set<string>();
+
+  const trackSearch = useDebounce((query: string, filter: SearchFilter, resultCount: number) => {
+    const key = `${filter}:${query}`;
+    if (trackedSearches.has(key)) return;
+
+    trackedSearches.add(key);
+    analytics.capture("search_performed", {
+      filter,
+      query_length: query.length,
+      result_count: resultCount,
+    });
+  }, 1000);
+
+  $effect(() => {
+    const completedSearch = searchQuery.current;
+
+    if (!completedSearch || searchQuery.loading) return;
+    if (completedSearch.query !== searchCleaned || completedSearch.filter !== activeFilter) return;
+    if (completedSearch.query.length < 2) return;
+
+    const key = `${completedSearch.filter}:${completedSearch.query}`;
+    if (trackedSearches.has(key)) return;
+
+    void trackSearch(completedSearch.query, completedSearch.filter, completedSearch.hits.length);
+  });
 
   const moveToggleBy = (offset: number) => {
     const currentActiveToggle = possibleFilters.find((filter) => multiToggleState.get(filter));
@@ -186,7 +222,7 @@
       {:else}
         <Command.Empty>No results found.</Command.Empty>
       {/if}
-      <VList data={searchQuery?.current ?? []} getKey={({ id }) => id} class="mt-2 h-full">
+      <VList data={searchQuery?.current?.hits ?? []} getKey={({ id }) => id} class="mt-2 h-full">
         {#snippet children(hit)}
           <ResultItem
             hit={hit as Hit<MeiliIndexDocument>}

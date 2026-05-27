@@ -16,16 +16,18 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { convertToMarkdown } from "$lib/markdownConvert";
-  import { posthog } from "$lib/posthog";
   import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
+  let lastHandledOpen = false;
+  let ignoreNextComposerClose = false;
   const isPhone = new IsPhone();
   const auth = useAuthContext();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
@@ -71,35 +73,54 @@
     titleContent = titleEditorRef?.getContent() ?? null;
     content = editorRef?.getContent() ?? null;
 
-    if (!(titleEditorRef?.isContentEmpty() && editorRef?.isEmpty())) {
-      composerState.hasUserFuckedWithComposer = true;
-    } else {
-      composerState.hasUserFuckedWithComposer = false;
+    const titleEmpty = titleEditorRef?.isContentEmpty() ?? true;
+    const bodyEmpty = editorRef?.isEmpty() ?? true;
+    const interacted = !(titleEmpty && bodyEmpty);
+    composerState.hasUserFuckedWithComposer = interacted;
+
+    if (interacted && !(ignoreNextComposerClose || isPending)) {
+      analytics.capture("composer_abandoned", {
+        circle_id: selectedCircle?.id,
+      });
     }
+
+    ignoreNextComposerClose = false;
   };
 
-  const handleOpenChange = (open: boolean) => {
-    if (open) {
-      handleInitTasks();
+  const handleOpenTransition = (nextOpen: boolean) => {
+    if (lastHandledOpen === nextOpen) return;
+
+    lastHandledOpen = nextOpen;
+    if (nextOpen) {
+      void handleInitTasks();
     } else {
       handleExitTasks();
     }
   };
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    open = nextOpen;
+    if (composerState.open !== nextOpen) {
+      composerState.open = nextOpen;
+    }
+    handleOpenTransition(nextOpen);
+  };
+
   createHotkey("Alt+N", () => {
-    open = !open;
-    posthog.capture("composer_opened", {
-      properties: {
-        using_shortcut: true,
-        $set_once: { used_any_shortcut: true },
-      },
-    });
-    handleOpenChange(open);
+    const nextOpen = !open;
+    if (nextOpen) {
+      composerState.openFrom({
+        circleId: selectedCircle?.id,
+        entrypoint: "keyboard_shortcut",
+      });
+    } else {
+      composerState.open = false;
+    }
   });
 
   const handleComposerStateChange = (newOpen: boolean) => {
     open = newOpen;
-    handleOpenChange(open);
+    handleOpenTransition(newOpen);
   };
 
   onMount(() => {
@@ -161,17 +182,20 @@
   let isPending = $state(false);
 
   const handleSubmit = async () => {
+    if (isPending) return;
     if (!canSubmit()) return; // No racing the debounce
     if (!(editorRef && titleEditorRef)) return;
     const teamSlug = selectedCircle?.slug;
     if (!teamSlug) return;
 
     isPending = true;
+    ignoreNextComposerClose = true;
 
     const trimmedTitle = titleEditorRef.getTrimmedContent();
     const trimmedContent = editorRef.getTrimmedContent();
     if (!(trimmedTitle && trimmedContent)) {
       isPending = false;
+      ignoreNextComposerClose = false;
       return;
     }
 
@@ -201,6 +225,10 @@
     isPending = false;
 
     if (result.type === "error") {
+      analytics.capture("post_create_failed", {
+        circle_id: selectedCircle?.id,
+      });
+
       if (dev) console.error(result.error);
       toast.error("Something went wrong while creating the conversation.", {
         description: "Please try again.",

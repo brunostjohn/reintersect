@@ -6,6 +6,7 @@
   import { mutators, type queries } from "@reintersect/backend/zero";
   import { Button, cn, IsPhone, Popover, Tooltip } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
+  import { analytics } from "$lib/analytics";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyReaction from "$lib/components/teams/postView/ReplyReaction.svelte";
   import { useZero } from "$lib/components/zero";
@@ -22,10 +23,24 @@
   const z = useZero();
 
   const reactMutate = (emoji: string) => {
+    analytics.capture("comment_reaction_selected", {
+      action: "add",
+      comment_id: reply.id,
+      emoji,
+      post_id: reply.postId,
+      source: "reaction_chip",
+    });
     z.mutate(mutators.commentReaction.create({ emoji, commentId: reply.id, id: createId() }));
   };
 
   const unreactMutate = (emoji: string) => {
+    analytics.capture("comment_reaction_selected", {
+      action: "remove",
+      comment_id: reply.id,
+      emoji,
+      post_id: reply.postId,
+      source: "reaction_chip",
+    });
     z.mutate(mutators.commentReaction.delete({ emoji, commentId: reply.id }));
   };
 
@@ -50,9 +65,17 @@
   const showReactions = $derived(reactionsList.length > 0 || isPhone.current);
 
   const handleEmojiClick = (emoji: Emoji) => {
+    const selectedEmoji = emoji.skins[0].native;
+    analytics.capture("comment_reaction_selected", {
+      action: "add",
+      comment_id: reply.id,
+      emoji: selectedEmoji,
+      post_id: reply.postId,
+      source: "reaction_picker",
+    });
     z.mutate(
       mutators.commentReaction.create({
-        emoji: emoji.skins[0].native,
+        emoji: selectedEmoji,
         commentId: reply.id,
         id: createId(),
       }),

@@ -8,6 +8,7 @@
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, type queries } from "@reintersect/backend/zero";
   import { cn, DropdownContextMenu, Popover } from "@reintersect/ui";
+  import { analytics } from "$lib/analytics";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";
   import { useZero } from "$lib/components/zero";
@@ -43,9 +44,17 @@
   const isSubReply = $derived(!("replies" in reply));
 
   const handleEmojiClick = (e: Emoji) => {
+    const emoji = e.skins[0].native;
+    analytics.capture("comment_reaction_selected", {
+      action: "add",
+      comment_id: reply.id,
+      emoji,
+      post_id: reply.postId,
+      source: "reaction_picker",
+    });
     z.mutate(
       mutators.commentReaction.create({
-        emoji: e.skins[0].native,
+        emoji,
         commentId: reply.id,
         id: createId(),
       }),

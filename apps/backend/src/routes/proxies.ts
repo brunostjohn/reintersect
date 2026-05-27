@@ -27,22 +27,29 @@ export const PosthogProxy = HttpLayerRouter.route(
       const newUrl = `https://${hostname}${`${url.pathname.replace("/events", "")}${url.search}`}`;
 
       const webReq = yield* HttpServerRequest.toWeb(request);
-      webReq.headers.set("host", hostname);
+      const forwardedHeaders = new Headers({
+        "accept-encoding": "identity",
+        host: hostname,
+      });
+
+      for (const header of ["accept", "content-type", "user-agent"]) {
+        const value = webReq.headers.get(header);
+        if (value) forwardedHeaders.set(header, value);
+      }
 
       const webRes = yield* Effect.promise(
         async () =>
           await fetch(newUrl, {
             method: webReq.method,
-            headers: webReq.headers,
+            headers: forwardedHeaders,
             body: webReq.body,
           }),
       );
 
       const newHeaders = new Headers(webRes.headers);
       newHeaders.delete("access-control-allow-origin");
-      if (url.pathname.endsWith("config") || url.pathname.endsWith("config.js")) {
-        newHeaders.delete("content-encoding");
-      }
+      newHeaders.delete("content-encoding");
+      newHeaders.delete("content-length");
 
       const resp = new Response(webRes.body, {
         status: webRes.status,

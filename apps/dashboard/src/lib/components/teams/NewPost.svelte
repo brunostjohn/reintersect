@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, setContext } from "svelte";
+  import { onDestroy } from "svelte";
   import { UserAvatar } from "$lib/components/ui";
   import { testIdProps } from "$lib/utils";
   import { composerState, composerTeam } from "../composer/composerState.svelte";
@@ -18,7 +18,8 @@
       composerTeam.team = teamId ?? null;
       componentHasFuckedWithComposer = true;
     }
-    composerState.open = true;
+
+    composerState.openFrom({ circleId: teamId, entrypoint: "circle_post_box" });
   };
 
   onDestroy(() => {

@@ -8,6 +8,7 @@
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { analytics } from "$lib/analytics";
   import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
   import { useZero } from "$lib/components/zero";
   import { createNonPropagatingHandler } from "$lib/utils";
@@ -40,10 +41,18 @@
 
   const z = useZero();
   const handleSubmitReaction = (e: Emoji) => {
+    const emoji = e.skins[0].native;
     reactionPickerOpen = false;
+    analytics.capture("post_reaction_selected", {
+      action: "add",
+      circle_id: post.teamId,
+      emoji,
+      post_id: post.id,
+      source: "reaction_picker",
+    });
     z.mutate(
       mutators.postReaction.create({
-        emoji: e.skins[0].native,
+        emoji,
         postId: post.id,
         id: createId(),
       }),

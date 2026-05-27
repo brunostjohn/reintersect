@@ -25,6 +25,7 @@
   const myOrgsQuery = useZeroQuery(() => queries.orgs.myOrgs());
 
   let orgDropdownOpen = $state(false);
+
   const onDone = () => {
     orgDropdownOpen = false;
     goto(resolve("/"));
@@ -52,6 +53,8 @@
   }));
 
   const onPick = (organizationId: string) => {
+    if (pickOrgMutation.isPending || organizationId === thisOrg.current?.id) return;
+
     pickOrgMutation.mutate(organizationId);
   };
 
@@ -63,7 +66,7 @@
 
   const openComposer = () => {
     closeMobileSidebar();
-    composerState.open = true;
+    composerState.openFrom({ entrypoint: "sidebar" });
   };
 </script>
 

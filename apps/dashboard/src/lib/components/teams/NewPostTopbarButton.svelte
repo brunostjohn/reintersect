@@ -5,7 +5,7 @@
   import { testIdProps } from "$lib/utils";
 
   const handleOpenComposer = () => {
-    composerState.open = true;
+    composerState.openFrom({ entrypoint: "circle_topbar" });
   };
 </script>
 
