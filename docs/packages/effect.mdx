@@ -26,6 +26,14 @@ Services should expose Effect-returning methods and be provided through layers i
 
 `AnalyticsService` is the backend-facing analytics API. Backend product code should use session helpers instead of calling `PosthogService` directly.
 
+Pick the session helper that matches the call site:
+
+- `sessionFromCtx(ctx, extras?)` — inside a Zero mutation, derives the subject from `memberId`, `orgId`, and `userId` on the mutation context.
+- `sessionFromAuth(current, extras?)` — inside an HTTP route, derives the subject from the authenticated `current` value (`current.user`, `current.member`, `current.org`).
+- `forSubject(subject)` — when you already have an `AnalyticsSubject` (for example in shared helpers like `reactionAnalytics`).
+
+Pass `{ circleId }` in `extras` whenever the event belongs to a circle so events are grouped by team.
+
 ```ts
 const analytics = yield* AnalyticsService;
 const session = analytics.sessionFromCtx(ctx, { circleId: team.id });
@@ -38,7 +46,7 @@ yield* defer(
 );
 ```
 
-The service adds standard backend properties, maps `orgId` to `workspace_id`, maps `circleId` to `circle_id`, and attaches PostHog groups with `company` and `team` IDs. Capture, identify, and group identify operations are best-effort: analytics failures are logged and never fail product mutations or endpoints.
+The service adds standard backend properties, maps `orgId` to `workspace_id`, maps `circleId` to `circle_id`, and attaches PostHog groups with `company` (workspace) and `team` (circle) IDs. Capture, identify, and `groupIdentify` are best-effort: failures are logged and never fail product mutations or endpoints, so always run `session.capture` through `defer` (or otherwise after the unit of work commits).
 
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
