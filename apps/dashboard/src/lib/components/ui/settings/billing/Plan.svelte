@@ -1,15 +1,23 @@
 <script lang="ts">
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import type { BillingPlanSubscription } from "$lib/trial";
+  import Cartographer from "$lib/components/ui/settings/billing/planCards/Cartographer.svelte";
+  import Partner from "$lib/components/ui/settings/billing/planCards/Partner.svelte";
+  import Trial from "$lib/components/ui/settings/billing/planCards/Trial.svelte";
+  import { isUnsubscribedActiveTrial } from "$lib/trial";
   import { PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID } from "$env/static/public";
-  import { Cartographer, Partner } from "./planCards";
 
-  const auth = useAuthContext();
+  interface Props {
+    sub: BillingPlanSubscription;
+  }
 
-  const sub = $derived(auth.activeSubscription);
+  const { sub }: Props = $props();
 
   const isCartographerPartner = $derived(sub?.plan === "cartographer_partner");
   const isCartographer = $derived(sub?.plan === "cartographer");
-  const isAnnual = $derived(sub?.priceId === PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID);
+  const isUnsubscribedTrial = $derived(isUnsubscribedActiveTrial(sub));
+  const isAnnual = $derived(
+    sub?.priceId === PUBLIC_CARTOGRAPHER_ANNUAL_PRICE_ID || sub?.billingInterval === "year",
+  );
 </script>
 
 {#if sub}
@@ -20,7 +28,9 @@
       Your plan.
     </p>
 
-    {#if isCartographerPartner}
+    {#if isUnsubscribedTrial}
+      <Trial {sub} />
+    {:else if isCartographerPartner}
       <Partner />
     {:else if isCartographer}
       <Cartographer {isAnnual} {sub} />

@@ -69,11 +69,9 @@
       await qc.invalidateQueries({ queryKey: ["authContext"] });
       await qc.refetchQueries({ queryKey: ["authContext"] });
 
-      if (!renderInCard) await goto(resolve("/auth/no-subscription"));
-
-      if (renderInCard) await goto(resolve("/"));
-
       if (!renderInCard) onDone();
+
+      await goto(resolve("/"));
     },
   });
 

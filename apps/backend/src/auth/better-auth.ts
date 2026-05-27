@@ -8,10 +8,21 @@
 import { randomInt } from "node:crypto";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
-import { type Subscription, stripe as stripePlugin } from "@better-auth/stripe";
+import {
+  type Subscription as StripeSubscription,
+  stripe as stripePlugin,
+} from "@better-auth/stripe";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { eq, Organization, sql, Team, TeamMember, Waitlist } from "@reintersect/database/drizzle";
+import {
+  eq,
+  Organization,
+  Subscription,
+  sql,
+  Team,
+  TeamMember,
+  Waitlist,
+} from "@reintersect/database/drizzle";
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
@@ -24,11 +35,13 @@ import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
 import { secondaryStorage } from "@/auth/redisStorage";
 import { waitlistPlugin } from "@/auth/waitlist";
+import { countActiveOrganizationMembers } from "@/billing/subscriptions";
 import { bunRedis, drizzle, prisma } from "@/db";
 import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
 import { getFile } from "@/fs";
 import { log } from "@/log";
+import { AUTO_TRIAL_DAYS } from "@/schema";
 import { stripe } from "@/stripe";
 
 export type Auth = typeof auth;
@@ -71,9 +84,10 @@ const invalidateSubsCache = (referenceId: string) =>
   Effect.gen(function* () {
     const redis = yield* RedisClientService;
     yield* redis.delete(`reintersect::{sessionData}::subsCached::${referenceId}`);
+    yield* redis.delete(`reintersect::{paid}::${referenceId}`);
   }).pipe(
     Effect.catchAll((e) =>
-      Effect.logError("Failed to delete subsCached key", { error: e, referenceId }),
+      Effect.logError("Failed to delete subscription cache keys", { error: e, referenceId }),
     ),
     ReintersectRuntime.runPromise,
   );
@@ -190,9 +204,32 @@ export const auth = betterAuth({
               })
               .where(eq(Organization.id, organization.id));
 
+            const trialStart = new Date();
+            const trialEnd = new Date(
+              trialStart.getTime() + Duration.toMillis(Duration.days(AUTO_TRIAL_DAYS)),
+            );
+
+            await drizzle.insert(Subscription).values({
+              id: createId(),
+              plan: "cartographer",
+              referenceId: organization.id,
+              stripeCustomerId: customer.id,
+              status: "trialing",
+              periodStart: trialStart,
+              periodEnd: trialEnd,
+              cancelAtPeriodEnd: false,
+              seats: 1,
+              trialStart,
+              trialEnd,
+              billingInterval: "month",
+              updatedAt: trialStart,
+            });
+
             span.setAttribute("stripe.customer.id", customer.id);
             if (customer.email) span.setAttribute("stripe.customer.email", customer.email);
             if (customer.name) span.setAttribute("stripe.customer.name", customer.name);
+            span.setAttribute("subscription.trial_start", trialStart.toISOString());
+            span.setAttribute("subscription.trial_end", trialEnd.toISOString());
 
             // Create General Chat
             const [team] = await drizzle
@@ -572,13 +609,13 @@ export const auth = betterAuth({
     },
     subscription: {
       create: {
-        after: async (subscription: Subscription) => {
+        after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
           return { data: subscription };
         },
       },
       update: {
-        after: async (subscription: Subscription) => {
+        after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
           return { data: subscription };
         },
@@ -586,6 +623,21 @@ export const auth = betterAuth({
     },
   },
   hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (
+        ctx.path !== "/subscription/upgrade" ||
+        !ctx.body ||
+        typeof ctx.body !== "object" ||
+        !("customerType" in ctx.body) ||
+        ctx.body.customerType !== "organization" ||
+        !("referenceId" in ctx.body) ||
+        typeof ctx.body.referenceId !== "string"
+      ) {
+        return;
+      }
+
+      ctx.body.seats = await countActiveOrganizationMembers(ctx.body.referenceId);
+    }),
     after: createAuthMiddleware((ctx) =>
       startSpan({ op: "auth.middleware", name: "provideImage" }, async (span) => {
         span.setAttribute("http.request.method", ctx.request?.method);

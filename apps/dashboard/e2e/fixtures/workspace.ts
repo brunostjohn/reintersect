@@ -19,7 +19,7 @@ interface CreateWorkspaceFromPickerOptions {
 /**
  * Creates a new workspace via the OrgPickerHeader "Create new workspace" dialog.
  * Opens the org picker, clicks "Create new workspace", fills the name, and submits.
- * After submission, the user is redirected to /auth/no-subscription.
+ * After submission, the user is redirected to the new trial workspace.
  */
 export const createWorkspaceFromPicker = async ({
   page,

@@ -5,9 +5,9 @@ import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { RedisClientService, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
 import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Duration, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { PaidMiddlewareImpl } from "@/middleware/paid/implementation";
+import { getPaidCacheExpiry, PaidMiddlewareImpl } from "@/middleware/paid/implementation";
 
 vi.mock("@/services", () => ({
   BetterAuth: class BetterAuth {},
@@ -85,6 +85,38 @@ const createDb = (executeSubscriptionLookup: ReturnType<typeof vi.fn>) =>
   }) as unknown as DrizzleService;
 
 describe("PaidMiddlewareImpl", () => {
+  it("caps trial paid cache expiry at the trial boundary", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T00:00:00.000Z"));
+
+    const expiry = getPaidCacheExpiry({
+      status: "trialing",
+      trialEnd: new Date("2026-01-15T00:30:00.000Z"),
+    });
+
+    expect(Option.isSome(expiry) ? Duration.toMillis(expiry.value) : null).toBe(
+      Duration.toMillis(Duration.minutes(30)),
+    );
+
+    vi.useRealTimers();
+  });
+
+  it("does not cache a trial that expires before the cache write", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T00:00:00.000Z"));
+
+    expect(
+      Option.isNone(
+        getPaidCacheExpiry({
+          status: "trialing",
+          trialEnd: new Date("2026-01-14T23:59:59.000Z"),
+        }),
+      ),
+    ).toBe(true);
+
+    vi.useRealTimers();
+  });
+
   it.effect(
     "caches only paid status and keeps request user context fresh",
     Effect.fn(function* () {

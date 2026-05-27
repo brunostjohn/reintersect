@@ -12,7 +12,7 @@ import {
   SessionAndUser,
 } from "@/middleware";
 import { GetFeaturebaseJWT, GetIntercomJWT, GetMeilisearchJWT } from "@/routes/member";
-import { SubscriptionSchema } from "@/schema";
+import { getTrialAwareCacheExpiry, SubscriptionSchema, selectUsableSubscription } from "@/schema";
 import { BetterAuth } from "@/services";
 
 const SubsCachedSchema = Schema.Struct({
@@ -20,6 +20,13 @@ const SubsCachedSchema = Schema.Struct({
   activeSubscription: Schema.optional(SubscriptionSchema),
 });
 type SubsCached = typeof SubsCachedSchema.Type;
+
+const AUTH_SUBS_CACHE_EXPIRY = Duration.days(1);
+
+const getAuthSubsCacheExpiry = (activeSubscription: SubsCached["activeSubscription"]) =>
+  activeSubscription
+    ? getTrialAwareCacheExpiry(activeSubscription, AUTH_SUBS_CACHE_EXPIRY)
+    : Option.none<Duration.Duration>();
 
 export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
   handlers.handle(
@@ -91,13 +98,10 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
             referenceId: org.id,
           })
           .pipe(
-            Effect.map((subs) => {
-              const activeSub = subs.find((sub) => sub.status === "active");
-              const pastDueSub = subs.find((sub) => sub.status === "past_due");
-              const sub = activeSub ?? pastDueSub;
-
-              return { subscriptions: subs, activeSubscription: sub };
-            }),
+            Effect.map((subs) => ({
+              subscriptions: subs,
+              activeSubscription: selectUsableSubscription(subs),
+            })),
           );
 
         const subsCached = yield* redis
@@ -154,12 +158,16 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         if (Option.isNone(subsCached) && activeSubscription) {
           yield* Effect.logDebug("Setting subs cached", { subscriptions, activeSubscription });
 
-          yield* redis.set(
-            `reintersect::{sessionData}::subsCached::${org.id}`,
-            stringify({ subscriptions, activeSubscription }),
-            {
-              expire: Duration.days(1),
-            },
+          yield* getAuthSubsCacheExpiry(activeSubscription).pipe(
+            Option.match({
+              onNone: () => Effect.void,
+              onSome: (expire) =>
+                redis.set(
+                  `reintersect::{sessionData}::subsCached::${org.id}`,
+                  stringify({ subscriptions, activeSubscription }),
+                  { expire },
+                ),
+            }),
           );
         }
 

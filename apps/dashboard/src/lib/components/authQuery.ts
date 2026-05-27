@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { auth } from "$lib/authClient";
 import { APIClient, eq, MemberRPCClient } from "$lib/effect";
 import { BetterAuthClientError } from "$lib/effect/errors";
+import { selectUsableSubscription } from "$lib/trial";
 
 export type Subscription = StripeSubscription;
 
@@ -49,12 +50,10 @@ const getSessionExtras = Effect.fnUntraced(function* (orgId: string) {
   );
 
   const getSubsResult = getSubs(orgId).pipe(
-    Effect.map((subs) => {
-      const activeSub = subs.find((sub) => sub.status === "active");
-      const pastDueSub = subs.find((sub) => sub.status === "past_due");
-      const sub = activeSub ?? pastDueSub;
-      return { subscriptions: subs, activeSubscription: sub };
-    }),
+    Effect.map((subs) => ({
+      subscriptions: subs,
+      activeSubscription: selectUsableSubscription(subs),
+    })),
   );
 
   const hashes = yield* Effect.all([

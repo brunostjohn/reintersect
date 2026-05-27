@@ -1,19 +1,27 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
-import { and, desc, eq, inArray, Subscription, sql } from "@reintersect/database/drizzle";
+import { and, desc, eq, gt, inArray, or, Subscription, sql } from "@reintersect/database/drizzle";
 import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
 import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
 import { OrgMiddlewareImpl } from "@/middleware/org/implementation";
 import { Paid, PaidMiddleware, PaidRpcMiddleware } from "@/middleware/paid/definition";
+import { BILLABLE_SUBSCRIPTION_STATUSES, getTrialAwareCacheExpiry } from "@/schema";
 import { BetterAuth } from "@/services";
 
 const cachedPaidSchema = Schema.Struct({
   paid: Schema.Literal(true),
 });
 
+const PAID_CACHE_EXPIRY = Duration.hours(3);
+
 const paidCacheKey = (orgId: string) => `reintersect::{paid}::${orgId}`;
+
+export const getPaidCacheExpiry = (subscription: {
+  status?: string | null;
+  trialEnd?: Date | null;
+}) => getTrialAwareCacheExpiry(subscription, PAID_CACHE_EXPIRY);
 
 export const PaidMiddlewareImpl = (
   db: DrizzleService,
@@ -28,7 +36,13 @@ export const PaidMiddlewareImpl = (
     .where(
       and(
         eq(Subscription.referenceId, sql.placeholder("orgId")),
-        inArray(Subscription.status, ["active", "past_due"]),
+        or(
+          inArray(Subscription.status, [...BILLABLE_SUBSCRIPTION_STATUSES]),
+          and(
+            eq(Subscription.status, "trialing"),
+            gt(Subscription.trialEnd, sql.placeholder("now")),
+          ),
+        ),
       ),
     )
     .orderBy(desc(Subscription.createdAt))
@@ -48,11 +62,13 @@ export const PaidMiddlewareImpl = (
         );
 
       if (Option.isNone(paidCached)) {
-        yield* preparedSubscriptionLookup
+        const subscription = yield* preparedSubscriptionLookup
           .execute({
             orgId: org.id,
+            now: new Date(),
           })
           .pipe(
+            Effect.map((rows) => rows[0]),
             Effect.andThen(Option.fromNullable),
             Effect.mapError(
               (_error) =>
@@ -62,9 +78,13 @@ export const PaidMiddlewareImpl = (
             ),
           );
 
-        yield* redis.set(paidCacheKey(org.id), JSON.stringify({ paid: true }), {
-          expire: Duration.hours(3),
-        });
+        yield* getPaidCacheExpiry(subscription).pipe(
+          Option.match({
+            onNone: () => Effect.void,
+            onSome: (expire) =>
+              redis.set(paidCacheKey(org.id), JSON.stringify({ paid: true }), { expire }),
+          }),
+        );
       }
 
       const paid = yield* Schema.decodeUnknown(Paid)({

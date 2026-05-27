@@ -13,7 +13,7 @@ import {
 import { loginAs } from "$e2e/fixtures/users";
 
 test.describe("Workspace Switching", () => {
-  test("user can switch between workspaces (no sub)", async ({ browser }) => {
+  test("user can switch between workspaces on a trial", async ({ browser }) => {
     const workspace = await createTestWorkspace();
     const user = await createTestUser();
     await addMemberToOrganization({
@@ -28,10 +28,9 @@ test.describe("Workspace Switching", () => {
     // Verify we start on the default workspace
     await expect(getCurrentWorkspaceName(page)).toHaveText("Reintersect");
 
-    // Switch to the new workspace, get gated
     await switchWorkspace(page, workspace.name);
-
-    await expect(page).toHaveURL("/auth/no-subscription");
+    await expect(page).toHaveURL("/");
+    await expect(getCurrentWorkspaceName(page)).toHaveText(workspace.name);
 
     await page.close();
     await user.deleteUser();
@@ -40,13 +39,15 @@ test.describe("Workspace Switching", () => {
 });
 
 test.describe("Creating Workspaces", () => {
-  test("user can create a new workspace and lands on no-subscription", async ({ adminPage }) => {
+  test("user can create a new workspace and lands on the trial workspace", async ({
+    adminPage,
+  }) => {
     await waitForCircleSidebar(adminPage);
 
     await createWorkspaceFromPicker({ page: adminPage });
 
-    await expect(adminPage).toHaveURL("/auth/no-subscription", { timeout: 15_000 });
-    await expect(adminPage.getByText("You don't have an active subscription")).toBeVisible();
+    await expect(adminPage).toHaveURL("/", { timeout: 15_000 });
+    await waitForCircleSidebar(adminPage);
   });
 
   test("empty workspace name keeps button disabled", async ({ adminPage }) => {

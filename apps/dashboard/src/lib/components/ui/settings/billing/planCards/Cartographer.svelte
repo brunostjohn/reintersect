@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { Subscription } from "$lib/components/authQuery";
+  import type { BillingPlanSubscription } from "$lib/trial";
   import Telescope from "@lucide/svelte/icons/telescope";
   import { Card } from "@reintersect/ui";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
 
   interface Props {
     isAnnual: boolean;
-    sub: Omit<Subscription, "limits">;
+    sub: BillingPlanSubscription;
   }
 
   const { isAnnual, sub }: Props = $props();
@@ -14,15 +14,21 @@
   const price = $derived(isAnnual ? 100 : 10);
 
   const cancelled = $derived(!!sub.cancelAt);
-  const nextBillingDate = $derived(new Date(sub.periodEnd!).toLocaleDateString());
-  const cancelWhen = $derived(sub.cancelAt ? new Date(sub.cancelAt!).toLocaleDateString() : null);
+  const nextBillingDate = $derived(
+    sub.periodEnd ? new Date(sub.periodEnd).toLocaleDateString() : null,
+  );
+  const cancelWhen = $derived(sub.cancelAt ? new Date(sub.cancelAt).toLocaleDateString() : null);
 
   const billingText = $derived.by(() => {
     if (!cancelled) {
-      return `Billed ${isAnnual ? "annually" : "monthly"}. Next billing date: ${nextBillingDate}.`;
+      return nextBillingDate
+        ? `Billed ${isAnnual ? "annually" : "monthly"}. Next billing date: ${nextBillingDate}.`
+        : `Billed ${isAnnual ? "annually" : "monthly"}.`;
     }
 
-    return `Billed ${isAnnual ? "annually" : "monthly"}. Canceling at: ${cancelWhen}.`;
+    return cancelWhen
+      ? `Billed ${isAnnual ? "annually" : "monthly"}. Canceling at: ${cancelWhen}.`
+      : `Billed ${isAnnual ? "annually" : "monthly"}.`;
   });
 </script>
 

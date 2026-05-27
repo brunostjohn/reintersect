@@ -2,15 +2,29 @@
   import { queries } from "@reintersect/backend/zero";
   import { analytics } from "$lib/analytics";
   import PastDue from "$lib/components/ui/sidebar/warnings/PastDue.svelte";
+  import TrialEnding from "$lib/components/ui/sidebar/warnings/TrialEnding.svelte";
   import ZeroClosed from "$lib/components/ui/sidebar/warnings/ZeroClosed.svelte";
   import ZeroError from "$lib/components/ui/sidebar/warnings/ZeroError.svelte";
   import ZeroOffline from "$lib/components/ui/sidebar/warnings/ZeroOffline.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
+  import {
+    getTrialDaysRemaining,
+    isUnsubscribedActiveTrial,
+    TRIAL_ENDING_SOON_DAYS,
+  } from "$lib/trial";
 
   const z = useZero();
 
   const subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
+  const subscription = $derived(subscriptionsQuery.current);
+  const trialDaysRemaining = $derived(getTrialDaysRemaining(subscription?.trialEnd));
+  const isTrialEndingSoon = $derived(
+    !!subscription &&
+      isUnsubscribedActiveTrial(subscription) &&
+      trialDaysRemaining !== null &&
+      trialDaysRemaining <= TRIAL_ENDING_SOON_DAYS,
+  );
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
@@ -78,6 +92,8 @@
   <ZeroError />
 {:else if z.disconnected}
   <ZeroOffline />
-{:else if subscriptionsQuery.current?.status === "past_due"}
+{:else if subscription?.status === "past_due"}
   <PastDue />
+{:else if isTrialEndingSoon && subscription?.trialEnd}
+  <TrialEnding trialEnd={subscription.trialEnd} />
 {/if}

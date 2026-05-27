@@ -24,6 +24,7 @@ import { Api } from "@/api";
 import { BetterAuthError, DbError } from "@/errors";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { MemberRPC } from "@/rpc";
+import { selectUsableSubscription } from "@/schema";
 import { BetterAuth } from "@/services";
 import {
   createFeaturebaseHash,
@@ -32,7 +33,6 @@ import {
   uploadUserImage,
 } from "@/utils";
 
-// biome-ignore lint/style/noMagicNumbers: org invitations expire after one week.
 const INVITATION_EXPIRATION = Duration.days(7);
 const EMAIL_REGEX = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const BULK_INVITE_CONCURRENCY = 5;
@@ -651,12 +651,10 @@ export const MemberRPCLive = MemberRPC.toLayer(
               headers,
             )
             .pipe(
-              Effect.map((subs) => {
-                const activeSub = subs.find((sub) => sub.status === "active");
-                const pastDueSub = subs.find((sub) => sub.status === "past_due");
-                const sub = activeSub ?? pastDueSub;
-                return { subscriptions: subs, activeSubscription: sub };
-              }),
+              Effect.map((subs) => ({
+                subscriptions: subs,
+                activeSubscription: selectUsableSubscription(subs),
+              })),
             );
 
           return {

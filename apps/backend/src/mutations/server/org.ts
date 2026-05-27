@@ -1,8 +1,11 @@
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { AnalyticsService, RedisClientService, Stripe } from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
+import { invalidateBetterAuthOrganizationCache } from "@/billing/subscriptions";
+import { DbError } from "@/errors";
 import { orgClientMutators } from "@/mutations/client/org";
 import { builder } from "@/zero/builder";
 import { NoActionsOnYourselfException } from "@/zero/effect/errors";
@@ -20,9 +23,9 @@ export const orgServerMutators = {
     }) {
       const analytics = yield* AnalyticsService;
       const tx = yield* TransactionService;
-      const stripe = yield* Stripe;
       const db = yield* PrismaService;
       const redis = yield* RedisClientService;
+      const schedule = yield* BackgroundJobs;
       const session = analytics.sessionFromCtx({ memberId, orgId, ...restCtx });
 
       if (removedMemberId === memberId) {
@@ -53,41 +56,22 @@ export const orgServerMutators = {
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      const subscription = yield* tx
-        .run(
-          builder.subscription
-            .where(({ and, cmp }) =>
-              and(cmp("referenceId", "=", orgId), cmp("status", "IN", ["active", "past_due"])),
-            )
-            .orderBy("createdAt", "desc")
-            .one(),
-        )
-        .pipe(Effect.andThen(Option.fromNullable));
-
-      const subId = yield* Option.fromNullable(subscription.stripeSubscriptionId);
+      const removedMember = yield* db.member
+        .findUnique({ where: { id: removedMemberId }, select: { userId: true } })
+        .pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(() => new DbError({ message: "Failed to get removed member" })),
+        );
 
       yield* orgClientMutators.removeMember.effect({
         args: { memberId: removedMemberId },
         ctx: { memberId, orgId, ...restCtx },
       });
 
-      yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
-
-      const {
-        items: {
-          data: [subItem],
-        },
-      } = yield* stripe.subscriptions.retrieve(subId);
-
-      const membersCount = yield* db.member.count({
-        where: {
-          organizationId: orgId,
-          deactivated: false,
-        },
-      });
-
-      yield* stripe.subscriptionItems.update(subItem.id, {
-        quantity: membersCount,
+      yield* invalidateBetterAuthOrganizationCache(removedMember.userId, orgId);
+      yield* redis.delete(`reintersect::{meilisearchTokens}::${removedMemberId}`);
+      yield* schedule("sync-organization-subscription-seats", {
+        payload: { orgId },
       });
 
       yield* defer(
@@ -103,10 +87,20 @@ export const orgServerMutators = {
       role: Schema.String,
     }),
     Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
+      const db = yield* PrismaService;
       const analytics = yield* AnalyticsService;
       const session = analytics.sessionFromCtx(ctx);
 
+      const updatedMember = yield* db.member
+        .findUnique({ where: { id: memberId }, select: { userId: true } })
+        .pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+        );
+
       yield* orgClientMutators.setMemberRole.effect({ args: { memberId, role }, ctx });
+
+      yield* invalidateBetterAuthOrganizationCache(updatedMember.userId, ctx.orgId);
 
       yield* defer(
         session.capture("workspace_member_role_updated", {

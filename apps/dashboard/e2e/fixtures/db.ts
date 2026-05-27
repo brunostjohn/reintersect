@@ -9,6 +9,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { RedisClientService } from "@reintersect/effect/services";
 import { Duration, Effect, Layer, ManagedRuntime, Option } from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
@@ -22,9 +23,13 @@ const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const TestPrismaLayer = PrismaService.Default.pipe(
   Layer.provide(Layer.succeed(PrismaClientService, new PrismaClient({ adapter }))),
 );
+const TestLayer = Layer.mergeAll(TestPrismaLayer, RedisClientService.Default).pipe(
+  Layer.provide(Layer.scope),
+);
 const DEFAULT_INVITE_EXPIRY_DAYS = 7;
+const DEFAULT_TRIAL_DAYS = 30;
 
-const TestRuntime = ManagedRuntime.make(TestPrismaLayer);
+const TestRuntime = ManagedRuntime.make(TestLayer);
 
 const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   email,
@@ -72,6 +77,7 @@ export const addMemberToOrganization = async (info: AddMemberToOrganizationOptio
 interface TestWorkspaceInfo {
   name?: string;
   slug?: string;
+  trialDays?: number;
 }
 
 /**
@@ -81,11 +87,28 @@ interface TestWorkspaceInfo {
 export const createTestWorkspace = async ({
   name = `E2E Workspace ${shortId()}`,
   slug = `e2e-ws-${shortId()}`.toLowerCase(),
+  trialDays = DEFAULT_TRIAL_DAYS,
 }: TestWorkspaceInfo = {}) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
     const org = yield* db.organization.create({
       data: { id: createId(), name, slug },
+    });
+    const trialStart = new Date();
+    const trialEnd = new Date(trialStart.getTime() + Duration.toMillis(Duration.days(trialDays)));
+    yield* db.subscription.create({
+      data: {
+        plan: "cartographer",
+        referenceId: org.id,
+        status: "trialing",
+        periodStart: trialStart,
+        periodEnd: trialEnd,
+        cancelAtPeriodEnd: false,
+        seats: 1,
+        trialStart,
+        trialEnd,
+        billingInterval: "month",
+      },
     });
     return {
       id: org.id,
@@ -100,6 +123,7 @@ interface TestUserInfo {
   firstName?: string;
   lastName?: string;
   organizationId?: string;
+  role?: Member["role"];
 }
 
 /**
@@ -113,10 +137,11 @@ export const createTestUser = async ({
   firstName = shortId(),
   lastName = shortId(),
   organizationId = REINTERSECT_ORG_ID,
+  role = "member",
 }: TestUserInfo = {}) =>
   Effect.gen(function* () {
     const { user, deleteUser } = yield* createTestUserDirect({ email, firstName, lastName });
-    yield* addMemberToOrganizationEffect({ userId: user.id, organizationId });
+    yield* addMemberToOrganizationEffect({ userId: user.id, organizationId, role });
     return { email: user.email, firstName, lastName, organizationId, userId: user.id, deleteUser };
   }).pipe(TestRuntime.runPromise);
 
@@ -127,6 +152,75 @@ export const getTestUser = async (browser: Browser) => {
   const user = await createTestUser();
   return { page: await loginAs(browser, user.email), ...user };
 };
+
+export const setUserWorkspaceTrialDaysRemaining = async (email: string, days: number) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const user = yield* db.user
+      .findUnique({ where: { email }, include: { members: { orderBy: { createdAt: "desc" } } } })
+      .pipe(Effect.andThen(Option.fromNullable));
+    const member = yield* Option.fromNullable(user.members[0]);
+    const trialEnd = new Date(Date.now() + Duration.toMillis(Duration.days(days)));
+
+    yield* db.subscription.updateMany({
+      where: { referenceId: member.organizationId, status: "trialing" },
+      data: { trialEnd, periodEnd: trialEnd, updatedAt: new Date() },
+    });
+
+    return { organizationId: member.organizationId, trialEnd };
+  }).pipe(TestRuntime.runPromise);
+
+export const markWorkspaceStripeSubscriptionActive = async (organizationId: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    const redis = yield* RedisClientService;
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + Duration.toMillis(Duration.days(365)));
+
+    const checkoutSubscription = yield* db.subscription.findFirst({
+      where: { referenceId: organizationId, status: { not: "trialing" } },
+      orderBy: { updatedAt: "desc" },
+    });
+
+    if (checkoutSubscription) {
+      yield* db.subscription.update({
+        where: { id: checkoutSubscription.id },
+        data: {
+          billingInterval: "year",
+          periodEnd,
+          status: "active",
+          stripeSubscriptionId: `sub_e2e_${shortId()}`,
+          trialEnd: null,
+          updatedAt: now,
+        },
+      });
+    } else {
+      const trialSubscription = yield* db.subscription
+        .findFirst({
+          where: { referenceId: organizationId, status: "trialing" },
+          orderBy: { updatedAt: "desc" },
+        })
+        .pipe(Effect.andThen(Option.fromNullable));
+
+      yield* db.subscription.create({
+        data: {
+          billingInterval: "year",
+          periodEnd,
+          periodStart: now,
+          plan: trialSubscription.plan,
+          referenceId: organizationId,
+          status: "active",
+          stripeCustomerId: trialSubscription.stripeCustomerId,
+          stripeSubscriptionId: `sub_e2e_${shortId()}`,
+        },
+      });
+    }
+
+    yield* redis.delete(`reintersect::{sessionData}::subsCached::${organizationId}`);
+    yield* redis.delete(`reintersect::{paid}::${organizationId}`);
+
+    return { organizationId, periodEnd };
+  }).pipe(TestRuntime.runPromise);
 
 /**
  * Creates a bare user (no name, no org membership) for testing onboarding flows.

@@ -3,7 +3,6 @@ import { expect } from "@playwright/test";
 import {
   acceptOrgInvite,
   completeProfileSetup,
-  completeStripeCheckout,
   completeWorkspaceSetup,
   loginAsBareUser,
 } from "$e2e/fixtures";
@@ -12,19 +11,13 @@ import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding flows", () => {
-  test("full onboarding - annual subscription", async ({ browser }) => {
+  test("full onboarding starts a workspace trial", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL(/\/auth\/no-subscription/);
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    await completeStripeCheckout({ page });
-
-    // Verify redirect to dashboard and sidebar is visible with user's name
-    await expect(page).toHaveURL("/?subscribed=true");
+    await expect(page).toHaveURL("/");
     await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
 
     // Verify default "General" circle exists in sidebar and people section is empty
@@ -35,26 +28,16 @@ test.describe("onboarding flows", () => {
     await context.close();
   });
 
-  test("full onboarding - monthly subscription", async ({ browser }) => {
+  test("full onboarding can start a subscription from billing", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser);
 
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL(/\/auth\/no-subscription/);
-    await page.getByRole("tab", { name: "Billed Monthly" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
-
-    await completeStripeCheckout({ page });
-
-    // Verify redirect to dashboard and sidebar is visible with user's name
-    await expect(page).toHaveURL("/?subscribed=true");
-    await expect(page.locator("svelte=UserFooter").getByText("Test User")).toBeVisible();
-
-    // Verify default "General" circle exists in sidebar and people section is empty
-    await expect(page.getByTestId("circleButton").filter({ hasText: "General" })).toBeVisible();
-    await expect(page.getByTestId("peopleEmptyState")).toBeVisible();
-    await expect(page.getByTestId("peopleEmptyState").getByText("Invite your team")).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await page.goto("/settings/workspace/billing");
+    await expect(page.getByText("Cartographer Trial")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Start subscription" })).toBeEnabled();
 
     await context.close();
   });
@@ -133,11 +116,11 @@ test.describe("onboarding flows", () => {
     // Complete full onboarding
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL("/auth/no-subscription");
+    await expect(page).toHaveURL("/");
 
     // Try to revisit /onboarding/you — layout guard should redirect to /
     await page.goto("/onboarding/you");
-    await expect(page).toHaveURL("/auth/no-subscription");
+    await expect(page).toHaveURL("/");
 
     await context.close();
   });
@@ -151,12 +134,8 @@ test.describe("onboarding flows", () => {
     // Complete onboarding with own workspace
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL("/");
 
-    // Close the first session — navigate to pick-org first, then sign out
-    await page.getByRole("button", { name: "Use different workspace or sign out" }).click();
-    await page.waitForURL(/\/auth\/pick-org/);
-    await page.getByRole("button", { name: "Sign out" }).click();
     await context.close();
 
     await inviteMemberToWorkspace({
@@ -183,7 +162,7 @@ test.describe("onboarding flows", () => {
     // Complete onboarding with own workspace
     await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
     await completeWorkspaceSetup({ page });
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL("/");
 
     await inviteMemberToWorkspace({
       page: adminPage,
@@ -210,7 +189,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page });
 
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL("/");
 
     await context.close();
   });
@@ -222,7 +201,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL("/");
 
     await context.close();
   });
@@ -239,7 +218,7 @@ test.describe("onboarding flows", () => {
 
     await completeWorkspaceSetup({ page, logo: resolve("e2e/assets/gooseProfile.png") });
 
-    await expect(page).toHaveURL(/\/(auth\/no-subscription)?$/);
+    await expect(page).toHaveURL("/");
 
     await context.close();
   });

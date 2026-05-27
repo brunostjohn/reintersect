@@ -1,5 +1,6 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import {
@@ -7,10 +8,10 @@ import {
   MeilisearchService,
   RedisClientService,
   S3Service,
-  Stripe,
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
+import { assertCurrentBillableSubscriptionRow } from "@/billing/subscriptions";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
@@ -140,12 +141,12 @@ export const InviteRPCLive = InviteRPC.toLayer(
       AcceptInvite: Effect.fn("invite.acceptInvite")(
         function* ({ id }, { headers }) {
           const db = yield* PrismaService;
-          const stripe = yield* Stripe;
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
           const meilisearch = yield* MeilisearchService;
           const analytics = yield* AnalyticsService;
           const redis = yield* RedisClientService;
+          const schedule = yield* BackgroundJobs;
 
           const { session, user } = yield* auth.session.get(headers);
 
@@ -180,36 +181,9 @@ export const InviteRPCLive = InviteRPC.toLayer(
                 })),
               );
 
-          const dbSub = yield* db.subscription
-            .findFirst({
-              where: {
-                referenceId: invite.organizationId,
-                status: {
-                  in: ["active", "past_due"],
-                },
-                stripeSubscriptionId: {
-                  not: null,
-                },
-              },
-              orderBy: {
-                createdAt: "desc",
-              },
-              take: 1,
-            })
-            .pipe(
-              Effect.andThen(Option.fromNullable),
-              Effect.mapError(() => new InviteError({ message: "Failed to get subscription" })),
-            );
-
-          const {
-            items: {
-              data: [subItem],
-            },
-          } = yield* stripe.subscriptions.retrieve(dbSub.stripeSubscriptionId!);
-          if (!subItem)
-            return yield* Effect.fail(
-              new InviteError({ message: "Failed to get subscription item" }),
-            );
+          yield* assertCurrentBillableSubscriptionRow(invite.organizationId).pipe(
+            Effect.mapError(() => new InviteError({ message: "Failed to get subscription" })),
+          );
 
           const member = invite.reactivate
             ? yield* Effect.gen(function* () {
@@ -291,11 +265,11 @@ export const InviteRPCLive = InviteRPC.toLayer(
               Effect.mapError(() => new DbError({ message: "Failed to delete meilisearch token" })),
             );
 
-          const membersCount = yield* db.member
-            .count({ where: { organizationId: invite.organizationId, deactivated: false } })
-            .pipe(Effect.mapError(() => new DbError({ message: "Failed to get members count" })));
-
-          yield* stripe.subscriptionItems.update(subItem.id, { quantity: membersCount });
+          yield* schedule("sync-organization-subscription-seats", {
+            payload: { orgId: invite.organizationId },
+          }).pipe(
+            Effect.mapError(() => new InviteError({ message: "Failed to schedule seat update" })),
+          );
 
           if (member.user.firstName && member.user.lastName) {
             yield* meilisearch.members.addDocument({

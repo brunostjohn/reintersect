@@ -9,3 +9,4 @@ export * from "./sendMagicLinkEmail";
 export * from "./sendOrgInviteEmail";
 export * from "./sendVerificationOTP";
 export * from "./sendWaitlistEmail";
+export * from "./syncOrganizationSubscriptionSeats";

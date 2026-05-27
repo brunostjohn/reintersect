@@ -106,7 +106,14 @@ export const orgQueries = {
             ),
         { scalar: true },
       )
-      .where("status", "IN", ["active", "past_due", "cancelled"])
+      // Keep this inline for Zero readability; this mirrors the canonical subscription policy in
+      // apps/backend/src/schema/subscription.ts.
+      .where(({ or, and, cmp }) =>
+        or(
+          cmp("status", "IN", ["active", "past_due"]),
+          and(cmp("status", "=", "trialing"), cmp("trialEnd", ">", Date.now())),
+        ),
+      )
       .orderBy("createdAt", "desc")
       .one(),
   ),

@@ -10,11 +10,10 @@
 
   const auth = useAuthContext();
 
+  const subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
   const sub = $derived(auth.activeSubscription);
 
   const isCartographerPartner = $derived(sub?.plan === "cartographer_partner");
-
-  const subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
 </script>
 
 <SettingPartContainer
@@ -22,13 +21,15 @@
   description="Manage your payment methods, invoices, and more."
 >
   {#if sub?.cancelAt}
-    <Cancelling cancelWhen={new Date(sub.cancelAt!).toLocaleDateString()} />
+    <Cancelling cancelWhen={new Date(sub.cancelAt).toLocaleDateString()} />
   {/if}
   {#if subscriptionsQuery.current?.status === "past_due"}
     <PastDue />
   {/if}
-  <Plan />
-  {#if !isCartographerPartner}
+  {#if sub}
+    <Plan {sub} />
+  {/if}
+  {#if !isCartographerPartner && sub?.stripeSubscriptionId}
     <Manage />
   {/if}
 </SettingPartContainer>

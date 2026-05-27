@@ -16,17 +16,23 @@ Billing is handled through Stripe and enforced in backend capabilities with paid
 
 ## Backend wiring
 
-Billing is configured through the Better Auth Stripe plugin in `apps/backend/src/auth/better-auth.ts`. It uses organization subscriptions and creates Stripe customers when workspaces are created.
+Billing is configured through the Better Auth Stripe plugin in `apps/backend/src/auth/better-auth.ts`. It uses organization subscriptions and creates Stripe customers when workspaces are created. New workspaces also receive a local 30-day `trialing` subscription row, so they can enter the product before starting a Stripe subscription.
 
 | Piece | Detail |
 | --- | --- |
 | Plans | `cartographer_partner` and `cartographer`, with price IDs selected by `APP_STAGE`. |
 | Webhook | Stripe events are handled under `/auth/stripe/webhook`. |
 | Authorization | Org `admin` and `owner` roles can manage subscriptions; members can list subscriptions. |
-| Paid gate | `PaidMiddleware` checks latest active or `past_due` subscription state before paid-only backend routes, including file upload, file download, and `/zero/push`. |
+| Paid gate | `PaidMiddleware` checks latest active, `past_due`, or unexpired `trialing` subscription state before paid-only backend routes, including file upload, file download, and `/zero/push`. |
 | Paid cache | Cache key `reintersect::{paid}::${orgId}` stores only `{ paid: true }` for paid orgs; user/member/session context is reconstructed per request from `OrgMiddleware`, never from cache. |
-| Invite adjustment | `apps/backend/src/routes/invite.ts` updates subscription item quantity after invite acceptance/reactivation. |
+| Invite adjustment | `apps/backend/src/routes/invite.ts` schedules seat syncing after invite acceptance/reactivation. Local trials update local seat counts and skip Stripe seat sync until checkout creates a Stripe subscription. |
 | Promotion codes | Checkout sessions are created with `allow_promotion_codes: true`, so customers can redeem Stripe promotion codes at checkout. |
+
+## Workspace trials
+
+Workspace trials are represented as Better Auth-compatible subscription rows with `status: "trialing"`, `plan: "cartographer"`, `trialStart`, and `trialEnd`. They do not have a `stripeSubscriptionId` until an admin or owner starts a paid subscription from billing settings.
+
+The dashboard treats unexpired `trialing` rows as usable subscriptions. Billing settings show the trial end date and a start-subscription action. The sidebar shows a countdown during the final seven days. Backend paid cache expiry is capped by the trial end time so expired trials cannot remain paid through a long cache TTL.
 
 ## Promotion codes
 

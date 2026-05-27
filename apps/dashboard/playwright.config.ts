@@ -30,6 +30,7 @@ const COMMON_BACKEND_ENV = {
 // Make the E2E DATABASE_URL available to test fixtures (e.g. db.ts) that run
 // inside the Playwright test-runner process, not inside a webServer child.
 process.env.DATABASE_URL = COMMON_BACKEND_ENV.DATABASE_URL;
+process.env.REDIS_URL = COMMON_BACKEND_ENV.REDIS_URL;
 
 export default defineConfig({
   testDir: "./e2e",

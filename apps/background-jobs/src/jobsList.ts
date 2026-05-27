@@ -10,6 +10,7 @@ import {
   SendOrgInviteEmail,
   SendVerificationOTP,
   SendWaitlistEmail,
+  SyncOrganizationSubscriptionSeats,
 } from "./jobs";
 
 export const jobs = [
@@ -20,6 +21,7 @@ export const jobs = [
   RecomputeTopCommenters,
   ReindexPostInMeilisearch,
   RemoveNotifications,
+  SyncOrganizationSubscriptionSeats,
   SendVerificationOTP,
   SendOrgInviteEmail,
   SendWaitlistEmail,
