@@ -1,6 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { PosthogService, RedisClientService, Stripe } from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService, Stripe } from "@reintersect/effect/services";
+import { defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { orgClientMutators } from "@/mutations/client/org";
 import { builder } from "@/zero/builder";
@@ -17,11 +18,12 @@ export const orgServerMutators = {
       args: { memberId: removedMemberId },
       ctx: { memberId, orgId, ...restCtx },
     }) {
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const tx = yield* TransactionService;
       const stripe = yield* Stripe;
       const db = yield* PrismaService;
       const redis = yield* RedisClientService;
+      const session = analytics.sessionFromCtx({ memberId, orgId, ...restCtx });
 
       if (removedMemberId === memberId) {
         return yield* Effect.fail(
@@ -88,16 +90,11 @@ export const orgServerMutators = {
         quantity: membersCount,
       });
 
-      yield* posthog.capture({
-        distinctId: restCtx.userId,
-        event: "member_deleted",
-        properties: {
-          deletedMemberId: memberId,
-        },
-        groups: {
-          company: orgId,
-        },
-      });
+      yield* defer(
+        session.capture("workspace_member_removed", {
+          target_member_id: removedMemberId,
+        }),
+      );
     }),
   ),
   setMemberRole: defineServerEffectMutator(
@@ -106,18 +103,17 @@ export const orgServerMutators = {
       role: Schema.String,
     }),
     Effect.fn("org.setMemberRole.server")(function* ({ args: { memberId, role }, ctx }) {
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
+      const session = analytics.sessionFromCtx(ctx);
 
       yield* orgClientMutators.setMemberRole.effect({ args: { memberId, role }, ctx });
 
-      yield* posthog.capture({
-        distinctId: ctx.userId,
-        event: "member_role_updated",
-        properties: { memberId, role },
-        groups: {
-          company: ctx.orgId,
-        },
-      });
+      yield* defer(
+        session.capture("workspace_member_role_updated", {
+          role,
+          target_member_id: memberId,
+        }),
+      );
     }),
   ),
 };

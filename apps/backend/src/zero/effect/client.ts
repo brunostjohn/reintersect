@@ -78,12 +78,6 @@ export const defineEffectMutator = <
           ...options.ctx,
         }),
       ),
-      Effect.tap(() =>
-        Effect.logTrace({
-          event: "completed_running_client_mutator",
-          message: `Completed running client mutator ${mutator.name}`,
-        }),
-      ),
       Effect.tapError((error: unknown) => {
         if (error instanceof Error) {
           return Effect.logError(error.message);

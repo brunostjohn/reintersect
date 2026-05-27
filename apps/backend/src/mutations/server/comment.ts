@@ -1,7 +1,7 @@
 import { BackgroundJobs, CreateReplyDeleteKey, Notifications } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
+import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Option, Schema } from "effect";
@@ -82,7 +82,7 @@ export const commentServerMutators = {
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
       const notify = yield* Notifications;
 
@@ -107,21 +107,22 @@ export const commentServerMutators = {
             orgId,
           })(builder.teamMessageBoardPost)
             .where("id", "=", postId)
-            .related("team")
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* posthog.capture({
-        distinctId: userId,
-        event: "message_board_post_comment_created",
-        groups: {
-          company: orgId,
-          team: post.team!.slug,
-          postId: postId,
-          commentId: id,
-        },
-      });
+      const session = analytics.sessionFromCtx(
+        { memberId, userId, orgId },
+        { circleId: post.teamId },
+      );
+
+      yield* defer(
+        session.capture("message_board_post_comment_created", {
+          comment_id: id,
+          post_id: postId,
+          $set_once: { first_comment_at: new Date() },
+        }),
+      );
 
       yield* associateUploads(memberId, "Comment", id, content);
 

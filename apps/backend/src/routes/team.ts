@@ -2,7 +2,7 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
-import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
@@ -30,12 +30,12 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
     "updateTeam",
     Effect.fn("team.updateTeamBanner")(
       function* ({ payload: { banner }, path: { slug } }) {
-        const { org, user } = yield* CurrentPaid;
+        const { member, org, user } = yield* CurrentPaid;
         const db = yield* PrismaService;
         const fs = yield* FileSystem.FileSystem;
         const { uploadFile, getFile } = yield* S3Service;
         const meilisearch = yield* MeilisearchService;
-        const posthog = yield* PosthogService;
+        const analytics = yield* AnalyticsService;
 
         const team = yield* db.team
           .findFirst({
@@ -53,6 +53,8 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
                 }),
             ),
           );
+
+        const session = analytics.sessionFromAuth({ user, member, org }, { circleId: team.id });
 
         if (Option.isNone(banner)) return;
 
@@ -83,13 +85,9 @@ export const TeamApiLive = HttpApiBuilder.group(Api, "Teams", (handlers) =>
           image: yield* getFile({ key: teamUpdated.image }),
         });
 
-        yield* posthog.capture({
-          distinctId: user.id,
-          event: "team_banner_updated",
-          groups: {
-            company: org.id,
-            team: slug,
-          },
+        yield* session.capture("circle_banner_updated", {
+          circle_id: teamUpdated.id,
+          $set_once: { first_circle_banner_updated_at: new Date() },
         });
       },
       Effect.onError((e) =>

@@ -1,6 +1,7 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { schema } from "@reintersect/database/zero";
+import { AnalyticsTestLayer } from "@reintersect/effect/test";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { inject } from "vitest";
@@ -126,5 +127,11 @@ export const createAllDbsLayer = ({ seed }: CreateAllDbsLayerProps) => {
   const pgliteTestLayer = ZeroPgLiteTestLayer.pipe(Layer.provideMerge(pgliteLayer));
   const prismaQueryLayer = Layer.provide(PrismaService.Default, prismaLayer);
 
-  return Layer.mergeAll(pgliteLayer, prismaLayer, pgliteTestLayer, prismaQueryLayer);
+  return Layer.mergeAll(
+    pgliteLayer,
+    prismaLayer,
+    pgliteTestLayer,
+    prismaQueryLayer,
+    AnalyticsTestLayer,
+  );
 };

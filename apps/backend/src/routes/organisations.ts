@@ -1,7 +1,7 @@
 import { HttpApiBuilder } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { Drizzle, PosthogService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, Drizzle, S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option, pipe } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
@@ -15,9 +15,10 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
     "updateOrganisation",
     Effect.fn("organisations.updateOrganisation")(
       function* ({ payload: { name, logo } }) {
-        const { org, user } = yield* CurrentPaid;
+        const { member, org, user } = yield* CurrentPaid;
         const db = yield* PrismaService;
-        const posthog = yield* PosthogService;
+        const analytics = yield* AnalyticsService;
+        const session = analytics.sessionFromAuth({ user, member, org });
         const auth = yield* BetterAuth;
 
         yield* auth.hasPermission({
@@ -30,15 +31,6 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
           Option.map(([logo]) => logo),
           Option.andThen((logo) => uploadOrgImage(logo, org.id)),
           Effect.flatten,
-          Effect.tap(() =>
-            posthog.capture({
-              distinctId: user.id,
-              event: "org_image_updated",
-              groups: {
-                company: org.id,
-              },
-            }),
-          ),
           Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
         );
 
@@ -57,6 +49,12 @@ export const OrganisationApiLive = HttpApiBuilder.group(Api, "Organisations", (h
             data: { logo: resolvedLogo, slug: resolvedSlug },
           })
           .pipe(Effect.mapError(() => new DbError({ message: "Failed to update organization" })));
+
+        if (resolvedLogo !== undefined) {
+          yield* session.capture("workspace_image_updated", {
+            $set_once: { first_workspace_image_updated_at: new Date() },
+          });
+        }
       },
       Effect.onError((e) =>
         Effect.logError("Failed to handle organisations.updateOrganisation", { cause: e }),

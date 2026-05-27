@@ -18,9 +18,29 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 ## Services
 
-`src/services/index.ts` exports services for Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
+`src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
 
 Services should expose Effect-returning methods and be provided through layers in apps.
+
+### Analytics service
+
+`AnalyticsService` is the backend-facing analytics API. Backend product code should use session helpers instead of calling `PosthogService` directly.
+
+```ts
+const analytics = yield* AnalyticsService;
+const session = analytics.sessionFromCtx(ctx, { circleId: team.id });
+
+yield* defer(
+  session.capture("message_board_post_created", {
+    post_id: id,
+    $set_once: { first_post_at: post.createdAt },
+  }),
+);
+```
+
+The service adds standard backend properties, maps `orgId` to `workspace_id`, maps `circleId` to `circle_id`, and attaches PostHog groups with `company` and `team` IDs. Capture, identify, and group identify operations are best-effort: analytics failures are logged and never fail product mutations or endpoints.
+
+Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
 ## Client services
 
@@ -38,7 +58,9 @@ For service IO, define specific cause classes with `Schema.TaggedError`, union t
 
 ## Test layer
 
-`src/testFixtures/testLayer.ts` merges Expo, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Backend and worker tests use these layers instead of real external services.
+`src/testFixtures/testLayer.ts` merges Analytics, Expo, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Backend and worker tests use these layers instead of real external services.
+
+`PosthogTest` stores transport-level capture, identify, and group identify payloads in memory and can force failures. `AnalyticsTestLayer` is backed by `PosthogTestLayer` so tests can assert emitted PostHog payloads without calling the real service.
 
 ## Gotchas
 

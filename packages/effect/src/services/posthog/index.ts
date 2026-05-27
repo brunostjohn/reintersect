@@ -1,7 +1,15 @@
+import type { GroupIdentifyMessage, IdentifyMessage } from "./types";
 import { startSpan } from "@sentry/node";
 import { Config, Effect, Option, Redacted } from "effect";
 import { type EventMessage, PostHog } from "posthog-node";
-import { PosthogCaptureCause, PosthogError } from "@/errors";
+import {
+  PosthogCaptureCause,
+  PosthogError,
+  PosthogGroupIdentifyCause,
+  PosthogIdentifyCause,
+} from "@/errors";
+
+export * from "./types";
 
 export class PosthogService extends Effect.Service<PosthogService>()(
   "@reintersect/backend/posthog/PosthogService",
@@ -40,6 +48,32 @@ export class PosthogService extends Effect.Service<PosthogService>()(
                   cause: new PosthogCaptureCause({
                     originalError: Option.fromNullable(e),
                     message: "Failed to capture event",
+                  }),
+                }),
+            ),
+          );
+        }),
+        groupIdentify: Effect.fn("posthog.groupIdentify")(function* (props: GroupIdentifyMessage) {
+          return yield* Effect.try(() => posthog.groupIdentify(props)).pipe(
+            Effect.mapError(
+              (e) =>
+                new PosthogError({
+                  cause: new PosthogGroupIdentifyCause({
+                    originalError: Option.fromNullable(e),
+                    message: "Failed to identify group",
+                  }),
+                }),
+            ),
+          );
+        }),
+        identify: Effect.fn("posthog.identify")(function* (props: IdentifyMessage) {
+          return yield* Effect.try(() => posthog.identify(props)).pipe(
+            Effect.mapError(
+              (e) =>
+                new PosthogError({
+                  cause: new PosthogIdentifyCause({
+                    originalError: Option.fromNullable(e),
+                    message: "Failed to identify user",
                   }),
                 }),
             ),

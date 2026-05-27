@@ -1,7 +1,7 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { MeilisearchService, PosthogService, S3Service } from "@reintersect/effect/services";
-import { assert } from "@reintersect/effect/utils";
+import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/effect/services";
+import { assert, defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { teamClientMutators } from "@/mutations/client/team";
@@ -42,7 +42,7 @@ export const teamServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const { getFile } = yield* S3Service;
 
       const slug = rawSlug.trim();
@@ -78,14 +78,24 @@ export const teamServerMutators = {
 
       yield* Effect.log(task, "Added team to MeiliSearch");
 
-      yield* posthog.capture({
-        distinctId: ctx.userId,
-        event: "team_created",
-        groups: {
-          company: ctx.orgId,
-          team: slug,
-        },
-      });
+      const session = analytics.sessionFromCtx(ctx, { circleId: createdTeam.id });
+
+      yield* defer(
+        session.capture("circle_created", {
+          circle_id: createdTeam.id,
+          circle_visibility: visibility,
+          $set_once: { first_circle_created_at: new Date() },
+        }),
+      );
+
+      yield* defer(
+        session.groupIdentify("team", createdTeam.id, {
+          name: createdTeam.name,
+          organization_id: createdTeam.orgId,
+          slug: createdTeam.slug,
+          visibility: createdTeam.visibility,
+        }),
+      );
     }),
   ),
   delete: defineServerEffectMutator(
@@ -114,8 +124,8 @@ export const teamServerMutators = {
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
 
       yield* teamDeleteSideEffects({
+        memberId: ctx.memberId,
         teamId: team.id,
-        teamSlug: team.slug,
         userId: ctx.userId,
         orgId: ctx.orgId,
       });

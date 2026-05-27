@@ -1,7 +1,7 @@
 import { HttpApiBuilder, HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { PosthogService } from "@reintersect/effect/services";
+import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 import { Api } from "@/api";
 import { UnauthorizedError } from "@/errors";
@@ -14,7 +14,7 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
     "onboardingYou",
     Effect.fn("onboarding.onboardingYou")(
       function* ({ payload: { firstName, lastName, image } }) {
-        const posthog = yield* PosthogService;
+        const analytics = yield* AnalyticsService;
         const db = yield* PrismaService;
         const auth = yield* BetterAuth;
         const kv = yield* KeyValueStore.KeyValueStore;
@@ -24,6 +24,8 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         if (!(user && session)) {
           return yield* Effect.fail(new UnauthorizedError({ message: "Unauthorized" }));
         }
+
+        const analyticsSession = analytics.forSubject({ userId: user.id });
 
         if (user.firstName || user.lastName) {
           // User has already completed onboarding
@@ -36,15 +38,6 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           Option.map(([image]) => image),
           Option.andThen((image) => uploadUserImage(image, user.id)),
           Effect.flatten,
-          Effect.tap(() =>
-            posthog.capture({
-              distinctId: user.id,
-              event: "member_image_updated",
-              properties: {
-                $set_once: { member_image_updated: true, member_image_updated_onboarding: true },
-              },
-            }),
-          ),
           Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
         );
 
@@ -86,6 +79,13 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
               ),
               Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
             );
+        }
+
+        if (resolvedImage !== undefined) {
+          yield* analyticsSession.capture("user_profile_image_updated", {
+            onboarding: true,
+            $set_once: { first_user_profile_image_updated_at: new Date() },
+          });
         }
 
         return yield* HttpServerResponse.schemaJson(UserSchema)(

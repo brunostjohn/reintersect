@@ -11,14 +11,13 @@ import {
   MeilisearchGenericCause,
 } from "@reintersect/effect/errors";
 import {
+  AnalyticsService,
   Drizzle,
   MeilisearchService,
-  PosthogService,
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
 import { assert } from "@reintersect/effect/utils";
-import { captureException } from "@sentry/bun";
 import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
@@ -51,7 +50,8 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
 }: InviteMemberCoreOptions) {
   const { user, member, org } = yield* CurrentPaid;
   const auth = yield* BetterAuth;
-  const posthog = yield* PosthogService;
+  const analytics = yield* AnalyticsService;
+  const session = analytics.sessionFromAuth({ user, member, org });
 
   return yield* auth.invitation
     .create(
@@ -64,18 +64,10 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
     )
     .pipe(
       Effect.tap(() =>
-        posthog.capture({
-          distinctId: user.id,
-          event: "member_invited",
-          groups: {
-            company: org.id,
-          },
-          properties: {
-            action: "initial_invite",
-            email,
-            orgId: org.id,
-            role,
-          },
+        session.capture("workspace_member_invited", {
+          invite_kind: "new_member",
+          role,
+          $set_once: { first_workspace_invite_sent_at: new Date() },
         }),
       ),
       Effect.map((invitation) => ({
@@ -104,20 +96,6 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               invitationId: invitation.id,
             });
 
-            yield* posthog.capture({
-              distinctId: user.id,
-              event: "member_invited",
-              groups: {
-                company: org.id,
-              },
-              properties: {
-                action: "invite_recreated",
-                email,
-                orgId: org.id,
-                role,
-              },
-            });
-
             const invitationNew = yield* auth.invitation.create(
               {
                 email,
@@ -126,6 +104,12 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               },
               headers,
             );
+
+            yield* session.capture("workspace_member_invited", {
+              invite_kind: "recreated_invite",
+              role,
+              $set_once: { first_workspace_invite_sent_at: new Date() },
+            });
 
             return {
               id: invitationNew.id,
@@ -192,14 +176,11 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               ),
             );
 
-            yield* posthog.capture({
-              distinctId: user.id,
-              event: "member_invited",
-              properties: {
-                email,
-                orgId: org.id,
-                role,
-              },
+            yield* session.capture("workspace_member_invited", {
+              invite_kind: "reactivation",
+              role,
+              target_member_id: memberInvited.id,
+              $set_once: { first_workspace_invite_sent_at: new Date() },
             });
 
             return {
@@ -239,7 +220,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           const { user } = yield* CurrentPaid;
           const auth = yield* BetterAuth;
           const { getFile } = yield* S3Service;
-          const posthog = yield* PosthogService;
 
           const userData = {
             companies: yield* auth.organisation.list().pipe(
@@ -270,16 +250,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
 
           const hash = yield* createFeaturebaseHash(user.id);
 
-          yield* posthog.capture({
-            distinctId: user.id,
-            event: "featurebase_sso_login",
-            properties: {
-              $set_once: {
-                featurebase_sso_login: true,
-              },
-            },
-          });
-
           if (Option.getOrElse(justReturnToken, () => false)) {
             return { hash, token };
           }
@@ -306,7 +276,8 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
       Effect.fn("member.updateMember")(
         function* ({ payload: { firstName, lastName, email, image, subtitle } }) {
           const { user, member, org } = yield* CurrentPaid;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
+          const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
           const { getFile } = yield* S3Service;
           const meilisearch = yield* MeilisearchService;
@@ -315,15 +286,6 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             Option.map(([image]) => image),
             Option.andThen((image) => uploadUserImage(image, user.id)),
             Effect.flatten,
-            Effect.tap(() =>
-              posthog.capture({
-                distinctId: user.id,
-                event: "member_image_updated",
-                properties: {
-                  $set_once: { member_image_updated: true },
-                },
-              }),
-            ),
             Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
           );
 
@@ -376,6 +338,12 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
               subtitle: member.subtitle ?? undefined,
               userId: userUpdated.id,
             });
+
+            if (resolvedImage !== undefined) {
+              yield* session.capture("workspace_member_image_updated", {
+                $set_once: { first_workspace_member_image_updated_at: new Date() },
+              });
+            }
           }
 
           if (Option.isSome(trimmedSubtitle)) {
@@ -418,7 +386,8 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
           },
         }) {
           const { user, member, org } = yield* CurrentPaid;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
+          const session = analytics.sessionFromAuth({ user, member, org });
           const db = yield* PrismaService;
           const { getFile } = yield* S3Service;
           const meilisearch = yield* MeilisearchService;
@@ -447,12 +416,8 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             userId: userUpdated.id,
           });
 
-          yield* posthog.capture({
-            distinctId: member.userId,
-            event: "member_image_updated",
-            properties: {
-              $set_once: { member_image_updated: true },
-            },
+          yield* session.capture("workspace_member_image_updated", {
+            $set_once: { first_workspace_member_image_updated_at: new Date() },
           });
         },
         Effect.onError((e) =>
@@ -727,9 +692,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
       ),
       BulkInviteMembers: Effect.fn("member.bulkInviteMembers")(
         function* ({ emails }, { headers }) {
-          const { user, org } = yield* CurrentPaid;
           const auth = yield* BetterAuth;
-          const posthog = yield* PosthogService;
 
           yield* auth.hasPermission(
             {
@@ -772,30 +735,6 @@ export const MemberRPCLive = MemberRPC.toLayer(
 
             failures.push({ email: result.email, reason: result.reason });
           }
-
-          yield* posthog
-            .capture({
-              distinctId: user.id,
-              event: "member_invited",
-              groups: {
-                company: org.id,
-              },
-              properties: {
-                action: "bulk_invite",
-                count: created.length,
-                failedCount: failures.length,
-                orgId: org.id,
-                role: "member",
-              },
-            })
-            .pipe(
-              Effect.catchAll((e) =>
-                Effect.gen(function* () {
-                  yield* Effect.logWarning("Failed to capture bulk invite analytics", { cause: e });
-                  yield* Effect.sync(() => captureException(e));
-                }),
-              ),
-            );
 
           return { failures, invitations: created };
         },

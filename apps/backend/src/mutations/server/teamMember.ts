@@ -6,7 +6,7 @@ import {
 import { TeamRole } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { PosthogService, RedisClientService } from "@reintersect/effect/services";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import { teamMemberClientMutators } from "@/mutations/client/teamMember";
@@ -23,7 +23,7 @@ export const teamMemberServerMutators = {
     }),
     Effect.fn("teamMember.add.server")(function* ({ args: { teamSlug, memberId, id }, ctx }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
       const redis = yield* RedisClientService;
 
@@ -40,6 +40,7 @@ export const teamMemberServerMutators = {
 
       if (team.pipe(Option.isSome)) {
         const teamData = yield* team;
+        const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
@@ -55,19 +56,13 @@ export const teamMemberServerMutators = {
           }),
         );
 
-        yield* posthog.capture({
-          distinctId: ctx.userId,
-          event: "team_member_added",
-          properties: {
-            teamSlug,
-            memberId,
-            teamId: teamData.id,
-          },
-          groups: {
-            company: ctx.orgId,
-            team: teamSlug,
-          },
-        });
+        yield* defer(
+          session.capture("circle_member_added", {
+            circle_id: teamData.id,
+            role: "member",
+            target_member_id: memberId,
+          }),
+        );
       }
     }),
   ),
@@ -83,7 +78,7 @@ export const teamMemberServerMutators = {
     }),
     Effect.fn("teamMember.batchAdd.server")(function* ({ args: { slug, members }, ctx }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const notify = yield* Notifications;
       const redis = yield* RedisClientService;
 
@@ -100,6 +95,7 @@ export const teamMemberServerMutators = {
 
       if (team.pipe(Option.isSome)) {
         const teamData = yield* team;
+        const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         for (const entry of members) {
           yield* redis.delete(`reintersect::{meilisearchTokens}::${entry.memberId}`);
@@ -115,19 +111,13 @@ export const teamMemberServerMutators = {
             }),
           );
 
-          yield* posthog.capture({
-            distinctId: ctx.userId,
-            event: "team_member_added",
-            properties: {
-              slug,
-              memberId: entry.memberId,
-              teamId: teamData.id,
-            },
-            groups: {
-              company: ctx.orgId,
-              team: slug,
-            },
-          });
+          yield* defer(
+            session.capture("circle_member_added", {
+              circle_id: teamData.id,
+              role: entry.role,
+              target_member_id: entry.memberId,
+            }),
+          );
         }
       }
     }),
@@ -139,7 +129,7 @@ export const teamMemberServerMutators = {
     }),
     Effect.fn("teamMember.remove.server")(function* ({ args: { teamSlug, memberId }, ctx }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
       const redis = yield* RedisClientService;
 
@@ -156,6 +146,7 @@ export const teamMemberServerMutators = {
 
       if (team.pipe(Option.isSome)) {
         const teamData = yield* team;
+        const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* redis.delete(`reintersect::{meilisearchTokens}::${memberId}`);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
@@ -167,19 +158,12 @@ export const teamMemberServerMutators = {
           }),
         );
 
-        yield* posthog.capture({
-          distinctId: ctx.userId,
-          event: "team_member_removed",
-          properties: {
-            teamSlug,
-            memberId,
-            teamId: teamData.id,
-          },
-          groups: {
-            company: ctx.orgId,
-            team: teamSlug,
-          },
-        });
+        yield* defer(
+          session.capture("circle_member_removed", {
+            circle_id: teamData.id,
+            target_member_id: memberId,
+          }),
+        );
       }
     }),
   ),
@@ -189,7 +173,7 @@ export const teamMemberServerMutators = {
     }),
     Effect.fn("teamMember.leave.server")(function* ({ args: { teamId }, ctx }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
       const redis = yield* RedisClientService;
 
@@ -207,6 +191,7 @@ export const teamMemberServerMutators = {
 
       if (teamBefore.pipe(Option.isSome)) {
         const teamData = yield* teamBefore;
+        const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
 
         yield* redis.delete(`reintersect::{meilisearchTokens}::${ctx.memberId}`);
         yield* redis.delete(`reintersect::{featurebaseTokens}::${ctx.userId}`);
@@ -218,8 +203,8 @@ export const teamMemberServerMutators = {
 
         if (Option.isNone(teamAfter)) {
           yield* teamDeleteSideEffects({
+            memberId: ctx.memberId,
             teamId: teamData.id,
-            teamSlug: teamData.slug,
             userId: ctx.userId,
             orgId: ctx.orgId,
           });
@@ -231,19 +216,11 @@ export const teamMemberServerMutators = {
             }),
           );
 
-          yield* posthog.capture({
-            distinctId: ctx.userId,
-            event: "team_member_left",
-            properties: {
-              teamId,
-              teamSlug: teamData.slug,
-              memberId: ctx.memberId,
-            },
-            groups: {
-              company: ctx.orgId,
-              team: teamData.slug,
-            },
-          });
+          yield* defer(
+            session.capture("circle_member_left", {
+              circle_id: teamData.id,
+            }),
+          );
         }
       }
     }),
@@ -259,7 +236,7 @@ export const teamMemberServerMutators = {
       ctx,
     }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
 
       yield* Effect.logInfo(
         { teamSlug, memberId, role, updatedBy: ctx.memberId, orgId: ctx.orgId },
@@ -276,20 +253,16 @@ export const teamMemberServerMutators = {
         .pipe(Effect.map(Option.fromNullable));
 
       if (team.pipe(Option.isSome)) {
-        yield* posthog.capture({
-          distinctId: ctx.userId,
-          event: "team_member_role_updated",
-          properties: {
-            teamSlug,
-            memberId,
+        const teamData = yield* team;
+        const session = analytics.sessionFromCtx(ctx, { circleId: teamData.id });
+
+        yield* defer(
+          session.capture("circle_member_role_updated", {
+            circle_id: teamData.id,
             role,
-            teamId: (yield* team)?.id,
-          },
-          groups: {
-            company: ctx.orgId,
-            team: teamSlug,
-          },
-        });
+            target_member_id: memberId,
+          }),
+        );
       }
     }),
   ),

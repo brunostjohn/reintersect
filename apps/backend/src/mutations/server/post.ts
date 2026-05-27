@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { MeilisearchService, PosthogService } from "@reintersect/effect/services";
+import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
@@ -41,7 +41,7 @@ export const postServerMutators = {
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
+      const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
 
       const postTitle = yield* slugifyPostTitle(title);
@@ -79,18 +79,14 @@ export const postServerMutators = {
 
       yield* associateUploads(memberId, "Post", id, content);
 
-      yield* posthog.capture({
-        distinctId: userId,
-        event: "message_board_post_created",
-        properties: {
-          $set_once: { message_board_post_created: true },
-        },
-        groups: {
-          company: orgId,
-          team: teamSlug,
-          postId: id,
-        },
-      });
+      const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
+
+      yield* defer(
+        session.capture("message_board_post_created", {
+          post_id: id,
+          $set_once: { first_post_at: new Date() },
+        }),
+      );
 
       yield* defer(
         schedule("create-ai-summary-and-notify", {
@@ -110,9 +106,9 @@ export const postServerMutators = {
       ctx: { memberId, userId, orgId },
     }) {
       const tx = yield* TransactionService;
-      const posthog = yield* PosthogService;
       const meilisearch = yield* MeilisearchService;
       const schedule = yield* BackgroundJobs;
+      const analytics = yield* AnalyticsService;
 
       yield* tx
         .run(
@@ -137,6 +133,13 @@ export const postServerMutators = {
         yield* deleteAssociatedUploads("Comment", commentIds);
       }
 
+      const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: teamSlug });
+      yield* defer(
+        session.capture("message_board_post_deleted", {
+          post_id: postId,
+        }),
+      );
+
       yield* defer(
         schedule("remove-notifications", {
           payload: { deleteKey: CreatePostDeleteKey(postId) },
@@ -147,16 +150,6 @@ export const postServerMutators = {
       const task = yield* meilisearch.posts.deleteDocument(postId);
 
       yield* Effect.log(task, "Deleted post from MeiliSearch");
-
-      yield* posthog.capture({
-        distinctId: userId,
-        event: "message_board_post_deleted",
-        groups: {
-          company: orgId,
-          team: teamSlug,
-          postId,
-        },
-      });
     }),
   ),
   edit: defineServerEffectMutator(

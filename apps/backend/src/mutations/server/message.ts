@@ -1,4 +1,6 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Schema } from "effect";
 import { messageClientMutators } from "@/mutations/client/message";
@@ -12,16 +14,24 @@ export const messageServerMutators = {
       toMemberId: Schema.String,
       id: Cuid2Schema,
     }),
-    Effect.fn("message.create.server")(function* ({
-      args: { content, toMemberId, id },
-      ctx: { memberId, ...restCtx },
-    }) {
+    Effect.fn("message.create.server")(function* ({ args: { content, toMemberId, id }, ctx }) {
+      const analytics = yield* AnalyticsService;
+      const session = analytics.sessionFromCtx(ctx);
+
       yield* messageClientMutators.create.effect({
         args: { content, toMemberId, id },
-        ctx: { memberId, ...restCtx },
+        ctx,
       });
 
-      yield* associateUploads(memberId, "Message", id, content);
+      yield* associateUploads(ctx.memberId, "Message", id, content);
+
+      yield* defer(
+        session.capture("dm_sent", {
+          message_id: id,
+          target_member_id: toMemberId,
+          $set_once: { first_dm_at: new Date() },
+        }),
+      );
     }),
   ),
 

@@ -108,12 +108,6 @@ export const defineServerEffectMutator = <
               ...options.ctx,
             }),
           ),
-          Effect.tap(() =>
-            Effect.logTrace({
-              event: "completed_running_server_mutator",
-              message: `Completed running server mutator ${mutator.name}`,
-            }),
-          ),
           Effect.withConfigProvider(MockConfigProvider),
         )
       : undefined;
@@ -140,12 +134,6 @@ export const defineServerEffectMutator = <
           reason: options.tx.reason,
           mutator: mutator.name,
           ...options.ctx,
-        }),
-      ),
-      Effect.tap(() =>
-        Effect.logTrace({
-          event: "completed_running_server_mutator",
-          message: `Completed running server mutator ${mutator.name}`,
         }),
       ),
     );

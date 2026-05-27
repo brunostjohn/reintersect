@@ -6,6 +6,7 @@ import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database/effect";
 import {
+  AnalyticsService,
   DrizzleClientLive,
   DrizzleLive,
   LivePrismaLayer,
@@ -152,7 +153,6 @@ const LayersLive = Layer.mergeAll(
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
-  PosthogService.Default,
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
@@ -167,6 +167,7 @@ const LayersLive = Layer.mergeAll(
   FetchHttpClient.layer,
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
+  AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));

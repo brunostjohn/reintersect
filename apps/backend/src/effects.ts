@@ -3,6 +3,7 @@ import { BunFileSystem } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
+  AnalyticsService,
   DrizzleClientLive,
   DrizzleLive,
   LivePrismaLayer,
@@ -32,7 +33,6 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   dev ? Logger.pretty : LoggerLayer,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
-  PosthogService.Default,
   S3Service.Default,
   Stripe.Default,
   BunFileSystem.layer,
@@ -43,6 +43,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
   SentryLayer,
+  AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

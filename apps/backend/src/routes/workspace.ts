@@ -1,6 +1,6 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
-import { Drizzle, PosthogService } from "@reintersect/effect/services";
+import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { DbError, InviteError } from "@/errors";
@@ -23,7 +23,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
         function* ({ payload: { name, logo } }) {
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
           const { user } = yield* CurrentSessionAndUser;
           const db = yield* PrismaService;
 
@@ -47,12 +47,17 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             ),
           );
 
-          yield* posthog.capture({
-            distinctId: user.id,
-            event: "workspace_created",
-            groups: {
-              company: org.id,
-            },
+          const session = analytics.forSubject({ userId: user.id, orgId: org.id });
+
+          yield* session.capture("workspace_created", {
+            workspace_id: org.id,
+            workspace_slug: org.slug,
+            $set_once: { first_workspace_created_at: new Date() },
+          });
+
+          yield* session.groupIdentify("company", org.id, {
+            name: org.name,
+            slug: org.slug,
           });
 
           yield* logo.pipe(
@@ -86,7 +91,12 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
         }) {
           const auth = yield* BetterAuth;
           const { org, member } = yield* CurrentPaid;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
+          const session = analytics.forSubject({
+            memberId: member.id,
+            orgId: org.id,
+            userId: member.userId,
+          });
           const db = yield* PrismaService;
 
           yield* auth.hasPermission({
@@ -111,12 +121,8 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
               ),
             );
 
-          yield* posthog.capture({
-            distinctId: member.userId,
-            event: "workspace_image_updated",
-            groups: {
-              company: member.organizationId,
-            },
+          yield* session.capture("workspace_image_updated", {
+            $set_once: { first_workspace_image_updated_at: new Date() },
           });
 
           return { key: url };
@@ -137,7 +143,12 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           const auth = yield* BetterAuth;
           const { org, member } = yield* CurrentPaid;
           const db = yield* PrismaService;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
+          const session = analytics.forSubject({
+            memberId: member.id,
+            orgId: org.id,
+            userId: member.userId,
+          });
 
           yield* auth.hasPermission({
             permissions: {
@@ -161,12 +172,8 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
               ),
             );
 
-          yield* posthog.capture({
-            distinctId: member.userId,
-            event: "workspace_image_updated",
-            groups: {
-              company: member.organizationId,
-            },
+          yield* session.capture("workspace_image_updated", {
+            $set_once: { first_workspace_image_updated_at: new Date() },
           });
 
           return { key: url };

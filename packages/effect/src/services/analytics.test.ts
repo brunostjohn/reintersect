@@ -1,0 +1,198 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Effect } from "effect";
+import { AnalyticsService } from "@/services/analytics";
+import { AnalyticsTestLayer, PosthogTest } from "@/testFixtures";
+
+describe("AnalyticsService", () => {
+  it.effect(
+    "builds capture payloads from Zero mutation context",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+      const occurredAt = new Date("2026-05-22T10:00:00.000Z");
+
+      yield* analytics
+        .sessionFromCtx(
+          {
+            memberId: "member_1",
+            orgId: "workspace_1",
+            userId: "user_1",
+          },
+          { circleId: "circle_1" },
+        )
+        .capture(
+          "message_board_post_created",
+          {
+            post_id: "post_1",
+            $set: {
+              ignored: undefined,
+              nested: {
+                keep: "yes",
+                omit: undefined,
+              },
+              removed_value: null,
+              tags: ["a", undefined, "b"],
+              when: occurredAt,
+            },
+            $set_once: {
+              first_post_at: occurredAt,
+              omitted_once: undefined,
+            },
+          },
+          { timestamp: occurredAt },
+        );
+
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(event).toMatchObject({
+        distinctId: "user_1",
+        event: "message_board_post_created",
+        groups: {
+          company: "workspace_1",
+          team: "circle_1",
+        },
+        properties: {
+          app_version: expect.any(String),
+          circle_id: "circle_1",
+          environment: expect.any(String),
+          member_id: "member_1",
+          post_id: "post_1",
+          surface: "backend",
+          user_id: "user_1",
+          workspace_id: "workspace_1",
+          $set: {
+            nested: { keep: "yes" },
+            removed_value: null,
+            tags: ["a", "b"],
+            when: "2026-05-22T10:00:00.000Z",
+          },
+          $set_once: {
+            first_post_at: "2026-05-22T10:00:00.000Z",
+          },
+        },
+        timestamp: occurredAt,
+      });
+      expect(event?.properties?.$set).not.toHaveProperty("ignored");
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect(
+    "builds subjects from auth-like context",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+
+      yield* analytics
+        .sessionFromAuth(
+          {
+            member: { id: "member_2" },
+            org: { id: "workspace_2" },
+            user: { id: "user_2" },
+          },
+          { circleId: "circle_2" },
+        )
+        .capture("circle_created", { circle_id: "circle_2", circle_visibility: "private" });
+
+      const [event] = yield* posthog.getCapturedEvents;
+
+      expect(event).toMatchObject({
+        distinctId: "user_2",
+        groups: {
+          company: "workspace_2",
+          team: "circle_2",
+        },
+        properties: {
+          circle_id: "circle_2",
+          member_id: "member_2",
+          user_id: "user_2",
+          workspace_id: "workspace_2",
+        },
+      });
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect(
+    "stores identify and group identify transport payloads",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+      const session = analytics.forSubject({
+        memberId: "member_1",
+        orgId: "workspace_1",
+        userId: "user_1",
+      });
+
+      yield* session.identify(
+        { email: "user@example.com", optional: undefined },
+        { first_workspace_member_created_at: new Date("2026-05-22T10:00:00.000Z") },
+      );
+      yield* session.groupIdentify("company", "workspace_1", {
+        name: "Reintersect",
+        optional: undefined,
+      });
+
+      const [identify] = yield* posthog.getIdentifies;
+      const [groupIdentify] = yield* posthog.getGroupIdentifies;
+
+      expect(identify).toEqual({
+        distinctId: "user_1",
+        properties: {
+          email: "user@example.com",
+          member_id: "member_1",
+          user_id: "user_1",
+          workspace_id: "workspace_1",
+        },
+        propertiesOnce: {
+          first_workspace_member_created_at: "2026-05-22T10:00:00.000Z",
+        },
+      });
+      expect(groupIdentify).toEqual({
+        groupKey: "workspace_1",
+        groupType: "company",
+        properties: { name: "Reintersect" },
+      });
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+
+  it.effect(
+    "swallows transport failures",
+    Effect.fn(function* () {
+      const analytics = yield* AnalyticsService;
+      const posthog = yield* PosthogTest;
+      const session = analytics.forSubject({ orgId: "workspace_1", userId: "user_1" });
+
+      yield* posthog.failCaptures;
+      yield* posthog.failIdentifies;
+      yield* posthog.failGroupIdentifies;
+
+      yield* session.capture("workspace_created", {
+        workspace_id: "workspace_1",
+        workspace_slug: "workspace-1",
+      });
+      yield* session.identify({ email: "user@example.com" });
+      yield* session.groupIdentify("company", "workspace_1", { name: "Reintersect" });
+
+      const [captureAttempt] = yield* posthog.getCaptureAttempts;
+      const [identifyAttempt] = yield* posthog.getIdentifyAttempts;
+      const [groupIdentifyAttempt] = yield* posthog.getGroupIdentifyAttempts;
+
+      expect(captureAttempt).toMatchObject({
+        event: "workspace_created",
+        properties: { workspace_id: "workspace_1", workspace_slug: "workspace-1" },
+      });
+      expect(identifyAttempt).toMatchObject({
+        distinctId: "user_1",
+        properties: { email: "user@example.com" },
+      });
+      expect(groupIdentifyAttempt).toEqual({
+        groupKey: "workspace_1",
+        groupType: "company",
+        properties: { name: "Reintersect" },
+      });
+
+      expect(yield* posthog.getCapturedEvents).toHaveLength(0);
+      expect(yield* posthog.getIdentifies).toHaveLength(0);
+      expect(yield* posthog.getGroupIdentifies).toHaveLength(0);
+    }, Effect.provide(AnalyticsTestLayer)),
+  );
+});

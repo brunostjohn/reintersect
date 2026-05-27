@@ -7,6 +7,7 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import {
   createContentWithFile,
@@ -108,6 +109,44 @@ describe("[zero.server] post.create", () => {
         const updated = yield* db.fileUpload.findUnique({ where: { id: fileUpload.id } });
         expect(updated?.uploadLocation).toBe("Post");
         expect(updated?.locationId).toBe(TEST_POST_ID);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should create a post when analytics capture fails",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+        yield* posthog.failCaptures;
+
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+
+        const db = yield* PrismaService;
+        const post = yield* db.teamMessageBoardPost.findUnique({ where: { id: TEST_POST_ID } });
+        expect(post).toBeDefined();
+
+        const [captureAttempt] = yield* posthog.getCaptureAttempts;
+        expect(captureAttempt).toMatchObject({
+          event: "message_board_post_created",
+          properties: { post_id: TEST_POST_ID },
+        });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

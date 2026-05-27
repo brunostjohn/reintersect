@@ -1,0 +1,144 @@
+import type { EventMessage } from "posthog-node";
+import type {
+  AnalyticsEventProperties,
+  AnalyticsSession,
+  AnalyticsSubject,
+  AnalyticsSubjectExtras,
+  BackendAnalyticsEvent,
+  CaptureCall,
+  CaptureOptions,
+  CurrentAuthLike,
+  GroupIdentifyCall,
+  IdentifyCall,
+  ZeroMutationCtxLike,
+} from "./types";
+import { Effect } from "effect";
+import { PosthogService } from "@/services/posthog";
+import {
+  logAnalyticsFailure,
+  normalizeGroups,
+  normalizeProperties,
+  normalizeTimestamp,
+  runBestEffort,
+  standardProperties,
+} from "./utils";
+
+export * from "./types";
+
+export class AnalyticsService extends Effect.Service<AnalyticsService>()(
+  "@reintersect/effect/analytics/AnalyticsService",
+  {
+    effect: Effect.gen(function* () {
+      const posthog = yield* PosthogService;
+
+      const captureEvent = Effect.fn("analytics.captureEvent")(function* <
+        E extends BackendAnalyticsEvent,
+      >(
+        event: E,
+        subject: AnalyticsSubject,
+        properties: AnalyticsEventProperties<E> | undefined,
+        options: CaptureOptions | undefined,
+      ) {
+        const { timestamp } = options ?? {};
+
+        const payload: EventMessage = {
+          distinctId: subject.userId,
+          event,
+          groups: normalizeGroups(subject),
+          properties: normalizeProperties({
+            ...(properties ?? {}),
+            ...standardProperties(subject),
+          }),
+          timestamp: normalizeTimestamp(timestamp),
+        };
+
+        return yield* runBestEffort(
+          posthog.capture(payload),
+          logAnalyticsFailure("capture", subject, { event }),
+        );
+      });
+
+      const capture = Effect.fn("analytics.capture")(function* <E extends BackendAnalyticsEvent>({
+        event,
+        properties,
+        subject,
+        timestamp,
+      }: CaptureCall<E>) {
+        return yield* captureEvent(event, subject, properties, { timestamp });
+      });
+
+      const identify = Effect.fn("analytics.identify")(function* ({
+        properties,
+        propertiesOnce,
+        subject,
+      }: IdentifyCall) {
+        return yield* runBestEffort(
+          posthog.identify({
+            distinctId: subject.userId,
+            properties: normalizeProperties({
+              ...properties,
+              member_id: subject.memberId,
+              user_id: subject.userId,
+              workspace_id: subject.orgId,
+            }),
+            propertiesOnce: propertiesOnce ? normalizeProperties(propertiesOnce) : undefined,
+          }),
+          logAnalyticsFailure("identify", subject, {}),
+        );
+      });
+
+      const groupIdentify = Effect.fn("analytics.groupIdentify")(function* ({
+        groupKey,
+        groupType,
+        properties,
+        subject,
+      }: GroupIdentifyCall) {
+        return yield* runBestEffort(
+          posthog.groupIdentify({
+            groupKey,
+            groupType,
+            properties: normalizeProperties(properties),
+          }),
+          logAnalyticsFailure("group_identify", subject, {
+            group_key: groupKey,
+            group_type: groupType,
+          }),
+        );
+      });
+
+      const forSubject = (subject: CaptureCall["subject"]): AnalyticsSession => {
+        const sessionCapture: AnalyticsSession["capture"] = (event, ...[properties, options]) =>
+          captureEvent(event, subject, properties, options);
+
+        return {
+          capture: sessionCapture,
+          groupIdentify: (groupType, groupKey, properties) =>
+            groupIdentify({ groupKey, groupType, properties, subject }),
+          identify: (properties, propertiesOnce) =>
+            identify({ properties, propertiesOnce, subject }),
+        };
+      };
+
+      return {
+        capture,
+        forSubject,
+        groupIdentify,
+        identify,
+        sessionFromAuth: (current: CurrentAuthLike, extras?: AnalyticsSubjectExtras) =>
+          forSubject({
+            circleId: extras?.circleId,
+            memberId: current.member.id,
+            orgId: current.org.id,
+            userId: current.user.id,
+          }),
+        sessionFromCtx: (ctx: ZeroMutationCtxLike, extras?: AnalyticsSubjectExtras) =>
+          forSubject({
+            circleId: extras?.circleId,
+            memberId: ctx.memberId,
+            orgId: ctx.orgId,
+            userId: ctx.userId,
+          }),
+      };
+    }),
+  },
+) {}

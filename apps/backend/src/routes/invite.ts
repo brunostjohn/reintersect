@@ -3,8 +3,8 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import {
+  AnalyticsService,
   MeilisearchService,
-  PosthogService,
   RedisClientService,
   S3Service,
   Stripe,
@@ -144,7 +144,7 @@ export const InviteRPCLive = InviteRPC.toLayer(
           const auth = yield* BetterAuth;
           const kv = yield* KeyValueStore.KeyValueStore;
           const meilisearch = yield* MeilisearchService;
-          const posthog = yield* PosthogService;
+          const analytics = yield* AnalyticsService;
           const redis = yield* RedisClientService;
 
           const { session, user } = yield* auth.session.get(headers);
@@ -213,6 +213,22 @@ export const InviteRPCLive = InviteRPC.toLayer(
 
           const member = invite.reactivate
             ? yield* Effect.gen(function* () {
+                const memberToReactivate = yield* db.member
+                  .findFirst({
+                    where: { id: invite.memberId, organizationId: invite.organizationId },
+                    select: { userId: true },
+                  })
+                  .pipe(
+                    Effect.andThen(Option.fromNullable),
+                    Effect.mapError(() => new DbError({ message: "Failed to get member" })),
+                  );
+
+                if (memberToReactivate.userId !== user.id) {
+                  return yield* Effect.fail(
+                    new UnauthorizedError({ message: "Invite belongs to a different user" }),
+                  );
+                }
+
                 const reactivated = yield* db.member
                   .update({
                     where: { id: invite.memberId, organizationId: invite.organizationId },
@@ -225,12 +241,15 @@ export const InviteRPCLive = InviteRPC.toLayer(
                 yield* kv
                   .remove(`reintersect::invite::${invite.id}`)
                   .pipe(Effect.mapError(() => new DbError({ message: "Failed to remove invite" })));
-                yield* posthog.capture({
-                  distinctId: reactivated.id,
-                  event: "member_reactivated",
-                  properties: {
-                    memberId: reactivated.id,
-                  },
+                const analyticsSession = analytics.forSubject({
+                  memberId: reactivated.id,
+                  orgId: invite.organizationId,
+                  userId: reactivated.user.id,
+                });
+
+                yield* analyticsSession.capture("workspace_member_reactivated", {
+                  target_member_id: reactivated.id,
+                  $set_once: { first_workspace_member_created_at: new Date() },
                 });
                 return reactivated;
               })
@@ -251,12 +270,15 @@ export const InviteRPCLive = InviteRPC.toLayer(
                     Effect.andThen(Option.fromNullable),
                     Effect.mapError(() => new DbError({ message: "Failed to get member" })),
                   );
-                yield* posthog.capture({
-                  distinctId: memberWithUser.id,
-                  event: "member_accepted",
-                  properties: {
-                    memberId: memberWithUser.id,
-                  },
+                const analyticsSession = analytics.forSubject({
+                  memberId: memberWithUser.id,
+                  orgId: invite.organizationId,
+                  userId: memberWithUser.user.id,
+                });
+
+                yield* analyticsSession.capture("workspace_member_accepted", {
+                  target_member_id: memberWithUser.id,
+                  $set_once: { first_workspace_member_created_at: new Date() },
                 });
                 return memberWithUser;
               });

@@ -1,0 +1,84 @@
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { defer } from "@reintersect/effect/utils";
+import { Effect, Option } from "effect";
+import { builder } from "@/zero/builder";
+
+interface ServerMutationContext {
+  memberId: string;
+  orgId: string;
+  userId: string;
+}
+
+interface CapturePostReactionAddedOptions {
+  ctx: ServerMutationContext;
+  emoji: string;
+  postId: string;
+}
+
+interface CaptureCommentReactionAddedOptions {
+  commentId: string;
+  ctx: ServerMutationContext;
+  emoji: string;
+}
+
+export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePostReactionAdded")(
+  function* ({ ctx, emoji, postId }: CapturePostReactionAddedOptions) {
+    const analytics = yield* AnalyticsService;
+    const tx = yield* TransactionService;
+
+    const post = yield* tx.run(builder.teamMessageBoardPost.where("id", "=", postId).one()).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Failed to load post reaction analytics context", {
+          cause,
+          post_id: postId,
+        }).pipe(Effect.as(Option.none())),
+      ),
+    );
+
+    if (Option.isNone(post)) return;
+
+    const session = analytics.sessionFromCtx(ctx, { circleId: post.value.teamId });
+
+    yield* defer(
+      session.capture("post_reaction_added", {
+        emoji,
+        post_id: postId,
+        $set_once: { first_reaction_at: new Date() },
+      }),
+    );
+  },
+);
+
+export const captureCommentReactionAdded = Effect.fn(
+  "reactionAnalytics.captureCommentReactionAdded",
+)(function* ({ commentId, ctx, emoji }: CaptureCommentReactionAddedOptions) {
+  const analytics = yield* AnalyticsService;
+  const tx = yield* TransactionService;
+
+  const comment = yield* tx
+    .run(builder.teamMessageBoardPostComment.where("id", "=", commentId).related("post").one())
+    .pipe(
+      Effect.map(Option.fromNullable),
+      Effect.catchAllCause((cause) =>
+        Effect.logWarning("Failed to load comment reaction analytics context", {
+          cause,
+          comment_id: commentId,
+        }).pipe(Effect.as(Option.none())),
+      ),
+    );
+
+  if (Option.isNone(comment) || !comment.value.post) return;
+
+  const session = analytics.sessionFromCtx(ctx, { circleId: comment.value.post.teamId });
+
+  yield* defer(
+    session.capture("comment_reaction_added", {
+      comment_id: commentId,
+      emoji,
+      post_id: comment.value.postId,
+      $set_once: { first_reaction_at: new Date() },
+    }),
+  );
+});

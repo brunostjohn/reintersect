@@ -1,4 +1,5 @@
 export * from "../errors";
+export * from "./analytics";
 export * from "./drizzle";
 export * from "./expo";
 export * from "./log";
