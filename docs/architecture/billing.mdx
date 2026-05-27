@@ -23,7 +23,8 @@ Billing is configured through the Better Auth Stripe plugin in `apps/backend/src
 | Plans | `cartographer_partner` and `cartographer`, with price IDs selected by `APP_STAGE`. |
 | Webhook | Stripe events are handled under `/auth/stripe/webhook`. |
 | Authorization | Org `admin` and `owner` roles can manage subscriptions; members can list subscriptions. |
-| Paid gate | `PaidMiddleware` checks latest active or `past_due` subscription state before paid-only backend routes. |
+| Paid gate | `PaidMiddleware` checks latest active or `past_due` subscription state before paid-only backend routes, including file upload, file download, and `/zero/push`. |
+| Paid cache | Cache key `reintersect::{paid}::${orgId}` stores only `{ paid: true }` for paid orgs; user/member/session context is reconstructed per request from `OrgMiddleware`, never from cache. |
 | Invite adjustment | `apps/backend/src/routes/invite.ts` updates subscription item quantity after invite acceptance/reactivation. |
 | Promotion codes | Checkout sessions are created with `allow_promotion_codes: true`, so customers can redeem Stripe promotion codes at checkout. |
 

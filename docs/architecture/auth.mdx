@@ -72,6 +72,7 @@ Sessions last `365` days and update every `3` hours. Better Auth secondary stora
 | `reintersect::{better-auth}::lastOrg::{userId}` | Last active workspace for the user. |
 | `reintersect::{better-auth}::organization::{userId}::{referenceId}` | Org authorization cache. |
 | `reintersect::{orgForUser}::{orgId}::{userId}` | `OrgMiddleware` workspace/member context cache. |
+| `reintersect::{paid}::{orgId}` | `PaidMiddleware` paid-status cache. Stores only `{ paid: true }`; user/member/session context is rebuilt per request. |
 
 ## Authorization in Zero
 

@@ -9,12 +9,14 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 
 | API | Route | Detail |
 | --- | --- | --- |
-| `FileApi` | `POST /files/upload` | Uploads to the `aphrodite` bucket under `${org.id}/files/${fileId}` and records `fileUpload` metadata. |
+| `FileApi` | `POST /files/upload` | Requires `PaidMiddleware`, uploads to the `aphrodite` bucket under `${org.id}/files/${fileId}`, and records `fileUpload` metadata. |
 | `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a download URL. |
 | `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. |
 | `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. |
 
 Upload and download routes enforce a `2GB/hour/member` rate limit. Signed URLs expire after `7` days.
+
+Both routes are paid-gated. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the org and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
 
 ## Buckets and access
 
