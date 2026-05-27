@@ -128,6 +128,7 @@
   );
 
   const trackedSearches = new Set<string>();
+  const trackedSearchEmptyStates = new Set<string>();
 
   const trackSearch = useDebounce((query: string, filter: SearchFilter, resultCount: number) => {
     const key = `${filter}:${query}`;
@@ -152,6 +153,15 @@
     if (trackedSearches.has(key)) return;
 
     void trackSearch(completedSearch.query, completedSearch.filter, completedSearch.hits.length);
+
+    if (completedSearch.hits.length === 0 && !trackedSearchEmptyStates.has(key)) {
+      trackedSearchEmptyStates.add(key);
+      analytics.capture("empty_state_shown", {
+        filter: completedSearch.filter,
+        kind: "search_results",
+        query_length: completedSearch.query.length,
+      });
+    }
   });
 
   const moveToggleBy = (offset: number) => {

@@ -3,7 +3,6 @@
   import { createAIContext } from "@ai-sdk/svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { cn, IsTabletOrBelow, Sidebar } from "@reintersect/ui";
-  import { captureException } from "@sentry/sveltekit";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { onMount } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
@@ -194,7 +193,6 @@
               <svelte:boundary
                 onerror={(error) => {
                   console.error(error);
-                  captureException(error);
                 }}
               >
                 {@render children()}

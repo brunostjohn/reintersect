@@ -88,6 +88,11 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           });
         }
 
+        yield* analyticsSession.capture("user_onboarded", {
+          has_profile_image: resolvedImage !== undefined,
+          $set_once: { first_onboarded_at: new Date() },
+        });
+
         return yield* HttpServerResponse.schemaJson(UserSchema)(
           {
             id: updatedUser.id,

@@ -14,7 +14,7 @@ test.describe("Editing messages", () => {
     await testUserPage.getByRole("button", { name: "Edit message" }).click();
     await expect(testUserPage.getByText(editHint)).toBeVisible();
 
-    await testUserPage.keyboard.press("Meta+a");
+    await testUserPage.keyboard.press("ControlOrMeta+a");
     const edited = `Edited msg ${shortId()}`;
     await testUserPage.keyboard.press("Backspace");
     await testUserPage.keyboard.type(edited);

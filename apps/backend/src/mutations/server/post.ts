@@ -110,7 +110,7 @@ export const postServerMutators = {
       const schedule = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
 
-      yield* tx
+      const team = yield* tx
         .run(
           hasActiveTeamMemberBySession({ memberId, userId, orgId })(builder.team)
             .where("slug", "=", teamSlug)
@@ -133,7 +133,7 @@ export const postServerMutators = {
         yield* deleteAssociatedUploads("Comment", commentIds);
       }
 
-      const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: teamSlug });
+      const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       yield* defer(
         session.capture("message_board_post_deleted", {
           post_id: postId,

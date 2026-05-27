@@ -3,6 +3,7 @@ import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  FRENS_TEAM_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
@@ -155,6 +156,41 @@ describe("[zero.server] post.create", () => {
 });
 
 describe("[zero.server] post.delete", () => {
+  it.effect(
+    "should capture post deleted analytics with team id as circle id",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        const result = yield* runMutator(postServerMutators.delete, {
+          args: { postId: testPostId(0), teamSlug: "frens" },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+
+        const events = yield* posthog.getCapturedEvents;
+        const deletedEvent = events.find((event) => event.event === "message_board_post_deleted");
+
+        expect(deletedEvent).toMatchObject({
+          groups: {
+            team: FRENS_TEAM_ID,
+          },
+          properties: {
+            circle_id: FRENS_TEAM_ID,
+            post_id: testPostId(0),
+          },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "should mark uploads as MarkedForDeletion on post.delete",
     Effect.fn(

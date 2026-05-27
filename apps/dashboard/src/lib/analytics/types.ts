@@ -27,7 +27,21 @@ export type ReactionSource = "reaction_chip" | "reaction_picker";
 
 export type SearchFilter = "everything" | "conversations" | "people" | "circles";
 
+export type AuthGuardRedirectReason =
+  | "no_user"
+  | "onboarding_incomplete"
+  | "no_member"
+  | "no_organization"
+  | "no_subscription";
+
+export type EmptyStateKind = "circles_sidebar" | "message_board" | "search_results";
+
 export interface FrontendAnalyticsEventProperties {
+  auth_guard_redirected: {
+    reason: AuthGuardRedirectReason;
+    target_path: string;
+    source_path?: string;
+  };
   composer_opened: {
     entrypoint: ComposerEntrypoint;
     circle_id?: string;
@@ -37,6 +51,21 @@ export interface FrontendAnalyticsEventProperties {
   };
   post_create_failed: {
     circle_id?: string;
+  };
+  empty_state_shown: {
+    kind: EmptyStateKind;
+    filter?: SearchFilter;
+    is_admin?: boolean;
+    query_length?: number;
+  };
+  error_boundary_shown: {
+    error_message?: string;
+    error_name: string;
+    route?: string;
+  };
+  past_due_banner_shown: {
+    is_admin_or_owner: boolean;
+    location: "sidebar";
   };
   post_reaction_selected: {
     post_id: string;
@@ -57,6 +86,18 @@ export interface FrontendAnalyticsEventProperties {
     query_length: number;
     filter: SearchFilter;
     result_count: number;
+  };
+  zero_closed_shown: {
+    connection_state: "closed";
+    reason?: string;
+  };
+  zero_error_shown: {
+    connection_state: "error" | "needs-auth";
+    reason?: string;
+  };
+  zero_offline_shown: {
+    connection_state: "disconnected";
+    reason?: string;
   };
 }
 

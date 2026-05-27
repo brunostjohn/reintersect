@@ -1,6 +1,8 @@
 <script lang="ts">
   import Shapes from "@lucide/svelte/icons/shapes";
   import { Button } from "@reintersect/ui";
+  import { onMount } from "svelte";
+  import { analytics } from "$lib/analytics";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -9,6 +11,13 @@
   }
 
   const { isAdmin, onClickCreateCircle }: Props = $props();
+
+  onMount(() => {
+    analytics.capture("empty_state_shown", {
+      is_admin: isAdmin,
+      kind: "circles_sidebar",
+    });
+  });
 </script>
 
 {#if isAdmin}

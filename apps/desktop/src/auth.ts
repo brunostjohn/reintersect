@@ -2,6 +2,7 @@
 /// <reference types="@better-auth/sso" />
 
 import type { Auth } from "@reintersect/backend/auth";
+import type { BetterAuthClientPlugin } from "better-auth/client";
 import type { AccessControl } from "better-auth/plugins/access";
 import { apiKeyClient } from "@better-auth/api-key/client";
 import { electronClient } from "@better-auth/electron/client";
@@ -39,7 +40,7 @@ export const auth = createAuthClient({
     adminClient(),
     magicLinkClient(),
     twoFactorClient(),
-    apiKeyClient(),
+    apiKeyClient() as unknown as BetterAuthClientPlugin,
     passkeyClient(),
     ssoClient(),
     stripeClient({

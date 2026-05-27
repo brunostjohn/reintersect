@@ -44,7 +44,7 @@ test.describe("Editing comments", () => {
 
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Edited comment ${shortId()}`;
     await adminPage.keyboard.type(newContent);
@@ -60,7 +60,7 @@ test.describe("Editing comments", () => {
     await deletePost();
   });
 
-  test("Cmd+Enter saves the comment edit", async ({ adminPage }) => {
+  test("Mod+Enter saves the comment edit", async ({ adminPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
       circle,
@@ -79,12 +79,12 @@ test.describe("Editing comments", () => {
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Hotkey edited ${shortId()}`;
     await adminPage.keyboard.type(newContent);
 
-    await adminPage.keyboard.press("Meta+Enter");
+    await adminPage.keyboard.press("ControlOrMeta+Enter");
 
     await expect(editor).not.toBeVisible();
     await expect(
@@ -115,7 +115,7 @@ test.describe("Editing comments", () => {
 
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     await adminPage.keyboard.type("This will be cancelled");
 
@@ -152,7 +152,7 @@ test.describe("Editing comments", () => {
 
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const draftContent = `Draft comment ${shortId()}`;
     await adminPage.keyboard.type(draftContent);
@@ -219,7 +219,7 @@ test.describe("Editing comments", () => {
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Cross-user edited ${shortId()}`;
     await adminPage.keyboard.type(newContent);
@@ -267,7 +267,7 @@ test.describe("Editing comments", () => {
     const editor = adminPage.locator("svelte=EditCommentEditor").first();
     const editableArea = editor.locator("[contenteditable]");
     await editableArea.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Edited sub-reply ${shortId()}`;
     await adminPage.keyboard.type(newContent);

@@ -28,6 +28,10 @@
       "type": "http",
       "url": "https://mcp.axiom.co/mcp"
     },
+    "posthog": {
+      "type": "http",
+      "url": "https://mcp.posthog.com/mcp"
+    },
     "expo": {
       "type": "http",
       "url": "https://mcp.expo.dev/mcp"

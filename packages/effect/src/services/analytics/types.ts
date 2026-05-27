@@ -27,6 +27,9 @@ export interface BackendAnalyticsEventProperties {
     workspace_slug: string;
   };
   workspace_image_updated: Record<never, never>;
+  user_onboarded: {
+    has_profile_image: boolean;
+  };
   circle_created: {
     circle_id: string;
     circle_visibility: string;

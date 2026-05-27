@@ -64,6 +64,11 @@
       "url": "https://mcp.axiom.co/mcp",
       "enabled": true
     },
+    "posthog": {
+      "type": "remote",
+      "url": "https://mcp.posthog.com/mcp",
+      "enabled": true
+    },
     "expo": {
       "type": "remote",
       "url": "https://mcp.expo.dev/mcp",

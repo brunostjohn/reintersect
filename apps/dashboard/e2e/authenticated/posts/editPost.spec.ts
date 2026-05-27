@@ -38,7 +38,7 @@ test.describe("Editing posts", () => {
     // Edit the title
     const titleEditor = editor.locator("[contenteditable]").first();
     await titleEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newTitle = `Edited Title ${shortId()}`;
     await adminPage.keyboard.type(newTitle);
@@ -46,7 +46,7 @@ test.describe("Editing posts", () => {
     // Edit the content
     const contentEditor = editor.locator("[contenteditable]").last();
     await contentEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Edited content ${shortId()}`;
     await adminPage.keyboard.type(newContent);
@@ -60,7 +60,7 @@ test.describe("Editing posts", () => {
     await deletePost();
   });
 
-  test("Cmd+Enter saves the edit", async ({ adminPage }) => {
+  test("Mod+Enter saves the edit", async ({ adminPage }) => {
     const { deletePost } = await makePost({
       page: adminPage,
       circle,
@@ -74,12 +74,12 @@ test.describe("Editing posts", () => {
     const editor = adminPage.locator("svelte=EditPostEditor").first();
     const contentEditor = editor.locator("[contenteditable]").last();
     await contentEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Hotkey saved ${shortId()}`;
     await adminPage.keyboard.type(newContent);
 
-    await adminPage.keyboard.press("Meta+Enter");
+    await adminPage.keyboard.press("ControlOrMeta+Enter");
 
     await expect(editor).not.toBeVisible();
     await expect(adminPage.getByTestId("postContent").getByText(newContent)).toBeVisible();
@@ -105,7 +105,7 @@ test.describe("Editing posts", () => {
 
     const contentEditor = editor.locator("[contenteditable]").last();
     await contentEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     await adminPage.keyboard.type("This will be discarded");
 
@@ -176,7 +176,7 @@ test.describe("Editing posts", () => {
 
     const contentEditor = editor.locator("[contenteditable]").last();
     await contentEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const draftContent = `Draft content ${shortId()}`;
     await adminPage.keyboard.type(draftContent);
@@ -210,7 +210,7 @@ test.describe("Editing posts", () => {
     const editor = adminPage.locator("svelte=EditPostEditor").first();
     const contentEditor = editor.locator("[contenteditable]").last();
     await contentEditor.click();
-    await adminPage.keyboard.press("Meta+a");
+    await adminPage.keyboard.press("ControlOrMeta+a");
     await adminPage.keyboard.press("Backspace");
     const newContent = `Cross-user edit ${shortId()}`;
     await adminPage.keyboard.type(newContent);

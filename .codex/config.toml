@@ -1,5 +1,31 @@
-[mcp_servers.svelte]
-url = "https://mcp.svelte.dev/mcp"
+[mcp_servers.axiom]
+url = "https://mcp.axiom.co/mcp"
+
+[mcp_servers.effect]
+args = [
+    "-y",
+    "@niklaserik/effect-mcp@latest",
+]
+command = "npx"
+
+[mcp_servers.expo]
+url = "https://mcp.expo.dev/mcp"
+
+[mcp_servers.linear]
+url = "https://mcp.linear.app/mcp"
+
+[mcp_servers.mintlify]
+url = "https://mcp.mintlify.com"
+
+[mcp_servers.mintlify-docs]
+url = "https://mintlify.com/docs/mcp"
+
+[mcp_servers.playwright]
+args = [
+    "-y",
+    "@playwright/mcp@latest",
+]
+command = "npx"
 
 [mcp_servers.reintersect]
 url = "https://mcp.reintersect.com/mcp"
@@ -7,22 +33,5 @@ url = "https://mcp.reintersect.com/mcp"
 [mcp_servers.sentry]
 url = "https://mcp.sentry.dev/mcp/reintersect"
 
-[mcp_servers.axiom]
-url = "https://mcp.axiom.co/mcp"
-
-[mcp_servers.expo]
-url = "https://mcp.expo.dev/mcp"
-
-[mcp_servers.mintlify-docs]
-url = "https://mintlify.com/docs/mcp"
-
-[mcp_servers.mintlify]
-url = "https://mcp.mintlify.com"
-
-[mcp_servers.playwright]
-command = "npx"
-args = ["-y", "@playwright/mcp@latest"]
-
-[mcp_servers.effect]
-command = "npx"
-args = ["-y", "@niklaserik/effect-mcp@latest"]
+[mcp_servers.svelte]
+url = "https://mcp.svelte.dev/mcp"

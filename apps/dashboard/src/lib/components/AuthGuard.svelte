@@ -25,12 +25,19 @@
   import { onMount, type Snippet, setContext } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { type AuthGuardRedirectReason, analytics } from "$lib/analytics";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { dev } from "$lib/utils";
 
   interface Props {
     children: Snippet;
   }
+
+  type AuthGuardRedirectTarget =
+    | "/auth"
+    | "/auth/no-subscription"
+    | "/auth/pick-org"
+    | "/onboarding/you";
 
   const { children }: Props = $props();
 
@@ -52,6 +59,7 @@
   setContext(AUTH_CTX_KEY, authContext);
 
   const queryResult = createAuthQuery();
+  let lastRedirectEventKey: string | undefined;
 
   const assertMember = () => !!queryResult.data?.member?.id;
   const assertOrganization = () => !!queryResult.data?.session?.activeOrganizationId;
@@ -60,34 +68,53 @@
     !!queryResult.data?.user?.firstName && !!queryResult.data?.user?.lastName;
   const assertActiveSubscription = () => !!queryResult.data?.activeSubscription;
 
+  const redirectForGuard = (
+    reason: AuthGuardRedirectReason,
+    targetPath: AuthGuardRedirectTarget,
+  ) => {
+    const sourcePath = typeof location === "undefined" ? undefined : location.pathname;
+    const redirectEventKey = `${reason}:${sourcePath ?? ""}:${targetPath}`;
+
+    if (lastRedirectEventKey !== redirectEventKey) {
+      lastRedirectEventKey = redirectEventKey;
+      analytics.capture("auth_guard_redirected", {
+        reason,
+        source_path: sourcePath,
+        target_path: targetPath,
+      });
+    }
+
+    goto(resolve(targetPath));
+  };
+
   const handleInit = () => {
     if (!assertUser()) {
       if (dev) console.warn("No user found, redirecting to auth");
-      goto(resolve("/auth"));
+      redirectForGuard("no_user", "/auth");
       return;
     }
 
     if (!assertUserCompletedOnboarding()) {
       if (dev) console.warn("User not completed onboarding, redirecting to onboarding");
-      goto(resolve("/onboarding/you"));
+      redirectForGuard("onboarding_incomplete", "/onboarding/you");
       return;
     }
 
     if (!assertMember()) {
       if (dev) console.warn("No member found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
+      redirectForGuard("no_member", "/auth/pick-org");
       return;
     }
 
     if (!assertOrganization()) {
       if (dev) console.warn("No organization found, redirecting to pick org");
-      goto(resolve("/auth/pick-org"));
+      redirectForGuard("no_organization", "/auth/pick-org");
       return;
     }
 
     if (!assertActiveSubscription()) {
       if (dev) console.warn("No active subscription found, redirecting to billing");
-      goto(resolve("/auth/no-subscription"));
+      redirectForGuard("no_subscription", "/auth/no-subscription");
       return;
     }
   };
