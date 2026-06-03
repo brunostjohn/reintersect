@@ -193,8 +193,8 @@
           }
         )}
       >
-        <TopAccessories editorRef={editor} />
         <div class="w-full px-1 pb-1 pt-0 sm:px-2 sm:pb-2 sm:pt-0">
+          <TopAccessories editorRef={editor} />
           <div class="rounded-xl bg-muted/35 backdrop-blur-md backdrop-brightness-75">
             <Tiptap
               placeholder="Type a message"

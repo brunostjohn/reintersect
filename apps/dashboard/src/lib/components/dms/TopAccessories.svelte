@@ -19,106 +19,108 @@
   const { editorRef }: Props = $props();
 </script>
 
-<div
-  class="flex w-full flex-row gap-1 overflow-x-auto p-0.5 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden"
->
-  <StyleToggle
-    icon={Bold}
-    key="B"
-    {editorRef}
-    getActive={(editor) => editor?.isActive("bold")}
-    onEnable={({ editor }) => {
-      editor.chain().focus().setBold().run();
-    }}
-    onDisable={({ editor }: { editor: Editor }) => {
-      editor.chain().focus().unsetBold().run();
-    }}
+<div class="w-full overflow-hidden rounded-t-xl">
+  <div
+    class="flex w-full min-w-0 flex-row gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] sm:gap-2 [&>*]:shrink-0 [&::-webkit-scrollbar]:hidden"
   >
-    Bold
-  </StyleToggle>
-  <StyleToggle
-    icon={Italic}
-    key="I"
-    {editorRef}
-    getActive={(editor) => editor?.isActive("italic")}
-    onEnable={({ editor }) => {
-      editor.chain().focus().setItalic().run();
-    }}
-    onDisable={({ editor }: { editor: Editor }) => {
-      editor.chain().focus().unsetItalic().run();
-    }}
-  >
-    Italic
-  </StyleToggle>
-  <StyleToggle
-    icon={Strikethrough}
-    key="X"
-    shift
-    {editorRef}
-    getActive={(editor) => editor?.isActive("strike")}
-    onEnable={({ editor }) => {
-      editor.chain().focus().setStrike().run();
-    }}
-    onDisable={({ editor }: { editor: Editor }) => {
-      editor.chain().focus().unsetStrike().run();
-    }}
-  >
-    Strikethrough
-  </StyleToggle>
-  <Link {editorRef} />
-  <Separator orientation="vertical" class="my-2 shrink-0" />
-  <StyleToggle
-    icon={List}
-    key="8"
-    shift
-    {editorRef}
-    getActive={(editor) => editor?.isActive("bulletList")}
-    onToggle={({ editor }) => {
-      editor.chain().focus().toggleBulletList().run();
-    }}
-    >List</StyleToggle
-  >
-  <StyleToggle
-    icon={ListOrdered}
-    command
-    shift
-    key="7"
-    {editorRef}
-    getActive={(editor) => editor?.isActive("orderedList")}
-    onToggle={({ editor }) => {
-      editor.chain().focus().toggleOrderedList().run();
-    }}
-  >
-    Numbered List
-  </StyleToggle>
-  <StyleToggle
-    icon={Code}
-    command
-    shift
-    key="C"
-    {editorRef}
-    getActive={(editor) => editor?.isActive("code")}
-    onEnable={({ editor }) => {
-      editor.chain().focus().setCode().run();
-    }}
-    onDisable={({ editor }: { editor: Editor }) => {
-      editor.chain().focus().unsetCode().run();
-    }}
-  >
-    Code
-  </StyleToggle>
-  <StyleToggle
-    icon={CodeSquare}
-    command
-    option
-    shift
-    key="C"
-    {editorRef}
-    getActive={(editor) => editor?.isActive("codeBlock")}
-    onToggle={({ editor }) => {
-      editor.chain().focus().toggleCodeBlock().run();
-    }}
-  >
-    Code Block
-  </StyleToggle>
+    <StyleToggle
+      icon={Bold}
+      key="B"
+      {editorRef}
+      getActive={(editor) => editor?.isActive("bold")}
+      onEnable={({ editor }) => {
+        editor.chain().focus().setBold().run();
+      }}
+      onDisable={({ editor }: { editor: Editor }) => {
+        editor.chain().focus().unsetBold().run();
+      }}
+    >
+      Bold
+    </StyleToggle>
+    <StyleToggle
+      icon={Italic}
+      key="I"
+      {editorRef}
+      getActive={(editor) => editor?.isActive("italic")}
+      onEnable={({ editor }) => {
+        editor.chain().focus().setItalic().run();
+      }}
+      onDisable={({ editor }: { editor: Editor }) => {
+        editor.chain().focus().unsetItalic().run();
+      }}
+    >
+      Italic
+    </StyleToggle>
+    <StyleToggle
+      icon={Strikethrough}
+      key="X"
+      shift
+      {editorRef}
+      getActive={(editor) => editor?.isActive("strike")}
+      onEnable={({ editor }) => {
+        editor.chain().focus().setStrike().run();
+      }}
+      onDisable={({ editor }: { editor: Editor }) => {
+        editor.chain().focus().unsetStrike().run();
+      }}
+    >
+      Strikethrough
+    </StyleToggle>
+    <Link {editorRef} />
+    <Separator orientation="vertical" class="my-2 shrink-0" />
+    <StyleToggle
+      icon={List}
+      key="8"
+      shift
+      {editorRef}
+      getActive={(editor) => editor?.isActive("bulletList")}
+      onToggle={({ editor }) => {
+        editor.chain().focus().toggleBulletList().run();
+      }}
+      >List</StyleToggle
+    >
+    <StyleToggle
+      icon={ListOrdered}
+      command
+      shift
+      key="7"
+      {editorRef}
+      getActive={(editor) => editor?.isActive("orderedList")}
+      onToggle={({ editor }) => {
+        editor.chain().focus().toggleOrderedList().run();
+      }}
+    >
+      Numbered List
+    </StyleToggle>
+    <StyleToggle
+      icon={Code}
+      command
+      shift
+      key="C"
+      {editorRef}
+      getActive={(editor) => editor?.isActive("code")}
+      onEnable={({ editor }) => {
+        editor.chain().focus().setCode().run();
+      }}
+      onDisable={({ editor }: { editor: Editor }) => {
+        editor.chain().focus().unsetCode().run();
+      }}
+    >
+      Code
+    </StyleToggle>
+    <StyleToggle
+      icon={CodeSquare}
+      command
+      option
+      shift
+      key="C"
+      {editorRef}
+      getActive={(editor) => editor?.isActive("codeBlock")}
+      onToggle={({ editor }) => {
+        editor.chain().focus().toggleCodeBlock().run();
+      }}
+    >
+      Code Block
+    </StyleToggle>
+  </div>
 </div>
