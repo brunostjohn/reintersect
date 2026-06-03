@@ -13,6 +13,8 @@
   import { getSvelteExtensions } from "./extensions";
   import { splitter } from "./stateOriginSplitter.svelte";
 
+  type Props = TiptapProps & Omit<HTMLAttributes<HTMLDivElement>, "autofocus">;
+
   let {
     class: className,
     autofocus = false,
@@ -35,7 +37,7 @@
     disableLinkBubbleMenu = false,
     saveKey,
     ...rest
-  }: TiptapProps & Omit<HTMLAttributes<HTMLDivElement>, "autofocus"> = $props();
+  }: Props = $props();
 
   let editor: Editor | null = $state.raw(null);
   const isPhone = new IsPhone();
@@ -64,6 +66,9 @@
   });
 
   let editorContainer: HTMLDivElement | null = $state(null);
+
+  const getBubbleMenuAppendTarget = () =>
+    editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
 
   export const focusEditor = (pos: "start" | "end" | undefined = undefined) => {
     editor?.commands.focus(pos);
@@ -152,6 +157,7 @@
       {editor}
       onlyText
       pluginKey="formatBubbleMenu"
+      appendTo={getBubbleMenuAppendTarget}
       options={{ strategy: "fixed" }}
     >
       <BubbleMenu {editor} />
@@ -159,7 +165,7 @@
   {/if}
 
   {#if editable && editor && !disableLinkBubbleMenu && !isPhone.current}
-    <LinkBubbleMenu {editor} />
+    <LinkBubbleMenu {editor} appendTo={getBubbleMenuAppendTarget} />
   {/if}
 
   <div

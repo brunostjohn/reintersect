@@ -5,9 +5,10 @@
 
   interface Props {
     editor: Editor;
+    appendTo?: HTMLElement | (() => HTMLElement);
   }
 
-  const { editor }: Props = $props();
+  const { editor, appendTo }: Props = $props();
 
   let menuRange = $state<{ from: number; to: number } | null>(null);
 
@@ -119,6 +120,6 @@
   };
 </script>
 
-<BubbleMenuWrapper {editor} {shouldShow} pluginKey="linkBubbleMenu">
+<BubbleMenuWrapper {editor} {shouldShow} {appendTo} pluginKey="linkBubbleMenu">
   <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={linkUrl} onSave={onSetLink} />
 </BubbleMenuWrapper>

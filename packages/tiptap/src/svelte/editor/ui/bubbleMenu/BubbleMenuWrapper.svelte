@@ -146,6 +146,7 @@
     const element = menuElement;
     element.style.position = "absolute";
     element.style.visibility = "hidden";
+    element.style.zIndex = "1000";
     element.dataset.tiptapBubbleMenu = String(pluginKey);
     const tabIndexObserver = keepElementUntabbable(element);
     tabIndexObserver.observe(element, { attributeFilter: ["tabindex"] });

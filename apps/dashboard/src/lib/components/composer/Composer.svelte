@@ -31,7 +31,6 @@
   const isPhone = new IsPhone();
   const auth = useAuthContext();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
-
   const handleInitTasks = async () => {
     await tick();
     await tick();
@@ -276,9 +275,7 @@
   </Drawer.Root>
 {:else}
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-    <Dialog.Content
-      class="top-[50%] w-[70%] max-w-screen-xl overflow-x-hidden sm:rounded-xl lg:w-[64rem]"
-    >
+    <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
       {@render composerContent(false)}
     </Dialog.Content>
   </Dialog.Root>
