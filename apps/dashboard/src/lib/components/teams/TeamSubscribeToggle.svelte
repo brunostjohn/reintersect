@@ -4,7 +4,6 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Tooltip } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory, testIdProps } from "$lib/utils";
 
@@ -13,8 +12,6 @@
   }
 
   const { teamSlug }: Props = $props();
-
-  const auth = useAuthContext();
 
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
 
@@ -29,13 +26,11 @@
       ? z.mutate(
           mutators.teamMember.unsubscribe({
             teamSlug,
-            memberId: auth.memberId,
           }),
         )
       : z.mutate(
           mutators.teamMember.subscribe({
             teamSlug,
-            memberId: auth.memberId,
           }),
         );
 

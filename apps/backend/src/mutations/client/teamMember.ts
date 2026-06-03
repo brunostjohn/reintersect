@@ -340,10 +340,9 @@ export const teamMemberClientMutators = {
   subscribe: defineEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
-      memberId: Schema.String,
     }),
     Effect.fn("teamMember.subscribe.client")(function* ({
-      args: { teamSlug, memberId: subscribedMemberId },
+      args: { teamSlug },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -351,7 +350,7 @@ export const teamMemberClientMutators = {
       const teamMember = yield* tx
         .run(
           builder.teamMember
-            .where("memberId", "=", subscribedMemberId)
+            .where("memberId", "=", memberId)
             .where("disabled", "=", false)
             .whereExists("team", (q) => q.where("slug", "=", teamSlug).where("orgId", "=", orgId))
             .whereExists("member", (q) =>
@@ -374,10 +373,9 @@ export const teamMemberClientMutators = {
   unsubscribe: defineEffectMutator(
     Schema.Struct({
       teamSlug: Schema.String,
-      memberId: Schema.String,
     }),
     Effect.fn("teamMember.unsubscribe.client")(function* ({
-      args: { teamSlug, memberId: unsubscribedMemberId },
+      args: { teamSlug },
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
@@ -385,7 +383,7 @@ export const teamMemberClientMutators = {
       const teamMember = yield* tx
         .run(
           builder.teamMember
-            .where("memberId", "=", unsubscribedMemberId)
+            .where("memberId", "=", memberId)
             .where("disabled", "=", false)
             .whereExists("team", (q) => q.where("slug", "=", teamSlug).where("orgId", "=", orgId))
             .whereExists("member", (q) =>

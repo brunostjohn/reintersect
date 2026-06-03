@@ -8,7 +8,6 @@
   import { Dropdown, Tooltip } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
@@ -21,7 +20,6 @@
 
   const { slug, onLeaveRequest }: Props = $props();
 
-  const auth = useAuthContext();
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
 
@@ -36,8 +34,8 @@
     event.stopPropagation();
 
     const { client, server } = subscribed
-      ? z.mutate(mutators.teamMember.unsubscribe({ teamSlug: slug, memberId: auth.memberId }))
-      : z.mutate(mutators.teamMember.subscribe({ teamSlug: slug, memberId: auth.memberId }));
+      ? z.mutate(mutators.teamMember.unsubscribe({ teamSlug: slug }))
+      : z.mutate(mutators.teamMember.subscribe({ teamSlug: slug }));
 
     try {
       await client;
