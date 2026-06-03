@@ -35,6 +35,36 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 
 `src/lib/components/index.ts` exports auth guard/context, logo/signature components, FeatureBase/Intercom wrappers, and avatar wrappers.
 
+## Frontend analytics
+
+`src/lib/analytics` wraps PostHog for the dashboard. Import `analytics` from `$lib/analytics` and call `analytics.capture("event_name", properties)`. Event names and payloads are typed by `FrontendAnalyticsEventProperties` in `src/lib/analytics/types.ts`, so the type checker rejects unknown events or wrong-shaped properties. Add a new key to that interface before instrumenting a new event.
+
+```svelte
+<script lang="ts">
+  import { analytics } from "$lib/analytics";
+
+  analytics.capture("composer_opened", {
+    entrypoint: "sidebar",
+    circle_id: circleId,
+  });
+</script>
+```
+
+Current event groups:
+
+| Group | Events | When it fires |
+| --- | --- | --- |
+| Composer | `composer_opened`, `composer_abandoned`, `post_create_failed` | User opens or abandons the post composer, or post creation errors. |
+| Reactions | `post_reaction_selected`, `comment_reaction_selected` | Reaction added or removed from a chip or picker. |
+| Search | `search_performed`, `empty_state_shown` (`kind: "search_results"`) | Search runs; empty-state event fires when the query returns no hits. |
+| Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
+| Auth | `auth_guard_redirected` | `AuthGuard` redirects with `reason`, `target_path`, and optional `source_path`. |
+| Connection warnings | `zero_closed_shown`, `zero_error_shown`, `zero_offline_shown` | Sidebar surfaces a Zero connection warning. |
+| Billing warnings | `past_due_banner_shown` | Past-due banner renders in the sidebar. |
+| Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
+
+Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details.
+
 ## FeatureBase integration
 
 `src/lib/components/FeatureBase.svelte` initializes the Featurebase SDK through the `featurebase-js` npm package (no third-party `<script>` tag). It runs inside the authenticated `(app)` layout and:

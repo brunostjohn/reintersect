@@ -56,6 +56,8 @@ The service adds standard backend properties, maps `orgId` to `workspace_id`, ma
 
 Use `PosthogService` as the low-level transport only. `AnalyticsService` owns product event names and subject/session handling.
 
+Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
+
 ## Client services
 
 `src/clientServices/zeroTxn.ts` defines `TransactionService`, which wraps Zero transaction CRUD operations in Effect APIs and spans. Client and server mutators use this service.
