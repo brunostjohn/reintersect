@@ -6,11 +6,7 @@ import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
 import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
 import { generateHeading, summarizeReplies } from "@/notifications/postReply.utils";
-import {
-  CreatePostDeleteKey,
-  CreateReplyDeleteKey,
-  CreateTeamDeleteKey,
-} from "@/notifications/utils";
+import { NotificationKeys } from "@/notifications/utils";
 
 export const PostReplyNotification = createNotification({
   id: "new-post-reply",
@@ -141,10 +137,11 @@ export const PostReplyNotification = createNotification({
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
       deleteKeys: [
-        CreateTeamDeleteKey(reply.post.team.id),
-        CreatePostDeleteKey(reply.post.id),
-        CreateReplyDeleteKey(replyId),
+        NotificationKeys.team(reply.post.team.id),
+        NotificationKeys.post(reply.post.id),
+        NotificationKeys.reply(replyId),
       ],
+      readKeys: [NotificationKeys.post(reply.post.id)],
       data: {
         circleId: reply.post.team.id,
         workflow: "new-post-reply",
@@ -241,7 +238,8 @@ export const PostReplyNotification = createNotification({
       tags: ["circles", "posts"],
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
       // Can't directly delete by reply here because it's a digested notification
-      deleteKeys: [CreateTeamDeleteKey(post.team.id), CreatePostDeleteKey(post.id)],
+      deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(post.id)],
+      readKeys: [NotificationKeys.post(post.id)],
       data: {
         circleId: post.team.id,
         workflow: "new-post-reply",

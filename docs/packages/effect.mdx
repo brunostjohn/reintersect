@@ -16,6 +16,12 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/utils`
 - `@reintersect/effect/test`
 
+## Schemas
+
+`@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.
+
+`NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, and `reply::<replyId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
+
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.

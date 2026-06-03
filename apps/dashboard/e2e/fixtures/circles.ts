@@ -221,10 +221,20 @@ interface SubscribeToCircleOptions {
 
 export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions) => {
   await expect(page).toHaveURL(`/circles/${slug}`);
-  const btn = page.getByRole("button", { name: "Subscribe to circle" });
-  await expect(btn).toBeVisible();
-  await btn.click();
-  await expect(page.getByRole("button", { name: "Unsubscribe from circle" })).toBeVisible();
+  await expect(page.locator("#team-wrapper")).toBeVisible({ timeout: 30_000 });
+
+  await page.locator("#team-wrapper").getByRole("button", { name: "More actions" }).click();
+
+  const subscribeMenuItem = page.getByRole("menuitem", { name: "Subscribe" });
+  const unsubscribeMenuItem = page.getByRole("menuitem", { name: "Unsubscribe" });
+
+  await expect(subscribeMenuItem.or(unsubscribeMenuItem)).toBeVisible({ timeout: 10_000 });
+
+  if (await subscribeMenuItem.isVisible()) {
+    await subscribeMenuItem.click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
 
   // Wait for Zero to sync
   await page.waitForTimeout(1000);

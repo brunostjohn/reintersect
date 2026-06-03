@@ -1,7 +1,7 @@
+import type { NotificationKey } from "@reintersect/effect/schema";
 import type { Effect, Schema } from "effect";
 import type { ParseError } from "effect/ParseResult";
 import type { LayersProvidedByMainLive } from "@/layers";
-import type { NotificationDeleteKeys } from "@/notifications/utils";
 
 export interface Notification {
   primaryAction?:
@@ -17,7 +17,8 @@ export interface Notification {
       }
     | undefined;
   tags: string[];
-  deleteKeys: NotificationDeleteKeys[];
+  deleteKeys: NotificationKey[];
+  readKeys: NotificationKey[];
   subject: string;
   body: string;
   redirectUrl?: string;

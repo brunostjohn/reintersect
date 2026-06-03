@@ -23,6 +23,7 @@ model Notification {
   secondaryActionUrl         String?
   tags                       String[]
   deleteKeys                 String[]   @default([])
+  readKeys                   String[]   @default([])
   data                       Json
   redirectUrl                String?
   notificationType           String
@@ -30,4 +31,5 @@ model Notification {
   @@index([memberId, isRead, isArchived, createdAt(sort: Desc)])
   @@index([memberId, isArchived, createdAt(sort: Desc)])
   @@index([deleteKeys], type: Gin)
+  @@index([readKeys], type: Gin)
 }

@@ -2,6 +2,7 @@
   import type { PageProps } from "./$types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { queries } from "@reintersect/backend/zero";
+  import { NotificationKeys } from "@reintersect/effect/schema";
   import {
     MessageBoardEmptyState,
     MessageBoardPostPreview,
@@ -9,11 +10,15 @@
     PostPreviewSkeleton,
   } from "$lib/components/teams";
   import { useZeroQuery, ZeroVirtualizer } from "$lib/components/zero";
-  import { useTitle } from "$lib/hooks";
+  import { useNotificationRead, useTitle } from "$lib/hooks";
 
   const { data }: PageProps = $props();
 
   const teamQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+
+  useNotificationRead(() =>
+    teamQuery.current?.id ? NotificationKeys.team(teamQuery.current.id) : undefined,
+  );
 
   useTitle((titleStore) => {
     if (teamQuery.current?.emoji && teamQuery.current?.name) {

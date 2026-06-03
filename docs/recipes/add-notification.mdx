@@ -10,7 +10,7 @@ Notifications must be correct about recipients and durable enough for both realt
     Identify the actor, target entity, workspace, and recipients.
   </Step>
   <Step title="Persist notification records">
-    Create records in the same transaction as the product event when consistency matters.
+    Create records in the same transaction as the product event when consistency matters. Set `deleteKeys` for cascade cleanup and `readKeys` for auto-read destinations.
   </Step>
   <Step title="Deliver realtime updates">
     Fan out only to authorized recipients.
@@ -34,10 +34,28 @@ Notifications must be correct about recipients and durable enough for both realt
 
 Realtime fanout publishes to `reintersect::notifications::{memberId}` and streams through `/wsrpc/notifications`.
 
+## Keys
+
+Use `NotificationKeys` from `@reintersect/effect/schema` for both `deleteKeys` and `readKeys`.
+
+```ts
+return {
+  tags: ["circles", "posts"],
+  deleteKeys: [NotificationKeys.team(teamId), NotificationKeys.post(postId)],
+  readKeys: [NotificationKeys.post(postId)],
+  subject: "New conversation",
+  body: "...",
+  data: { circleId: teamId, postId },
+};
+```
+
+Do not copy every `deleteKey` into `readKeys`. `deleteKeys` are cascade semantics; `readKeys` are destination semantics. A post notification may be deleted when its circle is deleted, but it is read only when the post conversation opens.
+
 ## Checklist
 
 - Notification type is named consistently.
 - Recipient query is authorization-safe.
 - Digest rendering has enough context.
+- `readKeys` is explicit. Use `[]` only when no destination should auto-read it.
 - UI can render the notification state.
 - Tests cover at least one non-recipient.

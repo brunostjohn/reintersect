@@ -81,7 +81,9 @@ export const makePost = async ({
     await confirmDeleteButton.click();
 
     await expect(page).toHaveURL(`/circles/${circle}`, { timeout: 10_000 });
-    await expect(page.getByText(title)).not.toBeVisible();
+    await expect(
+      page.locator("svelte=MessageBoardPostPreview").filter({ hasText: title }),
+    ).toHaveCount(0, { timeout: 30_000 });
   };
 
   return { title, deletePost, postUrl };

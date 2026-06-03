@@ -7,11 +7,7 @@ import { Array, Effect, pipe, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
 import { generateHeading } from "@/notifications/postReply.utils";
 import { summarizeSubReplies } from "@/notifications/postSubReply.utils";
-import {
-  CreatePostDeleteKey,
-  CreateReplyDeleteKey,
-  CreateTeamDeleteKey,
-} from "@/notifications/utils";
+import { NotificationKeys } from "@/notifications/utils";
 
 export const PostSubReplyNotification = createNotification({
   id: "new-post-subreply",
@@ -140,11 +136,12 @@ export const PostSubReplyNotification = createNotification({
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
       deleteKeys: [
-        CreateTeamDeleteKey(reply.post.team.id),
-        CreatePostDeleteKey(reply.post.id),
-        CreateReplyDeleteKey(reply.repliesToId!),
-        CreateReplyDeleteKey(replyId),
+        NotificationKeys.team(reply.post.team.id),
+        NotificationKeys.post(reply.post.id),
+        NotificationKeys.reply(reply.repliesToId!),
+        NotificationKeys.reply(replyId),
       ],
+      readKeys: [NotificationKeys.post(reply.post.id)],
       data: {
         circleId: reply.post.team.id,
         workflow: "new-post-subreply",
@@ -259,10 +256,11 @@ export const PostSubReplyNotification = createNotification({
       redirectUrl: `${appUrl}/circles/${post.team.slug}/conversation/${post.id}`,
       // Can't directly delete by sub-reply here because it's a digested notification,
       deleteKeys: [
-        CreateTeamDeleteKey(post.team.id),
-        CreatePostDeleteKey(post.id),
-        CreateReplyDeleteKey(repliesToId),
+        NotificationKeys.team(post.team.id),
+        NotificationKeys.post(post.id),
+        NotificationKeys.reply(repliesToId),
       ],
+      readKeys: [NotificationKeys.post(post.id)],
       data: {
         circleId: post.team.id,
         workflow: "new-post-subreply",

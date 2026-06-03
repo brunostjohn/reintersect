@@ -760,6 +760,7 @@ export const seed = async (db: PrismaClient) => {
     let data: object;
     let redirectUrl: string;
     let deleteKeys: string[];
+    let readKeys: string[];
 
     switch (notifType) {
       case "new-circle-post":
@@ -767,6 +768,7 @@ export const seed = async (db: PrismaClient) => {
         body = `Notification ${i}: new post in ${circle.name}.`;
         tags = ["circles", "posts"];
         deleteKeys = [`team::${circle.id}`, `post::${postId}`];
+        readKeys = [`post::${postId}`];
         data = {
           circleId: circle.id,
           circleName: circle.name,
@@ -782,6 +784,7 @@ export const seed = async (db: PrismaClient) => {
         body = `${actor.firstName}: Notification ${i} reply content.`;
         tags = ["circles", "posts"];
         deleteKeys = [`team::${circle.id}`, `post::${postId}`];
+        readKeys = [`post::${postId}`];
         data = {
           circleId: circle.id,
           workflow: "new-post-reply",
@@ -801,6 +804,7 @@ export const seed = async (db: PrismaClient) => {
         body = `You've been added to the circle ${circle.name}.`;
         tags = ["circles"];
         deleteKeys = [`team::${circle.id}`, `team::${circle.id}::member::${recipientId}`];
+        readKeys = [`team::${circle.id}`];
         data = {
           circleId: circle.id,
           circleName: circle.name,
@@ -815,6 +819,7 @@ export const seed = async (db: PrismaClient) => {
         body = `Notification ${i}: sub-reply content.`;
         tags = ["circles", "posts"];
         deleteKeys = [`team::${circle.id}`, `post::${postId}`, `reply::${commentId}`];
+        readKeys = [`post::${postId}`];
         data = {
           circleId: circle.id,
           workflow: "new-post-subreply",
@@ -840,6 +845,7 @@ export const seed = async (db: PrismaClient) => {
       readAt: isRead ? notifTime : null,
       tags,
       deleteKeys,
+      readKeys,
       data,
       redirectUrl,
       notificationType: notifType,

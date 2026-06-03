@@ -1,5 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { Effect, Option, Schema } from "effect";
+import { NotificationKeySchema } from "@reintersect/effect/schema";
+import { Array, Effect, Option, pipe, Schema } from "effect";
 import { builder } from "@/zero/builder";
 import { defineEffectMutator } from "@/zero/effect/client";
 
@@ -19,7 +20,34 @@ export const notificationsClientMutators = {
         .run(builder.notification.where("id", "=", id).where("memberId", "=", memberId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
-      yield* tx.mutate.notification.update({ id, isRead });
+      yield* tx.mutate.notification.update({ id, isRead, readAt: isRead ? Date.now() : null });
+    }),
+  ),
+  markReadByReadKey: defineEffectMutator(
+    Schema.Struct({
+      readKey: NotificationKeySchema,
+    }),
+    Effect.fn("notifications.markReadByReadKey.client")(function* ({ args: { readKey }, ctx }) {
+      const tx = yield* TransactionService;
+
+      const notifications = yield* tx.run(
+        builder.notification
+          .where("memberId", "=", ctx.memberId)
+          .where("isRead", "=", false)
+          .where("isArchived", "=", false)
+          .where("isSnoozed", "=", false),
+      );
+
+      const readAt = Date.now();
+      const matchingNotifications = pipe(
+        notifications,
+        Array.filter((notification) => notification.readKeys.includes(readKey)),
+        Array.map(({ id }) => ({ id, isRead: true, readAt })),
+      );
+
+      if (matchingNotifications.length > 0) {
+        yield* tx.mutate.notification.updateMany(matchingNotifications);
+      }
     }),
   ),
   changeArchivedStatus: defineEffectMutator(

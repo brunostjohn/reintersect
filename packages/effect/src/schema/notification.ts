@@ -1,4 +1,7 @@
 import { Schema } from "effect";
+import { NotificationKeySchema } from "./notificationKeys";
+
+const NotificationDate = Schema.Union(Schema.Date, Schema.DateFromSelf);
 
 export const NotificationSchema = Schema.Struct({
   id: Schema.String,
@@ -8,20 +11,21 @@ export const NotificationSchema = Schema.Struct({
   isRead: Schema.Boolean,
   isArchived: Schema.Boolean,
   isSnoozed: Schema.Boolean,
-  snoozedUntil: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
-  deliveredAt: Schema.Array(Schema.Date),
-  createdAt: Schema.Date,
-  updatedAt: Schema.Date,
-  readAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
-  firstSeenAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
-  archivedAt: Schema.optional(Schema.Union(Schema.Date, Schema.Null)),
+  snoozedUntil: Schema.optional(Schema.Union(NotificationDate, Schema.Null)),
+  deliveredAt: Schema.Array(NotificationDate),
+  createdAt: NotificationDate,
+  updatedAt: NotificationDate,
+  readAt: Schema.optional(Schema.Union(NotificationDate, Schema.Null)),
+  firstSeenAt: Schema.optional(Schema.Union(NotificationDate, Schema.Null)),
+  archivedAt: Schema.optional(Schema.Union(NotificationDate, Schema.Null)),
   avatar: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   primaryActionLabel: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   primaryActionUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   secondaryActionLabel: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   secondaryActionUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   tags: Schema.Array(Schema.String),
-  deleteKeys: Schema.Array(Schema.String),
+  deleteKeys: Schema.Array(NotificationKeySchema),
+  readKeys: Schema.Array(NotificationKeySchema),
   data: Schema.Any,
   redirectUrl: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   notificationType: Schema.String,

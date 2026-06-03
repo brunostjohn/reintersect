@@ -3,7 +3,7 @@ import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
-import { CreatePostDeleteKey, CreateTeamDeleteKey } from "@/notifications/utils";
+import { NotificationKeys } from "@/notifications/utils";
 
 export const NewPostNotification = createNotification({
   id: "new-circle-post",
@@ -61,7 +61,8 @@ export const NewPostNotification = createNotification({
 
     return {
       tags: ["circles", "posts"],
-      deleteKeys: [CreateTeamDeleteKey(post.team.id), CreatePostDeleteKey(postId)],
+      deleteKeys: [NotificationKeys.team(post.team.id), NotificationKeys.post(postId)],
+      readKeys: [NotificationKeys.post(postId)],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
       avatar: yield* getFile({ key: post.author.user.image }),

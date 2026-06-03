@@ -41,9 +41,23 @@ The `Notifications` service in `apps/background-jobs/src/exports/services/notifi
 
 The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationSchema` with `superjson`, and emits a stream mailbox to connected clients.
 
+## Notification keys
+
+Notification definitions use shared `NotificationKeys` from `@reintersect/effect/schema` to describe the domain scope a notification belongs to. The same key string can appear in different fields when the scope is the same.
+
+| Field | Meaning |
+| --- | --- |
+| `deleteKeys` | Cascade deletion scopes. Delete notifications when the referenced team, member, post, or reply is removed. |
+| `readKeys` | Auto-read destination scopes. Mark unread notifications read when the user opens the matching destination. |
+
+Set `readKeys` explicitly on every notification definition. Use `[]` only when no page or destination should auto-read the notification.
+
+Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the conversation page is the read boundary.
+
 ## Implementation rules
 
 - Use the notification skill patterns when adding notification types.
 - Keep notification creation inside the same transactional boundary as the product event when correctness depends on it.
+- Keep `readKeys` narrower than `deleteKeys` when cascade deletion is broader than the destination. Opening a circle should not mark post notifications read.
 - Add tests for recipient selection and visibility.
 - Update `/recipes/add-notification` when the workflow changes.

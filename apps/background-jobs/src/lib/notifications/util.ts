@@ -1,10 +1,11 @@
+import type { NotificationKey } from "@reintersect/effect/schema";
 import type { ChainableCommander, Cluster, Redis } from "ioredis";
-import type { NotificationDeleteKeys } from "@/notifications/utils";
 import type { DigestOptions, Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { NotificationSchema } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
+import { captureException } from "@sentry/bun";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
 import { NotificationsOnWorker } from "@/services";
@@ -47,6 +48,9 @@ export const digestArrayKey = (memberId: string, digestKey: string) =>
   `reintersect::digests::{${digestKey}::${memberId}}`;
 export const digestDateTimeKey = (memberId: string, digestKey: string) =>
   `reintersect::digests::{${digestKey}::${memberId}}::datetime`;
+
+export const serializeNotification = (notification: unknown) =>
+  stringify(Schema.decodeUnknownSync(NotificationSchema)(notification));
 
 export const checkIfHasDigestKeySingle = (
   digestKey: string,
@@ -94,6 +98,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     secondaryAction,
     tags,
     deleteKeys,
+    readKeys,
   }: Notification & { notificationType: string },
   txn?: ChainableCommander,
 ) {
@@ -110,6 +115,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
         avatar,
         redirectUrl,
         deleteKeys,
+        readKeys,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         data: data as any,
         notificationType,
@@ -124,14 +130,24 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 
   const pipeline = txn ?? redis.getConnection.pipeline();
 
-  pipe(
-    notifications,
-    Array.forEach(
-      (notification) =>
-        void pipeline.publish(
+  yield* Effect.forEach(notifications, (notification) =>
+    Effect.try({
+      try: () =>
+        pipeline.publish(
           notificationKey(notification.memberId),
-          stringify(Schema.encodeSync(NotificationSchema)(notification)),
+          serializeNotification(notification),
         ),
+      catch: (error) => {
+        captureException(error);
+        return error;
+      },
+    }).pipe(
+      Effect.catchAll((cause) =>
+        Effect.logError("Failed to serialize notification for publish", {
+          cause,
+          notificationId: notification.id,
+        }),
+      ),
     ),
   );
 
@@ -139,7 +155,7 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
 });
 
 export const deleteNotificationsByDeleteKey = Effect.fn("deleteNotificationsByDeleteKey")(
-  function* (deleteKey: NotificationDeleteKeys) {
+  function* (deleteKey: NotificationKey) {
     const db = yield* PrismaService;
     const notifications = yield* db.notification.findMany({
       where: {

@@ -7,6 +7,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { NotificationKeys } from "@reintersect/effect/schema";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "@/__test__";
@@ -48,6 +49,49 @@ describe("[zero.client] notifications.changeReadStatus", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(updatedNotification.isRead).toBe(true);
+        expect(updatedNotification.readAt).toBeInstanceOf(Date);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should clear readAt when marking unread",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const notification = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Test notification",
+            isRead: true,
+            readAt: new Date(),
+            isArchived: false,
+            data: {},
+            notificationType: "test",
+          },
+        });
+
+        const mutatorResult = yield* runMutator(notificationsClientMutators.changeReadStatus, {
+          args: { id: notification.id, isRead: false },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedNotification = yield* db.notification
+          .findFirst({
+            where: { id: notification.id },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedNotification.isRead).toBe(false);
+        expect(updatedNotification.readAt).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -80,6 +124,120 @@ describe("[zero.client] notifications.changeReadStatus", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] notifications.markReadByReadKey", () => {
+  it.effect(
+    "should mark only current member's unread, unarchived, unsnoozed notifications",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const readKey = NotificationKeys.post("post-id");
+
+        const ownNotification = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Own notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            readKeys: [readKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+        const otherMemberNotification = yield* db.notification.create({
+          data: {
+            memberId: FABIA_MEMBER_ID,
+            body: "Other notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: false,
+            readKeys: [readKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+        const archivedNotification = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Archived notification",
+            isRead: false,
+            isArchived: true,
+            isSnoozed: false,
+            readKeys: [readKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+        const snoozedNotification = yield* db.notification.create({
+          data: {
+            memberId: BRUNO_MEMBER_ID,
+            body: "Snoozed notification",
+            isRead: false,
+            isArchived: false,
+            isSnoozed: true,
+            readKeys: [readKey],
+            data: {},
+            notificationType: "test",
+          },
+        });
+
+        const mutatorResult = yield* runMutator(notificationsClientMutators.markReadByReadKey, {
+          args: { readKey },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const notifications = yield* db.notification.findMany({
+          where: {
+            id: {
+              in: [
+                ownNotification.id,
+                otherMemberNotification.id,
+                archivedNotification.id,
+                snoozedNotification.id,
+              ],
+            },
+          },
+          orderBy: { id: "asc" },
+        });
+
+        const byId = new Map(notifications.map((notification) => [notification.id, notification]));
+
+        expect(byId.get(ownNotification.id)?.isRead).toBe(true);
+        expect(byId.get(ownNotification.id)?.readAt).toBeInstanceOf(Date);
+        expect(byId.get(otherMemberNotification.id)?.isRead).toBe(false);
+        expect(byId.get(archivedNotification.id)?.isRead).toBe(false);
+        expect(byId.get(snoozedNotification.id)?.isRead).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should succeed as a no-op when no notifications match",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(notificationsClientMutators.markReadByReadKey, {
+          args: { readKey: NotificationKeys.post("post-id") },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
