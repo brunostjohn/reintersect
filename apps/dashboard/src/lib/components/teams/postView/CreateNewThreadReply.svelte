@@ -5,7 +5,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators } from "@reintersect/backend/zero";
-  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
+  import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
@@ -21,7 +21,7 @@
 
   const { reply, class: className, ...rest }: Props = $props();
 
-  let editorRef: Tiptap | null = $state.raw(null);
+  let editorRef: TiptapHandle | null = $state.raw(null);
   let isFocused = $state(false);
   const z = useZero();
 
@@ -80,6 +80,7 @@
         isFocused = focus;
       }}
       onContentChange={updateReadyToSend}
+      autofocus
       bind:this={editorRef}
     />
     <CreateNewThreadReplyActions onSend={handleSend} onAttachFile={attachFile} {readyToSend} />

@@ -6,7 +6,7 @@
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
-  import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
+  import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, Drawer, IsPhone, ScrollArea } from "@reintersect/ui";
   import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
@@ -32,9 +32,12 @@
   const auth = useAuthContext();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
   const handleInitTasks = async () => {
+    // waiting one tick for the dialog to be mounted
     await tick();
-    await tick();
-    await tick();
+
+    if (!(titleEditorRef && editorRef)) return;
+
+    await Promise.all([titleEditorRef.waitUntilReady(), editorRef.waitUntilReady()]);
 
     if (composerState.resetOnNextOpen) {
       composerState.resetOnNextOpen = false;
@@ -43,14 +46,10 @@
       selectedTeam.current = null;
     }
 
-    await tick();
-
     if (composerTeam.team) {
       selectedTeam.current = composerTeam.team;
       composerTeam.team = null;
     }
-
-    await tick();
 
     if (selectedCircle && !titleEditorRef?.isContentEmpty()) {
       editorRef?.focusEditor();
@@ -128,8 +127,8 @@
     return () => composerState.unsubscribe(handleComposerStateChange);
   });
 
-  let editorRef: Tiptap | null = $state(null);
-  let titleEditorRef: ReturnType<typeof Tiptap> | null = $state(null);
+  let editorRef: TiptapHandle | null = $state(null);
+  let titleEditorRef: TiptapHandle | null = $state(null);
 
   let titleContent = $state<JSONContent | null>(null);
   let content = $state<JSONContent | null>(null);

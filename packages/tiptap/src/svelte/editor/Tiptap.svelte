@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { JSONContent } from "@tiptap/core";
+  import type { JSONContent, Editor as TiptapEditor } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapProps } from "./types";
   import { cn, IsPhone } from "@reintersect/ui";
@@ -40,6 +40,10 @@
   }: Props = $props();
 
   let editor: Editor | null = $state.raw(null);
+  let resolveReady: (editor: TiptapEditor) => void = () => {};
+  const ready = new Promise<TiptapEditor>((resolve) => {
+    resolveReady = resolve;
+  });
   const isPhone = new IsPhone();
 
   const { set: editorSetContent } = splitter({
@@ -83,6 +87,7 @@
   export const setContent = (content: JSONContent) => editor?.commands.setContent(content);
   export const clearContent = () => editor?.commands.setContent("");
   export const get = () => editor;
+  export const waitUntilReady = () => (editor ? Promise.resolve(editor) : ready);
   export const isActive = (name: string) => editor?.isActive(name);
   export const isEmpty = () => editor?.isEmpty;
   export const getEditorId = () => editorId;
@@ -138,11 +143,17 @@
         },
       });
 
-      if (json) {
-        editor?.commands.setContent(json);
-      } else if (persistedContent) {
-        editor?.commands.setContent(persistedContent.current);
+      if (saveKey && !persistedContent) {
+        persistedContent = new PersistedState(`drafts::${saveKey}`, null);
       }
+
+      if (json) {
+        editor.commands.setContent(json);
+      } else if (persistedContent) {
+        editor.commands.setContent(persistedContent.current);
+      }
+
+      resolveReady(editor);
     });
 
     return () => {

@@ -4,7 +4,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
@@ -34,15 +34,10 @@
     reply,
   }));
 
-  const handleReplyClick = async () => {
+  const handleReplyClick = () => {
     if (!openWriteThread) {
       openWriteThread = true;
-
-      // doing this because the editor needs a moment for its state updates
-      await tick();
-      await tick();
-      await tick();
-      await tick();
+      return;
     }
 
     replyEditorRef?.focusEditor();

@@ -12,6 +12,7 @@ export interface TiptapHandle {
   setContent: (content: JSONContent) => boolean | undefined;
   clearContent: () => boolean | undefined;
   get: () => TiptapEditor | null;
+  waitUntilReady: () => Promise<TiptapEditor>;
   isActive: (name: string) => boolean | undefined;
   isEmpty: () => boolean | undefined;
   getEditorId: () => string;
