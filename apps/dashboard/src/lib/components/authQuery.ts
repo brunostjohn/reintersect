@@ -87,11 +87,11 @@ export const createAuthQuery = () =>
   createQuery(() =>
     eq.queryOptions({
       queryKey: ["authContext"],
-      // refetchOnWindowFocus: false,
-      // refetchOnReconnect: false,
-      // refetchOnMount: true,
-      refetchIntervalInBackground: true,
-      refetchInterval: 20 * 1000,
+      staleTime: 5 * 60 * 1000,
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchIntervalInBackground: false,
+      refetchInterval: 5 * 60 * 1000,
       queryFn: Effect.fnUntraced(function* () {
         const client = yield* APIClient;
 

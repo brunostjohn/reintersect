@@ -4,6 +4,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { cn, IsTabletOrBelow, Sidebar } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
+  import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -30,6 +31,7 @@
   }
 
   const { children }: Props = $props();
+  const queryClient = useQueryClient();
 
   createHotkey("Shift+N", () => {
     composerState.openFrom({ entrypoint: "keyboard_shortcut" });
@@ -74,6 +76,12 @@
   });
 
   onMount(() => {
+    if (page.url.searchParams.get("subscribed") === "true") {
+      void queryClient
+        .invalidateQueries({ queryKey: ["authContext"] })
+        .then(() => queryClient.refetchQueries({ queryKey: ["authContext"] }));
+    }
+
     const mediaQuery = window.matchMedia("(hover: none) and (pointer: coarse)");
     shouldAutoHideTopbar = mediaQuery.matches;
 
