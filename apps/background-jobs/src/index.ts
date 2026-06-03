@@ -14,7 +14,7 @@ import { MainLive } from "@/layers";
 import { NotificationsLive as NotificationsLiveHandler } from "@/notificationHandler";
 import { RetoolRPCService } from "@/retoolRpc";
 import { AcceptFromWaitlist, AddToWaitlist, GetWaitlist } from "@/rpcs";
-import { NotificationStream, NotificationsOnWorker } from "@/services";
+import { NotificationsOnWorker } from "@/services";
 
 type JobLayers = (typeof jobs)[number]["layer"];
 
@@ -50,7 +50,6 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
 );
 
 const NotificationsLive = NotificationsLiveHandler.pipe(
-  Layer.provide(NotificationStream.Default),
   Layer.provide(MainLive),
   Layer.provide(NotificationsOnWorker.Default),
 );

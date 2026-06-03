@@ -79,7 +79,7 @@ export const teamMemberClientMutators = {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         disabled: false,
-        subscribed: false,
+        subscribed: true,
       });
     }),
   ),
@@ -141,7 +141,7 @@ export const teamMemberClientMutators = {
           createdAt: Date.now(),
           updatedAt: Date.now(),
           disabled: false,
-          subscribed: false,
+          subscribed: true,
         });
       }
     }),
@@ -258,7 +258,6 @@ export const teamMemberClientMutators = {
       yield* tx.mutate.teamMember.update({
         id: teamMember.id,
         disabled: true,
-        subscribed: false,
         role: "member",
         updatedAt: Date.now(),
       });

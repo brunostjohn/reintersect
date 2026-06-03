@@ -8,7 +8,8 @@ import {
 import { zeroDrizzle } from "@reintersect/database/zero/drizzle";
 import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/zero/server";
 import { deferredJobStore } from "@reintersect/effect/utils";
-import { Effect } from "effect";
+import { captureException } from "@sentry/bun";
+import { Cause, Effect } from "effect";
 import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
 import { serverMutators } from "@/mutations/server";
@@ -72,7 +73,21 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
 
           // Transaction committed — run all deferred effects
           yield* Effect.all(
-            deferred.map((effect) => effect.pipe(Effect.catchAllCause(Effect.logWarning))),
+            deferred.map((effect) =>
+              effect.pipe(
+                Effect.catchAllCause((cause) =>
+                  Effect.gen(function* () {
+                    yield* Effect.logError(
+                      "Deferred mutator effect failed after transaction commit",
+                      {
+                        cause,
+                      },
+                    );
+                    yield* captureExceptionBestEffort(Cause.squash(cause));
+                  }),
+                ),
+              ),
+            ),
             { concurrency: "unbounded" },
           );
 
@@ -101,3 +116,11 @@ export class Zero extends Effect.Service<Zero>()("@reintersect/backend/services/
     };
   }),
 }) {}
+
+const captureExceptionBestEffort = (error: unknown) =>
+  Effect.sync(() => captureException(error)).pipe(
+    Effect.asVoid,
+    Effect.catchAllCause((cause) =>
+      Effect.logError("Failed to capture deferred mutator failure", { cause }),
+    ),
+  );

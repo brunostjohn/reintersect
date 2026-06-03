@@ -1,6 +1,7 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
 import type { ChainableCommander, Cluster, Redis } from "ioredis";
 import type { DigestOptions, Notification } from "./types";
+import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { NotificationSchema } from "@reintersect/effect/schema";
@@ -8,7 +9,7 @@ import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
-import { NotificationsOnWorker } from "@/services";
+import { type NotificationQueueData, NotificationsOnWorker } from "@/services";
 
 export const DigestPayloadSchema = Schema.Struct({
   memberId: Schema.String,
@@ -255,20 +256,23 @@ export const scheduleFollowingJobs = Effect.fn("scheduleFollowingJobs")(function
   payload: unknown,
 ) {
   const queue = yield* NotificationsOnWorker;
+  const timestamp = Date.now();
 
   const jobs = pipe(
     memberIds,
     Array.map((memberId) => ({
       name: `${jobId}-${memberId}`,
       data: {
+        id: createId(),
+        jobId,
+        notificationId: jobId,
+        timestamp,
         payload: {
           digestKey: digest.key,
           memberId,
           payload,
         },
-        digestKey: digest.key,
-        memberId,
-      },
+      } satisfies NotificationQueueData,
       opts: {
         delay: getMultiplier(digest.unit) * digest.amount,
         deduplication: {

@@ -1,72 +1,84 @@
-import type { Job } from "bullmq";
-import type { WorkerData } from "@/lib/jobs/types";
-import { Array, Effect, Layer, Sink, Stream } from "effect";
+import type { LayersProvidedByMainLive } from "@/layers";
+import { Array, Effect, Layer, Option } from "effect";
 import { FailedToFindNotificationForJobError } from "@/exports/errors";
-import { NotificationStream } from "@/services";
-import { type AllNotificationPayloadTypes, notifications } from "./notificationsList";
+import {
+  makeNotificationWorker,
+  type NotificationsOnWorker,
+  type QueuedNotificationJob,
+} from "@/services";
+import { notifications } from "./notificationsList";
 
-export const NotificationsLive = Layer.effectDiscard(
+export const NotificationsLive = Layer.scopedDiscard(
   Effect.gen(function* () {
-    const ns = yield* NotificationStream;
-    const stream = yield* ns.getStream;
-
-    const sink = Sink.forEach(
-      Effect.fn("notifications.sink.forEach")(function* (
-        queuedJob: Job<
-          WorkerData<AllNotificationPayloadTypes> & { actorId: string; notificationId: string }
-        >,
-      ) {
-        const {
-          name,
-          data: { actorId, payload },
-        } = queuedJob;
-
-        yield* Effect.logTrace(`running notification job for ${name}`);
-
-        const notification = yield* Array.findFirst(notifications, matchesName(name)).pipe(
-          Effect.onError((cause) =>
-            Effect.gen(function* () {
-              yield* Effect.annotateCurrentSpan({ foundJob: false });
-              yield* Effect.logError(`failed to find notification job with id ${name}`, { cause });
-            }),
-          ),
-        );
-
-        yield* Effect.annotateCurrentSpan({
-          jobId: notification.id,
-          foundJob: true,
-        });
-        yield* Effect.logTrace(`found notification job ${notification.id} for name ${name}`);
-
-        yield* runResolvedJob({
-          job: notification,
-          actorId,
-          name,
-          payload,
-        }).pipe(
-          Effect.catchAll((cause) =>
-            Effect.gen(function* () {
-              yield* Effect.logError(`failed to run notification job ${notification.id}`, {
-                cause,
-              });
-              yield* Effect.annotateCurrentSpan({ failed: true });
-              return yield* Effect.succeed(void 0);
-            }),
-          ),
-          Effect.andThen(() =>
-            Effect.gen(function* () {
-              yield* Effect.logDebug(`successfully ran notification job ${notification.id}`);
-              yield* Effect.annotateCurrentSpan({ success: true });
-              return yield* Effect.succeed(void 0);
-            }),
-          ),
-        );
-      }),
+    yield* makeNotificationWorker<LayersProvidedByMainLive | NotificationsOnWorker>(
+      processQueuedNotificationJob,
     );
-
-    yield* Stream.run(stream, sink);
+    yield* Effect.never;
   }).pipe(Effect.withSpan("notifications.layer")),
 );
+
+export const processQueuedNotificationJob = Effect.fn("notifications.processQueuedJob")(function* (
+  queuedJob: QueuedNotificationJob,
+) {
+  const {
+    name,
+    data: { actorId, payload },
+  } = queuedJob;
+
+  yield* Effect.logTrace(`running notification job for ${name}`);
+
+  const notification = Array.findFirst(notifications, matchesName(name));
+
+  if (Option.isNone(notification)) {
+    yield* logUnknownNotificationJob(
+      queuedJob,
+      new FailedToFindNotificationForJobError({ jobId: name }),
+    );
+    return;
+  }
+
+  const { value: resolvedNotification } = notification;
+
+  yield* Effect.annotateCurrentSpan({
+    jobId: resolvedNotification.id,
+    foundJob: true,
+  });
+  yield* Effect.logTrace(`found notification job ${resolvedNotification.id} for name ${name}`);
+
+  yield* runResolvedJob({
+    job: resolvedNotification,
+    actorId,
+    name,
+    payload,
+  }).pipe(
+    Effect.tapError((cause) =>
+      Effect.gen(function* () {
+        yield* Effect.logError(`failed to run notification job ${resolvedNotification.id}`, {
+          cause,
+        });
+        yield* Effect.annotateCurrentSpan({ failed: true, retryable: true });
+      }),
+    ),
+    Effect.tap(() =>
+      Effect.gen(function* () {
+        yield* Effect.logDebug(`successfully ran notification job ${resolvedNotification.id}`);
+        yield* Effect.annotateCurrentSpan({ success: true });
+      }),
+    ),
+  );
+});
+
+const logUnknownNotificationJob = (queuedJob: QueuedNotificationJob, cause: unknown) =>
+  Effect.gen(function* () {
+    const { name } = queuedJob;
+    yield* Effect.annotateCurrentSpan({
+      foundJob: false,
+      failed: true,
+      retryable: false,
+      failureReason: "unknown-notification-job",
+    });
+    yield* Effect.logError(`failed to find notification job with id ${name}`, { cause });
+  });
 
 const matchesName = (name: string) => (notification: (typeof notifications)[number]) =>
   notification.isDigested
@@ -76,7 +88,7 @@ const matchesName = (name: string) => (notification: (typeof notifications)[numb
 interface RunResolvedJobOptions {
   job: (typeof notifications)[number];
   actorId: string | undefined;
-  payload: { [key: string]: unknown };
+  payload: unknown;
   name: string;
 }
 

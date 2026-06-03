@@ -161,7 +161,7 @@ describe("[zero.client] teamMember.add", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "bruno-and-fabia" },
           },
-          data: { disabled: true },
+          data: { disabled: true, subscribed: true },
         });
 
         // Verify Austin is disabled
@@ -203,6 +203,7 @@ describe("[zero.client] teamMember.add", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(reenabledMember.disabled).toBe(false);
+        expect(reenabledMember.subscribed).toBe(true);
         // Should keep the same team member record
         expect(reenabledMember.id).toBe(disabledMember.id);
       },
@@ -314,7 +315,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
             memberId: AUSTIN_MEMBER_ID,
             team: { slug: "bruno-and-fabia" },
           },
-          data: { disabled: true, role: "member" },
+          data: { disabled: true, role: "member", subscribed: true },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
@@ -342,6 +343,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
 
         expect(austinMember.disabled).toBe(false);
         expect(austinMember.role).toBe("admin");
+        expect(austinMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
@@ -853,12 +855,17 @@ describe("[zero.client] teamMember.unsubscribe", () => {
 
 describe("[zero.client] teamMember.leave", () => {
   it.effect(
-    "should disable and unsubscribe member when leaving a private team",
+    "should disable member and preserve subscription when leaving a private team",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
 
         // Austin is Admin in bruno-and-fabia team (private)
+        yield* db.teamMember.update({
+          where: { id: "bf-team-austin" },
+          data: { subscribed: true },
+        });
+
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
           args: { teamId: BRUNO_AND_FABIA_TEAM_ID },
           ctx: {
@@ -880,7 +887,7 @@ describe("[zero.client] teamMember.leave", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(leftMember.disabled).toBe(true);
-        expect(leftMember.subscribed).toBe(false);
+        expect(leftMember.subscribed).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -1,10 +1,12 @@
 import type { NotificationIds, NotificationPayloads } from "@/notificationsList";
+import type { NotificationQueueData } from "@/services/notificationWorker";
 import { createId } from "@paralleldrive/cuid2";
 import { RedisClientService } from "@reintersect/effect/services";
 import { getTraceData } from "@sentry/bun";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, type Schema } from "effect";
 import { AddNotificationError, CreateQueueError } from "@/exports/errors";
+import { createNotificationQueueOptions } from "@/lib/notifications/jobOptions";
 
 export interface AddNotificationOptions<Id extends NotificationIds> extends JobsOptions {
   payload: Schema.Schema.Type<NotificationPayloads[Id]>;
@@ -19,10 +21,11 @@ export class Notifications extends Effect.Service<Notifications>()(
       const redisClient = yield* RedisClientService;
       const queue = yield* Effect.try({
         try: () =>
-          new Queue("background-jobs#{notifications}", {
+          new Queue(
+            "background-jobs#{notifications}",
             // @ts-expect-error - errors because our type union is different than theirs
-            connection: redisClient.getConnection,
-          }),
+            createNotificationQueueOptions(redisClient.getConnection),
+          ),
         catch: (error) => new CreateQueueError({ originalError: Option.fromNullable(error) }),
       });
 
@@ -30,23 +33,24 @@ export class Notifications extends Effect.Service<Notifications>()(
         id: Id,
         options: AddNotificationOptions<Id>,
       ) {
+        const { actorId, idempotencyKey, payload, ...jobOptions } = options;
         const { "sentry-trace": sentryTrace, baggage: sentryBaggage } = getTraceData();
 
         return yield* Effect.tryPromise({
           try: () =>
             queue.add(
-              `${id}-${options.idempotencyKey}`,
+              `${id}-${idempotencyKey}`,
               {
-                payload: options.payload,
+                payload,
+                notificationId: id,
+                timestamp: Date.now(),
                 sentryTrace,
                 sentryBaggage,
-                timestamp: Date.now(),
                 id: createId(),
                 jobId: id,
-                notificationId: id,
-                actorId: options.actorId,
-              },
-              { ...options, jobId: `${id}-${options.idempotencyKey}` },
+                actorId,
+              } satisfies NotificationQueueData,
+              { ...jobOptions, jobId: `${id}-${idempotencyKey}` },
             ),
           catch: (error) => new AddNotificationError({ originalError: Option.fromNullable(error) }),
         });

@@ -1,0 +1,297 @@
+import type { Scope } from "@sentry/node";
+import type { Job } from "bullmq";
+import { Effect, Exit } from "effect";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import {
+  createNotificationQueueOptions,
+  notificationJobDefaultOptions,
+} from "@/lib/notifications/jobOptions";
+import { processQueuedNotificationJob } from "@/notificationHandler";
+import {
+  AddedToCircleNotification,
+  NewPostNotification,
+  PostReplyNotification,
+  PostSubReplyNotification,
+} from "@/notifications";
+import { createNotificationProcessor, type NotificationQueueData } from "@/services";
+
+interface UndigestedNotificationForTest {
+  isDigested: false;
+  isJob: (jobId: string) => boolean;
+  parsePayload: (payload: unknown) => Effect.Effect<unknown, unknown>;
+}
+
+interface DigestedNotificationForTest {
+  isDigested: true;
+  first: {
+    isJob: (jobId: string) => boolean;
+    parsePayload: (payload: unknown) => Effect.Effect<unknown, unknown>;
+  };
+  digested: {
+    isJob: (jobId: string) => boolean;
+    parsePayload: (payload: unknown) => Effect.Effect<unknown, unknown>;
+  };
+}
+
+const sentryMock = vi.hoisted(() => ({
+  scope: {
+    setContext: vi.fn(),
+    setTag: vi.fn(),
+  },
+  captureException: vi.fn(() => "event-id"),
+  withScope: vi.fn((callback: (scope: Pick<Scope, "setContext" | "setTag">) => void) => {
+    callback(sentryMock.scope);
+  }),
+}));
+
+vi.mock("@sentry/node", () => ({
+  captureException: sentryMock.captureException,
+  continueTrace: async (_context: unknown, callback: () => Promise<void>) => await callback(),
+  startSpan: async (_options: unknown, callback: () => Promise<void>) => await callback(),
+  withScope: sentryMock.withScope,
+}));
+
+type QueuedNotificationJob = Job<NotificationQueueData>;
+
+interface CreateQueuedNotificationJobOptions {
+  attemptsMade?: number;
+  opts?: QueuedNotificationJob["opts"];
+}
+
+const createQueuedNotificationJob = (
+  name: string,
+  payload: Record<string, unknown> = {},
+  { attemptsMade = 0, opts = {} }: CreateQueuedNotificationJobOptions = {},
+) =>
+  ({
+    id: `${name}-bullmq-id`,
+    name,
+    attemptsMade,
+    opts,
+    data: {
+      id: `${name}-data-id`,
+      jobId: name,
+      actorId: "actor-1",
+      notificationId: name,
+      timestamp: Date.now(),
+      payload,
+    },
+  }) as QueuedNotificationJob;
+
+afterEach(() => {
+  sentryMock.captureException.mockClear();
+  sentryMock.scope.setContext.mockClear();
+  sentryMock.scope.setTag.mockClear();
+  sentryMock.withScope.mockClear();
+});
+
+describe("processQueuedNotificationJob", () => {
+  test("fails when matched notification processing defects", async () => {
+    const exit = await Effect.runPromiseExit(
+      processQueuedNotificationJob(
+        createQueuedNotificationJob("added-to-circle-test", {
+          memberId: "member-1",
+          teamId: "team-1",
+        }),
+      ) as Effect.Effect<void, unknown, never>,
+    );
+
+    expect(Exit.isFailure(exit)).toBe(true);
+  });
+
+  test("fails known notification jobs with invalid payloads", async () => {
+    const exit = await Effect.runPromiseExit(
+      processQueuedNotificationJob(
+        createQueuedNotificationJob("added-to-circle-test"),
+      ) as Effect.Effect<void, unknown, never>,
+    );
+
+    expect(Exit.isFailure(exit)).toBe(true);
+  });
+
+  test("does not retry unknown notification names", async () => {
+    const exit = await Effect.runPromiseExit(
+      processQueuedNotificationJob(
+        createQueuedNotificationJob("unknown-notification-job"),
+      ) as Effect.Effect<void, unknown, never>,
+    );
+
+    expect(Exit.isSuccess(exit)).toBe(true);
+  });
+});
+
+describe("registered notification jobs", () => {
+  test("parses added-to-circle jobs", async () => {
+    const notification = AddedToCircleNotification as unknown as UndigestedNotificationForTest;
+
+    expect(notification.isJob("added-to-circle-member-1")).toBe(true);
+
+    await expect(
+      Effect.runPromise(notification.parsePayload({ memberId: "member-1", teamId: "team-1" })),
+    ).resolves.toEqual({ memberId: "member-1", teamId: "team-1" });
+  });
+
+  test("parses new-circle-post jobs", async () => {
+    const notification = NewPostNotification as unknown as UndigestedNotificationForTest;
+
+    expect(notification.isJob("new-circle-post-post-1")).toBe(true);
+
+    await expect(
+      Effect.runPromise(notification.parsePayload({ postId: "post-1" })),
+    ).resolves.toEqual({ postId: "post-1" });
+  });
+
+  test("parses first and digested post-reply jobs", async () => {
+    const notification = PostReplyNotification as unknown as DigestedNotificationForTest;
+
+    expect(notification.first.isJob("new-post-reply-reply-1")).toBe(true);
+    expect(notification.digested.isJob("new-post-reply-digested-member-1")).toBe(true);
+
+    await expect(
+      Effect.runPromise(notification.first.parsePayload({ replyId: "reply-1" })),
+    ).resolves.toEqual({ replyId: "reply-1" });
+    await expect(
+      Effect.runPromise(
+        notification.digested.parsePayload({
+          digestKey: "post-reply",
+          memberId: "member-1",
+          payload: { replyId: "reply-1" },
+        }),
+      ),
+    ).resolves.toEqual({
+      digestKey: "post-reply",
+      memberId: "member-1",
+      payload: { replyId: "reply-1" },
+    });
+  });
+
+  test("parses first and digested post-subreply jobs", async () => {
+    const notification = PostSubReplyNotification as unknown as DigestedNotificationForTest;
+
+    expect(notification.first.isJob("new-post-subreply-reply-1")).toBe(true);
+    expect(notification.digested.isJob("new-post-subreply-digested-member-1")).toBe(true);
+
+    await expect(
+      Effect.runPromise(
+        notification.first.parsePayload({
+          repliesToId: "parent-reply-1",
+          replyId: "reply-1",
+        }),
+      ),
+    ).resolves.toEqual({ repliesToId: "parent-reply-1", replyId: "reply-1" });
+    await expect(
+      Effect.runPromise(
+        notification.digested.parsePayload({
+          digestKey: "post-subreply",
+          memberId: "member-1",
+          payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
+        }),
+      ),
+    ).resolves.toEqual({
+      digestKey: "post-subreply",
+      memberId: "member-1",
+      payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
+    });
+  });
+
+  test("rejects malformed registered notification payloads", async () => {
+    const addedToCircle = AddedToCircleNotification as unknown as UndigestedNotificationForTest;
+    const postSubReply = PostSubReplyNotification as unknown as DigestedNotificationForTest;
+
+    await expect(
+      Effect.runPromiseExit(addedToCircle.parsePayload({ memberId: "member-1" })),
+    ).resolves.satisfies(Exit.isFailure);
+    await expect(
+      Effect.runPromiseExit(postSubReply.first.parsePayload({ replyId: "reply-1" })),
+    ).resolves.satisfies(Exit.isFailure);
+  });
+});
+
+describe("notificationJobDefaultOptions", () => {
+  test("configures BullMQ retries with exponential backoff", () => {
+    expect(notificationJobDefaultOptions.attempts).toBeGreaterThanOrEqual(3);
+    expect(notificationJobDefaultOptions.backoff).toEqual({
+      type: "exponential",
+      delay: 1000,
+    });
+  });
+
+  test("wires retry defaults into notification queue options", () => {
+    const connection = { status: "ready" };
+
+    expect(createNotificationQueueOptions(connection as never)).toEqual({
+      connection,
+      defaultJobOptions: notificationJobDefaultOptions,
+    });
+  });
+});
+
+describe("createNotificationProcessor", () => {
+  test("rejects when processing fails so BullMQ can retry", async () => {
+    const failure = new Error("retry me");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
+
+    await expect(processor(createQueuedNotificationJob("added-to-circle-test"))).rejects.toThrow(
+      "retry me",
+    );
+  });
+
+  test("resolves when processing succeeds", async () => {
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.void);
+
+    await expect(processor(createQueuedNotificationJob("added-to-circle-test"))).resolves.toBe(
+      undefined,
+    );
+  });
+
+  test("captures jobs without attempts on their first failure", async () => {
+    const failure = new Error("terminal immediately");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
+
+    await expect(
+      processor(createQueuedNotificationJob("added-to-circle-test", {}, { opts: {} })),
+    ).rejects.toThrow("terminal immediately");
+
+    expect(sentryMock.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  test("captures only on the final configured attempt", async () => {
+    const failure = new Error("eventually terminal");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
+
+    await expect(
+      processor(
+        createQueuedNotificationJob(
+          "added-to-circle-test",
+          {},
+          { attemptsMade: 0, opts: { attempts: 3 } },
+        ),
+      ),
+    ).rejects.toThrow("eventually terminal");
+    expect(sentryMock.captureException).not.toHaveBeenCalled();
+
+    await expect(
+      processor(
+        createQueuedNotificationJob(
+          "added-to-circle-test",
+          {},
+          { attemptsMade: 2, opts: { attempts: 3 } },
+        ),
+      ),
+    ).rejects.toThrow("eventually terminal");
+
+    expect(sentryMock.captureException).toHaveBeenCalledTimes(1);
+    expect(sentryMock.scope.setContext).toHaveBeenCalledWith(
+      "notification_job",
+      expect.objectContaining({
+        attemptNumber: 3,
+        previousAttemptsMade: 2,
+        maxAttempts: 3,
+      }),
+    );
+  });
+});

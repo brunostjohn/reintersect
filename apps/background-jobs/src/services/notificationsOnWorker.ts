@@ -1,7 +1,9 @@
+import type { NotificationQueueData } from "@/services/notificationWorker";
 import { RedisClientService } from "@reintersect/effect/services";
 import { type JobsOptions, Queue } from "bullmq";
 import { Effect, Option, Schema } from "effect";
 import { CreateQueueError } from "@/exports/errors";
+import { createNotificationQueueOptions } from "@/lib/notifications/jobOptions";
 
 export class AddBulkError extends Schema.TaggedError<AddBulkError>("AddBulkError")("AddBulkError", {
   originalError: Schema.Option(Schema.Any),
@@ -9,7 +11,7 @@ export class AddBulkError extends Schema.TaggedError<AddBulkError>("AddBulkError
 
 interface AddBulkJobOptions {
   name: string;
-  data: unknown;
+  data: NotificationQueueData;
   opts: JobsOptions;
 }
 
@@ -22,10 +24,11 @@ export class NotificationsOnWorker extends Effect.Service<NotificationsOnWorker>
 
       const queue = yield* Effect.try({
         try: () =>
-          new Queue("background-jobs#{notifications}", {
+          new Queue(
+            "background-jobs#{notifications}",
             // @ts-expect-error - errors because our type union is different than theirs
-            connection: redis.getConnection,
-          }),
+            createNotificationQueueOptions(redis.getConnection),
+          ),
         catch: (error) => new CreateQueueError({ originalError: Option.fromNullable(error) }),
       });
 
