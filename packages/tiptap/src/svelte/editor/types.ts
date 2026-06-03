@@ -4,7 +4,7 @@ import type { TiptapContentType } from "@/isomorphic";
 export type ExtensionType = TiptapContentType;
 
 export interface TiptapHandle {
-  focusEditor: (pos?: "start" | "end") => void;
+  focusEditor: (pos?: "start" | "end", options?: { scrollIntoView?: boolean }) => void;
   blurEditor: () => boolean | undefined;
   getContent: () => JSONContent | undefined;
   getTrimmedContent: () => JSONContent | undefined;

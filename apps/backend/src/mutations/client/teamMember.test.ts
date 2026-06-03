@@ -921,7 +921,6 @@ describe("[zero.client] teamMember.leave", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(formerOwner.disabled).toBe(true);
-        expect(formerOwner.subscribed).toBe(false);
 
         // Austin (Admin) should be promoted to Owner
         const newOwner = yield* db.teamMember

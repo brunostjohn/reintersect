@@ -40,7 +40,7 @@
       return;
     }
 
-    replyEditorRef?.focusEditor();
+    replyEditorRef?.focusedScrollIntoView();
   };
 
   let dropdownOpen = $state(false);

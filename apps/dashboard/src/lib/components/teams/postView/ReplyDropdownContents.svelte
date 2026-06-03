@@ -108,7 +108,7 @@
       Edit
     </DropdownContextMenu.Item>
   {/if}
-  <DropdownContextMenu.Item onSelect={onReplySelect} closeOnSelect onlyContextMenu={!isSubReply}>
+  <DropdownContextMenu.Item onSelect={onReplySelect} closeOnSelect>
     <ReplyIcon class="mr-2 size-4" />
     Reply{isSubReply ? " to this thread" : ""}
   </DropdownContextMenu.Item>

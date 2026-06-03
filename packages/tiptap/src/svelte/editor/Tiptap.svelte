@@ -74,8 +74,11 @@
   const getBubbleMenuAppendTarget = () =>
     editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
 
-  export const focusEditor = (pos: "start" | "end" | undefined = undefined) => {
-    editor?.commands.focus(pos);
+  export const focusEditor = (
+    pos: "start" | "end" | undefined = undefined,
+    options?: { scrollIntoView?: boolean },
+  ) => {
+    editor?.commands.focus(pos, options);
   };
   export const blurEditor = () => editor?.commands.blur();
   export const getContent = () => editor?.getJSON();
@@ -101,6 +104,10 @@
 
       editor = new Editor({
         element: editorContainer,
+        editorProps: {
+          scrollMargin: 80,
+          scrollThreshold: 80,
+        },
         extensions: [
           ...getSvelteExtensions({
             type,

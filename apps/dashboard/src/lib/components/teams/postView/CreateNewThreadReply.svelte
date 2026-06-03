@@ -33,8 +33,12 @@
     readyToSend = ready;
   }, 100);
 
-  export const focusEditor = () => {
-    editorRef?.focusEditor();
+  export const focusEditor = (options?: { scrollIntoView?: boolean }) => {
+    editorRef?.focusEditor(undefined, options);
+  };
+
+  export const focusedScrollIntoView = () => {
+    focusEditor({ scrollIntoView: true });
   };
 
   const handleSend = () => {

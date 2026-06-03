@@ -19,7 +19,7 @@
 </script>
 
 {#if isPhone.current}
-  <Drawer.Root bind:open={open.current}>
+  <Drawer.Root bind:open={open.current} repositionInputs>
     <Drawer.Trigger>
       {#snippet child({ props })}
         {@render trigger(props)}

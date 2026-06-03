@@ -133,7 +133,7 @@
               id="workspace-invite-emails"
               bind:value={input}
               rows={1}
-              class="max-h-32 min-h-6 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 text-sm leading-6 shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0"
+              class="max-h-32 min-h-6 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 text-base leading-6 shadow-none [field-sizing:content] focus-visible:ring-0 focus-visible:ring-offset-0 md:text-sm"
               autocomplete="off"
               disabled={bulkInviteMembersMutation.isPending}
               oninput={handleInput}
