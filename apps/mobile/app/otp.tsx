@@ -59,7 +59,6 @@ export default function OTP() {
         throw sessionError;
       }
 
-      // @ts-expect-error - this exists
       if (!(sessionData.user.firstName && sessionData.user.lastName)) {
         router.push("/onboarding");
         return;
@@ -71,18 +70,15 @@ export default function OTP() {
         throw orgsError;
       }
 
-      // @ts-expect-error - this exists
       if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
         router.push("/onboarding");
       }
 
-      // @ts-expect-error - this exists
       if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
         router.push("/onboarding");
         return;
       }
 
-      // @ts-expect-error - this exists
       if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
         router.push("/pick-org");
         return;

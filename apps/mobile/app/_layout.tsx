@@ -35,6 +35,10 @@ import { sentryOptions } from "@/lib/sentry";
 
 const queryClient = new QueryClient();
 
+interface Subscription {
+  status: string;
+}
+
 init(sentryOptions);
 
 SplashScreen.preventAutoHideAsync();
@@ -55,12 +59,10 @@ function RootLayout() {
     isRefetching: isOrgRefetching,
   } = auth.useListOrganizations();
 
-  // @ts-expect-error - this exists
   const activeOrganizationId = session?.session?.activeOrganizationId;
 
   const isLoggedIn = !!session;
   const hasFinishedOnboardingYou =
-    // @ts-expect-error - this exists
     (!!session?.user.firstName && !!session?.user.lastName) || isSessionPending;
   const hasFinishedOnboardingWorkspace = orgs?.length !== 0 || isOrgPending;
   const hasPickedOrganization = activeOrganizationId !== null || isOrgPending;
@@ -70,7 +72,7 @@ function RootLayout() {
       queryKey: ["subscription", activeOrganizationId],
       enabled: !!activeOrganizationId,
       queryFn: async () => {
-        const subs = await auth.subscription.list({
+        const subs = (await auth.subscription.list({
           query: {
             referenceId: activeOrganizationId,
             customerType: "organization",
@@ -79,10 +81,10 @@ function RootLayout() {
           fetchOptions: {
             throw: true,
           },
-        });
+        })) as Subscription[];
 
-        const activeSub = subs.find((sub) => sub.status === "active");
-        const pastDueSub = subs.find((sub) => sub.status === "past_due");
+        const activeSub = subs.find((subscription) => subscription.status === "active");
+        const pastDueSub = subs.find((subscription) => subscription.status === "past_due");
         const sub = activeSub ?? pastDueSub;
 
         return sub;

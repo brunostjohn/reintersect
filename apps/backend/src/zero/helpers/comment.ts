@@ -18,7 +18,10 @@ export const commentReactions = <
   T extends Query<"teamMessageBoardPostCommentReaction", BuilderSchema>,
 >(
   q: T,
-) => q.related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
+) =>
+  q
+    .orderBy("createdAt", "asc")
+    .related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
 
 export const myCommentSub =
   (ctx: WithMemberId) =>

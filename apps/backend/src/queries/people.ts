@@ -34,7 +34,9 @@ export const personQueries = {
         .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
-        .related("reactions", (q) => q.related("member", (q) => q.related("user")))
+        .related("reactions", (q) =>
+          q.orderBy("createdAt", "asc").related("member", (q) => q.related("user")),
+        )
         .orderBy("createdAt", "asc"),
   ),
   messagesPaginated: defineQuery(
@@ -52,7 +54,9 @@ export const personQueries = {
           .whereExists("toMember", isActive)
           .related("fromMember", (q) => q.related("user"))
           .related("toMember", (q) => q.related("user"))
-          .related("reactions", (q) => q.related("member", (q) => q.related("user"))),
+          .related("reactions", (q) =>
+            q.orderBy("createdAt", "asc").related("member", (q) => q.related("user")),
+          ),
         { limit, dir, start },
       ),
   ),
@@ -71,7 +75,9 @@ export const personQueries = {
         .whereExists("toMember", isActive)
         .related("fromMember", (q) => q.related("user"))
         .related("toMember", (q) => q.related("user"))
-        .related("reactions", (q) => q.related("member", (q) => q.related("user")))
+        .related("reactions", (q) =>
+          q.orderBy("createdAt", "asc").related("member", (q) => q.related("user")),
+        )
         .one(),
   ),
   typersMembers: defineQuery(

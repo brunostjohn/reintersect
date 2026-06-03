@@ -7,8 +7,9 @@
   import { Button, cn, IsPhone, Popover, Tooltip } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
   import { analytics } from "$lib/analytics";
+  import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
-  import ReplyReaction from "$lib/components/teams/postView/ReplyReaction.svelte";
   import { useZero } from "$lib/components/zero";
 
   interface Props {
@@ -44,25 +45,9 @@
     z.mutate(mutators.commentReaction.delete({ emoji, commentId: reply.id }));
   };
 
-  const groupedReactions = $derived(
-    reply.reactions.reduce(
-      (acc, reaction) => {
-        if (!acc[reaction.emoji]) {
-          acc[reaction.emoji] = [];
-        }
-        acc[reaction.emoji].push(reaction);
-        return acc;
-      },
-      {} as Record<
-        string,
-        NonNullable<QueryResultType<typeof queries.replies.replies>>[number]["reactions"][number][]
-      >,
-    ),
-  );
-
-  const reactionsList = $derived(Object.entries(groupedReactions));
+  const reactionGroups = $derived(groupReactionActors(reply.reactions, teamReactionActor));
   const isPhone = new IsPhone();
-  const showReactions = $derived(reactionsList.length > 0 || isPhone.current);
+  const showReactions = $derived(reactionGroups.length > 0 || isPhone.current);
 
   const handleEmojiClick = (emoji: Emoji) => {
     const selectedEmoji = emoji.skins[0].native;
@@ -82,41 +67,13 @@
     );
   };
 
-  let reactionListRef = $state<HTMLDivElement | null>(null);
   let reactionPickerTrigger = $state<HTMLButtonElement | null>(null);
-
-  //   let lastReactionsListLength = 0;
-
-  const animationComplete = $state(false);
-  const runningTheFirstTime = $state(true);
-
-  // watch([() => reactionListRef, () => reactionsList.length, () => reactionsList], () => {
-  //   // if (runningTheFirstTime) {
-  //   //   runningTheFirstTime = false;
-  //   //   return;
-  //   // }
-  //   if (!reactionListRef) return;
-  //   // if (lastReactionsListLength === reactionsList.length) return;
-  //   // lastReactionsListLength = reactionsList.length;
-
-  //   animationComplete = false;
-
-  //   animate(
-  //     reactionListRef!,
-  //     reactionsList.length === 0
-  //       ? { height: 0, maskImage: "linear-gradient(to bottom, black 50%, transparent 100%)" }
-  //       : { height: "auto", maskImage: "linear-gradient(to bottom, black 100%, transparent 100%)" },
-  //     { duration: 0.1 }
-  //   ).then(() => {
-  //     animationComplete = true;
-  //   });
-  // });
 </script>
 
 {#if showReactions}
-  <div class={cn("flex items-center gap-2 px-4", className)} bind:this={reactionListRef}>
-    {#each reactionsList as [ emoji, reactions ] (emoji)}
-      <ReplyReaction {reactions} {emoji} onReact={reactMutate} onUnreact={unreactMutate} />
+  <div class={cn("flex items-center gap-0 px-4", className)}>
+    {#each reactionGroups as { emoji, actors } (emoji)}
+      <ReactionChip {emoji} {actors} onReact={reactMutate} onUnreact={unreactMutate} />
     {/each}
 
     <Tooltip.Root delayDuration={700}>
@@ -141,11 +98,5 @@
         </Popover.Trigger>
       </ReactionPicker>
     </Tooltip.Root>
-    {#if !runningTheFirstTime}
-      <div
-        class="bg-trasnsparent pointer-events-none h-6 min-h-6 w-6 min-w-6"
-        aria-hidden="true"
-      ></div>
-    {/if}
   </div>
 {/if}

@@ -7,6 +7,7 @@
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
@@ -14,7 +15,6 @@
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
-  import ReactionList from "$lib/components/teams/postView/ReactionList.svelte";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
@@ -116,8 +116,8 @@
         {/if}
 
         {#if !isEditing}
-          <div class="flex flex-wrap items-center gap-2">
-            <ReactionList {post} />
+          <div class="flex flex-wrap items-center gap-0">
+            <PostReactionList {post} hideTooltipOnPhone />
             <Actions {post} {teamSlug} />
           </div>
         {/if}

@@ -16,7 +16,10 @@ export const inAccessibleTeamFull =
 
 export const postReactions = <T extends Query<"teamMessageBoardPostReaction", BuilderSchema>>(
   q: T,
-) => q.related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
+) =>
+  q
+    .orderBy("createdAt", "asc")
+    .related("createdByTeamMember", (tq) => tq.related("member", (mq) => mq.related("user")));
 
 export const topCommenters = <T extends Query<"teamMessageBoardPostTopCommenter", BuilderSchema>>(
   q: T,

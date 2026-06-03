@@ -7,9 +7,9 @@
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
-  import MessageBoardPostReactionList from "$lib/components/teams/MessageBoardPostReactionList.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
@@ -116,14 +116,14 @@
         </div>
 
         <div
-          class="relative flex flex-wrap items-center gap-2 px-4 sm:px-6"
+          class="relative flex flex-wrap items-center gap-0 px-4 sm:px-6"
           class:mb-6={!expandComments}
         >
           {#if post?.commentCount > 0}
             <HighCommenters {post} />
           {/if}
           {#if post?.reactions?.length > 0}
-            <MessageBoardPostReactionList {post} />
+            <PostReactionList {post} />
           {/if}
           <MessageBoardPostActions {post} {teamSlug} hideReply />
         </div>

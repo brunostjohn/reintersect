@@ -62,10 +62,7 @@
 </script>
 
 {#snippet replyContent()}
-  <Tooltip.Content
-    customAnchor={viewingInfinite ? replyTooltipTrigger : undefined}
-    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
-  >
+  <Tooltip.Content customAnchor={replyTooltipTrigger ?? undefined}>
     <p>Add a reply</p>
   </Tooltip.Content>
 {/snippet}
@@ -130,10 +127,7 @@
 </div>
 
 {#snippet reactionContent()}
-  <Tooltip.Content
-    customAnchor={viewingInfinite ? reactionTooltipTrigger : undefined}
-    class="bg-opacity-10 backdrop-blur-md backdrop-saturate-150"
-  >
+  <Tooltip.Content customAnchor={reactionTooltipTrigger ?? undefined}>
     <p>Add a reaction</p>
   </Tooltip.Content>
 {/snippet}

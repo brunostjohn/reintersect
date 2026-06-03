@@ -1,8 +1,11 @@
 <script lang="ts">
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { Tooltip } from "@reintersect/ui";
-  import MessageReaction from "$lib/components/dms/MessageReaction.svelte";
+  import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import {
+    groupReactionActors,
+    memberReactionActor,
+  } from "$lib/components/reactions/reactionActors";
 
   interface Props {
     reactions: NonNullable<
@@ -15,32 +18,15 @@
 
   const { reactions, createReaction, removeReaction, messageId }: Props = $props();
 
-  const groupedReactions = $derived(
-    reactions.reduce(
-      (acc, reaction) => {
-        const key = reaction.emoji;
-        if (!acc[key]) {
-          acc[key] = [];
-        }
-        acc[key].push(reaction);
-
-        return acc;
-      },
-      {} as Record<
-        string,
-        NonNullable<
-          NonNullable<QueryResultType<typeof queries.people.messagesPaginated>>[number]["reactions"]
-        >[number][]
-      >,
-    ),
-  );
+  const reactionGroups = $derived(groupReactionActors(reactions, memberReactionActor));
 </script>
 
-<div class="flex flex-wrap items-center gap-1 pb-2 pt-1">
-  {#each Object.entries(groupedReactions) as [ emoji, reactions ] (emoji)}
-    <MessageReaction
-      {reactions}
+<div class="flex flex-wrap items-center gap-0 pb-2 pt-1">
+  {#each reactionGroups as { emoji, actors } (emoji)}
+    <ReactionChip
       {emoji}
+      {actors}
+      tooltipTestId="reactionTooltip"
       onReact={() => createReaction(messageId, emoji)}
       onUnreact={() => removeReaction(messageId, emoji)}
     />

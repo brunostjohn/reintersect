@@ -1,30 +1,18 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import { queries } from "@reintersect/backend/zero";
 import { Text } from "@reintersect/ui-react-native";
-import { Bell, MessageCircle, MessageCircleReply } from "lucide-react-native";
+import { Bell, type LucideIcon, MessageCircle, MessageCircleReply } from "lucide-react-native";
 import { memo } from "react";
 import { useColorScheme, View } from "react-native";
 import { type RenderItemProps, ZeroList } from "@/components/zero";
-import { auth } from "@/lib";
 
 const workflowIdToIconMap = {
   "new-circle-post": MessageCircle,
   "new-post-reply": MessageCircleReply,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as Record<string, any>;
+} as Record<string, LucideIcon>;
 
 const NotificationItem = memo(
-  ({
-    item,
-    index,
-    previousItem,
-    nextItem,
-    target,
-    extraData,
-  }: RenderItemProps<
-    QueryResultType<typeof queries.notifications.byId>,
-    NonNullable<QueryResultType<typeof queries.notifications.byId>>
-  >) => {
+  ({ item }: RenderItemProps<NonNullable<QueryResultType<typeof queries.notifications.byId>>>) => {
     const Icon = workflowIdToIconMap[(item.data as Record<string, string>)?.workflow];
     const colorScheme = useColorScheme();
     const iconColor = colorScheme === "dark" ? "white" : "black";
@@ -53,8 +41,6 @@ const NotificationItem = memo(
 );
 
 export default function Notifications() {
-  const { data: member } = auth.useActiveMember();
-
   return (
     <ZeroList
       useSafeAreaInsets={true}

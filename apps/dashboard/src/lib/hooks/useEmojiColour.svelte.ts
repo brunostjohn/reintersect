@@ -44,6 +44,23 @@ class EmojiColourStore {
 
 const emojiColourStore = new EmojiColourStore();
 
+const UNREACTED_BORDER_ALPHA_MULTIPLIER = 0.75;
+
+const withAlphaMultiplier = (colour: string, multiplier: number) => {
+  const hexColour = colour.match(/^#(?<rgb>[0-9a-fA-F]{6})(?<alpha>[0-9a-fA-F]{2})?$/);
+
+  if (!hexColour?.groups) {
+    return colour;
+  }
+
+  const alpha = hexColour.groups.alpha ? Number.parseInt(hexColour.groups.alpha, 16) : 255;
+  const nextAlpha = Math.round(alpha * multiplier)
+    .toString(16)
+    .padStart(2, "0");
+
+  return `#${hexColour.groups.rgb}${nextAlpha}`;
+};
+
 class LocalEmojiColourStore {
   #globalStore: EmojiColourStore;
   #opts: EmojiColourStoreOptions | null = $state(null);
@@ -92,7 +109,9 @@ class LocalEmojiColourStore {
 
   get borderStyleUnreacted() {
     return this.#emojiColours?.borderStyleUnreacted
-      ? `background: linear-gradient(to left bottom, ${this.#emojiColours.borderStyleUnreacted.join(", ")})`
+      ? `background: linear-gradient(to left bottom, ${this.#emojiColours.borderStyleUnreacted
+          .map((colour: string) => withAlphaMultiplier(colour, UNREACTED_BORDER_ALPHA_MULTIPLIER))
+          .join(", ")})`
       : "";
   }
 }

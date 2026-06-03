@@ -62,6 +62,8 @@ export const messageReactionClientMutators = {
 
       yield* tx.mutate.memberChatMessageReaction.insert({
         id,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
         memberId: memberId,
         messageId,
         emoji,

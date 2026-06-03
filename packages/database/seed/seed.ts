@@ -605,8 +605,14 @@ export const seed = async (db: PrismaClient) => {
     }
     usedCommentReactions.add(key);
 
+    const commentReactionTime: Date = new Date(
+      commentData[commentIndex]!.createdAt.getTime() + (commentReactionData.length + 1) * 1000,
+    );
+
     commentReactionData.push({
       id: createId(),
+      createdAt: commentReactionTime,
+      updatedAt: commentReactionTime,
       createdByTeamMemberId: teamMemberId,
       commentId,
       emoji,
@@ -638,8 +644,14 @@ export const seed = async (db: PrismaClient) => {
     }
     usedPostReactions.add(key);
 
+    const postReactionTime: Date = new Date(
+      baseTime.getTime() + (postReactionData.length + 1) * 1000,
+    );
+
     postReactionData.push({
       id: createId(),
+      createdAt: postReactionTime,
+      updatedAt: postReactionTime,
       createdByTeamMemberId: teamMemberId,
       postId: brunoFabiaPostId,
       emoji,
