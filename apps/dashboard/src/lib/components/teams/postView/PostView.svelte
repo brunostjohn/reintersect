@@ -161,7 +161,7 @@
   getPageQuery={(limit, start, dir) =>
     queries.replies.replies({ limit, start, dir, postId: post.id })}
   getRowKey={(row) => row.id}
-  itemSize={300}
+  itemSize={200}
 >
   {#snippet children(reply)}
     <Reply {reply} {teamSlug} />

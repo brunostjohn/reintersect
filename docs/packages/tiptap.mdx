@@ -31,6 +31,8 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 `@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, and editor/node option types.
 
+The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
+
 ## Editor extensions
 
 Reusable extensions live in `@/svelte/editor/editorExtensions` and are re-exported from the package barrel. Add them to a preset's extension list to opt in.

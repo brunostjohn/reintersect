@@ -12,8 +12,8 @@
     "build:outputs": "pnpm run remove-excess-files && pnpm run build:ts && pnpm run build:svelte && pnpm run build:svelte-lib && pnpm run remove-excess-files",
     "build": "pnpm run clean:dist && pnpm run build:outputs",
     "codegen": "pnpm run build:outputs",
-    "test": "vitest run --passWithNoTests && jest --passWithNoTests",
-    "test:ci": "vitest run --passWithNoTests && jest --passWithNoTests",
+    "test": "vitest run --passWithNoTests && jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)'",
+    "test:ci": "vitest run --passWithNoTests && jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)'",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "storybook-generate": "sb-rn-get-stories",
@@ -281,6 +281,9 @@
     "svelte-sonner": "catalog:"
   },
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": [
+      "/dist/"
+    ]
   }
 }

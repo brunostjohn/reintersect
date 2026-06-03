@@ -26,11 +26,15 @@
     class: className,
     ...rest
   }: Props = $props();
-  const isInteractive = $derived(hasInteractiveNode(content));
+  const isInteractive = $derived(editable ? false : hasInteractiveNode(content));
+  const renderer = $derived.by(() => {
+    if (editable) return "tiptap";
+    return isInteractive ? "interactive" : "static";
+  });
 </script>
 
 <div {...rest} class={className}>
-  {#if editable}
+  {#if renderer === "tiptap"}
     <Tiptap
       {type}
       bind:json={content}
@@ -43,15 +47,12 @@
       shiftEnterIsNewLine={config.shiftEnterIsNewLine ?? false}
       fuckYourPadding={true}
     />
-  {:else if isInteractive}
+  {:else if renderer === "interactive"}
     <InteractiveContent {content} {type} {config} class="read-only" />
   {:else}
     <StaticContent {content} {type} {config} class="read-only" />
   {/if}
   {#if devMode}
-    {@const staticOrInteractive = !editable && isInteractive ? "interactive" : "static"}
-    <div class="text-xs text-muted-foreground">
-      Used {editable ? "tiptap" : staticOrInteractive} renderer
-    </div>
+    <div class="text-xs text-muted-foreground">Used {editable ? "tiptap" : renderer} renderer</div>
   {/if}
 </div>
