@@ -1,6 +1,12 @@
 <script lang="ts">
   import { queries } from "@reintersect/backend/zero";
-  import Featurebase, { destroyChangelog, initChangelog, update } from "featurebase-js";
+  import Featurebase, {
+    clearConfig,
+    destroyChangelog,
+    initChangelog,
+    shutdown,
+    update,
+  } from "featurebase-js";
   import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/AuthGuard.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -11,13 +17,12 @@
   const orgsQuery = useZeroQuery(() => queries.orgs.myOrgs());
 
   const auth = useAuthContext();
-
-  let featurebaseIsIdentified = $state(false);
+  const isPlaywright = !!import.meta.env.VITE_PLAYWRIGHT;
 
   onMount(() => {
     Featurebase({
       appId: PUBLIC_FEATUREBASE_APP_ID,
-      featurebaseJwt: auth.featurebaseToken,
+      featurebaseJwt: isPlaywright ? undefined : auth.featurebaseToken,
     });
 
     initChangelog({
@@ -26,7 +31,7 @@
         placement: "right",
       },
       changelogCard: {
-        enabled: true,
+        enabled: !isPlaywright,
         layout: { position: "bottom-right" },
         theme: {
           borderColor: "#27272a",
@@ -46,40 +51,36 @@
 
     return () => {
       destroyChangelog();
+      shutdown();
+      clearConfig();
     };
   });
 
   $effect(() => {
-    if (
-      !(
-        meMemberQuery.current &&
-        meMemberQuery.current?.user?.id &&
-        meMemberQuery.current?.user?.email &&
-        meMemberQuery.current?.user?.firstName &&
-        meMemberQuery.current?.user?.lastName &&
-        auth.featurebaseToken &&
-        auth.featurebaseHash
-      ) ||
-      featurebaseIsIdentified
-    ) {
-      return;
-    }
+    if (isPlaywright) return;
+
+    const user = meMemberQuery.current?.user;
+
+    if (!user?.id) return;
+    if (!user.email) return;
+    if (!user.firstName) return;
+    if (!user.lastName) return;
+    if (!auth.featurebaseToken) return;
+    if (!auth.featurebaseHash) return;
 
     update({
       organization: "reintersect",
-      email: meMemberQuery.current?.user?.email,
-      name: `${meMemberQuery.current?.user?.firstName} ${meMemberQuery.current?.user?.lastName}`,
-      userId: meMemberQuery.current?.user?.id,
+      email: user.email,
+      name: `${user.firstName} ${user.lastName}`,
+      userId: user.id,
       featurebaseJwt: auth.featurebaseToken,
       userHash: auth.featurebaseHash,
-      profilePicture: wrapApollo(meMemberQuery.current?.user?.image),
+      profilePicture: wrapApollo(user.image),
       companies: orgsQuery.current?.map(({ id, name, createdAt }) => ({
         id,
         name,
         createdAt: new Date(createdAt).toISOString(),
       })),
     });
-
-    featurebaseIsIdentified = true;
   });
 </script>
