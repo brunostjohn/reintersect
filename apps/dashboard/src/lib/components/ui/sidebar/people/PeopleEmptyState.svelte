@@ -26,7 +26,7 @@
       class="h-fit w-fit px-4 py-2"
       variant="secondary"
       onclick={() =>
-        goto(resolve("/settings/workspace/members"), {
+        goto(resolve("/settings/workspace/invites?invite=true"), {
           state: {
             settingsReturnMeToUrl: page.url.pathname,
           },

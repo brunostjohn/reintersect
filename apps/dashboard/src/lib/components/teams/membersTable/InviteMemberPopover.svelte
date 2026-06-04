@@ -123,7 +123,7 @@
           variant="secondary"
           class="mt-2 bg-brand-600 text-white hover:bg-brand-700"
           onclick={() =>
-            goto("/settings/workspace/members?invite=true", {
+            goto("/settings/workspace/invites?invite=true", {
               state: { settingsReturnMeToUrl: page.url.pathname },
             })}
         >

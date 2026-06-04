@@ -92,7 +92,7 @@
             <Sidebar.MenuButton
               class="text-muted-foreground hover:text-primary"
               onclick={() =>
-                goto("/settings/workspace/members?invite=true", {
+                goto("/settings/workspace/invites?invite=true", {
                   state: { settingsReturnMeToUrl: page.url.pathname },
                 })}
             >

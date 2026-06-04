@@ -19,21 +19,21 @@
 </script>
 
 {#if isPhone.current}
-  <Drawer.Root bind:open={open.current} repositionInputs>
+  <Drawer.Root bind:open={open.current} fixed repositionInputs={false}>
     <Drawer.Trigger>
       {#snippet child({ props })}
         {@render trigger(props)}
       {/snippet}
     </Drawer.Trigger>
-    <Drawer.Content class="max-h-[90dvh]">
-      <Drawer.Header class="text-left">
+    <Drawer.Content class="max-h-[90dvh] overflow-hidden border-0">
+      <Drawer.Header class="shrink-0 text-left">
         <Drawer.Title>Invite members</Drawer.Title>
         <Drawer.Description>
           They will receive an email to join. Once they accept, they will be added to your
           Reintersect subscription.
         </Drawer.Description>
       </Drawer.Header>
-      <div class="overflow-y-auto px-4 pb-6 pt-1">
+      <div class="min-h-0 overflow-y-auto px-4 pb-6 pt-1">
         <InviteMemberForm onInvited={closeInvite} />
       </div>
     </Drawer.Content>
