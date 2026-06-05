@@ -8,7 +8,7 @@
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import {
     BottomAccessories,
     MessageDisplay,

@@ -19,7 +19,7 @@
   const emojiStore = $derived(emojiPickerScrollSpy.current);
 
   const getRecentEmoji = () => {
-    const recentEmoji = window.localStorage.getItem("reintersect::recentEmoji");
+    const recentEmoji = localStorage.getItem("reintersect::recentEmoji");
     if (!recentEmoji) return null;
     return JSON.parse(recentEmoji) as Emoji[];
   };

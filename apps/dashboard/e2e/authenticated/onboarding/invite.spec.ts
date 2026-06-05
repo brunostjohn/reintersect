@@ -4,12 +4,14 @@ import {
   acceptOrgInvite,
   completeOTP,
   createTestInvite,
+  createTestUser,
+  createTestUserWithoutWorkspace,
   expireTestInvite,
   formatInviteUrl,
+  loginViaOTP,
   shortId,
 } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
-import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
 import { test } from "$e2e/fixtures/users";
 
 test.describe("invite flows", () => {
@@ -22,8 +24,7 @@ test.describe("invite flows", () => {
 
     await page.goto(formatInviteUrl(invite.id, invite.email));
 
-    // Should show org info from the invite
-    await expect(page.getByText("invited to join")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
 
     // Email should be pre-filled
     await expect(page.getByLabel("Email")).toHaveValue(email);
@@ -92,14 +93,105 @@ test.describe("invite flows", () => {
 
     await context.close();
   });
-  test("admin invites member from settings and invitee can completes onboarding", async ({
-    adminPage,
+
+  test("logged-in matching user accepts invite without OTP", async ({ browser }) => {
+    const user = await createTestUserWithoutWorkspace();
+    const inviter = await createTestUser({
+      firstName: "Austin",
+      lastName: "Powers",
+      role: "admin",
+    });
+    const invite = await createTestInvite({ email: user.email, inviterId: inviter.userId });
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+    const page = await context.newPage();
+
+    await page.goto("/auth");
+    await loginViaOTP(page, user.email);
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await page.goto(formatInviteUrl(invite.id, invite.email));
+
+    await expect(page).toHaveURL(/\/onboarding\/join-workspace/);
+    await expect(page.getByRole("heading", { name: "Reintersect" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Join workspace" })).toBeVisible();
+    await expect(page.getByTestId("joinWorkspaceOrg")).toContainText("Reintersect");
+    await expect(page.getByText("Austin invited you to join their workspace")).toBeVisible();
+    await expect(page.getByLabel("Email")).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Create my own" })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: `not ${user.email}?` })).toBeVisible();
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/onboarding\/join-workspace/);
+    await expect(page.getByRole("button", { name: "Join workspace" })).toBeVisible();
+    await expect(page.getByText("Austin invited you to join their workspace")).toBeVisible();
+
+    await page.getByRole("button", { name: "Join workspace" }).click();
+
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText(
+      "Reintersect",
+    );
+
+    await context.close();
+    await user.deleteUser();
+    await inviter.deleteUser();
+  });
+
+  test("join workspace page lets the current user sign out", async ({ browser }) => {
+    const user = await createTestUserWithoutWorkspace();
+    const invite = await createTestInvite({ email: user.email });
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+    const page = await context.newPage();
+
+    await page.goto("/auth");
+    await loginViaOTP(page, user.email);
+    await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await page.goto(formatInviteUrl(invite.id, invite.email));
+    await expect(page).toHaveURL(/\/onboarding\/join-workspace/);
+
+    await page.getByRole("button", { name: `not ${user.email}?` }).click();
+
+    await expect(page).toHaveURL(/\/auth/);
+
+    await context.close();
+    await user.deleteUser();
+  });
+
+  test("logged-in mismatched user is prompted to sign out before accepting invite", async ({
     browser,
   }) => {
-    const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
+    const invitedEmail = `e2e-${shortId()}@reintersect.com`;
+    const wrongUser = await createTestUser();
+    const invite = await createTestInvite({ email: invitedEmail });
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+    const page = await context.newPage();
 
-    // Admin opens workspace members and invites a new user
-    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
+    await page.goto("/auth");
+    await loginViaOTP(page, wrongUser.email);
+    await expect(page).toHaveURL("/");
+
+    await page.goto(formatInviteUrl(invite.id, invite.email));
+
+    await expect(page.getByText("Workspace invitation")).toBeVisible();
+    await expect(page.getByText("This invitation is for a different account.")).toBeVisible();
+    await expect(page.getByText(invitedEmail)).not.toBeVisible();
+    await expect(page.getByText(wrongUser.email)).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Accept invite" })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out and continue" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Sign out and continue" }).click();
+
+    await expect(page).toHaveURL(/\/auth\/accept-invite/);
+    await expect(page.getByLabel("Email")).toHaveValue(invitedEmail);
+
+    await context.close();
+    await wrongUser.deleteUser();
+  });
+
+  test("signed-out invitee can complete onboarding from an invite", async ({ browser }) => {
+    const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
+    await createTestInvite({ email: inviteeEmail });
 
     const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();
@@ -109,13 +201,9 @@ test.describe("invite flows", () => {
     await context.close();
   });
 
-  test("invitee joins as member from onboarding and completes onboarding", async ({
-    adminPage,
-    browser,
-  }) => {
+  test("invitee joins as member from onboarding and completes onboarding", async ({ browser }) => {
     const inviteeEmail = `e2e-${shortId()}@reintersect.com`;
-
-    await inviteMemberToWorkspace({ page: adminPage, email: inviteeEmail });
+    await createTestInvite({ email: inviteeEmail });
 
     const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
     const page = await context.newPage();

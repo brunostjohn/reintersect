@@ -61,8 +61,8 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
           });
 
           yield* logo.pipe(
-            Option.map(([logo]) => logo),
-            Option.andThen((logo) => uploadOrgImage(logo, org.id)),
+            Option.map(([uploadedLogo]) => uploadedLogo),
+            Option.andThen((uploadedLogo) => uploadOrgImage(uploadedLogo, org.id)),
             Effect.flatten,
             Effect.tap((url) =>
               db.organization.update({
@@ -190,6 +190,36 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
     yield* Effect.logTrace("Initializing WorkspaceRPC");
 
     return {
+      WorkspaceCheckInvite: Effect.fn("workspace.checkInvite")(
+        function* ({ id }) {
+          const db = yield* Drizzle;
+          const { user } = yield* CurrentSessionAndUser;
+
+          const invite = yield* db.query.Invitation.findFirst({
+            where: {
+              id,
+              status: "pending",
+              expiresAt: { gt: new Date() },
+            },
+            columns: { email: true },
+          }).pipe(
+            Effect.mapError(
+              () =>
+                new DbError({
+                  message: "Failed to check invitation",
+                }),
+            ),
+            Effect.map(Option.fromNullable),
+          );
+
+          if (Option.isNone(invite)) return { matches: false };
+
+          return { matches: invite.value.email.toLowerCase() === user.email.toLowerCase() };
+        },
+        Effect.onError((e) =>
+          Effect.logError("Failed to handle workspace.checkInvite", { cause: e }),
+        ),
+      ),
       WorkspaceGetInvite: Effect.fn("workspace.getInvite")(
         function* ({ id }) {
           const db = yield* Drizzle;
@@ -199,9 +229,8 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
           const inviteMaybe = yield* db.query.Invitation.findFirst({
             where: {
               id,
-              user: {
-                id: user.id,
-              },
+              status: "pending",
+              expiresAt: { gt: new Date() },
             },
             with: {
               organization: true,
@@ -219,14 +248,41 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
 
           if (Option.isSome(inviteMaybe)) {
             const invite = inviteMaybe.value;
+            const inviteUser = yield* Option.fromNullable(invite.user).pipe(
+              Effect.mapError(
+                () =>
+                  new InviteError({
+                    message: "Failed to find inviting user",
+                  }),
+              ),
+            );
+            const inviteOrganization = yield* Option.fromNullable(invite.organization).pipe(
+              Effect.mapError(
+                () =>
+                  new InviteError({
+                    message: "Failed to find inviting organization",
+                  }),
+              ),
+            );
+
+            if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
+              return yield* Effect.fail(
+                new InviteError({
+                  message: "Invite belongs to a different user",
+                }),
+              );
+            }
+
+            const inviterFirstName =
+              inviteUser.firstName?.trim() || inviteUser.name?.split(" ")[0]?.trim() || "Someone";
 
             return {
-              inviterProfile: Option.fromNullable(invite.user!.image!),
-              orgProfile: Option.fromNullable(invite.organization!.logo!),
-              inviterFirstName: invite.user!.firstName!,
-              inviterLastName: invite.user!.lastName!,
-              orgName: invite.organization!.name,
-              orgId: invite.organization!.id,
+              inviterProfile: Option.fromNullable(inviteUser.image),
+              orgProfile: Option.fromNullable(inviteOrganization.logo),
+              inviterFirstName,
+              inviterLastName: inviteUser.lastName ?? "",
+              orgName: inviteOrganization.name,
+              orgId: inviteOrganization.id,
               inviteId: invite.id,
             };
           }
@@ -280,11 +336,16 @@ export const WorkspaceRPCLive = WorkspaceRPC.toLayer(
             ),
           );
 
+          const inviterFirstName =
+            memberInviter.user?.firstName?.trim() ||
+            memberInviter.user?.name?.split(" ")[0]?.trim() ||
+            "Someone";
+
           return {
-            inviterProfile: Option.fromNullable(memberInviter.user!.image!),
+            inviterProfile: Option.fromNullable(memberInviter.user?.image),
             orgProfile: Option.fromNullable(orgInviter.logo),
-            inviterFirstName: memberInviter.user!.firstName!,
-            inviterLastName: memberInviter.user!.lastName!,
+            inviterFirstName,
+            inviterLastName: memberInviter.user?.lastName ?? "",
             orgName: orgInviter.name,
             orgId: orgInviter.id,
             inviteId: id,

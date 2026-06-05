@@ -3,7 +3,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { mutators } from "@reintersect/backend/zero";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 

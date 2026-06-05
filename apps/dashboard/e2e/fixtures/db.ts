@@ -241,6 +241,25 @@ export const createTestBareUser = async (email = `e2e-${shortId()}@reintersect.c
     return { email };
   }).pipe(Effect.provide(TestPrismaLayer), Effect.runPromise);
 
+/**
+ * Creates a user with completed profile details but no workspace membership.
+ */
+export const createTestUserWithoutWorkspace = async ({
+  email = `e2e-${shortId()}@reintersect.com`,
+  firstName = shortId(),
+  lastName = shortId(),
+}: Omit<TestUserInfo, "organizationId" | "role"> = {}) =>
+  Effect.gen(function* () {
+    const { user, deleteUser } = yield* createTestUserDirect({ email, firstName, lastName });
+    return { email: user.email, firstName, lastName, userId: user.id, deleteUser };
+  }).pipe(TestRuntime.runPromise);
+
+export const countTestWorkspacesByName = async (name: string) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    return yield* db.organization.count({ where: { name } });
+  }).pipe(TestRuntime.runPromise);
+
 interface CreateTestInviteInfo {
   email: string;
   organizationId?: string;

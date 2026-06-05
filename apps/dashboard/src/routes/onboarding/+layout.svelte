@@ -4,9 +4,10 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
+  import { getOnboardingRouteDecision } from "$lib/components/authGuard/decision";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { useTitleOverride } from "$lib/hooks";
-  import { dev } from "$lib/utils";
 
   interface Props {
     children: Snippet;
@@ -15,46 +16,39 @@
   const { children }: Props = $props();
 
   const authQuery = createAuthQuery();
+  let redirectChecked = $state(false);
 
-  const assertUser = () => !!authQuery.data?.user?.id;
-  const assertOrganization = () => !!authQuery.data?.session?.activeOrganizationId;
-  const assertHasName = () => !!authQuery.data?.user?.firstName && !!authQuery.data?.user?.lastName;
+  const getPendingInviteId = () => {
+    const inviteId = localStorage.getItem("reintersect::pendingInviteId");
+    const stateInviteId = page.state.inviteId;
+    return inviteId ?? (typeof stateInviteId === "string" ? stateInviteId : undefined);
+  };
+
+  const checkRedirect = async () => {
+    try {
+      const result = await authQuery.refetch();
+      const decision = getOnboardingRouteDecision(
+        result.data,
+        page.url.pathname,
+        getPendingInviteId(),
+      );
+      if (decision.inviteId)
+        localStorage.setItem("reintersect::pendingInviteId", decision.inviteId);
+
+      if (decision.status === "ready") {
+        redirectChecked = true;
+        return;
+      }
+
+      await goto(resolve(decision.targetPath));
+      if (decision.targetPath.startsWith("/onboarding/")) redirectChecked = true;
+    } catch {
+      await goto(resolve("/auth"));
+    }
+  };
 
   onMount(() => {
-    authQuery.refetch().then(() => {
-      if (!assertUser()) {
-        if (dev) console.warn("no user, redirecting to auth");
-        goto(resolve("/auth"));
-        return;
-      }
-
-      if (!assertHasName() && page.url.pathname !== "/onboarding/you") {
-        if (dev) console.warn("no name, redirecting to onboarding/you");
-        goto(resolve("/onboarding/you"));
-        return;
-      }
-
-      if (!assertHasName() && page.url.pathname === "/onboarding/you") {
-        return;
-      }
-
-      const hasInvite =
-        window.localStorage.getItem("reintersect::pendingInviteId") ?? page.state.inviteId;
-      if (hasInvite) window.localStorage.setItem("reintersect::pendingInviteId", hasInvite);
-      const correctUrl = hasInvite ? "/onboarding/join-workspace" : "/onboarding/workspace";
-      if (!assertOrganization() && page.url.pathname !== correctUrl) {
-        if (dev) console.warn("no organization, redirecting to", correctUrl);
-        goto(resolve(correctUrl));
-        return;
-      }
-
-      if (!assertOrganization() && page.url.pathname === correctUrl) {
-        return;
-      }
-
-      if (dev) console.warn("redirecting to /");
-      goto(resolve("/"));
-    });
+    void checkRedirect();
   });
 
   const titleStore = useTitleOverride();
@@ -62,4 +56,8 @@
 
 <svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
-{@render children()}
+{#if redirectChecked}
+  {@render children()}
+{:else}
+  <AuthCheckLoading class="min-h-svh" />
+{/if}

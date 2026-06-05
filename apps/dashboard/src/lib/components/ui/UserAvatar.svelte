@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import AvatarWrapper from "./AvatarWrapper.svelte";
 
   interface Props {

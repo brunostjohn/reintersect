@@ -4,7 +4,7 @@
 import type { queries } from "@reintersect/backend/zero";
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Array, Option, pipe, Record } from "effect";
-import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+import { useAuthContext } from "$lib/components/authGuard/context";
 
 interface UseUnreadCommentsOptions {
   post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;

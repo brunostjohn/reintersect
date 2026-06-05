@@ -1,30 +1,38 @@
 <script lang="ts">
-  import { Avatar, Button } from "@reintersect/ui";
+  import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import { Button } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { createMutation, createQuery } from "@tanstack/svelte-query";
+  import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect, Option } from "effect";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { auth } from "$lib/authClient";
+  import { auth, handleSignOut } from "$lib/authClient";
   import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { createAuthQuery } from "$lib/components/authQuery";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
   import { dev, wrapApollo } from "$lib/utils";
 
-  const inviteId =
-    page.state.inviteId ?? window.localStorage.getItem("reintersect::pendingInviteId");
+  const pendingInviteStorageKey = "reintersect::pendingInviteId";
+
+  const qc = useQueryClient();
+  const authQuery = createAuthQuery();
+  const inviteId = page.state.inviteId ?? localStorage.getItem(pendingInviteStorageKey);
 
   const inviteQuery = createQuery(() =>
     eq.queryOptions({
-      queryKey: ["invite", inviteId],
+      queryKey: ["workspaceInvite", inviteId],
+      enabled: !!inviteId,
+      retry: false,
       queryFn: Effect.fnUntraced(function* () {
         const rpc = yield* WorkspaceRPCClient;
+        const id = inviteId ?? "";
 
-        return yield* rpc.WorkspaceGetInvite({ id: inviteId as string });
+        return yield* rpc.WorkspaceGetInvite({ id });
       }),
     }),
   );
@@ -35,22 +43,29 @@
     }
   });
 
+  $effect(() => {
+    if (!inviteQuery.isError) return;
+
+    localStorage.removeItem(pendingInviteStorageKey);
+    void goto(resolve("/"));
+  });
+
   useTitle((titleStore) => {
     titleStore.title = "Join workspace | Reintersect";
   });
 
-  const handleCreateOwn = () => {
-    window.localStorage.removeItem("reintersect::pendingInviteId");
-    goto(resolve("/onboarding/workspace"));
+  const signOut = async () => {
+    localStorage.removeItem(pendingInviteStorageKey);
+    await handleSignOut(qc);
   };
 
   const joinWorkspaceMutation = createMutation(() =>
     eq.mutationOptions({
       mutationKey: ["joinWorkspace"],
-      mutationFn: Effect.fnUntraced(function* (inviteId: string) {
+      mutationFn: Effect.fnUntraced(function* (acceptedInviteId: string) {
         const client = yield* InviteRPCClient;
 
-        const acceptInviteResult = yield* client.AcceptInvite({ id: inviteId });
+        const acceptInviteResult = yield* client.AcceptInvite({ id: acceptedInviteId });
 
         yield* Effect.tryPromise({
           try: async () =>
@@ -69,9 +84,11 @@
 
         return acceptInviteResult;
       }),
-      onSuccess: () => {
-        window.localStorage.removeItem("reintersect::pendingInviteId");
-        goto(resolve("/"));
+      onSuccess: async () => {
+        localStorage.removeItem(pendingInviteStorageKey);
+        await qc.invalidateQueries({ queryKey: ["authContext"] });
+        await qc.refetchQueries({ queryKey: ["authContext"] });
+        await goto(resolve("/"));
       },
       onError: (e) => {
         captureException(e);
@@ -81,66 +98,69 @@
   );
 
   const handleJoin = () => {
-    joinWorkspaceMutation.mutate(inviteId as string);
+    if (!inviteId) {
+      localStorage.removeItem(pendingInviteStorageKey);
+      goto(resolve("/"));
+      return;
+    }
+
+    joinWorkspaceMutation.mutate(inviteId);
   };
+
+  const optionalImage = (value: Option.Option<string> | undefined) =>
+    value ? Option.getOrNull(value) : null;
 </script>
 
 <div class="align-center flex h-full w-full flex-row justify-center gap-4">
   <div class="min-w-md my-auto flex w-full max-w-sm flex-col gap-6 pb-24">
-    <div class="flex w-full flex-col">
-      <div class="mb-8 flex flex-col items-center gap-2">
+    <div class="flex flex-col items-center gap-6 text-center">
+      <div class="flex flex-col items-center gap-2">
         <div class="flex flex-col items-center gap-2 font-medium">
-          <div class="flex items-center justify-center rounded-md">
-            <LogoOnly class="h-10 w-fit" />
-          </div>
+          <LogoOnly class="h-10 w-fit" />
           <span class="sr-only">Reintersect</span>
         </div>
         <h1 class="text-xl font-bold">Reintersect</h1>
         <div class="text-center text-sm">We've got an invite for you.</div>
       </div>
 
-      <div class="mb-4 flex flex-row justify-center gap-2">
-        <Avatar.Root class="size-16">
-          <Avatar.Image
-            src={inviteQuery.data?.inviterProfile.pipe(Option.getOrNull)}
-            class="size-16"
-          />
-          <Avatar.Fallback class="size-16 text-xl">
-            {(inviteQuery.data?.inviterFirstName ?? "Someone").charAt(0).toUpperCase()}
-            {(
-              inviteQuery.data?.inviterLastName ?? "Someone"
-            )
-              .charAt(0)
-              .toUpperCase()}
-          </Avatar.Fallback>
-        </Avatar.Root>
+      <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinWorkspaceOrg">
         <OrgAvatarWrapper
-          src={wrapApollo(inviteQuery.data?.orgProfile.pipe(Option.getOrNull))}
+          src={wrapApollo(optionalImage(inviteQuery.data?.orgProfile))}
           name={inviteQuery.data?.orgName}
           orgId={inviteQuery.data?.orgId ?? ""}
-          class="size-16"
-          fallbackClass="text-xl"
+          class="size-8"
+          fallbackClass="text-xs"
         />
+        <span class="text-sm text-muted-foreground">{inviteQuery.data?.orgName}</span>
       </div>
 
-      <div class="mb-6 flex flex-col gap-2">
-        <div class="text-center text-sm">
-          <p class="text-sm">
-            <b>{inviteQuery.data?.inviterFirstName ?? "Someone"}</b>
-            invited you to join
-            <b>{inviteQuery.data?.orgName ?? "a workspace"}</b>
-            on Reintersect.
+      {#if inviteQuery.data}
+        <div class="flex flex-col gap-2">
+          <p class="text-sm text-muted-foreground">
+            {inviteQuery.data.inviterFirstName}
+            invited you to join their workspace
           </p>
         </div>
-      </div>
+      {/if}
 
-      <div class="flex w-full flex-col gap-2">
+      <div class="flex w-full flex-col gap-3">
         <Button
-          class="bg-brand-600 text-primary transition-colors hover:bg-brand-700"
+          class="w-full bg-brand-600 text-white transition-colors hover:bg-brand-700"
           onclick={handleJoin}
-          >Join {inviteQuery.data?.orgName ?? "their workspace"}</Button
+          disabled={joinWorkspaceMutation.isPending}
+          >Join workspace</Button
         >
-        <Button variant="ghost" onclick={handleCreateOwn}>Create my own</Button>
+
+        <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
+          <button
+            type="button"
+            class="m-2 flex flex-row items-center justify-center gap-2 rounded-md p-1 hover:bg-accent"
+            onclick={signOut}
+          >
+            <ArrowLeftIcon class="size-4" />
+            not {authQuery.data?.user?.email}?
+          </button>
+        </div>
       </div>
     </div>
   </div>

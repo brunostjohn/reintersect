@@ -9,7 +9,7 @@
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZero } from "$lib/components/zero";
   import { usePostSubscription } from "$lib/hooks";
 

@@ -6,7 +6,7 @@
   import { mutators, queries } from "@reintersect/backend/zero";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";

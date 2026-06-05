@@ -9,7 +9,6 @@ import type {
   Schema,
 } from "@reintersect/database/zero";
 import { createMutation } from "@tanstack/svelte-query";
-import { useAuthContext } from "$lib/components/AuthGuard.svelte";
 import { useZero } from "$lib/components/zero/ZeroProvider.svelte";
 
 interface CreateMutationForPromiseOptions<T> {
@@ -52,7 +51,6 @@ export const useZeroMutation = <
   opts: () => ZeroMutationOptions<TInput, TSchema, TContext, TWrappedTransaction>,
 ) => {
   const z = useZero();
-  const auth = useAuthContext();
 
   const clientMutation = createMutationForPromise<MutatorResultDetails>(() => ({
     mutationKey: ["zero", "client", opts().mutator.name],

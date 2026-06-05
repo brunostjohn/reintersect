@@ -8,7 +8,7 @@
     update,
   } from "featurebase-js";
   import { onMount } from "svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";
   import { PUBLIC_FEATUREBASE_APP_ID } from "$env/static/public";

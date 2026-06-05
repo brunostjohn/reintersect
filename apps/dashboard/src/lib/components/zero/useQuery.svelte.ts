@@ -5,7 +5,7 @@ import type {
   Schema,
   Zero,
 } from "@reintersect/database/zero";
-import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+import { useAuthContext } from "$lib/components/authGuard/context";
 import {
   type MaybeGetter,
   type MaybeQueryGetter,

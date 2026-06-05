@@ -106,7 +106,7 @@
         await bye(orgs);
       }
 
-      const inviteId = window.localStorage.getItem("reintersect::pendingInviteId");
+      const inviteId = localStorage.getItem("reintersect::pendingInviteId");
       if (!inviteId) {
         await bye(orgs);
         return;

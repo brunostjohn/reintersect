@@ -328,6 +328,7 @@ export const ZeroApi = HttpApiGroup.make("Zero")
 
 export const PartialAuthData = Schema.Struct({
   _tag: Schema.Literal("Partial"),
+  hasOrganizations: Schema.Boolean,
   session: SessionSchema,
   user: UserSchema,
 });
@@ -338,7 +339,7 @@ export const FullAuthData = Schema.Struct({
   user: UserSchema,
   org: OrgSchema,
   member: MemberSchema,
-  featurebase: TokenSchema,
+  featurebase: TokenHashSchema,
   intercom: TokenHashSchema,
   meilisearch: TokenSchema,
   subscriptions: Schema.Array(SubscriptionSchema),

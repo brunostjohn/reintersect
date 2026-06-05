@@ -8,7 +8,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { mutators, type queries } from "@reintersect/backend/zero";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZero } from "$lib/components/zero";
   import { useCommentSubscription } from "$lib/hooks";
 

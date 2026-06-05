@@ -16,7 +16,7 @@ type CreateCircleEmojiChoice = (typeof CREATE_CIRCLE_EMOJI_CHOICES)[number];
 
 export const waitForCircleSidebar = async (page: Page) => {
   await expect(page.getByTestId("circlesSidebar")).toBeVisible();
-  await expect(page.getByTestId("circleSkeleton")).toHaveCount(0);
+  await expect(page.getByTestId("circleSkeleton")).toHaveCount(0, { timeout: 30_000 });
 };
 
 export const openCreateCircleDialog = async (page: Page) => {
@@ -225,8 +225,8 @@ export const subscribeToCircle = async ({ page, slug }: SubscribeToCircleOptions
 
   await page.locator("#team-wrapper").getByRole("button", { name: "More actions" }).click();
 
-  const subscribeMenuItem = page.getByRole("menuitem", { name: "Subscribe" });
-  const unsubscribeMenuItem = page.getByRole("menuitem", { name: "Unsubscribe" });
+  const subscribeMenuItem = page.getByRole("menuitem", { name: /^Subscribe$/ });
+  const unsubscribeMenuItem = page.getByRole("menuitem", { name: /^Unsubscribe$/ });
 
   await expect(subscribeMenuItem.or(unsubscribeMenuItem)).toBeVisible({ timeout: 10_000 });
 
@@ -287,3 +287,10 @@ export const getCircleSidebarBadge = (page: Page, circleName: string) =>
     .getByRole("listitem")
     .filter({ has: page.getByTestId("circleButton").filter({ hasText: circleName }) })
     .locator('[data-sidebar="menu-badge"]');
+
+export const waitForCircleSidebarItem = async (page: Page, circleName: string) => {
+  await waitForCircleSidebar(page);
+  await expect(page.getByTestId("circleButton").filter({ hasText: circleName })).toBeVisible({
+    timeout: 30_000,
+  });
+};

@@ -4,7 +4,7 @@
   import { useDebounce } from "runed";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useEmojiColour } from "$lib/hooks";
   import { createNonPropagatingHandler, testIdProps } from "$lib/utils";

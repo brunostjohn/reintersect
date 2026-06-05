@@ -8,4 +8,12 @@ test.describe("unauthenticated", () => {
     });
     await expect(page).toHaveURL("/auth");
   });
+
+  test("onboarding routes should redirect to the auth page", async ({ page }) => {
+    await page.goto("/onboarding/you");
+
+    await expect(page).toHaveURL("/auth");
+    await expect(page.getByLabel("Your first name")).not.toBeVisible();
+    await expect(page.getByLabel("Email")).toBeVisible();
+  });
 });

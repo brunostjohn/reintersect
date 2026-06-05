@@ -69,9 +69,13 @@
     currentEditor?.commands.setContent(persistedContent.current);
   });
 
+  let editorRoot: HTMLDivElement | null = $state(null);
   let editorContainer: HTMLDivElement | null = $state(null);
 
   const getBubbleMenuAppendTarget = () =>
+    editorRoot ?? editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
+
+  const getLinkBubbleMenuAppendTarget = () =>
     editorContainer?.closest<HTMLElement>('[role="dialog"]') ?? document.body;
 
   export const focusEditor = (
@@ -169,7 +173,7 @@
   });
 </script>
 
-<div {...rest} class="w-full {className}">
+<div bind:this={editorRoot} {...rest} class="w-full {className}">
   {#if !(disableDefaultExtensions || disableBubbleMenu) && editable && editor && !isPhone.current && (type === "posts" || type === "comments")}
     <BubbleMenuWrapper
       {editor}
@@ -183,7 +187,7 @@
   {/if}
 
   {#if editable && editor && !disableLinkBubbleMenu && !isPhone.current}
-    <LinkBubbleMenu {editor} appendTo={getBubbleMenuAppendTarget} />
+    <LinkBubbleMenu {editor} appendTo={getLinkBubbleMenuAppendTarget} />
   {/if}
 
   <div

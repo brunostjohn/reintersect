@@ -4,7 +4,7 @@
   import { Button } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { auth } from "$lib/authClient";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
 
   const ctx = useAuthContext();
 

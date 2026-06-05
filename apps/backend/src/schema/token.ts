@@ -10,7 +10,7 @@ export const TokenSchema = Schema.Struct({
 });
 
 export const CachedTokensSchema = Schema.Struct({
-  featurebase: TokenSchema,
+  featurebase: TokenHashSchema,
   intercom: TokenHashSchema,
   meilisearch: TokenSchema,
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { AvatarWrapper } from "$lib/components";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
 
   interface Props {
     firstName: string;

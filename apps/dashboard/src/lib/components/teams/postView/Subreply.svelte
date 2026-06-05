@@ -4,7 +4,7 @@
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";

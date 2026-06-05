@@ -132,7 +132,7 @@
   bind:this={menuElement}
   role="toolbar"
   aria-label="Text formatting"
-  tabindex="-1"
+  tabindex="0"
   {@attach toolbarHotkeys}
   onfocus={handleFocus}
   class="flex rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-2 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"

@@ -14,6 +14,7 @@
   import { auth, handleSignOut } from "$lib/authClient";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { APIClient, eq } from "$lib/effect";
+  import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
   import { LogoOnly } from "..";
   import { type OrganisationForm, OrganisationFormSchema } from "./organisationFormSchema";
@@ -42,10 +43,25 @@
         if (name) payload.append("name", name);
         if (logo) payload.append("logo", logo);
 
-        return yield* client.Workspaces.createWorkspace({
+        const [org] = yield* client.Workspaces.createWorkspace({
           payload,
           withResponse: true,
         });
+
+        yield* Effect.tryPromise({
+          try: async () =>
+            await auth.organization.setActive({
+              organizationId: org.id,
+              fetchOptions: { throw: true },
+            }),
+          catch: (error) =>
+            new BetterAuthClientError({
+              message: "Failed to set active organization",
+              cause: error,
+            }),
+        });
+
+        return org;
       }),
       onError: (e) => {
         captureException(e);
@@ -59,15 +75,14 @@
     onUpdate: async ({ form: { data }, result: { type } }) => {
       if (type !== "success") return;
 
-      const [org, _] = await createOrgMutation.mutateAsync({
+      await createOrgMutation.mutateAsync({
         name: data.name,
         logo: data.logo,
       });
 
-      await auth.organization.setActive({ organizationId: org.id });
-
       await qc.invalidateQueries({ queryKey: ["authContext"] });
-      await qc.refetchQueries({ queryKey: ["authContext"] });
+      await authQuery.refetch();
+      window.localStorage.removeItem("reintersect::pendingInviteId");
 
       if (!renderInCard) onDone();
 
@@ -129,9 +144,14 @@
 
       <Form.Field {form} name="name" class="mb-2">
         <Form.Control>
-          {#snippet children({ props })}
+          {#snippet children(_inputControl)}
             <Form.Label>Your workspace's name</Form.Label>
-            <Input {...props} bind:value={$formData.name} disabled={$delayed} autocomplete="off" />
+            <Input
+              {..._inputControl.props}
+              bind:value={$formData.name}
+              disabled={$delayed || createOrgMutation.isPending}
+              autocomplete="off"
+            />
           {/snippet}
         </Form.Control>
         <Form.FieldErrors class="dark:text-red-600" />
@@ -139,10 +159,10 @@
 
       <Form.Button
         class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
-        disabled={$delayed || !$formData.name?.trim()}
+        disabled={$delayed || createOrgMutation.isPending || !$formData.name?.trim()}
         type="submit"
       >
-        {#if $delayed}
+        {#if $delayed || createOrgMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
           Please wait...
         {:else}

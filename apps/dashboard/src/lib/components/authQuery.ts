@@ -1,87 +1,6 @@
-import type { Subscription as StripeSubscription } from "@better-auth/stripe";
-import type { Member } from "@reintersect/database";
 import { createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
-import { auth } from "$lib/authClient";
-import { APIClient, eq, MemberRPCClient } from "$lib/effect";
-import { BetterAuthClientError } from "$lib/effect/errors";
-import { selectUsableSubscription } from "$lib/trial";
-
-export type Subscription = StripeSubscription;
-
-const wrapBetterAuth = <R>(errorText: string, fn: (client: typeof auth) => Promise<R>) =>
-  Effect.tryPromise({
-    try: async () => await fn(auth),
-    catch: (error) => new BetterAuthClientError({ message: errorText, cause: error }),
-  });
-
-const getSubs = (id: string) =>
-  wrapBetterAuth<Subscription[]>(
-    "Failed to get subscriptions",
-    async (client) =>
-      (await client.subscription.list({
-        query: {
-          customerType: "organization",
-          referenceId: id,
-        },
-        fetchOptions: { throw: true },
-      })) as Subscription[],
-  );
-
-type TAuthClient = typeof auth;
-type SessionData = TAuthClient["$Infer"]["Session"] & { member?: Member } & {
-  featurebaseHash?: string;
-  featurebaseToken?: string;
-  intercomHash?: string;
-  intercomToken?: string;
-  genericJWT?: string;
-  meilisearchToken?: string;
-  activeSubscription?: Subscription;
-  subscriptions?: Subscription[];
-};
-
-const getSessionExtras = Effect.fnUntraced(function* (orgId: string) {
-  const client = yield* MemberRPCClient;
-
-  const member = yield* wrapBetterAuth("Failed to get member", (client) =>
-    client.organization.getActiveMember({
-      fetchOptions: { throw: true },
-    }),
-  );
-
-  const getSubsResult = getSubs(orgId).pipe(
-    Effect.map((subs) => ({
-      subscriptions: subs,
-      activeSubscription: selectUsableSubscription(subs),
-    })),
-  );
-
-  const hashes = yield* Effect.all([
-    client.GetIntercomJWT(),
-    client.GetFeaturebaseJWT(),
-    client.GetMeilisearchJWT(),
-    getSubsResult,
-  ]).pipe(
-    Effect.map(
-      ([
-        { hash: intercomHash, token: intercomToken },
-        { hash: featurebaseHash, token: featurebaseToken },
-        { token: meilisearchToken },
-        { subscriptions, activeSubscription },
-      ]) => ({
-        intercomHash,
-        intercomToken,
-        featurebaseHash,
-        featurebaseToken,
-        meilisearchToken,
-        activeSubscription,
-        subscriptions,
-      }),
-    ),
-  );
-
-  return { ...hashes, member };
-});
+import { APIClient, eq } from "$lib/effect";
 
 export const createAuthQuery = () =>
   createQuery(() =>
@@ -121,6 +40,7 @@ export const createAuthQuery = () =>
         if (authData._tag === "Partial") {
           return {
             _tag: "Partial" as const,
+            hasOrganizations: authData.hasOrganizations,
             session: authData.session,
             user: authData.user,
           };
@@ -134,6 +54,7 @@ export const createAuthQuery = () =>
             member: authData.member,
             intercomHash: authData.intercom.hash,
             intercomToken: authData.intercom.token,
+            featurebaseHash: authData.featurebase.hash,
             featurebaseToken: authData.featurebase.token,
             meilisearchToken: authData.meilisearch.token,
             activeSubscription: authData.activeSubscription,

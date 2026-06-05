@@ -15,6 +15,15 @@ import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middle
 import { InviteSchema, SubscriptionSchema } from "@/schema";
 
 export class WorkspaceRPC extends RpcGroup.make(
+  Rpc.make("WorkspaceCheckInvite", {
+    payload: {
+      id: Schema.String,
+    },
+    success: Schema.Struct({
+      matches: Schema.Boolean,
+    }),
+    error: DbError,
+  }).middleware(AuthRpcMiddleware),
   Rpc.make("WorkspaceGetInvite", {
     payload: {
       id: Schema.String,

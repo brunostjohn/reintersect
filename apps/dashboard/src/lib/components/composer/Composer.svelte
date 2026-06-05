@@ -17,7 +17,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";

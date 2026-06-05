@@ -2,7 +2,7 @@
   import type { TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, cn, Dropdown } from "@reintersect/ui";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
 
   interface Props {

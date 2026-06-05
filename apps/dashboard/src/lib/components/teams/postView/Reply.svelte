@@ -5,7 +5,7 @@
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import { onMount } from "svelte";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";

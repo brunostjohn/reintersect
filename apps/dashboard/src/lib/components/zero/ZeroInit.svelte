@@ -2,7 +2,7 @@
   import type { ZeroOptions } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
   import { mutators, schema } from "@reintersect/backend/zero";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { ZeroProvider } from "$lib/components/zero";
   import { ZERO_URL } from "$lib/constants";
   import { dev } from "$lib/utils";

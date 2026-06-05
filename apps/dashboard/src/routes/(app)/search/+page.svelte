@@ -10,7 +10,7 @@
   import { crossfade, fade } from "svelte/transition";
   import { VList } from "virtua/svelte";
   import { analytics } from "$lib/analytics";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
   import { MEILISEARCH_URL } from "$lib/constants";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";

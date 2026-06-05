@@ -144,9 +144,9 @@
   const onSelect = (emoji: Emoji) => {
     onSelectProp?.(emoji);
 
-    const recentEmoji = window.localStorage.getItem("reintersect::recentEmoji");
+    const recentEmoji = localStorage.getItem("reintersect::recentEmoji");
     if (!recentEmoji) {
-      window.localStorage.setItem("reintersect::recentEmoji", JSON.stringify([emoji]));
+      localStorage.setItem("reintersect::recentEmoji", JSON.stringify([emoji]));
     } else {
       const recentEmojiArray = JSON.parse(recentEmoji) as Emoji[];
       const index = recentEmojiArray.findIndex((e) => e.id === emoji.id);
@@ -157,7 +157,7 @@
       while (recentEmojiArray.length > 10) {
         recentEmojiArray.pop();
       }
-      window.localStorage.setItem("reintersect::recentEmoji", JSON.stringify(recentEmojiArray));
+      localStorage.setItem("reintersect::recentEmoji", JSON.stringify(recentEmojiArray));
     }
   };
 </script>

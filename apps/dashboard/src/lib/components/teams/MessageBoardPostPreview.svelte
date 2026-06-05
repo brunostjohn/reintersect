@@ -6,7 +6,7 @@
   import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
-  import { useAuthContext } from "$lib/components/AuthGuard.svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";

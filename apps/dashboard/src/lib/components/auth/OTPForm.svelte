@@ -112,11 +112,8 @@
       const result = await acceptInviteMutation.mutateAsync(inviteId);
       if (result.invitation?.organizationId) {
         await auth.organization.setActive({ organizationId: result.invitation.organizationId });
-        window.localStorage.removeItem("reintersect::pendingInviteId");
-        window.localStorage.setItem(
-          "reintersect::acceptedRecentInvite",
-          result.invitation.organizationId,
-        );
+        localStorage.removeItem("reintersect::pendingInviteId");
+        localStorage.setItem("reintersect::acceptedRecentInvite", result.invitation.organizationId);
       }
 
       return { organizationId: result.invitation?.organizationId as string };
@@ -170,12 +167,10 @@
       return;
     }
 
-    const inviteId =
-      page.state.inviteId || window.localStorage.getItem("reintersect::pendingInviteId");
+    const inviteId = page.state.inviteId || localStorage.getItem("reintersect::pendingInviteId");
 
     const acceptedInvite = await handleAcceptInvite(inviteId);
 
-    // @ts-expect-error - this exists
     if (!(sessionData.user.firstName && sessionData.user.lastName)) {
       await goto(resolve("/onboarding/you"));
       return;
@@ -187,7 +182,6 @@
       return;
     }
 
-    // @ts-expect-error - this exists
     if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
       await goto(resolve("/onboarding/you"), {
         state: acceptedInvite
@@ -197,13 +191,11 @@
       return;
     }
 
-    // @ts-expect-error - this exists
     if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
       await goto(resolve("/onboarding/workspace"));
       return;
     }
 
-    // @ts-expect-error - this exists
     if (orgs?.length && !sessionData?.session?.activeOrganizationId) {
       await goto(resolve("/auth/pick-org"));
       return;

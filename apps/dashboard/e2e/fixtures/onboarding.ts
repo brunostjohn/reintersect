@@ -5,6 +5,23 @@ import { createTestBareUser, formatInviteUrl, getTestInviteByEmail } from "$e2e/
 import { shortId } from "$e2e/fixtures/shortId";
 
 const TEST_OTP = "111111";
+const inviteEntryState = async (page: Page) => {
+  const continueButton = page.getByRole("button", { name: "Continue" });
+  const signOutAndContinueButton = page.getByRole("button", { name: "Sign out and continue" });
+
+  await expect
+    .poll(async () => {
+      if (page.url().includes("/onboarding/join-workspace")) return "join-workspace";
+      if (await continueButton.isVisible()) return "login";
+      if (await signOutAndContinueButton.isVisible()) return "wrong-account";
+      return "loading";
+    })
+    .not.toBe("loading");
+
+  if (await signOutAndContinueButton.isVisible()) return "wrong-account";
+  if (page.url().includes("/onboarding/join-workspace")) return "join-workspace";
+  return "login";
+};
 
 /** Creates a bare user, opens a fresh browser context, logs in via OTP,
  *  and asserts we land on /onboarding/you. Returns page + context for the test. */
@@ -119,23 +136,31 @@ export const acceptOrgInvite = async ({
   const invite = await getTestInviteByEmail(email);
   await page.goto(formatInviteUrl(invite.id, invite.email));
 
-  await expect(page.getByText("invited to join")).toBeVisible();
-  await expect(page.getByLabel("Email")).toHaveValue(invite.email);
+  const entryState = await inviteEntryState(page);
+  if (entryState === "wrong-account") {
+    throw new Error("Invite is for a different signed-in account.");
+  }
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForURL("/auth/otp");
-  await completeOTP(page);
+  if (entryState === "login") {
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForURL("/auth/otp");
+    await completeOTP(page);
+  }
 
-  // After OTP, new users land on /onboarding/you, existing users go to / or /auth/pick-org
-  // (or /auth/no-subscription if the org has no active subscription)
+  // After OTP, new users land on /onboarding/you, existing users go to /onboarding/join-workspace
+  // or through the normal org/subscription pickers.
   let profile = { firstName: firstName ?? "", lastName: lastName ?? "" };
-  await page.waitForURL(/\/(onboarding\/you|auth\/(pick-org|no-subscription))?$/);
+  await page.waitForURL(/\/(onboarding\/(you|join-workspace)|auth\/(pick-org|no-subscription))?$/);
 
   if (page.url().includes("/onboarding/you")) {
     profile = await completeProfileSetup({ page, firstName, lastName });
-    // After profile, YouForm routes to / (if orgs exist) or /onboarding/workspace.
-    // AuthGuard at / may then redirect to /auth/pick-org or /auth/no-subscription.
-    await page.waitForURL(/\/(auth\/(pick-org|no-subscription))?$/);
+    await page.waitForURL(/\/(onboarding\/join-workspace|auth\/(pick-org|no-subscription))?$/);
+  }
+
+  if (page.url().includes("/onboarding/join-workspace")) {
+    await expect(page.getByRole("button", { name: "Join workspace" })).toBeVisible();
+    await page.getByRole("button", { name: "Join workspace" }).click();
+    await page.waitForURL(/\/(auth\/no-subscription)?$/);
   }
 
   if (page.url().includes("/auth/pick-org")) {

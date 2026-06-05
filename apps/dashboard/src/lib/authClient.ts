@@ -92,7 +92,11 @@ export const auth = createAuthClient({
   },
 });
 
-export const handleSignOut = async (qc: QueryClient, z?: Z) => {
+export const handleSignOut = async (
+  qc: QueryClient,
+  z?: Z,
+  redirectTo: string | false = resolve("/auth"),
+) => {
   await auth.signOut({
     fetchOptions: {
       onError: () => void toast.error("Failed to sign out"),
@@ -110,5 +114,5 @@ export const handleSignOut = async (qc: QueryClient, z?: Z) => {
   if (errors.length > 0) {
     toast.error("Failed to sign out");
   }
-  await goto(resolve("/auth"));
+  if (redirectTo) await goto(redirectTo);
 };

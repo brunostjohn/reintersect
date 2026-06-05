@@ -71,9 +71,20 @@ export const UserApiLive = HttpApiBuilder.group(Api, "User", (handlers) =>
         );
 
         if (Option.isNone(orgMemberSessionUser)) {
+          const hasOrganizations = yield* db.query.Member.findFirst({
+            where: { deactivated: false, userId: sessionUser.user.id },
+          }).pipe(
+            Effect.map((existingMember) => !!existingMember),
+            Effect.tapError((e) =>
+              Effect.logError("Failed to check user organizations", { cause: e }),
+            ),
+            Effect.catchAll(() => Effect.succeed(false)),
+          );
+
           return yield* HttpServerResponse.schemaJson(PartialAuthData)(
             {
               _tag: "Partial" as const,
+              hasOrganizations,
               session: sessionUser.session,
               user: sessionUser.user,
             },

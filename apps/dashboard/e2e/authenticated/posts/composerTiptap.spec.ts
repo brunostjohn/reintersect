@@ -16,9 +16,9 @@ test.describe("Composer TipTap menus", () => {
   test.beforeEach(async ({ adminPage }) => {
     await adminPage.goto(`/circles/${circle}`, { waitUntil: "load" });
     await adminPage.evaluate(() => {
-      for (const key of Object.keys(window.localStorage)) {
+      for (const key of Object.keys(localStorage)) {
         if (key.startsWith("drafts::")) {
-          window.localStorage.removeItem(key);
+          localStorage.removeItem(key);
         }
       }
     });
