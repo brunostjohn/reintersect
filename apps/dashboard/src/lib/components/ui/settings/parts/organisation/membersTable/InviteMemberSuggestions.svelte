@@ -5,7 +5,7 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   interface Props {
-    suggestions: InviteMemberSuggestion[];
+    suggestions: readonly InviteMemberSuggestion[];
   }
 
   const { suggestions }: Props = $props();

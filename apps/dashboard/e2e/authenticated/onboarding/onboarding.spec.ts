@@ -4,10 +4,12 @@ import {
   acceptOrgInvite,
   completeProfileSetup,
   completeWorkspaceSetup,
+  getTestInviteByEmail,
   loginAsBareUser,
 } from "$e2e/fixtures";
 import { DESKTOP_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { inviteMemberToWorkspace } from "$e2e/fixtures/settings";
+import { shortId } from "$e2e/fixtures/shortId";
 import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding flows", () => {
@@ -106,6 +108,66 @@ test.describe("onboarding flows", () => {
     // Continue should be disabled when name is empty
     await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
     await expect(page).toHaveURL(/\/onboarding\/workspace/);
+
+    await context.close();
+  });
+
+  test("workspace creation prompts for team invites before entering the app", async ({
+    browser,
+  }) => {
+    const { page, context } = await loginAsBareUser(browser);
+    const inviteEmail = `invite-${shortId()}@reintersect.com`;
+
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, finishInviteStep: false });
+
+    await expect(page).toHaveURL(/\/onboarding\/invite-team/);
+    await expect(page.getByRole("heading", { name: "Bring your team in" })).toBeVisible();
+
+    await page.getByLabel("Emails").fill(inviteEmail);
+    await page.getByLabel("Emails").press(" ");
+
+    await expect(page.getByText(inviteEmail)).toBeVisible();
+    await expect(page.getByLabel("Emails")).toHaveValue("");
+
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page).toHaveURL("/");
+
+    await context.close();
+  });
+
+  test("onboarding can invite a teammate and enter the app", async ({ browser }) => {
+    const { page, context } = await loginAsBareUser(browser);
+    const inviteEmail = `invite-${shortId()}@reintersect.com`;
+
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, finishInviteStep: false });
+
+    await page.getByLabel("Emails").fill(inviteEmail);
+    await page.getByRole("button", { name: "Send Invite", exact: true }).click();
+
+    await expect(page).toHaveURL("/");
+    await expect(page.getByText("Invite sent")).toBeVisible();
+
+    const invite = await getTestInviteByEmail(inviteEmail);
+    expect(invite.email).toBe(inviteEmail);
+
+    await context.close();
+  });
+
+  test("onboarding invite failures send users to workspace invite settings", async ({
+    browser,
+  }) => {
+    const { page, context, email } = await loginAsBareUser(browser);
+
+    await completeProfileSetup({ page, firstName: "Test", lastName: "User" });
+    await completeWorkspaceSetup({ page, finishInviteStep: false });
+
+    await page.getByLabel("Emails").fill(email);
+    await page.getByRole("button", { name: "Send Invite", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/settings\/workspace\/invites/);
+    await expect(page.getByText("No invites sent")).toBeVisible();
 
     await context.close();
   });

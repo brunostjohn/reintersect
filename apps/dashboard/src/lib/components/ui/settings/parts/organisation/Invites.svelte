@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { queries } from "@reintersect/backend/zero";
-  import { Progress, Table } from "@reintersect/ui";
+  import { Progress, Skeleton, Table } from "@reintersect/ui";
   import InviteActions from "$lib/components/ui/settings/parts/organisation/InviteActions.svelte";
   import InvitePopover from "$lib/components/ui/settings/parts/organisation/membersTable/invitePopover.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
@@ -62,28 +62,55 @@
   };
 
   const invitationRows = $derived(
-    invitationsQuery.current?.map((invitation) => ({
+    (invitationsQuery.current ?? []).map((invitation) => ({
       invitation,
       remainingPercent: inviteRemainingPercent(invitation),
     })),
   );
+  const isLoadingFresh = $derived(
+    !(invitationsQuery.complete || invitationsQuery.error) && invitationRows.length === 0,
+  );
+  const isLoadingMore = $derived(invitationsQuery.incompleteWithData);
+  const showEmptyState = $derived(invitationsQuery.complete && invitationRows.length === 0);
 </script>
 
 <SettingPartContainer title="Invites" description="Manage pending workspace invitations.">
   <div class="rounded-md border">
-    {#if invitationRows}
-      <Table.Root>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>Email</Table.Head>
-            <Table.Head>Role</Table.Head>
-            <Table.Head class="text-right">Expires</Table.Head>
-            <Table.Head>
-              <div class="flex justify-end"><InvitePopover buttonClass="h-8" /></div>
-            </Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>Email</Table.Head>
+          <Table.Head>Role</Table.Head>
+          <Table.Head class="text-right">Expires</Table.Head>
+          <Table.Head>
+            <div class="flex items-center justify-end gap-2">
+              {#if isLoadingMore}
+                <LoaderCircle class="size-4 animate-spin text-muted-foreground" />
+                <span class="sr-only">Loading more invites</span>
+              {/if}
+              <InvitePopover buttonClass="h-8" />
+            </div>
+          </Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#if isLoadingFresh}
+          {#each [0, 1, 2] as row (row)}
+            <Table.Row>
+              <Table.Cell><Skeleton class="h-4 w-48 max-w-full" /></Table.Cell>
+              <Table.Cell><Skeleton class="h-4 w-16" /></Table.Cell>
+              <Table.Cell>
+                <div class="ml-auto flex max-w-28 flex-col items-end gap-1">
+                  <Skeleton class="h-4 w-16" />
+                  <Skeleton class="h-1.5 w-28" />
+                </div>
+              </Table.Cell>
+              <Table.Cell>
+                <div class="flex justify-end"><Skeleton class="h-8 w-20" /></div>
+              </Table.Cell>
+            </Table.Row>
+          {/each}
+        {:else}
           {#each invitationRows as { invitation, remainingPercent } (invitation.id)}
             <Table.Row>
               <Table.Cell>{invitation.email}</Table.Cell>
@@ -100,17 +127,14 @@
               <Table.Cell> <InviteActions invitationId={invitation.id} /> </Table.Cell>
             </Table.Row>
           {:else}
-            <Table.Row>
-              <Table.Cell colspan={4} class="h-24 text-center">No pending invites.</Table.Cell>
-            </Table.Row>
+            {#if showEmptyState}
+              <Table.Row>
+                <Table.Cell colspan={4} class="h-24 text-center">No pending invites.</Table.Cell>
+              </Table.Row>
+            {/if}
           {/each}
-        </Table.Body>
-      </Table.Root>
-    {:else}
-      <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
-        <LoaderCircle class="animate-spin" />
-        <p>Fetching invites...</p>
-      </div>
-    {/if}
+        {/if}
+      </Table.Body>
+    </Table.Root>
   </div>
 </SettingPartContainer>

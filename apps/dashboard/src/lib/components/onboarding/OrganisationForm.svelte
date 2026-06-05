@@ -84,9 +84,13 @@
       await authQuery.refetch();
       window.localStorage.removeItem("reintersect::pendingInviteId");
 
-      if (!renderInCard) onDone();
+      if (!renderInCard) {
+        onDone();
+        await goto(resolve("/"));
+        return;
+      }
 
-      await goto(resolve("/"));
+      await goto(resolve("/onboarding/invite-team"));
     },
   });
 

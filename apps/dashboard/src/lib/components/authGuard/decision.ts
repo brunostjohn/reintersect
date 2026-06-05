@@ -130,6 +130,11 @@ export const getOnboardingRouteDecision = (
   inviteId?: string,
 ): OnboardingRouteDecision => {
   const destination = getAuthRedirectDestination(data, inviteId);
+
+  if (destination.targetPath === "/" && currentPath === "/onboarding/invite-team") {
+    return { status: "ready", inviteId };
+  }
+
   if (destination.targetPath.startsWith("/onboarding/") && currentPath === destination.targetPath) {
     return { status: "ready", inviteId };
   }

@@ -99,6 +99,7 @@ interface CompleteWorkspaceSetupInfo {
   page: Page;
   name?: string;
   logo?: string;
+  finishInviteStep?: boolean;
 }
 /** Fills the /onboarding/workspace form and submits.
  *  Optionally uploads a workspace logo (absolute path to an image file). */
@@ -106,6 +107,7 @@ export const completeWorkspaceSetup = async ({
   page,
   name = `E2E Workspace ${shortId()}`,
   logo,
+  finishInviteStep = true,
 }: CompleteWorkspaceSetupInfo) => {
   await expect(page).toHaveURL(/\/onboarding\/workspace/);
 
@@ -115,6 +117,13 @@ export const completeWorkspaceSetup = async ({
 
   await page.getByLabel("Your workspace's name").fill(name);
   await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/invite-team/);
+
+  if (finishInviteStep) {
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page).toHaveURL("/");
+  }
+
   return { name };
 };
 

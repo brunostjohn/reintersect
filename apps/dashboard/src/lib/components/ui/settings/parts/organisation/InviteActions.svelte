@@ -11,7 +11,8 @@
     useActionFeedback,
   } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
-  import { Duration, Effect } from "effect";
+  import { Effect } from "effect";
+  import { toast } from "svelte-sonner";
   import { eq, MemberRPCClient } from "$lib/effect";
 
   interface Props {
@@ -24,6 +25,7 @@
 
   const { invitationId }: Props = $props();
   let cancelDialogOpen = $state(false);
+  let cancelTooltipOpen = $state(false);
 
   const cancelInvitationMutation = createMutation(() =>
     eq.mutationOptions({
@@ -43,16 +45,6 @@
     }),
   );
 
-  const cancelAction = useActionFeedback(() => ({
-    tooltips: {
-      idle: "Cancel invite",
-      running: "Cancelling invite",
-      completed: "Invite cancelled",
-      toast: "Invitation cancelled",
-      errorToast: "Failed to cancel invitation",
-    },
-  }));
-
   const resendAction = useActionFeedback(() => ({
     tooltips: {
       idle: "Resend invite",
@@ -64,14 +56,21 @@
   }));
 
   const isRunning = $derived(
-    cancelAction.status === "running" || resendAction.status === "running",
+    cancelInvitationMutation.isPending || resendAction.status === "running",
+  );
+  const cancelTooltip = $derived(
+    cancelInvitationMutation.isPending ? "Cancelling invite" : "Cancel invite",
   );
 
   const resendInvitation = () => resendInvitationMutation.mutateAsync({ invitationId });
 
   const confirmCancel = async () => {
-    await cancelAction.run(() => cancelInvitationMutation.mutateAsync({ invitationId }));
-    cancelDialogOpen = false;
+    try {
+      await cancelInvitationMutation.mutateAsync({ invitationId });
+      cancelDialogOpen = false;
+    } catch {
+      toast.error("Failed to cancel invitation");
+    }
   };
 </script>
 
@@ -87,26 +86,29 @@
     <Send class="size-4" />
   </AsyncActionButton>
 
-  <AlertDialog.Root bind:open={cancelDialogOpen}>
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props: triggerProps })}
-          <Button
-            {...triggerProps}
-            variant="ghost"
-            size="icon"
-            class="size-8 p-0 text-red-400 hover:text-red-400"
-            disabled={isRunning}
-            aria-label="Cancel invite"
-            onclick={() => (cancelDialogOpen = true)}
-          >
-            <Trash class="size-4" />
-          </Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>{cancelAction.tooltip}</Tooltip.Content>
-    </Tooltip.Root>
+  <Tooltip.Root bind:open={cancelTooltipOpen}>
+    <Tooltip.Trigger>
+      {#snippet child({ props: triggerProps })}
+        <Button
+          {...triggerProps}
+          variant="ghost"
+          size="icon"
+          class="size-8 p-0 text-red-400 hover:text-red-400"
+          disabled={isRunning}
+          aria-label="Cancel invite"
+          onclick={() => {
+            cancelTooltipOpen = false;
+            cancelDialogOpen = true;
+          }}
+        >
+          <Trash class="size-4" />
+        </Button>
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content>{cancelTooltip}</Tooltip.Content>
+  </Tooltip.Root>
 
+  <AlertDialog.Root bind:open={cancelDialogOpen}>
     <AlertDialog.Content>
       <AlertDialog.Header>
         <AlertDialog.Title>Cancel invite?</AlertDialog.Title>
@@ -116,15 +118,15 @@
         </AlertDialog.Description>
       </AlertDialog.Header>
       <AlertDialog.Footer>
-        <AlertDialog.Cancel disabled={cancelAction.status === "running"}
+        <AlertDialog.Cancel disabled={cancelInvitationMutation.isPending}
           >Keep invite</AlertDialog.Cancel
         >
         <AlertDialog.Action
           class={buttonVariants({ variant: "destructive" })}
-          disabled={cancelAction.status === "running"}
+          disabled={cancelInvitationMutation.isPending}
           onclick={confirmCancel}
         >
-          {#if cancelAction.status === "running"}
+          {#if cancelInvitationMutation.isPending}
             <LoaderCircle class="mr-2 size-4 animate-spin" />
             Please wait...
           {:else}

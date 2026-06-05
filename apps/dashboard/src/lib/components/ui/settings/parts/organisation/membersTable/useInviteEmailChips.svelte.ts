@@ -1,4 +1,3 @@
-import type { InviteEmailChipState } from "./InviteEmailChip.svelte";
 import { normalizeInviteEmail } from "./useInviteMemberSuggestions.svelte";
 
 const EMAIL_SPLIT_REGEX = /[,\s]+/;
@@ -15,20 +14,34 @@ const EMAIL_ERROR_MESSAGES = {
 
 type EmailRejectionReason = keyof typeof EMAIL_ERROR_MESSAGES;
 
+export interface InviteEmailChipState {
+  email: string;
+  status: "valid" | "rejected";
+}
+
 interface EmailChip extends InviteEmailChipState {
   reason?: EmailRejectionReason;
 }
 
-interface InviteEmailConstraints {
+export interface InviteEmailConstraints {
   currentUserEmail: () => string;
   memberEmails: () => Set<string>;
   pendingInviteEmails: () => Set<string>;
 }
 
+export const emptyInviteEmailConstraints: InviteEmailConstraints = {
+  currentUserEmail: () => "",
+  memberEmails: () => new Set(),
+  pendingInviteEmails: () => new Set(),
+};
+
 const validEmailsFrom = (chips: EmailChip[]) =>
   chips.filter((chip) => chip.status === "valid").map((chip) => chip.email);
 
-class InviteEmailChipsStore {
+const inviteEmailTokens = (value: string) =>
+  value.split(EMAIL_SPLIT_REGEX).map(normalizeInviteEmail).filter(Boolean);
+
+export class InviteEmailChipsStore {
   #chips = $state<EmailChip[]>([]);
   #limitError = $state(false);
   #selectedChip = $state<EmailChip | undefined>();
@@ -85,7 +98,9 @@ class InviteEmailChipsStore {
   }
 
   stageTokens = (value: string) => {
-    const tokens = value.split(EMAIL_SPLIT_REGEX).map(normalizeInviteEmail).filter(Boolean);
+    const tokens = inviteEmailTokens(value);
+    if (tokens.length === 0) return false;
+
     const nextChips = [...this.#chips];
 
     if (this.#validEmails.length + tokens.length > MAX_INVITE_EMAILS) {
@@ -124,8 +139,16 @@ class InviteEmailChipsStore {
     this.#limitError = false;
   };
 
+  clear = () => {
+    this.#chips = [];
+    this.#selectedChip = undefined;
+    this.#limitError = false;
+  };
+
   prepareSubmit = (value: string) => {
-    const staged = this.stageTokens(value);
+    const existingEmails = new Set(this.#validEmails);
+    const tokens = inviteEmailTokens(value).filter((email) => !existingEmails.has(email));
+    const staged = tokens.length > 0 ? this.stageTokens(tokens.join(",")) : value.trim().length > 0;
 
     const nextChips = this.#revalidate(this.#chips);
     const emailsToInvite = validEmailsFrom(nextChips);

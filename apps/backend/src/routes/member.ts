@@ -18,7 +18,7 @@ import {
   S3Service,
 } from "@reintersect/effect/services";
 import { assert } from "@reintersect/effect/utils";
-import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "effect";
+import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted, Schema } from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
 import { BetterAuthError, DbError } from "@/errors";
@@ -41,23 +41,47 @@ const BULK_INVITE_CONCURRENCY = 5;
 interface InviteMemberCoreOptions {
   email: string;
   headers?: EffectHeaders.Headers;
+  recreatePendingInvitation?: boolean;
   role: "admin" | "member";
 }
+
+class InviteConflictError extends Schema.TaggedError<InviteConflictError>("InviteConflictError")(
+  "InviteConflictError",
+  {
+    email: Schema.String,
+    reason: Schema.String,
+  },
+) {}
+
+const inviteConflict = (email: string, reason: string) =>
+  new InviteConflictError({
+    email,
+    reason,
+  });
+
+const isInviteConflictError = (error: unknown): error is InviteConflictError =>
+  error instanceof InviteConflictError;
 
 const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
   email,
   headers,
+  recreatePendingInvitation = true,
   role,
 }: InviteMemberCoreOptions) {
   const { user, member, org } = yield* CurrentPaid;
   const auth = yield* BetterAuth;
   const analytics = yield* AnalyticsService;
   const session = analytics.sessionFromAuth({ user, member, org });
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (normalizedEmail === user.email.trim().toLowerCase()) {
+    return yield* Effect.fail(inviteConflict(normalizedEmail, "You cannot invite yourself"));
+  }
 
   return yield* auth.invitation
     .create(
       {
-        email,
+        email: normalizedEmail,
         organizationId: org.id,
         role: [role],
       },
@@ -81,12 +105,18 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
       Effect.catchTags({
         UserAlreadyInvitedToThisOrganisationError: () =>
           Effect.gen(function* () {
+            if (!recreatePendingInvitation) {
+              return yield* Effect.fail(
+                inviteConflict(normalizedEmail, "This person already has a pending invite"),
+              );
+            }
+
             const invitations = yield* auth.invitation.list(headers);
             const invitation = yield* pipe(
               invitations,
               Array.findFirst(
                 (existingInvitation) =>
-                  existingInvitation.email === email &&
+                  existingInvitation.email === normalizedEmail &&
                   existingInvitation.organizationId === org.id,
               ),
               Option.fromNullable,
@@ -100,7 +130,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
 
             const invitationNew = yield* auth.invitation.create(
               {
-                email,
+                email: normalizedEmail,
                 organizationId: org.id,
                 role: [role],
               },
@@ -121,7 +151,11 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
             };
           }).pipe(
             Effect.withSpan("member.inviteMember.UserAlreadyInvitedToThisOrganisationError"),
-            Effect.mapError(() => new BetterAuthError({ message: "Failed to create invitation" })),
+            Effect.mapError((error) =>
+              isInviteConflictError(error)
+                ? error
+                : new BetterAuthError({ message: "Failed to create invitation" }),
+            ),
           ),
         UserIsAlreadyAMemberOfThisOrganisationError: () =>
           Effect.gen(function* () {
@@ -129,20 +163,22 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
             const redis = yield* RedisClientService;
             const schedule = yield* BackgroundJobs;
 
-            const memberInvited = yield* db.member
+            const existingMember = yield* db.member
               .findFirst({
                 where: {
-                  deactivated: true,
                   organizationId: org.id,
                   user: {
-                    email,
+                    email: normalizedEmail,
                   },
                 },
               })
-              .pipe(
-                Effect.andThen(Option.fromNullable),
-                Effect.mapError(() => new DbError({ message: "Member isn't deactivated" })),
+              .pipe(Effect.mapError(() => new DbError({ message: "Failed to find member" })));
+
+            if (!existingMember?.deactivated) {
+              return yield* Effect.fail(
+                inviteConflict(normalizedEmail, "This person is already in this workspace"),
               );
+            }
 
             const newInviteCode = `${createId()}rein`;
 
@@ -150,7 +186,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
               `reintersect::invite::${newInviteCode}`,
               {
                 inviterId: member.id,
-                memberId: memberInvited.id,
+                memberId: existingMember.id,
                 organizationId: org.id,
                 role,
               },
@@ -181,7 +217,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
             yield* session.capture("workspace_member_invited", {
               invite_kind: "reactivation",
               role,
-              target_member_id: memberInvited.id,
+              target_member_id: existingMember.id,
               $set_once: { first_workspace_invite_sent_at: new Date() },
             });
 
@@ -684,7 +720,11 @@ export const MemberRPCLive = MemberRPC.toLayer(
             headers,
           );
 
-          return yield* inviteMemberCore({ email, headers, role });
+          return yield* inviteMemberCore({ email, headers, role }).pipe(
+            Effect.mapError((error) =>
+              isInviteConflictError(error) ? new BetterAuthError({ message: error.reason }) : error,
+            ),
+          );
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle member.inviteMember", { cause: e }),
@@ -707,12 +747,19 @@ export const MemberRPCLive = MemberRPC.toLayer(
           const results = yield* Effect.forEach(
             emailsToInvite,
             (email) =>
-              inviteMemberCore({ email, headers, role: "member" }).pipe(
+              inviteMemberCore({
+                email,
+                headers,
+                recreatePendingInvitation: false,
+                role: "member",
+              }).pipe(
                 Effect.match({
-                  onFailure: () => ({
+                  onFailure: (error) => ({
                     _tag: "Failure" as const,
                     email,
-                    reason: "Failed to create invitation",
+                    reason: isInviteConflictError(error)
+                      ? error.reason
+                      : "Failed to create invitation",
                   }),
                   onSuccess: (invitation) => ({
                     _tag: "Created" as const,

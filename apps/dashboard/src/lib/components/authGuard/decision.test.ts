@@ -302,6 +302,13 @@ describe("getOnboardingRouteDecision", () => {
     });
   });
 
+  it("keeps fully onboarded users on the invite-team onboarding step", () => {
+    expect(getOnboardingRouteDecision(fullAuthData, "/onboarding/invite-team")).toEqual({
+      status: "ready",
+      inviteId: undefined,
+    });
+  });
+
   it("keeps users with an active organization on join-workspace when an invite is pending", () => {
     expect(
       getOnboardingRouteDecision(fullAuthData, "/onboarding/join-workspace", "invite_1"),

@@ -1,11 +1,5 @@
-<script lang="ts" module>
-  export interface InviteEmailChipState {
-    email: string;
-    status: "valid" | "rejected";
-  }
-</script>
-
 <script lang="ts">
+  import type { InviteEmailChipState } from "./useInviteEmailChips.svelte";
   import X from "@lucide/svelte/icons/x";
   import { Badge } from "@reintersect/ui";
   import { cubicOut } from "svelte/easing";
@@ -43,11 +37,11 @@
   });
 </script>
 
-<div class="max-w-[24rem] overflow-hidden" out:chipRemoval>
+<div class="max-w-full min-w-0 overflow-hidden sm:max-w-[24rem]" out:chipRemoval>
   <Badge
     variant={chip.status === "rejected" ? "outline" : "secondary"}
     class={[
-      "flex select-none items-center gap-1.5 rounded-full py-0.5 pl-2.5 pr-1.5 text-xs font-medium transition-colors",
+      "flex max-w-full select-none items-center gap-1.5 rounded-full py-0.5 pl-2.5 pr-1.5 text-xs font-medium transition-colors",
       chip.status === "rejected"
         ? "border-destructive/60 bg-destructive/15 text-destructive-foreground hover:border-destructive hover:bg-destructive/25"
         : "border border-transparent bg-zinc-800 text-zinc-50 hover:bg-zinc-700",
@@ -57,11 +51,14 @@
           : "border-zinc-500 bg-zinc-700"),
     ]}
   >
-    <span>{chip.email}</span>
+    <span class="min-w-0 truncate">{chip.email}</span>
     <button
       type="button"
       aria-label={chip.status === "rejected" ? `Remove invalid ${chip.email}` : `Remove ${chip.email}`}
-      class={["rounded-full p-0.5", chip.status === "rejected" ? "hover:bg-destructive-foreground/20" : "hover:bg-zinc-600"]}
+      class={[
+        "shrink-0 rounded-full p-0.5",
+        chip.status === "rejected" ? "hover:bg-destructive-foreground/20" : "hover:bg-zinc-600",
+      ]}
       onclick={() => onRemove(chip)}
     >
       <X class="size-3.5" />

@@ -101,7 +101,7 @@ test.describe("onboarding redirect guards", () => {
     await context.close();
   });
 
-  test("workspace creation submits once and routes home", async ({ browser }) => {
+  test("workspace creation submits once and routes through team invites", async ({ browser }) => {
     const workspaceName = `E2E Workspace ${shortId()}`;
     const { page, context } = await loginAsBareUser(browser);
 
@@ -115,8 +115,11 @@ test.describe("onboarding redirect guards", () => {
       .dblclick()
       .catch(() => {});
 
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL(/\/onboarding\/invite-team/);
     await expect(await countTestWorkspacesByName(workspaceName)).toBe(1);
+
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page).toHaveURL("/");
 
     await context.close();
   });
