@@ -37,6 +37,8 @@ export interface TiptapProps {
   fuckYourPadding?: boolean;
   disableBubbleMenu?: boolean;
   disableLinkBubbleMenu?: boolean;
+  scrollMargin?: number;
+  scrollThreshold?: number;
   type: ExtensionType;
   saveKey?: string;
   onEscapeStart?: () => void;

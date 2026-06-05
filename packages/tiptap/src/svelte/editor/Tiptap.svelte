@@ -35,6 +35,8 @@
     disableBubbleMenu = false,
     type,
     disableLinkBubbleMenu = false,
+    scrollMargin = 80,
+    scrollThreshold = 80,
     saveKey,
     ...rest
   }: Props = $props();
@@ -109,8 +111,8 @@
       editor = new Editor({
         element: editorContainer,
         editorProps: {
-          scrollMargin: 80,
-          scrollThreshold: 80,
+          scrollMargin,
+          scrollThreshold,
         },
         extensions: [
           ...getSvelteExtensions({
@@ -171,6 +173,21 @@
       untrack(() => editor?.destroy());
     };
   });
+
+  watch(
+    [() => scrollMargin, () => scrollThreshold],
+    ([currentScrollMargin, currentScrollThreshold]) => {
+      untrack(() => {
+        editor?.setOptions({
+          editorProps: {
+            ...editor.options.editorProps,
+            scrollMargin: currentScrollMargin,
+            scrollThreshold: currentScrollThreshold,
+          },
+        });
+      });
+    },
+  );
 </script>
 
 <div bind:this={editorRoot} {...rest} class="w-full {className}">

@@ -1,13 +1,16 @@
 <script lang="ts">
+  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { JSONContent } from "@tiptap/core";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Send from "@lucide/svelte/icons/send";
+  import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
-  import { Button, Dialog, Drawer, IsPhone, ScrollArea } from "@reintersect/ui";
+  import { Button, Dialog, IsPhone, Popover, ScrollArea } from "@reintersect/ui";
+  import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";
@@ -20,7 +23,6 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
-  import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { convertToMarkdown } from "$lib/markdownConvert";
   import { dev, testIdProps } from "$lib/utils";
@@ -121,14 +123,39 @@
     handleOpenTransition(newOpen);
   };
 
+  let keyboardInset = $state(0);
+
+  const updateKeyboardInset = () => {
+    if (!visualViewport) {
+      keyboardInset = 0;
+      return;
+    }
+
+    const { height, offsetTop } = visualViewport;
+    keyboardInset = Math.max(0, innerHeight - height - offsetTop);
+  };
+
   onMount(() => {
     composerState.subscribe(handleComposerStateChange);
+    updateKeyboardInset();
 
-    return () => composerState.unsubscribe(handleComposerStateChange);
+    const keyboardInsetListeners = new AbortController();
+    visualViewport?.addEventListener("resize", updateKeyboardInset, {
+      signal: keyboardInsetListeners.signal,
+    });
+    visualViewport?.addEventListener("scroll", updateKeyboardInset, {
+      signal: keyboardInsetListeners.signal,
+    });
+
+    return () => {
+      composerState.unsubscribe(handleComposerStateChange);
+      keyboardInsetListeners.abort();
+    };
   });
 
   let editorRef: TiptapHandle | null = $state(null);
   let titleEditorRef: TiptapHandle | null = $state(null);
+  let emojiPickerOpen = $state(false);
 
   let titleContent = $state<JSONContent | null>(null);
   let content = $state<JSONContent | null>(null);
@@ -246,35 +273,67 @@
     await goto(resolve(`/circles/${teamSlug}/conversation/${id}`));
   };
 
+  const handleAttachFile = () => {
+    editorRef?.get()?.commands.attachFile();
+  };
+
+  const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
+    const editor = editorRef?.get();
+    if (!editor) return;
+
+    editor.chain().focus().insertContent(native).run();
+    emojiPickerOpen = false;
+    recalculateIsSubmittable();
+  };
+
   const submitHotkey = createHotkeyAttachment("Mod+Enter", handleSubmit);
 </script>
 
 {#if isPhone.current}
-  <Drawer.Root bind:open fixed repositionInputs={false} onOpenChange={handleOpenChange}>
-    <Drawer.Content hideHandle class="max-h-[92dvh] overflow-hidden rounded-t-[2.25rem] border-0">
-      <Drawer.Header class="px-4 pb-2 pt-4 text-left">
-        <Drawer.Title class="sr-only">New conversation</Drawer.Title>
-        <div class="relative flex min-w-0 items-center justify-between gap-2">
-          <Drawer.Close
+  <Dialog.Root bind:open onOpenChange={handleOpenChange}>
+    <Dialog.Content
+      hideClose
+      class="left-0 top-0 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 p-0 data-[state=closed]:animate-none data-[state=open]:animate-none data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 data-[state=closed]:slide-out-to-bottom-0 data-[state=open]:slide-in-from-bottom-0"
+    >
+      <div
+        class="pointer-events-none absolute left-0 right-4 top-0 z-20 h-[calc(env(safe-area-inset-top)+5.5rem)] bg-gradient-to-b from-background/80 via-background/35 to-background/0 backdrop-blur-[2px] [-webkit-mask-image:linear-gradient(to_bottom,black_0%,black_62%,transparent_100%)] [mask-image:linear-gradient(to_bottom,black_0%,black_62%,transparent_100%)]"
+      >
+        <Dialog.Title class="sr-only">New conversation</Dialog.Title>
+        <div
+          class="pointer-events-auto relative flex min-w-0 items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top)+1rem)]"
+        >
+          <Dialog.Close
             class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent hover:text-foreground active:bg-muted"
             aria-label="Close composer"
           >
             <X class="size-5" />
-          </Drawer.Close>
-          <div class="absolute left-1/2 max-w-[56%] -translate-x-1/2">
+          </Dialog.Close>
+          <div class="absolute left-1/2 max-w-[calc(100vw-8rem)] -translate-x-1/2">
             {@render teamSelector(true)}
           </div>
           {@render submitButton(true)}
         </div>
-      </Drawer.Header>
-      <div class="min-w-0 overflow-y-auto overflow-x-hidden pb-6">
+      </div>
+      <div
+        class="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+5rem)]"
+        style={`padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem + ${keyboardInset}px);`}
+      >
         {@render composerContent(true)}
       </div>
-    </Drawer.Content>
-  </Drawer.Root>
+    </Dialog.Content>
+  </Dialog.Root>
 {:else}
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-    <Dialog.Content class="top-[50%] w-[70%] max-w-screen-xl sm:rounded-xl lg:w-[64rem]">
+    <Dialog.Content
+      hideClose
+      class="top-[50%] w-[min(calc(100vw-2rem),48rem)] max-w-none p-3 sm:rounded-xl"
+    >
+      <Dialog.Close
+        class="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Close composer"
+      >
+        <X class="size-4" />
+      </Dialog.Close>
       {@render composerContent(false)}
     </Dialog.Content>
   </Dialog.Root>
@@ -286,12 +345,11 @@
   {/if}
 
   <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden" {@attach submitHotkey}>
     <div>
       <Tiptap
         {...testIdProps("titleEditor")}
-        class={mobile ? "mb-3 text-xl font-semibold" : "mb-4 text-3xl font-semibold"}
+        class={mobile ? "mb-3 pl-3 text-xl font-semibold" : "mb-4 pl-2 text-xl font-semibold"}
         placeholder="What is this conversation about?"
         onContentChange={recalculateIsSubmittable}
         json={titleContent}
@@ -299,6 +357,7 @@
         type="title"
         saveKey={`${auth.orgId}::${auth.memberId}::composer::title`}
         disableDefaultExtensions
+        fuckYourPadding
         onEscapeStart={() => {
           teamSelectorRef?.focus();
         }}
@@ -308,39 +367,85 @@
       />
     </div>
 
-    <ScrollArea.Root class={mobile ? "max-h-[80vh] w-full" : "max-h-[60vh] w-full"} type="always">
-      <div class="contents">
-        <div>
-          <Tiptap
-            {...testIdProps("contentEditor")}
-            onContentChange={recalculateIsSubmittable}
-            json={content}
-            bind:this={editorRef}
-            ignoreCmdEnter
-            type="posts"
-            saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
-            class="w-full min-w-0 flex-1 [flex-basis:max-content]"
-            onEscapeStart={() => {
-              titleEditorRef?.focusEditor("end");
-            }}
-          />
+    {#if mobile}
+      <Tiptap
+        {...testIdProps("contentEditor")}
+        onContentChange={recalculateIsSubmittable}
+        json={content}
+        bind:this={editorRef}
+        ignoreCmdEnter
+        type="posts"
+        placeholder="/ for commands"
+        saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+        class="w-full min-w-0 flex-1 pl-3 pr-5 [flex-basis:max-content]"
+        scrollMargin={keyboardInset + 120}
+        scrollThreshold={keyboardInset + 120}
+        fuckYourPadding
+        onEscapeStart={() => {
+          titleEditorRef?.focusEditor("end");
+        }}
+      />
+    {:else}
+      <ScrollArea.Root class="max-h-[60vh] w-full" type="always">
+        <div class="contents">
+          <div>
+            <Tiptap
+              {...testIdProps("contentEditor")}
+              onContentChange={recalculateIsSubmittable}
+              json={content}
+              bind:this={editorRef}
+              ignoreCmdEnter
+              type="posts"
+              placeholder="/ for commands"
+              saveKey={`${auth.orgId}::${auth.memberId}::composer::content`}
+              class="w-full min-w-0 flex-1 pl-2 pr-5 [flex-basis:max-content]"
+              fuckYourPadding
+              onEscapeStart={() => {
+                titleEditorRef?.focusEditor("end");
+              }}
+            />
+          </div>
         </div>
-      </div>
-    </ScrollArea.Root>
+      </ScrollArea.Root>
+    {/if}
   </div>
   {#if !mobile}
     <div class="flex w-full flex-row items-center justify-between gap-2">
-      <ActionTrigger
-        {editorRef}
-        action={(editor) => editor.commands.attachFile()}
-        command={false}
-        option
-        key="A"
-        icon={Paperclip}
-        label="Attach"
-      >
-        Attach
-      </ActionTrigger>
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Attach file"
+          onclick={handleAttachFile}
+        >
+          <Paperclip class="size-4" />
+        </button>
+        <Popover.Root bind:open={emojiPickerOpen}>
+          <Popover.Trigger>
+            {#snippet child({ props })}
+              <button
+                type="button"
+                {...props}
+                class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Insert emoji"
+              >
+                <SmilePlus class="size-4" />
+              </button>
+            {/snippet}
+          </Popover.Trigger>
+          <Popover.Content
+            class="w-fit p-0 data-[state=closed]:hidden"
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+            }}
+          >
+            <EmojiPicker onSelect={handleEmojiSelect} />
+          </Popover.Content>
+        </Popover.Root>
+      </div>
       {@render submitButton(false)}
     </div>
   {/if}
@@ -363,7 +468,7 @@
       : "bg-brand-600 text-white hover:bg-brand-700"}
     disabled={!isSubmittable || isPending}
     onclick={handleSubmit}
-    aria-label={mobile ? "Start conversation" : undefined}
+    aria-label={mobile ? "Post" : undefined}
   >
     {#if mobile}
       {#if isPending}
@@ -375,7 +480,7 @@
       {#if isPending}
         <LoaderCircle class="size-4 animate-spin" />
       {/if}
-      Start Conversation <span class="text-xs text-white/70">⌘+Enter</span>
+      Post
     {/if}
   </Button>
 {/snippet}
