@@ -51,6 +51,12 @@
       "skillPath": "skills/gpt-tasteskill/SKILL.md",
       "computedHash": "cc8f0c601d8240a124e1d11634351a2be7b8a72fd807c75e5b6bf7afcd5ddee0"
     },
+    "grill-me": {
+      "source": "julianoczkowski/designer-skills",
+      "sourceType": "github",
+      "skillPath": "grill-me/SKILL.md",
+      "computedHash": "81770c424f4bcbe02503f997d1e633e4e62974e537c824af4780e9161b7e20e7"
+    },
     "high-end-visual-design": {
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github",
@@ -85,6 +91,18 @@
       "source": "brianlovin/claude-config",
       "sourceType": "github",
       "computedHash": "89f3a78088109045afc77e09c93a28b6cc4cb51ae00e789091e9991a180e39db"
+    },
+    "loops-cli": {
+      "source": "loops-so/skills",
+      "sourceType": "github",
+      "skillPath": "skills/loops-cli/SKILL.md",
+      "computedHash": "7a7fce57e01660f8f66dd4014ceb87283a44a007db04b95328a20e20b8b04316"
+    },
+    "loops-email-sending-best-practices": {
+      "source": "loops-so/skills",
+      "sourceType": "github",
+      "skillPath": "skills/loops-email-sending-best-practices/SKILL.md",
+      "computedHash": "17c9e56a44f6bd71edc8c14dbd2539b6930426509f6a5327385dc505b36ffa7f"
     },
     "minimalist-ui": {
       "source": "Leonxlnx/taste-skill",
@@ -138,6 +156,12 @@
       "sourceType": "github",
       "skillPath": "skills/stitch-skill/SKILL.md",
       "computedHash": "3aa58992f0fd9673b975cd48cd4f8ae4b4976fd5cdd9f20e26d3d447aee317fb"
+    },
+    "thermo-nuclear-code-quality-review": {
+      "source": "cursor/plugins",
+      "sourceType": "github",
+      "skillPath": "cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md",
+      "computedHash": "9052b01b46b1d8dbf94c45f9313ec1983443f9a460e83d49cdc7fe0f640ca476"
     },
     "turborepo": {
       "source": "vercel/turborepo",

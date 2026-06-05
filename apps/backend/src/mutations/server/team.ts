@@ -4,6 +4,7 @@ import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/ef
 import { assert, defer } from "@reintersect/effect/utils";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { teamClientMutators } from "@/mutations/client/team";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { builder } from "@/zero/builder";
@@ -96,6 +97,8 @@ export const teamServerMutators = {
           visibility: createdTeam.visibility,
         }),
       );
+
+      yield* defer(scheduleActivation("createdCircle", ctx.userId));
     }),
   ),
   delete: defineServerEffectMutator(

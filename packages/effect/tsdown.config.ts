@@ -13,7 +13,7 @@ export default defineConfig([
     external: ["bun"],
     dts: { enabled: true, sourcemap: true },
     sourcemap: true,
-    inlineOnly: ["@sentry/core"],
+    inlineOnly: ["@sentry/core", "loops"],
   },
   {
     entry: ["src/clientServices/index.ts"],

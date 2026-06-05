@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect, Exit } from "effect";
@@ -58,6 +61,81 @@ describe("[zero.server] teamMember.batchAdd", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember.add — activation milestone", () => {
+  it.effect(
+    "should schedule joinedCircle activation for the added member",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(teamMemberServerMutators.add, {
+          args: {
+            id: createId(),
+            teamSlug: "bruno-only",
+            memberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({
+          userId: FABIA_USER_ID,
+          milestone: "joinedCircle",
+        });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-joinedCircle-${FABIA_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] teamMember.batchAdd — activation milestone", () => {
+  it.effect(
+    "should schedule joinedCircle activation for each added member",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(teamMemberServerMutators.batchAdd, {
+          args: {
+            slug: "bruno-only",
+            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({
+          userId: FABIA_USER_ID,
+          milestone: "joinedCircle",
+        });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-joinedCircle-${FABIA_USER_ID}`);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -516,6 +516,9 @@ catalogs:
     arktype:
       specifier: 2.1.25
       version: 2.1.25
+    attio-js:
+      specifier: 0.1.1
+      version: 0.1.1
     autoprefixer:
       specifier: ^10.4.20
       version: 10.4.22
@@ -600,6 +603,9 @@ catalogs:
     lint-staged:
       specifier: ^15.4.3
       version: 15.5.2
+    loops:
+      specifier: 6.3.0
+      version: 6.3.0
     meilisearch:
       specifier: 0.53.0
       version: 0.53.0
@@ -2466,6 +2472,9 @@ importers:
       '@qwik.dev/partytown':
         specifier: 'catalog:'
         version: 0.13.2
+      '@reintersect/background-jobs':
+        specifier: workspace:*
+        version: link:../background-jobs
       '@reintersect/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -3458,9 +3467,15 @@ importers:
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
+      attio-js:
+        specifier: 'catalog:'
+        version: 0.1.1(zod@4.4.3)
       expo-server-sdk:
         specifier: 'catalog:'
         version: 6.0.0
+      loops:
+        specifier: 'catalog:'
+        version: 6.3.0
       pg:
         specifier: 'catalog:'
         version: 8.18.0
@@ -8196,7 +8211,7 @@ packages:
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
-    engines: {node: '>=0.10.0'}
+    engines: {'0': node >=0.10.0}
 
   '@expo/cli@55.0.15':
     resolution: {integrity: sha512-Qd4aF2+wT9LtdV7G/gULbx/t8FJ/OVtwuNkLcZt1XlosQ5XX/C/3ywZXYl+/bYcHUmuO1TBD3Fg05bNlmL6vrw==}
@@ -16876,6 +16891,11 @@ packages:
   atomically@2.1.0:
     resolution: {integrity: sha512-+gDffFXRW6sl/HCwbta7zK4uNqbPjv4YJEAdz7Vu+FLQHe77eZ4bvbJGi4hE0QPeJlMYMA3piXEr1UL3dAwx7Q==}
 
+  attio-js@0.1.1:
+    resolution: {integrity: sha512-wQXBDl1wYUse84fN0HBagcuu9TfrosFCCjTrPd0C3ePuSnIJGbdsoFnBazvOcAozV9JAKgxTOXSZ+Di6FlC64Q==}
+    peerDependencies:
+      zod: '>= 3'
+
   author-regex@1.0.0:
     resolution: {integrity: sha512-KbWgR8wOYRAPekEmMXrYYdc7BRyhn2Ftk7KWfMUnQ43hFdojWEFRxhhRUm3/OFEdPa1r0KAvTTg9YQK57xTe0g==}
     engines: {node: '>=0.8'}
@@ -21589,6 +21609,10 @@ packages:
   longest@2.0.1:
     resolution: {integrity: sha512-Ajzxb8CM6WAnFjgiloPsI3bF+WCxcvhdIG3KNA2KN962+tdBsHcuQ4k4qX/EcS/2CRkcc0iAkR956Nib6aXU/Q==}
     engines: {node: '>=0.10.0'}
+
+  loops@6.3.0:
+    resolution: {integrity: sha512-T5oc66bM90LS+yHxTv9WoYtsadJC94QIax25Avl/XCq/DTonqtNd3g1nmOfuAqDKhkZzXE8GuXmSRvSFIgq0Xg==}
+    engines: {node: '>=18'}
 
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
@@ -45040,6 +45064,10 @@ snapshots:
       stubborn-fs: 2.0.0
       when-exit: 2.1.5
 
+  attio-js@0.1.1(zod@4.4.3):
+    dependencies:
+      zod: 4.4.3
+
   author-regex@1.0.0: {}
 
   autoprefixer@10.4.20(postcss@8.5.10):
@@ -51617,6 +51645,8 @@ snapshots:
   longest-streak@3.1.0: {}
 
   longest@2.0.1: {}
+
+  loops@6.3.0: {}
 
   loose-envify@1.4.0:
     dependencies:

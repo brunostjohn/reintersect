@@ -24,6 +24,7 @@ export type {
   UploadLocation,
   User,
   Verification,
+  Waitlist,
 } from "../generatedClient/client";
 export type { GlobalOmitConfig } from "../generatedClient/internal/prismaNamespace";
 export { PrismaClient } from "../generatedClient/client";

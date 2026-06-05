@@ -3,6 +3,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { messageClientMutators } from "@/mutations/client/message";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "@/zero/helpers";
@@ -31,6 +32,7 @@ export const messageServerMutators = {
           target_member_id: toMemberId,
           $set_once: { first_dm_at: new Date() },
         }),
+        scheduleActivation("sentDm", ctx.userId),
       );
     }),
   ),

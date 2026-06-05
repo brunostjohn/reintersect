@@ -1,5 +1,6 @@
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -9,6 +10,7 @@ import {
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
+  createServerTestLayer,
   emptyContent,
   expectParseError,
   filePlaceholderContent,
@@ -87,6 +89,41 @@ describe("[zero.server] message.create", () => {
         expectParseError(result, "Content has placeholder nodes");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] message.create — activation milestones", () => {
+  it.effect(
+    "should schedule the sentDm activation job on a DM",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(messageServerMutators.create, {
+          args: {
+            id: createId(),
+            content: validParagraphContent,
+            toMemberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({ userId: BRUNO_USER_ID, milestone: "sentDm" });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-sentDm-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

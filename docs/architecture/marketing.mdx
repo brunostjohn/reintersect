@@ -1,0 +1,176 @@
+---
+title: "Marketing & lifecycle emails"
+description: "How onboarding, activation, trial, and conversion emails are driven through Loops."
+---
+
+Lifecycle and marketing emails (welcome, activation nudges, trial reminders, paid welcome) run entirely through **Loops Workflows**. The backend only emits **signals** — Loops *events* and *contact properties*. The email content, drip timing, branching, and exit conditions are configured in the **Loops dashboard**, not in this repo.
+
+This is distinct from **transactional** email (OTP codes, workspace invites), rendered from `packages/emails` and sent via Resend from background jobs. See `/architecture/notifications` and `/packages/emails`.
+
+```mermaid
+flowchart LR
+  Lifecycle[Lifecycle moment] --> Trigger[Server mutator / route / auth hook]
+  Trigger --> Job[Marketing background job]
+  Job --> Marketing[MarketingService]
+  Marketing --> Loops[(Loops)]
+  Loops --> Workflow[Loops workflow]
+  Workflow --> Email[Lifecycle email]
+```
+
+## Events vs properties
+
+These are different tools, and most moments emit **both**:
+
+- **Event** — the only thing that can *trigger* a workflow. Positive and point-in-time. Use to *start* a sequence (welcome, guide, reminder, celebration).
+- **Property** — used to *filter, branch and segment*. Timestamps are filtered with **`is empty`** to express "hasn't done X yet", and give "days since / until" for personalization.
+
+You cannot trigger a workflow on the *absence* of an action. "Hasn't posted" is expressed as an entry trigger + a **Timer** + an **audience filter** (`firstPostAt is empty`). When the property is later set, an audience filter scoped to "all following nodes" removes the contact from the workflow — that is the exit/anti-spam mechanism.
+
+## How signals are emitted
+
+`MarketingService` (`packages/effect/src/services/marketing/service.ts`):
+
+| Method | Effect |
+| --- | --- |
+| `captureEvent(event, { user })` | Fires a Loops event (`sendEvent`). Triggers workflows. |
+| `updateUserProperties({ user, ... })` | Sets contact properties (overwrites). |
+| `updateUserPropertiesOnce({ user, ... })` | Sets only properties currently empty; returns the keys newly written (so callers fire a milestone event exactly once). |
+| `setMailingLists({ user, lists })` | Subscribes the contact to a mailing list. |
+| `onboardUser({ user, source?, mailingLists? })` | Upserts the contact (name, image, source). |
+| `syncPaidStatus({ user, subscriptions })` | Reconciles `isPaying`/`plan` and churn/resubscribe transitions from the org's subscription rows; emits `userChurned` / `userResubscribed`. Idempotent. |
+
+Each signal is emitted from a background job (`apps/background-jobs/src/jobs/`) scheduled from the relevant trigger site, with retry + timeout + error logging; scheduling never blocks the request.
+
+## Signal taxonomy
+
+| Moment | Event | Property | Source job → trigger |
+| --- | --- | --- | --- |
+| Signed up | `userSignedUp` | — (native created date) | `record-user-signup-in-marketing` → `databaseHooks.user.create.after` |
+| Onboarding completed | `userOnboarded` | `onboardingCompletedAt` | `onboard-user-in-marketing` → `routes/onboarding.ts` |
+| Workspace created | `userCreatedWorkspace` (+`organizationName`) | `firstWorkspaceAt`, `isWorkspaceOwner`, `trialEndsAt` | `record-user-created-workspace-in-marketing` → `afterCreateOrganization` |
+| Invite accepted | `userAcceptedInvite` | `firstWorkspaceAt` (shared anchor) | `record-user-accepted-invite-in-marketing` → `routes/invite.ts` |
+| First post | `userMadeFirstPost` | `firstPostAt` | `record-user-activation-in-marketing` → `mutations/server/post.ts` |
+| First circle | `userCreatedFirstCircle` | `firstCircleCreatedAt` | `record-user-activation-in-marketing` → `mutations/server/team.ts` |
+| First member invited | `userInvitedFirstMember` | `firstMemberInvitedAt` | `record-user-activation-in-marketing` → `routes/member.ts` |
+| First DM sent | `userSentFirstDm` | `firstDmSentAt` | `record-user-activation-in-marketing` → `mutations/server/message.ts` |
+| First reply | `userCreatedFirstReply` | `firstReplyAt` | `record-user-activation-in-marketing` → `mutations/server/comment.ts` (top-level comment) |
+| First nested reply | `userCreatedFirstSubreply` | `firstSubreplyAt` | `record-user-activation-in-marketing` → `mutations/server/comment.ts` (`repliesToId` set) |
+| First post reaction | `userMadeFirstPostReaction` | `firstPostReactionAt` | `record-user-activation-in-marketing` → `mutations/server/postReaction.ts` |
+| First comment reaction | `userMadeFirstCommentReaction` | `firstCommentReactionAt` | `record-user-activation-in-marketing` → `mutations/server/commentReaction.ts` |
+| First DM reaction | `userMadeFirstDmReaction` | `firstDmReactionAt` | `record-user-activation-in-marketing` → `mutations/server/messageReaction.ts` |
+| First invite accepted (inviter) | `userHadFirstInviteAccepted` | `firstInviteAcceptedAt` | `record-user-activation-in-marketing` → `routes/invite.ts` (inviter, Better Auth path) |
+| First circle joined | `userJoinedFirstCircle` | `firstCircleJoinedAt` | `record-user-activation-in-marketing` → `mutations/server/teamMember.ts` (joiner, non-owner, non-public) |
+| Trial ending soon | `trialEndingSoon` (+`trialEnd`) | `trialEndsAt` | `record-trial-status-in-marketing` (delayed) → `afterCreateOrganization` |
+| Trial ended | `trialEnded` (+`trialEnd`) | `trialEndsAt` | `record-trial-status-in-marketing` (delayed) → `afterCreateOrganization` |
+| Converted to paid (first time) | `userConverted` (+`plan`) | `convertedAt` | `record-user-converted-in-marketing` (once) → `databaseHooks.subscription.{create,update}.after` |
+| Paid-state reconcile | — | `isPaying`, `plan` | `sync-org-marketing-properties` → `databaseHooks.subscription.{create,update}.after` |
+| Churned | `userChurned` | `isPaying=false`, `churnedAt` | `sync-org-marketing-properties` → same |
+| Resubscribed | `userResubscribed` (+`plan`) | `isPaying=true`, `plan`, `resubscribedAt`, clears `churnedAt` | `sync-org-marketing-properties` → same |
+
+Plus `userAddedToWaitlist` (+`waitlist` list) from `apps/landing`, and `source` set by `onboardUser`.
+
+Most timestamps are ISO-8601 strings, set once via `updateUserPropertiesOnce`, and filtered with **`is empty`** (never `is false`). Milestone events fire only the first time (the job checks whether the property was newly written). `isWorkspaceOwner` is set once at workspace creation and never overwritten, so non-owners match `is empty`.
+
+The engagement milestones (first DM, reply, reaction, invite accepted, circle joined) all reuse the **same** `record-user-activation-in-marketing` job and `MarketingService.recordMilestoneOnce` — adding one is a `Milestone` literal + a `MILESTONES` entry, then a `scheduleActivation(milestone, userId)` call at the trigger (see [Adding an activation milestone](#adding-an-activation-milestone)). Note the attribution: most are credited to the **actor**, but two are credited to the **affected** user — `userHadFirstInviteAccepted` to the **inviter** when their invite is accepted, and `userJoinedFirstCircle` to the member being added. `userJoinedFirstCircle` is intentionally scoped to deliberate, non-owner adds to non-public circles, so auto-joins to public circles (e.g. the default `General` circle on workspace creation, or public-circle provisioning) do **not** fire it.
+
+`isPaying` is the exception that proves the rule: it is **only ever written once a real Stripe subscription has existed** (`true` while billable, `false` after churn). Trialing and never-converted owners keep it empty, so `isPaying is empty` remains a valid "hasn't paid yet" filter (the trial-ended email depends on this). `churnedAt` and `resubscribedAt` are **overwrite** (not set-once) and are cleared (`null`) on the opposite transition, so the paid cycle can repeat. `convertedAt` stays the one-time first-conversion anchor.
+
+## Provisioning Loops
+
+Custom properties and events are created **lazily** by Loops itself — there is no manifest or provisioning step in the repo:
+
+- **Properties** are auto-created on first write. `MarketingService` calls `loops.updateContact(...)`, and Loops creates any unseen contact property the first time it receives a value for it. Audience filters can reference a property as soon as one contact has it set.
+- **Events** register on first `sendEvent`. The first time `captureEvent` fires an event name, it becomes available as a workflow trigger in the dashboard.
+
+In practice a newly added signal won't appear in the Loops dashboard until it has fired at least once in production. For brand-new properties you can surface them immediately by running the backfill (below), which writes every property for existing users.
+
+### Adding an activation milestone
+
+To add a "first X" engagement milestone end-to-end:
+
+1. Add the literal to `MilestoneSchema` (`packages/effect/src/schema/marketing.ts`).
+2. Add a `MILESTONES` entry mapping it to a set-once `property` + a celebration `event` (`packages/effect/src/services/marketing/constants.ts`), and add the property key to `USER_PROPERTY_KEYS`.
+3. Add the property to `UserProperties` (`types.ts`) and the event to `EventsMap` (`events.ts`).
+4. **Rebuild the package** — `pnpm --filter @reintersect/effect build`. Consumers (backend, background jobs) typecheck against the built `dist/` artifacts, so `src` edits are invisible until the package is rebuilt.
+5. Call `scheduleActivation(milestone, userId)` at the trigger site — `yield* defer(scheduleActivation(...))` inside a Zero server mutator, or a bare `yield* scheduleActivation(...)` inside an RPC/route handler. The `record-user-activation-in-marketing` job and its `MilestoneSchema` payload need no change; new literals flow through automatically.
+6. Add the property to the backfill (below) so existing users aren't mis-segmented as "hasn't done X".
+
+### Backfilling existing users
+
+| Command | Effect |
+| --- | --- |
+| `pnpm --filter @reintersect/backend loops:backfill` | Recomputes every contact property for all existing users from the database and upserts them into Loops. Supports `--dry-run` and `--out <file>` (JSONL export + coverage stats). |
+
+`apps/backend/scripts/addUserToLoops.ts` builds each contact's full property bag (onboarding, workspace, activation, and engagement timestamps, paid state, mailing lists) via `gatherUserSnapshot` → `buildBackfillContact`, then writes it with retry. There is also `backfillWaitlistLoops.ts` for waitlist contacts. Run through Infisical against the target environment (e.g. `infisical run --env=prod -- pnpm --filter @reintersect/backend loops:backfill`).
+
+Without a backfill, existing active users have the new properties **empty**, so "hasn't done X" nudges would wrongly target users who already did X before the signal shipped — always backfill a new property.
+
+## Mailing lists
+
+| List | Subscribed when |
+| --- | --- |
+| `productUpdates` | Onboarding completion |
+| `workspaceUpdates` | Workspace creation |
+| `waitlist` | Waitlist signup |
+
+List IDs: `packages/effect/src/services/marketing/constants.ts`.
+
+## Owner-only emails
+
+`isPaying` / `isWorkspaceOwner` / `userConverted` are **owner-scoped** (set on the workspace owner, the billing-responsible contact). Because a non-owner member of a paid org has no `isPaying`, **never gate a billing email solely on `isPaying is empty` across a mixed audience** — it would leak to those members.
+
+Instead, restrict owner emails by **entry trigger**: `userCreatedWorkspace`, `trialEndingSoon`, `trialEnded`, and `userConverted` are emitted server-side only for the owner, so non-owners structurally never enter those workflows. For broad-entry workflows, add an explicit `isWorkspaceOwner is true` filter.
+
+## Campaign recipes (built in Loops)
+
+| Email | Trigger | Filter / exit | Timing |
+| --- | --- | --- | --- |
+| Welcome / orientation | `userOnboarded` | — | On event |
+| Finish your profile | `userSignedUp` (or Contact added) | `onboardingCompletedAt is empty`; exit on `userOnboarded` | Wait hours |
+| Create your first workspace | `userOnboarded` | `firstWorkspaceAt is empty` | Wait a few days |
+| Workspace setup guide | `userCreatedWorkspace` (owner) | — | On event |
+| Invited-user orientation | `userAcceptedInvite` | — | On event |
+| Make your first post | Contact updated: `firstWorkspaceAt` set | `firstPostAt is empty` | Wait 2–3 days |
+| Create your first circle | Contact updated: `firstWorkspaceAt` set | `firstCircleCreatedAt is empty` | Wait 2–3 days |
+| Invite your team | `userCreatedWorkspace` (owner) | `firstMemberInvitedAt is empty` | Wait 2–3 days |
+| Send your first message | Contact updated: `firstWorkspaceAt` set | `firstDmSentAt is empty` | Wait 3–4 days |
+| Join the conversation | Contact updated: `firstWorkspaceAt` set | `firstReplyAt is empty` | Wait 3–4 days |
+| Invite accepted (celebrate) | `userHadFirstInviteAccepted` | — | On event |
+| Trial ending soon | `trialEndingSoon` (owner) | personalize with `trialEndsAt` | On event |
+| Trial ended | `trialEnded` (owner) | `isPaying is empty` | On event |
+| Paid welcome | `userConverted` (owner) | — | On event |
+
+<Tip>
+Triggering the first-post / first-circle nudges on **Contact updated → `firstWorkspaceAt` set** lets a single workflow cover both founders and invited members, since both paths set the shared `firstWorkspaceAt` anchor.
+</Tip>
+
+<Warning>
+Every gated nudge must use an audience filter scoped to "all following nodes" so a contact exits the moment they complete the action. Stagger the workspace-triggered nudges (different wait windows) rather than sending them at once.
+</Warning>
+
+## Trial timing
+
+There is no cron/repeatable scheduler in the repo. Trial reminders use **BullMQ delayed jobs** scheduled when the auto-trial is created (`afterCreateOrganization`): one at `AUTO_TRIAL_DAYS - TRIAL_ENDING_SOON_DAYS` days and one at `AUTO_TRIAL_DAYS` days (`apps/backend/src/schema/subscription.ts`). `record-trial-status-in-marketing` re-reads the subscription at fire time and emits **only if still `trialing`**, so trials that converted or were cancelled (the Stripe webhook keeps the local status fresh) are silently skipped.
+
+## Conversion, churn & resubscription
+
+`databaseHooks.subscription.{create,update}.after` schedule **two** jobs on every subscription create/update (see `apps/backend/src/marketing/scheduling.ts` → `scheduleSubscriptionMarketing`):
+
+1. **`sync-org-marketing-properties`** — scheduled **unconditionally** (un-keyed, so it runs on every webhook). It resolves the workspace **owner** + the org's most-recent usable subscription, and reconciles the owner's contact via `MarketingService.syncPaidStatus`. The decision is a pure function (`resolveMarketingPaidTransition`) over the paid state + existing contact:
+   - **Active/past_due + `stripeSubscriptionId`** → `isPaying=true`, `plan`. If the contact was previously churned, it also clears `churnedAt`, sets `resubscribedAt`, and emits `userResubscribed`.
+   - **Terminal status (canceled/unpaid/incomplete_expired/paused) with a real sub** → `isPaying=false`, `churnedAt`, and emits `userChurned` (once per transition — repeated webhooks don't re-emit).
+   - **Trialing / no `stripeSubscriptionId`** → no-op (keeps `isPaying` empty).
+2. **`record-user-converted-in-marketing`** — scheduled **only** when the subscription is billable (`status === "active"` with a `stripeSubscriptionId`). It's a pure once-gate: sets `convertedAt` and emits `userConverted` exactly once (idempotency key `converted-${orgId}` + the Loops set-once check). A resubscribe never re-fires it.
+
+This split keeps `plan`/`isPaying` fresh on every change (plan upgrades included) while `userConverted` stays a true first-conversion signal.
+
+## Caveats / scope
+
+- `isPaying` / `plan` / `churnedAt` / `resubscribedAt` / `isWorkspaceOwner` / `userConverted` are **owner-scoped** (set on the workspace owner only); flagging every member of a paid org is a deliberate follow-up.
+- Trial reminders apply to **new trials only** (no backfill). Delayed jobs live in Redis; a full Redis wipe drops pending ones.
+- `trialEndsAt` / `firstWorkspaceAt` are per-user; multi-org users keep the first/most-recent value.
+- Custom properties must exist in Loops for audience filters; `updateContact` auto-creates them on first write, so run the backfill (`pnpm --filter @reintersect/backend loops:backfill`) to surface a new property for existing contacts up front — see [Provisioning Loops](#provisioning-loops). `userChurned` / `userResubscribed` (and the new engagement events) still need matching workflows built in Loops before they do anything.
+
+## Ownership
+
+Engineering owns emitting the signals above and keeping this contract current. The Loops dashboard owns content, timing, branching/exit logic, and custom-property setup. Emails do not send until the workflows are built.

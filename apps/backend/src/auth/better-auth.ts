@@ -41,6 +41,11 @@ import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
 import { getFile } from "@/fs";
 import { log } from "@/log";
+import {
+  scheduleSignupMarketing,
+  scheduleSubscriptionMarketing,
+  scheduleWorkspaceCreatedJobs,
+} from "@/marketing/scheduling";
 import { AUTO_TRIAL_DAYS } from "@/schema";
 import { stripe } from "@/stripe";
 
@@ -209,8 +214,10 @@ export const auth = betterAuth({
               trialStart.getTime() + Duration.toMillis(Duration.days(AUTO_TRIAL_DAYS)),
             );
 
+            const subscriptionId = createId();
+
             await drizzle.insert(Subscription).values({
-              id: createId(),
+              id: subscriptionId,
               plan: "cartographer",
               referenceId: organization.id,
               stripeCustomerId: customer.id,
@@ -253,6 +260,15 @@ export const auth = betterAuth({
               subscribed: true,
               createdAt: new Date(),
               updatedAt: new Date(),
+            });
+
+            // Workspace-creation marketing + delayed trial-lifecycle signals.
+            // Covers new trials only (no backfill).
+            await scheduleWorkspaceCreatedJobs({
+              user,
+              organization,
+              subscriptionId,
+              trialEnd,
             });
           }),
         beforeDeleteOrganization: async ({ organization }) =>
@@ -572,6 +588,17 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    user: {
+      create: {
+        after: async (user) =>
+          startSpan({ op: "auth.hooks.user", name: "create" }, async (span) => {
+            span.setAttribute("user.id", user.id);
+            span.setAttribute("user.email", user.email);
+
+            await scheduleSignupMarketing(user);
+          }),
+      },
+    },
     session: {
       create: {
         before: async (session) =>
@@ -611,12 +638,14 @@ export const auth = betterAuth({
       create: {
         after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
+          await scheduleSubscriptionMarketing(subscription);
           return { data: subscription };
         },
       },
       update: {
         after: async (subscription: StripeSubscription) => {
           await invalidateSubsCache(subscription.referenceId);
+          await scheduleSubscriptionMarketing(subscription);
           return { data: subscription };
         },
       },

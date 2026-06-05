@@ -72,6 +72,12 @@ For service IO, define specific cause classes with `Schema.TaggedError`, union t
 
 `src/utils/effectSentry.ts` exposes the Sentry integration that unwraps Effect `FiberFailure` values with `Cause.squash`, so Sentry reports the domain error instead of the fiber wrapper.
 
+## Utilities
+
+`src/utils/logAndIgnoreFailure.ts` exports pipeable `logAndIgnoreFailure(options)` for non-critical side effects. It catches any failure cause, logs a structured warning with `label` and optional `context`, runs optional `onFailure` cleanup/reporting, and returns `Effect<void, never, R>`. Use it when product work should continue after a side-effect failure, such as analytics capture or deferred job scheduling.
+
+The same module exports `runAndIgnoreFailure(effect, options, runPromise)` for plain async integration points that need to start an Effect on an app runtime and return a `Promise<void>`.
+
 ## Test layer
 
 `src/testFixtures/testLayer.ts` merges Analytics, Expo, Meilisearch, PostHog, Redis, Resend, S3, and Stripe test layers. Backend and worker tests use these layers instead of real external services.

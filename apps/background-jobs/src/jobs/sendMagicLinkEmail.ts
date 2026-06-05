@@ -1,7 +1,7 @@
 import { Resend } from "@reintersect/effect/services";
 import { createMagicLinkEmail } from "@reintersect/emails";
-import { Duration, Effect, Schedule, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { Effect, Schema } from "effect";
+import { createJob, withExternalServiceResilience } from "@/lib/jobs";
 
 export const SendMagicLinkEmail = createJob({
   id: "send-magic-link-email",
@@ -24,11 +24,7 @@ export const SendMagicLinkEmail = createJob({
         react: createMagicLinkEmail({ url }),
       })
       .pipe(
-        Effect.retry(Schedule.exponential(1000)),
-        Effect.timeout(Duration.seconds(20)),
-        Effect.onError((error) =>
-          Effect.logError(`Failed to send magic link to ${email}`, { cause: error }),
-        ),
+        withExternalServiceResilience(`Failed to send magic link to ${email}`, { email }),
         Effect.tap(() => Effect.log(`Magic link sent to ${email}`, { email, url })),
       );
   }),

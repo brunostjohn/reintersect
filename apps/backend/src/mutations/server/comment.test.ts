@@ -335,3 +335,88 @@ describe("[zero.server] comment.delete — top commenters scheduling", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("[zero.server] comment.create — activation milestones", () => {
+  it.effect(
+    "should schedule the reply activation job on a top-level comment",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: createId(),
+            postId: testPostId(6),
+            content: validParagraphContent,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({ userId: BRUNO_USER_ID, milestone: "reply" });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-reply-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "should schedule the subreply activation job on a nested reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+        const parentId = createId();
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: parentId,
+            postId: testPostId(7),
+            content: validParagraphContent,
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            id: createId(),
+            postId: testPostId(7),
+            content: validParagraphContent,
+            repliesToId: parentId,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({
+          userId: BRUNO_USER_ID,
+          milestone: "subreply",
+        });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-subreply-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
@@ -190,6 +191,45 @@ describe("[zero.server] team.create", () => {
             ),
           ),
         ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should schedule the activation marketing job on circle create",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(teamServerMutators.create, {
+          args: {
+            id: createId(),
+            teamMemberId: createId(),
+            slug: "activation-circle",
+            name: "Activation Circle",
+            emoji: "🚀",
+            visibility: "private",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({
+          userId: BRUNO_USER_ID,
+          milestone: "createdCircle",
+        });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-createdCircle-${BRUNO_USER_ID}`);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

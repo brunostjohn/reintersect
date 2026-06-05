@@ -22,6 +22,7 @@ import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted } from "
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
 import { BetterAuthError, DbError } from "@/errors";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { MemberRPC } from "@/rpc";
 import { selectUsableSubscription } from "@/schema";
@@ -70,6 +71,7 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
           $set_once: { first_workspace_invite_sent_at: new Date() },
         }),
       ),
+      Effect.tap(() => scheduleActivation("invitedMember", user.id)),
       Effect.map((invitation) => ({
         id: invitation.id,
         inviterId: member.id,

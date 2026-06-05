@@ -1,6 +1,7 @@
 import type { RemoteFormInput } from "@sveltejs/kit";
 import { DevTools } from "@effect/experimental";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { Resend } from "@reintersect/effect/services";
 import { Config, Effect, Layer, Logger, ManagedRuntime, Redacted, Schema } from "effect";
@@ -31,13 +32,14 @@ const MainLive = Layer.mergeAll(
   dev ? DevTools.layer() : Layer.empty,
   Resend.Default,
   PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  BackgroundJobs.Default,
 );
 
-type ExtractLayers<L> = L extends Layer.Layer<infer U, infer V, infer W> ? U : never;
+type ExtractLayers<L> = L extends Layer.Layer<infer U, infer _V, infer _W> ? U : never;
 
 type LayersProvidedByMainLive = ExtractLayers<typeof MainLive>;
 
-const MainRuntime = ManagedRuntime.make(MainLive);
+const MainRuntime = ManagedRuntime.make(MainLive.pipe(Layer.provide(Layer.scope)));
 
 /**
  * Creates a remote query defined with `Effect`. Shares the same behaviour as
@@ -98,7 +100,7 @@ export const effectForm = <
   A,
   E,
   R extends LayersProvidedByMainLive,
-  ASchema extends Record<string, any>,
+  ASchema extends Record<string, unknown>,
   ISchema extends RemoteFormInput,
 >(
   schema: Schema.Schema<ASchema, ISchema, never>,

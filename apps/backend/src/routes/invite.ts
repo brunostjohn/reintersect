@@ -13,8 +13,34 @@ import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
 import { assertCurrentBillableSubscriptionRow } from "@/billing/subscriptions";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
+import { scheduleActivation, scheduleInviteAcceptedMarketing } from "@/marketing/scheduling";
 import { InviteRPC } from "@/rpc";
 import { BetterAuth } from "@/services";
+
+/**
+ * Records the inviter-side `inviteAccepted` activation milestone. Only fires for
+ * standard Better Auth invitations (not the KV reactivation path), and resolves
+ * the inviter's user id straight from the invitation row's `inviterId`. Best
+ * effort: a missing/failed lookup never blocks the acceptance flow.
+ */
+const scheduleInviterActivation = Effect.fn("invite.scheduleInviterActivation")(function* (invite: {
+  id: string;
+  reactivate: boolean;
+}) {
+  if (invite.reactivate) {
+    return;
+  }
+
+  const db = yield* PrismaService;
+
+  const inviteRow = yield* db.invitation
+    .findUnique({ where: { id: invite.id }, select: { inviterId: true } })
+    .pipe(Effect.orElseSucceed(() => null));
+
+  if (inviteRow?.inviterId) {
+    yield* scheduleActivation("inviteAccepted", inviteRow.inviterId);
+  }
+});
 
 const addMemberToPublicTeams = Effect.fn("invite.addMemberToPublicTeams")(function* (
   memberId: string,
@@ -254,8 +280,13 @@ export const InviteRPCLive = InviteRPC.toLayer(
                   target_member_id: memberWithUser.id,
                   $set_once: { first_workspace_member_created_at: new Date() },
                 });
+
                 return memberWithUser;
               });
+
+          yield* scheduleInviteAcceptedMarketing(member.user.id, invite.organizationId);
+
+          yield* scheduleInviterActivation(invite);
 
           yield* addMemberToPublicTeams(member.id, invite.organizationId);
 

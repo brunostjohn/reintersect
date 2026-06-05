@@ -5,6 +5,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { Effect, Option } from "effect";
 import { Api } from "@/api";
 import { UnauthorizedError } from "@/errors";
+import { scheduleOnboardingMarketing } from "@/marketing/scheduling";
 import { UserSchema } from "@/middleware";
 import { BetterAuth } from "@/services";
 import { uploadUserImage } from "@/utils";
@@ -35,8 +36,8 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
         }
 
         const resolvedImage = yield* image.pipe(
-          Option.map(([image]) => image),
-          Option.andThen((image) => uploadUserImage(image, user.id)),
+          Option.map(([uploadedImage]) => uploadedImage),
+          Option.andThen((uploadedImage) => uploadUserImage(uploadedImage, user.id)),
           Effect.flatten,
           Effect.catchTag("NoSuchElementException", () => Effect.succeed(undefined)),
         );
@@ -92,6 +93,23 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
           has_profile_image: resolvedImage !== undefined,
           $set_once: { first_onboarded_at: new Date() },
         });
+
+        const pendingInvite = yield* db.invitation
+          .findFirst({
+            where: {
+              email: updatedUser.email,
+              status: "pending",
+              expiresAt: { gt: new Date() },
+            },
+            select: { id: true },
+          })
+          .pipe(
+            Effect.map(Option.fromNullable),
+            Effect.mapError(() => new GenericError({ message: "Failed to check pending invites" })),
+          );
+        const source = Option.isSome(pendingInvite) ? "invited" : "selfOnboarded";
+
+        yield* scheduleOnboardingMarketing(updatedUser.id, source);
 
         return yield* HttpServerResponse.schemaJson(UserSchema)(
           {

@@ -7,9 +7,12 @@ import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database/effect";
 import {
   AnalyticsService,
+  AttioService,
   DrizzleClientLive,
   DrizzleLive,
   LivePrismaLayer,
+  Loops,
+  MarketingService,
   MeilisearchService,
   PosthogService,
   RedisClientService,
@@ -168,6 +171,9 @@ const LayersLive = Layer.mergeAll(
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
+  Loops.Default,
+  AttioService.Default,
+  MarketingService.Default.pipe(Layer.provide(LivePrismaLayer)),
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));

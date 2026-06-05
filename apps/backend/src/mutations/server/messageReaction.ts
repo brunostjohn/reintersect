@@ -1,5 +1,7 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { defer } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { messageReactionClientMutators } from "@/mutations/client/messageReaction";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
@@ -12,12 +14,14 @@ export const messageReactionServerMutators = {
     }),
     Effect.fn("messageReaction.create.server")(function* ({
       args: { emoji, messageId, id },
-      ctx: { memberId, ...restCtx },
+      ctx: { memberId, userId, ...restCtx },
     }) {
       yield* messageReactionClientMutators.create.effect({
         args: { emoji, messageId, id },
-        ctx: { memberId, ...restCtx },
+        ctx: { memberId, userId, ...restCtx },
       });
+
+      yield* defer(scheduleActivation("dmReaction", userId));
     }),
   ),
 };

@@ -1,6 +1,8 @@
 import { Layer } from "effect";
 import { AnalyticsTestLayer } from "@/testFixtures/analytics";
+import { AttioTestLayer } from "@/testFixtures/attio";
 import { ExpoTestLayer } from "@/testFixtures/expo";
+import { LoopsTestLayer } from "@/testFixtures/loops";
 import { MeilisearchTestLayer } from "@/testFixtures/meilisearch";
 import { RedisTestLayer } from "@/testFixtures/redis";
 import { ResendTestLayer } from "@/testFixtures/resend";
@@ -9,7 +11,9 @@ import { StripeTestLayer } from "@/testFixtures/stripe";
 
 export const TestLayer = Layer.mergeAll(
   AnalyticsTestLayer,
+  AttioTestLayer,
   ExpoTestLayer,
+  LoopsTestLayer,
   MeilisearchTestLayer,
   RedisTestLayer,
   ResendTestLayer,

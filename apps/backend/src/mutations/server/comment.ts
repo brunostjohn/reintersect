@@ -5,6 +5,7 @@ import { AnalyticsService, MeilisearchService } from "@reintersect/effect/servic
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Effect, Option, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
 import { builder } from "@/zero/builder";
@@ -122,6 +123,10 @@ export const commentServerMutators = {
           post_id: postId,
           $set_once: { first_comment_at: new Date() },
         }),
+        schedule("add-comment-to-meilisearch", {
+          payload: { commentId: id },
+          idempotencyKey: id,
+        }),
       );
 
       yield* associateUploads(memberId, "Comment", id, content);
@@ -136,6 +141,7 @@ export const commentServerMutators = {
             actorId: memberId,
             idempotencyKey: id,
           }),
+          scheduleActivation("subreply", userId),
         );
       } else {
         yield* defer(
@@ -146,15 +152,9 @@ export const commentServerMutators = {
             actorId: memberId,
             idempotencyKey: id,
           }),
+          scheduleActivation("reply", userId),
         );
       }
-
-      yield* defer(
-        schedule("add-comment-to-meilisearch", {
-          payload: { commentId: id },
-          idempotencyKey: id,
-        }),
-      );
     }),
   ),
 

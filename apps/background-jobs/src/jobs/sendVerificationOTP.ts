@@ -1,8 +1,8 @@
 import { Resend } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { createLoginCodeEmail } from "@reintersect/emails";
-import { Duration, Effect, Schedule, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { Effect, Schema } from "effect";
+import { createJob, withExternalServiceResilience } from "@/lib/jobs";
 
 export const SendVerificationOTP = createJob({
   id: "send-verification-otp",
@@ -27,11 +27,7 @@ export const SendVerificationOTP = createJob({
         react: createLoginCodeEmail({ validationCode: otp }),
       })
       .pipe(
-        Effect.retry(Schedule.exponential(1000)),
-        Effect.timeout(Duration.seconds(20)),
-        Effect.onError((error) =>
-          Effect.logError(`Failed to send verification OTP to ${email}`, { cause: error }),
-        ),
+        withExternalServiceResilience(`Failed to send verification OTP to ${email}`, { email }),
         Effect.tap(() => Effect.log(`Verification OTP sent to ${email}`, { email, otp })),
       );
   }),

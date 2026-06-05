@@ -1,8 +1,8 @@
 import { Resend } from "@reintersect/effect/services";
 import { appUrl, dev } from "@reintersect/effect/utils";
 import { createOrgInviteEmail } from "@reintersect/emails";
-import { Duration, Effect, Schedule, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { Effect, Schema } from "effect";
+import { createJob, withExternalServiceResilience } from "@/lib/jobs";
 
 export const SendOrgInviteEmail = createJob({
   id: "send-org-invite-email",
@@ -39,11 +39,7 @@ export const SendOrgInviteEmail = createJob({
         }),
       })
       .pipe(
-        Effect.retry(Schedule.exponential(1000)),
-        Effect.timeout(Duration.seconds(20)),
-        Effect.onError((error) =>
-          Effect.logError(`Failed to send org invite email to ${email}`, { cause: error }),
-        ),
+        withExternalServiceResilience(`Failed to send org invite email to ${email}`, { email }),
         Effect.tap(() =>
           Effect.log(`Org invite email sent to ${email}`, {
             email,

@@ -14,12 +14,12 @@ import type {
 } from "./types";
 import { Effect } from "effect";
 import { PosthogService } from "@/services/posthog";
+import { logAndIgnoreFailure } from "@/utils";
 import {
   logAnalyticsFailure,
   normalizeGroups,
   normalizeProperties,
   normalizeTimestamp,
-  runBestEffort,
   standardProperties,
 } from "./utils";
 
@@ -52,9 +52,11 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
           timestamp: normalizeTimestamp(timestamp),
         };
 
-        return yield* runBestEffort(
-          posthog.capture(payload),
-          logAnalyticsFailure("capture", subject, { event }),
+        return yield* posthog.capture(payload).pipe(
+          logAndIgnoreFailure({
+            label: "Analytics failure cause",
+            onFailure: () => logAnalyticsFailure("capture", subject, { event }),
+          }),
         );
       });
 
@@ -72,8 +74,8 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
         propertiesOnce,
         subject,
       }: IdentifyCall) {
-        return yield* runBestEffort(
-          posthog.identify({
+        return yield* posthog
+          .identify({
             distinctId: subject.userId,
             properties: normalizeProperties({
               ...properties,
@@ -82,9 +84,13 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
               workspace_id: subject.orgId,
             }),
             propertiesOnce: propertiesOnce ? normalizeProperties(propertiesOnce) : undefined,
-          }),
-          logAnalyticsFailure("identify", subject, {}),
-        );
+          })
+          .pipe(
+            logAndIgnoreFailure({
+              label: "Analytics failure cause",
+              onFailure: () => logAnalyticsFailure("identify", subject, {}),
+            }),
+          );
       });
 
       const groupIdentify = Effect.fn("analytics.groupIdentify")(function* ({
@@ -93,17 +99,22 @@ export class AnalyticsService extends Effect.Service<AnalyticsService>()(
         properties,
         subject,
       }: GroupIdentifyCall) {
-        return yield* runBestEffort(
-          posthog.groupIdentify({
+        return yield* posthog
+          .groupIdentify({
             groupKey,
             groupType,
             properties: normalizeProperties(properties),
-          }),
-          logAnalyticsFailure("group_identify", subject, {
-            group_key: groupKey,
-            group_type: groupType,
-          }),
-        );
+          })
+          .pipe(
+            logAndIgnoreFailure({
+              label: "Analytics failure cause",
+              onFailure: () =>
+                logAnalyticsFailure("group_identify", subject, {
+                  group_key: groupKey,
+                  group_type: groupType,
+                }),
+            }),
+          );
       });
 
       const forSubject = (subject: CaptureCall["subject"]): AnalyticsSession => {

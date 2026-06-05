@@ -92,14 +92,3 @@ export const logAnalyticsFailure = (
     user_id: subject.userId,
     workspace_id: subject.orgId,
   });
-
-export const runBestEffort = (
-  effect: Effect.Effect<void, unknown>,
-  onFailure: Effect.Effect<void>,
-): Effect.Effect<void, never> =>
-  effect.pipe(
-    Effect.catchAllCause((cause) =>
-      onFailure.pipe(Effect.zipRight(Effect.logWarning("Analytics failure cause", { cause }))),
-    ),
-    Effect.asVoid,
-  );

@@ -7,6 +7,7 @@ import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
 import { Effect, Option, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { postClientMutators } from "@/mutations/client/post";
 import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -94,6 +95,8 @@ export const postServerMutators = {
           idempotencyKey: id,
         }),
       );
+
+      yield* defer(scheduleActivation("posted", userId));
     }),
   ),
   delete: defineServerEffectMutator(

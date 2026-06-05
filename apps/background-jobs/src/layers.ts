@@ -1,17 +1,20 @@
 import type { Resource } from "@effect/opentelemetry";
 import type { FileSystem, KeyValueStore } from "@effect/platform";
 import type { SqlError } from "@effect/sql";
-import type { ResendError, StripeError } from "@reintersect/effect/errors";
+import type { AttioError, LoopsError, ResendError, StripeError } from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
 import {
+  AttioService,
   log as createLog,
   type Drizzle,
   DrizzleClientLive,
   DrizzleLive,
   getLoggerLayer,
   LivePrismaLayer,
+  Loops,
+  MarketingService,
   MeilisearchService,
   PosthogService,
   RedisClientService,
@@ -40,8 +43,11 @@ export const MainLive: Layer.Layer<
   | KeyValueStore.KeyValueStore
   | WaitTokens
   | Resend
-  | Drizzle,
-  ConfigError.ConfigError | StripeError | ResendError | SqlError.SqlError,
+  | Drizzle
+  | Loops
+  | AttioService
+  | MarketingService,
+  ConfigError.ConfigError | StripeError | ResendError | SqlError.SqlError | LoopsError | AttioError,
   Scope.Scope
 > = Layer.mergeAll(
   effectOpenTelemetry,
@@ -61,6 +67,9 @@ export const MainLive: Layer.Layer<
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
   SentryLayer,
+  MarketingService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  Loops.Default,
+  AttioService.Default,
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

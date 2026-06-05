@@ -8,7 +8,8 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
-import { Effect, Option, Schema } from "effect";
+import { Array, Effect, Option, pipe, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { teamMemberClientMutators } from "@/mutations/client/teamMember";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
 import { builder } from "@/zero/builder";
@@ -54,15 +55,20 @@ export const teamMemberServerMutators = {
             actorId: ctx.memberId,
             idempotencyKey: id,
           }),
-        );
-
-        yield* defer(
           session.capture("circle_member_added", {
             circle_id: teamData.id,
             role: "member",
             target_member_id: memberId,
           }),
         );
+
+        const joiner = yield* tx
+          .run(builder.member.where("id", "=", memberId).one())
+          .pipe(Effect.map(Option.fromNullable));
+
+        if (Option.isSome(joiner)) {
+          yield* defer(scheduleActivation("joinedCircle", joiner.value.userId));
+        }
       }
     }),
   ),
@@ -109,9 +115,6 @@ export const teamMemberServerMutators = {
               actorId: ctx.memberId,
               idempotencyKey: `${teamData.id}-${entry.memberId}`,
             }),
-          );
-
-          yield* defer(
             session.capture("circle_member_added", {
               circle_id: teamData.id,
               role: entry.role,
@@ -119,6 +122,21 @@ export const teamMemberServerMutators = {
             }),
           );
         }
+
+        const joiners = yield* tx.run(
+          builder.member.where(
+            "id",
+            "IN",
+            members.map((entry) => entry.memberId),
+          ),
+        );
+
+        yield* defer(
+          ...pipe(
+            joiners,
+            Array.map((joiner) => scheduleActivation("joinedCircle", joiner.userId)),
+          ),
+        );
       }
     }),
   ),
@@ -156,9 +174,6 @@ export const teamMemberServerMutators = {
             payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, memberId) },
             idempotencyKey: `${teamData.id}-${memberId}`,
           }),
-        );
-
-        yield* defer(
           session.capture("circle_member_removed", {
             circle_id: teamData.id,
             target_member_id: memberId,
@@ -214,9 +229,6 @@ export const teamMemberServerMutators = {
               payload: { deleteKey: CreateTeamMemberDeleteKey(teamData.id, ctx.memberId) },
               idempotencyKey: `${teamData.id}-${ctx.memberId}`,
             }),
-          );
-
-          yield* defer(
             session.capture("circle_member_left", {
               circle_id: teamData.id,
             }),

@@ -22,17 +22,30 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 ## Registered jobs
 
 - `AddCommentToMeilisearch`
+- `AddWaitlistContactToAttioAndLoops`
 - `CreateAISummaryAndNotify`
 - `DeletedFileCleanup`
+- `OnboardUserInMarketing`
 - `PendingFileCleanup`
 - `RecomputeTopCommenters`
 - `ReindexPostInMeilisearch`
+- `RecordTrialStatusInMarketing`
+- `RecordUserAcceptedInviteInMarketing`
+- `RecordUserActivationInMarketing`
+- `RecordUserConvertedInMarketing`
+- `RecordUserCreatedWorkspaceInMarketing`
+- `RecordUserSignupInMarketing`
 - `RemoveNotifications`
 - `SendVerificationOTP`
 - `SendOrgInviteEmail`
 - `SendWaitlistEmail`
 - `SendMagicLinkEmail`
 - `SyncOrganizationSubscriptionSeats`
+- `SyncOrgMarketingProperties`
+
+Marketing/lifecycle jobs feed Loops to drive onboarding, activation, trial, and conversion emails. See `/architecture/marketing` for the full signal-to-campaign contract.
+
+External-service jobs should wrap outbound calls with `withExternalServiceResilience` from `src/lib/jobs`. The helper applies the shared exponential retry, 20 second timeout, and final failure logging used by marketing and Resend-backed email jobs.
 
 ## Registered notifications
 

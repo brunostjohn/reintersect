@@ -34,6 +34,8 @@ Workspace trials are represented as Better Auth-compatible subscription rows wit
 
 The dashboard treats unexpired `trialing` rows as usable subscriptions. Billing settings show the trial end date and a start-subscription action. The sidebar shows a countdown during the final seven days. Backend paid cache expiry is capped by the trial end time so expired trials cannot remain paid through a long cache TTL.
 
+Trial reminder emails (`trialEndingSoon`, `trialEnded`) are emitted to Loops by delayed background jobs scheduled when the trial is created. On every `subscription.{create,update}.after`, `scheduleSubscriptionMarketing` (`apps/backend/src/marketing/scheduling.ts`) schedules an owner-scoped paid-state reconciliation (`sync-org-marketing-properties` — handles conversion, plan change, churn, and resubscription) and, on a real billable subscription, a once-gated `userConverted` signal. See `/architecture/marketing`.
+
 ## Promotion codes
 
 Stripe Checkout sessions for new subscriptions accept promotion codes. An "Add promotion code" field appears on the hosted checkout page; customers paste a code generated in the Stripe dashboard and the discount applies to the subscription.

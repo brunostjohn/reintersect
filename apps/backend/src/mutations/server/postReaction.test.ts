@@ -1,4 +1,6 @@
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -6,7 +8,13 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { Effect } from "effect";
-import { createAllDbsLayer, expectParseError, MockConfigProvider, runMutator } from "@/__test__";
+import {
+  createAllDbsLayer,
+  createServerTestLayer,
+  expectParseError,
+  MockConfigProvider,
+  runMutator,
+} from "@/__test__";
 import { postReactionServerMutators } from "@/mutations/server/postReaction";
 
 describe("[zero.server] postReaction.create", () => {
@@ -30,6 +38,44 @@ describe("[zero.server] postReaction.create", () => {
         expectParseError(mutatorResult, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] postReaction.create — activation milestone", () => {
+  it.effect(
+    "should schedule the postReaction activation job",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* runMutator(postReactionServerMutators.create, {
+          args: {
+            id: createId(),
+            postId: testPostId(0),
+            emoji: "👍",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const activationJobs = jobs.filter(
+          (job) => job.jobId === "record-user-activation-in-marketing",
+        );
+
+        expect(activationJobs).toHaveLength(1);
+        expect(activationJobs[0]?.payload).toEqual({
+          userId: BRUNO_USER_ID,
+          milestone: "postReaction",
+        });
+        expect(activationJobs[0]?.idempotencyKey).toBe(`activation-postReaction-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

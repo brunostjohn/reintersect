@@ -1,5 +1,7 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { defer } from "@reintersect/effect/utils";
 import { Effect, Schema } from "effect";
+import { scheduleActivation } from "@/marketing/scheduling";
 import { postReactionClientMutators } from "@/mutations/client/postReaction";
 import { capturePostReactionAdded } from "@/mutations/server/reactionAnalytics";
 import { defineServerEffectMutator } from "@/zero/effect/server";
@@ -18,6 +20,8 @@ export const postReactionServerMutators = {
       });
 
       yield* capturePostReactionAdded({ ctx, emoji, postId });
+
+      yield* defer(scheduleActivation("postReaction", ctx.userId));
     }),
   ),
 };
