@@ -5,7 +5,7 @@
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { superForm } from "sveltekit-superforms";
   import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
@@ -15,6 +15,7 @@
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
   import { LogoOnly } from "$lib/components";
+  import OTPResendAction from "$lib/components/auth/OTPResendAction.svelte";
   import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
   import { eq, InviteRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
@@ -62,25 +63,44 @@
 
   const { form: formData, enhance, delayed, submit } = form;
 
-  let otpRootRef = $state<HTMLElement | null>(null);
+  let otpRoot: HTMLElement | null = null;
 
-  // Auto-focus and select the first OTP input field on mount
-  $effect(() => {
-    if (!otpRootRef) return;
+  const configureOTPInputs = (root: HTMLElement) => {
+    for (const input of root.querySelectorAll<HTMLInputElement>("input")) {
+      input.setAttribute("autocomplete", "one-time-code");
+      input.setAttribute("data-1p-ignore", "true");
+      input.setAttribute("data-bwignore", "true");
+      input.setAttribute("data-lpignore", "true");
+    }
+  };
 
-    const timeout = setTimeout(() => {
-      otpRootRef?.querySelector<HTMLInputElement>("div > input")?.focus();
-    }, 0);
+  const focusOTPInput = () => {
+    otpRoot?.querySelector<HTMLInputElement>("input")?.focus();
+  };
 
-    return () => clearTimeout(timeout);
-  });
+  const otpInputBehavior = (root: HTMLElement) => {
+    otpRoot = root;
+
+    requestAnimationFrame(() => {
+      configureOTPInputs(root);
+      focusOTPInput();
+    });
+
+    return {
+      destroy() {
+        if (otpRoot === root) {
+          otpRoot = null;
+        }
+      },
+    };
+  };
 
   const acceptInviteMutation = createMutation(() =>
     eq.mutationOptions({
-      mutationFn: Effect.fnUntraced(function* (id: string) {
+      mutationFn: Effect.fnUntraced(function* (inviteId: string) {
         const client = yield* InviteRPCClient;
 
-        return yield* client.AcceptInvite({ id });
+        return yield* client.AcceptInvite({ id: inviteId });
       }),
     }),
   );
@@ -135,7 +155,7 @@
         },
       },
       {
-        onResponse: ({ response }) => {
+        onResponse: ({ response }: { response: Response }) => {
           if (response.redirected && response.status === 302 && response.headers.get("Location")) {
             window.location.href = response.headers.get("Location") ?? "";
           }
@@ -147,9 +167,7 @@
       hasInvalidOTP = true;
       $formData.otp = "";
 
-      setTimeout(() => {
-        otpRootRef?.querySelector<HTMLInputElement>("div > input")?.focus();
-      }, 10);
+      focusOTPInput();
 
       return;
     }
@@ -160,7 +178,6 @@
     }
 
     const { data: sessionData, error: sessionError } = await auth.getSession();
-    if (dev) console.log("sessionData", sessionData);
     if (sessionError) {
       await genericErrorHandler(sessionError);
       await goto(resolve("/auth"));
@@ -210,8 +227,15 @@
     });
   };
 
+  const handleResentOTP = () => {
+    $formData.otp = "";
+    hasInvalidOTP = false;
+
+    focusOTPInput();
+  };
+
   onMount(() => {
-    if (!(dev || page.state.email)) {
+    if (!page.state.email) {
       goto(resolve("/auth"));
       return;
     }
@@ -238,7 +262,7 @@
         </div>
       </div>
       <div class="flex flex-col gap-6">
-        <div class="grid gap-3">
+        <div class="grid gap-3" use:otpInputBehavior>
           <Form.Field {form} name="otp">
             <Form.Control>
               {#snippet children({ props })}
@@ -251,7 +275,6 @@
                   onComplete={() => submit()}
                   id="otp-{id}"
                   bind:value={$formData.otp}
-                  bind:ref={otpRootRef}
                 >
                   {#snippet children({ cells })}
                     <InputOTP.Group class="w-full">
@@ -292,13 +315,19 @@
           {/if}
         </Button>
 
-        <a
-          href={resolve("/auth")}
-          class="mx-auto flex w-fit items-center gap-2 text-center text-sm text-muted-foreground transition-colors hover:text-primary"
-        >
-          <ArrowLeftIcon class="size-4" />
-          Go back
-        </a>
+        <div class="-mt-3 flex flex-col items-center gap-3">
+          {#if page.state.email}
+            <OTPResendAction email={page.state.email} onResent={handleResentOTP} />
+          {/if}
+
+          <a
+            href={resolve("/auth")}
+            class="flex w-fit items-center gap-2 text-center text-sm text-muted-foreground/80 transition-colors hover:text-primary"
+          >
+            <ArrowLeftIcon class="size-4" />
+            Go back
+          </a>
+        </div>
       </div>
     </div>
   </form>

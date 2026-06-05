@@ -27,6 +27,8 @@ The root exports `components`, `hooks`, and `utils`.
 
 `src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useSkeleton`, `useTimestamp`, and `createReactiveContext` types.
 
+`useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
+
 It also exports responsive media-query helpers:
 
 | Export | Breakpoint | Use for |

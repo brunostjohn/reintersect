@@ -40,4 +40,40 @@ test.describe("OTP flows", () => {
 
     await context.close();
   });
+
+  test("can resend OTP and starts a cooldown", async ({ browser }) => {
+    const { email } = await createTestUser();
+    const context = await browser.newContext(DESKTOP_CONTEXT_OPTIONS);
+    const page = await context.newPage();
+    let sendOTPRequests = 0;
+
+    await page.clock.install();
+
+    await page.route("**/send-verification-otp**", async (route) => {
+      sendOTPRequests += 1;
+      await route.continue();
+    });
+
+    await page.goto("/auth");
+    await page.getByLabel("Email").fill(email);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForURL("/auth/otp");
+    await expect.poll(() => sendOTPRequests).toBe(1);
+    await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();
+
+    await page.clock.fastForward(5000);
+
+    await page.getByRole("button", { name: "Didn't receive a code?" }).click();
+
+    await expect.poll(() => sendOTPRequests).toBe(2);
+    await expect(page.getByRole("button", { name: "Resending..." })).toBeDisabled();
+
+    await page.clock.fastForward(1500);
+    await expect(page.getByRole("button", { name: "Sent!" })).toBeDisabled();
+
+    await page.clock.fastForward(3000);
+    await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();
+
+    await context.close();
+  });
 });

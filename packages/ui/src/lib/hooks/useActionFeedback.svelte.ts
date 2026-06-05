@@ -3,8 +3,9 @@ import { toast } from "svelte-sonner";
 
 export type ActionFeedbackStatus = "idle" | "running" | "completed" | "failed";
 
-const DEFAULT_COMPLETED_DURATION = 1000;
+const DEFAULT_COMPLETED_DURATION = 2000;
 const DEFAULT_FAILED_DURATION = 2000;
+const DEFAULT_RUNNING_MIN_DURATION = 1000;
 
 const isPromiseLike = <T>(value: Promise<T> | T): value is Promise<T> =>
   typeof value === "object" && value !== null && "then" in value;
@@ -35,6 +36,8 @@ export interface ActionFeedbackOptions {
   visible?: boolean;
   /** Tooltip and optional toast copy for each transient action state. */
   tooltips: ActionFeedbackTooltips;
+  /** Minimum duration to show the `running` state before moving to success or failure. */
+  runningMinDuration?: Duration.Duration;
   /** Duration to show the transient `completed` state before returning to `idle`. Defaults to 2s. */
   completedDuration?: Duration.Duration;
   /** Duration to show the transient `failed` state before returning to `idle`. Defaults to 2s. */
@@ -50,6 +53,7 @@ export interface ActionFeedbackOptions {
 export class ActionFeedbackStore {
   #getOptions: () => ActionFeedbackOptions;
   #tooltips: ActionFeedbackTooltips;
+  #runningMinDuration: Duration.Duration;
   #completedDuration: Duration.Duration;
   #failedDuration: Duration.Duration;
   #visible;
@@ -63,6 +67,9 @@ export class ActionFeedbackStore {
   constructor(options: () => ActionFeedbackOptions) {
     this.#getOptions = options;
     this.#tooltips = $derived(this.#getOptions().tooltips);
+    this.#runningMinDuration = $derived(
+      this.#getOptions().runningMinDuration ?? Duration.millis(DEFAULT_RUNNING_MIN_DURATION),
+    );
     this.#completedDuration = $derived(
       this.#getOptions().completedDuration ?? Duration.millis(DEFAULT_COMPLETED_DURATION),
     );
@@ -142,6 +149,14 @@ export class ActionFeedbackStore {
   run = async <T>(action: () => Promise<T> | T): Promise<T | undefined> => {
     if (this.#running) return;
 
+    const startedAt = Date.now();
+    const waitForMinimumRunningDuration = async () => {
+      const remainingMs = Duration.toMillis(this.#runningMinDuration) - (Date.now() - startedAt);
+      if (remainingMs <= 0) return;
+
+      await new Promise<void>((done) => setTimeout(done, remainingMs));
+    };
+
     this.#completed = false;
     this.#failed = false;
     this.#promiseToastShown = false;
@@ -156,9 +171,13 @@ export class ActionFeedbackStore {
 
       const awaitedResult = await result;
 
+      await waitForMinimumRunningDuration();
+
       this.#completed = true;
       return awaitedResult;
     } catch (error) {
+      await waitForMinimumRunningDuration();
+
       if (this.#showFailedState) {
         this.#failed = true;
       }
