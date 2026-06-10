@@ -55,6 +55,7 @@
       "outputs": ["dist/**"],
       "inputs": [
         "src/**/*",
+        "seed/**/*",
         "tsdown.config.ts",
         "generatedClient/**",
         "generatedEffect/**",
@@ -67,6 +68,7 @@
       "outputs": ["dist/**"],
       "inputs": [
         "src/**/*",
+        "seed/**/*",
         "tsdown.config.ts",
         "generatedClient/**",
         "generatedEffect/**",
