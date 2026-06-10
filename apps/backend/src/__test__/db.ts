@@ -79,10 +79,10 @@ export const createTestPrismaLayerUsingPglite = () =>
   );
 
 export {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_TEAM_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,

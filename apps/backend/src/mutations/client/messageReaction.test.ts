@@ -163,7 +163,7 @@ describe("[zero.client] messageReaction.create", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Create a message between Bruno and Fabia
+        // Create a message between seeded sender and recipient.
         const message = yield* db.memberChatMessage.create({
           data: {
             fromMemberId: BRUNO_MEMBER_ID,
@@ -284,7 +284,7 @@ describe("[zero.client] messageReaction.delete", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Create a message between Bruno and Fabia
+        // Create a message between seeded sender and recipient.
         const message = yield* db.memberChatMessage.create({
           data: {
             fromMemberId: BRUNO_MEMBER_ID,

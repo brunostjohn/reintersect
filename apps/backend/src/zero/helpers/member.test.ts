@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -91,12 +91,12 @@ describe("isMember", () => {
   );
 
   it.effect(
-    "should work for Fabia in Bruno and Fabia team",
+    "should work for Fabia in All Hands team",
     Effect.fn(
       function* () {
         const result = yield* runZQL(
           builder.teamMember
-            .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("teamId", "=", ALL_HANDS_TEAM_ID)
             .whereExists("member", isMember(fabiaCtx), { scalar: true }),
         );
 

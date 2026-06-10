@@ -10,6 +10,7 @@
   import BubbleMenu from "@/svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "@/svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "@/svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
+  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
   import { getSvelteExtensions } from "./extensions";
   import { splitter } from "./stateOriginSplitter.svelte";
 
@@ -19,7 +20,7 @@
     class: className,
     autofocus = false,
     editable = true,
-    smallerHeadings = false,
+    compactProse = false,
     disableDragHandle = false,
     placeholder = "Start typing or press '/' for commands...",
     json = $bindable<JSONContent | null>(null),
@@ -209,11 +210,10 @@
 
   <div
     bind:this={editorContainer}
-    class={cn("tiptapEditor placeholder-first w-full border-none focus:ring-0", {
-      "pl-4": editable && !disableDragHandle && !fuckYourPadding,
-    })}
-    class:smallerHeadings
-    class:read-only={!editable}
-    class:editable
+    class={cn(
+      tiptapContentClass({ compactProse, editable, placeholder: "placeholder-first", readOnly: !editable }),
+      "w-full border-none focus:ring-0",
+      { "pl-4": editable && !disableDragHandle && !fuckYourPadding },
+    )}
   ></div>
 </div>

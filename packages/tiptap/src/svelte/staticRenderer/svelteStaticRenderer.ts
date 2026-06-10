@@ -1,6 +1,6 @@
-import type { Extensions, JSONContent, Mark, MarkType, Node, NodeType } from "@tiptap/core";
+import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
 import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
-import type { PresetType } from "@/svelte/editor/presets";
+import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
 import { Document } from "./components";
@@ -33,7 +33,7 @@ interface RenderToSvelteComponentOptions {
   content: Node | JSONContent;
   extensions: Extensions;
   type: PresetType;
-  options?: Partial<TiptapStaticRendererOptions<SvelteRenderConfig, Mark, Node>>;
+  options?: PresetConfig;
 }
 
 interface NodeOptions {

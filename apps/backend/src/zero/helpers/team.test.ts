@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
-  BRUNO_AND_FABIA_TEAM_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -110,18 +110,18 @@ describe("hasAccess", () => {
   );
 
   it.effect(
-    "should return post from Bruno and Fabia team for both members",
+    "should return post from All Hands team for both members",
     Effect.fn(
       function* () {
         const brunoResult = yield* runZQL(
           builder.teamMessageBoardPost
-            .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("teamId", "=", ALL_HANDS_TEAM_ID)
             .whereExists("team", hasAccess(brunoCtx))
             .limit(1),
         );
         const fabiaResult = yield* runZQL(
           builder.teamMessageBoardPost
-            .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("teamId", "=", ALL_HANDS_TEAM_ID)
             .whereExists("team", hasAccess(fabiaCtx))
             .limit(1),
         );
@@ -317,7 +317,7 @@ describe("composing helpers", () => {
       function* () {
         const result = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", (q) =>
               q
                 .where("memberId", "=", brunoCtx.memberId)
@@ -326,7 +326,7 @@ describe("composing helpers", () => {
         );
 
         expect(result).toHaveLength(1);
-        expect(result[0]?.name).toBe("Bruno and Fabia");
+        expect(result[0]?.name).toBe("All Hands");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

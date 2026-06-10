@@ -26,9 +26,9 @@ test.describe("dashboard — current user visibility", () => {
   }) => {
     await page.goto("/", { waitUntil: "load" });
 
-    // Navigate to the "Bruno and Fabia" circle
-    await page.getByTestId("circleButton").filter({ hasText: "Bruno and Fabia" }).click();
-    await expect(page).toHaveURL(/\/circles\/bruno-and-fabia/);
+    // Navigate to the "All Hands" circle
+    await page.getByTestId("circleButton").filter({ hasText: "All Hands" }).click();
+    await expect(page).toHaveURL(/\/circles\/all-hands/);
 
     const teamWrapper = page.locator("#team-wrapper");
     await expect(teamWrapper.getByText("Members")).toBeVisible();

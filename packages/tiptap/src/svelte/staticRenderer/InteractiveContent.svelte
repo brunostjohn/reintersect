@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { JSONContent, Mark, Node } from "@tiptap/core";
-  import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
+  import type { JSONContent } from "@tiptap/core";
   import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
-  import { type ComponentRenderConfig, Render } from "@humanspeak/svelte-render";
-  import { type Component, getAllContexts } from "svelte";
+  import { Render } from "@humanspeak/svelte-render";
+  import { getAllContexts } from "svelte";
   import { getPresetExtensions } from "@/svelte/editor/presets";
+  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
   import { renderToSvelteComponent } from "./svelteStaticRenderer";
 
   interface Props {
@@ -28,25 +28,13 @@
           options: {
             editable: false,
             ...config,
-          } as Partial<
-            TiptapStaticRendererOptions<
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-object-type
-              /** biome-ignore lint/suspicious/noExplicitAny: any is used to match the type of the component */
-              ComponentRenderConfig<Component<any, Record<string, unknown>, string>>,
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              /** biome-ignore lint/suspicious/noExplicitAny: any is used to match the type of the mark */
-              Mark<any, any>,
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              /** biome-ignore lint/suspicious/noExplicitAny: any is used to match the type of the node */
-              Node<any, any>
-            >
-          >,
+          },
         })
       : null,
   );
 </script>
 
-<div class="tiptapEditor tiptap ProseMirror empty-p-line-breaks {className}">
+<div class={tiptapContentClass({ className, compactProse: config.compactProse })}>
   {#if renderer}
     <Render of={renderer} />
   {/if}

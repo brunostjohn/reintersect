@@ -83,7 +83,7 @@
       content={message?.content as JSONContent}
       type="messages"
       editable={false}
-      config={{ smallerHeadings: true }}
+      config={{ compactProse: true }}
     />
   {/if}
   {#if message?.reactions?.length > 0}

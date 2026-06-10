@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -31,7 +32,7 @@ describe("[zero.client] teamMember.add", () => {
         const db = yield* PrismaService;
         const teamMemberId = createId();
 
-        // Bruno is owner of bruno-and-fabia team, add Austin
+        // Bruno is owner of bruno-only team, add Fabia
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
             id: teamMemberId,
@@ -68,7 +69,7 @@ describe("[zero.client] teamMember.add", () => {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
             id: createId(),
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: FABIA_MEMBER_ID,
           },
           ctx: {
@@ -95,8 +96,7 @@ describe("[zero.client] teamMember.add", () => {
     "should fail if user is not admin or owner",
     Effect.fn(
       function* () {
-        // Fabia is admin in bruno-and-fabia, but let's try with a non-admin
-        // This would fail because Fabia is not in bruno-only team
+        // Fabia is a seeded member, but not in the bruno-only team.
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
             id: createId(),
@@ -155,11 +155,11 @@ describe("[zero.client] teamMember.add", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // First, disable Austin in bruno-and-fabia team
+        // First, disable Austin in all-hands team
         yield* db.teamMember.updateMany({
           where: {
             memberId: AUSTIN_MEMBER_ID,
-            team: { slug: "bruno-and-fabia" },
+            team: { slug: "all-hands" },
           },
           data: { disabled: true, subscribed: true },
         });
@@ -169,7 +169,7 @@ describe("[zero.client] teamMember.add", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -180,7 +180,7 @@ describe("[zero.client] teamMember.add", () => {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
           args: {
             id: createId(), // This ID won't be used since we're updating
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
           },
           ctx: {
@@ -197,7 +197,7 @@ describe("[zero.client] teamMember.add", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -271,10 +271,10 @@ describe("[zero.client] teamMember.batchAdd", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Fabia is already in bruno-and-fabia, Austin is also in it
+        // Fabia is already in all-hands, Austin is also in it
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
-            slug: "bruno-and-fabia",
+            slug: "all-hands",
             members: [{ memberId: FABIA_MEMBER_ID, role: "admin" }],
           },
           ctx: {
@@ -292,7 +292,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
           .findFirst({
             where: {
               memberId: FABIA_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -309,18 +309,18 @@ describe("[zero.client] teamMember.batchAdd", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Disable Austin in bruno-and-fabia
+        // Disable Austin in all-hands
         yield* db.teamMember.updateMany({
           where: {
             memberId: AUSTIN_MEMBER_ID,
-            team: { slug: "bruno-and-fabia" },
+            team: { slug: "all-hands" },
           },
           data: { disabled: true, role: "member", subscribed: true },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
           args: {
-            slug: "bruno-and-fabia",
+            slug: "all-hands",
             members: [{ memberId: AUSTIN_MEMBER_ID, role: "admin" }],
           },
           ctx: {
@@ -336,7 +336,7 @@ describe("[zero.client] teamMember.batchAdd", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -410,10 +410,10 @@ describe("[zero.client] teamMember.remove", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno is owner of bruno-and-fabia, remove Austin
+        // Bruno is owner of all-hands, remove Austin
         const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
           },
           ctx: {
@@ -429,7 +429,7 @@ describe("[zero.client] teamMember.remove", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -529,10 +529,10 @@ describe("[zero.client] teamMember.remove", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Austin is Admin in bruno-and-fabia team
+        // Austin is Admin in all-hands team
         const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
           },
           ctx: {
@@ -548,7 +548,7 @@ describe("[zero.client] teamMember.remove", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -593,10 +593,10 @@ describe("[zero.client] teamMember.updateRole", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno is owner, update Austin's role to Member (Austin is currently Admin in bruno-and-fabia)
+        // Bruno is owner, update Austin's role to Member (Austin is currently Admin in all-hands)
         const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
             role: "member",
           },
@@ -613,7 +613,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -630,7 +630,7 @@ describe("[zero.client] teamMember.updateRole", () => {
       function* () {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: BRUNO_MEMBER_ID,
             role: "member",
           },
@@ -655,10 +655,10 @@ describe("[zero.client] teamMember.updateRole", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno (Owner) transfers ownership to Austin (Admin) in bruno-and-fabia
+        // Bruno (Owner) transfers ownership to Austin (Admin) in all-hands
         const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: AUSTIN_MEMBER_ID,
             role: "owner",
           },
@@ -675,7 +675,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -686,7 +686,7 @@ describe("[zero.client] teamMember.updateRole", () => {
           .findFirst({
             where: {
               memberId: BRUNO_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -701,10 +701,10 @@ describe("[zero.client] teamMember.updateRole", () => {
     "should fail when non-owner tries to transfer ownership",
     Effect.fn(
       function* () {
-        // Austin is Admin in bruno-and-fabia, tries to make Fabia Owner
+        // Austin is Admin in all-hands, tries to make Fabia Owner
         const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
           args: {
-            teamSlug: "bruno-and-fabia",
+            teamSlug: "all-hands",
             memberId: FABIA_MEMBER_ID,
             role: "owner",
           },
@@ -730,11 +730,10 @@ describe("[zero.client] teamMember.subscribe", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno subscribes to bruno-and-fabia
+        // Bruno subscribes to all-hands
         const mutatorResult = yield* runMutator(teamMemberClientMutators.subscribe, {
           args: {
-            teamSlug: "bruno-and-fabia",
-            memberId: BRUNO_MEMBER_ID,
+            teamSlug: "all-hands",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -749,7 +748,7 @@ describe("[zero.client] teamMember.subscribe", () => {
           .findFirst({
             where: {
               memberId: BRUNO_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -768,7 +767,6 @@ describe("[zero.client] teamMember.subscribe", () => {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.subscribe, {
           args: {
             teamSlug: "frens",
-            memberId: FABIA_MEMBER_ID,
           },
           ctx: {
             memberId: FABIA_MEMBER_ID,
@@ -795,15 +793,14 @@ describe("[zero.client] teamMember.unsubscribe", () => {
         yield* db.teamMember.updateMany({
           where: {
             memberId: BRUNO_MEMBER_ID,
-            team: { slug: "bruno-and-fabia" },
+            team: { slug: "all-hands" },
           },
           data: { subscribed: true },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.unsubscribe, {
           args: {
-            teamSlug: "bruno-and-fabia",
-            memberId: BRUNO_MEMBER_ID,
+            teamSlug: "all-hands",
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -818,7 +815,7 @@ describe("[zero.client] teamMember.unsubscribe", () => {
           .findFirst({
             where: {
               memberId: BRUNO_MEMBER_ID,
-              team: { slug: "bruno-and-fabia" },
+              team: { slug: "all-hands" },
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -837,7 +834,6 @@ describe("[zero.client] teamMember.unsubscribe", () => {
         const mutatorResult = yield* runMutator(teamMemberClientMutators.unsubscribe, {
           args: {
             teamSlug: "frens",
-            memberId: FABIA_MEMBER_ID,
           },
           ctx: {
             memberId: FABIA_MEMBER_ID,
@@ -860,14 +856,14 @@ describe("[zero.client] teamMember.leave", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Austin is Admin in bruno-and-fabia team (private)
+        // Austin is Admin in all-hands team (private)
         yield* db.teamMember.update({
-          where: { id: "bf-team-austin" },
+          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
           data: { subscribed: true },
         });
 
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
-          args: { teamId: BRUNO_AND_FABIA_TEAM_ID },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: AUSTIN_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -881,7 +877,7 @@ describe("[zero.client] teamMember.leave", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              teamId: BRUNO_AND_FABIA_TEAM_ID,
+              teamId: ALL_HANDS_TEAM_ID,
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -899,9 +895,9 @@ describe("[zero.client] teamMember.leave", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno is Owner, Austin is Admin in bruno-and-fabia team
+        // Bruno is Owner, Austin is Admin in all-hands team
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
-          args: { teamId: BRUNO_AND_FABIA_TEAM_ID },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -915,7 +911,7 @@ describe("[zero.client] teamMember.leave", () => {
           .findFirst({
             where: {
               memberId: BRUNO_MEMBER_ID,
-              teamId: BRUNO_AND_FABIA_TEAM_ID,
+              teamId: ALL_HANDS_TEAM_ID,
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -927,7 +923,7 @@ describe("[zero.client] teamMember.leave", () => {
           .findFirst({
             where: {
               memberId: AUSTIN_MEMBER_ID,
-              teamId: BRUNO_AND_FABIA_TEAM_ID,
+              teamId: ALL_HANDS_TEAM_ID,
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -947,13 +943,13 @@ describe("[zero.client] teamMember.leave", () => {
         // Demote Austin from Admin to Member so only Members remain
         // Set Austin's createdAt later than Fabia's so Fabia is the "oldest" member
         yield* db.teamMember.update({
-          where: { id: "bf-team-austin" },
+          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
           data: { role: "member", createdAt: new Date(Date.now() + 5000) },
         });
 
         // Bruno is Owner, Fabia and Austin are Members
         const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
-          args: { teamId: BRUNO_AND_FABIA_TEAM_ID },
+          args: { teamId: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -968,7 +964,7 @@ describe("[zero.client] teamMember.leave", () => {
           .findFirst({
             where: {
               memberId: FABIA_MEMBER_ID,
-              teamId: BRUNO_AND_FABIA_TEAM_ID,
+              teamId: ALL_HANDS_TEAM_ID,
             },
           })
           .pipe(Effect.andThen(Option.fromNullable));

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -61,12 +61,12 @@ describe("isTeamMember", () => {
       function* () {
         const brunoResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isTeamMember(brunoCtx)),
         );
         const fabiaResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isTeamMember(fabiaCtx)),
         );
 
@@ -172,12 +172,12 @@ describe("isTeamMemberFull", () => {
       function* () {
         const brunoResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isTeamMemberFull(brunoCtx)),
         );
         const fabiaResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isTeamMemberFull(fabiaCtx)),
         );
 
@@ -304,17 +304,17 @@ describe("isActiveTeamMemberBySession", () => {
       function* () {
         const brunoResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isActiveTeamMemberBySession(brunoCtx)),
         );
         const fabiaResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isActiveTeamMemberBySession(fabiaCtx)),
         );
         const austinResult = yield* runZQL(
           builder.team
-            .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("id", "=", ALL_HANDS_TEAM_ID)
             .whereExists("teamMembers", isActiveTeamMemberBySession(austinCtx)),
         );
 

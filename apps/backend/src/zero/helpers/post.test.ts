@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
-  BRUNO_AND_FABIA_TEAM_ID,
+  ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   FABIA_MEMBER_ID,
   FRENS_TEAM_ID,
@@ -19,7 +19,7 @@ describe("postReactions", () => {
       function* () {
         const result = yield* runZQL(
           builder.teamMessageBoardPost
-            .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+            .where("teamId", "=", ALL_HANDS_TEAM_ID)
             .related("reactions", postReactions)
             .limit(5),
         );
@@ -47,9 +47,9 @@ describe("topCommenters", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Find a post in BRUNO_AND_FABIA_TEAM
+        // Find a post in All Hands.
         const post = yield* db.teamMessageBoardPost.findFirst({
-          where: { teamId: BRUNO_AND_FABIA_TEAM_ID },
+          where: { teamId: ALL_HANDS_TEAM_ID },
           select: { id: true },
         });
 
@@ -96,7 +96,7 @@ describe("topCommenters", () => {
         const db = yield* PrismaService;
 
         const post = yield* db.teamMessageBoardPost.findFirst({
-          where: { teamId: BRUNO_AND_FABIA_TEAM_ID },
+          where: { teamId: ALL_HANDS_TEAM_ID },
           select: { id: true },
         });
 

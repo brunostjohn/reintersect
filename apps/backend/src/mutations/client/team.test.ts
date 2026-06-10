@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -244,9 +244,9 @@ describe("[zero.client] team.transitionToPrivate", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno-and-fabia team: Bruno=Owner, Austin=Admin, Fabia=Member
+        // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPrivate, {
-          args: { id: BRUNO_AND_FABIA_TEAM_ID },
+          args: { id: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -258,7 +258,7 @@ describe("[zero.client] team.transitionToPrivate", () => {
 
         const team = yield* db.team
           .findFirst({
-            where: { id: BRUNO_AND_FABIA_TEAM_ID },
+            where: { id: ALL_HANDS_TEAM_ID },
             include: { teamMembers: true },
           })
           .pipe(Effect.andThen(Option.fromNullable));
@@ -330,9 +330,9 @@ describe("[zero.client] team.transitionToPublic", () => {
       function* () {
         const db = yield* PrismaService;
 
-        // Bruno-and-fabia team: Bruno=Owner, Austin=Admin, Fabia=Member
+        // All Hands team: Bruno=Owner, Austin=Admin, Fabia=Member
         const mutatorResult = yield* runMutator(teamClientMutators.transitionToPublic, {
-          args: { id: BRUNO_AND_FABIA_TEAM_ID },
+          args: { id: ALL_HANDS_TEAM_ID },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
@@ -344,7 +344,7 @@ describe("[zero.client] team.transitionToPublic", () => {
 
         const team = yield* db.team
           .findFirst({
-            where: { id: BRUNO_AND_FABIA_TEAM_ID },
+            where: { id: ALL_HANDS_TEAM_ID },
             include: { teamMembers: { where: { disabled: false } } },
           })
           .pipe(Effect.andThen(Option.fromNullable));

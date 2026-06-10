@@ -22,9 +22,7 @@ test.describe("dashboard", () => {
 
     await page.getByTestId("teamsEmptyState").waitFor({ state: "detached" });
 
-    await expect(
-      page.getByTestId("circleButton").filter({ hasText: "Bruno and Fabia" }),
-    ).toBeVisible();
+    await expect(page.getByTestId("circleButton").filter({ hasText: "All Hands" })).toBeVisible();
     await expect(page.getByTestId("circleButton").filter({ hasText: "Frens" })).toBeVisible();
     await expect(page.getByTestId("circleButton").filter({ hasText: "Bruno Only" })).toBeVisible();
   });

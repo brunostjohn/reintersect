@@ -3,6 +3,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { PresetConfig, PresetType } from "@/svelte/editor/presets";
   import { getAllContexts } from "svelte";
+  import { tiptapContentClass } from "@/svelte/tiptapContentClass";
   import { useStaticDocument } from "./useStaticDocument.svelte";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
@@ -25,6 +26,6 @@
   }));
 </script>
 
-<div {...rest} class="tiptapEditor tiptap ProseMirror empty-p-line-breaks {className}">
+<div {...rest} class={tiptapContentClass({ className, compactProse: config.compactProse })}>
   {@html staticDocument.html}
 </div>

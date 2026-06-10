@@ -10,7 +10,7 @@ export interface PresetConfig {
   autofocus?: boolean | "start" | "end" | "all" | number;
   editable?: boolean;
   placeholder?: string;
-  smallerHeadings?: boolean;
+  compactProse?: boolean;
   editorId?: string;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;

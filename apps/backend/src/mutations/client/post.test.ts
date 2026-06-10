@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -139,7 +139,7 @@ describe("[zero.client] post.create", () => {
             id: postId,
             title,
             content,
-            teamSlug: "bruno-and-fabia", // Bruno is owner of this team
+            teamSlug: "all-hands", // Bruno is owner of this team
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -159,7 +159,7 @@ describe("[zero.client] post.create", () => {
         expect(createdPost.title).toEqual(title);
         expect(createdPost.content).toEqual(content);
         expect(createdPost.authorId).toBe(BRUNO_MEMBER_ID);
-        expect(createdPost.teamId).toBe(BRUNO_AND_FABIA_TEAM_ID);
+        expect(createdPost.teamId).toBe(ALL_HANDS_TEAM_ID);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -25,7 +25,7 @@ export interface TiptapProps {
   autofocus?: boolean | "start" | "end" | "all" | number;
   editable?: boolean;
   placeholder?: string;
-  smallerHeadings?: boolean;
+  compactProse?: boolean;
   json?: JSONContent | null;
   onFocusChange?: (focus: boolean) => void;
   onContentChange?: (content: JSONContent) => void;

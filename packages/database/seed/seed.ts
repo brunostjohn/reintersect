@@ -1,5 +1,11 @@
 import type { PrismaClient } from "@/generatedClient/client";
 import { createId } from "@paralleldrive/cuid2";
+import {
+  formattedBlocksContent,
+  formattedBlocksTitle,
+  longFormTypographyContent,
+  longFormTypographyTitle,
+} from "./tiptapFixtures";
 
 export const BRUNO_USER_ID = "cmao5r0yt0000sldml15grfup";
 export const BRUNO_RE_USER_ID = "cmao46f7y0000slj3wzgzqbb3";
@@ -17,8 +23,13 @@ export const BRUNO_TEAM_ID = "cmdofvr1g000bslkaqrebubdg";
 export const FABIA_TEAM_ID = "cmdofvr1v000jslkanldmtyyl";
 export const AUSTIN_TEAM_ID = "cmdofvr21000nslkare6cwx6f";
 export const FRENS_TEAM_ID = "cmdofvr28000rslkayemretc8";
-export const BRUNO_AND_FABIA_TEAM_ID = "cmdofvr2e000vslkazap3sv8k";
+export const ALL_HANDS_TEAM_ID = "cmdofvr2e000vslkazap3sv8k";
+export const ALL_HANDS_OWNER_TEAM_MEMBER_ID = "zvd5ry4fs3klece0ph3aqjix";
+export const ALL_HANDS_MEMBER_TEAM_MEMBER_ID = "t7g8j5ifkghqc50iwrdovmv1";
+export const ALL_HANDS_ADMIN_TEAM_MEMBER_ID = "k2g5teesi07xozlcobl7pv1c";
+export const ALL_HANDS_DISCUSSION_POST_ID = "luhvy7bjek4hkhsqgbslzfm0";
 export const AUSTIN_FORMATTED_POST_ID = "x9u6f0a1b2c3d4e5f6g7h8i9";
+export const AUSTIN_TYPOGRAPHY_POST_ID = "a9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_FAKE_FILE_ID = "y9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_PLACEHOLDER_IMAGE_ID = "z9u6f0a1b2c3d4e5f6g7h8i9";
 
@@ -206,182 +217,14 @@ export const seed = async (db: PrismaClient) => {
     },
   });
 
-  await db.fileUpload.create({
-    data: {
-      id: AUSTIN_FAKE_FILE_ID,
-      fileName: "formatted-blocks-brief.pdf",
-      mimeType: "application/pdf",
-      fileSize: 245_760,
-      memberId: austinMember.id,
-      uploadLocation: "Post",
-      locationId: AUSTIN_FORMATTED_POST_ID,
-      bucket: "seed-fixtures",
-      objectUrl: "https://placehold.co/formatted-blocks-brief.pdf",
-      status: "Uploaded",
-    },
-  });
-
-  await db.teamMessageBoardPost.create({
-    data: {
-      id: AUSTIN_FORMATTED_POST_ID,
-      title: {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: [{ type: "text", text: "Formatted block examples" }],
-          },
-        ],
-      },
-      content: {
-        type: "doc",
-        content: [
-          {
-            type: "heading",
-            attrs: { level: 1 },
-            content: [{ type: "text", text: "Formatted content playground" }],
-          },
-          {
-            type: "paragraph",
-            content: [
-              { type: "text", text: "This seeded post exercises " },
-              { type: "text", marks: [{ type: "bold" }], text: "bold" },
-              { type: "text", text: ", " },
-              { type: "text", marks: [{ type: "italic" }], text: "italic" },
-              { type: "text", text: ", " },
-              { type: "text", marks: [{ type: "strike" }], text: "strike" },
-              { type: "text", text: ", " },
-              { type: "text", marks: [{ type: "code" }], text: "inline code" },
-              { type: "text", text: ", and " },
-              {
-                type: "text",
-                marks: [
-                  { type: "link", attrs: { href: "https://reintersect.com", target: "_blank" } },
-                ],
-                text: "links",
-              },
-              { type: "text", text: "." },
-            ],
-          },
-          {
-            type: "heading",
-            attrs: { level: 2 },
-            content: [{ type: "text", text: "Lists" }],
-          },
-          {
-            type: "bulletList",
-            content: [
-              {
-                type: "listItem",
-                content: [{ type: "paragraph", content: [{ type: "text", text: "First bullet" }] }],
-              },
-              {
-                type: "listItem",
-                content: [
-                  { type: "paragraph", content: [{ type: "text", text: "Second bullet" }] },
-                ],
-              },
-            ],
-          },
-          {
-            type: "orderedList",
-            attrs: { start: 1 },
-            content: [
-              {
-                type: "listItem",
-                content: [
-                  { type: "paragraph", content: [{ type: "text", text: "First numbered item" }] },
-                ],
-              },
-              {
-                type: "listItem",
-                content: [
-                  { type: "paragraph", content: [{ type: "text", text: "Second numbered item" }] },
-                ],
-              },
-            ],
-          },
-          {
-            type: "blockquote",
-            content: [
-              {
-                type: "paragraph",
-                content: [{ type: "text", text: "A blockquote for testing quote styling." }],
-              },
-            ],
-          },
-          {
-            type: "codeBlock",
-            attrs: { language: "typescript" },
-            content: [
-              {
-                type: "text",
-                text: "const formatted = true;\nconsole.log({ formatted });",
-              },
-            ],
-          },
-          {
-            type: "image",
-            attrs: {
-              id: AUSTIN_PLACEHOLDER_IMAGE_ID,
-              src: "https://picsum.photos/id/237/1200/675",
-              alt: "A seeded example image",
-              title: "seeded-picsum-image.jpg",
-              width: 1200,
-              height: 675,
-              blurhash: null,
-            },
-          },
-          {
-            type: "file",
-            attrs: {
-              id: AUSTIN_FAKE_FILE_ID,
-              title: "formatted-blocks-brief.pdf",
-              type: "application/pdf",
-              size: 245_760,
-            },
-          },
-        ],
-      },
-      teamId: AUSTIN_TEAM_ID,
-      authorId: austinMember.id,
-      createdAt: new Date("2026-01-15T09:00:00.000Z"),
-    },
-  });
-
   await db.team.create({
     data: {
-      name: "Frens",
-      slug: "frens",
-      emoji: "👩‍💻",
-      id: "cmdofvr28000rslkayemretc8",
-      visibility: "private",
-      orgId: reintersect.id,
-      teamMembers: {
-        createMany: {
-          data: [
-            {
-              memberId: brunoMember.id,
-              role: "owner",
-            },
-            {
-              memberId: austinMember.id,
-              role: "admin",
-            },
-          ],
-        },
-      },
-    },
-  });
-
-  await db.team.create({
-    data: {
-      name: "Bruno and Fabia",
-      slug: "bruno-and-fabia",
+      name: "All Hands",
+      slug: "all-hands",
       emoji: "👩‍💻",
       visibility: "private",
       orgId: reintersect.id,
-      id: "cmdofvr2e000vslkazap3sv8k",
+      id: ALL_HANDS_TEAM_ID,
       pinned: {
         createMany: {
           data: [
@@ -402,17 +245,82 @@ export const seed = async (db: PrismaClient) => {
           data: [
             {
               memberId: brunoMember.id,
-              id: "bf-team-bruno",
+              id: ALL_HANDS_OWNER_TEAM_MEMBER_ID,
               role: "owner",
             },
             {
               memberId: fabiaMember.id,
-              id: "bf-team-fabia",
+              id: ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
               role: "member",
             },
             {
               memberId: austinMember.id,
-              id: "bf-team-austin",
+              id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+              role: "admin",
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  await db.fileUpload.create({
+    data: {
+      id: AUSTIN_FAKE_FILE_ID,
+      fileName: "formatted-blocks-brief.pdf",
+      mimeType: "application/pdf",
+      fileSize: 245_760,
+      memberId: austinMember.id,
+      uploadLocation: "Post",
+      locationId: AUSTIN_FORMATTED_POST_ID,
+      bucket: "seed-fixtures",
+      objectUrl: "https://placehold.co/formatted-blocks-brief.pdf",
+      status: "Uploaded",
+    },
+  });
+
+  await db.teamMessageBoardPost.create({
+    data: {
+      id: AUSTIN_FORMATTED_POST_ID,
+      title: formattedBlocksTitle,
+      content: formattedBlocksContent({
+        fileId: AUSTIN_FAKE_FILE_ID,
+        imageId: AUSTIN_PLACEHOLDER_IMAGE_ID,
+      }),
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: austinMember.id,
+      createdAt: new Date("2026-01-15T09:00:00.000Z"),
+    },
+  });
+
+  await db.teamMessageBoardPost.create({
+    data: {
+      id: AUSTIN_TYPOGRAPHY_POST_ID,
+      title: longFormTypographyTitle,
+      content: longFormTypographyContent,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: austinMember.id,
+      createdAt: new Date("2026-01-15T09:05:00.000Z"),
+    },
+  });
+
+  await db.team.create({
+    data: {
+      name: "Frens",
+      slug: "frens",
+      emoji: "👩‍💻",
+      id: "cmdofvr28000rslkayemretc8",
+      visibility: "private",
+      orgId: reintersect.id,
+      teamMembers: {
+        createMany: {
+          data: [
+            {
+              memberId: brunoMember.id,
+              role: "owner",
+            },
+            {
+              memberId: austinMember.id,
               role: "admin",
             },
           ],
@@ -448,13 +356,12 @@ export const seed = async (db: PrismaClient) => {
     })),
   });
 
-  // Create a post in Bruno and Fabia's team with 200 comments
-  const brunoFabiaPostId = createId();
+  // Create a post in the shared All Hands team with 200 comments
   const baseTime = new Date("2026-01-15T10:00:00.000Z");
 
   await db.teamMessageBoardPost.create({
     data: {
-      id: brunoFabiaPostId,
+      id: ALL_HANDS_DISCUSSION_POST_ID,
       title: {
         type: "doc",
         content: [
@@ -479,7 +386,7 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
-      teamId: BRUNO_AND_FABIA_TEAM_ID,
+      teamId: ALL_HANDS_TEAM_ID,
       authorId: brunoMember.id,
       createdAt: baseTime,
     },
@@ -532,7 +439,7 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
-      postId: brunoFabiaPostId,
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
       authorId: authors[authorIndex],
       createdAt: commentTime,
       updatedAt: commentTime,
@@ -545,7 +452,11 @@ export const seed = async (db: PrismaClient) => {
   await db.teamMessageBoardPostComment.createMany({ data: commentData });
 
   // Add random reactions to comments (at least 300, skipping duplicates)
-  const teamMemberIds = ["bf-team-bruno", "bf-team-fabia", "bf-team-austin"];
+  const teamMemberIds = [
+    ALL_HANDS_OWNER_TEAM_MEMBER_ID,
+    ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+    ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ];
   const emojis = [
     "👍",
     "❤️",
@@ -653,7 +564,7 @@ export const seed = async (db: PrismaClient) => {
       createdAt: postReactionTime,
       updatedAt: postReactionTime,
       createdByTeamMemberId: teamMemberId,
-      postId: brunoFabiaPostId,
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
       emoji,
     });
   }
@@ -730,14 +641,17 @@ export const seed = async (db: PrismaClient) => {
   const notifCircles = [
     { id: FRENS_TEAM_ID, name: "Frens", slug: "frens", emoji: "👩‍💻" },
     {
-      id: BRUNO_AND_FABIA_TEAM_ID,
-      name: "Bruno and Fabia",
-      slug: "bruno-and-fabia",
+      id: ALL_HANDS_TEAM_ID,
+      name: "All Hands",
+      slug: "all-hands",
       emoji: "👩‍💻",
     },
   ];
 
-  const notifPostIds = [brunoFabiaPostId, ...Array.from({ length: 9 }, (_, k) => testPostId(k))];
+  const notifPostIds = [
+    ALL_HANDS_DISCUSSION_POST_ID,
+    ...Array.from({ length: 9 }, (_, k) => testPostId(k)),
+  ];
 
   const notifActors = [
     { firstName: "Fabia", lastName: "Becaus", memberId: FABIA_MEMBER_ID },

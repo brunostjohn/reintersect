@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
-  BRUNO_AND_FABIA_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_TEAM_ID,
   BRUNO_USER_ID,
@@ -96,23 +97,23 @@ describe("Authorization Chain Integration", () => {
     );
 
     it.effect(
-      "Both Bruno and Fabia can access shared Bruno and Fabia team",
+      "seeded members can access the shared All Hands team",
       Effect.fn(
         function* () {
           const brunoResult = yield* runZQL(
             builder.team
-              .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+              .where("id", "=", ALL_HANDS_TEAM_ID)
               .whereExists("teamMembers", isTeamMember(brunoSimple)),
           );
           const fabiaResult = yield* runZQL(
             builder.team
-              .where("id", "=", BRUNO_AND_FABIA_TEAM_ID)
+              .where("id", "=", ALL_HANDS_TEAM_ID)
               .whereExists("teamMembers", isTeamMember(fabiaSimple)),
           );
 
           expect(brunoResult).toHaveLength(1);
           expect(fabiaResult).toHaveLength(1);
-          expect(brunoResult[0]?.name).toBe("Bruno and Fabia");
+          expect(brunoResult[0]?.name).toBe("All Hands");
         },
         Effect.provide(createAllDbsLayer({ seed: true })),
       ),
@@ -252,12 +253,12 @@ describe("Authorization Chain Integration", () => {
     );
 
     it.effect(
-      "Bruno sees Bruno and Fabia posts",
+      "Bruno sees All Hands posts",
       Effect.fn(
         function* () {
           const result = yield* runZQL(
             builder.teamMessageBoardPost
-              .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+              .where("teamId", "=", ALL_HANDS_TEAM_ID)
               .whereExists("team", hasAccess(brunoSimple))
               .limit(1),
           );
@@ -269,12 +270,12 @@ describe("Authorization Chain Integration", () => {
     );
 
     it.effect(
-      "Fabia sees Bruno and Fabia posts",
+      "Fabia sees All Hands posts",
       Effect.fn(
         function* () {
           const result = yield* runZQL(
             builder.teamMessageBoardPost
-              .where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID)
+              .where("teamId", "=", ALL_HANDS_TEAM_ID)
               .whereExists("team", hasAccess(fabiaSimple))
               .limit(1),
           );
@@ -288,18 +289,16 @@ describe("Authorization Chain Integration", () => {
 
   describe("user -> comment access chain", () => {
     it.effect(
-      "Bruno sees comments on Bruno and Fabia team posts via inAccessiblePostFull",
+      "Bruno sees comments on All Hands team posts via inAccessiblePostFull",
       Effect.fn(
         function* () {
-          const posts = yield* runZQL(
-            builder.teamMessageBoardPost.where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID).limit(1),
-          );
-          expect(posts.length).toBeGreaterThan(0);
-          const postId = posts[0]!.id;
-
           const result = yield* runZQL(
             inAccessiblePostFull(brunoCtx)(
-              builder.teamMessageBoardPostComment.where("postId", "=", postId),
+              builder.teamMessageBoardPostComment.where(
+                "postId",
+                "=",
+                ALL_HANDS_DISCUSSION_POST_ID,
+              ),
             ).limit(5),
           );
 
@@ -311,23 +310,25 @@ describe("Authorization Chain Integration", () => {
     );
 
     it.effect(
-      "Both Bruno and Fabia see comments on shared team posts",
+      "seeded members see comments on shared All Hands team posts",
       Effect.fn(
         function* () {
-          const posts = yield* runZQL(
-            builder.teamMessageBoardPost.where("teamId", "=", BRUNO_AND_FABIA_TEAM_ID).limit(1),
-          );
-          expect(posts.length).toBeGreaterThan(0);
-          const postId = posts[0]!.id;
-
           const brunoResult = yield* runZQL(
             inAccessiblePostFull(brunoCtx)(
-              builder.teamMessageBoardPostComment.where("postId", "=", postId),
+              builder.teamMessageBoardPostComment.where(
+                "postId",
+                "=",
+                ALL_HANDS_DISCUSSION_POST_ID,
+              ),
             ).limit(1),
           );
           const fabiaResult = yield* runZQL(
             inAccessiblePostFull(fabiaCtx)(
-              builder.teamMessageBoardPostComment.where("postId", "=", postId),
+              builder.teamMessageBoardPostComment.where(
+                "postId",
+                "=",
+                ALL_HANDS_DISCUSSION_POST_ID,
+              ),
             ).limit(1),
           );
 

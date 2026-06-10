@@ -40,7 +40,7 @@
       bind:json={content}
       {editable}
       autofocus={config.autofocus ?? false}
-      smallerHeadings={config.smallerHeadings ?? false}
+      compactProse={config.compactProse ?? false}
       disableDefaultExtensions={config.disableDefaultExtensions ?? false}
       ignoreCmdEnter={config.ignoreCmdEnter ?? false}
       ignoreEnter={config.ignoreEnter ?? false}
