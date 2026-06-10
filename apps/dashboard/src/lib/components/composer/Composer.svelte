@@ -324,10 +324,10 @@
   </Dialog.Root>
 {:else}
   <Dialog.Root bind:open onOpenChange={handleOpenChange}>
-    <Dialog.Content
-      hideClose
-      class="top-[50%] w-[min(calc(100vw-2rem),48rem)] max-w-none p-3 sm:rounded-xl"
-    >
+      <Dialog.Content
+        hideClose
+        class="top-[50%] w-[min(calc(100vw-2rem),48rem)] max-w-none gap-2 p-3 sm:rounded-xl"
+      >
       <Dialog.Close
         class="absolute right-3 top-3 inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Close composer"
@@ -341,7 +341,9 @@
 
 {#snippet composerContent(mobile: boolean)}
   {#if !mobile}
-    {@render teamSelector(false)}
+    <div class="w-fit max-w-full justify-self-start">
+      {@render teamSelector(false)}
+    </div>
   {/if}
 
   <!-- eslint-disable-next-line svelte/valid-compile, svelte/valid-compile -->

@@ -4,8 +4,7 @@
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
   import { Button, Command, type CommandRef, Dialog, Popover } from "@reintersect/ui";
-  import { watch } from "runed";
-  import { onMount, tick } from "svelte";
+  import { tick } from "svelte";
 
   type ComposerCircleItem = QueryResultType<typeof queries.circles.myCircles>[number];
 
@@ -21,26 +20,8 @@
   let open = $state(false);
   let triggerRef: HTMLButtonElement | null = $state(null);
   let commandRef: CommandRef | null = $state(null);
-  let measureRef: HTMLButtonElement | null = $state(null);
-  let triggerWidth = $state(9);
 
   const selectedCircle = $derived(circles.find(({ team }) => team?.id === selectedCircleId)?.team);
-
-  const updateTriggerWidth = async () => {
-    await tick();
-    const width = measureRef?.scrollWidth;
-    if (!width) return;
-
-    triggerWidth = Math.min(width / 16 + (compact ? 0 : 0.25), 28);
-  };
-
-  onMount(() => {
-    void updateTriggerWidth();
-  });
-
-  watch([() => selectedCircle?.name, () => selectedCircle?.emoji, () => compact], () => {
-    void updateTriggerWidth();
-  });
 
   const focusCurrentOrFirst = async () => {
     await tick();
@@ -69,28 +50,11 @@
   };
 </script>
 
-<button
-  type="button"
-  tabindex="-1"
-  class={compact
-    ? "pointer-events-none invisible absolute left-0 top-0 flex h-auto w-fit max-w-none items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm"
-    : "pointer-events-none invisible absolute left-0 top-0 flex h-auto w-fit max-w-none items-center gap-2 whitespace-nowrap rounded-xl px-4 py-1.5 text-sm"}
-  bind:this={measureRef}
-  aria-hidden="true"
->
-  {#if selectedCircle}
-    <span>{selectedCircle.emoji ?? "#"}</span>
-    <span class="font-normal">{selectedCircle.name}</span>
-  {:else}
-    <span class="text-muted-foreground">Select circle</span>
-  {/if}
-</button>
-
 {#if compact}
   <Dialog.Root {open} onOpenChange={handleOpenChange}>
     <Dialog.Trigger>
-      {#snippet child({ props })}
-        {@render trigger(props)}
+      {#snippet child({ props: triggerProps })}
+        {@render trigger(triggerProps)}
       {/snippet}
     </Dialog.Trigger>
 
@@ -106,8 +70,8 @@
 {:else}
   <Popover.Root {open} onOpenChange={handleOpenChange}>
     <Popover.Trigger>
-      {#snippet child({ props })}
-        {@render trigger(props)}
+      {#snippet child({ props: triggerProps })}
+        {@render trigger(triggerProps)}
       {/snippet}
     </Popover.Trigger>
 
@@ -127,9 +91,8 @@
     type="button"
     variant="outline"
     class={compact
-      ? "team-selector-trigger h-auto max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-3 py-2 text-primary hover:bg-muted"
-      : "team-selector-trigger h-auto max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-4 py-1.5 text-primary hover:bg-muted"}
-    style={`width: ${triggerWidth}rem;`}
+      ? "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-3 py-2 text-primary hover:bg-muted"
+      : "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-4 py-1.5 text-primary hover:bg-muted"}
     bind:ref={triggerRef}
     aria-label="Select conversation circle"
   >
@@ -198,16 +161,3 @@
     </Command.List>
   </Command.Root>
 {/snippet}
-
-<style>
-  :global(.team-selector-trigger) {
-    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: width;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :global(.team-selector-trigger) {
-      transition: none;
-    }
-  }
-</style>
