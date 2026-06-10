@@ -65,6 +65,8 @@ declare global {
     // interface Locals {}
     // interface PageData {}
     interface PageState {
+      alreadyOnWaitlist?: boolean;
+      invitationExists?: boolean;
       email?: string;
       inviteId?: string;
       focusReply?: boolean;

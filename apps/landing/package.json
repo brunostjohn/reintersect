@@ -25,8 +25,8 @@
     "@prisma/adapter-pg": "catalog:",
     "@qwik.dev/partytown": "catalog:",
     "@reintersect/database": "workspace:*",
-    "@reintersect/effect": "workspace:*",
     "@reintersect/background-jobs": "workspace:*",
+    "@reintersect/effect": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
@@ -61,6 +61,7 @@
     "wrangler": "catalog:"
   },
   "dependencies": {
+    "@reintersect/tiptap": "workspace:*",
     "@sveltejs/enhanced-img": "catalog:",
     "@vercel/analytics": "catalog:",
     "@vercel/speed-insights": "catalog:",

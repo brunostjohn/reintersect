@@ -6,7 +6,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { handleSignOut } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import { LoginForm } from "$lib/components/auth";
   import AuthCheckLoading from "$lib/components/authGuard/AuthCheckLoading.svelte";
   import { createAuthQuery } from "$lib/components/authQuery";
@@ -92,12 +92,7 @@
   <AuthCheckLoading />
 {:else}
   <div class="flex flex-col gap-6 text-center">
-    <div class="mb-2 flex flex-col items-center gap-2 font-medium">
-      <div class="flex items-center justify-center rounded-md">
-        <LogoOnly class="h-10 w-fit" />
-      </div>
-      <span class="sr-only">Reintersect</span>
-    </div>
+    <BrandHeader class="mb-2" title={null} />
 
     <div class="flex flex-col gap-2">
       <h1 class="text-xl font-semibold tracking-tight">Workspace invitation</h1>

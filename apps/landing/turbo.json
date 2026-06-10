@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "dependsOn": ["^codegen"],
+      "dependsOn": ["^codegen", "@reintersect/tiptap#build"],
       "outputs": [".svelte-kit/**", "build/**", ".vercel/**"],
       "env": ["CF_PAGES", "RESEND_API_KEY"]
     },

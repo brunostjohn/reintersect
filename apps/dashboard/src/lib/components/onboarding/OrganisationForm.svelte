@@ -16,7 +16,7 @@
   import { APIClient, eq } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
   import { useTitle } from "$lib/hooks";
-  import { LogoOnly } from "..";
+  import { BrandHeader } from "..";
   import { type OrganisationForm, OrganisationFormSchema } from "./organisationFormSchema";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
@@ -116,14 +116,7 @@
   >
     <div class="flex flex-col">
       {#if renderInCard}
-        <div class="mb-8 flex flex-col items-center gap-2">
-          <div class="flex items-center justify-center rounded-md">
-            <LogoOnly class="h-10 w-fit" />
-          </div>
-          <span class="sr-only">Reintersect</span>
-          <h1 class="text-xl font-bold">Reintersect</h1>
-          <div class="text-center text-sm">Let's get your workspace set up.</div>
-        </div>
+        <BrandHeader class="mb-8" description="Let's get your workspace set up." />
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key createOrgMutation.isError}

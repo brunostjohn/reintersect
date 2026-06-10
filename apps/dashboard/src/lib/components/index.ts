@@ -2,6 +2,7 @@ export type { AuthContext } from "./authGuard/types";
 export { default as AuthCheckLoading } from "./authGuard/AuthCheckLoading.svelte";
 export { default as AuthGuard } from "./authGuard/AuthGuard.svelte";
 export { useAuthContext } from "./authGuard/context";
+export { default as BrandHeader } from "./BrandHeader.svelte";
 export { default as BrunoSignature } from "./BrunoSignature.svelte";
 export { default as FabiaSignature } from "./FabiaSignature.svelte";
 export { default as FeatureBase } from "./FeatureBase.svelte";

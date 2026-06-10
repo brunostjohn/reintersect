@@ -2429,6 +2429,9 @@ importers:
 
   apps/landing:
     dependencies:
+      '@reintersect/tiptap':
+        specifier: workspace:*
+        version: link:../../packages/tiptap
       '@sveltejs/enhanced-img':
         specifier: 'catalog:'
         version: 0.10.4(@sveltejs/vite-plugin-svelte@7.1.2(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.6.1)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.1)))(rollup@4.59.0)(svelte@5.55.5(@typescript-eslint/types@8.57.2))(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.7.0)(esbuild@0.27.3)(jiti@2.6.1)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.1))

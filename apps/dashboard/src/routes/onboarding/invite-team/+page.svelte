@@ -2,7 +2,7 @@
   import { Button } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import LogoOnly from "$lib/components/LogoOnly.svelte";
+  import { BrandHeader } from "$lib/components";
   import OnboardingInviteMemberForm from "$lib/components/ui/settings/parts/organisation/membersTable/OnboardingInviteMemberForm.svelte";
   import { useTitle } from "$lib/hooks";
 
@@ -22,16 +22,11 @@
 <div class="flex h-full w-full flex-row justify-center gap-4">
   <div class="mx-auto my-auto w-full max-w-sm pb-24">
     <div class="flex flex-col">
-      <div class="mb-8 flex flex-col items-center gap-2">
-        <div class="flex items-center justify-center rounded-md">
-          <LogoOnly class="h-10 w-fit" />
-        </div>
-        <span class="sr-only">Reintersect</span>
-        <h1 class="text-xl font-bold">Bring your team in</h1>
-        <div class="text-center text-sm text-muted-foreground">
-          Reintersect works best when the people you collaborate with are already here.
-        </div>
-      </div>
+      <BrandHeader
+        class="mb-8"
+        title="Bring your team in"
+        description="Reintersect works best when the people you collaborate with are already here."
+      />
 
       <OnboardingInviteMemberForm onDone={continueToApp} onFailure={goToInvitesSettings} />
 

@@ -30,17 +30,18 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
     await adminPage.getByTestId("circleComposerButton").click();
-    await adminPage.getByRole("dialog").waitFor();
+    const dialog = adminPage.getByRole("dialog");
+    await dialog.waitFor();
 
     const titleEditor = adminPage.getByTestId("titleEditor");
     const title = `Image Upload ${shortId()}`;
 
     await fillEditor({ locator: titleEditor, text: title });
 
-    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    const attachButton = dialog.getByRole("button", { name: /Attach/ });
     await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
 
-    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
 
@@ -54,17 +55,18 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
     await adminPage.getByTestId("circleComposerButton").click();
-    await adminPage.getByRole("dialog").waitFor();
+    const dialog = adminPage.getByRole("dialog");
+    await dialog.waitFor();
 
     const titleEditor = adminPage.getByTestId("titleEditor");
     const title = `Non-ASCII Upload ${shortId()}`;
 
     await fillEditor({ locator: titleEditor, text: title });
 
-    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    const attachButton = dialog.getByRole("button", { name: /Attach/ });
     await attachFile({ page: adminPage, filePath: testNonAsciiImagePath, attachButton });
 
-    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
 
@@ -81,17 +83,18 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
     await adminPage.getByTestId("circleComposerButton").click();
-    await adminPage.getByRole("dialog").waitFor();
+    const dialog = adminPage.getByRole("dialog");
+    await dialog.waitFor();
 
     const titleEditor = adminPage.getByTestId("titleEditor");
     const title = `File Upload ${shortId()}`;
 
     await fillEditor({ locator: titleEditor, text: title });
 
-    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    const attachButton = dialog.getByRole("button", { name: /Attach/ });
     await attachFile({ page: adminPage, filePath: testFilePath, attachButton });
 
-    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
 
@@ -106,17 +109,18 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage.getByTestId("circleComposerButton")).toBeVisible();
     await adminPage.getByTestId("circleComposerButton").click();
-    await adminPage.getByRole("dialog").waitFor();
+    const dialog = adminPage.getByRole("dialog");
+    await dialog.waitFor();
 
     const titleEditor = adminPage.getByTestId("titleEditor");
     const title = `Cross-user Upload ${shortId()}`;
 
     await fillEditor({ locator: titleEditor, text: title });
 
-    const attachButton = adminPage.getByRole("dialog").getByRole("button", { name: /Attach/ });
+    const attachButton = dialog.getByRole("button", { name: /Attach/ });
     await attachFile({ page: adminPage, filePath: testImagePath, attachButton });
 
-    const submitBtn = adminPage.getByRole("button", { name: /^Start Conversation/ });
+    const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
     await expect(submitBtn).toBeEnabled();
     await submitBtn.click();
 

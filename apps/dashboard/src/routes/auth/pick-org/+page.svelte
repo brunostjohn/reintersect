@@ -8,7 +8,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
-  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { wrapApollo } from "$lib/utils";
 
   const qc = useQueryClient();
@@ -53,12 +53,7 @@
 
 <div class="flex flex-col gap-6">
   <div class="flex flex-col gap-6">
-    <div class="flex flex-col items-center gap-2">
-      <div class="flex items-center justify-center rounded-md"><LogoOnly class="h-10 w-fit" /></div>
-      <span class="sr-only">Reintersect</span>
-      <h1 class="text-xl font-bold">Reintersect</h1>
-      <div class="text-center text-sm">Please pick an organisation to continue.</div>
-    </div>
+    <BrandHeader description="Please pick an organisation to continue." />
     <div class="flex flex-col gap-4">
       {#if orgsQuery.data}
         {#each orgsQuery.data as org, i (org.id)}

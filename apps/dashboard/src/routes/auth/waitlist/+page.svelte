@@ -4,7 +4,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { LogoOnly } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import { useTitle } from "$lib/hooks";
 
   const pageState = page.state as
@@ -28,15 +28,7 @@
 
 <div class={cn("flex flex-col gap-6")}>
   <div class="flex flex-col gap-6">
-    <div class="flex flex-col items-center gap-2">
-      <a href={resolve("/")} class="flex flex-col items-center gap-2 font-medium">
-        <div class="flex items-center justify-center rounded-md">
-          <LogoOnly class="h-10 w-fit" />
-        </div>
-        <span class="sr-only">Reintersect</span>
-      </a>
-      <h1 class="text-xl font-bold">Reintersect</h1>
-    </div>
+    <BrandHeader />
     <div class="flex flex-col gap-6">
       <div class="flex flex-col gap-4 text-center">
         <h2 class="text-2xl font-semibold">You're on the waitlist!</h2>

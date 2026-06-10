@@ -12,8 +12,8 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { auth, handleSignOut } from "$lib/authClient";
+  import { BrandHeader } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
-  import LogoOnly from "$lib/components/LogoOnly.svelte";
   import { type YouForm, YouFormSchema } from "$lib/components/onboarding/youFormSchema";
   import { APIClient, eq, WorkspaceRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
@@ -153,16 +153,10 @@
 <div {...props} class={cn("flex flex-col gap-6", className)}>
   <form method="POST" use:enhance class="mx-auto my-auto w-full max-w-sm pb-24">
     <div class="flex flex-col">
-      <div class="mb-8 flex flex-col items-center gap-2">
-        <div class="flex items-center justify-center rounded-md">
-          <LogoOnly class="h-10 w-fit" />
-        </div>
-        <span class="sr-only">Reintersect</span>
-        <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">
-          We'd like to get to know you a bit better so we can make sure you have a great experience.
-        </div>
-      </div>
+      <BrandHeader
+        class="mb-8"
+        description="We'd like to get to know you a bit better so we can make sure you have a great experience."
+      />
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key youMutation.isError}
           <ImageCropper.Root onCropped={handleCropped} disabled={$delayed}>

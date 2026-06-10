@@ -10,7 +10,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { auth, handleSignOut } from "$lib/authClient";
-  import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
+  import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { eq, InviteRPCClient, WorkspaceRPCClient } from "$lib/effect";
   import { BetterAuthClientError } from "$lib/effect/errors";
@@ -114,14 +114,7 @@
 <div class="align-center flex h-full w-full flex-row justify-center gap-4">
   <div class="min-w-md my-auto flex w-full max-w-sm flex-col gap-6 pb-24">
     <div class="flex flex-col items-center gap-6 text-center">
-      <div class="flex flex-col items-center gap-2">
-        <div class="flex flex-col items-center gap-2 font-medium">
-          <LogoOnly class="h-10 w-fit" />
-          <span class="sr-only">Reintersect</span>
-        </div>
-        <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">We've got an invite for you.</div>
-      </div>
+      <BrandHeader description="We've got an invite for you." />
 
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinWorkspaceOrg">
         <OrgAvatarWrapper

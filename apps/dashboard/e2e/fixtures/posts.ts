@@ -29,11 +29,12 @@ export const makePost = async ({
 
   await page.getByTestId("circleComposerButton").click();
 
-  await page.getByRole("dialog").waitFor();
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
   const titleEditor = page.getByTestId("titleEditor");
   const contentEditor = page.getByTestId("contentEditor");
 
-  const btn = page.getByRole("button", { name: /^Start Conversation/ });
+  const btn = dialog.getByRole("button", { name: /^Post$/ });
 
   await fillEditor({ locator: titleEditor, text: title });
   await expect(btn).toBeDisabled();
@@ -42,17 +43,14 @@ export const makePost = async ({
 
   await btn.click();
 
-  await page
-    .getByRole("dialog")
-    .filter({ hasText: /Create new conversation/i })
-    .waitFor({ state: "hidden" });
+  await dialog.waitFor({ state: "hidden" });
 
   await expect(page).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
   await expect(page.getByTestId("postTitle").getByText(title)).toBeVisible();
   await expect(page.getByTestId("postContent").getByText(postContent)).toBeVisible();
 
-  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(dialog).not.toBeVisible();
 
   const dbPostId = await page.evaluate(() => window.location.pathname.split("/").pop() as string);
 

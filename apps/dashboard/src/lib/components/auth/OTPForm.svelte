@@ -14,7 +14,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { auth } from "$lib/authClient";
-  import { LogoOnly } from "$lib/components";
+  import { BrandHeader } from "$lib/components";
   import OTPResendAction from "$lib/components/auth/OTPResendAction.svelte";
   import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
   import { eq, InviteRPCClient } from "$lib/effect";
@@ -251,16 +251,7 @@
 <div {...props} class={cn("flex flex-col gap-6", className)}>
   <form method="POST" use:enhance>
     <div class="flex flex-col gap-6">
-      <div class="flex flex-col items-center gap-2">
-        <div class="flex items-center justify-center rounded-md">
-          <LogoOnly class="h-10 w-fit" />
-        </div>
-        <span class="sr-only">Reintersect</span>
-        <h1 class="text-xl font-bold">Reintersect</h1>
-        <div class="text-center text-sm">
-          Enter the One Time Passcode sent to {page.state.email}.
-        </div>
-      </div>
+      <BrandHeader description="Enter the One Time Passcode sent to {page.state.email}." />
       <div class="flex flex-col gap-6">
         <div class="grid gap-3" use:otpInputBehavior>
           <Form.Field {form} name="otp">
