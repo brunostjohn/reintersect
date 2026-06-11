@@ -64,6 +64,13 @@
     invariant(editor, "editor not found");
     editor.commands.attachFile();
   };
+
+  const insertEmoji = (emoji: string) => {
+    const editor = editorRef?.get();
+    invariant(editor, "editor not found");
+    editor.chain().focus().insertContent(emoji).run();
+    updateReadyToSend();
+  };
 </script>
 
 <div
@@ -87,6 +94,11 @@
       autofocus
       bind:this={editorRef}
     />
-    <CreateNewThreadReplyActions onSend={handleSend} onAttachFile={attachFile} {readyToSend} />
+    <CreateNewThreadReplyActions
+      onSend={handleSend}
+      onAttachFile={attachFile}
+      onInsertEmoji={insertEmoji}
+      {readyToSend}
+    />
   </div>
 </div>

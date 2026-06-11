@@ -1,5 +1,6 @@
 <script lang="ts">
   import Circle from "@lucide/svelte/icons/circle";
+  import Globe from "@lucide/svelte/icons/globe";
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
@@ -153,11 +154,11 @@
                   class:border-opacity-30={checked}
                 >
                   <p
-                    class="text-sm font-semibold flex items-center gap-1 mb-1"
+                    class="text-sm font-semibold flex items-center gap-2 mb-1"
                     class:text-primary={checked}
                     class:text-muted-foreground={!checked}
                   >
-                    <LoaderCircle class="size-4" />
+                    <Globe class="size-4" />
                     Open Circle
                   </p>
                   <p class="text-xs text-muted-foreground max-w-[75%]">
@@ -183,11 +184,11 @@
                   class:border-opacity-30={checked}
                 >
                   <p
-                    class="text-sm font-semibold flex items-center gap-1 mb-1"
+                    class="text-sm font-semibold flex items-center gap-2 mb-1"
                     class:text-primary={checked}
                     class:text-muted-foreground={!checked}
                   >
-                    <Circle class="size-4" />
+                    <Lock class="size-4" />
                     Closed Circle
                   </p>
                   <p class="text-xs text-muted-foreground max-w-[75%]">

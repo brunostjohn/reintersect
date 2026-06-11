@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { TiptapHandle } from "@reintersect/tiptap/svelte";
   import type { Editor } from "@tiptap/core";
-  import type { Snippet } from "svelte";
-  import { cn, Tooltip, toggleVariants } from "@reintersect/ui";
+  import type { Component, Snippet } from "svelte";
+  import { cn, Tooltip } from "@reintersect/ui";
 
   interface Props {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    icon: any;
+    icon: Component<{ class?: string }>;
     children: Snippet;
     label?: string;
     key: string;
@@ -47,8 +46,7 @@
         {...props}
         aria-label={label}
         class={cn(
-          toggleVariants({ variant: "outline" }),
-          "hover:bg-opacity-50 data-[state=on]:bg-opacity-50"
+          "inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         )}
         onclick={() => {
           const editor = editorRef?.get();

@@ -63,6 +63,13 @@
     invariant(editor, "editor not found");
     editor.commands.attachFile();
   };
+
+  const insertEmoji = (emoji: string) => {
+    const editor = editorRef?.get();
+    invariant(editor, "editor not found");
+    editor.chain().focus().insertContent(emoji).run();
+    updateReadyToSend();
+  };
 </script>
 
 <div class="mx-auto max-w-screen-xl px-2 pb-0 pt-3 sm:px-6 sm:pb-4 sm:pt-4 lg:px-8" bind:this={ref}>
@@ -76,15 +83,16 @@
       fuckYourPadding
       placeholder="Leave a reply..."
       onFocusChange={(focus) => {
-      isFocused = focus;
-      previousIsEmpty = isEmpty;
-    }}
+        isFocused = focus;
+        previousIsEmpty = isEmpty;
+      }}
       onContentChange={updateReadyToSend}
       bind:this={editorRef}
     />
     <CreateNewPostReplyActions
       onSend={handleSend}
       onAttachFile={attachFile}
+      onInsertEmoji={insertEmoji}
       readyToSend={canSend}
     />
   </div>
