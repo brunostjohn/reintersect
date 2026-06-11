@@ -191,7 +191,7 @@
               bind:this={mainContentRef}
               style:--mobile-topbar-offset={shouldAutoHideTopbar && topbarHidden ? "0rem" : "3.5rem"}
               class={cn(
-                "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain bg-background transition-[padding-top] duration-200 ease-out lg:pt-0 desktop:max-h-full desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag",
+                "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background transition-[padding-top] duration-200 ease-out lg:pt-0 desktop:max-h-full desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag",
                 appShell.shouldPadMainForTopbar && !(shouldAutoHideTopbar && topbarHidden)
                   ? "pt-14"
                   : "pt-0"
