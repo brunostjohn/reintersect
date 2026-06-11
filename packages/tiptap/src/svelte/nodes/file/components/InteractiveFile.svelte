@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
-  import { Download, Link2 } from "@lucide/svelte/icons";
+  import { Download, FileText, Link2 } from "@lucide/svelte/icons";
   import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -110,19 +110,19 @@
   <div
     contenteditable="false"
     class={cn(
-      "group/node-file flex items-center rounded-lg border border-gray-300 bg-gray-100 p-2 pl-4 pr-4 dark:border-gray-700 dark:bg-gray-800",
+      "group/node-file flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2",
       { "outline outline-2 outline-primary": selected }
     )}
   >
-    <div class="file-icon mr-4 shrink-0">📄</div>
+    <FileText class="file-icon size-4 shrink-0 text-muted-foreground" />
 
-    <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
-      <div class="file-name break-all text-left">{title}</div>
+    <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+      <div class="file-name w-full truncate text-left text-sm">{title}</div>
 
       <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
     </div>
 
-    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-4">
+    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
       <AsyncActionButton feedback={downloadFeedback} run={onDownload}>
         <Download class="size-4" />
       </AsyncActionButton>
