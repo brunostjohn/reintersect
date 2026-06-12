@@ -113,13 +113,25 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
           ) {
             const headers = yield* extractHeaders(headersMaybe);
 
-            const session = yield* Effect.tryPromise({
+            const { session, user } = yield* Effect.tryPromise({
               try: async () => await auth.api.getSession({ headers }),
               catch: (error) =>
                 new BetterAuthError({ message: "Failed to get session", originalError: error }),
             }).pipe(Effect.map((res) => res ?? { session: null, user: null }));
 
-            return session;
+            const firstName =
+              user && "firstName" in user && typeof user.firstName === "string"
+                ? user.firstName
+                : null;
+            const lastName =
+              user && "lastName" in user && typeof user.lastName === "string"
+                ? user.lastName
+                : null;
+
+            return {
+              session,
+              user: user ? { ...user, firstName, lastName } : null,
+            };
           }),
           getAsResponse: Effect.fn("betterAuth.session.getAsResponse")(function* (
             headersMaybe?: EffectHeaders.Headers,

@@ -175,7 +175,8 @@ export const MemberApi = HttpApiGroup.make("Members")
       .addError(DbError)
       .addError(MeilisearchError)
       .addError(AssertionError)
-      .addError(HttpApiError.HttpApiDecodeError),
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
   )
   .add(
     HttpApiEndpoint.patch("updateMemberImage", "/member/me/image")
@@ -192,9 +193,9 @@ export const MemberApi = HttpApiGroup.make("Members")
       .addError(DbError)
       .addError(MeilisearchError)
       .addError(AssertionError)
-      .addError(HttpApiError.HttpApiDecodeError),
-  )
-  .middleware(PaidMiddleware);
+      .addError(HttpApiError.HttpApiDecodeError)
+      .middleware(PaidMiddleware),
+  );
 
 export const OnboardingApi = HttpApiGroup.make("Onboarding").add(
   HttpApiEndpoint.post("onboardingYou", "/onboarding/you")

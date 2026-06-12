@@ -17,7 +17,7 @@ import {
   RedisClientService,
   S3Service,
 } from "@reintersect/effect/services";
-import { assert } from "@reintersect/effect/utils";
+import { appUrl, assert } from "@reintersect/effect/utils";
 import { Array, Config, Duration, Effect, Layer, Option, pipe, Redacted, Schema } from "effect";
 import { sign } from "jsonwebtoken";
 import { Api } from "@/api";
@@ -255,9 +255,24 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
       "featurebaseSSORedirect",
       Effect.fn("member.featurebaseSSORedirect")(
         function* ({ urlParams: { return_to, justReturnToken } }) {
-          const { user } = yield* CurrentPaid;
           const auth = yield* BetterAuth;
           const { getFile } = yield* S3Service;
+
+          const maybeSession = yield* auth.session.get().pipe(
+            Effect.map(({ user }) => Option.fromNullable(user)),
+            Effect.orElse(() => Effect.succeed(Option.none())),
+          );
+
+          if (Option.isNone(maybeSession)) {
+            return HttpServerResponse.redirect(
+              `${appUrl}/auth?reason=featurebase-sso-redirect-failed`,
+              {
+                status: 302,
+              },
+            );
+          }
+
+          const { value: user } = maybeSession;
 
           const userData = {
             companies: yield* auth.organisation.list().pipe(

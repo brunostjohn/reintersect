@@ -178,9 +178,15 @@ export const auth = betterAuth({
       } catch (error) {
         captureException(error);
         log.error("Failed to get member in customSession", { error, orgId, userId: user.id });
+
+        const firstName =
+          "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
+        const lastName =
+          "lastName" in user && typeof user.lastName === "string" ? user.lastName : null;
+
         return {
           session,
-          user,
+          user: { ...user, firstName, lastName },
         };
       }
     }),
