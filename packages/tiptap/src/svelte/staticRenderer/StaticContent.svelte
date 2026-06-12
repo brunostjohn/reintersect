@@ -26,6 +26,9 @@
   }));
 </script>
 
-<div {...rest} class={tiptapContentClass({ className, compactProse: config.compactProse })}>
+<div
+  {...rest}
+  class={tiptapContentClass({ className, compactProse: config.compactProse, contentType: type })}
+>
   {@html staticDocument.html}
 </div>

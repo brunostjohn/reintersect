@@ -34,7 +34,9 @@
   );
 </script>
 
-<div class={tiptapContentClass({ className, compactProse: config.compactProse })}>
+<div
+  class={tiptapContentClass({ className, compactProse: config.compactProse, contentType: type })}
+>
   {#if renderer}
     <Render of={renderer} />
   {/if}

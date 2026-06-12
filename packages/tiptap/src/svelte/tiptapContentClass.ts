@@ -1,6 +1,9 @@
+import type { TiptapContentType } from "@/isomorphic";
+
 interface TiptapContentClassOptions {
   className?: string | null;
   compactProse?: boolean;
+  contentType?: TiptapContentType;
   editable?: boolean;
   placeholder?: "placeholder-all" | "placeholder-first";
   readOnly?: boolean;
@@ -9,6 +12,7 @@ interface TiptapContentClassOptions {
 export const tiptapContentClass = ({
   className,
   compactProse = false,
+  contentType,
   editable = false,
   placeholder,
   readOnly = false,
@@ -19,6 +23,7 @@ export const tiptapContentClass = ({
     "tiptap",
     "ProseMirror",
     "empty-p-line-breaks",
+    contentType === "title" && "titleContent",
     compactProse && "compactProse",
     editable && "editable",
     readOnly && "read-only",

@@ -211,7 +211,13 @@
   <div
     bind:this={editorContainer}
     class={cn(
-      tiptapContentClass({ compactProse, editable, placeholder: "placeholder-first", readOnly: !editable }),
+      tiptapContentClass({
+        compactProse,
+        contentType: type,
+        editable,
+        placeholder: "placeholder-first",
+        readOnly: !editable,
+      }),
       "w-full border-none focus:ring-0",
       { "pl-4": editable && !disableDragHandle && !fuckYourPadding },
     )}

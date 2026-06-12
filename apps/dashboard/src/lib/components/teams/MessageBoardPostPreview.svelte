@@ -94,7 +94,7 @@
             autofocus: false,
             disableDefaultExtensions: true,
           }}
-          class="mb-2 px-4 text-3xl font-semibold sm:px-6"
+          class="mb-2 px-4 text-xl font-semibold tracking-tight sm:px-6 sm:text-2xl"
         />
         <div
           class="max-h-[150px] overflow-hidden"

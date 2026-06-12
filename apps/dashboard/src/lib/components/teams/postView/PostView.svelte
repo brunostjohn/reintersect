@@ -100,7 +100,7 @@
               autofocus: false,
               disableDefaultExtensions: true,
             }}
-            class="post-title-content text-3xl font-semibold"
+            class="text-2xl font-semibold tracking-tight sm:text-3xl"
           />
 
           <MaybeStaticContent

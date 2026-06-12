@@ -2,7 +2,7 @@
   import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { Tiptap } from "@reintersect/tiptap/svelte";
+  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Breadcrumb } from "@reintersect/ui";
 
   interface Props {
@@ -15,24 +15,29 @@
 </script>
 
 <div class="mx-auto flex max-w-screen-xl p-4 pb-0 sm:p-6 sm:pb-1 lg:p-8 lg:pb-2" bind:this={ref}>
-  <div class="relative w-full">
-    <Breadcrumb.Root class="mx-auto max-w-screen-xl">
-      <Breadcrumb.List>
-        <Breadcrumb.Item>
+  <div class="relative w-full min-w-0">
+    <Breadcrumb.Root class="mx-auto max-w-screen-xl overflow-hidden">
+      <Breadcrumb.List class="flex-nowrap overflow-hidden">
+        <Breadcrumb.Item class="shrink-0">
           <Breadcrumb.Link href={`/circles/${teamSlug}`}>
             <p>{post.team?.emoji} {post.team?.name}</p>
           </Breadcrumb.Link>
         </Breadcrumb.Item>
-        <Breadcrumb.Separator />
-        <Breadcrumb.Item>
-          <Breadcrumb.Link href={`/circles/${teamSlug}/conversation/${post.id}`}>
-            <Tiptap
-              json={post.title as unknown as JSONContent}
+        <Breadcrumb.Separator class="shrink-0" />
+        <Breadcrumb.Item class="min-w-0 flex-1">
+          <Breadcrumb.Link
+            href={`/circles/${teamSlug}/conversation/${post.id}`}
+            class="block min-w-0 overflow-hidden"
+          >
+            <MaybeStaticContent
+              content={post.title as JSONContent}
               type="title"
               editable={false}
-              autofocus={false}
-              disableDefaultExtensions
-              class=""
+              config={{
+                autofocus: false,
+                disableDefaultExtensions: true,
+              }}
+              class="breadcrumb-title-content min-w-0 overflow-hidden"
             />
           </Breadcrumb.Link>
         </Breadcrumb.Item>
@@ -40,3 +45,15 @@
     </Breadcrumb.Root>
   </div>
 </div>
+
+<style>
+  :global(.breadcrumb-title-content .tiptapEditor),
+  :global(.breadcrumb-title-content .tiptapEditor p) {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-wrap: nowrap;
+    white-space: nowrap;
+  }
+</style>

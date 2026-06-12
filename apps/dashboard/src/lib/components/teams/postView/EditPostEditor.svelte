@@ -106,7 +106,7 @@
     fuckYourPadding
     autofocus="end"
     placeholder="Edit title..."
-    class="text-3xl font-semibold"
+    class="text-2xl font-semibold tracking-tight sm:text-3xl"
     onContentChange={debouncedTitleUpdate}
     onEscapeEnd={() => contentEditorRef?.get()?.commands.focus("start")}
   />
