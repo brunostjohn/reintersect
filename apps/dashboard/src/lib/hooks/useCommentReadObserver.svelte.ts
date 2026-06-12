@@ -1,5 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import { mutators, queries } from "@reintersect/backend/zero";
+import { mutators, queries } from "@reintersect/zero";
 import { IsInViewport } from "runed";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { invariant } from "$lib/utils";

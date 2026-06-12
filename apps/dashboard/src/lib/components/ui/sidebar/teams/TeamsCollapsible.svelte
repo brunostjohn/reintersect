@@ -2,8 +2,8 @@
   import type { TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Lock from "@lucide/svelte/icons/lock";
-  import { queries } from "@reintersect/backend/zero";
   import { Dropdown, DropdownContextMenu, Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import CircleActions from "$lib/components/teams/CircleActions.svelte";

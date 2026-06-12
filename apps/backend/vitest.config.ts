@@ -2,7 +2,7 @@ import { cpus } from "node:os";
 import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
-const maxThreads = Math.max(1, cpus().length - 1);
+const maxWorkers = Math.max(1, cpus().length - 1);
 const isCI = !!process.env.GITHUB_ACTIONS;
 
 export default defineConfig({
@@ -14,16 +14,11 @@ export default defineConfig({
   },
   test: {
     pool: "threads",
-    poolOptions: {
-      threads: {
-        maxThreads,
-        minThreads: 1,
-        isolate: true,
-      },
-    },
+    maxWorkers,
+    isolate: true,
     watch: false,
 
-    globalSetup: "./src/__test__/dbSetup.ts",
+    globalSetup: resolve(__dirname, "../../packages/zero/src/__test__/dbSetup.ts"),
 
     // Add the types file to be loaded automatically
     typecheck: {
@@ -33,7 +28,7 @@ export default defineConfig({
     testTimeout: isCI ? 60_000 : 15_000,
     hookTimeout: 10_000,
 
-    include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
+    include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
     exclude: [
       "node_modules",
       "dist",

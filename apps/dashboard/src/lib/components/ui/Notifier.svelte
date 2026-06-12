@@ -25,8 +25,8 @@
 
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
+  import { mutators, queries } from "@reintersect/zero";
   import { app } from "@todesktop/client-core";
   import { IsIdle } from "runed";
   import { onMount } from "svelte";

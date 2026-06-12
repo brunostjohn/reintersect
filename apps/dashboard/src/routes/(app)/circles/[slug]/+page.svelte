@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { queries } from "@reintersect/backend/zero";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import { queries } from "@reintersect/zero";
   import {
     MessageBoardEmptyState,
     MessageBoardPostPreview,

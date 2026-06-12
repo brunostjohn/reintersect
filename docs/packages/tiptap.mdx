@@ -65,6 +65,19 @@ const extensions = [
 
 The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
 
+## Zero integration (svelte entry only)
+
+`@reintersect/zero` and `@reintersect/zero-svelte` are peer dependencies consumed exclusively inside `src/svelte/**`. The `isomorphic`, `server`, `utils`, and `react-native` entrypoints must stay Zero-free because backend and worker code import them.
+
+Node views import the hooks directly from `@reintersect/zero-svelte`:
+
+| Import | Purpose |
+| --- | --- |
+| `useZero()` | Reads the `Z` client from the current component's context. Throws when no provider exists. |
+| `useZeroQuery(queryGetter, options?)` | Returns a reactive query. The session context is wired automatically inside the binding (it defaults to the client's own `z.context`). |
+
+Zero is a hard dependency of the svelte entry: every mount context must provide a `ZeroProvider` (the dashboard always does), so a missing provider is a plumbing bug and throws. Storybook stories that render Zero-backed components must wrap with a provider decorator. The context reaches node views because `Tiptap.svelte` captures all ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into every mounted node view.
+
 ## Bubble menu
 
 `@/svelte/editor/ui/bubbleMenu` exposes a `BubbleMenu` component and a `BubbleMenuWrapper` that controls when the menu is shown. The wrapper uses [`@floating-ui/dom`](https://floating-ui.com/) to position the menu against the current selection and hides automatically inside code blocks or when only a link mark is selected.

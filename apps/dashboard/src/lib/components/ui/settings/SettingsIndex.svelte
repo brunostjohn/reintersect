@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import { queries } from "@reintersect/backend/zero";
   import { Badge } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";

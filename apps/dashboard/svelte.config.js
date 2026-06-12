@@ -22,6 +22,9 @@ const config = {
 
   kit: {
     adapter: adapterStatic({ fallback: "index.html" }),
+    serviceWorker: {
+      register: false,
+    },
     version: {
       pollInterval: 10 * 1000,
     },
@@ -79,6 +82,12 @@ const config = {
           },
           {
             path: "../../../packages/effect",
+          },
+          {
+            path: "../../../packages/zero",
+          },
+          {
+            path: "../../../packages/zero-svelte",
           },
           {
             path: "../../../apps/backend",

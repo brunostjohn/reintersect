@@ -8,11 +8,11 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
+import { teamMemberClientMutators } from "@reintersect/zero/mutations";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { teamMemberClientMutators } from "@/mutations/client/teamMember";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
-import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const teamMemberServerMutators = {

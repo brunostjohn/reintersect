@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { queries } from "@reintersect/backend/zero";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";

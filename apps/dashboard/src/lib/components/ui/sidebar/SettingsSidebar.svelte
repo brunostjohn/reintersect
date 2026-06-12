@@ -1,7 +1,7 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import { queries } from "@reintersect/backend/zero";
   import { Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";

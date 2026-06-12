@@ -1,7 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Dialog } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero, useZeroQuery } from "$lib/components/zero";

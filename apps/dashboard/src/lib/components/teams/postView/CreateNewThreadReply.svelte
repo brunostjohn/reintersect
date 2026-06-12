@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
+  import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";

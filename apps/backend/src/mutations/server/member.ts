@@ -1,11 +1,11 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { MeilisearchService, S3Service } from "@reintersect/effect/services";
 import { assert } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
+import { isActiveMemberByUserId } from "@reintersect/zero/helpers";
+import { memberClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
-import { memberClientMutators } from "@/mutations/client/member";
-import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { isActiveMemberByUserId } from "@/zero/helpers";
 
 export const memberServerMutators = {
   updateProfile: defineServerEffectMutator(

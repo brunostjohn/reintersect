@@ -6,8 +6,8 @@
   import Lock from "@lucide/svelte/icons/lock";
   import Users from "@lucide/svelte/icons/users";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import slugify from "slugify";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect, effectClient } from "sveltekit-superforms/adapters";

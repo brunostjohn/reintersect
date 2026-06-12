@@ -2,8 +2,8 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Plus from "@lucide/svelte/icons/plus";
-  import { queries } from "@reintersect/backend/zero";
   import { cn, mergeProps, Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";

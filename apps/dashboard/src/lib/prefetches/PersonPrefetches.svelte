@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { usePrefetch } from "$lib/hooks";
 
   interface Props {

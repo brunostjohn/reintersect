@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
   import { Facehash } from "@reintersect/facehash";
   import { Avatar, cn, Skeleton } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";

@@ -1,8 +1,8 @@
 // @ts-nocheck
 // TODO: FIX HIM
 
-import type { queries } from "@reintersect/backend/zero";
 import type { QueryResultType } from "@reintersect/database/zero";
+import type { queries } from "@reintersect/zero";
 import { Array, Option, pipe, Record } from "effect";
 import { useAuthContext } from "$lib/components/authGuard/context";
 

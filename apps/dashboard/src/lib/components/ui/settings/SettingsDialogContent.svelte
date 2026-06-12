@@ -3,8 +3,8 @@
   import Settings from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import Users from "@lucide/svelte/icons/users";
-  import { queries } from "@reintersect/backend/zero";
   import { Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
   import { type Component, onDestroy } from "svelte";
   import { General, Invites, Members } from "$lib/components/ui/settings/parts/organisation";

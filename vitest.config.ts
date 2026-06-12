@@ -24,6 +24,7 @@ export default defineConfig({
       "packages/rivetkit-svelte",
       "packages/tiptap",
       "packages/ui",
+      "packages/zero",
       {
         extends: true,
         plugins: [

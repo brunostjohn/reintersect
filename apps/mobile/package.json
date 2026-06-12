@@ -55,6 +55,7 @@
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@reintersect/zero": "workspace:*",
     "@rivetkit/framework-base": "catalog:",
     "@rivetkit/react": "catalog:",
     "@rn-primitives/accordion": "catalog:react-native",

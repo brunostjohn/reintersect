@@ -5,8 +5,8 @@
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { queries } from "@reintersect/backend/zero";
   import { cn, mergeProps, Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
   import {
     CreateCircle,

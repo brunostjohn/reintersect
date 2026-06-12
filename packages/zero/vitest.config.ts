@@ -1,0 +1,45 @@
+import { cpus } from "node:os";
+import { resolve } from "node:path";
+import { defineConfig } from "vitest/config";
+
+const maxWorkers = Math.max(1, cpus().length - 1);
+const isCI = !!process.env.GITHUB_ACTIONS;
+
+export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      "@": resolve(__dirname, "src"),
+    },
+  },
+  test: {
+    pool: "threads",
+    maxWorkers,
+    isolate: true,
+    watch: false,
+
+    globalSetup: "./src/__test__/dbSetup.ts",
+
+    testTimeout: isCI ? 60_000 : 15_000,
+    hookTimeout: 10_000,
+
+    include: ["src/**/*.{test,spec}.{js,ts,jsx,tsx}"],
+    exclude: ["node_modules", "dist", "build", ".turbo"],
+
+    environment: "node",
+
+    reporters: isCI ? ["default", "junit"] : ["default"],
+    outputFile: isCI ? { junit: "../../test-results/zero-core.xml" } : undefined,
+
+    coverage: {
+      enabled: isCI && !!process.env.CI_USE_COVERAGE,
+      provider: "v8",
+      reporter: ["json"],
+      reportsDirectory: "./coverage",
+      reportOnFailure: true,
+    },
+  },
+  build: {
+    sourcemap: true,
+  },
+});

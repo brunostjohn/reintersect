@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
   import { Button, Command, type CommandRef, Dialog, Popover } from "@reintersect/ui";

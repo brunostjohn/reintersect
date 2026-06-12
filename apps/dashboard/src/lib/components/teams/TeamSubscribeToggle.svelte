@@ -2,8 +2,8 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Tooltip } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory, testIdProps } from "$lib/utils";
 

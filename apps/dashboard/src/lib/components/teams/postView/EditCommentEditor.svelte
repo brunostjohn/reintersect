@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import Paperclip from "@lucide/svelte/icons/paperclip";
-  import { mutators } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap/svelte";
   import { Button, cn } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
   import { untrack } from "svelte";

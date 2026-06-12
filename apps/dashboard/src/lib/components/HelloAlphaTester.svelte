@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
   import { Card } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { BrunoSignature, FabiaSignature } from "$lib/components";
   import AnimatedGradient from "$lib/components/AnimatedGradient.svelte";
   import { useZeroQuery } from "$lib/components/zero";

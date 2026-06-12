@@ -1,8 +1,8 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { defer } from "@reintersect/effect/utils";
+import { commentReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { commentReactionClientMutators } from "@/mutations/client/commentReaction";
 import { captureCommentReactionAdded } from "@/mutations/server/reactionAnalytics";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 

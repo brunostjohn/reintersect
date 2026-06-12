@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { queries } from "@reintersect/backend/zero";
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import {
     getCoreRowModel,
     getPaginationRowModel,

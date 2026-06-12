@@ -172,12 +172,12 @@ Example usage:
 
 <script lang="ts" generics="TRow, TStartRow">
   import type { Snippet } from "svelte";
+  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { Duration } from "effect";
   import { useResizeObserver, watch } from "runed";
   import { tick } from "svelte";
   import { Virtualizer, type VirtualizerHandle, type VirtualizerProps } from "virtua/svelte";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
-  import { useZeroQuery } from "$lib/components/zero/useQuery.svelte";
 
   let {
     ref = $bindable(),

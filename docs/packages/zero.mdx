@@ -1,0 +1,50 @@
+---
+title: "Zero package"
+description: "Reference for @reintersect/zero client mutators, queries, ZQL helpers, and Effect wrappers."
+---
+
+`packages/zero` owns the framework-agnostic client-side Zero sync surface: the schema wrapper, query builder, client mutators, queries, ZQL helpers, and Effect wrappers. It was extracted from `apps/backend` so frontends and `@reintersect/tiptap` can consume Zero without depending on the backend. The Svelte reactive client lives in its own package, [`@reintersect/zero-svelte`](/packages/zero-svelte).
+
+Server mutators stay in `apps/backend/src/mutations/server`, along with `defineServerEffectMutator` (`apps/backend/src/zero/effect/server.ts`) and the server-only file-upload helpers (`apps/backend/src/zero/helpers/files.ts`). The old `@reintersect/backend/zero` subpath no longer exists.
+
+## Export surface
+
+| Entrypoint | Contents |
+| --- | --- |
+| `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
+| `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
+| `@reintersect/zero/mutations` | `clientMutators` and the individual client mutator groups (`postClientMutators`, ...); used by backend server mutators. Mutation `*.utils` modules are internal-only |
+| `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
+| `@reintersect/zero/effect/query` | `defineQuery` |
+| `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
+| `@reintersect/zero/test` | Test-only PGlite/Prisma/Zero harness, mutator/query runners, and shared TipTap content fixtures |
+| `@reintersect/zero/test/dbSetup` | Vitest global setup for the shared PGlite snapshot |
+
+`defineEffectMutator`, `defineQuery`, and the error classes are exposed only through the `./effect/*` subpaths — the root entrypoint does not re-export them.
+
+The root entrypoint also carries the `declare module "@reintersect/database/zero"` augmentation that registers `Schema` and `SessionContext` (`{ memberId, orgId, userId }`) as the Zero default types. Importing anything from `@reintersect/zero` activates it.
+
+## Source layout
+
+| Path | Contents |
+| --- | --- |
+| `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
+| `src/queries/` | `defineQueries` registry (`circles`, `orgs`, `people`, `posts`, `replies`, `searches`, `notifications`) |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`) |
+| `src/helpers/` | ZQL helper combinators shared by queries and mutators |
+| `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
+| `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
+
+## Consumers
+
+- `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
+- `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
+- `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
+- `@reintersect/tiptap` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only inside its `svelte` entry (see the tiptap package page).
+
+## Build and typecheck
+
+- `build` runs tsdown (browser platform, ESM, dts via tsc). `codegen` is an alias for `build`.
+- `typecheck` and `typecheck:ci` both run `tsc --noEmit -p tsconfig.tests.json` so test files and `src/__test__/` are checked without becoming part of the production composite build.
+- `tsconfig.json` and `tsconfig.build.json` exclude `src/__test__/**` and `*.test.ts`; the `./test` exports intentionally point at source files because they are private workspace test utilities, not browser bundle entrypoints.
+- Client mutator and ZQL helper behavior tests live in this package next to the implementations. Backend-only server mutator and file-upload helper tests stay in `apps/backend` but consume the shared `@reintersect/zero/test` harness. Svelte client tests live in `packages/zero-svelte`.

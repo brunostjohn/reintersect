@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { TeamRole } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators } from "@reintersect/backend/zero";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";

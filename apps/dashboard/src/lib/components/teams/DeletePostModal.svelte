@@ -1,8 +1,8 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash from "@lucide/svelte/icons/trash";
-  import { mutators } from "@reintersect/backend/zero";
   import { Button, Dialog, Dropdown } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";

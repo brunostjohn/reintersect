@@ -1,7 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { queries } from "@reintersect/backend/zero";
   import { IsTabletOrBelow } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { PersistedState } from "runed";
   import { useAuthContext } from "$lib/components";

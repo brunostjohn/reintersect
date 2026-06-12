@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { Debounced } from "runed";
   import { SvelteMap } from "svelte/reactivity";
   import { addMembersDialogState } from "$lib/components/teams/addMembersDialogState.svelte";

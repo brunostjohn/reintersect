@@ -112,7 +112,7 @@ export default defineConfig({
             type: "module",
             navigateFallback: "/",
           },
-          filename: "service-worker.ts",
+          filename: "service-worker.js",
           kit: {
             includeVersionFile: true,
           },
@@ -156,7 +156,12 @@ export default defineConfig({
         bannerPlugin(banner),
       ],
   optimizeDeps: {
-    exclude: ["@reintersect/ui", "@reintersect/tiptap"],
+    exclude: [
+      "@reintersect/ui",
+      "@reintersect/tiptap",
+      "@reintersect/zero",
+      "@reintersect/zero-svelte",
+    ],
   },
   define: {
     "import.meta.env.VITE_APP_VERSION": JSON.stringify(commitHash),

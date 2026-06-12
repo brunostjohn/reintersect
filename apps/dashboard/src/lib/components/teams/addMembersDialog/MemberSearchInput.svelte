@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import type { SvelteMap } from "svelte/reactivity";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";

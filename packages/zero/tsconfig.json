@@ -1,0 +1,31 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".turbo",
+    "build",
+    "src/__test__/**",
+    "src/**/*.test.ts",
+    "src/**/*.spec.ts"
+  ],
+  "references": [
+    {
+      "path": "../database"
+    },
+    {
+      "path": "../effect"
+    }
+  ]
+}

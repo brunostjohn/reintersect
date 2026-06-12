@@ -31,13 +31,14 @@ test.describe("dashboard — current user visibility", () => {
     await expect(page).toHaveURL(/\/circles\/all-hands/);
 
     const teamWrapper = page.locator("#team-wrapper");
-    await expect(teamWrapper.getByText("Members")).toBeVisible();
+    const membersHeading = teamWrapper.getByText("Members", { exact: true });
+    await expect(membersHeading).toBeVisible();
 
-    const memberList = teamWrapper.locator("ul");
-    const fabiaEntries = memberList.locator("li").filter({ hasText: "Fabia Becaus" });
+    const memberList = teamWrapper.getByRole("list", { name: "Circle members" });
+    const fabiaEntries = memberList.getByRole("listitem").filter({ hasText: "Fabia Becaus" });
     await expect(fabiaEntries).toHaveCount(1);
 
-    const firstMember = memberList.locator("li").first();
+    const firstMember = memberList.getByRole("listitem").first();
     await expect(firstMember).toContainText("Fabia Becaus");
   });
 });

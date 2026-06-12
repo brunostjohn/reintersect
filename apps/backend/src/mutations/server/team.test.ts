@@ -2,10 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Equal, Exit, ParseResult } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "@/__test__";
 import { teamServerMutators } from "@/mutations/server/team";
-import { InvalidArgumentException } from "@/zero/effect/errors";
 
 describe("[zero.server] team.create", () => {
   it.effect(

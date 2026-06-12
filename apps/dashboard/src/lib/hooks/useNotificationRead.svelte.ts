@@ -1,5 +1,5 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
-import { mutators, queries } from "@reintersect/backend/zero";
+import { mutators, queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 
 const UNREAD_NOTIFICATION_LIMIT = 100;

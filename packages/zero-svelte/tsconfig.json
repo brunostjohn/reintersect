@@ -1,0 +1,12 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build"],
+  "references": [{ "path": "../database" }]
+}

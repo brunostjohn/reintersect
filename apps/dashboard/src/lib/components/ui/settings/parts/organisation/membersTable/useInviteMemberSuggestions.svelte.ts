@@ -1,5 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import { queries } from "@reintersect/backend/zero";
+import { queries } from "@reintersect/zero";
 import { Debounced } from "runed";
 import { useZeroQuery } from "$lib/components/zero";
 

@@ -4,8 +4,8 @@
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
   import UserPlus from "@lucide/svelte/icons/user-plus";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Dropdown, Tooltip } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";

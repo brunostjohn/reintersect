@@ -15,8 +15,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { Button, ContextMenu, cn, Dropdown, mergeProps } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";

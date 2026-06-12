@@ -19,6 +19,8 @@
     { "path": "packages/ui-react-native" },
     { "path": "packages/emails" },
     { "path": "packages/facehash" },
+    { "path": "packages/zero" },
+    { "path": "packages/zero-svelte" },
     { "path": "apps/backend" },
     { "path": "apps/dashboard" },
     { "path": "apps/desktop" },

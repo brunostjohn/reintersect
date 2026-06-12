@@ -5,9 +5,9 @@
 /// <reference types="@better-auth/stripe" />
 
 import type { Auth } from "@reintersect/backend/auth";
+import type { Z } from "@reintersect/zero-svelte";
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { AccessControl } from "better-auth/plugins/access";
-import type { Z } from "./components/zero/Z.svelte";
 import { apiKeyClient } from "@better-auth/api-key/client";
 import { electronProxyClient } from "@better-auth/electron/proxy";
 import { passkeyClient } from "@better-auth/passkey/client";

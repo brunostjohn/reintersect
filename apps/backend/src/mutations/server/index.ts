@@ -1,5 +1,5 @@
 import { defineMutators } from "@reintersect/database/zero";
-import { clientMutators } from "@/mutations/client";
+import { clientMutators } from "@reintersect/zero/mutations";
 import { commentServerMutators } from "@/mutations/server/comment";
 import { commentReactionServerMutators } from "@/mutations/server/commentReaction";
 import { memberServerMutators } from "@/mutations/server/member";

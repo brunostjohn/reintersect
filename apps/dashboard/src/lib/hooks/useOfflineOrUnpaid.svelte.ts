@@ -1,5 +1,5 @@
 import type { ConnectionState } from "@reintersect/database/zero";
-import { queries } from "@reintersect/backend/zero";
+import { queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 
 export class UseOfflineOrUnpaidStore {

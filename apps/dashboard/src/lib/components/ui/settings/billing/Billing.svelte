@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components";
   import Cancelling from "$lib/components/ui/settings/billing/Cancelling.svelte";
   import Manage from "$lib/components/ui/settings/billing/Manage.svelte";

@@ -3,9 +3,9 @@
   import type { JSONContent } from "@tiptap/core";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";

@@ -1,6 +1,6 @@
 import { Cuid2Schema } from "@reintersect/effect/schema";
+import { searchesClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
-import { searchesClientMutators } from "@/mutations/client/searches";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 export const searchesServerMutators = {

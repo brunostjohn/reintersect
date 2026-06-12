@@ -3,8 +3,8 @@
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
-  import { queries } from "@reintersect/backend/zero";
   import { Button, cn, Dropdown, IsTabletOrBelow, Sidebar, Skeleton } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";

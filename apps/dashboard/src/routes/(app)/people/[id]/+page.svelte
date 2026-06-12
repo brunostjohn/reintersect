@@ -2,9 +2,9 @@
   import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { cn, IsPhone } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries } from "@reintersect/backend/zero";
   import { Avatar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 
@@ -41,7 +41,7 @@
     </li>
   </ul> -->
   <p class="mb-3 text-xs font-semibold uppercase text-muted-foreground">Members</p>
-  <ul class="mb-6 flex w-full flex-col gap-2">
+  <ul class="mb-6 flex w-full flex-col gap-2" aria-label="Circle members">
     <li class="align-center flex flex-row items-center gap-2">
       <AvatarWrapper memberId={meMemberQuery.current?.id} class="h-4 w-4" />
       <p class="text-sm">

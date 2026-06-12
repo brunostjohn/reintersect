@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
   import { Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { IsIdle, watch } from "runed";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";

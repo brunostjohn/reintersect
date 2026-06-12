@@ -1,0 +1,69 @@
+{
+  "name": "@reintersect/zero",
+  "version": "1.0.0",
+  "description": "Zero schema, queries, client mutators, and Effect wrappers shared across apps",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./helpers": {
+      "types": "./dist/helpers/index.d.ts",
+      "import": "./dist/helpers/index.js"
+    },
+    "./mutations": {
+      "types": "./dist/mutations/index.d.ts",
+      "import": "./dist/mutations/index.js"
+    },
+    "./effect/client": {
+      "types": "./dist/effect/client.d.ts",
+      "import": "./dist/effect/client.js"
+    },
+    "./effect/query": {
+      "types": "./dist/effect/query.d.ts",
+      "import": "./dist/effect/query.js"
+    },
+    "./effect/errors": {
+      "types": "./dist/effect/errors.d.ts",
+      "import": "./dist/effect/errors.js"
+    },
+    "./test": {
+      "types": "./src/__test__/index.ts",
+      "import": "./src/__test__/index.ts"
+    },
+    "./test/dbSetup": {
+      "types": "./src/__test__/dbSetup.ts",
+      "import": "./src/__test__/dbSetup.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "test": "VITEST=1 vitest",
+    "test:ci": "VITEST=1 vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.tests.json",
+    "typecheck:ci": "tsc --noEmit -p tsconfig.tests.json"
+  },
+  "dependencies": {
+    "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/database": "workspace:*",
+    "@reintersect/effect": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@electric-sql/pglite": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "pglite-prisma-adapter": "^0.6.1",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

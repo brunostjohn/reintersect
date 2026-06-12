@@ -1,6 +1,6 @@
-import type { Schema } from "@reintersect/backend/zero";
+import type { Schema } from "@reintersect/zero";
 import { createId } from "@paralleldrive/cuid2";
-import { mutators, queries } from "@reintersect/backend/zero";
+import { mutators, queries } from "@reintersect/zero";
 import { toast } from "svelte-sonner";
 import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
 import { dev, invariant } from "$lib/utils";

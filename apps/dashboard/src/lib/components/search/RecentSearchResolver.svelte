@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import CircleResult from "$lib/components/search/CircleResult.svelte";
   import MemberResult from "$lib/components/search/MemberResult.svelte";
   import PostResult from "$lib/components/search/PostIdResult.svelte";

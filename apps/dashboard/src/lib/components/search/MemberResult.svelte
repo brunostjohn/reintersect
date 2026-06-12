@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import User from "@lucide/svelte/icons/user";
   import { Command } from "@reintersect/ui";

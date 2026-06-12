@@ -2,13 +2,13 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, MeilisearchService, S3Service } from "@reintersect/effect/services";
 import { assert, defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { teamClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import emojiRegex from "emoji-regex";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { teamClientMutators } from "@/mutations/client/team";
 import { teamDeleteSideEffects } from "@/mutations/server/team.utils";
-import { builder } from "@/zero/builder";
-import { InvalidArgumentException } from "@/zero/effect/errors";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]+$/.test(str);

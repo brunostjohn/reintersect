@@ -2,8 +2,8 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { queries } from "@reintersect/backend/zero";
   import { Separator } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import EditModal from "$lib/components/teams/EditModal.svelte";

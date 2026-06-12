@@ -4,8 +4,8 @@
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import BellDot from "@lucide/svelte/icons/bell-dot";
   import BellMinus from "@lucide/svelte/icons/bell-minus";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   // import RemindMeLaterMenu from "./RemindMeLaterMenu.svelte";
   import { useZero } from "$lib/components/zero";
 

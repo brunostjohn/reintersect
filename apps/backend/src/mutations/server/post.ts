@@ -6,18 +6,20 @@ import { AnalyticsService, MeilisearchService } from "@reintersect/effect/servic
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
+import { builder } from "@reintersect/zero";
+import {
+  hasActiveTeamMemberBySession,
+  isActiveTeamMemberBySession,
+} from "@reintersect/zero/helpers";
+import { postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { postClientMutators } from "@/mutations/client/post";
-import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
   associateUploads,
   deleteAssociatedUploads,
-  hasActiveTeamMemberBySession,
-  isActiveTeamMemberBySession,
   reassociateUploads,
-} from "@/zero/helpers";
+} from "@/zero/helpers/files";
 
 export const postServerMutators = {
   subscribeComments: defineServerEffectMutator(

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import { Separator } from "@reintersect/ui";
   import Subreply from "$lib/components/teams/postView/Subreply.svelte";
 

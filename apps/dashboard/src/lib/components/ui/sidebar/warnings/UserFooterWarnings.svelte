@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import PastDue from "$lib/components/ui/sidebar/warnings/PastDue.svelte";
   import TrialEnding from "$lib/components/ui/sidebar/warnings/TrialEnding.svelte";

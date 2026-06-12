@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import WorkspaceForm from "$lib/components/ui/settings/parts/organisation/WorkspaceForm.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import { useZeroQuery } from "$lib/components/zero";

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { Button, Command, Drawer, IsPhone, Popover } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { parseAsBoolean, useQueryState } from "nuqs-svelte";
   import { Debounced } from "runed";
   import { goto } from "$app/navigation";

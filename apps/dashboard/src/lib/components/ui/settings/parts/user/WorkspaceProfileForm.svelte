@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { Form, Input } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import { useDebounce } from "runed";
   import { fade } from "svelte/transition";
   import { superForm } from "sveltekit-superforms";

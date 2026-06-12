@@ -4,18 +4,18 @@ import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { builder } from "@reintersect/zero";
+import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
+import { commentClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
-import { commentClientMutators } from "@/mutations/client/comment";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
-import { builder } from "@/zero/builder";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
   associateUploads,
   deleteAssociatedUploads,
-  inAccessibleTeamBySession,
   reassociateUploads,
-} from "@/zero/helpers";
+} from "@/zero/helpers/files";
 
 const TOP_COMMENTERS_LIMIT = 3;
 

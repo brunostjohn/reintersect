@@ -8,12 +8,12 @@ import {
 import { zeroDrizzle } from "@reintersect/database/zero/drizzle";
 import { handleMutateRequest, handleQueryRequest } from "@reintersect/database/zero/server";
 import { deferredJobStore } from "@reintersect/effect/utils";
+import { queries, schema } from "@reintersect/zero";
 import { captureException } from "@sentry/bun";
 import { Cause, Effect } from "effect";
 import { drizzle } from "@/db";
 import { ZeroError } from "@/errors";
 import { serverMutators } from "@/mutations/server";
-import { queries, schema } from "@/zero";
 
 const tracer = OtelApi.trace.getTracer("reintersect-backend");
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";

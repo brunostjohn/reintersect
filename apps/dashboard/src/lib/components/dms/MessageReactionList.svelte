@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
   import {
     groupReactionActors,

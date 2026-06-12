@@ -4,8 +4,8 @@
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";

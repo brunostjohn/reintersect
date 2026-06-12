@@ -7,6 +7,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Exit, Option } from "effect";
 import {
   createAllDbsLayer,
@@ -15,7 +16,6 @@ import {
   runMutator,
   validParagraphContent,
 } from "@/__test__";
-import { messageClientMutators } from "@/mutations/client/message";
 import { messageServerMutators } from "@/mutations/server/message";
 
 const ctx = {

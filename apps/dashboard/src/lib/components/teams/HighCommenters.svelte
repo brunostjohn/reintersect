@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import { fly } from "svelte/transition";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 

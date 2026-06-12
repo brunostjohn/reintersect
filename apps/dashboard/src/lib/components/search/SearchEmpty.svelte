@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
   import { Command } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import RecentSearchResolver from "$lib/components/search/RecentSearchResolver.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 

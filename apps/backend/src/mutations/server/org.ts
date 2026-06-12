@@ -3,14 +3,14 @@ import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
+import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
+import { hasName } from "@reintersect/zero/helpers";
+import { orgClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "@/billing/subscriptions";
 import { DbError } from "@/errors";
-import { orgClientMutators } from "@/mutations/client/org";
-import { builder } from "@/zero/builder";
-import { NoActionsOnYourselfException } from "@/zero/effect/errors";
 import { defineServerEffectMutator } from "@/zero/effect/server";
-import { hasName } from "@/zero/helpers";
 
 export const orgServerMutators = {
   removeMember: defineServerEffectMutator(

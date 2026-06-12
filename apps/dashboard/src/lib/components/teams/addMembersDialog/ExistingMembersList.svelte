@@ -2,8 +2,8 @@
   import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { AlertDialog, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";

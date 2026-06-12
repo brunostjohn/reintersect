@@ -7,10 +7,10 @@
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, IsPhone, Popover, ScrollArea } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
+  import { mutators, queries } from "@reintersect/zero";
   import { createHotkey, createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import removeMarkdown from "remove-markdown";
   import { PersistedState, useDebounce } from "runed";

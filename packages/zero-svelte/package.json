@@ -1,0 +1,55 @@
+{
+  "name": "@reintersect/zero-svelte",
+  "version": "1.0.0",
+  "description": "Svelte bindings for the Zero client: provider, query and mutation runes",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/__test__ dist/*.test.*",
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@reintersect/database": "workspace:*",
+    "esm-env": "catalog:",
+    "fast-json-stable-hash": "^1.0.3",
+    "hashery": "^1.5.0",
+    "runed": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/query-core": "catalog:",
+    "@tanstack/svelte-query": "catalog:",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/typescript-config": "workspace:*",
+    "@reintersect/zero": "workspace:*",
+    "@sveltejs/kit": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@tanstack/query-core": "catalog:",
+    "@tanstack/svelte-query": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "jsdom": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

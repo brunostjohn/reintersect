@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { PostsIndexDocument } from "@reintersect/backend/meilisearch";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
   import { Avatar, Command } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero } from "$lib/components/zero";

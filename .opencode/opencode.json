@@ -59,22 +59,22 @@
     "sentry": {
       "type": "remote",
       "url": "https://mcp.sentry.dev/mcp/reintersect",
-      "enabled": true
+      "enabled": false
     },
     "axiom": {
       "type": "remote",
       "url": "https://mcp.axiom.co/mcp",
-      "enabled": true
+      "enabled": false
     },
     "posthog": {
       "type": "remote",
       "url": "https://mcp.posthog.com/mcp",
-      "enabled": true
+      "enabled": false
     },
     "expo": {
       "type": "remote",
       "url": "https://mcp.expo.dev/mcp",
-      "enabled": true
+      "enabled": false
     },
     "mintlify-docs": {
       "type": "remote",

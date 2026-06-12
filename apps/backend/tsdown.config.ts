@@ -16,15 +16,6 @@ export default defineConfig([
     dts: { enabled: true, resolver: "tsc", sourcemap: true },
   },
   {
-    entry: ["src/zero/index.ts"],
-    outDir: "dist/zero",
-    clean: false,
-    tsconfig: "./tsconfig.build.json",
-    platform: "browser",
-    sourcemap: true,
-    dts: { enabled: true, resolver: "tsc", sourcemap: true },
-  },
-  {
     entry: ["src/auth/auth-types.ts", "src/rivet/registry.ts", "src/auth/acl/index.ts"],
     clean: false,
     tsconfig: "./tsconfig.build.json",

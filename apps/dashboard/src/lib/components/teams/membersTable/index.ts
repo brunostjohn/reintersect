@@ -1,5 +1,5 @@
-import type { queries } from "@reintersect/backend/zero";
 import type { QueryResultType, TeamRole, TeamVisibility } from "@reintersect/database/zero";
+import type { queries } from "@reintersect/zero";
 import type { ColumnDef } from "@tanstack/table-core";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";

@@ -6,8 +6,8 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { cn, DropdownContextMenu, Popover } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import ReplyActionButtonWithTooltip from "$lib/components/teams/postView/ReplyActionButtonWithTooltip.svelte";

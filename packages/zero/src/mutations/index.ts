@@ -1,0 +1,49 @@
+/// <reference types="@reintersect/effect" />
+
+import { defineMutators } from "@reintersect/database/zero";
+import { commentClientMutators } from "@/mutations/comment";
+import { commentReactionClientMutators } from "@/mutations/commentReaction";
+import { memberClientMutators } from "@/mutations/member";
+import { messageClientMutators } from "@/mutations/message";
+import { messageReactionClientMutators } from "@/mutations/messageReaction";
+import { notificationsClientMutators } from "@/mutations/notifications";
+import { orgClientMutators } from "@/mutations/org";
+import { postClientMutators } from "@/mutations/post";
+import { postReactionClientMutators } from "@/mutations/postReaction";
+import { searchesClientMutators } from "@/mutations/searches";
+import { teamClientMutators } from "@/mutations/team";
+import { teamMemberClientMutators } from "@/mutations/teamMember";
+
+const __clientMutators = {
+  comment: commentClientMutators,
+  commentReaction: commentReactionClientMutators,
+  member: memberClientMutators,
+  message: messageClientMutators,
+  messageReaction: messageReactionClientMutators,
+  notifications: notificationsClientMutators,
+  org: orgClientMutators,
+  post: postClientMutators,
+  postReaction: postReactionClientMutators,
+  searches: searchesClientMutators,
+  team: teamClientMutators,
+  teamMember: teamMemberClientMutators,
+};
+
+export type ClientMutatorsUntouched = typeof __clientMutators;
+
+export const clientMutators = defineMutators(__clientMutators);
+
+export {
+  commentClientMutators,
+  commentReactionClientMutators,
+  memberClientMutators,
+  messageClientMutators,
+  messageReactionClientMutators,
+  notificationsClientMutators,
+  orgClientMutators,
+  postClientMutators,
+  postReactionClientMutators,
+  searchesClientMutators,
+  teamClientMutators,
+  teamMemberClientMutators,
+};

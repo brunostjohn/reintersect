@@ -1,8 +1,8 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
 import { Effect, Option } from "effect";
-import { builder } from "@/zero/builder";
 
 interface ServerMutationContext {
   memberId: string;

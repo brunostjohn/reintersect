@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import Bell from "@lucide/svelte/icons/bell";
   import { cn } from "@reintersect/ui/utils";
   import { Debounced } from "runed";

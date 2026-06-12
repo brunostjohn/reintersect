@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { queries } from "@reintersect/backend/zero";
   import { Progress, Skeleton, Table } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import InviteActions from "$lib/components/ui/settings/parts/organisation/InviteActions.svelte";
   import InvitePopover from "$lib/components/ui/settings/parts/organisation/membersTable/invitePopover.svelte";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";

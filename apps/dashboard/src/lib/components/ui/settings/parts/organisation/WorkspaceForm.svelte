@@ -1,10 +1,10 @@
 <script lang="ts">
-  import type { queries } from "@reintersect/backend/zero";
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { queries } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import UploadIcon from "@lucide/svelte/icons/upload";
-  import { mutators } from "@reintersect/backend/zero";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { useDebounce } from "runed";

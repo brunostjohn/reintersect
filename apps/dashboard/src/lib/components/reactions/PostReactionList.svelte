@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
+  import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
   import {

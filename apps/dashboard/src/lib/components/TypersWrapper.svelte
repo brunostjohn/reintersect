@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
   import { Typers } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { Array, pipe } from "effect";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";

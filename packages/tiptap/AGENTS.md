@@ -28,6 +28,15 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 - Svelte editor components and node views: `src/svelte/*` or `src/lib/svelte/*`.
 - Temporary compatibility re-exports: keep them obvious, usually in `src/svelte/legacy.ts`, and remove them as callers migrate.
 
+## Zero Integration (src/svelte only)
+
+- `@reintersect/zero` and `@reintersect/zero-svelte` may be imported ONLY from `src/svelte/**` (the svelte-package-built entry). The tsdown-built entries (`.`, `utils`, `isomorphic`, `server`, `errors`, `react-native`, `lib`) must NOT import Zero, directly or transitively.
+- Import the hooks directly from `@reintersect/zero-svelte`:
+  - `useZero()` reads the `Z` client from component context (`ZERO_CONTEXT_KEY`, a `Symbol.for` global symbol set by the dashboard's `ZeroProvider` and forwarded into node views by `SvelteNodeViewRenderer`). Throws when no provider is present.
+  - `useZeroQuery(queryGetter, options?)` returns a reactive query. The session ctx (`{ memberId, orgId, userId }`) is wired automatically inside the binding (defaults to the client's own `z.context`). Call during component init only.
+- Zero is a hard dependency of the svelte entry: every mount context must provide a `ZeroProvider` (the dashboard does). A missing provider is a plumbing bug and throws — do not add graceful-degradation branches around it. Storybook stories that render Zero-backed components must wrap with a provider decorator.
+- Do not route mutations that already flow through `uploadProvider` (upload/download) into Zero; keep those flows as-is.
+
 ## Migration Constraints
 
 - The current migration is intentionally incremental. Do not move all UI components at once unless the imports and package graph are verified.

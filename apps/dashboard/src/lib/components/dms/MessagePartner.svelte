@@ -1,8 +1,8 @@
 <script lang="ts">
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import UserX from "@lucide/svelte/icons/user-x";
-  import { queries } from "@reintersect/backend/zero";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 

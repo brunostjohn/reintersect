@@ -74,6 +74,8 @@
               "packages/overview",
               "packages/database",
               "packages/effect",
+              "packages/zero",
+              "packages/zero-svelte",
               "packages/ui",
               "packages/tiptap",
               "packages/effect-atom-svelte",

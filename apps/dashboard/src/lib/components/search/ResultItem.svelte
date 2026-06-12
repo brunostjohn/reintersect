@@ -11,8 +11,8 @@
   import Circle from "@lucide/svelte/icons/circle";
   import User from "@lucide/svelte/icons/user";
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
   import { Command } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import PostResult from "$lib/components/search/PostResult.svelte";

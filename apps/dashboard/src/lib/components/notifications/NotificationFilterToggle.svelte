@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
 
   interface Props {

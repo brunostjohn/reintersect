@@ -1,6 +1,6 @@
-import { queries } from "@reintersect/backend/zero";
 import { useQuery } from "@reintersect/database/zero/react";
 import { Avatar, Button, Text } from "@reintersect/ui-react-native";
+import { queries } from "@reintersect/zero";
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

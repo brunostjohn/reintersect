@@ -2,8 +2,8 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
   import Users from "@lucide/svelte/icons/users";
-  import { mutators, queries } from "@reintersect/backend/zero";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 

@@ -1,6 +1,4 @@
-import type { Schema } from "@reintersect/backend/zero";
-import { useZero as useZeroGeneric } from "$lib/components/zero/ZeroProvider.svelte";
+import type { Schema } from "@reintersect/zero";
+import { useZero as useZeroGeneric } from "@reintersect/zero-svelte";
 
 export const useZero = () => useZeroGeneric<Schema>();
-
-export const ZERO_CONTEXT_KEY = Symbol.for("zero-provider");

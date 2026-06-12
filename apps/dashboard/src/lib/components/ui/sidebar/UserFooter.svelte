@@ -4,8 +4,8 @@
   import HeartHandshake from "@lucide/svelte/icons/heart-handshake";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
-  import { queries } from "@reintersect/backend/zero";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { platform } from "@todesktop/client-core";
   import { openChangelogPopup } from "featurebase-js";

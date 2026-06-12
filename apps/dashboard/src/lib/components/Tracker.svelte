@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { type FeatureFlagsIntegration, getClient, setUser } from "@sentry/sveltekit";
   import { onDestroy } from "svelte";
   import { clearAnalyticsContext, setAnalyticsContext } from "$lib/analytics";

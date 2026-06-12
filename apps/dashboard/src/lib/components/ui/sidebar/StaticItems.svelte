@@ -1,8 +1,8 @@
 <script lang="ts">
   import House from "@lucide/svelte/icons/house";
   import Settings from "@lucide/svelte/icons/settings";
-  import { queries } from "@reintersect/backend/zero";
   import { Sidebar } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";

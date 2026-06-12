@@ -1,6 +1,6 @@
 <script lang="ts">
   import { boot, shutdown, update } from "@intercom/messenger-js-sdk";
-  import { queries } from "@reintersect/backend/zero";
+  import { queries } from "@reintersect/zero";
   import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";

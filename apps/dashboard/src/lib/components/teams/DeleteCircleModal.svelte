@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { EditModalChildProps } from "$lib/components/teams/editModalTypes";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { mutators } from "@reintersect/backend/zero";
   import { AlertDialog, Button, buttonVariants } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useZero } from "$lib/components/zero";

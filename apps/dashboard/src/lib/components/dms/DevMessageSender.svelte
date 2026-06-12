@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
-  import { mutators } from "@reintersect/backend/zero";
   import { Button } from "@reintersect/ui";
+  import { mutators } from "@reintersect/zero";
   import { onDestroy } from "svelte";
   import { useZero } from "$lib/components/zero";
 

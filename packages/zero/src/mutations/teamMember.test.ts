@@ -1,0 +1,1035 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_TEAM_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  FRENS_TEAM_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { Effect, Exit, Option } from "effect";
+import { NoSuchElementException } from "effect/Cause";
+import { createAllDbsLayer, runMutator } from "@/__test__";
+import {
+  AlreadyExistsException,
+  NoActionsOnYourselfException,
+  NotAllowedException,
+} from "@/effect/errors";
+import { teamMemberClientMutators } from "@/mutations";
+
+describe("[zero.client] teamMember.add", () => {
+  it.effect(
+    "should add a member to a team when user is admin",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const teamMemberId = createId();
+
+        // Bruno is owner of bruno-only team, add Fabia
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            id: teamMemberId,
+            teamSlug: "bruno-only",
+            memberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const addedMember = yield* db.teamMember
+          .findFirst({
+            where: { id: teamMemberId },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(addedMember.memberId).toBe(FABIA_MEMBER_ID);
+        expect(addedMember.role).toBe("member");
+        expect(addedMember.disabled).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if member already exists in team",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            id: createId(),
+            teamSlug: "all-hands",
+            memberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new AlreadyExistsException({
+              message: "Member already in team",
+              entityName: "teamMember",
+            }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not admin or owner",
+    Effect.fn(
+      function* () {
+        // Fabia is a seeded member, but not in the bruno-only team.
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            id: createId(),
+            teamSlug: "bruno-only",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to add a member to a public team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Make frens team public
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public" },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            id: createId(),
+            teamSlug: "frens",
+            memberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add a member to a public team" })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should re-enable a previously disabled team member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // First, disable Austin in all-hands team
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: AUSTIN_MEMBER_ID,
+            team: { slug: "all-hands" },
+          },
+          data: { disabled: true, subscribed: true },
+        });
+
+        // Verify Austin is disabled
+        const disabledMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(disabledMember.disabled).toBe(true);
+
+        // Now try to add Austin again - should re-enable
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.add, {
+          args: {
+            id: createId(), // This ID won't be used since we're updating
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        // Verify Austin is now enabled
+        const reenabledMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(reenabledMember.disabled).toBe(false);
+        expect(reenabledMember.subscribed).toBe(true);
+        // Should keep the same team member record
+        expect(reenabledMember.id).toBe(disabledMember.id);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.batchAdd", () => {
+  it.effect(
+    "should add multiple members to a team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno is owner of bruno-only, batch add Fabia and Austin
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            slug: "bruno-only",
+            members: [
+              { memberId: FABIA_MEMBER_ID, role: "member" },
+              { memberId: AUSTIN_MEMBER_ID, role: "admin" },
+            ],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const fabiaMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: FABIA_MEMBER_ID,
+              team: { slug: "bruno-only" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(fabiaMember.role).toBe("member");
+        expect(fabiaMember.disabled).toBe(false);
+
+        const austinMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "bruno-only" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(austinMember.role).toBe("admin");
+        expect(austinMember.disabled).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should skip members that already exist and are active",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Fabia is already in all-hands, Austin is also in it
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            slug: "all-hands",
+            members: [{ memberId: FABIA_MEMBER_ID, role: "admin" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        // Should succeed (skips existing), not fail like the single add does
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        // Fabia's role should NOT have changed since she wasn't disabled
+        const fabiaMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: FABIA_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(fabiaMember.role).toBe("member");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should re-enable disabled members with the requested role",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Disable Austin in all-hands
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: AUSTIN_MEMBER_ID,
+            team: { slug: "all-hands" },
+          },
+          data: { disabled: true, role: "member", subscribed: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            slug: "all-hands",
+            members: [{ memberId: AUSTIN_MEMBER_ID, role: "admin" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const austinMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(austinMember.disabled).toBe(false);
+        expect(austinMember.role).toBe("admin");
+        expect(austinMember.subscribed).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not admin or owner",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            slug: "bruno-only",
+            members: [{ memberId: AUSTIN_MEMBER_ID, role: "member" }],
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to batch add to a public team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public" },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.batchAdd, {
+          args: {
+            slug: "frens",
+            members: [{ memberId: FABIA_MEMBER_ID, role: "member" }],
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot add members to a public team" })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.remove", () => {
+  it.effect(
+    "should disable a team member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno is owner of all-hands, remove Austin
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const removedMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(removedMember.disabled).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not admin or owner",
+    Effect.fn(
+      function* () {
+        // Fabia is not in frens team, cannot remove Austin
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "frens",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when admin tries to remove themselves",
+    Effect.fn(
+      function* () {
+        // Austin is Admin in frens team, tries to remove himself
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "frens",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new NoActionsOnYourselfException({ message: "Cannot remove yourself from team" }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to remove a member from a public team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public" },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "frens",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "Cannot remove a member from a public team" }),
+          ),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reset role to Member when removing an admin",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Austin is Admin in all-hands team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const removedMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(removedMember.disabled).toBe(true);
+        expect(removedMember.role).toBe("member");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to remove the team owner",
+    Effect.fn(
+      function* () {
+        // Bruno is Owner of frens team, Austin (Admin) tries to remove him
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.remove, {
+          args: {
+            teamSlug: "frens",
+            memberId: BRUNO_MEMBER_ID,
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot remove the team owner" })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.updateRole", () => {
+  it.effect(
+    "should update member role",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno is owner, update Austin's role to Member (Austin is currently Admin in all-hands)
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+            role: "member",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const updatedMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(updatedMember.role).toBe("member");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail to change own role",
+    Effect.fn(
+      function* () {
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: BRUNO_MEMBER_ID,
+            role: "member",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NoActionsOnYourselfException({ message: "Cannot change your own role" })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should transfer ownership to another member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno (Owner) transfers ownership to Austin (Admin) in all-hands
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: AUSTIN_MEMBER_ID,
+            role: "owner",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const newOwner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(newOwner.role).toBe("owner");
+
+        const demotedOwner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(demotedOwner.role).toBe("admin");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when non-owner tries to transfer ownership",
+    Effect.fn(
+      function* () {
+        // Austin is Admin in all-hands, tries to make Fabia Owner
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.updateRole, {
+          args: {
+            teamSlug: "all-hands",
+            memberId: FABIA_MEMBER_ID,
+            role: "owner",
+          },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        // Fails because Austin is not the Owner
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.subscribe", () => {
+  it.effect(
+    "should subscribe member to team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno subscribes to all-hands
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.subscribe, {
+          args: {
+            teamSlug: "all-hands",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const subscribedMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(subscribedMember.subscribed).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not a member of the team",
+    Effect.fn(
+      function* () {
+        // Fabia is not in frens team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.subscribe, {
+          args: {
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.unsubscribe", () => {
+  it.effect(
+    "should unsubscribe member from team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // First, let's set Bruno as subscribed
+        yield* db.teamMember.updateMany({
+          where: {
+            memberId: BRUNO_MEMBER_ID,
+            team: { slug: "all-hands" },
+          },
+          data: { subscribed: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.unsubscribe, {
+          args: {
+            teamSlug: "all-hands",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const unsubscribedMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              team: { slug: "all-hands" },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(unsubscribedMember.subscribed).toBe(false);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail if user is not a member of the team",
+    Effect.fn(
+      function* () {
+        // Fabia is not in frens team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.unsubscribe, {
+          args: {
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: FABIA_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: FABIA_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] teamMember.leave", () => {
+  it.effect(
+    "should disable member and preserve subscription when leaving a private team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Austin is Admin in all-hands team (private)
+        yield* db.teamMember.update({
+          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
+          data: { subscribed: true },
+        });
+
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const leftMember = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(leftMember.disabled).toBe(true);
+        expect(leftMember.subscribed).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should transfer ownership to oldest admin when owner leaves",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno is Owner, Austin is Admin in all-hands team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const formerOwner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: BRUNO_MEMBER_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(formerOwner.disabled).toBe(true);
+
+        // Austin (Admin) should be promoted to Owner
+        const newOwner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: AUSTIN_MEMBER_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(newOwner.role).toBe("owner");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should transfer ownership to oldest member when no admins exist",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Demote Austin from Admin to Member so only Members remain
+        // Set Austin's createdAt later than Fabia's so Fabia is the "oldest" member
+        yield* db.teamMember.update({
+          where: { id: ALL_HANDS_ADMIN_TEAM_MEMBER_ID },
+          data: { role: "member", createdAt: new Date(Date.now() + 5000) },
+        });
+
+        // Bruno is Owner, Fabia and Austin are Members
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: ALL_HANDS_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        // Fabia (oldest member by createdAt) should be promoted to Owner
+        const newOwner = yield* db.teamMember
+          .findFirst({
+            where: {
+              memberId: FABIA_MEMBER_ID,
+              teamId: ALL_HANDS_TEAM_ID,
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(newOwner.role).toBe("owner");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should delete team when owner is the sole member",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Bruno is the only member of bruno-only team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: BRUNO_TEAM_ID },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const team = yield* db.team
+          .findFirst({ where: { id: BRUNO_TEAM_ID } })
+          .pipe(Effect.map(Option.fromNullable));
+
+        expect(Option.isNone(team)).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail when trying to leave a public team",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        // Make frens team public first
+        yield* db.team.update({
+          where: { id: FRENS_TEAM_ID },
+          data: { visibility: "public" },
+        });
+
+        // Austin is Admin in frens team
+        const mutatorResult = yield* runMutator(teamMemberClientMutators.leave, {
+          args: { teamId: FRENS_TEAM_ID },
+          ctx: {
+            memberId: AUSTIN_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: AUSTIN_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Cannot leave a public team" })),
+        );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

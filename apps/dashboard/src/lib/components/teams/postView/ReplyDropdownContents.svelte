@@ -6,8 +6,8 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
-  import { mutators, type queries } from "@reintersect/backend/zero";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
+  import { mutators, type queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZero } from "$lib/components/zero";
   import { useCommentSubscription } from "$lib/hooks";

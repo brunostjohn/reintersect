@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { queries } from "@reintersect/backend/zero";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { getSvelteExtensions } from "@reintersect/tiptap/svelte";
+  import { queries } from "@reintersect/zero";
   import { generateHTML, type JSONContent } from "@tiptap/core";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";

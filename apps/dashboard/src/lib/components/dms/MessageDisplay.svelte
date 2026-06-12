@@ -6,7 +6,7 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { mutators, queries } from "@reintersect/backend/zero";
+  import { mutators, queries } from "@reintersect/zero";
   import { IsIdle, useDebounce, watch } from "runed";
   import { onMount } from "svelte";
   import MessageGroup from "$lib/components/dms/MessageGroup.svelte";
