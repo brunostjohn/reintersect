@@ -25,7 +25,7 @@ import { BetterAuthError, DbError } from "@/errors";
 import { scheduleActivation } from "@/marketing/scheduling";
 import { CurrentOrgAndMember, CurrentPaid, PaidMiddlewareLive } from "@/middleware";
 import { MemberRPC } from "@/rpc";
-import { selectUsableSubscription } from "@/schema";
+import { selectUsableSubscription, TokenHashSchema } from "@/schema";
 import { BetterAuth } from "@/services";
 import {
   createFeaturebaseHash,
@@ -475,16 +475,26 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     const { getFile } = yield* S3Service;
     const db = yield* Drizzle;
     const redis = yield* RedisClientService;
+    const cacheKey = `reintersect::{featurebaseTokens}::${user.id}`;
 
-    const featurebaseCached = yield* redis.get(`reintersect::{featurebaseTokens}::${user.id}`).pipe(
+    const featurebaseCached = yield* redis.get(cacheKey).pipe(
       Effect.map(Option.fromNullable),
       Effect.mapError(() => new DbError({ message: "Failed to get featurebase token" })),
     );
 
     if (Option.isSome(featurebaseCached)) {
-      const { hash, token } = yield* Effect.sync(() => JSON.parse(featurebaseCached.value));
+      const cachedToken = yield* Effect.try({
+        catch: (cause) => new DbError({ message: "Failed to parse cached featurebase token", cause }),
+        try: () => JSON.parse(featurebaseCached.value),
+      }).pipe(
+        Effect.flatMap(Schema.decodeUnknown(TokenHashSchema)),
+        Effect.tapError((cause) => Effect.logWarning("Ignoring invalid cached featurebase token", { cause })),
+        Effect.option,
+      );
 
-      return { hash, token };
+      if (Option.isSome(cachedToken)) {
+        return cachedToken.value;
+      }
     }
 
     const prepared = yield* Effect.cached(
@@ -532,7 +542,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
     const hash = yield* createFeaturebaseHash(user.id);
 
     yield* redis
-      .set(`reintersect::{featurebaseTokens}::${user.id}`, JSON.stringify({ hash, token }), {
+      .set(cacheKey, JSON.stringify({ hash, token }), {
         expire: Duration.days(30),
       })
       .pipe(Effect.mapError(() => new DbError({ message: "Failed to set featurebase token" })));
