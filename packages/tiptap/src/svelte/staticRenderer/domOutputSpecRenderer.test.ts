@@ -118,4 +118,11 @@ describe("domOutputSpecToComponent", () => {
       '<span style="font-size: 12px">Text</span>',
     );
   });
+
+  it("serializes void elements without closing tags", () => {
+    expect(domOutputSpecToComponent(["br"])()).toBe("<br>");
+    expect(domOutputSpecToComponent(["img", { src: "/image.png", alt: "Image" }])()).toBe(
+      '<img src="/image.png" alt="Image">',
+    );
+  });
 });

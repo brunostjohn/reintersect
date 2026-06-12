@@ -11,6 +11,22 @@ import {
 
 type DOMOutputSpecChild = DOMOutputSpec | 0;
 
+const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
 const isHTMLAttributes = (value: unknown): value is Record<string, any> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -84,6 +100,10 @@ const renderDOMOutputSpec = (
   } = planRenderSegments(childrenArray);
   const serializedAttrs = htmlAttrsString ? ` ${htmlAttrsString}` : "";
   if (!hasComponent) {
+    if (VOID_ELEMENTS.has(tag) && !fullHtml) {
+      return `<${tag}${serializedAttrs}>`;
+    }
+
     return `<${tag}${serializedAttrs}>${fullHtml}</${tag}>`;
   }
 
