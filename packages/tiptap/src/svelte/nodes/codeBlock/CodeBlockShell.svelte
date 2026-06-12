@@ -1,0 +1,238 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
+  import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
+  import WrapText from "@lucide/svelte/icons/wrap-text";
+  import {
+    AsyncActionButton,
+    Button,
+    cn,
+    IsPhone,
+    ProgressiveBlur,
+    Tooltip,
+    useActionFeedback,
+  } from "@reintersect/ui";
+  import { captureException } from "@sentry/svelte";
+  import { onMount } from "svelte";
+  import LanguageSelect from "./LanguageSelect.svelte";
+  import { CODE_BLOCK_COLLAPSE_LINES, formatLanguageLabel } from "./languages";
+
+  const CODE_BLOCK_WRAP_STORAGE_KEY = "reintersect.tiptap.codeBlock.wrap";
+
+  const readStoredWrapped = () => {
+    try {
+      return localStorage.getItem(CODE_BLOCK_WRAP_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  };
+
+  const writeStoredWrapped = (nextWrapped: boolean) => {
+    try {
+      localStorage.setItem(CODE_BLOCK_WRAP_STORAGE_KEY, nextWrapped ? "true" : "false");
+    } catch {
+      // Ignore unavailable storage; wrapping still works for the current block.
+    }
+  };
+
+  interface Props {
+    language: string | null;
+    lineCount: number;
+    copyText: () => string;
+    /** When provided, the chrome renders a language dropdown; otherwise a static label. */
+    onLanguageChange?: (language: string | null) => void;
+    /** Keeps the block expanded regardless of local state (e.g. cursor inside in edit mode). */
+    forceExpand?: boolean;
+    children: Snippet;
+  }
+
+  const {
+    language,
+    lineCount,
+    copyText,
+    onLanguageChange,
+    forceExpand = false,
+    children,
+  }: Props = $props();
+
+  let isHovering = $state(false);
+  let wrapped = $state(false);
+  let expanded = $state(false);
+  const isPhone = new IsPhone();
+
+  onMount(() => {
+    wrapped = readStoredWrapped();
+  });
+
+  const collapsible = $derived(lineCount > CODE_BLOCK_COLLAPSE_LINES);
+  const collapsed = $derived(collapsible && !(expanded || forceExpand));
+  const showCollapseToggle = $derived(collapsible && expanded && !forceExpand);
+
+  // Entering the block (cursor/selection in edit mode) latches it open: moving
+  // the selection back out must not auto-collapse, only the Collapse pill does.
+  $effect(() => {
+    if (forceExpand) {
+      expanded = true;
+    }
+  });
+
+  const copyFeedback = useActionFeedback(() => ({
+    visible: isHovering || isPhone.current,
+    showFailedState: true,
+    tooltips: {
+      running: "Copying...",
+      completed: "Copied!",
+      idle: "Copy code",
+      failed: "Copy failed. Try again.",
+      toast: "Copied to clipboard",
+    },
+  }));
+
+  const copyCode = async () => {
+    const text = copyText();
+    if (!text) return;
+
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (error) {
+      captureException(error);
+      throw error;
+    }
+  };
+
+  const toggleWrapped = () => {
+    const nextWrapped = !wrapped;
+    wrapped = nextWrapped;
+    writeStoredWrapped(nextWrapped);
+  };
+
+  const collapseFromToolbar = (event: MouseEvent) => {
+    const target = event.currentTarget;
+    if (target instanceof HTMLButtonElement) {
+      target.blur();
+    }
+    expanded = false;
+  };
+</script>
+
+<div
+  class={cn(
+    // whitespace-normal collapses indentation text nodes around the pre, which would otherwise
+    // render as phantom space under ProseMirror's `white-space: pre-wrap` (read-only trees
+    // carry the ProseMirror class too). The pre re-establishes its own white-space via CSS.
+    "group/node-codeblock relative my-4 whitespace-normal",
+    wrapped && "code-block-wrapped",
+  )}
+  role="presentation"
+  onmouseenter={() => (isHovering = true)}
+  onmouseleave={() => (isHovering = false)}
+>
+  <div
+    contenteditable="false"
+    class={cn(
+      "absolute right-3 top-3 z-10 flex flex-row items-center gap-0.5 rounded-xl px-1",
+      "opacity-100 md:opacity-0 md:focus-within:opacity-100 md:group-hover/node-codeblock:opacity-100",
+      "border border-card-foreground/15 bg-primary-foreground text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75",
+    )}
+  >
+    <div
+      class={cn(
+        "overflow-hidden transition-[width,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+        showCollapseToggle ? "w-7 scale-100 opacity-100" : "pointer-events-none w-0 scale-90 opacity-0",
+      )}
+      aria-hidden={!showCollapseToggle}
+    >
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props: _collapseTriggerProps })}
+            <Button
+              {..._collapseTriggerProps}
+              variant="ghost"
+              class="flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+              tabindex={showCollapseToggle ? 0 : -1}
+              aria-label="Collapse code block"
+              onclick={collapseFromToolbar}
+            >
+              <ChevronsDownUp class="size-4" />
+            </Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="bottom">Collapse</Tooltip.Content>
+      </Tooltip.Root>
+    </div>
+    {#if onLanguageChange}
+      <LanguageSelect {language} {onLanguageChange} />
+    {:else}
+      <span class="px-2 text-xs text-muted-foreground">{formatLanguageLabel(language)}</span>
+    {/if}
+    <Tooltip.Root>
+      <Tooltip.Trigger>
+        {#snippet child({ props: _tooltipTriggerProps })}
+          <Button
+            {..._tooltipTriggerProps}
+            variant="ghost"
+            class={cn(
+              "flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground",
+              wrapped && "text-foreground",
+            )}
+            aria-pressed={wrapped}
+            aria-label={wrapped ? "Unwrap code lines" : "Wrap code lines"}
+            onclick={toggleWrapped}
+          >
+            <WrapText class="size-4" />
+          </Button>
+        {/snippet}
+      </Tooltip.Trigger>
+      <Tooltip.Content side="bottom">{wrapped ? "Unwrap lines" : "Wrap lines"}</Tooltip.Content>
+    </Tooltip.Root>
+    <AsyncActionButton feedback={copyFeedback} run={copyCode} aria-label="Copy code">
+      <ClipboardCopy class="size-4" />
+    </AsyncActionButton>
+  </div>
+
+  <div
+    class={cn("code-block-body", collapsed && "code-block-collapsed cursor-pointer")}
+    role="presentation"
+    onmousedown={() => {
+      // Expanding on mouse down lets the same gesture continue into a text selection.
+      if (collapsed) {
+        expanded = true;
+      }
+    }}
+  >
+    {@render children()}
+  </div>
+
+  {#if collapsed}
+    <ProgressiveBlur
+      height="6rem"
+      class="inset-x-1 bottom-1 z-[1] rounded-b-[6px]"
+      blurLevels={[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5]}
+    />
+  {/if}
+
+  {#if collapsible && !forceExpand}
+    <div contenteditable="false" class="absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
+      <Button
+        variant="ghost"
+        class={cn(
+          "flex h-7 items-center gap-1.5 rounded-full border border-card-foreground/10 bg-primary-foreground/90 px-3 text-xs font-normal text-muted-foreground",
+          "shadow-sm backdrop-blur-sm hover:bg-primary-foreground hover:text-muted-foreground dark:backdrop-brightness-75",
+          "opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          "md:opacity-0 md:focus-visible:opacity-100 md:group-hover/node-codeblock:opacity-100",
+        )}
+        aria-label={collapsed ? `Expand code block (${lineCount} lines)` : "Collapse code block"}
+        onclick={() => (expanded = collapsed)}
+      >
+        {#if collapsed}
+          <ChevronDown class="size-3.5" />
+        {:else}
+          <ChevronUp class="size-3.5" />
+        {/if}
+        {collapsed ? `Expand (${lineCount} lines)` : "Collapse"}
+      </Button>
+    </div>
+  {/if}
+</div>

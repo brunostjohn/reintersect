@@ -22,6 +22,7 @@ import * as InputOTP from "$lib/components/ui/input-otp";
 import * as Menubar from "$lib/components/ui/menubar";
 import * as Pagination from "$lib/components/ui/pagination";
 import * as Popover from "$lib/components/ui/popover";
+import { ProgressiveBlur } from "$lib/components/ui/progressive-blur";
 import * as RadioGroup from "$lib/components/ui/radio-group";
 import * as RangeCalendar from "$lib/components/ui/range-calendar";
 import * as Resizable from "$lib/components/ui/resizable";
@@ -80,6 +81,7 @@ export {
   Menubar,
   Pagination,
   Popover,
+  ProgressiveBlur,
   RadioGroup,
   RangeCalendar,
   Resizable,

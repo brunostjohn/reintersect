@@ -1,6 +1,6 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import { createRender } from "@humanspeak/svelte-render";
-import { InteractiveCodeBlock } from "@/svelte/nodes/codeBlock";
+import InteractiveCodeBlock from "@/svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 import { InteractiveFile } from "@/svelte/nodes/file";
 import { InteractiveImage } from "@/svelte/nodes/image";
 

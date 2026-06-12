@@ -1,11 +1,9 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "@/lib/svelte";
-import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { Emoji } from "@tiptap/extension-emoji";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
-import { all, createLowlight } from "lowlight";
 import { toast } from "svelte-sonner";
 import {
   EditorIdExtension,
@@ -22,6 +20,7 @@ import {
   linkWithKeyboardShortcut,
 } from "@/svelte/editor/editorExtensions";
 import { emojiSuggestion } from "@/svelte/editor/suggestions/emoji";
+import { createCodeBlock } from "@/svelte/nodes/codeBlock/extension";
 import {
   FileHandler,
   File as FileNode,
@@ -41,8 +40,6 @@ export interface MessagesPresetConfig {
   shiftEnterIsNewLine?: boolean;
   contexts: Contexts;
 }
-
-const lowlight = createLowlight(all);
 
 export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
   const {
@@ -80,10 +77,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       enableClickSelection: true,
       openOnClick: false,
     }),
-    CodeBlockLowlight.configure({
-      lowlight,
-      defaultLanguage: "typescript",
-    }),
+    createCodeBlock(contexts),
     Typography.configure({}),
     FileNode.configure({ contexts }),
     FilePlaceholder.configure({ contexts }),

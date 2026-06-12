@@ -153,11 +153,37 @@
 }
 
 .tiptapEditor pre {
-  @apply my-4 rounded-lg bg-muted/70 p-4 text-sm leading-[1.6];
+  @apply my-4 overflow-x-auto rounded-lg border border-card-foreground/15 bg-muted/70 p-4 text-sm leading-[1.6];
 }
 
 .tiptapEditor :not(pre) > code {
   @apply rounded-md border border-card-foreground/10 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.875em] font-normal text-primary;
+}
+
+/*
+ * Line-wrap toggle on code blocks (see CodeBlockShell.svelte).
+ * Scoped under .code-block-body so the specificity beats prosemirror-view's
+ * runtime-injected `.ProseMirror pre { white-space: pre-wrap }` rule.
+ */
+.tiptapEditor .code-block-body pre {
+  white-space: pre;
+  /* The shell root owns vertical spacing so its absolute chrome overlays the block background. */
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.tiptapEditor .code-block-wrapped .code-block-body pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/*
+ * Collapsed code blocks clip the pre itself so its border and rounded
+ * corners stay visible at the clipped bottom edge.
+ */
+.tiptapEditor .code-block-collapsed pre {
+  max-height: 30rem;
+  overflow: hidden;
 }
 
 .tiptapEditor hr {

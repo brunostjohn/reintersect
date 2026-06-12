@@ -65,6 +65,20 @@ const extensions = [
 
 The `posts`, `comments`, `messages`, and `title` presets enable `collapseSelectionOnEscape`. `posts`, `comments`, and `messages` also enable `linkWithKeyboardShortcut`.
 
+## Code blocks
+
+Code block UI lives in `@/svelte/nodes/codeBlock` and is shared between edit and read-only modes through `CodeBlockShell.svelte`:
+
+- `CodeBlockView.svelte` is the edit-mode node view registered by the `CodeBlock` extension (`extension.ts`, extends `CodeBlockLowlight`). The chrome includes a searchable language dropdown (`LanguageSelect.svelte`) that persists to the node's `language` attr via `updateAttributes`.
+- `InteractiveCodeBlock.svelte` renders read-only code blocks through the static renderer. It shows the language as a static label (not editable).
+- Both modes get a hover-revealed chrome row (language, line-wrap toggle, copy button) and a collapse system: blocks longer than `CODE_BLOCK_COLLAPSE_LINES` (20) render clamped with a fade-out and an "Expand (N lines)" pill. In edit mode, moving the selection into the block latches it open; it never auto-collapses, only the Collapse pill collapses it. Expansion and wrapping are local UI state, never persisted in the document.
+- The shared lowlight instance and `isLanguageRegistered` live in `lowlight.ts`. Unregistered languages (e.g. `svelte`) keep their attr value and fall back to `highlightAuto`.
+- Presets use `createCodeBlock(contexts)` instead of configuring `CodeBlockLowlight` directly.
+
+### Paste detection
+
+Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tiptap/extension-code-block`: pastes carrying the `vscode-editor-data` clipboard flavor (VS Code, Cursor) become a code block with the source buffer's language mode stored verbatim in the `language` attr. Modes without an hljs grammar (e.g. `svelte`) fall back to `highlightAuto` for rendering.
+
 ## Zero integration (svelte entry only)
 
 `@reintersect/zero` and `@reintersect/zero-svelte` are peer dependencies consumed exclusively inside `src/svelte/**`. The `isomorphic`, `server`, `utils`, and `react-native` entrypoints must stay Zero-free because backend and worker code import them.

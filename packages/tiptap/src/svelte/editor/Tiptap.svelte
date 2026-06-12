@@ -11,6 +11,7 @@
   import BubbleMenuWrapper from "@/svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "@/svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
   import { tiptapContentClass } from "@/svelte/tiptapContentClass";
+  import "../staticRenderer/tiptap.css";
   import { getSvelteExtensions } from "./extensions";
   import { splitter } from "./stateOriginSplitter.svelte";
 
