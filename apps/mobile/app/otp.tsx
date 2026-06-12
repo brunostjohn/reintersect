@@ -59,7 +59,7 @@ export default function OTP() {
         throw sessionError;
       }
 
-      if (!(sessionData.user.firstName && sessionData.user.lastName)) {
+      if (!(sessionData?.user.firstName && sessionData?.user.lastName)) {
         router.push("/onboarding");
         return;
       }
@@ -70,11 +70,11 @@ export default function OTP() {
         throw orgsError;
       }
 
-      if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
+      if (orgs?.length === 0 && !(sessionData?.user.firstName && sessionData?.user.lastName)) {
         router.push("/onboarding");
       }
 
-      if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
+      if (orgs?.length === 0 && sessionData?.user.firstName && sessionData?.user.lastName) {
         router.push("/onboarding");
         return;
       }

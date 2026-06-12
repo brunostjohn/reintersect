@@ -286,7 +286,7 @@ catalog:
   y-protocols: ^1.0.6
   yjs: ^13.6.23
   yup: 1.7.1
-  zod: 3.25.76
+  zod: 4.4.3
   "storybook-dark-mode": "5.0.0"
   "@storybook/addon-svelte-csf": "5.1.2"
   "@floating-ui/dom": "^1.7.6"

@@ -56,6 +56,8 @@
 
 <svelte:head> <title>{titleStore.title}</title> </svelte:head>
 
+<div class="fixed inset-x-0 top-0 z-50 hidden h-10 desktop:block desktop:drag"></div>
+
 {#if redirectChecked}
   {@render children()}
 {:else}

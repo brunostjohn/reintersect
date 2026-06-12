@@ -19,7 +19,7 @@
   import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
   import { eq, InviteRPCClient } from "$lib/effect";
   import { useTitle } from "$lib/hooks";
-  import { dev } from "$lib/utils";
+  import { dev, leaveAppForUrl } from "$lib/utils";
 
   interface Props {
     class?: string;
@@ -157,7 +157,7 @@
       {
         onResponse: ({ response }: { response: Response }) => {
           if (response.redirected && response.status === 302 && response.headers.get("Location")) {
-            window.location.href = response.headers.get("Location") ?? "";
+            void leaveAppForUrl(response.headers.get("Location") ?? "");
           }
         },
       },

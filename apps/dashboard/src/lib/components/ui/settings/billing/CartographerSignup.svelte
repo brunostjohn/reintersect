@@ -5,6 +5,7 @@
   import { Button, Card, Tabs } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
+  import { platform } from "@todesktop/client-core";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -12,6 +13,7 @@
   import { LogoOnly, OrgAvatarWrapper } from "$lib/components";
   import { createAuthQuery } from "$lib/components/authQuery";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
+  import { useIsDesktop } from "$lib/hooks";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -28,6 +30,11 @@
   }
 
   const { cancelPath, successPath, intro, showWorkspaceSwitch = false }: Props = $props();
+
+  // In the desktop app Stripe Checkout must open in the system browser —
+  // paying inside a frameless webview loses password-manager/Apple Pay
+  // affordances and strands the window if the user bails.
+  const isDesktop = useIsDesktop();
 
   let value = $state("annual");
   const annual = $derived(value === "annual");
@@ -59,18 +66,25 @@
 
     const orgId = data?.organizationId;
 
-    const { error } = await auth.subscription.upgrade({
+    const { data: checkout, error } = await auth.subscription.upgrade({
       plan: "cartographer",
       referenceId: orgId,
       customerType: "organization",
       annual,
       successUrl: `${window.location.origin}${successPath}`,
       cancelUrl: `${window.location.origin}${cancelPath}`,
+      disableRedirect: isDesktop.current,
     });
 
     if (error) {
       captureException(error);
       toast.error("Failed to subscribe. Please try again.");
+      return;
+    }
+
+    if (isDesktop.current && checkout?.url) {
+      await platform.os.openURL(checkout.url);
+      toast.info("Finish checking out in your browser, then come back here.");
     }
   };
 

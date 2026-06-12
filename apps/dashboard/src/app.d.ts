@@ -1,8 +1,6 @@
 /// <reference types="vite-plugin-pwa/info" />
 import "vite-plugin-pwa/pwa-assets";
 
-import type { ElectronAuth, electronAPI } from "@reintersect/desktop";
-
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 interface FeaturebaseCompany {
@@ -50,18 +48,11 @@ type FeaturebaseOptionsByType = {
 type FeaturebaseErrCallback = (err?: Error) => void;
 
 declare global {
-  var RE_IN_DESKTOP_ENV: string;
-  var reiDesktop: {
-    onRequestNavigate: (callback: (url: string) => void) => () => void;
-  };
   function Featurebase(
     type: FeaturebaseType,
     option?: FeaturebaseOptionsByType[FeaturebaseType],
     errCallback?: FeaturebaseErrCallback,
   ): void;
-  var electron: electronAPI | undefined;
-
-  interface Window extends ElectronAuth {}
 
   namespace App {
     // interface Error {}

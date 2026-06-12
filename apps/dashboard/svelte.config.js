@@ -32,6 +32,8 @@ const config = {
       config: (c) => {
         c.extends = ["../../../tsconfig.json", "@reintersect/typescript-config/base.json"];
 
+        c.disableSizeLimit = true;
+
         c.compilerOptions.types = [];
 
         c.compilerOptions.composite = true;

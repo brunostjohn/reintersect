@@ -1,5 +1,10 @@
+/// <reference types="better-auth/client" />
+/// <reference types="zod/v4" />
+/// <reference types="better-call" />
+/// <reference types="@better-auth/sso" />
+/// <reference types="@better-auth/stripe" />
+
 import type { Auth } from "@reintersect/backend/auth";
-import type { AccessControl } from "better-auth/plugins";
 import { expoClient } from "@better-auth/expo/client";
 import { stripeClient } from "@better-auth/stripe/client";
 import { API_URL } from "@lib/constants";
@@ -25,7 +30,7 @@ export const auth = createAuthClient({
     }),
     emailOTPClient(),
     organizationClient({
-      ac: ac as AccessControl,
+      ac,
       roles: {
         admin: adminRole,
         member: memberRole,

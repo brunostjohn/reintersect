@@ -1,7 +1,9 @@
 import { captureException } from "@sentry/sveltekit";
+import { platform } from "@todesktop/client-core";
 import { toast } from "svelte-sonner";
 import { dev as svelteDev } from "$app/environment";
 import { API_URL } from "$lib/constants";
+import { useIsDesktop } from "$lib/hooks/useIsDesktop.svelte";
 
 export const dev = !!(svelteDev || import.meta.env.VITE_PLAYWRIGHT);
 
@@ -59,3 +61,29 @@ export const getRedirectUrl = (type: string, id: string) => {
 
 export const testIdProps = (testId: string) =>
   import.meta.env.VITE_PLAYWRIGHT ? { "data-testid": testId } : {};
+
+/**
+ * Leave the SPA for an external http(s) destination. On the web this navigates
+ * the current tab; in the desktop app it opens the system browser instead —
+ * same-frame navigation would strand the frameless window outside the app with
+ * no chrome to get back.
+ */
+export const leaveAppForUrl = async (url: string) => {
+  if (useIsDesktop().current) {
+    await platform.os.openURL(url);
+    return;
+  }
+
+  window.location.href = url;
+};
+
+export const getUrl = (href: string | null | undefined, base?: string) => {
+  if (!href) return null;
+
+  try {
+    const url = new URL(href, base);
+    return url;
+  } catch {
+    return null;
+  }
+};

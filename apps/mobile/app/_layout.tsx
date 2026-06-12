@@ -74,7 +74,7 @@ function RootLayout() {
       queryFn: async () => {
         const subs = (await auth.subscription.list({
           query: {
-            referenceId: activeOrganizationId,
+            referenceId: activeOrganizationId ?? undefined,
             customerType: "organization",
           },
 

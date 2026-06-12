@@ -26,40 +26,32 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
-  import { mutators, queries } from "@reintersect/zero";
-  import { app } from "@todesktop/client-core";
+  import { mutators, type queries } from "@reintersect/zero";
+  import { app, nativeWindow, platform } from "@todesktop/client-core";
   import { IsIdle } from "runed";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
-  import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { DASHBOARD_URL } from "$lib/constants";
-  import { desktop } from "$lib/desktopClient";
-  import { useIsDesktop, useWindowFocus } from "$lib/hooks";
-  import { dev } from "$lib/utils";
-
-  const notificationsQuery = useZeroQuery(() =>
-    queries.notifications.paginated({
-      isRead: false,
-      isArchived: false,
-      dir: "backward",
-      limit: 100,
-    }),
-  );
-  const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
+  import { useZero } from "$lib/components/zero";
+  import { useIsDesktop, useUnreadCounts, useWindowFocus } from "$lib/hooks";
 
   const isDesktop = useIsDesktop();
+  const unread = useUnreadCounts();
 
   $effect(() => {
-    if (!isDesktop.current || unreadCount === undefined) return;
+    if (!isDesktop.current) return;
 
-    app.setBadgeCount(unreadCount);
+    void app.setBadgeCount(unread.total);
+  });
+
+  onDestroy(() => {
+    if (isDesktop.current) void app.setBadgeCount(0);
   });
 
   const focus = useWindowFocus();
   const z = useZero();
-  const isIdle = new IsIdle({ timeout: 1000 });
+  const isIdle = new IsIdle({ timeout: 60_000 });
 
   const sendLocalNotification = (notification: NotificationType) => {
     toast.custom(GlobalNotificationDisplay, {
@@ -77,9 +69,23 @@
     });
   };
 
+  // redirectUrl is built from the backend's app URL, which can diverge from the
+  // origin we're running on (dev, preview) — resolve it down to an SPA path.
+  const toAppPath = (url: string | null | undefined) => {
+    if (!url) return "/";
+    try {
+      const parsed = new URL(url, window.location.origin);
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return "/";
+    }
+  };
+
   const sendSystemNotification = (notification: NotificationType) => {
     if (!("Notification" in window)) return;
-    if (Notification.permission !== "granted") return;
+    // ToDesktop delivers HTML5 notifications natively without a permission grant,
+    // and the permission prompt is never shown on desktop (see NotificationsList).
+    if (!isDesktop.current && Notification.permission !== "granted") return;
 
     const notif = new Notification(notification.subject ?? "", {
       body: notification.body,
@@ -89,24 +95,27 @@
 
     notif.onclick = () => {
       z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
-      // eslint-disable-next-line svelte/no-navigation-without-resolve
-      goto(notification.redirectUrl?.replace(DASHBOARD_URL, "") ?? "/");
+      // Raise the window first — otherwise the navigation happens invisibly
+      // behind whatever app the user is currently in.
+      if (isDesktop.current) void app.focus({ steal: true });
+      goto(toAppPath(notification.redirectUrl));
     };
   };
 
-  const sendDesktopNotification = async (notification: NotificationType) => {
-    await desktop.notify(notification);
+  const requestAttention = () => {
+    if (!isDesktop.current) return;
+
+    if (platform.os.getOSPlatform() === "darwin") {
+      void app.dock.bounce("informational");
+    } else {
+      void nativeWindow.flashFrame({}, true);
+    }
   };
 
   const weDoneGotANotification = (notification: NotificationType) => {
-    // we can just use web notifs and todekstop will deal with it for us
-    // if (isDesktop.current) {
-    //   await sendDesktopNotification(notification);
-    //   return;
-    // }
-
     if (!focus.value || isIdle.current) {
       sendSystemNotification(notification);
+      if (!focus.value) requestAttention();
       return;
     }
 
@@ -121,8 +130,6 @@
     const off = events.subscribe((event) => {
       const [res] = Result.getOrElse(event, () => null) ?? [];
       if (!res) return;
-
-      if (dev) console.log("NEW NOTIFY EVENT!", res);
 
       weDoneGotANotification(res as NotificationType);
 

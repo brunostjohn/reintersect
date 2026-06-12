@@ -21,6 +21,7 @@
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import { DevToolsScreen } from "$lib/devtools";
+  import { useIsDesktop } from "$lib/hooks";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { dev } from "$lib/utils";
@@ -36,6 +37,51 @@
   createHotkey("Shift+N", () => {
     composerState.openFrom({ entrypoint: "keyboard_shortcut" });
   });
+
+  const isDesktop = useIsDesktop();
+
+  createHotkey(
+    "Mod+,",
+    () => {
+      void goto(resolve("/settings"));
+    },
+    () => ({
+      enabled: isDesktop.current,
+    }),
+  );
+
+  createHotkey(
+    "Mod+[",
+    () => {
+      history.back();
+    },
+    () => ({
+      enabled: isDesktop.current,
+    }),
+  );
+
+  createHotkey(
+    "Mod+]",
+    () => {
+      history.forward();
+    },
+    () => ({
+      enabled: isDesktop.current,
+    }),
+  );
+
+  // Mouse back/forward buttons aren't wired up by Electron either.
+  const handleMouseNavButtons = (event: MouseEvent) => {
+    if (!isDesktop.current) return;
+
+    if (event.button === 3) {
+      event.preventDefault();
+      history.back();
+    } else if (event.button === 4) {
+      event.preventDefault();
+      history.forward();
+    }
+  };
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
   const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
@@ -126,6 +172,8 @@
   };
 </script>
 
+<svelte:window onmouseup={handleMouseNavButtons} />
+
 <AuthGuard>
   <ZeroInit>
     <UploadProvider>
@@ -152,13 +200,12 @@
         <Sidebar.Inset
           class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
         >
-          <!-- <AppHeader /> -->
           <div
             class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background desktop:!bg-transparent desktop:lg:p-4 desktop:lg:pl-0 desktop:drag"
           >
             <div
               class={cn(
-                "absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background/95 backdrop-blur-md transition-[opacity,transform] duration-200 ease-out lg:hidden desktop:pt-4 desktop:drag",
+                "absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background/95 backdrop-blur-md transition-[opacity,transform] duration-200 ease-out lg:hidden desktop:pt-4 desktop:drag desktop:not-selectable",
                 topbarHidden
                   ? "pointer-events-none -translate-y-full opacity-0"
                   : "translate-y-0 opacity-100"

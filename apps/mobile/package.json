@@ -27,6 +27,7 @@
     "react-native": "catalog:react-native"
   },
   "devDependencies": {
+    "zod": "catalog:",
     "@reintersect/ui-react-native": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@better-auth/api-key": "catalog:",

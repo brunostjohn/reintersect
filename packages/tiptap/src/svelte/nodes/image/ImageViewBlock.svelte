@@ -81,8 +81,10 @@
     a.click();
   };
 
-  const onCopy = () => editor.commands.copyImage({ src: node.attrs.src });
-  const onCopyLink = () => editor.commands.copyLink({ src: node.attrs.src });
+  // Uploaded images store a bare file id in node.attrs.src — copying needs the
+  // resolved asset URL the <img> actually renders, not the raw id.
+  const onCopy = () => imageSrc && editor.commands.copyImage({ src: imageSrc });
+  const onCopyLink = () => imageSrc && editor.commands.copyLink({ src: imageSrc });
   const onRemoveImg = () =>
     editor.commands.command(({ tr, dispatch }) => {
       const { selection } = tr;

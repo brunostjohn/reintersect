@@ -34,7 +34,7 @@
 
 <Sidebar.Root
   class="h-full desktop:border-none"
-  sidebarClass="bg-background desktop:bg-transparent desktop:pt-6 desktop:drag desktop:!border-none desktop:!border-transparent"
+  sidebarClass="bg-background desktop:bg-transparent desktop:lg:pt-8 desktop:drag desktop:not-selectable desktop:!border-none desktop:!border-transparent"
 >
   <Sidebar.Content class="desktop:drag">
     <button

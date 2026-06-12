@@ -19,6 +19,7 @@ export * from "./useTippy.svelte";
 export * from "./useTitleOverride.svelte";
 export * from "./useTyping.svelte";
 export * from "./useUnreadComments.svelte";
+export * from "./useUnreadCounts.svelte";
 export * from "./useWindowFocus.svelte";
 export * from "./useZeroVirtualizer";
 export * from "./zeroOffline.svelte";

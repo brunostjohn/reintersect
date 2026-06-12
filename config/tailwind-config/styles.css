@@ -75,3 +75,32 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Native-feel adjustments for the ToDesktop wrapper. html.todesktop is added
+   by ToDesktop's preload; body.re-in-desktop-env covers the legacy shell. */
+@layer base {
+  html.todesktop ::-webkit-scrollbar,
+  body.re-in-desktop-env ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background-color: transparent;
+  }
+
+  html.todesktop ::-webkit-scrollbar-thumb,
+  body.re-in-desktop-env ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    background-color: hsl(var(--muted-foreground) / 0.3);
+  }
+
+  html.todesktop ::-webkit-scrollbar-thumb:hover,
+  body.re-in-desktop-env ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+  }
+
+  html.todesktop ::-webkit-scrollbar-corner,
+  body.re-in-desktop-env ::-webkit-scrollbar-corner {
+    background-color: transparent;
+  }
+}

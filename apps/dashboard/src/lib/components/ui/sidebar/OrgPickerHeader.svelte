@@ -6,6 +6,7 @@
   import { Button, cn, Dropdown, IsTabletOrBelow, Sidebar, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
+  import { formatForDisplay } from "@tanstack/svelte-hotkeys";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
@@ -161,7 +162,7 @@
         onclick={openComposer}
       >
         New Conversation
-        <span class="text-xs text-muted-foreground">{optionOrAlt}+N</span>
+        <span class="text-xs text-muted-foreground">{formatForDisplay("Shift+N")}</span>
       </Button>
       <Button
         variant="secondary"

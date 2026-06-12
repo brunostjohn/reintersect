@@ -7,7 +7,6 @@
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { platform } from "@todesktop/client-core";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -16,8 +15,10 @@
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import { useIsDesktop } from "$lib/hooks";
   import { wrapApollo } from "$lib/utils";
 
+  const isDesktop = useIsDesktop();
   const qc = useQueryClient();
   const z = useZero();
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
@@ -88,7 +89,7 @@
     <Dropdown.Content
       class={cn(
         "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg desktop:no-drag",
-        globalThis.RE_IN_DESKTOP_ENV || platform.todesktop.isDesktopApp() ? "" : "bg-opacity-50 backdrop-blur-lg"
+        isDesktop.current ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
       align="end"
       sideOffset={4}

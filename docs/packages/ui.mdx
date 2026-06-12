@@ -25,9 +25,32 @@ The root exports `components`, `hooks`, and `utils`.
 
 ### Hooks
 
-`src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useSkeleton`, `useTimestamp`, and `createReactiveContext` types.
+`src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
 
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
+
+### Timer hooks
+
+`useTimeout` and `useInterval` wrap `setTimeout` / `setInterval` with automatic cleanup. Both take a thunk of options (`time` as an Effect `Duration.Duration`, `execute` callback, optional `autoStart`) and return a store with `start()`, `stop()`, `restart()`, `trigger()`, and a reactive `isActive` getter. Timers are armed manually via `start()` unless `autoStart: true` is passed. Changing `time` reactively while active restarts the timer with the new duration. An infinite `time` keeps the timer armed but never fires. `useInterval` additionally accepts `fireImmediately` to invoke `execute` at the moment the interval is (re)armed.
+
+```svelte
+<script lang="ts">
+  import { Duration } from "effect";
+  import { useTimeout } from "@reintersect/ui";
+
+  const dismissTimer = useTimeout(() => ({
+    time: Duration.seconds(3),
+    execute: () => dismiss(),
+  }));
+</script>
+
+<button onclick={() => dismissTimer.start()}>Dismiss soon</button>
+{#if dismissTimer.isActive}
+  <button onclick={() => dismissTimer.stop()}>Keep open</button>
+{/if}
+```
+
+`useFnWithDelayedExecution` composes `useTimeout` for do-now/undo-later pairs (for example bouncing the dock and unbouncing it after a delay). Its options take `time`, `execute` (runs synchronously on every `run()`), and `executeDelayed` (runs once `time` elapses since the most recent `run()`). The store exposes `run()`, `stop()`, `trigger()`, and a reactive `isPending` getter; repeated `run()` calls reset the countdown.
 
 It also exports responsive media-query helpers:
 

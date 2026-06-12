@@ -112,14 +112,25 @@ const config = {
   plugins: [
     tailwindcssAnimate,
     plugin(({ addVariant }) => {
-      addVariant("desktop", "body.re-in-desktop-env &");
+      // html.todesktop is added by ToDesktop's preload before any page script runs;
+      // body.re-in-desktop-env is kept as a JS-set fallback for the legacy Electron shell.
+      addVariant("desktop", [
+        "html.todesktop &",
+        "body.re-in-desktop-env &",
+        "body.re-in-desktop-env&",
+      ]);
+      addVariant("desktop-mac", "html.todesktop-platform-darwin &");
+      addVariant("desktop-windows", "html.todesktop-platform-win32 &");
+      addVariant("desktop-linux", "html.todesktop-platform-linux &");
     }),
     plugin(({ addUtilities }) => {
       addUtilities({
         ".no-drag": {
           "app-region": "no-drag",
+          "-webkit-app-region": "no-drag",
         },
         ".drag": {
+          "app-region": "drag",
           "-webkit-app-region": "drag",
         },
         ".not-selectable": {

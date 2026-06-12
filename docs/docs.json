@@ -60,6 +60,7 @@
               "apps/dashboard",
               "apps/background-jobs",
               "apps/mobile",
+              "apps/desktop-todesktop",
               "apps/desktop",
               "apps/mcp",
               "apps/landing",

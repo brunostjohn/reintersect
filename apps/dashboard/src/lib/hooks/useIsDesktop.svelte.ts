@@ -1,25 +1,19 @@
 import { platform } from "@todesktop/client-core";
-import { onMount } from "svelte";
+
+// window.todesktop is injected by ToDesktop's preload before page scripts run,
+// so detection is synchronous. This is the ONLY place that may call
+// platform.todesktop directly — everything else goes through useIsDesktop.
+// The dormant legacy Electron shell (apps/desktop) is intentionally not
+// detected; it behaves like the web app.
+const isDesktopEnv = typeof window !== "undefined" && platform.todesktop.isDesktopApp();
 
 class UseIsDesktopStore {
-  #isDesktop = $state(false);
-
-  constructor() {
-    onMount(() => {
-      const timeoutId = setTimeout(() => {
-        if (globalThis.RE_IN_DESKTOP_ENV || platform.todesktop.isDesktopApp()) {
-          this.#isDesktop = true;
-        }
-      }, 500);
-
-      return () => clearTimeout(timeoutId);
-    });
-  }
-
   get current() {
-    return this.#isDesktop;
+    return isDesktopEnv;
   }
 }
 
+const store = new UseIsDesktopStore();
+
 export type DesktopStore = UseIsDesktopStore;
-export const useIsDesktop = () => new UseIsDesktopStore();
+export const useIsDesktop = () => store;

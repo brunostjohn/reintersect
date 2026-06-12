@@ -57,7 +57,6 @@
     "@effect/platform": "catalog:",
     "@effect/platform-browser": "catalog:",
     "@effect/rpc": "catalog:",
-    "@egoist/tipc": "catalog:",
     "@electron-toolkit/preload": "^3.0.2",
     "@elysiajs/eden": "catalog:",
     "@emoji-mart/data": "catalog:",
