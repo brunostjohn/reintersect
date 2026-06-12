@@ -1,4 +1,17 @@
+import type { Editor } from "@tiptap/core";
 import { computePosition, flip, offset, shift, type VirtualElement } from "@floating-ui/dom";
+
+/**
+ * Where to append floating suggestion menus (slash, emoji, mention).
+ *
+ * Modal dialogs (bits-ui) intercept pointer events outside their subtree, so a
+ * menu appended to document.body is unclickable when the editor lives inside a
+ * modal (e.g. the Composer). Appending to the nearest dialog keeps the menu
+ * interactive there, while non-modal editors keep the document.body behavior.
+ * Same approach as the bubble menus in Tiptap.svelte.
+ */
+export const getSuggestionAppendTarget = (editor: Editor): HTMLElement =>
+  editor.view.dom.closest<HTMLElement>('[role="dialog"]') ?? document.body;
 
 export const fallbackClientRect = (): DOMRect =>
   ({

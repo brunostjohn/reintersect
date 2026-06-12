@@ -64,36 +64,41 @@
     }
   };
 
+  const selectActive = () => {
+    if (items.length === 0) {
+      onNoResultsSelect();
+    } else {
+      runCommand(activeIndex ?? 0);
+    }
+  };
+
   let hotkeyHandled = false;
   const markHandled = () => {
     hotkeyHandled = true;
   };
 
-  const suggestionHotkeys = createMultiHotkeyHandler(
-    {
-      ArrowDown: () => {
-        markHandled();
-        selectNext();
-      },
-      ArrowUp: () => {
-        markHandled();
-        selectPrevious();
-      },
-      Enter: () => {
-        markHandled();
-        if (items.length === 0) {
-          onNoResultsSelect();
-        } else {
-          runCommand(activeIndex ?? 0);
-        }
-      },
-      Escape: () => {
-        markHandled();
-        onNoResultsSelect();
-      },
+  const suggestionHotkeys = createMultiHotkeyHandler({
+    ArrowDown: () => {
+      markHandled();
+      selectNext();
     },
-    { ignoreInputs: false },
-  );
+    ArrowUp: () => {
+      markHandled();
+      selectPrevious();
+    },
+    Enter: () => {
+      markHandled();
+      selectActive();
+    },
+    Tab: () => {
+      markHandled();
+      selectActive();
+    },
+    Escape: () => {
+      markHandled();
+      onNoResultsSelect();
+    },
+  });
 
   export const onKeyDown = ({ event }: SuggestionKeyDownProps) => {
     hotkeyHandled = false;

@@ -7,7 +7,11 @@ import { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
 import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
-import { fallbackClientRect, updateFloatingPosition } from "../floatingPosition";
+import {
+  fallbackClientRect,
+  getSuggestionAppendTarget,
+  updateFloatingPosition,
+} from "../floatingPosition";
 import EmojiList from "./EmojiList.svelte";
 
 export const emojiFrecency = new Frecency({
@@ -53,7 +57,7 @@ export const emojiSuggestion = {
         container = document.createElement("div");
         container.style.position = "fixed";
         container.style.width = "max-content";
-        document.body.appendChild(container);
+        getSuggestionAppendTarget(editor).appendChild(container);
 
         renderer = new SvelteRenderer(EmojiList, {
           props: {

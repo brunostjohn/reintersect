@@ -4,7 +4,11 @@ import { type Editor, Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
 import Fuse from "fuse.js";
 import { SvelteRenderer } from "@/svelte/SvelteRenderer.svelte";
-import { fallbackClientRect, updateFloatingPosition } from "../floatingPosition";
+import {
+  fallbackClientRect,
+  getSuggestionAppendTarget,
+  updateFloatingPosition,
+} from "../floatingPosition";
 import { blocks } from "./blocks";
 import SlashMenu from "./SlashMenu.svelte";
 
@@ -72,7 +76,7 @@ export const SlashCommandExtension = Extension.create({
               container = document.createElement("div");
               container.style.position = "fixed";
               container.style.width = "max-content";
-              document.body.appendChild(container);
+              getSuggestionAppendTarget(editor).appendChild(container);
 
               renderer = new SvelteRenderer(SlashMenu, {
                 element: container,

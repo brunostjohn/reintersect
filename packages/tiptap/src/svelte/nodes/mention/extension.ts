@@ -4,6 +4,7 @@ import { type Editor, posToDOMRect } from "@tiptap/core";
 import { Mention as MentionBase } from "@/isomorphic";
 import { createSvelteNode } from "@/lib/svelte";
 import { SvelteRenderer } from "@/lib/svelte/svelteRenderer.svelte";
+import { getSuggestionAppendTarget } from "@/svelte/editor/suggestions/floatingPosition";
 import Suggestion from "@/svelte/nodes/mention/Suggestion.svelte";
 import MentionComponent from "./Component.svelte";
 
@@ -52,7 +53,7 @@ export const Mention = createSvelteNode(MentionBase)({
 
             element.style.position = "absolute";
 
-            document.body.appendChild(element);
+            getSuggestionAppendTarget(props.editor).appendChild(element);
 
             updatePosition(props.editor, element);
           },
