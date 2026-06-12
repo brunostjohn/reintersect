@@ -48,6 +48,7 @@
     isActive={page.url.pathname === `/people/${id}`}
     onclick={handleSelectPerson}
     {...testIdProps("personButton")}
+    class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
   >
     <AvatarWrapper memberId={id} class="size-4" />
     <p>{firstName} {lastName}</p>

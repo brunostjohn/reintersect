@@ -122,6 +122,14 @@ const config = {
         ".drag": {
           "-webkit-app-region": "drag",
         },
+        ".not-selectable": {
+          "user-select": "none",
+          "-webkit-user-select": "none",
+        },
+        ".selectable": {
+          "user-select": "text",
+          "-webkit-user-select": "text",
+        },
       });
     }),
   ],

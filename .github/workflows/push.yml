@@ -621,139 +621,139 @@ jobs:
           environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
           release: ${{ env.COMMIT_SHORT_SHA }}
 
-  build-publish-desktop:
-    name: Build and Publish Desktop App 💻
-    needs: optimize_ci
-    if: needs.optimize_ci.outputs.skip == 'false'
-    # needs: [deploy-monorepo]
-    # if: ${{ needs.deploy-monorepo.result == 'success' }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          [
-            blacksmith-32vcpu-windows-2025,
-            blacksmith-6vcpu-macos-latest,
-            blacksmith-32vcpu-ubuntu-2404,
-          ]
-        include:
-          - os: blacksmith-32vcpu-windows-2025
-            platform: win32
-          - os: blacksmith-6vcpu-macos-latest
-            platform: darwin
-          - os: blacksmith-32vcpu-ubuntu-2404
-            platform: linux
-    steps:
-      - uses: actions/checkout@v6
-        name: Checkout 🔍
-      - name: Set up pnpm 📦
-        uses: pnpm/action-setup@v6.0.8
-      - name: Install Node 🌍
-        uses: actions/setup-node@v6
-        with:
-          node-version: "24.2.0"
-          cache: "pnpm"
-      - name: Install node-gyp
-        run: |
-          npm install -g node-gyp
-      - uses: oven-sh/setup-bun@v2
-        name: Install Bun 🍯
-        with:
-          bun-version: "1.3.12"
-      - name: Install dependencies 📦
-        run: pnpm install
-      - name: Install Apple codesigning certificate 🔑
-        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
-          P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+  # build-publish-desktop:
+  #   name: Build and Publish Desktop App 💻
+  #   needs: optimize_ci
+  #   if: needs.optimize_ci.outputs.skip == 'false'
+  #   # needs: [deploy-monorepo]
+  #   # if: ${{ needs.deploy-monorepo.result == 'success' }}
+  #   runs-on: ${{ matrix.os }}
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       os:
+  #         [
+  #           blacksmith-32vcpu-windows-2025,
+  #           blacksmith-6vcpu-macos-latest,
+  #           blacksmith-32vcpu-ubuntu-2404,
+  #         ]
+  #       include:
+  #         - os: blacksmith-32vcpu-windows-2025
+  #           platform: win32
+  #         - os: blacksmith-6vcpu-macos-latest
+  #           platform: darwin
+  #         - os: blacksmith-32vcpu-ubuntu-2404
+  #           platform: linux
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       name: Checkout 🔍
+  #     - name: Set up pnpm 📦
+  #       uses: pnpm/action-setup@v6.0.8
+  #     - name: Install Node 🌍
+  #       uses: actions/setup-node@v6
+  #       with:
+  #         node-version: "24.2.0"
+  #         cache: "pnpm"
+  #     - name: Install node-gyp
+  #       run: |
+  #         npm install -g node-gyp
+  #     - uses: oven-sh/setup-bun@v2
+  #       name: Install Bun 🍯
+  #       with:
+  #         bun-version: "1.3.12"
+  #     - name: Install dependencies 📦
+  #       run: pnpm install
+  #     - name: Install Apple codesigning certificate 🔑
+  #       if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
+  #       env:
+  #         BUILD_CERTIFICATE_BASE64: ${{ secrets.APPLE_CODESIGN_CERT_BASE64 }}
+  #         P12_PASSWORD: ${{ secrets.APPLE_CODESIGN_CERT_PASSWORD }}
+  #         KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+  #       run: |
+  #         CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
+  #         KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
 
-          # import certificate and provisioning profile from secrets
-          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
+  #         # import certificate and provisioning profile from secrets
+  #         echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
 
-          # create temporary keychain
-          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+  #         # create temporary keychain
+  #         security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
+  #         security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
+  #         security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
 
-          # import certificate to keychain
-          security import $CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security list-keychain -d user -s $KEYCHAIN_PATH
-      - name: Publish to S3 - Windows 🪟
-        run: |
-          $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
-          $env:NODE_OPTIONS = "--max_old_space_size=4096"
-          pnpm turbo run publish --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
-        env:
-          APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
-          APP_RELEASE_TYPE: prod
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          TURBO_TELEMETRY_DISABLED: 1
-          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
-          DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
-      - name: Publish to S3 - MacOS Universal 🍎
-        run: |
-          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
-          export NODE_OPTIONS="--max_old_space_size=4096"
-          pnpm turbo run publish:macos --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
-        env:
-          APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
-          CODESIGN_ME_DADDY: 1
-          NOTARIZE_ME_DADDY: 1
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_RELEASE_TYPE: prod
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          TURBO_TELEMETRY_DISABLED: 1
-          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
-          DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
-      - name: Cache Flatpak dependencies 💾
-        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
-        uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: elfutils flatpak flatpak-builder
-          version: 1.0
-      - name: Publish to S3 - Linux x64 🐧
-        run: |
-          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
-          export NODE_OPTIONS="--max_old_space_size=4096"
-          pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
-        if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
-        env:
-          APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
-          APP_RELEASE_TYPE: prod
-          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
-          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
-          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          TURBO_TELEMETRY_DISABLED: 1
-          APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
-          DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
-      - name: Clean up keychain 🧹
-        if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
-        run: |
-          security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
+  #         # import certificate to keychain
+  #         security import $CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+  #         security list-keychain -d user -s $KEYCHAIN_PATH
+  #     - name: Publish to S3 - Windows 🪟
+  #       run: |
+  #         $env:INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$env:INFISICAL_CLIENT_ID --client-secret=$env:INFISICAL_CLIENT_SECRET --silent --plain)
+  #         $env:NODE_OPTIONS = "--max_old_space_size=4096"
+  #         pnpm turbo run publish --filter=@reintersect/desktop
+  #       if: ${{ matrix.os == 'blacksmith-32vcpu-windows-2025' }}
+  #       env:
+  #         APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+  #         APP_RELEASE_TYPE: prod
+  #         INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+  #         INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+  #         INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+  #         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+  #         TURBO_TELEMETRY_DISABLED: 1
+  #         APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+  #         DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+  #         AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+  #         AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+  #         AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
+  #     - name: Publish to S3 - MacOS Universal 🍎
+  #       run: |
+  #         export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+  #         export NODE_OPTIONS="--max_old_space_size=4096"
+  #         pnpm turbo run publish:macos --filter=@reintersect/desktop
+  #       if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
+  #       env:
+  #         APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+  #         CODESIGN_ME_DADDY: 1
+  #         NOTARIZE_ME_DADDY: 1
+  #         APPLE_ID: ${{ secrets.APPLE_ID }}
+  #         APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+  #         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  #         APP_RELEASE_TYPE: prod
+  #         INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+  #         INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+  #         INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+  #         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+  #         TURBO_TELEMETRY_DISABLED: 1
+  #         APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+  #         DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+  #         AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+  #         AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+  #         AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
+  #     - name: Cache Flatpak dependencies 💾
+  #       if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
+  #       uses: awalsh128/cache-apt-pkgs-action@latest
+  #       with:
+  #         packages: elfutils flatpak flatpak-builder
+  #         version: 1.0
+  #     - name: Publish to S3 - Linux x64 🐧
+  #       run: |
+  #         flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  #         export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
+  #         export NODE_OPTIONS="--max_old_space_size=4096"
+  #         pnpm turbo run publish:linux:x64 --filter=@reintersect/desktop
+  #       if: ${{ matrix.os == 'blacksmith-32vcpu-ubuntu-2404' }}
+  #       env:
+  #         APP_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+  #         APP_RELEASE_TYPE: prod
+  #         INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+  #         INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+  #         INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_ELECTRON_PROJECT_ID }}
+  #         SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+  #         TURBO_TELEMETRY_DISABLED: 1
+  #         APP_BUCKET: ${{github.ref_name == 'main' && 'prod' || 'dev'}}
+  #         DATABASE_URL: ${{ github.ref_name == 'main' && secrets.DATABASE_URL_PROD || secrets.DATABASE_URL_DEV }}
+  #         AWS_ACCESS_KEY_ID: ${{ secrets.DESKTOP_AWS_ACCESS_KEY_ID }}
+  #         AWS_SECRET_ACCESS_KEY: ${{ secrets.DESKTOP_AWS_SECRET_ACCESS_KEY }}
+  #         AWS_ENDPOINT: ${{ secrets.DESKTOP_AWS_ENDPOINT }}
+  #     - name: Clean up keychain 🧹
+  #       if: ${{ matrix.os == 'blacksmith-6vcpu-macos-latest' }}
+  #       run: |
+  #         security delete-keychain $RUNNER_TEMP/app-signing.keychain-db

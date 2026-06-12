@@ -7,6 +7,7 @@
   import { queries } from "@reintersect/backend/zero";
   import { Button, cn, Dropdown, Sidebar } from "@reintersect/ui";
   import { useQueryClient } from "@tanstack/svelte-query";
+  import { platform } from "@todesktop/client-core";
   import { openChangelogPopup } from "featurebase-js";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -69,7 +70,7 @@
         <Button
           {...props}
           variant="ghost"
-          class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2")}
+          class={cn("flex h-full w-full flex-row items-center justify-start gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25")}
         >
           <UserAvatar class="size-8" placeholderClass="text-xs" />
           <div class="flex flex-col items-start justify-start">
@@ -87,7 +88,7 @@
     <Dropdown.Content
       class={cn(
         "w-[--bits-dropdown-menu-anchor-width] min-w-56 rounded-lg desktop:no-drag",
-        globalThis.RE_IN_DESKTOP_ENV ? "" : "bg-opacity-50 backdrop-blur-lg"
+        globalThis.RE_IN_DESKTOP_ENV || platform.todesktop.isDesktopApp() ? "" : "bg-opacity-50 backdrop-blur-lg"
       )}
       align="end"
       sideOffset={4}

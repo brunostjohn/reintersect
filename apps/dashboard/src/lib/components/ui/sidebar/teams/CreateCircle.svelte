@@ -57,7 +57,10 @@
 
 {#snippet trigger(props: Record<string, unknown>)}
   <Sidebar.MenuItem>
-    <Sidebar.MenuButton {...props} class="text-muted-foreground hover:text-primary">
+    <Sidebar.MenuButton
+      {...props}
+      class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
+    >
       <Plus />
       <span>Create new circle</span>
     </Sidebar.MenuButton>

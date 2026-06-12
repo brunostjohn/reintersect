@@ -90,7 +90,7 @@
         {#if isAdmin}
           <Sidebar.MenuItem>
             <Sidebar.MenuButton
-              class="text-muted-foreground hover:text-primary"
+              class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
               onclick={() =>
                 goto("/settings/workspace/invites?invite=true", {
                   state: { settingsReturnMeToUrl: page.url.pathname },

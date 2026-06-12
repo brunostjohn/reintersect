@@ -1,11 +1,14 @@
 <script lang="ts">
   import "@reintersect/tailwind-config/styles.css";
   import type { LayoutProps } from "./$types";
+  import { pwaAssetsHead } from "virtual:pwa-assets/head";
+  import { pwaInfo } from "virtual:pwa-info";
   import { partytownSnippet } from "@qwik.dev/partytown/integration";
   import { RegistryProvider } from "@reintersect/effect-atom-svelte";
   import { Toaster, Tooltip } from "@reintersect/ui";
   // import { RenderScan } from "svelte-render-scan";
   import { QueryClientProvider } from "@tanstack/svelte-query";
+  import { platform } from "@todesktop/client-core";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { onMount } from "svelte";
   import { afterNavigate, goto } from "$app/navigation";
@@ -38,17 +41,40 @@
   const { queryClient, unload } = createQueryClients();
 
   onMount(() => {
-    setTimeout(() => {
-      if (globalThis.RE_IN_DESKTOP_ENV) {
+    let timeout: NodeJS.Timeout | null = setTimeout(() => {
+      if (globalThis.RE_IN_DESKTOP_ENV || platform.todesktop.isDesktopApp()) {
         document.body.classList.add("re-in-desktop-env");
       }
+
+      if (!timeout) return;
+
+      clearTimeout(timeout);
+      timeout = null;
     }, 500);
+
+    return () => {
+      if (!timeout) return;
+
+      clearTimeout(timeout);
+      timeout = null;
+    };
   });
 
   const ptSnippet = partytownSnippet({});
+
+  const webManifest = $derived(pwaInfo ? pwaInfo.webManifest.linkTag : "");
 </script>
 
-<svelte:head> {@html '<script>' + ptSnippet + '</script>'} </svelte:head>
+<svelte:head>
+  {@html '<script>' + ptSnippet + '</script>'}
+  {@html webManifest}
+  {#if pwaAssetsHead.themeColor}
+    <meta name="theme-color" content={pwaAssetsHead.themeColor.content}>
+  {/if}
+  {#each pwaAssetsHead.links as link}
+    <link {...link}>
+  {/each}
+</svelte:head>
 
 <!-- {#if dev}
   <RenderScan />

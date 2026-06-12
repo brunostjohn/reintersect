@@ -188,7 +188,7 @@
 
     const acceptedInvite = await handleAcceptInvite(inviteId);
 
-    if (!(sessionData.user.firstName && sessionData.user.lastName)) {
+    if (!(sessionData?.user.firstName && sessionData?.user.lastName)) {
       await goto(resolve("/onboarding/you"));
       return;
     }
@@ -199,7 +199,7 @@
       return;
     }
 
-    if (orgs?.length === 0 && !(sessionData.user.firstName && sessionData.user.lastName)) {
+    if (orgs?.length === 0 && !(sessionData?.user.firstName && sessionData?.user.lastName)) {
       await goto(resolve("/onboarding/you"), {
         state: acceptedInvite
           ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
@@ -208,7 +208,7 @@
       return;
     }
 
-    if (orgs?.length === 0 && sessionData.user.firstName && sessionData.user.lastName) {
+    if (orgs?.length === 0 && sessionData?.user.firstName && sessionData?.user.lastName) {
       await goto(resolve("/onboarding/workspace"));
       return;
     }
@@ -270,13 +270,19 @@
                   {#snippet children({ cells })}
                     <InputOTP.Group class="w-full">
                       {#each cells.slice(0, 3) as cell, i (i)}
-                        <InputOTP.Slot {cell} class="w-full" />
+                        <InputOTP.Slot
+                          {cell}
+                          class="w-full desktop:bg-input desktop:bg-opacity-75"
+                        />
                       {/each}
                     </InputOTP.Group>
                     <InputOTP.Separator />
                     <InputOTP.Group class="w-full">
                       {#each cells.slice(3, 6) as cell, i (i)}
-                        <InputOTP.Slot {cell} class="w-full" />
+                        <InputOTP.Slot
+                          {cell}
+                          class="w-full desktop:bg-input desktop:bg-opacity-75"
+                        />
                       {/each}
                     </InputOTP.Group>
                   {/snippet}

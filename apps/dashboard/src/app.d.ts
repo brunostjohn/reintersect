@@ -1,3 +1,6 @@
+/// <reference types="vite-plugin-pwa/info" />
+import "vite-plugin-pwa/pwa-assets";
+
 import type { ElectronAuth, electronAPI } from "@reintersect/desktop";
 
 // See https://svelte.dev/docs/kit/types#app.d.ts

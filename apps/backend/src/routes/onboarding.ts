@@ -28,7 +28,12 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
 
         const analyticsSession = analytics.forSubject({ userId: user.id });
 
-        if (user.firstName || user.lastName) {
+        const { firstName: userFirstName, lastName: userLastName } = user as {
+          firstName?: string | null;
+          lastName?: string | null;
+        };
+
+        if (userFirstName || userLastName) {
           // User has already completed onboarding
           return yield* Effect.fail(
             new UnauthorizedError({ message: "User has already completed onboarding" }),
@@ -70,16 +75,16 @@ export const OnboardingApiLive = HttpApiBuilder.group(Api, "Onboarding", (handle
             Effect.mapError(() => new GenericError({ message: "Failed to refresh session" })),
           );
 
+        const { activeOrganizationId } = session as { activeOrganizationId?: string | null };
+
         // bust org and member cache
-        if (session.activeOrganizationId) {
-          yield* kv
-            .remove(`reintersect::{orgForUser}::${session.activeOrganizationId}::${user.id}`)
-            .pipe(
-              Effect.tapError((error) =>
-                Effect.logError("Failed to clear cached org and member", { cause: error }),
-              ),
-              Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
-            );
+        if (activeOrganizationId) {
+          yield* kv.remove(`reintersect::{orgForUser}::${activeOrganizationId}::${user.id}`).pipe(
+            Effect.tapError((error) =>
+              Effect.logError("Failed to clear cached org and member", { cause: error }),
+            ),
+            Effect.mapError(() => new GenericError({ message: "Failed to update user record" })),
+          );
         }
 
         if (resolvedImage !== undefined) {

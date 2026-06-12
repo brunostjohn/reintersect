@@ -66,6 +66,17 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(async () => {
+    app.setAppUserModelId("com.reintersect.desktop");
+    app.setAsDefaultProtocolClient("com.reintersect.desktop");
+    app.requestSingleInstanceLock();
+
+    app.on("second-instance", (event, commandLine, workingDirectory) => {
+      if (windowRef.current) {
+        if (windowRef.current.isMinimized()) windowRef.current.restore();
+        windowRef.current.focus();
+      }
+    });
+
     createWindow();
     if (app.isPackaged) {
       await loadURL(windowRef.current!);

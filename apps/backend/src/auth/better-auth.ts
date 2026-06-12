@@ -26,7 +26,7 @@ import {
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl, backendUrl, dev } from "@reintersect/effect/utils";
 import { addBreadcrumb, captureException, startSpan } from "@sentry/bun";
-import { APIError, type Auth as BetterAuth, betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { customSession, emailOTP, mcp, organization } from "better-auth/plugins";
@@ -166,9 +166,14 @@ export const auth = betterAuth({
           Duration.days(7).pipe(Duration.toSeconds),
         );
 
+        const firstName =
+          "firstName" in user && typeof user.firstName === "string" ? user.firstName : null;
+        const lastName =
+          "lastName" in user && typeof user.lastName === "string" ? user.lastName : null;
+
         return {
           session: { ...session, activeMemberId: member?.id },
-          user,
+          user: { ...user, firstName, lastName },
         };
       } catch (error) {
         captureException(error);
@@ -715,7 +720,7 @@ export const auth = betterAuth({
             return {
               ...ctx.context.returned,
               user: {
-                ...ctx.context.returned.user,
+                ...user,
                 image: url,
               },
             };
@@ -730,4 +735,4 @@ export const auth = betterAuth({
       }),
     ),
   },
-}) as unknown as BetterAuth;
+});

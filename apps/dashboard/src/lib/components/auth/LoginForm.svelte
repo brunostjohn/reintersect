@@ -124,7 +124,7 @@
   });
 </script>
 
-<div {...props} class={cn("flex flex-col gap-6", className)}>
+<div {...props} class={cn("flex flex-col gap-6 desktop:no-drag", className)}>
   <form method="POST" use:enhance novalidate>
     <div class="flex flex-col gap-6">
       <BrandHeader>
@@ -176,6 +176,7 @@
                     required
                     bind:value={$formData.email}
                     disabled={$delayed}
+                    class="desktop:bg-opacity-50"
                   />
                 {/snippet}
               </Form.Control>

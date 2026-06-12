@@ -1,5 +1,6 @@
 /// <reference types="better-call" />
 /// <reference types="@better-auth/sso" />
+/// <reference types="@better-auth/stripe" />
 
 import type { Auth } from "@reintersect/backend/auth";
 import type { BetterAuthClientPlugin } from "better-auth/client";
@@ -50,7 +51,7 @@ export const auth = createAuthClient({
     inferAdditionalFields<Auth>(),
     customSessionClient<Auth>(),
     electronClient({
-      signInURL: `${APP_URL}/auth`,
+      signInURL: `${APP_URL}/auth/desktop`,
       protocol: {
         scheme: "com.reintersect.desktop",
       },

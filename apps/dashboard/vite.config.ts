@@ -5,6 +5,7 @@ import { partytownVite } from "@qwik.dev/partytown/utils";
 import { sentrySvelteKit } from "@sentry/sveltekit";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
+import { SvelteKitPWA } from "@vite-pwa/sveltekit";
 import bannerPlugin from "vite-plugin-banner";
 import devtoolsJson from "vite-plugin-devtools-json";
 import { defineConfig } from "vitest/config";
@@ -94,6 +95,62 @@ export default defineConfig({
           autoInstrument: false,
         }),
         sveltekit(),
+        SvelteKitPWA({
+          strategies: "injectManifest",
+          scope: "/",
+          base: "/",
+          srcDir: "src",
+          registerType: "prompt",
+          injectManifest: {
+            globPatterns: ["client/**/*.{js,css,ico,png,svg,webp,woff,woff2}"],
+          },
+          workbox: {
+            globPatterns: ["client/**/*.{js,css,ico,png,svg,webp,woff,woff2}"],
+          },
+          devOptions: {
+            enabled: true,
+            type: "module",
+            navigateFallback: "/",
+          },
+          filename: "service-worker.ts",
+          kit: {
+            includeVersionFile: true,
+          },
+          manifest: {
+            short_name: "Reintersect",
+            name: "Reintersect",
+            start_url: "/",
+            scope: "/",
+            description: "",
+            display: "standalone",
+            theme_color: "#9068F7",
+            background_color: "#09090b",
+            icons: [
+              {
+                src: "pwa-64x64.png",
+                sizes: "64x64",
+                type: "image/png",
+              },
+              {
+                src: "pwa-192x192.png",
+                sizes: "192x192",
+                type: "image/png",
+              },
+              {
+                src: "pwa-512x512.png",
+                sizes: "512x512",
+                type: "image/png",
+                purpose: "any",
+              },
+              {
+                src: "maskable-icon-512x512.png",
+                sizes: "512x512",
+                type: "image/png",
+                purpose: "maskable",
+              },
+            ],
+          },
+        }),
         partytownVite({}),
         devtoolsJson(),
         bannerPlugin(banner),
@@ -106,5 +163,7 @@ export default defineConfig({
     "import.meta.env.VITEST": process.env.VITEST ? "true" : "false",
     "import.meta.env.APP_DEPLOYMENT_ENV": `"${process.env.APP_DEPLOYMENT_ENV ?? "undeployed"}"`,
     "import.meta.env.VITE_PLAYWRIGHT": process.env.VITE_PLAYWRIGHT ? "true" : "false",
+    "process.env.NODE_ENV":
+      process.env.NODE_ENV === "production" ? '"production"' : '"development"',
   },
 });

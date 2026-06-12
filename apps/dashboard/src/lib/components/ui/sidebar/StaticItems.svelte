@@ -52,6 +52,7 @@
       {#each items as item (item.title)}
         <Sidebar.MenuItem>
           <Sidebar.MenuButton
+            class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
             isActive={item.url === "/"
               ? page.url.pathname === "/"
               : page.url.pathname.startsWith(item.url ?? "DEFO DOESNT START WITH THIS")}

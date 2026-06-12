@@ -43,7 +43,7 @@
         page.state.settingsReturnMeToUrl
           ? goto(page.state.settingsReturnMeToUrl)
           : goto(resolve("/"))}
-      class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary"
+      class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary desktop:no-drag"
     >
       <ChevronLeft class="size-4" />
       <span>Back to app</span>
@@ -56,13 +56,14 @@
         <Sidebar.GroupContent>
           <Sidebar.Menu>
             {#each group.subsections as subsection (subsection.id)}
-              <Sidebar.MenuItem>
+              <Sidebar.MenuItem class="desktop:no-drag">
                 <Sidebar.MenuButton
                   isActive={isSubsectionActive(
                     subsection.href,
                     subsection.mobileHref,
                     subsection.mustExactMatch,
                   )}
+                  class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
                 >
                   {#snippet child({ props })}
                     <a href={subsection.href} {...props}>

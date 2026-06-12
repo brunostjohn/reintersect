@@ -39,7 +39,7 @@
   <DropdownContextMenu.Area>
     <Sidebar.MenuItem>
       <Sidebar.MenuButton
-        class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground"
+        class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         isActive={page.url.pathname.startsWith(`/circles/${slug}`)}
         {...testIdProps("circleButton")}
       >

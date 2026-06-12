@@ -2,10 +2,10 @@
 /// <reference types="@better-fetch/fetch" />
 /// <reference types="better-call" />
 /// <reference types="@better-auth/sso" />
+/// <reference types="@better-auth/stripe" />
 
 import type { Auth } from "@reintersect/backend/auth";
 import type { QueryClient } from "@tanstack/svelte-query";
-import type { BetterAuthClientPlugin } from "better-auth/client";
 import type { AccessControl } from "better-auth/plugins/access";
 import type { Z } from "./components/zero/Z.svelte";
 import { apiKeyClient } from "@better-auth/api-key/client";
@@ -54,7 +54,7 @@ export const auth = createAuthClient({
     adminClient(),
     magicLinkClient(),
     twoFactorClient(),
-    apiKeyClient() as unknown as BetterAuthClientPlugin,
+    apiKeyClient(),
     oneTapClient({
       clientId: PUBLIC_GOOGLE_ONETAP_CLIENT_ID,
     }),

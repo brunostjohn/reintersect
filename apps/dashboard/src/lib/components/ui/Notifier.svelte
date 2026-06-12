@@ -27,6 +27,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import { mutators, queries } from "@reintersect/backend/zero";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
+  import { app } from "@todesktop/client-core";
   import { IsIdle } from "runed";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
@@ -53,7 +54,7 @@
   $effect(() => {
     if (!isDesktop.current || unreadCount === undefined) return;
 
-    desktop.setBadgeCount(unreadCount);
+    app.setBadgeCount(unreadCount);
   });
 
   const focus = useWindowFocus();
@@ -97,11 +98,12 @@
     await desktop.notify(notification);
   };
 
-  const weDoneGotANotification = async (notification: NotificationType) => {
-    if (isDesktop.current) {
-      await sendDesktopNotification(notification);
-      return;
-    }
+  const weDoneGotANotification = (notification: NotificationType) => {
+    // we can just use web notifs and todekstop will deal with it for us
+    // if (isDesktop.current) {
+    //   await sendDesktopNotification(notification);
+    //   return;
+    // }
 
     if (!focus.value || isIdle.current) {
       sendSystemNotification(notification);

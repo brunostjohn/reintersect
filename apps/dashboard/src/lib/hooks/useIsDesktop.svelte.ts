@@ -1,3 +1,4 @@
+import { platform } from "@todesktop/client-core";
 import { onMount } from "svelte";
 
 class UseIsDesktopStore {
@@ -6,7 +7,7 @@ class UseIsDesktopStore {
   constructor() {
     onMount(() => {
       const timeoutId = setTimeout(() => {
-        if (globalThis.RE_IN_DESKTOP_ENV) {
+        if (globalThis.RE_IN_DESKTOP_ENV || platform.todesktop.isDesktopApp()) {
           this.#isDesktop = true;
         }
       }, 500);

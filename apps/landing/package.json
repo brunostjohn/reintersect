@@ -4,7 +4,7 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "DEV_NOVALIDATE_ENV=1 vite build",
     "check": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "dev": "infisical run --env=dev -- vite dev",
