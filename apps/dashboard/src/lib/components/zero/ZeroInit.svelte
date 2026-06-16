@@ -16,15 +16,21 @@
 
   const auth = useAuthContext();
 
+  // Keep Zero tied to the auth ids only. Auth Query refetches can replace the auth model
+  // without changing these strings, and Svelte will stop propagation in that case.
+  const userId = $derived(auth.userId);
+  const memberId = $derived(auth.memberId);
+  const orgId = $derived(auth.orgId);
+
   const zeroOpts: ZeroOptions = $derived({
     ...rest,
     cacheURL: ZERO_URL,
     schema,
     logLevel: dev ? "debug" : "error",
-    userID: auth.userId,
+    userID: userId,
     kvStore: kvStore ?? "idb",
-    mutators: auth?.memberId && auth?.orgId && auth?.userId ? mutators : undefined,
-    context: { memberId: auth.memberId, orgId: auth.orgId, userId: auth.userId },
+    mutators: memberId && orgId && userId ? mutators : undefined,
+    context: { memberId, orgId, userId },
   });
 </script>
 

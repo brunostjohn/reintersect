@@ -282,6 +282,9 @@ export class Z<
   }
 
   build(z_options: ZeroOptions<TSchema, MD, C>) {
+    if (dev) {
+      console.debug("[zero-svelte] build", z_options);
+    }
     // Svelte can't await async cleanup in reactive contexts
     // We'll clean up what we can for local state, and the old instance
     // can be closed asynchronously on its own time.
