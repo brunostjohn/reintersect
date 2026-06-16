@@ -82,8 +82,8 @@
   basePageSize={100}
   itemSize={84}
 >
-  {#snippet children(notification, index, previousNotification, nextNotification)}
-    <NotificationItem {notification} {previousNotification} {nextNotification} {index} />
+  {#snippet children(notification, _index, previousNotification, nextNotification)}
+    <NotificationItem {notification} {previousNotification} {nextNotification} />
   {/snippet}
 
   {#snippet loadingMoreItems()}

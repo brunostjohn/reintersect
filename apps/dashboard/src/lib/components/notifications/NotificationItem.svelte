@@ -6,8 +6,7 @@
   export const workflowIdToIconMap = {
     "new-circle-post": MessageCircle,
     "new-post-reply": MessageCircleReply,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as Record<string, any>;
+  } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
 </script>
@@ -17,6 +16,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, ContextMenu, cn, Dropdown, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
+  import { getNotificationDayKey } from "$lib/components/notifications/dateGrouping";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
@@ -25,80 +25,38 @@
     notification: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
     previousNotification?: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
     nextNotification?: NonNullable<QueryResultType<typeof queries.notifications.byId>>;
-    index: number;
   }
 
-  const { notification, previousNotification, nextNotification, index }: Props = $props();
+  const { notification, previousNotification, nextNotification }: Props = $props();
 
-  const isPreviousNotificationDifferentDay = $derived(
-    previousNotification?.createdAt &&
-      new Date(previousNotification.createdAt).getDate() !==
-        new Date(notification.createdAt).getDate(),
+  const currentDayKey = $derived(getNotificationDayKey(notification.createdAt));
+  const previousDayKey = $derived(
+    previousNotification?.createdAt
+      ? getNotificationDayKey(previousNotification.createdAt)
+      : undefined,
   );
-  const isNextNotificationDifferentDay = $derived(
-    nextNotification?.createdAt &&
-      new Date(nextNotification.createdAt).getDate() !== new Date(notification.createdAt).getDate(),
+  const nextDayKey = $derived(
+    nextNotification?.createdAt ? getNotificationDayKey(nextNotification.createdAt) : undefined,
   );
-  const isThisTheFirstNotificationOfAGivenDay = $derived(
-    (index === 0 || isPreviousNotificationDifferentDay) &&
-      !(isNextNotificationDifferentDay && nextNotification),
-  );
-  const isThisTheLastNotificationOfAGivenDay = $derived(
-    isNextNotificationDifferentDay && !(isPreviousNotificationDifferentDay && previousNotification),
-  );
+  const isFirstNotificationOfDay = $derived(previousDayKey !== currentDayKey);
+  const isLastNotificationOfDay = $derived(nextDayKey !== currentDayKey);
 
   const notificationGroupTitle = $derived.by(() => {
-    if (!isThisTheFirstNotificationOfAGivenDay) return;
+    if (!isFirstNotificationOfDay) return;
+
+    const dayKeyDaysAgo = (daysAgo: number) => {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const date = new Date();
+      date.setDate(date.getDate() - daysAgo);
+      return getNotificationDayKey(date);
+    };
+
+    if (currentDayKey === dayKeyDaysAgo(0)) return "Today";
+    if (currentDayKey === dayKeyDaysAgo(1)) return "Yesterday";
 
     const notificationDate = new Date(notification.createdAt);
-    const today = new Date();
-
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const twoDaysAgo = new Date();
-    twoDaysAgo.setDate(today.getDate() - 2);
-
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    const threeDaysAgo = new Date();
-    threeDaysAgo.setDate(today.getDate() - 3);
-
-    // Reset time to compare only dates
-    const notificationDateOnly = new Date(
-      notificationDate.getFullYear(),
-      notificationDate.getMonth(),
-      notificationDate.getDate(),
-    );
-    const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const yesterdayOnly = new Date(
-      yesterday.getFullYear(),
-      yesterday.getMonth(),
-      yesterday.getDate(),
-    );
-    const twoDaysAgoOnly = new Date(
-      twoDaysAgo.getFullYear(),
-      twoDaysAgo.getMonth(),
-      twoDaysAgo.getDate(),
-    );
-    const threeDaysAgoOnly = new Date(
-      threeDaysAgo.getFullYear(),
-      threeDaysAgo.getMonth(),
-      threeDaysAgo.getDate(),
-    );
-
-    if (notificationDateOnly.getTime() === todayOnly.getTime()) {
-      return "Today";
-    }
-    if (notificationDateOnly.getTime() === yesterdayOnly.getTime()) {
-      return "Yesterday";
-    }
-    if (notificationDateOnly.getTime() === twoDaysAgoOnly.getTime()) {
-      return twoDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
-    }
-    if (notificationDateOnly.getTime() === threeDaysAgoOnly.getTime()) {
-      return threeDaysAgo.toLocaleDateString("en-US", { weekday: "long" });
+    if (currentDayKey === dayKeyDaysAgo(2) || currentDayKey === dayKeyDaysAgo(3)) {
+      return notificationDate.toLocaleDateString("en-US", { weekday: "long" });
     }
     return notificationDate.toLocaleDateString("en-US", {
       year: "numeric",
@@ -134,9 +92,8 @@
           class={cn("flex items-center gap-3 py-3 align-middle", {
             "opacity-50":
               notification.isRead && !notification.isArchived && !notification.isSnoozed,
-            "pt-0": index === 0,
-            "pt-6": isThisTheFirstNotificationOfAGivenDay,
-            "pb-8": isThisTheLastNotificationOfAGivenDay,
+            "pt-6": isFirstNotificationOfDay,
+            "pb-8": isLastNotificationOfDay,
           })}
         >
           <div class="relative">
