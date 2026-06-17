@@ -319,8 +319,8 @@ catalogs:
       specifier: 2.1.6
       version: 2.1.6
     '@rocicorp/zero':
-      specifier: 1.5.0
-      version: 1.5.0
+      specifier: 1.6.2
+      version: 1.6.2
     '@sentry/bun':
       specifier: 10.46.0
       version: 10.46.0
@@ -1138,9 +1138,9 @@ patchedDependencies:
   '@rivetkit/framework-base':
     hash: 3828e45be6971c1e82b13e4547d5436d0c7278a088ad5f29b80f72504177efcb
     path: patches/@rivetkit__framework-base.patch
-  '@rocicorp/zero@1.5.0':
-    hash: 18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4
-    path: patches/@rocicorp__zero@1.5.0.patch
+  '@rocicorp/zero@1.6.2':
+    hash: f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca
+    path: patches/@rocicorp__zero@1.6.2.patch
   ai:
     hash: 27f1ad49f314357e69878142215e1118e2fe78b889d46e67ec4c59f85cd11fb2
     path: patches/ai.patch
@@ -3013,7 +3013,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
@@ -3411,7 +3411,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@types/bun':
         specifier: latest
         version: 1.3.14
@@ -4096,7 +4096,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@sentry/effect':
         specifier: 'catalog:'
         version: 10.46.0(@opentelemetry/api@1.9.0)(@opentelemetry/context-async-hooks@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.213.0(@opentelemetry/api@1.9.0))(@opentelemetry/resources@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@2.6.1(@opentelemetry/api@1.9.0))(@opentelemetry/semantic-conventions@1.40.0)(effect@3.19.18)
@@ -4839,7 +4839,7 @@ importers:
         version: 0.2.11(oxc-resolver@11.17.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0))
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
+        version: 1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)
       '@rolldown/plugin-babel':
         specifier: catalog:react-native
         version: 0.2.3(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(rolldown@1.0.0-rc.17)(vite@8.0.0(@emnapi/core@1.10.0)(@emnapi/runtime@1.10.0)(@types/node@25.7.0)(esbuild@0.28.0)(jiti@2.6.1)(terser@5.47.1)(tsx@4.21.0)(yaml@2.8.1))
@@ -13850,13 +13850,13 @@ packages:
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
     deprecated: Use Promise.withResolvers instead
 
-  '@rocicorp/zero-sqlite3@1.0.17':
-    resolution: {integrity: sha512-02pRRLboSRJQWoDMfkIiq1xU3kROOeIo77wZlnOVsrakELcFUO7tc2NS2FDU2WmWH44BTXkVTLYIwnZo/F7WOw==}
-    engines: {bun: '>=1.1.0', node: 20.x || 22.x || 23.x || 24.x || 25.x}
+  '@rocicorp/zero-sqlite3@1.1.2':
+    resolution: {integrity: sha512-bpxeS/JXENp8Wgo68wHsiMJjy41zePI0tCX0va/T4wAlUGfQ+gy4/Fr0TTfWWwHgDkVkAiQn5nb2EdN9xdOQWQ==}
+    engines: {bun: '>=1.1.0', node: 22.x || 24.x}
     hasBin: true
 
-  '@rocicorp/zero@1.5.0':
-    resolution: {integrity: sha512-D94kldhTAQWqcCZpW6oSLphwBQmJ3ErFs1AYC6Mw0l+qW2DYPJPnJIQ9JZFsK20r+XjTkV8H9ILLsI1ya8Bm2Q==}
+  '@rocicorp/zero@1.6.2':
+    resolution: {integrity: sha512-JWEicoxgmbfvv8ktp67rR96aaDPTjjyW6P08ceTZdAPMPByyYrxTUMs9xGEpl3O36f5DWRowH++rszXKdcDd/w==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -41335,12 +41335,12 @@ snapshots:
 
   '@rocicorp/resolver@1.0.2': {}
 
-  '@rocicorp/zero-sqlite3@1.0.17':
+  '@rocicorp/zero-sqlite3@1.1.2':
     dependencies:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
+  '@rocicorp/zero@1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.0)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -41362,7 +41362,7 @@ snapshots:
       '@rocicorp/lock': 1.0.4
       '@rocicorp/logger': 5.4.0
       '@rocicorp/resolver': 1.0.2
-      '@rocicorp/zero-sqlite3': 1.0.17
+      '@rocicorp/zero-sqlite3': 1.1.2
       '@standard-schema/spec': 1.1.0
       '@types/basic-auth': 1.1.8
       '@types/ws': 8.18.1
@@ -41402,7 +41402,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@rocicorp/zero@1.5.0(patch_hash=18adbe187df48c6a1034c1c86bc01dd512ce3b47a63dd38be1d1a29da6a516f4)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
+  '@rocicorp/zero@1.6.2(patch_hash=f8059a0334d2347f3ae183f9c629ca2550a09f3c4c97e79b2aa29916ff97b1ca)(@opentelemetry/core@2.6.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0)(@react-native/metro-config@0.83.1(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(kysely@0.28.17)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -41424,7 +41424,7 @@ snapshots:
       '@rocicorp/lock': 1.0.4
       '@rocicorp/logger': 5.4.0
       '@rocicorp/resolver': 1.0.2
-      '@rocicorp/zero-sqlite3': 1.0.17
+      '@rocicorp/zero-sqlite3': 1.1.2
       '@standard-schema/spec': 1.1.0
       '@types/basic-auth': 1.1.8
       '@types/ws': 8.18.1

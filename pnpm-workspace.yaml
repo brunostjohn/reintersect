@@ -124,7 +124,7 @@ catalog:
   '@rivetkit/react': 2.1.6
   '@rocicorp/logger': 5.4.0
   '@rocicorp/resolver': 1.0.2
-  '@rocicorp/zero': 1.5.0
+  '@rocicorp/zero': 1.6.2
   '@sentry/bun': 10.46.0
   '@sentry/bundler-plugin-core': 4.6.1
   '@sentry/core': 10.46.0
@@ -452,7 +452,7 @@ patchedDependencies:
   '@effect/experimental': patches/@effect__experimental.patch
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch
-  '@rocicorp/zero@1.5.0': patches/@rocicorp__zero@1.5.0.patch
+  '@rocicorp/zero@1.6.2': patches/@rocicorp__zero@1.6.2.patch
   ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
