@@ -227,7 +227,7 @@
     <Command.List class="h-full max-h-full max-w-full overflow-x-hidden px-2">
       {#if searchCleaned.length === 0}
         <SearchEmpty />
-      {:else}
+      {:else if !searchQuery.loading}
         <Command.Empty>No results found.</Command.Empty>
       {/if}
       <VList data={searchQuery?.current?.hits ?? []} getKey={({ id }) => id} class="mt-2 h-full">
