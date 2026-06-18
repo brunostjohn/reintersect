@@ -5,26 +5,17 @@
   import Search from "@lucide/svelte/icons/search";
   import { Command } from "@reintersect/ui";
   import { type Hit, Meilisearch, type MultiSearchQueryWithFederation } from "meilisearch";
-  import { resource, useDebounce } from "runed";
+  import { resource } from "runed";
   import { onMount } from "svelte";
   import { crossfade, fade } from "svelte/transition";
   import { VList } from "virtua/svelte";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { FilterChip, ResultItem, SearchEmpty } from "$lib/components/search";
-  import { MEILISEARCH_URL } from "$lib/constants";
+  import { dev, MEILISEARCH_URL } from "$lib/constants";
   import { useQueryMultiToggleState, useTitle } from "$lib/hooks";
 
   const authContext = useAuthContext();
-
-  const meili = $derived(
-    authContext.meilisearchToken
-      ? new Meilisearch({
-          host: MEILISEARCH_URL,
-          apiKey: authContext.meilisearchToken,
-        })
-      : undefined,
-  );
 
   let search = $state("");
   const searchCleaned = $derived(search.trim());
@@ -45,21 +36,25 @@
   const activeFilter = $derived(
     possibleFilters.find((filter) => multiToggleState.get(filter)) ?? "everything",
   );
+  type SearchPageFilter = (typeof possibleFilters)[number];
 
-  const getQueriesByFilter = (searchTerm: string) => {
-    if (multiToggleState.get("conversations"))
-      return [
-        {
-          indexUid: "posts",
-          q: searchTerm,
-          showMatchesPosition: true,
-          hybrid: {
-            embedder: "posts-openai",
-          },
+  const createPostsQuery = (searchTerm: string) =>
+    ({
+      indexUid: "posts",
+      q: searchTerm,
+      showMatchesPosition: true,
+      ...(!dev && {
+        hybrid: {
+          embedder: "posts-openai",
         },
-      ] satisfies MultiSearchQueryWithFederation[];
+      }),
+    }) satisfies MultiSearchQueryWithFederation;
 
-    if (multiToggleState.get("people"))
+  const getQueriesByFilter = (searchTerm: string, filter: SearchPageFilter) => {
+    if (filter === "conversations")
+      return [createPostsQuery(searchTerm)] satisfies MultiSearchQueryWithFederation[];
+
+    if (filter === "people")
       return [
         {
           indexUid: "members",
@@ -67,7 +62,7 @@
         },
       ] satisfies MultiSearchQueryWithFederation[];
 
-    if (multiToggleState.get("circles"))
+    if (filter === "circles")
       return [
         {
           indexUid: "circles",
@@ -84,29 +79,25 @@
         indexUid: "circles",
         q: searchTerm,
       },
-      {
-        indexUid: "posts",
-        q: searchTerm,
-        showMatchesPosition: true,
-        hybrid: {
-          embedder: "posts-openai",
-        },
-      },
+      createPostsQuery(searchTerm),
     ] satisfies MultiSearchQueryWithFederation[];
   };
 
-  const queriesFilter = $derived(getQueriesByFilter(searchCleaned));
-
   const searchQuery = resource(
-    [() => searchCleaned, () => meili, () => queriesFilter, () => activeFilter],
-    async ([searchGot, meiliGot, queriesForRequest, filterForRequest], _, { signal }) => {
+    [() => searchCleaned, () => authContext.meilisearchToken, () => activeFilter],
+    async ([searchGot, meilisearchToken, filterForRequest], _, { signal }) => {
       if (searchGot.length === 0) return null;
-      if (!meiliGot) return null;
+      if (!meilisearchToken) return null;
 
-      const results = await meiliGot?.multiSearch(
+      const meili = new Meilisearch({
+        host: MEILISEARCH_URL,
+        apiKey: meilisearchToken,
+      });
+
+      const results = await meili.multiSearch(
         {
           federation: { limit: 50 },
-          queries: queriesForRequest,
+          queries: getQueriesByFilter(searchGot, filterForRequest),
         },
         {
           signal,
@@ -130,7 +121,7 @@
   const trackedSearches = new Set<string>();
   const trackedSearchEmptyStates = new Set<string>();
 
-  const trackSearch = useDebounce((query: string, filter: SearchFilter, resultCount: number) => {
+  const trackSearch = (query: string, filter: SearchFilter, resultCount: number) => {
     const key = `${filter}:${query}`;
     if (trackedSearches.has(key)) return;
 
@@ -140,7 +131,7 @@
       query_length: query.length,
       result_count: resultCount,
     });
-  }, 1000);
+  };
 
   $effect(() => {
     const completedSearch = searchQuery.current;
@@ -149,19 +140,26 @@
     if (completedSearch.query !== searchCleaned || completedSearch.filter !== activeFilter) return;
     if (completedSearch.query.length < 2) return;
 
-    const key = `${completedSearch.filter}:${completedSearch.query}`;
-    if (trackedSearches.has(key)) return;
+    const { filter, hits, query } = completedSearch;
+    const hitsLength = hits.length;
 
-    void trackSearch(completedSearch.query, completedSearch.filter, completedSearch.hits.length);
+    const timeout = window.setTimeout(() => {
+      const key = `${filter}:${query}`;
+      if (trackedSearches.has(key)) return;
 
-    if (completedSearch.hits.length === 0 && !trackedSearchEmptyStates.has(key)) {
-      trackedSearchEmptyStates.add(key);
-      analytics.capture("empty_state_shown", {
-        filter: completedSearch.filter,
-        kind: "search_results",
-        query_length: completedSearch.query.length,
-      });
-    }
+      trackSearch(query, filter, hitsLength);
+
+      if (hitsLength === 0 && !trackedSearchEmptyStates.has(key)) {
+        trackedSearchEmptyStates.add(key);
+        analytics.capture("empty_state_shown", {
+          filter,
+          kind: "search_results",
+          query_length: query.length,
+        });
+      }
+    }, 1000);
+
+    return () => window.clearTimeout(timeout);
   });
 
   const moveToggleBy = (offset: number) => {

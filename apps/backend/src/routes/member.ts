@@ -499,11 +499,17 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
 
     if (Option.isSome(featurebaseCached)) {
       const cachedToken = yield* Effect.try({
-        catch: (cause) => new DbError({ message: "Failed to parse cached featurebase token", cause }),
+        catch: (cause) =>
+          new DbError({
+            message: "Failed to parse cached featurebase token",
+            originalError: cause,
+          }),
         try: () => JSON.parse(featurebaseCached.value),
       }).pipe(
         Effect.flatMap(Schema.decodeUnknown(TokenHashSchema)),
-        Effect.tapError((cause) => Effect.logWarning("Ignoring invalid cached featurebase token", { cause })),
+        Effect.tapError((cause) =>
+          Effect.logWarning("Ignoring invalid cached featurebase token", { cause }),
+        ),
         Effect.option,
       );
 
@@ -558,7 +564,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
 
     yield* redis
       .set(cacheKey, JSON.stringify({ hash, token }), {
-        expire: Duration.days(30),
+        expire: Duration.days(15),
       })
       .pipe(Effect.mapError(() => new DbError({ message: "Failed to set featurebase token" })));
 
@@ -631,18 +637,20 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
         Effect.mapError(() => new DbError({ message: "Failed to get circles" })),
       );
 
+    const circleIdsFilter = JSON.stringify(circlesIds);
+
     const searchRules = {
       circles: {
-        filter: `orgId = "${org.id}" AND id IN [${circlesIds.join(", ")}]`,
+        filter: `orgId = "${org.id}" AND id IN ${circleIdsFilter}`,
       },
       comments: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circlesIds.join(", ")}]`,
+        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
       members: {
         filter: `orgId = "${org.id}"`,
       },
       posts: {
-        filter: `orgId = "${org.id}" AND teamId IN [${circlesIds.join(", ")}]`,
+        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
     } satisfies TokenSearchRules;
 
@@ -683,7 +691,7 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
 
     yield* redis
       .set(`reintersect::{meilisearchTokens}::${member.id}`, token, {
-        expire: Duration.days(30),
+        expire: Duration.days(15),
       })
       .pipe(Effect.mapError(() => new DbError({ message: "Failed to set meilisearch token" })));
 
