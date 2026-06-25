@@ -12,7 +12,7 @@
   const isEmpty = $derived(!value?.trim()?.length);
 </script>
 
-<div class="sticky top-0 z-10 p-2">
+<div class="sticky top-0 z-30 p-2">
   <div class="mx-auto px-1">
     <div
       class="mx-auto flex items-center rounded-md border bg-background/50 px-3 backdrop-blur-xl backdrop-saturate-150"

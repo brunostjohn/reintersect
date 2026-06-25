@@ -60,19 +60,37 @@
 </script>
 
 <script lang="ts">
-  import type { Emoji, EmojiMartData } from "$lib/components/emojiPicker/types";
+  import type { Emoji, EmojiCategory, EmojiMartData } from "$lib/components/emojiPicker/types";
   import Fuse from "fuse.js";
   import { Debounced } from "runed";
-  import { setContext } from "svelte";
   import { crossfade, fade } from "svelte/transition";
-  import EmojiCategory from "$lib/components/emojiPicker/EmojiCategory.svelte";
+  import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
   import EmojiCategoryButton from "$lib/components/emojiPicker/EmojiCategoryButton.svelte";
+  import EmojiPickerVirtualList from "$lib/components/emojiPicker/EmojiPickerVirtualList.svelte";
   import EmojiSearch from "$lib/components/emojiPicker/EmojiSearch.svelte";
-  import EmojiSearchResults from "$lib/components/emojiPicker/EmojiSearchResults.svelte";
-  import RecentEmoji from "$lib/components/emojiPicker/RecentEmoji.svelte";
-  import { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
+  import { setEmojiPickerNavigationContext } from "$lib/components/emojiPicker/emojiPickerContext";
+  import {
+    COMPACT_COLUMN_COUNT,
+    COMPACT_PICKER_WIDTH,
+    createCategorySections,
+    createPickerRows,
+    createSearchSections,
+    DEFAULT_COLUMN_COUNT,
+    type EmojiRow,
+    findCategoryRowIndex,
+    getHeaderRowIndexes,
+    isEmojiCategory,
+    SECTION_HEADER_HEIGHT,
+  } from "$lib/components/emojiPicker/emojiPickerRows";
+  import { getRecentEmoji, saveRecentEmoji } from "$lib/components/emojiPicker/recentEmoji";
+  import {
+    getStickySection,
+    STICKY_SECTION_HANDOFF_LEAD,
+  } from "$lib/components/emojiPicker/stickySection";
   import { Card } from "$lib/components/ui";
   import { cn } from "$lib/utils";
+
+  const FALLBACK_STICKY_SECTION_TOP = 56;
 
   interface Props {
     emojis?: EmojiMartData;
@@ -89,19 +107,31 @@
     fullWidth = false,
     onSelect: onSelectProp,
   }: Props = $props();
+  const fillsContainer = $derived(fullWidth || renderInCard);
+  const pickerWidthClass = $derived(fillsContainer ? "w-full" : "w-[21.5rem]");
 
   let scrollDiv: HTMLDivElement | null = $state(null);
-
-  const emojiPickerScrollSpy = useScrollSpy(() => ({ rootMargin: "-50% 0px", root: scrollDiv }));
-  const spyStore = $state({ current: emojiPickerScrollSpy });
-
-  setContext("emojiPickerScrollSpy", spyStore);
+  let virtualizerContainer: HTMLDivElement | null = $state(null);
+  let virtualizer: VirtualizerHandle | undefined = $state();
+  let viewportWidth = $state(0);
+  let scrollOffset = $state(0);
+  let virtualizerStartMargin = $state(0);
+  let previousSearchQuery = $state("");
 
   const transition = crossfade({ fallback: (e) => fade(e, { duration: 100 }) });
 
   let searchValue = $state("");
   const debouncedSearchValue = new Debounced(() => searchValue, 100);
-  const isSearchEmpty = $derived(!searchValue?.trim()?.length);
+  const searchQuery = $derived(searchValue.trim());
+  const debouncedSearchQuery = $derived(debouncedSearchValue.current.trim());
+  const isSearchEmpty = $derived(!searchQuery.length);
+  const hasDebouncedSearch = $derived(debouncedSearchQuery.length > 0);
+  const emojiData = $derived(emojis ?? getEmojis());
+  const columnCount = $derived(
+    fillsContainer && viewportWidth > 0 && viewportWidth < COMPACT_PICKER_WIDTH
+      ? COMPACT_COLUMN_COUNT
+      : DEFAULT_COLUMN_COUNT,
+  );
 
   const fuse = $derived(
     !emojis
@@ -129,36 +159,79 @@
   );
 
   const searchResults = $derived(
-    debouncedSearchValue.current
-      ? fuse.search(debouncedSearchValue.current).map((result) => result.item)
-      : [],
+    hasDebouncedSearch ? fuse.search(debouncedSearchQuery).map((result) => result.item) : [],
   );
 
   const sortedSearchResults = $derived(
     emojiFrecency.sort({
       items: searchResults as Emoji[],
-      searchQuery: debouncedSearchValue.current,
+      searchQuery: debouncedSearchQuery,
     }),
   );
 
-  const onSelect = (emoji: Emoji) => {
-    onSelectProp?.(emoji);
+  const fallbackRecentEmoji = $derived(Object.values(emojiData.emojis).slice(0, columnCount));
+  const recentEmoji = $derived(getRecentEmoji() ?? fallbackRecentEmoji);
+  const pickerSections = $derived(
+    hasDebouncedSearch
+      ? createSearchSections(sortedSearchResults)
+      : createCategorySections(emojiData, recentEmoji),
+  );
+  const pickerRows = $derived(createPickerRows(pickerSections, columnCount));
+  const headerRowIndexes = $derived(getHeaderRowIndexes(pickerRows));
 
-    const recentEmoji = localStorage.getItem("reintersect::recentEmoji");
-    if (!recentEmoji) {
-      localStorage.setItem("reintersect::recentEmoji", JSON.stringify([emoji]));
-    } else {
-      const recentEmojiArray = JSON.parse(recentEmoji) as Emoji[];
-      const index = recentEmojiArray.findIndex((e) => e.id === emoji.id);
-      if (index !== -1) {
-        recentEmojiArray.splice(index, 1);
-      }
-      recentEmojiArray.unshift(emoji);
-      while (recentEmojiArray.length > 10) {
-        recentEmojiArray.pop();
-      }
-      localStorage.setItem("reintersect::recentEmoji", JSON.stringify(recentEmojiArray));
-    }
+  const stickySectionTop = $derived(virtualizerStartMargin || FALLBACK_STICKY_SECTION_TOP);
+  const stickyRowOffset = $derived(scrollOffset);
+  const stickySection = $derived.by(() => {
+    if (!virtualizer) return null;
+    const virtualizerHandle = virtualizer;
+
+    return getStickySection({
+      getItemOffset: (index) => virtualizerHandle.getItemOffset(index),
+      headerRowIndexes,
+      rows: pickerRows,
+      scrollOffset: stickyRowOffset,
+    });
+  });
+  const activeSectionId = $derived(stickySection?.sectionId ?? null);
+
+  $effect(() => {
+    if (!virtualizerContainer) return;
+
+    virtualizerStartMargin = virtualizerContainer.offsetTop;
+  });
+
+  $effect(() => {
+    if (searchQuery === previousSearchQuery) return;
+
+    previousSearchQuery = searchQuery;
+
+    scrollDiv?.scrollTo({ top: 0 });
+  });
+
+  setEmojiPickerNavigationContext({
+    get activeId() {
+      return isSearchEmpty && isEmojiCategory(activeSectionId) ? activeSectionId : null;
+    },
+    scrollToCategory: (id: EmojiCategory) => {
+      const rowIndex = findCategoryRowIndex(pickerRows, id);
+      if (rowIndex === -1) return;
+
+      virtualizer?.scrollToIndex(rowIndex, { align: "start", offset: -stickySectionTop });
+    },
+  });
+
+  const recordEmojiSelection = (emoji: Emoji, selectionSearchQuery?: string) => {
+    emojiFrecency.save({
+      searchQuery: selectionSearchQuery,
+      selectedId: emoji.id,
+    });
+    onSelectProp?.(emoji);
+    saveRecentEmoji(emoji);
+  };
+
+  const handleEmojiClick = (emoji: Emoji, sectionId: EmojiRow["sectionId"]) => {
+    const selectionSearchQuery = sectionId === "search" ? searchValue : undefined;
+    recordEmojiSelection(emoji, selectionSearchQuery);
   };
 </script>
 
@@ -169,37 +242,74 @@
 {/if}
 
 {#snippet picker()}
-  <div class={cn(fullWidth ? "w-full" : "w-fit")}>
-    <div class="flex w-full justify-around gap-2 border-b p-3">
+  <div class={pickerWidthClass}>
+    <div class="flex w-full justify-around gap-2 border-b">
       {#each (emojis ?? getEmojis()).categories as category (category.id)}
         <EmojiCategoryButton id={category.id} {transition} {isSearchEmpty} />
       {/each}
     </div>
     <div class="relative">
       <div
-        class="pointer-events-none absolute left-0 top-0 z-0 h-[5.5rem] min-h-[5.5rem] w-full backdrop-blur-md backdrop-saturate-150"
-        aria-hidden="true"
-      ></div>
-      <div
         class={cn(
-          "flex h-80 max-h-80 flex-col overflow-y-auto overflow-x-hidden",
-          fullWidth ? "w-full" : "w-fit"
+          "relative flex h-80 max-h-80 flex-col overflow-y-auto overflow-x-hidden",
+          pickerWidthClass
         )}
         bind:this={scrollDiv}
+        bind:clientWidth={viewportWidth}
       >
+        <div class="pointer-events-none sticky top-0 z-20 h-0 overflow-visible" aria-hidden="true">
+          <div
+            class="h-[5.5rem] min-h-[5.5rem] w-full bg-background/70 backdrop-blur-md backdrop-saturate-150"
+          ></div>
+        </div>
         <EmojiSearch bind:value={searchValue} />
-        {#if sortedSearchResults.length > 0}
-          <EmojiSearchResults
-            searchResults={sortedSearchResults}
-            searchQuery={searchValue}
-            {onSelect}
-          />
-        {:else}
-          <RecentEmoji emoji={emojis ?? getEmojis()} {fullWidth} {onSelect} />
-          {#each (emojis ?? getEmojis()).categories as category (category.id)}
-            <EmojiCategory {category} emojis={emojis ?? getEmojis()} {fullWidth} {onSelect} />
-          {/each}
+        {#if stickySection}
+          <div
+            class="pointer-events-none sticky z-40 h-0 overflow-visible"
+            style={`top: ${stickySectionTop}px;`}
+          >
+            <div
+              class="relative overflow-hidden"
+              style={`height: ${SECTION_HEADER_HEIGHT + STICKY_SECTION_HANDOFF_LEAD}px;`}
+            >
+              <p
+                class="pointer-events-none absolute left-0 top-0 px-[1rem] py-1 text-sm font-medium text-muted-foreground"
+                style={`transform: translateY(${stickySection.pushOffset}px);`}
+              >
+                {stickySection.label}
+              </p>
+              {#if stickySection.incoming}
+                <p
+                  class="pointer-events-none absolute left-0 top-0 px-[1rem] py-1 text-sm font-medium text-muted-foreground"
+                  style={`transform: translateY(${stickySection.incoming.offset}px);`}
+                >
+                  {stickySection.incoming.label}
+                </p>
+              {/if}
+            </div>
+          </div>
         {/if}
+        <div bind:this={virtualizerContainer}>
+          <Virtualizer
+            bind:this={virtualizer}
+            data={pickerRows}
+            getKey={(row) => row.key}
+            scrollRef={scrollDiv ?? undefined}
+            startMargin={virtualizerStartMargin}
+            bufferSize={216}
+            keepMounted={headerRowIndexes}
+            onscroll={(offset) => (scrollOffset = offset)}
+          >
+            {#snippet children(_row)}
+              <EmojiPickerVirtualList
+                {columnCount}
+                fullWidth={fillsContainer}
+                onSelect={handleEmojiClick}
+                row={_row}
+              />
+            {/snippet}
+          </Virtualizer>
+        </div>
       </div>
     </div>
   </div>

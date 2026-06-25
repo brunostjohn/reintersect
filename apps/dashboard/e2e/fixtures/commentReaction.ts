@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { clickEmojiPickerButton } from "./emojiPicker";
 
 const DEFAULT_EMOJI = "😂";
 
@@ -27,15 +28,7 @@ export const makeCommentReaction = async ({
   await expect(addReactionButton).toBeVisible();
   await addReactionButton.click();
 
-  await expect(
-    page
-      .locator("svelte=EmojiPicker")
-      .filter({ hasText: "Smileys & People" })
-      .locator("div .w-fit"),
-  ).toBeVisible();
-  await expect(page.locator("#people")).toBeVisible();
-
-  await page.locator("svelte=EmojiCategory").getByRole("button", { name: emoji }).click();
+  await clickEmojiPickerButton(page, emoji);
 
   const reactionBadge = replyElement.getByRole("button", { name: new RegExp(emoji) });
   await expect(reactionBadge).toBeVisible();

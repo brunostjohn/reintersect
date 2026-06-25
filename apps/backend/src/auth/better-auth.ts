@@ -563,7 +563,7 @@ export const auth = betterAuth({
         "https://app.reintersect.com",
         "com.reintersect.desktop://",
         "com.reintersect.mobile://",
-        "http://10.3.150.142:5173",
+        "http://10.*.*.*:*/**",
         "exp://", // Trust all Expo URLs (prefix matching)
         "exp://**", // Trust all Expo URLs (wildcard matching)
         "exp://192.168.*.*:*/**",

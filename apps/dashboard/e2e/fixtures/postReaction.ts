@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { clickEmojiPickerButton } from "./emojiPicker";
 
 const DEFAULT_EMOJI = "😂";
 
@@ -23,15 +24,7 @@ const makePostReactionFromCircleView = async ({
 
   await postPreview.locator("svelte=MessageBoardPostActions").locator(".lucide-smile-plus").click();
 
-  await expect(
-    page
-      .locator("svelte=EmojiPicker")
-      .filter({ hasText: "Smileys & People" })
-      .locator("div .w-fit"),
-  ).toBeVisible();
-  await expect(page.locator("#people")).toBeVisible();
-
-  await page.locator("svelte=EmojiCategory").getByRole("button", { name: emoji }).click();
+  await clickEmojiPickerButton(page, emoji);
 
   const reactionButton = postPreview.getByRole("button", { name: new RegExp(emoji) });
   await expect(reactionButton).toBeVisible();
@@ -78,15 +71,7 @@ export const makePostReaction = async ({
 
   await page.locator("svelte=Actions").click();
 
-  await expect(
-    page
-      .locator("svelte=EmojiPicker")
-      .filter({ hasText: "Smileys & People" })
-      .locator("div .w-fit"),
-  ).toBeVisible();
-  await expect(page.locator("#people")).toBeVisible();
-
-  await page.locator("svelte=EmojiCategory").getByRole("button", { name: emoji }).click();
+  await clickEmojiPickerButton(page, emoji);
 
   await expect(
     page.locator("svelte=PostView").getByRole("button", { name: new RegExp(emoji) }),

@@ -8,6 +8,7 @@ import { svelteTesting } from "@testing-library/svelte/vite";
 import { SvelteKitPWA } from "@vite-pwa/sveltekit";
 import bannerPlugin from "vite-plugin-banner";
 import devtoolsJson from "vite-plugin-devtools-json";
+import { qrcode } from "vite-plugin-qrcode";
 import { defineConfig } from "vitest/config";
 import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
@@ -153,6 +154,7 @@ export default defineConfig({
         }),
         partytownVite({}),
         devtoolsJson(),
+        qrcode(),
         bannerPlugin(banner),
       ],
   optimizeDeps: {

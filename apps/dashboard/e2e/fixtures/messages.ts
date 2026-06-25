@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { clickEmojiPickerButton } from "./emojiPicker";
 import { fillEditor } from "./tiptap";
 
 interface SendMessageOptions {
@@ -54,10 +55,10 @@ export const makeMessageReaction = async ({
 
   await page.getByText(messageContent).hover();
   await page.getByRole("button", { name: "Add reaction" }).click();
-  await page.locator("svelte=EmojiCategory").getByRole("button", { name: emoji }).click();
+  await clickEmojiPickerButton(page, emoji);
 
-  const badge = page.getByRole("button", { name: new RegExp(emoji) });
-  await expect(badge).toBeVisible();
+  const reactionBadge = page.getByRole("button", { name: new RegExp(emoji) });
+  await expect(reactionBadge).toBeVisible();
 
   return {
     deleteReaction: async () => {

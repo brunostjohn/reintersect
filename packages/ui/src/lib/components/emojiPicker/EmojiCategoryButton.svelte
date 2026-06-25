@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { crossfade } from "svelte/transition";
-  import type { useScrollSpy } from "$lib/components/emojiPicker/scrollSpy.svelte";
   import type { Category, EmojiCategory } from "$lib/components/emojiPicker/types";
-  import { getContext } from "svelte";
+  import { getEmojiPickerNavigationContext } from "$lib/components/emojiPicker/emojiPickerContext";
   import {
     getEmojiCategoryIcon,
     getEmojiCategoryPrettyName,
@@ -22,30 +21,29 @@
   const Icon = $derived(getEmojiCategoryIcon({ id } as Category));
   const prettyName = $derived(getEmojiCategoryPrettyName({ id } as Category));
 
-  const emojiPickerScrollSpy = getContext<{ current: ReturnType<typeof useScrollSpy> }>(
-    "emojiPickerScrollSpy",
-  );
+  const emojiPickerNavigation = getEmojiPickerNavigationContext();
 
-  const emojiStore = $derived(emojiPickerScrollSpy.current);
-  const active = $derived(emojiStore.lastActiveId === id);
-
-  const element = $derived([...emojiStore.targets.values()].find((target) => target.id === id));
+  const active = $derived(emojiPickerNavigation.activeId === id);
 
   const [send, receive] = $derived(transition);
+
+  const handleClick = () => {
+    emojiPickerNavigation.scrollToCategory(id);
+  };
 </script>
 
 <Tooltip.Root delayDuration={700}>
   <Tooltip.Trigger>
-    {#snippet child({ props })}
+    {#snippet child({ props: _triggerProps })}
       <button
-        {...props}
+        {..._triggerProps}
         type="button"
-        class="group relative"
-        onclick={() => element?.scrollIntoView({ behavior: "smooth" })}
+        class="group relative flex size-9 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        onclick={handleClick}
       >
         <Icon
           class={cn(
-            "size-4 transition-colors group-hover:text-foreground",
+            "size-7 rounded-md p-1.5 transition-colors group-hover:bg-muted group-hover:text-foreground",
             active ? "text-foreground" : "text-muted-foreground"
           )}
         />
@@ -55,11 +53,11 @@
             aria-hidden="true"
             in:send={{ key: idx }}
             out:receive={{ key: idx }}
-            class="pointer-events-none absolute -bottom-3 -left-[25%] h-0.5 w-[150%] bg-primary"
+            class="pointer-events-none absolute bottom-0 left-1/2 h-0.5 w-6 -translate-x-1/2 bg-primary"
           ></div>
         {/if}
       </button>
     {/snippet}
   </Tooltip.Trigger>
-  <Tooltip.Content>{prettyName}</Tooltip.Content>
+  <Tooltip.Content class="[@media(pointer:coarse)]:hidden">{prettyName}</Tooltip.Content>
 </Tooltip.Root>

@@ -106,8 +106,8 @@
     "superstruct": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",
-    "svelte-fast-check": "catalog:",
     "svelte-easy-crop": "^5.0.1",
+    "svelte-fast-check": "catalog:",
     "svelte-medium-image-zoom": "catalog:",
     "svelte-portal": "catalog:",
     "svelte-sonner": "catalog:",
@@ -138,6 +138,7 @@
     "effect-query": "catalog:",
     "fast-blurhash": "^1.1.4",
     "moment": "catalog:",
-    "motion": "catalog:"
+    "motion": "catalog:",
+    "virtua": "catalog:"
   }
 }

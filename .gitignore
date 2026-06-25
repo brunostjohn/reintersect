@@ -218,6 +218,7 @@ gl-codequality.json
 test-results.xml
 .last-run.json
 playwright-junit.xml
+.playwright-mcp/
 
 dist
 .turbo
