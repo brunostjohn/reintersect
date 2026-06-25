@@ -235,6 +235,7 @@
         style:line-height="1"
         style:font-family="monospace"
         style:font-weight="bold"
+        style:user-select="none"
       >
         {initials}
       </span>
