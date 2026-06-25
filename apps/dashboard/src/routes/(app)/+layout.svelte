@@ -187,7 +187,7 @@
       <Tracker />
       <Notifier />
       <Sidebar.Provider
-        style="--sidebar-width: 20rem; --sidebar-width-mobile: 20rem;"
+        style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
         class="h-dvh min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
       >
         <Composer />
@@ -201,22 +201,22 @@
           class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
         >
           <div
-            class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background desktop:!bg-transparent desktop:lg:p-4 desktop:lg:pl-0 desktop:drag"
+            class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
           >
             <div
               class={cn(
-                "absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background/95 backdrop-blur-md transition-[opacity,transform] duration-200 ease-out lg:hidden desktop:pt-4 desktop:drag desktop:not-selectable",
+                "absolute inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background/95 backdrop-blur-md transition-[opacity,transform] duration-200 ease-out lg:hidden desktop:pt-4",
                 topbarHidden
                   ? "pointer-events-none -translate-y-full opacity-0"
                   : "translate-y-0 opacity-100"
               )}
             >
-              <div class="flex h-14 items-center px-3 desktop:drag">
+              <div class="flex h-14 items-center px-3">
                 {#if isSettingsRoute}
                   <button
                     type="button"
                     onclick={navigateBackFromSettings}
-                    class="inline-flex h-10 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring desktop:no-drag"
+                    class="inline-flex h-10 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     aria-label={isSettingsIndexRoute ? "Back to app" : "Back to settings"}
                   >
                     <ChevronLeft class="size-4" />
@@ -224,11 +224,11 @@
                   </button>
                 {:else}
                   <Sidebar.Trigger
-                    class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted desktop:no-drag"
+                    class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
                   />
                 {/if}
                 {#if !isSettingsRoute}
-                  <div class="ml-auto desktop:no-drag">
+                  <div class="ml-auto">
                     <NewPostTopbarButton />
                   </div>
                 {/if}
@@ -238,7 +238,7 @@
               bind:this={mainContentRef}
               style:--mobile-topbar-offset={shouldAutoHideTopbar && topbarHidden ? "0rem" : "3.5rem"}
               class={cn(
-                "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background transition-[padding-top] duration-200 ease-out lg:pt-0 desktop:max-h-full desktop:rounded-xl desktop:border desktop:border-border/70 desktop:no-drag",
+                "relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background transition-[padding-top] duration-200 ease-out lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70",
                 appShell.shouldPadMainForTopbar && !(shouldAutoHideTopbar && topbarHidden)
                   ? "pt-14"
                   : "pt-0"

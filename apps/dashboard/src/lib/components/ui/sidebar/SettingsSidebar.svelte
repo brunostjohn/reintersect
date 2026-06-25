@@ -34,16 +34,16 @@
 
 <Sidebar.Root
   class="h-full desktop:border-none"
-  sidebarClass="bg-background desktop:bg-transparent desktop:lg:pt-8 desktop:drag desktop:not-selectable desktop:!border-none desktop:!border-transparent"
+  sidebarClass="bg-background desktop:bg-transparent desktop:lg:pt-8 desktop:not-selectable desktop:!border-none desktop:!border-transparent"
 >
-  <Sidebar.Content class="desktop:drag">
+  <Sidebar.Content>
     <button
       type="button"
       onclick={() =>
         page.state.settingsReturnMeToUrl
           ? goto(page.state.settingsReturnMeToUrl)
           : goto(resolve("/"))}
-      class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary desktop:no-drag"
+      class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary"
     >
       <ChevronLeft class="size-4" />
       <span>Back to app</span>
@@ -56,7 +56,7 @@
         <Sidebar.GroupContent>
           <Sidebar.Menu>
             {#each group.subsections as subsection (subsection.id)}
-              <Sidebar.MenuItem class="desktop:no-drag">
+              <Sidebar.MenuItem>
                 <Sidebar.MenuButton
                   isActive={isSubsectionActive(
                     subsection.href,

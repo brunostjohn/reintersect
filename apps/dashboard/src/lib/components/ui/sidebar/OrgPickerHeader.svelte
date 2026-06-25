@@ -72,7 +72,7 @@
   };
 </script>
 
-<Sidebar.Header class="desktop:drag desktop:pt-8 desktop:lg:pt-0">
+<Sidebar.Header class="desktop:pt-8 desktop:lg:pt-0">
   <div class={cn(isTabletOrBelow.current ? "flex items-center gap-2" : "contents")}>
     <div class={cn(isTabletOrBelow.current ? "min-w-0 flex-1" : "contents")}>
       <Dropdown.Root bind:open={orgDropdownOpen}>
@@ -80,7 +80,7 @@
           {#snippet child({ props })}
             <Button
               {...props}
-              class={cn("flex flex-row items-center gap-2 p-2 desktop:hover:bg-muted-foreground/25 desktop:no-drag", isTabletOrBelow.current && "w-full")}
+              class={cn("flex flex-row items-center gap-2 p-2 desktop:hover:bg-muted-foreground/25", isTabletOrBelow.current && "w-full")}
               variant="ghost"
               aria-label="Switch workspace"
               disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
@@ -142,7 +142,7 @@
     {#if isTabletOrBelow.current}
       <Button
         variant="secondary"
-        class={cn("aspect-square size-10 shrink-0 p-2 transition-all desktop:no-drag", {
+        class={cn("aspect-square size-10 shrink-0 p-2 transition-all", {
           "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
         })}
         href="/search"
@@ -155,10 +155,10 @@
   </div>
 
   {#if !isTabletOrBelow.current}
-    <div class="mx-2 flex flex-row gap-2">
+    <div class="flex flex-row gap-2">
       <Button
         variant="secondary"
-        class="h-fit w-full p-2 !outline-none !ring-0 !ring-transparent desktop:bg-muted-foreground/25 desktop:no-drag"
+        class="h-fit w-full p-2 !outline-none !ring-0 !ring-transparent desktop:bg-muted-foreground/25"
         onclick={openComposer}
       >
         New Conversation
@@ -166,7 +166,7 @@
       </Button>
       <Button
         variant="secondary"
-        class={cn("aspect-square h-full w-auto p-2 transition-all desktop:bg-muted-foreground/25 desktop:no-drag", {
+        class={cn("aspect-square h-full w-auto p-2 transition-all desktop:bg-muted-foreground/25", {
           "bg-primary/40 hover:bg-primary/35": page.url.pathname.startsWith("/search"),
         })}
         href="/search"

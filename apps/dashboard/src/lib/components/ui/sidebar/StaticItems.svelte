@@ -46,7 +46,7 @@
   ]);
 </script>
 
-<Sidebar.Group class="desktop:no-drag">
+<Sidebar.Group>
   <Sidebar.GroupContent>
     <Sidebar.Menu>
       {#each items as item (item.title)}

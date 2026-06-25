@@ -9,7 +9,13 @@
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
-  import { DesktopHandlers, DesktopUpdater, Head, UpdatePlease } from "$lib/components";
+  import {
+    DesktopHandlers,
+    DesktopTitlebarDragStrip,
+    DesktopUpdater,
+    Head,
+    UpdatePlease,
+  } from "$lib/components";
   import { DevToolsScreen, DevToolsTrigger } from "$lib/devtools";
   import { dev } from "$lib/utils";
   import { createQueryClients, posthog } from "$lib";
@@ -31,6 +37,8 @@
 <UpdatePlease />
 <DesktopUpdater />
 <DesktopHandlers {unload} />
+
+<DesktopTitlebarDragStrip />
 
 <NuqsAdapter>
   <Tooltip.Provider delayDuration={700}>

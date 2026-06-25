@@ -19,6 +19,7 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 | `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge, native notifications, attention requests. |
 | `apps/dashboard/src/lib/authClient.ts` | Clears the badge count on sign-out. |
 | `apps/dashboard/src/lib/utils.ts` | `leaveAppForUrl()` for external navigation. |
+| `apps/dashboard/src/lib/components/DesktopTitlebarDragStrip.svelte` | The single active window drag region. |
 | `config/tailwind-config/index.js` | `desktop:` variants and `.drag`/`.no-drag` utilities. |
 
 ## Detection
@@ -30,7 +31,11 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 
 ## Window drag regions
 
-The `.drag` and `.no-drag` utilities set `app-region: drag` / `no-drag`. Elements inside a drag region do not receive clicks — carve out every interactive element (buttons, inputs, links) with `no-drag`. The app shell applies `desktop:drag` to its titlebar-adjacent surfaces.
+The `.drag` and `.no-drag` utilities set `app-region: drag` / `no-drag`. The window is non-draggable by default — `drag` is opt-in.
+
+`DesktopTitlebarDragStrip.svelte` is the only active drag region in the app. It is mounted once from the root layout (`apps/dashboard/src/routes/+layout.svelte`), uses a full-width `h-7` (28px) invisible strip that matches the hidden-titlebar height, and applies to every route (app, auth, onboarding). The strip does not need a macOS traffic-light offset because the native controls paint over the webview and stay clickable. Blocking clicks in the top strip is intentional.
+
+Because the titlebar strip is currently the sole drag region, no `no-drag` carve-outs are needed anywhere else today. Keep `.no-drag` available for future buttons, inputs, or links that must sit inside a drag region, but do not scatter `desktop:drag`/`desktop:no-drag` across normal app surfaces. A `no-drag` element on its own compositing layer can punch a hole in the strip where they overlap.
 
 ## Code conventions
 
@@ -45,7 +50,7 @@ The `.drag` and `.no-drag` utilities set `app-region: drag` / `no-drag`. Element
 
 Builder configuration lives in ToDesktop's web UI, not in the repo. When creating or auditing the app, confirm:
 
-- Window titlebar is hidden/transparent (macOS `hiddenInset`-style with traffic lights visible) — the app draws its own draggable titlebar area with `.drag` regions.
+- Window titlebar is hidden/transparent (macOS `hiddenInset`-style with traffic lights visible) — the app draws its own draggable titlebar area with `DesktopTitlebarDragStrip.svelte`.
 - macOS vibrancy background (for example `under-window`) — the app CSS assumes a transparent, vibrancy-backed window (`desktop:!bg-transparent`).
 - Default window size 1200x900, minimum 1024x768.
 - "Remember window size and position" is enabled.

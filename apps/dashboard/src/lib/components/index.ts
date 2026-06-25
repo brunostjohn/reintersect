@@ -5,6 +5,7 @@ export { useAuthContext } from "./authGuard/context";
 export { default as BrandHeader } from "./BrandHeader.svelte";
 export { default as BrunoSignature } from "./BrunoSignature.svelte";
 export { default as DesktopHandlers } from "./DesktopHandlers.svelte";
+export { default as DesktopTitlebarDragStrip } from "./DesktopTitlebarDragStrip.svelte";
 export { default as DesktopUpdater } from "./DesktopUpdater.svelte";
 export { default as FabiaSignature } from "./FabiaSignature.svelte";
 export { default as FeatureBase } from "./FeatureBase.svelte";

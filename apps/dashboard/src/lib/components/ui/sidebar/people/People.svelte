@@ -48,7 +48,7 @@
   const isAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
 
-<Sidebar.Group class="desktop:no-drag" {...testIdProps("peopleSidebar")}>
+<Sidebar.Group {...testIdProps("peopleSidebar")}>
   <Sidebar.GroupLabel>
     {#snippet child({ props })}
       <div

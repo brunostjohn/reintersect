@@ -124,7 +124,7 @@
   });
 </script>
 
-<div {...props} class={cn("flex flex-col gap-6 desktop:no-drag", className)}>
+<div {...props} class={cn("flex flex-col gap-6", className)}>
   <form method="POST" use:enhance novalidate>
     <div class="flex flex-col gap-6">
       <BrandHeader>
