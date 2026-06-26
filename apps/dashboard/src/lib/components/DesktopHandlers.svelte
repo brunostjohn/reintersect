@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { DASHBOARD_URL } from "$lib/constants";
+  import { initDesktopApplicationMenu } from "$lib/desktopApplicationMenu";
   import { initDesktopContextMenu } from "$lib/desktopContextMenu";
   import { useIsDesktop } from "$lib/hooks";
   import { getUrl } from "$lib/utils";
@@ -17,7 +18,14 @@
     document.body.classList.add("re-in-desktop-env");
   }
 
-  onMount(() => initDesktopContextMenu());
+  onMount(() => {
+    const destroyContextMenu = initDesktopContextMenu();
+    if (isDesktop.current) void initDesktopApplicationMenu();
+
+    return () => {
+      destroyContextMenu?.();
+    };
+  });
 
   const isEditableTarget = (target: EventTarget | null) =>
     target instanceof Element &&
