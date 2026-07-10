@@ -17,6 +17,10 @@ test.describe("Circle banner", () => {
       )
       .toBe(true);
 
+    await adminPage.setViewportSize({ width: 639, height: 900 });
+    await expect(bannerImg).toHaveCSS("object-fit", "cover");
+    await adminPage.setViewportSize({ width: 1440, height: 900 });
+
     await deleteCircle();
   });
 
