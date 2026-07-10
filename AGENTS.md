@@ -493,7 +493,7 @@ export const TestLayer = Layer.mergeAll(
 apps/dashboard/e2e/
   setup/              — auth.setup.ts, global.setup.ts, global.teardown.ts
   fixtures/           — custom test fixtures and helpers
-  authenticated/      — tests requiring login (circles, posts, messages, etc.)
+  authenticated/      — tests requiring login, grouped in per-feature folders (posts/, circles/, comments/, messages/, etc.)
   unauth.spec.ts      — unauthenticated redirect tests
   assets/             — test images
   .auth/              — persisted storage state (gitignored)
@@ -505,7 +505,8 @@ apps/dashboard/e2e/
 pnpm e2e                                          # run all E2E tests
 pnpm --filter @reintersect/dashboard e2e          # same, explicit filter
 npx playwright test --project="authenticated chromium"  # single project
-npx playwright test e2e/authenticated/posts.spec.ts     # single file
+npx playwright test e2e/authenticated/posts/posts.spec.ts  # single file
+npx playwright test e2e/authenticated/posts                # one feature folder
 ```
 
 Playwright launches 5 servers automatically: Docker containers (Postgres :5437, Redis :6377, Meilisearch :7707), frontend (Vite preview :5177), backend (Bun :3007), background worker (Bun :3008), and Zero cache (:4747). The database is reset and seeded on every run.
