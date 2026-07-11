@@ -1,4 +1,4 @@
-import type { TiptapContentType } from "@reintersect/tiptap/isomorphic";
+import { htmlToPlainText, type TiptapContentType } from "@reintersect/tiptap/isomorphic";
 import { getSvelteExtensions } from "@reintersect/tiptap/svelte";
 import { type ExtensionConfig, generateHTML, type JSONContent } from "@tiptap/core";
 
@@ -19,5 +19,5 @@ export const convertToMarkdown = (
     }),
   );
 
-  return html.replace(/<[^>]+>/g, "");
+  return htmlToPlainText(html);
 };

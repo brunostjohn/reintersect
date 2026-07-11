@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { TiptapContentType } from "@/isomorphic";
 import { generateHTML } from "@tiptap/html/server";
 import { NodeHtmlMarkdown } from "node-html-markdown";
+import { htmlToPlainText } from "@/isomorphic";
 import { getServerExtensions } from "@/server";
 
 const nhm = new NodeHtmlMarkdown();
@@ -13,6 +14,17 @@ export const __convertToMarkdown = (content: JSONContent, type: TiptapContentTyp
 };
 
 export const convertToMarkdownConsistentWithBrowser = (
+  content: JSONContent,
+  type: TiptapContentType,
+) => {
+  const html = generateHTML(content, getServerExtensions({ type }));
+
+  return htmlToPlainText(html);
+};
+
+// Pre-entity-decoding derivation kept only so post ids minted by stale clients (bundled desktop
+// builds) still validate. Delete once those clients have rolled out.
+export const convertToMarkdownConsistentWithBrowserLegacy = (
   content: JSONContent,
   type: TiptapContentType,
 ) => {

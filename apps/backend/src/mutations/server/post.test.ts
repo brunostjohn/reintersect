@@ -34,6 +34,11 @@ const validTitleContent = {
 // "Test Post" slugifies to "test-post" (9 chars), so id must be 18 chars
 const TEST_POST_ID = "test-post-a1b2c3d4";
 
+const ampersandTitleContent = {
+  type: "doc" as const,
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Test & Post" }] }],
+};
+
 describe("[zero.server] post.create", () => {
   it.effect(
     "should fail with ParseError for empty content",
@@ -152,6 +157,84 @@ describe("[zero.server] post.create", () => {
         const updated = yield* db.fileUpload.findUnique({ where: { id: fileUpload.id } });
         expect(updated?.uploadLocation).toBe("Post");
         expect(updated?.locationId).toBe(TEST_POST_ID);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should accept an id derived from an entity-decoded title",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            // "Test & Post" slugifies to "test-and-post" (13 chars) now that entities are decoded
+            id: "test-and-post-a1b2c3d4",
+            title: ampersandTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should accept a legacy id from clients built before entity decoding",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            // stale clients serialize "Test & Post" as "Test &amp; Post" -> "test-andamp-post" (16 chars)
+            id: "test-andamp-post-a1b2c3d4",
+            title: ampersandTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(result)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "should reject an id that matches neither title derivation",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            // "test-post-oops" is 14 chars: matches neither 13 (decoded) nor 16 (legacy)
+            id: "test-post-oops-a1b2c3d4",
+            title: ampersandTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(result)).toBe(true);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

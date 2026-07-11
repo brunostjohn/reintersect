@@ -9,7 +9,10 @@ import {
   MarkdownConvertError,
   SlugifyError,
 } from "@/errors/markdownConvert";
-import { convertToMarkdownConsistentWithBrowser } from "@/utils/markdownConvert";
+import {
+  convertToMarkdownConsistentWithBrowser,
+  convertToMarkdownConsistentWithBrowserLegacy,
+} from "@/utils/markdownConvert";
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (
   postType: TiptapContentType,
@@ -51,6 +54,35 @@ export const slugifyPostTitle = Effect.fn("slugifyPostTitle")(function* (
   options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
 ) {
   const text = yield* convertToText("title", title);
+
+  return yield* slugify(text, {
+    lower: true,
+    strict: true,
+    trim: true,
+    ...(options ?? {}),
+  });
+});
+
+// Pre-entity-decoding slug derivation kept only so post ids minted by stale clients (bundled
+// desktop builds) still validate. Delete once those clients have rolled out.
+export const slugifyPostTitleLegacy = Effect.fn("slugifyPostTitleLegacy")(function* (
+  title: JSONContent,
+  options?: Exclude<Parameters<typeof slugifyLib>[1], string>,
+) {
+  const markdown = yield* Effect.try(() =>
+    convertToMarkdownConsistentWithBrowserLegacy(title, "title"),
+  ).pipe(
+    Effect.mapError(
+      (e) =>
+        new MarkdownConvertError({ message: "Failed to convert to markdown", originalError: e }),
+    ),
+  );
+
+  const text = yield* Effect.try(() => removeMarkdown(markdown)).pipe(
+    Effect.mapError(
+      (e) => new ConvertToTextError({ message: "Failed to convert to text", originalError: e }),
+    ),
+  );
 
   return yield* slugify(text, {
     lower: true,

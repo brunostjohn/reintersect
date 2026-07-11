@@ -196,6 +196,12 @@ onDestroy(() => {
 
 The Svelte image node view still computes container-bounded layout concerns locally because available editor width is DOM-dependent.
 
+## Plain-text extraction
+
+`@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. Use it whenever tag-stripped Tiptap HTML is displayed as plain text (page titles, search results) — raw `generateHTML(...).replace(/<[^>]+>/g, "")` output still contains HTML entities and double-escapes when rendered through Svelte text interpolation.
+
+The client (`apps/dashboard/src/lib/markdownConvert.ts`) and server (`convertToMarkdownConsistentWithBrowser` in `utils`) both derive plain text through `htmlToPlainText`, and this **must stay in lockstep**: post ids embed the slugified title, and `assertPostIdValid` re-derives the slug server-side and compares lengths. `convertToMarkdownConsistentWithBrowserLegacy` and `slugifyPostTitleLegacy` in `utils` preserve the pre-decoding derivation so ids minted by stale clients (bundled desktop builds) still validate; delete them once those clients have rolled out.
+
 ## Workflows
 
 `build` cleans `dist`, removes excess files, runs `tsdown`, packages Svelte entrypoints, and removes generated source type files. `codegen` updates generated package files.

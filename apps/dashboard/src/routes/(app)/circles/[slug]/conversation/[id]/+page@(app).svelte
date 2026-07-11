@@ -1,13 +1,13 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { NotificationKeys } from "@reintersect/effect/schema";
-  import { getSvelteExtensions } from "@reintersect/tiptap/svelte";
   import { queries } from "@reintersect/zero";
-  import { generateHTML, type JSONContent } from "@tiptap/core";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
   import { useNotificationRead, useTitle } from "$lib/hooks";
+  import { convertToMarkdown } from "$lib/markdownConvert";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
@@ -19,18 +19,9 @@
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {
       try {
-        const html = generateHTML(
-          thisPostQuery.current?.title as JSONContent,
-          getSvelteExtensions({
-            type: "title",
-            contexts: new Map(),
-            config: {
-              editable: false,
-            },
-          }),
-        ).replace(/<[^>]+>/g, "");
+        const title = convertToMarkdown(thisPostQuery.current?.title as JSONContent, "title");
 
-        titleStore.title = `${html} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;
+        titleStore.title = `${title} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;
       } catch {
         // Title generation is best-effort; leave the existing title unchanged on malformed content.
       }

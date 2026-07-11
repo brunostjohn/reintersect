@@ -5,7 +5,11 @@ import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
-import { assertPostIdValid, slugifyPostTitle } from "@reintersect/tiptap/utils";
+import {
+  assertPostIdValid,
+  slugifyPostTitle,
+  slugifyPostTitleLegacy,
+} from "@reintersect/tiptap/utils";
 import { builder } from "@reintersect/zero";
 import {
   hasActiveTeamMemberBySession,
@@ -49,7 +53,15 @@ export const postServerMutators = {
 
       const postTitle = yield* slugifyPostTitle(title);
 
-      yield* assertPostIdValid(id, postTitle);
+      // Fallback for ids minted by clients built before entity decoding (bundled desktop
+      // builds); remove once those clients have rolled out.
+      yield* assertPostIdValid(id, postTitle).pipe(
+        Effect.orElse(() =>
+          slugifyPostTitleLegacy(title).pipe(
+            Effect.flatMap((legacyPostTitle) => assertPostIdValid(id, legacyPostTitle)),
+          ),
+        ),
+      );
 
       yield* postClientMutators.create.effect({
         args: { title, content, teamSlug, id },
