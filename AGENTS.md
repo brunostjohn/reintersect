@@ -677,7 +677,7 @@ Same skeleton in all three, each in a single init file imported for side-effects
 `apps/backend/src/routes/proxies.ts`:
 
 - `SentryProxy` at `/envelope` — forwards Sentry envelopes from the browser to `o4508829613686784.ingest.de.sentry.io` with a DSN-allowlist check. The dashboard tunnels through it via `tunnel: ${API_URL}/envelope` in `apps/dashboard/src/lib/sentry.ts:71` to bypass ad blockers.
-- `PosthogProxy` at `/events/*` — same idea for PostHog (`eu.i.posthog.com` / `eu-assets.i.posthog.com`).
+- `PosthogProxy` at `/events/*` — same idea for PostHog (`eu.i.posthog.com` / `eu-assets.i.posthog.com`). Legacy: browser PostHog (dashboard + landing) now sends directly to the PostHog managed reverse proxy `https://n.reintersect.com`; this route is kept only so cached pre-switch dashboard bundles keep delivering events.
 
 ### MCP-Specific Instrumentation
 

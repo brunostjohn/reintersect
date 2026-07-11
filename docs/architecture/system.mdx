@@ -89,4 +89,4 @@ Development uses Docker Compose and Infisical. CI uses Blacksmith runners, Infis
 
 ## Observability model
 
-Backend, worker, and MCP initialize Sentry before other imports and add OpenTelemetry span processors for Sentry and Axiom. Browser clients tunnel Sentry envelopes through the backend `/envelope` route. PostHog browser events can proxy through `/events/*`.
+Backend, worker, and MCP initialize Sentry before other imports and add OpenTelemetry span processors for Sentry and Axiom. Browser clients tunnel Sentry envelopes through the backend `/envelope` route. PostHog browser events go to the managed reverse proxy at `https://n.reintersect.com`; the backend `/events/*` proxy remains only for cached pre-switch bundles.

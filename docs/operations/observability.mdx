@@ -47,10 +47,12 @@ See `/reference/env-vars` for the broader variable inventory.
 
 ## Browser proxies
 
+Browser PostHog (dashboard and landing) sends events through the PostHog managed reverse proxy at `https://n.reintersect.com` (`api_host` in `apps/dashboard/src/lib/posthog.ts` and `apps/landing/src/routes/+layout.ts`), with `ui_host` pointed at `https://eu.posthog.com`.
+
 `apps/backend/src/routes/proxies.ts` exposes:
 
 - `/envelope` for Sentry browser envelopes with DSN allowlist checks.
-- `/events/*` for PostHog event and asset proxying.
+- `/events/*` for PostHog event and asset proxying. This is legacy — kept only so cached dashboard bundles from before the managed reverse proxy switch keep delivering events; remove once those sessions age out.
 
 Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 

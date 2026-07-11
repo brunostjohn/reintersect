@@ -11,7 +11,9 @@ import { UPDATE_BASE_URL } from "@/constants";
 import { router } from "@/tipc";
 import { windowRef } from "@/windowRef";
 
-auth.setupMain();
+// csp: false — the default injected CSP is `connect-src 'self' <auth origin>`, which blocks
+// every other remote the packaged app needs (PostHog via n.reintersect.com, Zero, Meilisearch).
+auth.setupMain({ csp: false, scheme: true, bridges: true });
 
 if (app.isPackaged) {
   Sentry.init({

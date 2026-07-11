@@ -1,6 +1,5 @@
 import { posthog } from "posthog-js";
 import { browser, building } from "$app/environment";
-import { API_URL } from "$lib/constants";
 import { dev } from "$lib/utils";
 import { PUBLIC_POSTHOG_API_TOKEN, PUBLIC_POSTHOG_DEV_API_TOKEN } from "$env/static/public";
 
@@ -17,7 +16,8 @@ const hog = (
   browser && !building
     ? posthog.init(dev ? PUBLIC_POSTHOG_DEV_API_TOKEN : PUBLIC_POSTHOG_API_TOKEN, {
         debug: dev,
-        api_host: `${API_URL}/events`,
+        api_host: "https://n.reintersect.com",
+        ui_host: "https://eu.posthog.com",
         person_profiles: "identified_only",
         defaults: "2025-05-24",
         persistence: "localStorage",

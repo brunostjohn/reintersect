@@ -19,7 +19,7 @@ export const load = async () => {
     posthog.init(
       PUBLIC_APP_ENV === "production" ? PUBLIC_POSTHOG_API_TOKEN : PUBLIC_POSTHOG_DEV_API_TOKEN,
       {
-        api_host: "/ph",
+        api_host: "https://n.reintersect.com",
         ui_host: "https://eu.posthog.com",
         defaults: "2026-01-30",
       },
