@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
+  AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -149,7 +151,7 @@ describe("[zero.client] comment.create", () => {
   );
 
   it.effect(
-    "should create a post subscriber when creating a comment",
+    "should subscribe a top-level commenter to the post and their new thread",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -162,34 +164,42 @@ describe("[zero.client] comment.create", () => {
             content: { type: "doc", content: [] },
           },
           ctx: {
-            memberId: BRUNO_MEMBER_ID,
+            memberId: AUSTIN_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
+            userId: AUSTIN_USER_ID,
           },
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
 
-        // Check that a subscriber was created
-        const subscriber = yield* db.teamMessageBoardPostSubscriber
-          .findFirst({
-            where: {
-              postId: testPostId(5),
-              teamMember: {
-                memberId: BRUNO_MEMBER_ID,
-              },
+        const postSubscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
+          where: {
+            postId: testPostId(5),
+            teamMember: {
+              memberId: AUSTIN_MEMBER_ID,
             },
-          })
-          .pipe(Effect.map(Option.fromNullable));
+          },
+        });
+        const threadSubscribers = yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
+          where: {
+            commentId,
+            teamMember: {
+              memberId: AUSTIN_MEMBER_ID,
+            },
+          },
+        });
 
-        expect(subscriber.pipe(Option.isSome)).toBe(true);
+        expect(postSubscribers).toHaveLength(1);
+        expect(postSubscribers[0]?.receiveNotifications).toBe(true);
+        expect(threadSubscribers).toHaveLength(1);
+        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
 
   it.effect(
-    "should not create duplicate post subscriber when already subscribed",
+    "should not duplicate already-enabled post and thread subscriptions",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -213,13 +223,30 @@ describe("[zero.client] comment.create", () => {
           },
         });
 
-        // Create a comment on the same post
+        const parentComment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(7),
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        const existingThreadSubscriber =
+          yield* db.teamMessageBoardPostCommentThreadSubscriber.create({
+            data: {
+              commentId: parentComment.id,
+              teamMemberId: teamMember.id,
+              receiveNotifications: true,
+            },
+          });
+
+        // Create a subreply on the same post and thread
         const commentId = createId();
         const mutatorResult = yield* runMutator(commentClientMutators.create, {
           args: {
             id: commentId,
             postId: testPostId(7),
             content: { type: "doc", content: [] },
+            repliesToId: parentComment.id,
           },
           ctx: {
             memberId: BRUNO_MEMBER_ID,
@@ -239,16 +266,28 @@ describe("[zero.client] comment.create", () => {
             },
           },
         });
+        const threadSubscribers = yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
+          where: {
+            commentId: parentComment.id,
+            teamMember: {
+              memberId: BRUNO_MEMBER_ID,
+            },
+          },
+        });
 
         expect(subscribers).toHaveLength(1);
         expect(subscribers[0].id).toBe(existingSubscriber.id);
+        expect(subscribers[0].receiveNotifications).toBe(true);
+        expect(threadSubscribers).toHaveLength(1);
+        expect(threadSubscribers[0]?.id).toBe(existingThreadSubscriber.id);
+        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),
   );
 
   it.effect(
-    "should create a reply comment and subscribe to thread",
+    "should subscribe a subreply author to the post and top-level thread",
     Effect.fn(
       function* () {
         const db = yield* PrismaService;
@@ -272,9 +311,9 @@ describe("[zero.client] comment.create", () => {
             repliesToId: parentComment.id,
           },
           ctx: {
-            memberId: BRUNO_MEMBER_ID,
+            memberId: AUSTIN_MEMBER_ID,
             orgId: REINTERSECT_ORG_ID,
-            userId: BRUNO_USER_ID,
+            userId: AUSTIN_USER_ID,
           },
         }).pipe(Effect.exit);
 
@@ -288,19 +327,137 @@ describe("[zero.client] comment.create", () => {
 
         expect(createdReply.repliesToId).toBe(parentComment.id);
 
-        // Check thread subscriber was created
-        const threadSubscriber = yield* db.teamMessageBoardPostCommentThreadSubscriber
+        const postSubscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
+          where: {
+            postId: testPostId(6),
+            teamMember: {
+              memberId: AUSTIN_MEMBER_ID,
+            },
+          },
+        });
+        const threadSubscribers = yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
+          where: {
+            commentId: parentComment.id,
+            teamMember: {
+              memberId: AUSTIN_MEMBER_ID,
+            },
+          },
+        });
+
+        expect(postSubscribers).toHaveLength(1);
+        expect(postSubscribers[0]?.receiveNotifications).toBe(true);
+        expect(threadSubscribers).toHaveLength(1);
+        expect(threadSubscribers[0]?.receiveNotifications).toBe(true);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should re-enable muted post and thread subscriptions when creating a subreply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(8);
+        const ctx = {
+          memberId: AUSTIN_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+          userId: AUSTIN_USER_ID,
+        };
+
+        const topLevelComment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId,
+            authorId: BRUNO_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        const existingSubreply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId,
+            authorId: BRUNO_MEMBER_ID,
+            repliesToId: topLevelComment.id,
+            content: { type: "doc", content: [] },
+          },
+        });
+
+        yield* runMutator(commentClientMutators.markAsRead, {
+          args: { commentId: topLevelComment.id },
+          ctx,
+        });
+        yield* runMutator(commentClientMutators.markAsRead, {
+          args: { commentId: existingSubreply.id },
+          ctx,
+        });
+
+        const postSubscriberBefore = yield* db.teamMessageBoardPostSubscriber
           .findFirst({
             where: {
-              commentId: parentComment.id,
-              teamMember: {
-                memberId: BRUNO_MEMBER_ID,
-              },
+              postId,
+              teamMember: { memberId: AUSTIN_MEMBER_ID },
             },
           })
-          .pipe(Effect.map(Option.fromNullable));
+          .pipe(Effect.andThen(Option.fromNullable));
+        const threadSubscriberBefore = yield* db.teamMessageBoardPostCommentThreadSubscriber
+          .findFirst({
+            where: {
+              commentId: topLevelComment.id,
+              teamMember: { memberId: AUSTIN_MEMBER_ID },
+            },
+          })
+          .pipe(Effect.andThen(Option.fromNullable));
 
-        expect(threadSubscriber.pipe(Option.isSome)).toBe(true);
+        expect(postSubscriberBefore.receiveNotifications).toBe(false);
+        expect(postSubscriberBefore.lastSeenReplyId).toBe(topLevelComment.id);
+        expect(threadSubscriberBefore.receiveNotifications).toBe(false);
+        expect(threadSubscriberBefore.lastSeenSubreplyId).toBe(existingSubreply.id);
+
+        const newSubreplyId = createId();
+        yield* runMutator(commentClientMutators.create, {
+          args: {
+            id: newSubreplyId,
+            postId,
+            content: { type: "doc", content: [] },
+            repliesToId: topLevelComment.id,
+          },
+          ctx,
+        });
+
+        const postSubscribersAfter = yield* db.teamMessageBoardPostSubscriber.findMany({
+          where: {
+            postId,
+            teamMember: { memberId: AUSTIN_MEMBER_ID },
+          },
+        });
+        const threadSubscribersAfter =
+          yield* db.teamMessageBoardPostCommentThreadSubscriber.findMany({
+            where: {
+              commentId: topLevelComment.id,
+              teamMember: { memberId: AUSTIN_MEMBER_ID },
+            },
+          });
+        const createdSubreply = yield* db.teamMessageBoardPostComment
+          .findUnique({ where: { id: newSubreplyId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(postSubscribersAfter).toHaveLength(1);
+        expect(postSubscribersAfter[0]).toMatchObject({
+          id: postSubscriberBefore.id,
+          receiveNotifications: true,
+          lastSeenReplyId: postSubscriberBefore.lastSeenReplyId,
+          lastSeenReplyTime: postSubscriberBefore.lastSeenReplyTime,
+        });
+        expect(threadSubscribersAfter).toHaveLength(1);
+        expect(threadSubscribersAfter[0]).toMatchObject({
+          id: threadSubscriberBefore.id,
+          receiveNotifications: true,
+          lastSeenSubreplyId: threadSubscriberBefore.lastSeenSubreplyId,
+          lastSeenSubreplyTime: threadSubscriberBefore.lastSeenSubreplyTime,
+        });
+        expect(createdSubreply).toMatchObject({
+          authorId: AUSTIN_MEMBER_ID,
+          repliesToId: topLevelComment.id,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

@@ -62,53 +62,56 @@ export const commentClientMutators = {
       // User is replying to a comment
       if (repliesToId) {
         yield* Effect.annotateCurrentSpan({ isReply: true });
-
-        const subscriber = yield* tx
-          .run(
-            builder.teamMessageBoardPostCommentThreadSubscriber
-              .where("commentId", "=", repliesToId)
-              .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId }))
-              .one(),
-          )
-          .pipe(Effect.map(Option.fromNullable));
-
-        if (subscriber.pipe(Option.isNone)) {
-          yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
-            id: createId(),
-            commentId: repliesToId,
-            teamMemberId: teamMember.id,
-            receiveNotifications: true,
-          });
-        }
       }
 
-      // User isn't replying to something
-      if (!repliesToId) {
+      const threadCommentId = repliesToId ?? id;
+      const threadSubscribers = yield* tx.run(
+        builder.teamMessageBoardPostCommentThreadSubscriber
+          .where("commentId", "=", threadCommentId)
+          .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
+      );
+
+      if (threadSubscribers.length === 0) {
         yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.insert({
           id: createId(),
-          commentId: id,
+          commentId: threadCommentId,
           teamMemberId: teamMember.id,
           receiveNotifications: true,
         });
       }
 
-      const subscriber = yield* tx
-        .run(
-          builder.teamMessageBoardPostSubscriber
-            .where("postId", "=", postId)
-            .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId }))
-            .one(),
-        )
-        .pipe(Effect.map(Option.fromNullable));
+      const mutedThreadSubscribers = threadSubscribers
+        .filter(({ receiveNotifications }) => !receiveNotifications)
+        .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
 
-      if (subscriber.pipe(Option.isSome)) return;
+      if (mutedThreadSubscribers.length > 0) {
+        yield* tx.mutate.teamMessageBoardPostCommentThreadSubscriber.updateMany(
+          mutedThreadSubscribers,
+        );
+      }
 
-      yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
-        id: createId(),
-        postId,
-        teamMemberId: teamMember.id,
-        receiveNotifications: true,
-      });
+      const postSubscribers = yield* tx.run(
+        builder.teamMessageBoardPostSubscriber
+          .where("postId", "=", postId)
+          .whereExists("teamMember", isActiveTeamMemberBySession({ memberId, userId, orgId })),
+      );
+
+      if (postSubscribers.length === 0) {
+        yield* tx.mutate.teamMessageBoardPostSubscriber.insert({
+          id: createId(),
+          postId,
+          teamMemberId: teamMember.id,
+          receiveNotifications: true,
+        });
+      }
+
+      const mutedPostSubscribers = postSubscribers
+        .filter(({ receiveNotifications }) => !receiveNotifications)
+        .map(({ id: subscriberId }) => ({ id: subscriberId, receiveNotifications: true }));
+
+      if (mutedPostSubscribers.length > 0) {
+        yield* tx.mutate.teamMessageBoardPostSubscriber.updateMany(mutedPostSubscribers);
+      }
     }),
   ),
 

@@ -86,6 +86,47 @@ describe("[zero.server] post.create", () => {
   );
 
   it.effect(
+    "should subscribe the post creator to top-level replies",
+    Effect.fn(
+      function* () {
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const db = yield* PrismaService;
+        const subscribers = yield* db.teamMessageBoardPostSubscriber.findMany({
+          where: {
+            postId: TEST_POST_ID,
+            teamMember: {
+              memberId: BRUNO_MEMBER_ID,
+              teamId: FRENS_TEAM_ID,
+            },
+          },
+        });
+
+        expect(subscribers).toHaveLength(1);
+        expect(subscribers[0]).toMatchObject({
+          receiveNotifications: true,
+          lastSeenReplyId: null,
+          lastSeenReplyTime: null,
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should succeed and associate uploads on valid content with file nodes",
     Effect.fn(
       function* () {
