@@ -121,8 +121,8 @@ export class SvelteView implements Output {
 
     input.setOutput(this);
 
-    const initialRoot = this.#createEmptyRoot();
-    this.#applyChangesToRoot(
+    let initialRoot = this.#createEmptyRoot();
+    initialRoot = this.#applyChangesToRoot(
       skipYields(input.fetch({})),
       (node) => ({ type: "add", node }),
       initialRoot,
@@ -201,21 +201,23 @@ export class SvelteView implements Output {
     // now as they are only valid to read when the push is received.
     const materialized = materializeRelationships(change);
     if (this.#builderRoot) {
-      this.#applyChangeToRoot(materialized, this.#builderRoot);
+      this.#builderRoot = this.#applyChangeToRoot(materialized, this.#builderRoot);
     } else {
       this.#pendingChanges.push(materialized);
     }
     return emptyArray;
   }
 
-  #applyChangesToRoot<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange, root: Entry) {
+  #applyChangesToRoot<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange, root: Entry): Entry {
+    let updatedRoot = root;
     for (const change of changes) {
-      this.#applyChangeToRoot(mapper(change), root);
+      updatedRoot = this.#applyChangeToRoot(mapper(change), updatedRoot);
     }
+    return updatedRoot;
   }
 
-  #applyChangeToRoot(change: ViewChange, root: Entry) {
-    applyChange(root, change, this.#input.getSchema(), "", this.#format, true /* withIDs */);
+  #applyChangeToRoot(change: ViewChange, root: Entry): Entry {
+    return applyChange(root, change, this.#input.getSchema(), "", this.#format, true /* withIDs */);
   }
 
   #createEmptyRoot(): Entry {
@@ -232,7 +234,7 @@ export class SvelteView implements Output {
   #applyChanges<T>(changes: Iterable<T>, mapper: (v: T) => ViewChange): void {
     this.#setStateWithFn(
       produce((draftState) => {
-        this.#applyChangesToRoot<T>(changes, mapper, draftState[0]);
+        draftState[0] = this.#applyChangesToRoot<T>(changes, mapper, draftState[0]);
         if (isEmptyRoot(draftState[0])) {
           this.#builderRoot = this.#createEmptyRoot();
         }
