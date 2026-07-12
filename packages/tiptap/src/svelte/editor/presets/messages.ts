@@ -9,9 +9,7 @@ import {
   EditorIdExtension,
   EditorNavExtension,
   ignoreCmdEnter,
-  PasteCleanupGoogleDocs,
-  PasteCleanupGranola,
-  PasteCleanupWord,
+  PasteCleanup,
   shiftEnter,
 } from "@/isomorphic";
 import {
@@ -101,9 +99,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
-    PasteCleanupGoogleDocs,
-    PasteCleanupGranola,
-    PasteCleanupWord,
+    PasteCleanup,
     collapseSelectionOnEscape,
     ...(shouldIgnoreCmdEnter ? [ignoreCmdEnter] : []),
     ...(shouldIgnoreEnter ? [ignoreEnter] : []),

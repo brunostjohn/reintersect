@@ -1,8 +1,7 @@
 import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vitest";
-import { cleanupGoogleDocsHtml } from "@/isomorphic/editorExtensions/pasteCleanupGoogleDocs";
-import { cleanupGranolaHtml } from "@/isomorphic/editorExtensions/pasteCleanupGranola";
+import { cleanPastedHTML } from "@/isomorphic/editorExtensions/pasteCleanup";
 import { Mention } from "./extension";
 
 const extensions = [StarterKit, Mention().baseNodeCreate()];
@@ -84,7 +83,7 @@ describe("Mention clipboard HTML", () => {
   });
 
   it("chip markup survives paste cleanup", () => {
-    const cleanedHtml = cleanupGranolaHtml(cleanupGoogleDocsHtml(renderedChipHtml));
+    const cleanedHtml = cleanPastedHTML(renderedChipHtml.replace("<p>", '<p class="MsoNormal">'));
 
     expect(cleanedHtml).toContain('data-id="post-1"');
     expect(generateJSON(cleanedHtml, extensions)).toEqual(parsedRenderedChip);

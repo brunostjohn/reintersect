@@ -36,6 +36,15 @@ describe("renderSegments", () => {
       });
     });
 
+    it("never inserts whitespace between block segments", () => {
+      // Rendered via {@html} under ProseMirror's white-space: break-spaces —
+      // separator newlines would paint phantom blank lines.
+      const plan = planRenderSegments(["<p>A</p>", component, "<p>B</p>"]);
+
+      expect(plan.fullHtml).toBe("<p>A</p><p>B</p>");
+      expect(plan.collapsedChildren).toHaveLength(3);
+    });
+
     it("separates static HTML before a component", () => {
       const plan = planRenderSegments(["before", component]);
 

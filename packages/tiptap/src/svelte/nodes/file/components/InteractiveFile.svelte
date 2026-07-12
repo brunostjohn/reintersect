@@ -107,8 +107,20 @@
 </script>
 
 <div class="relative w-full max-w-md p-2 leading-none">
+  <!-- Hidden canonical form for the copy interceptor: the visible card is scrubbed
+       from clipboard payloads (data-rei-copy-ignore) and this element, matching the
+       File extension's parseHTML, makes copied attachments paste as real file nodes. -->
+  <file
+    hidden
+    data-id={id}
+    data-title={title}
+    data-size={size}
+    data-type={type}
+    data-file={file}
+  ></file>
   <div
     contenteditable="false"
+    data-rei-copy-ignore
     class={cn(
       "group/node-file flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2",
       { "outline outline-2 outline-primary": selected }

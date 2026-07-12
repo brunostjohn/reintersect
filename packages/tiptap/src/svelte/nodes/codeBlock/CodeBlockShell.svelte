@@ -131,6 +131,7 @@
 >
   <div
     contenteditable="false"
+    data-rei-copy-ignore
     class={cn(
       "absolute right-3 top-3 z-10 flex flex-row items-center gap-0.5 rounded-xl px-1",
       "opacity-100 md:opacity-0 md:focus-within:opacity-100 md:group-hover/node-codeblock:opacity-100",

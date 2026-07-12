@@ -5,6 +5,7 @@
   import { hasInteractiveNode } from "@/isomorphic";
   import Tiptap from "@/svelte/editor/Tiptap.svelte";
   import "./tiptap.css";
+  import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
   import StaticContent from "./StaticContent.svelte";
 
@@ -31,9 +32,17 @@
     if (editable) return "tiptap";
     return isInteractive ? "interactive" : "static";
   });
+
+  // Read-only branches render plain DOM, so copies would otherwise be serialized
+  // by the browser (WebKit inlines computed styles into spans, which mangles
+  // formatting on re-paste). The live editor branch is left to ProseMirror.
+  const oncopy = (event: ClipboardEvent & { currentTarget: EventTarget & HTMLDivElement }) => {
+    if (editable) return;
+    handleCanonicalCopy(event, event.currentTarget);
+  };
 </script>
 
-<div {...rest} class={className}>
+<div {...rest} class={className} {oncopy}>
   {#if renderer === "tiptap"}
     <Tiptap
       {type}

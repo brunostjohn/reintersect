@@ -6,14 +6,7 @@ import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
-import {
-  EditorIdExtension,
-  EditorNavExtension,
-  ignoreCmdEnter,
-  PasteCleanupGoogleDocs,
-  PasteCleanupGranola,
-  PasteCleanupWord,
-} from "@/isomorphic";
+import { EditorIdExtension, EditorNavExtension, ignoreCmdEnter, PasteCleanup } from "@/isomorphic";
 import {
   collapseSelectionOnEscape,
   linkWithKeyboardShortcut,
@@ -98,9 +91,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
-    PasteCleanupGoogleDocs,
-    PasteCleanupGranola,
-    PasteCleanupWord,
+    PasteCleanup,
     collapseSelectionOnEscape,
     ignoreCmdEnter,
     ...(editable

@@ -84,7 +84,7 @@ export const ImagePlaceholder = Node.create<ImagePlaceholderOptions>({
     return [{ tag: "image-placeholder" }];
   },
   renderHTML({ HTMLAttributes }: Pick<ImagePlaceholderOptions, "HTMLAttributes">) {
-    return ["image-placeholder", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
+    return ["image-placeholder", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
   },
   addCommands() {
     return {

@@ -71,7 +71,7 @@ export const File = Node.create<FileOptions>({
     },
   ],
   renderHTML({ HTMLAttributes }: FileOptions["HTMLAttributes"]) {
-    return ["file", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
+    return ["file", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
   },
   addCommands() {
     return {

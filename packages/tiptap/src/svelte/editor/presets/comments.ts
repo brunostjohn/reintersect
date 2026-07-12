@@ -5,13 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Typography } from "@tiptap/extension-typography";
 import { StarterKit } from "@tiptap/starter-kit";
 import { toast } from "svelte-sonner";
-import {
-  EditorIdExtension,
-  ignoreCmdEnter,
-  PasteCleanupGoogleDocs,
-  PasteCleanupGranola,
-  PasteCleanupWord,
-} from "@/isomorphic";
+import { EditorIdExtension, ignoreCmdEnter, PasteCleanup } from "@/isomorphic";
 import {
   collapseSelectionOnEscape,
   linkWithKeyboardShortcut,
@@ -90,9 +84,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
       },
     }),
     Emoji.configure({ suggestion: emojiSuggestion }),
-    PasteCleanupGoogleDocs,
-    PasteCleanupGranola,
-    PasteCleanupWord,
+    PasteCleanup,
     collapseSelectionOnEscape,
     ignoreCmdEnter,
   ];

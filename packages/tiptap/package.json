@@ -135,6 +135,7 @@
     "@vitest/coverage-v8": "catalog:",
     "effect": "catalog:",
     "esm-env": "catalog:",
+    "jsdom": "catalog:",
     "playwright": "catalog:react-native",
     "react": "catalog:",
     "react-dom": "catalog:react-native",

@@ -67,7 +67,7 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
     return [{ tag: "file-placeholder" }];
   },
   renderHTML({ HTMLAttributes }: Pick<FilePlaceholderOptions, "HTMLAttributes">) {
-    return ["file-placeholder", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
+    return ["file-placeholder", mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)];
   },
   addCommands() {
     return {

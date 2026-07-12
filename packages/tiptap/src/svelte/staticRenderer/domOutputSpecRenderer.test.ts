@@ -125,4 +125,12 @@ describe("domOutputSpecToComponent", () => {
       '<img src="/image.png" alt="Image">',
     );
   });
+
+  it("concatenates sibling block children without separator whitespace", () => {
+    // Whitespace here would render as phantom lines under the ProseMirror
+    // class's white-space: break-spaces (see renderSegments.ts).
+    expect(domOutputSpecToComponent(["ul", {}])(["<li>one</li>", "<li>two</li>"])).toBe(
+      "<ul><li>one</li><li>two</li></ul>",
+    );
+  });
 });

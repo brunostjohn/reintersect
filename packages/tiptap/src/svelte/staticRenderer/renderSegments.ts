@@ -28,6 +28,11 @@ export const sanitizeRenderConfigs = (
   return [configs].filter(Boolean);
 };
 
+// Sibling block segments are deliberately concatenated with NO whitespace: this
+// HTML is rendered via {@html} inside containers carrying the ProseMirror class,
+// whose injected `white-space: break-spaces` would turn separator newlines into
+// visible phantom lines. Clipboard text/plain never derives from this string —
+// the copy interceptor uses selection.toString(), which is layout-aware.
 export const planRenderSegments = (configs: SvelteRenderConfig[]): RenderSegmentPlan => {
   const collapsedChildren: ComponentRenderConfig[] = [];
   const appendOnlyComponentChildren: ComponentRenderConfig[] = [];

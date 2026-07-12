@@ -1,4 +1,5 @@
 export * from "./components";
+export * from "./copyCanonicalizer";
 export { default as InteractiveContent } from "./InteractiveContent.svelte";
 export { default as MaybeStaticContent } from "./MaybeStaticContent.svelte";
 export * from "./nodes";
