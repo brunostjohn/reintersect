@@ -43,6 +43,7 @@ export { BlurhashCanvas } from "$lib/components/ui/blurhash";
 export { Button, type ButtonProps, buttonVariants } from "$lib/components/ui/button";
 export { Checkbox } from "$lib/components/ui/checkbox";
 export * from "$lib/components/ui/data-table";
+export { default as FacehashAvatar } from "$lib/components/ui/FacehashAvatar.svelte";
 export { getFileFromUrl } from "$lib/components/ui/image-cropper/utils";
 export { Input } from "$lib/components/ui/input";
 export { Label } from "$lib/components/ui/label";

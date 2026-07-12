@@ -29,6 +29,7 @@ import {
   HandleFilePaste,
 } from "@/svelte/nodes/file";
 import { Image, ImagePlaceholder } from "@/svelte/nodes/image";
+import { Mention } from "@/svelte/nodes/mention";
 
 export interface PostsPresetConfig {
   editable?: boolean;
@@ -80,6 +81,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
+    Mention.configure({ contexts }),
     FileHandler.configure({
       allowedMimeTypes: [],
       uploadMutationOptions,

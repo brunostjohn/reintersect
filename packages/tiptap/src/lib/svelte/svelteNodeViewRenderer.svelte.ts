@@ -103,6 +103,7 @@ export class SvelteNodeView extends NodeView<
     this.renderer = new SvelteRenderer(Component, {
       context,
       element: target,
+      elementTag: this.node.isInline ? "span" : "div",
       props,
     });
 

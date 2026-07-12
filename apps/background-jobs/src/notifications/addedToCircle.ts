@@ -36,7 +36,7 @@ export const AddedToCircleNotification = createNotification({
     { actorId },
   ) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
 
     const team = yield* db.team.findUniqueOrThrow({
       where: { id: teamId },
@@ -52,7 +52,7 @@ export const AddedToCircleNotification = createNotification({
       readKeys: [NotificationKeys.team(teamId)],
       subject: `${addedBy.user.firstName} added you to ${team.emoji}${team.name}.`,
       body: `You've been added to the circle ${team.name}.`,
-      avatar: yield* getFile({ key: addedBy.user.image }),
+      avatar: yield* getFileIfKey({ key: addedBy.user.image }),
       data: {
         circleId: teamId,
         circleName: team.name,

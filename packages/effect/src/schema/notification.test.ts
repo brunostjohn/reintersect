@@ -29,6 +29,21 @@ const notificationBase = {
 };
 
 describe("NotificationSchema", () => {
+  test("accepts conversation read keys", () => {
+    const readKey = NotificationKeys.conversation("member-id");
+
+    expect(readKey).toBe("conversation::member-id");
+    expect(
+      Schema.decodeUnknownSync(NotificationSchema)({
+        ...notificationBase,
+        readKeys: [readKey],
+        deliveredAt: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }).readKeys,
+    ).toEqual([readKey]);
+  });
+
   test("decodes notification dates from Prisma Date instances", () => {
     const decoded = Schema.decodeUnknownSync(NotificationSchema)({
       ...notificationBase,

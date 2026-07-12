@@ -21,7 +21,9 @@ The root exports `components`, `hooks`, and `utils`.
 
 ### Component groups
 
-`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, Button, Calendar, Card, Command, Dialog, Drawer, Dropdown, Form, Input, Popover, ProgressiveBlur, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, Button, Calendar, Card, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+
+`FacehashAvatar` is the presentational avatar shared by feature packages and the dashboard. Pass `id`, `name`, and an optional browser-loadable `imageUrl`; it renders the image when available and otherwise falls back to a deterministic Facehash. It tracks image load status internally (a failed image falls back to the Facehash), shows a skeleton while `loading` is true, and only applies its ring once the image has loaded or the Facehash is shown. Data fetching and storage-key URL resolution stay in the consuming application (see the dashboard's `AvatarWrapper`, which wraps it with a Zero query by `memberId`).
 
 ### Hooks
 

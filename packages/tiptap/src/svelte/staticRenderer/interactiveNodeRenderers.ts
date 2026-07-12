@@ -3,6 +3,7 @@ import { createRender } from "@humanspeak/svelte-render";
 import InteractiveCodeBlock from "@/svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 import { InteractiveFile } from "@/svelte/nodes/file";
 import { InteractiveImage } from "@/svelte/nodes/image";
+import InteractiveMention from "@/svelte/nodes/mention/InteractiveMention.svelte";
 
 interface NodeOptions {
   node: Record<string, any>;
@@ -20,6 +21,10 @@ export const interactiveNodeRenderers: Record<
     }),
   file: ({ node }: NodeOptions) =>
     createRender(InteractiveFile, {
+      ...node.attrs,
+    }),
+  mention: ({ node }: NodeOptions) =>
+    createRender(InteractiveMention, {
       ...node.attrs,
     }),
 };

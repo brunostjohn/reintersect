@@ -9,11 +9,11 @@ import { resolveUser } from "@/services/marketing/resolveUser";
 export const updateLoopsUser = Effect.fn("MarketingService.updateLoopsName")(function* (
   opts: UpdateLoopsNameOptions,
   db: PrismaService,
-  { getFile }: S3Service,
+  { getFileIfKey }: S3Service,
   loops: Loops,
 ) {
   const user = yield* resolveUser(opts, db);
-  const userImage = user.image ? yield* getFile({ key: user.image }) : undefined;
+  const userImage = yield* getFileIfKey({ key: user.image });
 
   yield* loops.updateContact({
     userId: user.id,

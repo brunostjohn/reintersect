@@ -35,6 +35,14 @@ export const AUSTIN_PLACEHOLDER_IMAGE_ID = "z9u6f0a1b2c3d4e5f6g7h8i9";
 
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
 
+const textDocument = (paragraphs: string[]) => ({
+  type: "doc",
+  content: paragraphs.map((text) => ({
+    type: "paragraph",
+    content: [{ type: "text", text }],
+  })),
+});
+
 export const seed = async (db: PrismaClient) => {
   const reintersect = await db.organization.create({
     data: {
@@ -121,7 +129,6 @@ export const seed = async (db: PrismaClient) => {
       name: "Austin Powers",
       email: "austin@reintersect.com",
       emailVerified: true,
-      image: "evanprofile.jpg",
       firstName: "Austin",
       lastName: "Powers",
     },
@@ -287,10 +294,101 @@ export const seed = async (db: PrismaClient) => {
         fileId: AUSTIN_FAKE_FILE_ID,
         imageId: AUSTIN_PLACEHOLDER_IMAGE_ID,
       }),
+      aiGeneratedSummary: "AI-generated summary placeholder for the formatted blocks post.",
+      aiGeneratedTitle: "AI-generated title placeholder for the formatted blocks post",
       teamId: ALL_HANDS_TEAM_ID,
       authorId: austinMember.id,
       createdAt: new Date("2026-01-15T09:00:00.000Z"),
     },
+  });
+
+  await db.teamMessageBoardPost.createMany({
+    data: [
+      {
+        id: "mentions-all-hands-launch-retro",
+        title: textDocument(["Launch retro: what we should keep for the next release"]),
+        content: textDocument([
+          "Yesterday's launch was our smoothest so far, especially the staged rollout and the shared incident channel.",
+          "The main thing I would change is freezing customer-facing copy a day earlier. We were still reconciling screenshots while the release candidate was already in QA. What else should become part of the default launch checklist?",
+        ]),
+        aiGeneratedSummary:
+          "A retrospective on the staged launch, with a proposal to freeze customer-facing copy earlier.",
+        aiGeneratedTitle: "Launch retro: what we should keep for the next release",
+        teamId: ALL_HANDS_TEAM_ID,
+        authorId: fabiaMember.id,
+        createdAt: new Date("2026-06-18T16:20:00.000Z"),
+      },
+      {
+        id: "mentions-all-hands-customer-notes",
+        title: textDocument(["Patterns from the first ten onboarding calls"]),
+        content: textDocument([
+          "A repeated theme: teams understand circles quickly, but they hesitate when deciding whether a discussion belongs in a post or a direct message.",
+          "I think the product can teach this through the empty states instead of adding more documentation. I included the exact phrases customers used so we can preserve their language in the next copy pass.",
+        ]),
+        aiGeneratedSummary:
+          "Customer research notes about circles, posts, direct messages, and opportunities to improve empty-state guidance.",
+        aiGeneratedTitle: "Patterns from the first ten onboarding calls",
+        teamId: ALL_HANDS_TEAM_ID,
+        authorId: brunoMember.id,
+        createdAt: new Date("2026-06-20T11:40:00.000Z"),
+      },
+      {
+        id: "mentions-all-hands-summer-planning",
+        title: textDocument(["Summer planning: sequencing search, mentions, and notifications"]),
+        content: textDocument([
+          "The three projects reinforce each other, but shipping them simultaneously would make it hard to separate adoption signals.",
+          "My suggestion is search quality first, mentions second, then notification controls once we can observe how often people reference older conversations. Push back if there is a dependency I have missed.",
+        ]),
+        aiGeneratedSummary:
+          "A proposed delivery sequence for search quality, mentions, and notification controls.",
+        aiGeneratedTitle: "Summer planning: search, mentions, and notifications",
+        teamId: ALL_HANDS_TEAM_ID,
+        authorId: austinMember.id,
+        createdAt: new Date("2026-06-23T09:15:00.000Z"),
+      },
+      {
+        id: "mentions-austin-only-search-ranking",
+        title: textDocument(["Search ranking notes after testing real conversation titles"]),
+        content: textDocument([
+          "Exact title matches feel right, but short queries still overvalue old posts with repeated keywords in long comment threads.",
+          "Next experiment: increase the weight of contiguous title matches, then add a modest recency boost rather than a hard time decay. I want to compare this against at least twenty natural queries before changing production settings.",
+        ]),
+        aiGeneratedSummary:
+          "Private engineering notes on title weighting, comment keyword noise, and a possible recency boost.",
+        aiGeneratedTitle: "Search ranking notes from real conversation titles",
+        teamId: AUSTIN_TEAM_ID,
+        authorId: austinMember.id,
+        createdAt: new Date("2026-06-19T18:05:00.000Z"),
+      },
+      {
+        id: "mentions-austin-only-editor-edge-cases",
+        title: textDocument(["Editor edge cases to reproduce before the next TipTap upgrade"]),
+        content: textDocument([
+          "Keep a small fixture for copying atomic inline nodes between two editors, another for pasting into an empty list item, and one for collaboration updates arriving while a suggestion menu is open.",
+          "The inline-node case is the most important because a block wrapper can look correct in static rendering while changing selection behavior in edit mode.",
+        ]),
+        aiGeneratedSummary:
+          "A private checklist of editor regressions covering inline nodes, paste behavior, lists, and collaboration updates.",
+        aiGeneratedTitle: "Editor edge cases before the next TipTap upgrade",
+        teamId: AUSTIN_TEAM_ID,
+        authorId: austinMember.id,
+        createdAt: new Date("2026-06-21T20:30:00.000Z"),
+      },
+      {
+        id: "mentions-austin-only-meili-checklist",
+        title: textDocument(["Meilisearch reindex checklist for local seed changes"]),
+        content: textDocument([
+          "After resetting the database, verify that the posts index includes the new IDs, titles, plain-text content, author fields, and circle metadata.",
+          "Also test with Austin and Bruno separately. Austin should find the private-circle fixtures; Bruno should only see shared-circle results even when he searches for an exact private title.",
+        ]),
+        aiGeneratedSummary:
+          "A private verification checklist for seeded post indexing and tenant-token access filtering.",
+        aiGeneratedTitle: "Meilisearch reindex checklist for local seed changes",
+        teamId: AUSTIN_TEAM_ID,
+        authorId: austinMember.id,
+        createdAt: new Date("2026-06-24T14:10:00.000Z"),
+      },
+    ],
   });
 
   await db.teamMessageBoardPost.create({
@@ -298,6 +396,8 @@ export const seed = async (db: PrismaClient) => {
       id: AUSTIN_TYPOGRAPHY_POST_ID,
       title: longFormTypographyTitle,
       content: longFormTypographyContent,
+      aiGeneratedSummary: "AI-generated summary placeholder for the typography post.",
+      aiGeneratedTitle: "AI-generated title placeholder for the typography post",
       teamId: ALL_HANDS_TEAM_ID,
       authorId: austinMember.id,
       createdAt: new Date("2026-01-15T09:05:00.000Z"),
@@ -350,6 +450,8 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
+      aiGeneratedSummary: `AI-generated summary placeholder for test post ${number + 1}.`,
+      aiGeneratedTitle: `AI-generated title placeholder for test post ${number + 1}`,
       teamId: FRENS_TEAM_ID,
       authorId: brunoMember.id,
       createdAt: new Date(Date.now() + number * 1000),
@@ -386,6 +488,8 @@ export const seed = async (db: PrismaClient) => {
           },
         ],
       },
+      aiGeneratedSummary: "AI-generated summary placeholder for the discussion thread.",
+      aiGeneratedTitle: "AI-generated title placeholder for the discussion thread",
       teamId: ALL_HANDS_TEAM_ID,
       authorId: brunoMember.id,
       createdAt: baseTime,

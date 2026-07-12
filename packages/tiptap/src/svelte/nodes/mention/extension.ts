@@ -1,30 +1,16 @@
 import type { SuggestionProps } from "@tiptap/suggestion";
-import { computePosition, flip, shift } from "@floating-ui/dom";
-import { type Editor, posToDOMRect } from "@tiptap/core";
+import type { Contexts } from "@/lib/svelte";
+import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import { Mention as MentionBase } from "@/isomorphic";
 import { createSvelteNode } from "@/lib/svelte";
 import { SvelteRenderer } from "@/lib/svelte/svelteRenderer.svelte";
-import { getSuggestionAppendTarget } from "@/svelte/editor/suggestions/floatingPosition";
+import {
+  fallbackClientRect,
+  getSuggestionAppendTarget,
+  updateFloatingPosition,
+} from "@/svelte/editor/suggestions/floatingPosition";
 import Suggestion from "@/svelte/nodes/mention/Suggestion.svelte";
 import MentionComponent from "./Component.svelte";
-
-const updatePosition = (editor: Editor, element: HTMLElement) => {
-  const virtualElement = {
-    getBoundingClientRect: () =>
-      posToDOMRect(editor.view, editor.state.selection.from, editor.state.selection.to),
-  };
-
-  const _ = computePosition(virtualElement, element, {
-    placement: "bottom-start",
-    strategy: "absolute",
-    middleware: [shift(), flip()],
-  }).then(({ x, y, strategy }) => {
-    element.style.width = "max-content";
-    element.style.position = strategy;
-    element.style.left = `${x}px`;
-    element.style.top = `${y}px`;
-  });
-};
 
 export const Mention = createSvelteNode(MentionBase)({
   component: MentionComponent,
@@ -33,16 +19,27 @@ export const Mention = createSvelteNode(MentionBase)({
 
     return {
       ...(parentOptions ?? {}),
-      renderSuggestion() {
+      // Default so `Mention.configure({ contexts })` from a preset is forwarded
+      // into both the node view and the suggestion popup (where it carries the
+      // mention adapter context). Overridden by the configured value.
+      contexts: parentOptions?.contexts ?? new Map(),
+      // The base passes the configured `contexts` map (from
+      // `Mention.configure({ contexts })`) straight into this factory, so the
+      // popup can read the mention adapter context. `parentOptions` is the
+      // isomorphic base's options and never carries contexts.
+      renderSuggestion(contexts: Contexts) {
         let component: SvelteRenderer<SuggestionProps, typeof Suggestion> | null = null;
         let element: HTMLElement | null = null;
+        let cleanupAutoUpdate: (() => void) | null = null;
+        let currentClientRect: (() => DOMRect | null) | null = null;
+        let reference: VirtualElement | null = null;
 
         return {
           onStart: (props) => {
             element = document.createElement("div");
 
             component = new SvelteRenderer<SuggestionProps>(Suggestion, {
-              context: parentOptions?.contexts ?? new Map(),
+              context: contexts,
               props,
               element,
             });
@@ -51,26 +48,39 @@ export const Mention = createSvelteNode(MentionBase)({
               return;
             }
 
-            element.style.position = "absolute";
+            element.style.position = "fixed";
+            element.style.width = "max-content";
 
             getSuggestionAppendTarget(props.editor).appendChild(element);
-
-            updatePosition(props.editor, element);
+            currentClientRect = props.clientRect;
+            reference = {
+              contextElement: props.editor.view.dom,
+              getBoundingClientRect: () => currentClientRect?.() ?? fallbackClientRect(),
+            };
+            const activeReference = reference;
+            const activeElement = element;
+            cleanupAutoUpdate = autoUpdate(activeReference, activeElement, () => {
+              updateFloatingPosition(activeReference, activeElement);
+            });
+            updateFloatingPosition(activeReference, activeElement);
           },
           onUpdate: (props) => {
             component?.updateProps(props);
+            currentClientRect = props.clientRect ?? null;
 
-            if (!(props.clientRect && element)) {
+            if (!(props.clientRect && element && reference)) {
               return;
             }
 
-            updatePosition(props.editor, element);
+            updateFloatingPosition(reference, element);
           },
           onKeyDown: (props) => {
             if (props.event.key === "Escape") {
               component?.destroy();
+              cleanupAutoUpdate?.();
               element?.remove();
 
+              cleanupAutoUpdate = null;
               element = null;
               component = null;
 
@@ -81,8 +91,10 @@ export const Mention = createSvelteNode(MentionBase)({
           },
           onExit: () => {
             component?.destroy();
+            cleanupAutoUpdate?.();
             element?.remove();
 
+            cleanupAutoUpdate = null;
             element = null;
             component = null;
           },

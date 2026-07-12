@@ -6,6 +6,9 @@ import { NodeInspectSymbol } from "effect/Inspectable";
 import {
   AddedToCircleNotification,
   NewPostNotification,
+  PersonMentionedInCommentNotification,
+  PersonMentionedInMessageNotification,
+  PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 } from "@/notifications";
@@ -13,6 +16,9 @@ import {
 export const notifications = [
   AddedToCircleNotification,
   NewPostNotification,
+  PersonMentionedInPostNotification,
+  PersonMentionedInCommentNotification,
+  PersonMentionedInMessageNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 ] as const;

@@ -121,7 +121,7 @@ const configureLoopsProperties = Effect.fn("configureLoopsProperties")(function*
 
 const gatherUserSnapshot = Effect.fn("gatherUserSnapshot")(function* (user: User) {
   const db = yield* PrismaService;
-  const { getFile } = yield* S3Service;
+  const { getFileIfKey } = yield* S3Service;
 
   const members = yield* db.member.findMany({
     where: {
@@ -281,9 +281,7 @@ const gatherUserSnapshot = Effect.fn("gatherUserSnapshot")(function* (user: User
     })
     .pipe(Effect.map(Option.fromNullable));
 
-  const userImage = Option.fromNullable(
-    user.image ? yield* getFile({ key: user.image }) : undefined,
-  );
+  const userImage = Option.fromNullable(yield* getFileIfKey({ key: user.image }));
 
   const ownedSubscriptions = yield* Effect.if(
     members.some((member) => member.role === "owner"),

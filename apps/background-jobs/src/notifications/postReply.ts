@@ -102,7 +102,7 @@ export const PostReplyNotification = createNotification({
   }),
   createFirst: Effect.fn("PostReplyNotification.createFirst")(function* ({ replyId }) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
 
     const reply = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
       where: {
@@ -133,7 +133,7 @@ export const PostReplyNotification = createNotification({
     return {
       subject: `${reply.author.user.firstName} replied to "${postTitleUnmarked}".`,
       body: `${reply.author.user.firstName}: ${replyContentUnmarked}`,
-      avatar: yield* getFile({ key: reply.author.user.image }),
+      avatar: yield* getFileIfKey({ key: reply.author.user.image }),
       redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
       tags: ["circles", "posts"],
       deleteKeys: [
@@ -151,7 +151,7 @@ export const PostReplyNotification = createNotification({
         replyAuthor: {
           firstName: reply.author.user.firstName,
           lastName: reply.author.user.lastName,
-          avatar: yield* getFile({ key: reply.author.user.image }),
+          avatar: yield* getFileIfKey({ key: reply.author.user.image }),
           id: reply.author.id,
         },
       },
@@ -162,7 +162,7 @@ export const PostReplyNotification = createNotification({
     eventIdx,
   ) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
 
     yield* Effect.logDebug({ replyId, eventIdx }, "Creating digested post reply notification");
 
@@ -252,7 +252,7 @@ export const PostReplyNotification = createNotification({
             Effect.fn(function* ({ author }) {
               return {
                 firstName: author.firstName!,
-                avatar: yield* getFile({ key: author.image }),
+                avatar: yield* getFileIfKey({ key: author.image }),
                 id: author.id,
               };
             }),

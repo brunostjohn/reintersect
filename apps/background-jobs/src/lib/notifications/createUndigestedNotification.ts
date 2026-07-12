@@ -32,6 +32,7 @@ export const createUndigestedNotification = <
       context: CreateNotificationContext,
     ) {
       const members = yield* membersToNotify(payload, context);
+      if (members.length === 0) return;
       const notification = yield* create(payload, context);
       yield* createNotifications(members, { ...notification, notificationType: id });
     }),

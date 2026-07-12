@@ -127,6 +127,7 @@
   "dependencies": {
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@sentry/svelte": "catalog:",
     "@tanstack/query-core": "catalog:",

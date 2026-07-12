@@ -29,6 +29,7 @@ import {
   HandleFilePaste,
 } from "@/svelte/nodes/file";
 import { Image, ImagePlaceholder } from "@/svelte/nodes/image";
+import { Mention } from "@/svelte/nodes/mention";
 
 export interface MessagesPresetConfig {
   placeholder?: string;
@@ -83,6 +84,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
+    Mention.configure({ contexts }),
     FileHandler.configure({
       allowedMimeTypes: [],
       uploadMutationOptions,

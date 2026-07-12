@@ -11,6 +11,7 @@ interface RendererOptions<
   element: HTMLElement;
   props: Props;
   context: Context;
+  elementTag?: keyof HTMLElementTagNameMap;
 }
 
 export class SvelteRenderer<
@@ -24,8 +25,11 @@ export class SvelteRenderer<
 
   dom: HTMLElement;
 
-  constructor(component: C, { element, props, context }: RendererOptions<Props, Context>) {
-    const target = element.appendChild(document.createElement("div"));
+  constructor(
+    component: C,
+    { element, props, context, elementTag = "div" }: RendererOptions<Props, Context>,
+  ) {
+    const target = element.appendChild(document.createElement(elementTag));
     const propsState = $state(props);
     this.props = propsState;
 

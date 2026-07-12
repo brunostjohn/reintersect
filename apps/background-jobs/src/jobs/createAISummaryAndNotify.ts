@@ -20,7 +20,7 @@ export const CreateAISummaryAndNotify = createJob({
   run: Effect.fn("CreateAISummaryAndNotifyJob.run")(function* ({ teamId, postId, userId, orgId }) {
     const db = yield* PrismaService;
     const meilisearch = yield* MeilisearchService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
     const notify = yield* Notifications;
 
     yield* Effect.annotateCurrentSpan({ teamId, postId, userId, orgId });
@@ -95,7 +95,7 @@ export const CreateAISummaryAndNotify = createJob({
       authorFirstName: post.author.user.firstName!,
       authorLastName: post.author.user.lastName!,
       authorEmail: post.author.user.email,
-      authorAvatar: yield* getFile({ key: post.author.user.image }),
+      authorAvatar: yield* getFileIfKey({ key: post.author.user.image }),
       authorSubtitle: post.author.subtitle ?? undefined,
       createdAt: Math.floor(new Date(post.createdAt).getTime() / 1000),
       teamSlug: post.team.slug,

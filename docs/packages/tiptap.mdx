@@ -29,7 +29,27 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 ## Svelte exports
 
-`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, and editor/node option types.
+`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, the mention adapter contract, and editor/node option types.
+
+Mention consumers provide one application adapter containing search and a details component. Tiptap owns the editor mechanics and suggestion UI; the dashboard-owned details component owns Zero queries and navigation:
+
+```ts
+import { setMentionAdapter } from "@reintersect/tiptap/svelte";
+import MentionDetails from "$lib/components/mentions/MentionDetails.svelte";
+import MentionVisual from "$lib/components/mentions/MentionVisual.svelte";
+
+setMentionAdapter({
+  search: searchMentions,
+  details: MentionDetails,
+  visual: MentionVisual,
+});
+```
+
+The adapter must be set above the editor so `Tiptap.svelte` can forward its Svelte context into suggestion popups and mention node views. Its visual component owns application-specific avatar rendering, while circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. The details component owns hover-card content and navigation. Mention targets use the canonical `person | circle | post` discriminant.
+
+Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings.
+
+Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
 
 The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
 
@@ -79,18 +99,9 @@ Code block UI lives in `@/svelte/nodes/codeBlock` and is shared between edit and
 
 Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tiptap/extension-code-block`: pastes carrying the `vscode-editor-data` clipboard flavor (VS Code, Cursor) become a code block with the source buffer's language mode stored verbatim in the `language` attr. Modes without an hljs grammar (e.g. `svelte`) fall back to `highlightAuto` for rendering.
 
-## Zero integration (svelte entry only)
+## Application integration
 
-`@reintersect/zero` and `@reintersect/zero-svelte` are peer dependencies consumed exclusively inside `src/svelte/**`. The `isomorphic`, `server`, `utils`, and `react-native` entrypoints must stay Zero-free because backend and worker code import them.
-
-Node views import the hooks directly from `@reintersect/zero-svelte`:
-
-| Import | Purpose |
-| --- | --- |
-| `useZero()` | Reads the `Z` client from the current component's context. Throws when no provider exists. |
-| `useZeroQuery(queryGetter, options?)` | Returns a reactive query. The session context is wired automatically inside the binding (it defaults to the client's own `z.context`). |
-
-Zero is a hard dependency of the svelte entry: every mount context must provide a `ZeroProvider` (the dashboard always does), so a missing provider is a plumbing bug and throws. Storybook stories that render Zero-backed components must wrap with a provider decorator. The context reaches node views because `Tiptap.svelte` captures all ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into every mounted node view.
+The package does not depend on Zero. Dashboard-specific queries and route actions belong in adapter components such as `MentionDetails.svelte`. The adapter context reaches node views because `Tiptap.svelte` captures ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into mounted node views.
 
 ## Bubble menu
 

@@ -1,5 +1,6 @@
 export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
+export type { Mentionable, MentionSuggestionItem } from "@/isomorphic";
 export type { TiptapHandle, TiptapProps } from "./editor/types";
 export type { FileHandlerStorage } from "./nodes/file/fileHandler";
 export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/file/fileNode";
@@ -10,4 +11,12 @@ export { getContentStatus, trimJsonContent } from "@/isomorphic";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
+export {
+  type MentionAdapter,
+  type MentionDetailsProps,
+  type MentionSearchFn,
+  type MentionSearchOptions,
+  type MentionVisualProps,
+  setMentionAdapter,
+} from "./nodes/mention";
 export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";

@@ -20,7 +20,7 @@ export const memberServerMutators = {
     }) {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
-      const { getFile } = yield* S3Service;
+      const { getFileIfKey } = yield* S3Service;
 
       const memberProfile = yield* tx
         .run(isActiveMemberByUserId(ctx)(builder.member).related("user").one())
@@ -56,9 +56,7 @@ export const memberServerMutators = {
         firstName: effectiveFirstName,
         lastName: effectiveLastName,
         subtitle: effectiveSubtitle ?? undefined,
-        avatar: memberProfile.user!.image
-          ? yield* getFile({ key: memberProfile.user!.image })
-          : undefined,
+        avatar: yield* getFileIfKey({ key: memberProfile.user!.image }),
         orgId: memberProfile.organizationId,
         createdAt: Math.floor(new Date(memberProfile.createdAt).getTime() / 1000),
         name,

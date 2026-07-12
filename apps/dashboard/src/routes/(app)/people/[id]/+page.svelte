@@ -2,6 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
+  import { NotificationKeys } from "@reintersect/effect/schema";
   import { getContentStatus, Tiptap } from "@reintersect/tiptap/svelte";
   import { cn, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
@@ -18,7 +19,7 @@
   } from "$lib/components/dms";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { useTitle, useTyping } from "$lib/hooks";
+  import { useNotificationRead, useTitle, useTyping } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { standardErrorHandlerFactory } from "$lib/utils";
@@ -31,6 +32,7 @@
   const auth = useAuthContext();
 
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: toMemberId }));
+  useNotificationRead(() => NotificationKeys.conversation(toMemberId));
 
   const typers = useTyping();
   const activeTypers = $derived(typers.getTypers().filter((typer) => typer !== auth.memberId));

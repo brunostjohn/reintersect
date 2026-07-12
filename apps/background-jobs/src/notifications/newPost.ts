@@ -41,7 +41,7 @@ export const NewPostNotification = createNotification({
 
   create: Effect.fn("NewPostNotification.create")(function* ({ postId }) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
 
     const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
       where: {
@@ -65,7 +65,7 @@ export const NewPostNotification = createNotification({
       readKeys: [NotificationKeys.post(postId)],
       subject: `New conversation in ${post.team.emoji}${post.team.name}.`,
       body: post.aiGeneratedSummary!,
-      avatar: yield* getFile({ key: post.author.user.image }),
+      avatar: yield* getFileIfKey({ key: post.author.user.image }),
       data: {
         circleId: post.team.id,
         circleName: post.team.name,

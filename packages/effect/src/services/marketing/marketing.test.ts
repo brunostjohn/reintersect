@@ -19,9 +19,9 @@ const NOW = "2026-06-01T00:00:00.000Z";
 let userFindArgs: unknown[] = [];
 let memberFindArgs: unknown[] = [];
 
-// db/s3 are never dereferenced when a user object is passed inline.
+// The database is not dereferenced when a user object is passed inline.
 const dummyDb = null as unknown as PrismaService;
-const dummyS3 = { getFile: () => Effect.succeed(undefined) } as unknown as S3Service;
+const dummyS3 = { getFileIfKey: () => Effect.succeed(undefined) } as unknown as S3Service;
 const conversionDb = {
   user: {
     findUniqueOrThrow: (args: unknown) => {

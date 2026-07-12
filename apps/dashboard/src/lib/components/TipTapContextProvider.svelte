@@ -1,15 +1,25 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import { setMentionAdapter } from "@reintersect/tiptap/svelte";
   import { Effect, Fiber } from "effect";
   import { setContext } from "svelte";
+  import { useAuthContext } from "$lib/components/authGuard/context";
+  import MentionDetails from "$lib/components/mentions/MentionDetails.svelte";
+  import MentionVisual from "$lib/components/mentions/MentionVisual.svelte";
   import { APIClient, eq } from "$lib/effect";
+  import { createMentionSearch } from "$lib/mentions/searchMentions";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
 
-  const { children } = $props();
+  interface Props {
+    children: Snippet;
+  }
 
   interface UploadPayload {
     file: File;
     abortSignal?: AbortSignal;
   }
+
+  const { children }: Props = $props();
 
   const uploadMutationOptions = eq.mutationOptions({
     mutationKey: ["uploadFile"],
@@ -31,17 +41,22 @@
     mutationKey: ["downloadFile"],
     mutationFn: Effect.fnUntraced(function* (key: string) {
       const client = yield* APIClient;
-      const response = yield* client.Files.download({
-        path: { id: key },
-      });
-      return response;
+      return yield* client.Files.download({ path: { id: key } });
     }),
   });
 
-  setContext("uploadProvider", {
-    uploadMutationOptions,
-    downloadMutationOptions,
+  // Editors snapshot all Svelte contexts so their out-of-tree node views and
+  // suggestion popups can use the same application adapters.
+  setContext("uploadProvider", { uploadMutationOptions, downloadMutationOptions });
+  const authContext = useAuthContext();
+  setMentionAdapter({
+    search: createMentionSearch(authContext),
+    details: MentionDetails,
+    visual: MentionVisual,
+    get highlightedPersonId() {
+      return authContext.memberId;
+    },
   });
 </script>
 
-{@render children?.()}
+{@render children()}

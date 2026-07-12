@@ -19,6 +19,7 @@ const COMMON_BACKEND_ENV = {
   APP_ENV: "development",
   DASHBOARD_URL: "http://localhost:5177",
   MEILISEARCH_URL: "http://localhost:7707",
+  MEILISEARCH_MASTER_KEY: "masterKey",
   REDIS_URL: "redis://localhost:6377",
   BACKEND_URL: "http://localhost:3007",
   WORKER_URL: "http://localhost:3008",
@@ -187,7 +188,7 @@ export default defineConfig({
     },
     {
       // zero cache
-      command: `pnpm prisma db push --accept-data-loss --force-reset && pnpm prisma db seed && pnpm exec zero-cache-dev --query-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries --mutate-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
+      command: `pnpm prisma db push --accept-data-loss --force-reset && pnpm prisma db seed && bun ../../apps/backend/scripts/meiliSetupE2e.ts && pnpm exec zero-cache-dev --query-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/queries --mutate-url ${COMMON_BACKEND_ENV.BACKEND_URL}/zero/push`,
       cwd: "../../packages/database",
       name: "zero cache",
       reuseExistingServer: false,
@@ -196,8 +197,11 @@ export default defineConfig({
       stderr: PIPE_STDIO ? "pipe" : "ignore",
       timeout: 120 * 1000,
       env: {
+        APP_STAGE: COMMON_BACKEND_ENV.APP_STAGE,
         DATABASE_URL: "postgresql://postgres:postgres@localhost:5437/postgres",
         IN_PLAYWRIGHT: "true",
+        MEILISEARCH_MASTER_KEY: COMMON_BACKEND_ENV.MEILISEARCH_MASTER_KEY,
+        MEILISEARCH_URL: COMMON_BACKEND_ENV.MEILISEARCH_URL,
         ZERO_UPSTREAM_DB: "postgresql://postgres:postgres@localhost:5437/postgres",
         ZERO_QUERY_FORWARD_COOKIES: "true",
         ZERO_MUTATE_FORWARD_COOKIES: "true",

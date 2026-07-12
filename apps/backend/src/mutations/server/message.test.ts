@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
+import { BackgroundJobsTest, NotificationsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -20,7 +20,55 @@ import {
 } from "@/__test__";
 import { messageServerMutators } from "@/mutations/server/message";
 
+const contentMentioning = (memberId: string) => ({
+  type: "doc" as const,
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "mention", attrs: { id: memberId, itemType: "person", text: "Mentioned" } },
+      ],
+    },
+  ],
+});
+
 describe("[zero.server] message.create", () => {
+  it.effect(
+    "schedules person mention processing on creation",
+    Effect.fn(
+      function* () {
+        const notifications = yield* NotificationsTest;
+        const id = createId();
+
+        yield* runMutator(messageServerMutators.create, {
+          args: {
+            id,
+            content: contentMentioning(FABIA_MEMBER_ID),
+            toMemberId: FABIA_MEMBER_ID,
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        expect(yield* notifications.getScheduledNotifications).toContainEqual({
+          id: "person-mentioned-in-message",
+          payload: {
+            messageId: id,
+            mentionedMemberId: FABIA_MEMBER_ID,
+          },
+          actorId: BRUNO_MEMBER_ID,
+          idempotencyKey: `message-${id}-${FABIA_MEMBER_ID}`,
+          options: {},
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
   it.effect(
     "should fail with invalid CUID for id",
     Effect.fn(

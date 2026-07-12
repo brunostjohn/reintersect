@@ -13,10 +13,10 @@
   import { Composer, composerState } from "$lib/components/composer";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
+  import TipTapContextProvider from "$lib/components/TipTapContextProvider.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
   import { CircleAddMembersDialog } from "$lib/components/teams";
   import NewPostTopbarButton from "$lib/components/teams/NewPostTopbarButton.svelte";
-  import UploadProvider from "$lib/components/UploadProvider.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
@@ -176,7 +176,7 @@
 
 <AuthGuard>
   <ZeroInit>
-    <UploadProvider>
+    <TipTapContextProvider>
       {#if dev && !import.meta.env.VITE_PLAYWRIGHT}
         <DevToolsScreen />
       {/if}
@@ -260,6 +260,6 @@
           </div>
         </Sidebar.Inset>
       </Sidebar.Provider>
-    </UploadProvider>
+    </TipTapContextProvider>
   </ZeroInit>
 </AuthGuard>

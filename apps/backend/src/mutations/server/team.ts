@@ -44,7 +44,7 @@ export const teamServerMutators = {
       const tx = yield* TransactionService;
       const meilisearch = yield* MeilisearchService;
       const analytics = yield* AnalyticsService;
-      const { getFile } = yield* S3Service;
+      const { getFileIfKey } = yield* S3Service;
 
       const slug = rawSlug.trim();
 
@@ -74,7 +74,7 @@ export const teamServerMutators = {
         emoji: createdTeam.emoji,
         slug: createdTeam.slug,
         orgId: createdTeam.orgId,
-        image: createdTeam.image ? yield* getFile({ key: createdTeam.image }) : undefined,
+        image: yield* getFileIfKey({ key: createdTeam.image }),
       });
 
       yield* Effect.log(task, "Added team to MeiliSearch");

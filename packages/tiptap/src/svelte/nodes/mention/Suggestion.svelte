@@ -1,8 +1,146 @@
 <script lang="ts">
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-  import type { MentionSuggestionItem } from "@/isomorphic";
+  import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "@/isomorphic";
+  import SearchX from "@lucide/svelte/icons/search-x";
+  import { Command, cn } from "@reintersect/ui";
+  import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
+  import MentionVisual from "./MentionVisual.svelte";
+  import { getMentionAdapter } from "./searchContext";
+  import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
 
-  const { ...rest }: SuggestionProps<MentionSuggestionItem, MentionSuggestionItem> = $props();
+  // SelectedItem is the node-attrs shape: the base `command` spreads it straight
+  // into the inserted mention node's attrs, so we map item -> attrs here.
+  const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
+    $props();
 
-  export const onKeyDown = (_props: SuggestionKeyDownProps) => false;
+  const search = getMentionAdapter()?.search;
+  const suggestionState = useSuggestionState();
+
+  // null = "All". Tab cycles through these in order; the tabs are also clickable.
+  const TABS: { label: string; value: Mentionable | null }[] = [
+    { label: "All", value: null },
+    { label: "People", value: "person" },
+    { label: "Circles", value: "circle" },
+    { label: "Posts", value: "post" },
+  ];
+  const TYPE_CYCLE: (Mentionable | null)[] = TABS.map((tab) => tab.value);
+  const state = new MentionSuggestionState();
+
+  // Flag the popup as open so the composer doesn't submit on Enter while open.
+  $effect(() => {
+    const suggestionId = `${editor.commands.getEditorId()}-mention`;
+    suggestionState.attachSuggestion(suggestionId, true);
+    return () => suggestionState.detachSuggestion(suggestionId);
+  });
+
+  $effect(() => state.runSearch(query, search));
+
+  export const onKeyDown = ({ event }: SuggestionKeyDownProps): boolean =>
+    state.handleKeyDown(event, TYPE_CYCLE, command);
 </script>
+
+<div
+  class="group w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  aria-label="Mention suggestions"
+>
+  <div class="flex items-center gap-1 px-1 py-1.5">
+    <div class="flex items-center gap-1">
+      {#each TABS as tab (tab.label)}
+        <button
+          type="button"
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => {
+            state.typeFilter = tab.value;
+          }}
+          class={cn(
+            "rounded-md px-2 py-1 text-[0.7rem] font-medium transition-[background-color,color,box-shadow]",
+            state.typeFilter === tab.value
+              ? "bg-muted/70 text-primary"
+              : "text-muted-foreground hover:bg-muted/40 hover:text-primary",
+          )}
+          aria-pressed={state.typeFilter === tab.value}
+        >
+          {tab.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <Command.Root
+    shouldFilter={false}
+    value={state.selectedValue}
+    class="bg-transparent text-primary"
+  >
+    <Command.List
+      bind:ref={state.listElement}
+      data-testid="mention-suggestion-list"
+      class="max-h-72 overflow-y-auto p-0.5 pt-1"
+    >
+      {#if query.trim().length < 1}
+        <div class="px-4 py-5 text-center">
+          <p class="text-sm font-medium">Who or what do you want to mention?</p>
+          <p class="text-muted-foreground mt-1 text-xs">Search people, circles, and posts</p>
+        </div>
+      {:else if state.loading && state.items.length === 0}
+        <div class="space-y-1 p-1.5" aria-label="Searching">
+          {#each Array(3) as _, index (index)}
+            <div class="flex animate-pulse items-center gap-2.5 rounded-lg px-2 py-2">
+              <span class="bg-muted size-7 rounded-md"></span>
+              <span class="bg-muted h-3.5 flex-1 rounded"></span>
+              <span class="bg-muted h-4 w-10 rounded"></span>
+            </div>
+          {/each}
+        </div>
+      {:else if state.failed}
+        <div class="px-4 py-6 text-center">
+          <p class="text-sm font-medium">Search is unavailable</p>
+          <p class="text-muted-foreground mt-1 text-xs">Keep typing or try again in a moment.</p>
+        </div>
+      {:else}
+        <Command.Empty class="px-4 py-7 text-center">
+          <SearchX class="text-muted-foreground mx-auto mb-2 size-5" />
+          <p class="text-sm font-medium">No matches for “{query.trim()}”</p>
+          <p class="text-muted-foreground mt-1 text-xs">Try a name, circle, or post title.</p>
+        </Command.Empty>
+        {#each state.items as item (`${item.type}:${item.id}`)}
+          <Command.Item
+            value={`${item.type}:${item.id}`}
+            data-mention-id={item.id}
+            data-mention-type={item.type}
+            onSelect={() =>
+              command({
+                id: item.id,
+                text: item.text,
+                itemType: item.type,
+                emoji: item.emoji,
+                contextLabel: item.contextLabel,
+              })}
+            onpointermove={() => state.setActiveItem(item)}
+            class="group flex min-h-12 items-center gap-2.5 rounded-lg px-2 py-2 text-primary transition-colors aria-selected:bg-muted/50"
+          >
+            <MentionVisual
+              id={item.id}
+              itemType={item.type}
+              text={item.text}
+              imageUrl={item.imageUrl}
+              emoji={item.emoji}
+              size="suggestion"
+            />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium leading-tight">
+                {#each highlightSubsequence(item.text, query) as part, index (index)}
+                  <span class:text-foreground={part.matched} class:font-bold={part.matched}
+                    >{part.character}</span
+                  >
+                {/each}
+              </p>
+              {#if item.subtitle}
+                <p class="text-muted-foreground truncate text-xs leading-tight">{item.subtitle}</p>
+              {/if}
+            </div>
+          </Command.Item>
+        {/each}
+      {/if}
+    </Command.List>
+  </Command.Root>
+</div>

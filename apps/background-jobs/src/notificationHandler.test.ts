@@ -1,7 +1,8 @@
 import type { Scope } from "@sentry/node";
 import type { Job } from "bullmq";
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { createNotification } from "@/lib/notifications";
 import {
   createNotificationQueueOptions,
   notificationJobDefaultOptions,
@@ -10,6 +11,9 @@ import { processQueuedNotificationJob } from "@/notificationHandler";
 import {
   AddedToCircleNotification,
   NewPostNotification,
+  PersonMentionedInCommentNotification,
+  PersonMentionedInMessageNotification,
+  PersonMentionedInPostNotification,
   PostReplyNotification,
   PostSubReplyNotification,
 } from "@/notifications";
@@ -19,6 +23,10 @@ interface UndigestedNotificationForTest {
   isDigested: false;
   isJob: (jobId: string) => boolean;
   parsePayload: (payload: unknown) => Effect.Effect<unknown, unknown>;
+}
+
+interface RunnableUndigestedNotificationForTest {
+  run: (payload: unknown, context: { actorId?: string }) => Effect.Effect<void, unknown, unknown>;
 }
 
 interface DigestedNotificationForTest {
@@ -121,6 +129,21 @@ describe("processQueuedNotificationJob", () => {
 });
 
 describe("registered notification jobs", () => {
+  test("undigested notifications skip content creation when there are no recipients", async () => {
+    const create = vi.fn(() => Effect.die("notification content should not be created"));
+    const notification = createNotification({
+      id: "no-recipients-test",
+      payload: Schema.Struct({ sourceId: Schema.String }),
+      membersToNotify: Effect.fn(() => Effect.succeed([])),
+      create,
+    }) as unknown as RunnableUndigestedNotificationForTest;
+
+    await expect(
+      Effect.runPromise(notification.run({ sourceId: "source-1" }, {} as never) as never),
+    ).resolves.toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   test("parses added-to-circle jobs", async () => {
     const notification = AddedToCircleNotification as unknown as UndigestedNotificationForTest;
 
@@ -139,6 +162,26 @@ describe("registered notification jobs", () => {
     await expect(
       Effect.runPromise(notification.parsePayload({ postId: "post-1" })),
     ).resolves.toEqual({ postId: "post-1" });
+  });
+
+  test.each([
+    [PersonMentionedInPostNotification, "person-mentioned-in-post", { postId: "post-1" }],
+    [
+      PersonMentionedInCommentNotification,
+      "person-mentioned-in-comment",
+      { commentId: "comment-1" },
+    ],
+    [
+      PersonMentionedInMessageNotification,
+      "person-mentioned-in-message",
+      { messageId: "message-1" },
+    ],
+  ])("parses %s jobs", async (definition, id, sourcePayload) => {
+    const notification = definition as unknown as UndigestedNotificationForTest;
+    const payload = { ...sourcePayload, mentionedMemberId: "member-1" };
+
+    expect(notification.isJob(`${id}-source-1`)).toBe(true);
+    await expect(Effect.runPromise(notification.parsePayload(payload))).resolves.toEqual(payload);
   });
 
   test("parses first and digested post-reply jobs", async () => {

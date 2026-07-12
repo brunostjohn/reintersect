@@ -20,7 +20,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 `@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.
 
-`NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, and `reply::<replyId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
+`NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, `reply::<replyId>`, and `conversation::<memberId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
 
 ## Services
 

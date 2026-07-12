@@ -24,11 +24,18 @@ const ReplyNotificationKey = Brand.refined<ReplyNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a reply notification key`),
 );
 
+export type ConversationNotificationKey = string & Brand.Brand<"ConversationNotificationKey">;
+const ConversationNotificationKey = Brand.refined<ConversationNotificationKey>(
+  (s) => s.startsWith("conversation::"),
+  (s) => Brand.error(`Expected ${s} to be a conversation notification key`),
+);
+
 export type NotificationKey =
   | TeamNotificationKey
   | TeamMemberNotificationKey
   | PostNotificationKey
-  | ReplyNotificationKey;
+  | ReplyNotificationKey
+  | ConversationNotificationKey;
 
 export const TeamNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(TeamNotificationKey));
 
@@ -42,11 +49,16 @@ export const ReplyNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(ReplyNotificationKey),
 );
 
+export const ConversationNotificationKeySchema = Schema.String.pipe(
+  Schema.fromBrand(ConversationNotificationKey),
+);
+
 export const NotificationKeySchema = Schema.Union(
   TeamMemberNotificationKeySchema,
   TeamNotificationKeySchema,
   PostNotificationKeySchema,
   ReplyNotificationKeySchema,
+  ConversationNotificationKeySchema,
 );
 
 export const NotificationKeys = {
@@ -55,4 +67,5 @@ export const NotificationKeys = {
     TeamMemberNotificationKey(`team::${teamId}::member::${memberId}`),
   post: (postId: string) => PostNotificationKey(`post::${postId}`),
   reply: (replyId: string) => ReplyNotificationKey(`reply::${replyId}`),
+  conversation: (memberId: string) => ConversationNotificationKey(`conversation::${memberId}`),
 } as const;

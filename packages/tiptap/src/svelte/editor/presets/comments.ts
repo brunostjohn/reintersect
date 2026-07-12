@@ -27,6 +27,7 @@ import {
   HandleFilePaste,
 } from "@/svelte/nodes/file";
 import { Image, ImagePlaceholder } from "@/svelte/nodes/image";
+import { Mention } from "@/svelte/nodes/mention";
 
 export interface CommentsPresetConfig {
   placeholder?: string;
@@ -72,6 +73,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
+    Mention.configure({ contexts }),
     FileHandler.configure({
       allowedMimeTypes: [],
       uploadMutationOptions,

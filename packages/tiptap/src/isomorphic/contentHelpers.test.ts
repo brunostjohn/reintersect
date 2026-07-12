@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import {
   getContentStatus,
+  getMentionedPersonIds,
   hasInteractiveNode,
   hasPlaceholderNode,
   trimJsonContent,
@@ -14,6 +15,32 @@ const paragraph = (text: string): JSONContent => ({
 });
 
 describe("contentHelpers", () => {
+  it("extracts unique person mentions across nested content documents", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "mention", attrs: { id: "member-1", itemType: "person" } },
+            { type: "mention", attrs: { id: "circle-1", itemType: "circle" } },
+            { type: "mention", attrs: { id: "member-1", itemType: "person" } },
+          ],
+        },
+      ],
+    };
+    const title = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "mention", attrs: { id: "member-2", itemType: "person" } }],
+        },
+      ],
+    };
+
+    expect(getMentionedPersonIds(title, content)).toEqual(["member-2", "member-1"]);
+  });
   describe("hasInteractiveNode", () => {
     it("returns false for missing or empty content", () => {
       expect(hasInteractiveNode(undefined)).toBe(false);

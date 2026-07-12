@@ -9,6 +9,8 @@ interface GetFileOptions {
   key: string | null;
 }
 
+const INDEX_BATCH_SIZE = 50;
+
 const getFile = ({ key }: GetFileOptions) => {
   if (!key) return undefined;
 
@@ -16,6 +18,20 @@ const getFile = ({ key }: GetFileOptions) => {
     return `https://apollo.cdn.reintersect.com/${key}`;
   }
   return `https://${process.env.APP_STAGE}.apollo.cdn-internal.corp.reintersect.com/${key}`;
+};
+
+const addDocumentsInBatches = async <Document>(
+  documents: Document[],
+  addBatch: (batch: Document[]) => Promise<{ taskUid: number }>,
+) => {
+  const taskUids: number[] = [];
+
+  for (let start = 0; start < documents.length; start += INDEX_BATCH_SIZE) {
+    const task = await addBatch(documents.slice(start, start + INDEX_BATCH_SIZE));
+    taskUids.push(task.taskUid);
+  }
+
+  return taskUids;
 };
 
 if (!process.env.MEILISEARCH_URL) {
@@ -37,6 +53,7 @@ const commentsIndex = meili.index("comments");
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
+const indexingTaskUids: number[] = [];
 
 console.log("Getting all members");
 const allMembers = await prisma.member.findMany({
@@ -79,9 +96,11 @@ const membersMapped = allMembers.map(
   }),
 );
 
-for (const member of membersMapped) {
-  await membersIndex.addDocuments([member], { primaryKey: "id" });
-}
+indexingTaskUids.push(
+  ...(await addDocumentsInBatches(membersMapped, (batch) =>
+    membersIndex.addDocuments(batch, { primaryKey: "id" }),
+  )),
+);
 console.log("Members added to MeiliSearch");
 
 console.log("Getting all circles");
@@ -97,9 +116,11 @@ const circlesMapped = allCircles.map(({ id, name, emoji, image, orgId, slug }) =
   image: getFile({ key: image }),
   orgId,
 }));
-for (const circle of circlesMapped) {
-  await circlesIndex.addDocuments([circle], { primaryKey: "id" });
-}
+indexingTaskUids.push(
+  ...(await addDocumentsInBatches(circlesMapped, (batch) =>
+    circlesIndex.addDocuments(batch, { primaryKey: "id" }),
+  )),
+);
 console.log("Circles added to MeiliSearch");
 
 console.log("Getting all posts");
@@ -177,9 +198,11 @@ const postsMapped = allPosts.map(
     createdAt: Math.floor(new Date(createdAt).getTime() / 1000),
   }),
 );
-for (const post of postsMapped) {
-  await postsIndex.addDocuments([post], { primaryKey: "id" });
-}
+indexingTaskUids.push(
+  ...(await addDocumentsInBatches(postsMapped, (batch) =>
+    postsIndex.addDocuments(batch, { primaryKey: "id" }),
+  )),
+);
 console.log("Posts added to MeiliSearch");
 
 console.log("Getting all comments");
@@ -248,9 +271,13 @@ const commentsMapped = allComments.map(
     repliesToPostSummaryMarkdown: aiGeneratedSummary!,
   }),
 );
-for (const comment of commentsMapped) {
-  await commentsIndex.addDocuments([comment], { primaryKey: "id" });
-}
+indexingTaskUids.push(
+  ...(await addDocumentsInBatches(commentsMapped, (batch) =>
+    commentsIndex.addDocuments(batch, { primaryKey: "id" }),
+  )),
+);
 console.log("Comments added to MeiliSearch");
 
+await meili.tasks.waitForTasks(indexingTaskUids);
+await prisma.$disconnect();
 console.log("MeiliSearch migration complete");

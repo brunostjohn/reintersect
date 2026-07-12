@@ -11,7 +11,7 @@ export const onboardUserLoops = Effect.fn("MarketingService.onboardUser.Loops")(
   { source, mailingLists, ...rest }: OnboardUserOptions,
   loops: Loops,
   db: PrismaService,
-  { getFile }: S3Service,
+  { getFileIfKey }: S3Service,
 ) {
   const userId = "user" in rest ? rest.user.id : rest.userId;
 
@@ -30,7 +30,7 @@ export const onboardUserLoops = Effect.fn("MarketingService.onboardUser.Loops")(
 
   const shouldUpdateSource = !preExistingContact?.source;
 
-  const userImage = user.image ? yield* getFile({ key: user.image }) : undefined;
+  const userImage = yield* getFileIfKey({ key: user.image });
 
   yield* loops.updateContact({
     userId,

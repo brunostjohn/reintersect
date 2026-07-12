@@ -105,7 +105,7 @@ export const trimJsonContent = (content: JSONContent) => {
   };
 };
 
-const INTERACTIVE_NODES = ["image", "codeBlock", "file"] as const;
+const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention"] as const;
 const PLACEHOLDER_NODES = ["filePlaceholder", "imagePlaceholder"] as const;
 
 export const hasNode = (
@@ -178,6 +178,19 @@ export const getMatchingNodes = (
 
   return nodes;
 };
+
+export const getMentionedPersonIds = (
+  ...contents: (JSONContent | null | undefined)[]
+): string[] => [
+  ...new Set(
+    contents.flatMap((content) =>
+      getMatchingNodes(content, "mention")
+        .filter((node) => node.attrs?.itemType === "person")
+        .map((node) => node.attrs?.id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0),
+    ),
+  ),
+];
 
 export const getContentStatus = (content: JSONContent | null | undefined) => {
   const isEmpty = isEmptyContent(content);

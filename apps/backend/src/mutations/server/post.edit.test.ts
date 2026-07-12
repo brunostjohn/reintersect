@@ -102,6 +102,39 @@ describe("[zero.server] post.edit", () => {
   );
 
   it.effect(
+    "rejects mentions in edited post titles",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(postServerMutators.edit, {
+          args: {
+            id: testPostId(0),
+            title: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "mention",
+                      attrs: { id: BRUNO_MEMBER_ID, itemType: "person", text: "Bruno" },
+                    },
+                  ],
+                },
+              ],
+            },
+            content: validParagraphContent,
+          },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expectParseError(result, "Mentions are not allowed in post titles");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should successfully edit a post with valid title and content",
     Effect.fn(
       function* () {

@@ -32,6 +32,9 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | --- | --- |
 | `AddedToCircleNotification` | Member added to a circle. |
 | `NewPostNotification` | New post in an accessible circle. |
+| `PersonMentionedInPostNotification` | Person mentioned in a newly created post. |
+| `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
+| `PersonMentionedInMessageNotification` | Person mentioned in a newly created direct message. |
 | `PostReplyNotification` | Reply to a post. |
 | `PostSubReplyNotification` | Reply to a subscribed post. |
 
@@ -52,7 +55,26 @@ Notification definitions use shared `NotificationKeys` from `@reintersect/effect
 
 Set `readKeys` explicitly on every notification definition. Use `[]` only when no page or destination should auto-read the notification.
 
-Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the conversation page is the read boundary.
+Circle-level notifications use `NotificationKeys.team(teamId)`. Post, reply, and sub-reply notifications use `NotificationKeys.post(postId)` because the post conversation page is their read boundary. Direct-message notifications use `NotificationKeys.conversation(otherMemberId)` so opening that member conversation marks them read.
+
+## Person mentions
+
+Creation mutators extract unique person mention IDs from TipTap JSON and enqueue one
+source-specific mention job per recipient. Post, reply, and direct-message mentions have independent
+payloads and handlers. Mentions introduced by edits do not enqueue notifications.
+Each source has its own registered notification and payload Schema exported by
+`@reintersect/background-jobs`; backend scheduling consumes those canonical contracts.
+Scheduling deduplicates recipients, caps each source at 20 recipients, and uses bounded concurrency.
+The worker filters out the actor, inactive members, and anyone who cannot currently access the
+source. For direct messages, only the other participant can receive a mention notification.
+The worker converts the complete source TipTap JSON to mention-aware plain text without rebuilding a
+ProseMirror schema. It generates a recipient-specific summary focused on why that person was
+mentioned and what information or action applies to them. Post and reply subjects also identify the
+conversation and circle.
+
+Post and reply mention notifications use their existing team, post, and reply keys. Direct-message
+mention notifications use the other participant's conversation key as their read destination; they
+do not need a message-level key because opening the conversation is the read boundary.
 
 ## Implementation rules
 

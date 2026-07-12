@@ -1,5 +1,38 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { deleteCircle, makeCircle, shortId, test } from "$e2e/fixtures";
+
+const BRUNO_MEMBER_ID = "cmao46f7y0000slj3wzgzqbb2";
+const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
+
+interface MockMemberHit {
+  id: string;
+  name: string;
+  subtitle?: string;
+}
+
+const mockMentionHits = async (page: Page, hits: Record<string, unknown>[]) => {
+  await page.route("**/multi-search", async (route) => {
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        estimatedTotalHits: hits.length,
+        hits,
+        limit: 20,
+        offset: 0,
+        processingTimeMs: 1,
+      }),
+    });
+  });
+};
+
+const mockMentionMembers = async (page: Page, members: MockMemberHit[]) =>
+  mockMentionHits(
+    page,
+    members.map((member) => ({
+      ...member,
+      _federation: { indexUid: "members", queriesPosition: 0, weightedRankingScore: 1 },
+    })),
+  );
 
 test.describe("Composer TipTap menus", () => {
   let circle = "";
@@ -109,6 +142,213 @@ test.describe("Composer TipTap menus", () => {
 
     await expect(contentEditor).toContainText("🚀");
     await expect(rocketSuggestion).not.toBeVisible();
+  });
+
+  test("mentions support keyboard, click, and self filtering", async ({ adminPage }) => {
+    await mockMentionMembers(adminPage, [
+      { id: BRUNO_MEMBER_ID, name: "Bruno St John", subtitle: "CTO / Co-founder" },
+      { id: FABIA_MEMBER_ID, name: "Fabia Becaus", subtitle: "CEO / Co-founder" },
+    ]);
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@fa");
+
+    const suggestions = adminPage.getByLabel("Mention suggestions");
+    await expect(suggestions.locator(`[data-mention-id="${BRUNO_MEMBER_ID}"]`)).toHaveCount(0);
+    await expect(suggestions.getByText("Fabia Becaus", { exact: true })).toBeVisible();
+    await adminPage.keyboard.press("Enter");
+
+    const mention = adminPage.getByRole("button", { name: "Person mention: Fabia Becaus" });
+    await expect(mention).toBeVisible();
+    await mention.focus();
+    await adminPage.keyboard.press("Enter");
+    await expect(
+      adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" }),
+    ).toBeVisible();
+    await adminPage.keyboard.press("Escape");
+    await expect(
+      adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" }),
+    ).not.toBeVisible();
+
+    await adminPage
+      .getByRole("button", { name: "Person mention: Fabia Becaus" })
+      .dispatchEvent("click");
+    await expect(adminPage.getByRole("link", { name: "Message" })).toBeVisible();
+  });
+
+  test("mention keyboard navigation scrolls and Tab cycles filters", async ({ adminPage }) => {
+    await mockMentionMembers(
+      adminPage,
+      Array.from({ length: 14 }, (_, index) => ({
+        id: `member-${index}`,
+        name: `Person ${String(index).padStart(2, "0")}`,
+      })),
+    );
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@person");
+
+    const suggestions = adminPage.getByLabel("Mention suggestions");
+    const list = suggestions.getByTestId("mention-suggestion-list");
+    await expect(suggestions.getByText("Person 00", { exact: true })).toBeVisible();
+    await adminPage.keyboard.press("Tab");
+    await expect(suggestions.getByRole("button", { name: "People" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    for (let index = 0; index < 11; index += 1) {
+      await adminPage.keyboard.press("ArrowDown");
+    }
+
+    const selected = suggestions.locator('[aria-selected="true"]');
+    await expect(selected).toHaveAttribute("data-mention-id", "member-11");
+    await expect
+      .poll(async () =>
+        selected.evaluate((element) => {
+          const item = element.getBoundingClientRect();
+          const container = element
+            .closest('[data-testid="mention-suggestion-list"]')
+            ?.getBoundingClientRect();
+          return !!container && item.top >= container.top && item.bottom <= container.bottom;
+        }),
+      )
+      .toBe(true);
+    await expect(list).toBeVisible();
+  });
+
+  test("mention hover cards open from touch", async ({ browser }) => {
+    const context = await browser.newContext({
+      baseURL: "http://localhost:5177",
+      hasTouch: true,
+      isMobile: true,
+      storageState: "e2e/.auth/admin.json",
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    try {
+      await mockMentionMembers(page, [{ id: FABIA_MEMBER_ID, name: "Fabia Becaus" }]);
+      await page.goto(`/circles/${circle}`, { waitUntil: "load" });
+      await page.getByTestId("circleComposerButton").click();
+      const textbox = page.getByTestId("contentEditor").getByRole("textbox");
+      await textbox.click();
+      await textbox.pressSequentially("@fabia");
+      await page.keyboard.press("Enter");
+
+      const mention = page.getByRole("button", { name: "Person mention: Fabia Becaus" });
+      const box = await mention.boundingBox();
+      if (!box) throw new Error("Mention chip has no touch target");
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByRole("link", { name: "Message" })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("missing mention entities show an unavailable state", async ({ adminPage }) => {
+    await mockMentionMembers(adminPage, [{ id: "missing-member", name: "Former Teammate" }]);
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@former");
+    await adminPage.keyboard.press("Enter");
+
+    const mention = adminPage.getByRole("button", { name: "Person mention: Former Teammate" });
+    await mention.click();
+    await expect(adminPage.getByText("Person unavailable", { exact: true })).toBeVisible();
+    await expect(adminPage.getByRole("link", { name: "Message" })).toHaveCount(0);
+  });
+
+  test("missing circle and post mentions show unavailable states", async ({ adminPage }) => {
+    await mockMentionHits(adminPage, [
+      {
+        id: "missing-circle",
+        name: "Former Circle",
+        slug: "former-circle",
+        _federation: { indexUid: "circles", queriesPosition: 0, weightedRankingScore: 1 },
+      },
+      {
+        id: "missing-post",
+        titleWithoutMarkdown: "Former Post",
+        _federation: { indexUid: "posts", queriesPosition: 1, weightedRankingScore: 1 },
+      },
+    ]);
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@former");
+    await adminPage.keyboard.press("Enter");
+    await adminPage
+      .getByRole("button", { name: "Circle mention: Former Circle" })
+      .dispatchEvent("click");
+    await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
+    await adminPage.keyboard.press("Escape");
+
+    await textbox.pressSequentially("@former");
+    await adminPage.keyboard.press("ArrowDown");
+    await adminPage.keyboard.press("Enter");
+    await adminPage
+      .getByRole("button", { name: "Post mention: Former Post" })
+      .dispatchEvent("click");
+    await expect(adminPage.getByText("Post unavailable or you don’t have access")).toBeVisible();
+  });
+
+  test("mention suggestions expose loading and empty states", async ({ adminPage }) => {
+    let releaseSearch: (() => void) | undefined;
+    const searchGate = new Promise<void>((resolve) => {
+      releaseSearch = resolve;
+    });
+    await adminPage.route("**/multi-search", async (route) => {
+      await searchGate;
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          estimatedTotalHits: 0,
+          hits: [],
+          limit: 20,
+          offset: 0,
+          processingTimeMs: 1,
+        }),
+      });
+    });
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@nothing");
+    await expect(adminPage.getByLabel("Searching")).toBeVisible();
+    releaseSearch?.();
+    await expect(adminPage.getByText("No matches for “nothing”", { exact: true })).toBeVisible();
+  });
+
+  test("mention suggestions expose search failures", async ({ adminPage }) => {
+    await adminPage.route("**/multi-search", (route) => route.fulfill({ status: 503 }));
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@failure");
+    await expect(adminPage.getByText("Search is unavailable", { exact: true })).toBeVisible();
+  });
+
+  test("post titles do not activate mention suggestions", async ({ adminPage }) => {
+    await mockMentionMembers(adminPage, [{ id: FABIA_MEMBER_ID, name: "Fabia Becaus" }]);
+    await adminPage.getByTestId("circleComposerButton").click();
+    const title = adminPage.getByTestId("titleEditor").getByRole("textbox");
+    await title.click();
+    await title.pressSequentially("@fabia");
+    await expect(adminPage.getByLabel("Mention suggestions")).toHaveCount(0);
+  });
+
+  test("seeded posts are searchable through Meilisearch", async ({ adminPage }) => {
+    await adminPage.getByTestId("circleComposerButton").click();
+    const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
+    await textbox.click();
+    await textbox.pressSequentially("@patterns");
+
+    await expect(
+      adminPage.getByText("Patterns from the first ten onboarding calls", { exact: true }),
+    ).toBeVisible();
   });
 
   test("bubble menu appears for selected text and handles formatting", async ({ adminPage }) => {

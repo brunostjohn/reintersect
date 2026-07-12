@@ -1,6 +1,9 @@
 import type { Suggestion } from "@tiptap/suggestion";
 
-export type Mentionable = "person" | "circle" | "conversation";
+export type Mentionable = "person" | "circle" | "post";
+
+/** Svelte contexts map forwarded from the editor into the mention node + popup. */
+export type MentionContexts = Map<unknown, unknown>;
 
 export interface MentionNodeAttrs {
   /**
@@ -18,9 +21,13 @@ export interface MentionNodeAttrs {
    * @default "person"
    * @example "person"
    * @example "circle"
-   * @example "conversation"
+   * @example "post"
    */
   itemType?: Mentionable | null;
+  /** Optional emoji persisted for circle-style mention visuals. */
+  emoji?: string | null;
+  /** Optional parent label persisted for hierarchical mention visuals. */
+  contextLabel?: string | null;
 }
 
 export interface MentionSuggestionItem {
@@ -28,6 +35,9 @@ export interface MentionSuggestionItem {
   type: Mentionable;
   text: string;
   imageUrl?: string | null;
+  emoji?: string | null;
+  contextLabel?: string | null;
+  subtitle?: string | null;
 }
 
 export interface MentionOptions<
@@ -46,8 +56,16 @@ export interface MentionOptions<
    */
   deleteTriggerWithBackspace: boolean;
   /**
-   * Render the suggestion component.
+   * Svelte contexts forwarded from the editor (set per-preset via
+   * `Mention.configure({ contexts })`). Carries the mention adapter context.
+   */
+  contexts?: MentionContexts;
+  /**
+   * Factory that receives the forwarded {@link MentionContexts} and returns the
+   * suggestion render lifecycle. Invoked by the suggestion plugin on start.
    * @default undefined
    */
-  renderSuggestion?: Parameters<typeof Suggestion<Item, SelectedItem>>[0]["render"];
+  renderSuggestion?: (
+    contexts: MentionContexts,
+  ) => ReturnType<NonNullable<Parameters<typeof Suggestion<Item, SelectedItem>>[0]["render"]>>;
 }

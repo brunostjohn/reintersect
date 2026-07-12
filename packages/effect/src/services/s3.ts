@@ -165,6 +165,16 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       return yield* Effect.succeed(signedUrl);
     });
 
+    /**
+     * Like `getFile`, but succeeds with `undefined` when `key` is missing
+     * instead of failing. Use for optional keys, e.g. a user's profile image
+     * that may not be set.
+     */
+    const getFileIfKey = Effect.fn("s3.getFileIfKey")(function* (options: GetFileOptions<string>) {
+      if (!options.key) return undefined;
+      return yield* getFile(options);
+    });
+
     const deleteFile = Effect.fn("s3.deleteFile")(function* (
       key: string,
       bucket: "apollo" | "aphrodite" = "aphrodite",
@@ -180,6 +190,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     return {
       uploadFile,
       getFile,
+      getFileIfKey,
       deleteFile,
     };
   }),

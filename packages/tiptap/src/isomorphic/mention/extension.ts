@@ -1,4 +1,4 @@
-import type { MentionOptions } from "./types";
+import type { MentionNodeAttrs, MentionOptions } from "./types";
 import { createInlineMarkdownSpec, mergeAttributes } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -6,12 +6,18 @@ import { PluginKey } from "@tiptap/pm/state";
 import { Suggestion } from "@tiptap/suggestion";
 import { createNodeBase } from "@/lib/node";
 
+const mentionRawText = (attrs: Partial<MentionNodeAttrs>): string => {
+  const display = attrs.text ?? attrs.id ?? "";
+  return `@${display}`;
+};
+
 export const Mention = createNodeBase<MentionOptions>({
   name: "mention",
   priority: 101,
   group: "inline",
   inline: true,
-  selectable: false,
+  // Node selection makes an isolated mention copyable as an atomic unit.
+  selectable: true,
   atom: true,
 
   addOptions() {
@@ -65,11 +71,25 @@ export const Mention = createNodeBase<MentionOptions>({
           };
         },
       },
+
+      emoji: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-mention-emoji"),
+        renderHTML: (attributes) =>
+          attributes.emoji ? { "data-mention-emoji": attributes.emoji } : {},
+      },
+
+      contextLabel: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-mention-context"),
+        renderHTML: (attributes) =>
+          attributes.contextLabel ? { "data-mention-context": attributes.contextLabel } : {},
+      },
     };
   },
 
   renderText({ node }) {
-    return `@${node.attrs.text ?? node.attrs.id}`;
+    return mentionRawText(node.attrs);
   },
 
   parseHTML() {
@@ -91,6 +111,8 @@ export const Mention = createNodeBase<MentionOptions>({
             id: element.getAttribute("data-id"),
             text: element.getAttribute("data-text"),
             itemType: element.getAttribute("data-mention-type"),
+            emoji: element.getAttribute("data-mention-emoji"),
+            contextLabel: element.getAttribute("data-mention-context"),
           };
         },
       },
@@ -109,7 +131,7 @@ export const Mention = createNodeBase<MentionOptions>({
     return [
       "span",
       mergeAttributes({ "data-type": this.name }, this.options.HTMLAttributes, HTMLAttributes),
-      `@${node.attrs.text ?? node.attrs.id}`,
+      mentionRawText(node.attrs),
     ];
   },
 
@@ -155,13 +177,17 @@ export const Mention = createNodeBase<MentionOptions>({
 
   addProseMirrorPlugins() {
     const pluginKey = new PluginKey("mention");
+    const { renderSuggestion } = this.options;
+    const contexts = this.options.contexts ?? new Map();
 
     const suggestionPlugin = Suggestion({
       editor: this.editor,
       char: "@",
       pluginKey,
-      allowSpaces: true,
-      render: this.options.renderSuggestion ?? (() => ({})),
+      // A mention query is a single token. This also keeps ordinary prose such
+      // as "@fabia can you…" from holding the suggestion popup open.
+      allowSpaces: false,
+      render: renderSuggestion ? () => renderSuggestion(contexts) : () => ({}),
       command: ({ editor, range, props }) => {
         // increase range.to by one when the next node is of type "text"
         // and starts with a space character
@@ -197,7 +223,11 @@ export const Mention = createNodeBase<MentionOptions>({
 
         return allow;
       },
-      shouldShow: ({ transaction }) => isChangeOrigin(transaction),
+      // Show on local user input; suppress only when the change came from a
+      // remote collaboration (Yjs) sync, so a collaborator's edit near the
+      // cursor doesn't pop the menu. `isChangeOrigin` is true ONLY for remote
+      // sync transactions, so it must be negated here.
+      shouldShow: ({ transaction }) => !isChangeOrigin(transaction),
     });
 
     return [suggestionPlugin];
@@ -207,7 +237,7 @@ export const Mention = createNodeBase<MentionOptions>({
     nodeName: "mention",
     name: "@",
     selfClosing: true,
-    allowedAttributes: ["id", "mention-type"],
+    allowedAttributes: ["id", "text", "itemType", "emoji", "contextLabel"],
     parseAttributes: (attrString: string) => {
       const attrs: Record<string, any> = {};
 

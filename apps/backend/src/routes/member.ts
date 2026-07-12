@@ -256,7 +256,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
       Effect.fn("member.featurebaseSSORedirect")(
         function* ({ urlParams: { return_to, justReturnToken } }) {
           const auth = yield* BetterAuth;
-          const { getFile } = yield* S3Service;
+          const { getFileIfKey } = yield* S3Service;
 
           const maybeSession = yield* auth.session.get().pipe(
             Effect.map(({ user }) => Option.fromNullable(user)),
@@ -286,9 +286,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             ),
             email: user.email,
             name: `${user.firstName} ${user.lastName}`,
-            profilePicture: user.image
-              ? yield* getFile({ cdn: "apollo", key: user.image })
-              : undefined,
+            profilePicture: yield* getFileIfKey({ cdn: "apollo", key: user.image }),
             userId: user.id,
           };
 
@@ -487,7 +485,7 @@ interface GetFeaturebaseJWTOptions {
 export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
   function* (_?: unknown, { headers }: GetFeaturebaseJWTOptions = {}) {
     const { user } = yield* CurrentOrgAndMember;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
     const db = yield* Drizzle;
     const redis = yield* RedisClientService;
     const cacheKey = `reintersect::{featurebaseTokens}::${user.id}`;
@@ -547,7 +545,7 @@ export const GetFeaturebaseJWT = Effect.fn("member.getFeaturebaseJWT")(
       companies: members,
       email: user.email,
       name: `${user.firstName} ${user.lastName}`,
-      profilePicture: user.image ? yield* getFile({ cdn: "apollo", key: user.image }) : undefined,
+      profilePicture: yield* getFileIfKey({ cdn: "apollo", key: user.image }),
       userId: user.id,
     };
 

@@ -41,6 +41,44 @@ const ampersandTitleContent = {
 
 describe("[zero.server] post.create", () => {
   it.effect(
+    "rejects mentions in post titles",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            id: TEST_POST_ID,
+            title: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    {
+                      type: "mention",
+                      attrs: { id: BRUNO_MEMBER_ID, itemType: "person", text: "Bruno" },
+                    },
+                  ],
+                },
+              ],
+            },
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+
+        expectParseError(result, "Mentions are not allowed in post titles");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "should fail with ParseError for empty content",
     Effect.fn(
       function* () {

@@ -13,7 +13,7 @@ export const AddCommentToMeilisearch = createJob({
   }),
   run: Effect.fn("AddCommentToMeilisearchJob.run")(function* ({ commentId }, mutationId) {
     const db = yield* PrismaService;
-    const { getFile } = yield* S3Service;
+    const { getFileIfKey } = yield* S3Service;
     const meilisearch = yield* MeilisearchService;
 
     yield* Effect.annotateCurrentSpan({ commentId });
@@ -53,7 +53,7 @@ export const AddCommentToMeilisearch = createJob({
       authorFirstName: comment.author.user.firstName!,
       authorLastName: comment.author.user.lastName!,
       authorEmail: comment.author.user.email,
-      authorAvatar: yield* getFile({ key: comment.author.user.image }),
+      authorAvatar: yield* getFileIfKey({ key: comment.author.user.image }),
       authorSubtitle: comment.author.subtitle ?? undefined,
       repliesToPostId: comment.postId,
       repliesToPostTitleMarkdown: yield* convertToMarkdown(

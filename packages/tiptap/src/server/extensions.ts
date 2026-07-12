@@ -3,6 +3,7 @@ import type { TiptapContentType } from "@/isomorphic";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { Emoji } from "@tiptap/extension-emoji";
 import { StarterKit } from "@tiptap/starter-kit";
+import { Mention } from "./mention";
 
 export interface ServerExtensionOptions {
   type: TiptapContentType;
@@ -91,6 +92,7 @@ const getStarterKit = ({ type }: ServerExtensionOptions) =>
 export const getServerExtensions = (options: ServerExtensionOptions): Extensions => [
   getStarterKit(options),
   Emoji.configure(),
+  Mention,
   File,
   Image,
   PlaceholderNode("filePlaceholder"),

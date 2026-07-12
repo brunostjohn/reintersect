@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { Schema } from "effect";
-import { getContentStatus } from "./contentHelpers";
+import { getContentStatus, hasNode } from "./contentHelpers";
 
 export const TiptapContentSchema: Schema.Schema<JSONContent> = Schema.Record({
   key: Schema.String,
@@ -12,4 +12,10 @@ export const TiptapContentSchema: Schema.Schema<JSONContent> = Schema.Record({
     if (hasPlaceholder) return "Content has placeholder nodes";
     return true;
   }),
+);
+
+export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(
+  Schema.filter((content) =>
+    hasNode(content, "mention") ? "Mentions are not allowed in post titles" : true,
+  ),
 );

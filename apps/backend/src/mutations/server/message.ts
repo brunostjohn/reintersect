@@ -5,6 +5,7 @@ import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { notifyPeopleMentionedInMessage } from "@/mentions";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
   associateUploads,
@@ -29,6 +30,8 @@ export const messageServerMutators = {
       });
 
       yield* associateUploads(ctx.memberId, "Message", id, content);
+
+      yield* defer(notifyPeopleMentionedInMessage(id, ctx.memberId, content));
 
       yield* defer(
         session.capture("dm_sent", {

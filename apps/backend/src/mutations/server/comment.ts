@@ -9,6 +9,7 @@ import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { commentClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { notifyPeopleMentionedInComment } from "@/mentions";
 import { scheduleTopCommentersRecomputation } from "@/mutations/server/comment.utils";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
@@ -118,6 +119,7 @@ export const commentServerMutators = {
       );
 
       yield* defer(
+        notifyPeopleMentionedInComment(id, memberId, content),
         session.capture("message_board_post_comment_created", {
           comment_id: id,
           post_id: postId,

@@ -4,7 +4,7 @@ import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, MeilisearchService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
-import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
+import { TiptapContentSchema, TiptapTitleSchema } from "@reintersect/tiptap/isomorphic/validators";
 import {
   assertPostIdValid,
   slugifyPostTitle,
@@ -18,6 +18,7 @@ import {
 import { postClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { scheduleActivation } from "@/marketing/scheduling";
+import { notifyPeopleMentionedInPost } from "@/mentions";
 import { defineServerEffectMutator } from "@/zero/effect/server";
 import {
   associateUploads,
@@ -38,7 +39,7 @@ export const postServerMutators = {
   ),
   create: defineServerEffectMutator(
     Schema.Struct({
-      title: Schema.Any,
+      title: TiptapTitleSchema,
       content: TiptapContentSchema,
       teamSlug: Schema.String,
       id: Schema.String,
@@ -97,6 +98,7 @@ export const postServerMutators = {
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
 
       yield* defer(
+        notifyPeopleMentionedInPost(id, memberId, content),
         session.capture("message_board_post_created", {
           post_id: id,
           $set_once: { first_post_at: new Date() },
@@ -172,7 +174,7 @@ export const postServerMutators = {
   edit: defineServerEffectMutator(
     Schema.Struct({
       id: Schema.String,
-      title: TiptapContentSchema,
+      title: TiptapTitleSchema,
       content: TiptapContentSchema,
     }),
     Effect.fn("post.edit.server")(function* ({
