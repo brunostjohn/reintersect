@@ -23,6 +23,7 @@
   import { DevToolsScreen } from "$lib/devtools";
   import { useIsDesktop } from "$lib/hooks";
   import AppPrefetches from "$lib/prefetches/AppPrefetches.svelte";
+  import { setRealtimeActivityContext } from "$lib/realtimeActivity";
   import { setAppShellContext } from "$lib/stores/appShell.svelte";
   import { dev } from "$lib/utils";
   import ErrorBoundary from "./ErrorBoundary.svelte";
@@ -92,6 +93,7 @@
   let lastScrollTop = $state(0);
   let shouldAutoHideTopbar = $state(false);
   const appShell = setAppShellContext();
+  setRealtimeActivityContext();
   const isTabletOrBelow = new IsTabletOrBelow();
 
   const handleScroll = (scrollTop: number) => {

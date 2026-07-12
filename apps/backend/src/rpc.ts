@@ -8,7 +8,12 @@ import {
   S3Error,
   StripeError,
 } from "@reintersect/effect/errors";
-import { NotificationSchema } from "@reintersect/effect/schema";
+import {
+  ActivityStateSchema,
+  ActivityStreamEventSchema,
+  NotificationSchema,
+  TypingScopeSchema,
+} from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
 import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
@@ -198,6 +203,34 @@ export class NotificationsRPC extends RpcGroup.make(
   }).middleware(OrgRpcMiddleware),
 ) {}
 
+export class RealtimeActivityRPC extends RpcGroup.make(
+  Rpc.make("ListenActivity", {
+    payload: ActivityStateSchema,
+    error: Schema.Union(RedisError, DbError, GenericError),
+    stream: true,
+    success: ActivityStreamEventSchema,
+  }),
+  Rpc.make("SetActivityState", {
+    payload: ActivityStateSchema,
+    success: Schema.Void,
+    error: Schema.Union(RedisError, DbError, GenericError),
+  }),
+  Rpc.make("PulseTyping", {
+    payload: {
+      scope: TypingScopeSchema,
+    },
+    success: Schema.Void,
+    error: Schema.Union(RedisError, DbError, GenericError),
+  }),
+  Rpc.make("StopTyping", {
+    payload: {
+      scope: TypingScopeSchema,
+    },
+    success: Schema.Void,
+    error: Schema.Union(RedisError, DbError, GenericError),
+  }),
+).middleware(OrgRpcMiddleware) {}
+
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
   group: WorkspaceRPC,
@@ -230,10 +263,19 @@ const NotificationsHttpProtocol = RpcServer.layerHttpRouter({
   disableFatalDefects: true,
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const RealtimeActivityHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/wsrpc/activity",
+  group: RealtimeActivityRPC,
+  protocol: "websocket",
+  spanPrefix: "ws",
+  disableFatalDefects: true,
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
   MemberHttpProtocol,
   OrganisationHttpProtocol,
   NotificationsHttpProtocol,
+  RealtimeActivityHttpProtocol,
 );

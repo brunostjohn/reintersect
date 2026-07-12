@@ -222,9 +222,6 @@ export class RedisClientService extends Effect.Service<RedisClientService>()(
               yield* Stream.runForEach(stream, (message) =>
                 Effect.sync(() => Queue.unsafeOffer(queue, message)).pipe(
                   Effect.withSpan("redis.subscribe.runForEach"),
-                  Effect.tap(() =>
-                    Effect.logDebug(`Offered message to queue: ${message}`, { message }),
-                  ),
                 ),
               ).pipe(Effect.forkScoped);
 

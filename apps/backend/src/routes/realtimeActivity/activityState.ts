@@ -1,0 +1,186 @@
+import type { ActivityState, TypingScope } from "@reintersect/effect/schema";
+import type { ConnectionState } from "./connections";
+import { activityScopeKey, WATCHED_ACTIVITY_TYPING_SCOPES_CAP } from "@reintersect/effect/schema";
+import { Effect } from "effect";
+import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+import { actorFor, watchedViewingPostIds } from "./connections";
+import { forgetUnwatchedSnapshots, syncNewlyWatched } from "./snapshots";
+
+interface ApplyActivityStateOptions {
+  readonly reindexConnection: (state: ConnectionState) => Effect.Effect<void>;
+}
+
+/** Authorization bound to a short TTL and the connection's current desired state. */
+export const authorizeTypingScope = Effect.fn("realtimeActivity.authorizeTypingScope")(function* (
+  scope: TypingScope,
+  state: ConnectionState,
+) {
+  const access = yield* RealtimeActivityAccessCache;
+  const allowed = yield* access.isTypingScopeAllowed(scope, state);
+  if (!allowed) {
+    yield* Effect.logDebug("Realtime activity typing scope rejected", { scope });
+    return false;
+  }
+  return true;
+});
+
+/** De-dupe and authorize a desired set of watched typing scopes. */
+const resolveWatchedTypingScopes = Effect.fn("realtimeActivity.resolveWatchedTypingScopes")(
+  function* (scopes: readonly TypingScope[], state: ConnectionState) {
+    const access = yield* RealtimeActivityAccessCache;
+    const desired = new Map<string, TypingScope>();
+    for (const scope of scopes) {
+      if (desired.size >= WATCHED_ACTIVITY_TYPING_SCOPES_CAP) break;
+      desired.set(activityScopeKey(scope, state.memberId), scope);
+    }
+
+    const allowed = yield* access.allowedTypingScopes(desired, state);
+    yield* Effect.annotateCurrentSpan({
+      allowedTypingScopeCount: allowed.size,
+      desiredTypingScopeCount: desired.size,
+    });
+    const next = new Map<string, TypingScope>();
+    for (const [scopeKey, scope] of desired) {
+      if (allowed.has(scopeKey)) {
+        next.set(scopeKey, scope);
+      } else {
+        yield* Effect.logDebug("Realtime activity typing scope rejected", { scope });
+      }
+    }
+    return next;
+  },
+);
+
+const accessibleObservedPostIds = Effect.fn("realtimeActivity.accessibleObservedPostIds")(
+  function* (postIds: readonly string[], state: ConnectionState) {
+    const access = yield* RealtimeActivityAccessCache;
+    const observedPostIds = [...new Set(postIds)];
+    const accessible = yield* access.accessiblePostIds(observedPostIds, state);
+    yield* Effect.annotateCurrentSpan({
+      accessibleObservedPostCount: accessible.size,
+      desiredObservedPostCount: observedPostIds.length,
+    });
+    if (accessible.size < observedPostIds.length) {
+      yield* Effect.logDebug("Ignoring inaccessible observed post ids", {
+        ignored: observedPostIds.filter((id) => !accessible.has(id)),
+      });
+    }
+    return accessible;
+  },
+);
+
+const resolveViewingPostId = Effect.fn("realtimeActivity.resolveViewingPostId")(function* (
+  desiredPostId: string | null,
+  accessible: ReadonlySet<string>,
+  state: ConnectionState,
+) {
+  if (desiredPostId === null) return null;
+  const access = yield* RealtimeActivityAccessCache;
+  const canView =
+    accessible.has(desiredPostId) || (yield* access.isPostAccessible(desiredPostId, state));
+  if (!canView) {
+    yield* Effect.logDebug("Ignoring inaccessible viewing post", { postId: desiredPostId });
+    return null;
+  }
+
+  return desiredPostId;
+});
+
+const pruneAccessForState = Effect.fn("realtimeActivity.pruneAccessForState")(function* (
+  accessiblePostIds: ReadonlySet<string>,
+  viewingPostId: string | null,
+  watchedTypingScopes: ReadonlyMap<string, TypingScope>,
+  state: ConnectionState,
+) {
+  const access = yield* RealtimeActivityAccessCache;
+
+  const keptPostAccess = new Set(accessiblePostIds);
+  if (viewingPostId) keptPostAccess.add(viewingPostId);
+
+  const keptTypingAccess = new Set(watchedTypingScopes.keys());
+  if (state.activeTyping) keptTypingAccess.add(state.activeTyping.scopeKey);
+
+  yield* access.pruneConnectionAccess(state, {
+    postIds: keptPostAccess,
+    typingScopeKeys: keptTypingAccess,
+  });
+});
+
+const syncViewingPresence = Effect.fn("realtimeActivity.syncViewingPresence")(function* (
+  previousPostId: string | null,
+  nextPostId: string | null,
+  state: ConnectionState,
+) {
+  const activity = yield* RealtimeActivityService;
+
+  if (previousPostId && previousPostId !== nextPostId) {
+    yield* activity.stopViewing({
+      postId: previousPostId,
+      actor: actorFor(state),
+      orgId: state.orgId,
+    });
+  }
+
+  if (!nextPostId) {
+    return;
+  }
+
+  yield* activity.pulseViewing({
+    postId: nextPostId,
+    actor: actorFor(state),
+    orgId: state.orgId,
+    silent: previousPostId === nextPostId,
+  });
+});
+
+/** Validate a desired activity state and reconcile the connection towards it. */
+export const applyActivityState = Effect.fn("realtimeActivity.applyActivityState")(function* (
+  desiredState: ActivityState,
+  state: ConnectionState,
+  options: ApplyActivityStateOptions,
+) {
+  const { reindexConnection } = options;
+
+  const previouslyWatchedViewing = watchedViewingPostIds(state);
+  const previousWatchedTypingScopes = new Map(state.watchedTypingScopes);
+  const accessible = yield* accessibleObservedPostIds(desiredState.observedPostIds, state);
+  const nextWatchedTypingScopes = yield* resolveWatchedTypingScopes(
+    desiredState.watchedTypingScopes,
+    state,
+  );
+  const previousViewingPostId = state.viewingPostId;
+  const nextViewingPostId = yield* resolveViewingPostId(
+    desiredState.viewingPostId,
+    accessible,
+    state,
+  );
+  yield* Effect.annotateCurrentSpan({
+    desiredObservedPostCount: desiredState.observedPostIds.length,
+    desiredTypingScopeCount: desiredState.watchedTypingScopes.length,
+    hasViewingPost: nextViewingPostId !== null,
+    nextObservedPostCount: accessible.size,
+    nextTypingScopeCount: nextWatchedTypingScopes.size,
+  });
+
+  yield* syncViewingPresence(previousViewingPostId, nextViewingPostId, state);
+
+  state.observedPostIds = accessible;
+  state.watchedTypingScopes = nextWatchedTypingScopes;
+  state.viewingPostId = nextViewingPostId;
+
+  yield* reindexConnection(state);
+  yield* pruneAccessForState(accessible, nextViewingPostId, nextWatchedTypingScopes, state);
+  forgetUnwatchedSnapshots(
+    previousWatchedTypingScopes,
+    nextWatchedTypingScopes,
+    previouslyWatchedViewing,
+    state,
+  );
+
+  yield* syncNewlyWatched(
+    state,
+    new Set(previousWatchedTypingScopes.keys()),
+    previouslyWatchedViewing,
+  );
+});

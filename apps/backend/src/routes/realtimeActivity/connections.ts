@@ -1,0 +1,194 @@
+import type { ActivityStreamEvent, TypingScope } from "@reintersect/effect/schema";
+import type { Mailbox } from "effect";
+import type { ActivityBroker } from "./broker";
+import { createId } from "@paralleldrive/cuid2";
+import { Effect, Option } from "effect";
+import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
+
+export interface SessionInfo {
+  memberId: string;
+  orgId: string;
+  userId: string;
+}
+
+/** The single typing scope a connection is actively typing in. */
+export interface ActiveTyping {
+  readonly scopeKey: string;
+  readonly scope: TypingScope;
+}
+
+export interface ConnectionState {
+  /** Server-generated id used in Redis instance members; never trusted from clients. */
+  connectionId: string;
+  memberId: string;
+  orgId: string;
+  userId: string;
+  /** Validated post ids the client renders previews for. */
+  observedPostIds: ReadonlySet<string>;
+  /** Validated post the client has open in a full post view (and is visible). */
+  viewingPostId: string | null;
+  /** Typing scopes the client wants snapshots for, keyed by scope key. Validated. */
+  watchedTypingScopes: Map<string, TypingScope>;
+  /**
+   * The typing scope this connection is actively typing in, if any. A member
+   * can only type in one place at a time; a pulse for a new scope stops the
+   * previous one.
+   */
+  activeTyping: ActiveTyping | null;
+  /** Change suppression: last sent typing member ids per scope key. */
+  lastSentTyping: Map<string, readonly string[]>;
+  /** Change suppression: last sent viewing member ids per post id. */
+  lastSentViewing: Map<string, readonly string[]>;
+  mailbox: Mailbox.Mailbox<ActivityStreamEvent>;
+}
+
+export const actorFor = (state: ConnectionState) => ({
+  memberId: state.memberId,
+  connectionId: state.connectionId,
+});
+
+/** Post ids whose viewing counts this connection watches. */
+export const watchedViewingPostIds = (state: ConnectionState): Set<string> => {
+  const ids = new Set(state.observedPostIds);
+  if (state.viewingPostId) ids.add(state.viewingPostId);
+  return ids;
+};
+
+const makeState = (
+  { memberId, orgId, userId }: SessionInfo,
+  mailbox: Mailbox.Mailbox<ActivityStreamEvent>,
+): ConnectionState => ({
+  connectionId: createId(),
+  memberId,
+  orgId,
+  userId,
+  observedPostIds: new Set(),
+  viewingPostId: null,
+  watchedTypingScopes: new Map(),
+  activeTyping: null,
+  lastSentTyping: new Map(),
+  lastSentViewing: new Map(),
+  mailbox,
+});
+
+/**
+ * Connection lifecycle: a per-process registry of `ConnectionState`s keyed by
+ * RPC client id. State is created only by `ListenActivity` (`register`) and
+ * torn down only by its stream finalizer, so every state has a live mailbox
+ * and cleanup needs no timers. Commands look states up with `get` and no-op
+ * when the listener isn't up yet.
+ */
+export const makeConnectionRegistry = Effect.fn("realtimeActivity.makeConnectionRegistry")(
+  function* (broker: Pick<ActivityBroker, "detach">) {
+    const activity = yield* RealtimeActivityService;
+    const access = yield* RealtimeActivityAccessCache;
+
+    const connections = new Map<number, ConnectionState>();
+
+    /** Stops the active typing scope (if any) and removes its Redis signal. */
+    const stopActiveTyping = Effect.fn("realtimeActivity.stopActiveTyping")(function* (
+      state: ConnectionState,
+    ) {
+      const active = state.activeTyping;
+      if (!active) return;
+      yield* activity.stopTyping({
+        scope: active.scope,
+        actor: actorFor(state),
+        orgId: state.orgId,
+      });
+      if (state.activeTyping?.scopeKey === active.scopeKey) {
+        state.activeTyping = null;
+      }
+    });
+
+    const finalizeCleanup = Effect.fn("realtimeActivity.finalizeConnectionCleanup")(function* (
+      clientId: number,
+      state: ConnectionState,
+    ) {
+      if (connections.get(clientId) === state) connections.delete(clientId);
+      yield* access
+        .clearConnectionAccess(state)
+        .pipe(
+          Effect.catchAll((cause) =>
+            Effect.logError("Failed to clear realtime activity access cache", { cause }),
+          ),
+        );
+    });
+
+    const removeEphemeralState = Effect.fn("realtimeActivity.removeEphemeralState")(function* (
+      state: ConnectionState,
+    ) {
+      yield* broker
+        .detach(state)
+        .pipe(
+          Effect.catchAll((cause) =>
+            Effect.logError("Failed to detach realtime activity broker connection", { cause }),
+          ),
+        );
+      yield* stopActiveTyping(state).pipe(
+        Effect.catchAll((cause) =>
+          Effect.logError("Failed to stop realtime activity typing during cleanup", { cause }),
+        ),
+      );
+      const { viewingPostId } = state;
+      if (!viewingPostId) return;
+      yield* activity
+        .stopViewing({
+          postId: viewingPostId,
+          actor: actorFor(state),
+          orgId: state.orgId,
+        })
+        .pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (state.viewingPostId === viewingPostId) state.viewingPostId = null;
+            }),
+          ),
+          Effect.catchAll((cause) =>
+            Effect.logError("Failed to stop realtime activity viewing during cleanup", { cause }),
+          ),
+        );
+    });
+
+    /** Remove this connection's ephemeral Redis state. Used on socket close. */
+    const cleanupConnection = Effect.fn("realtimeActivity.cleanupConnection")(function* (
+      clientId: number,
+      state: ConnectionState,
+    ) {
+      yield* removeEphemeralState(state).pipe(Effect.ensuring(finalizeCleanup(clientId, state)));
+    });
+
+    /** Create state for a new listener, replacing any stale state for the client id. */
+    const register = Effect.fn("realtimeActivity.register")(function* (
+      clientId: number,
+      session: SessionInfo,
+      mailbox: Mailbox.Mailbox<ActivityStreamEvent>,
+    ) {
+      const existing = connections.get(clientId);
+      if (existing) yield* cleanupConnection(clientId, existing);
+
+      const state = makeState(session, mailbox);
+      connections.set(clientId, state);
+      return state;
+    });
+
+    /** Look up the listener's state for a command; `None` when not listening. */
+    const get = (clientId: number, session: SessionInfo) => {
+      const state = connections.get(clientId);
+      const sameSession =
+        state &&
+        state.memberId === session.memberId &&
+        state.orgId === session.orgId &&
+        state.userId === session.userId;
+      return sameSession ? Option.some(state) : Option.none<ConnectionState>();
+    };
+
+    return {
+      cleanupConnection,
+      get,
+      register,
+      stopActiveTyping,
+    } as const;
+  },
+);

@@ -46,6 +46,7 @@ import {
   OrganisationApiLive,
   OrganisationRPCLive,
   PosthogProxy,
+  RealtimeActivityRPCLive,
   Rivet,
   RivetRoot,
   SentryProxy,
@@ -59,6 +60,8 @@ import { AllRPCs } from "@/rpc";
 import { effectOpenTelemetry } from "@/sentry";
 import { BetterAuth as BetterAuthService, Zero } from "@/services";
 import { RateLimiterRedisLayer } from "@/services/rateLimiter";
+import { RealtimeActivityService } from "@/services/realtimeActivity";
+import { RealtimeActivityAccessCache } from "@/services/realtimeActivityAccessCache";
 
 export type { Auth } from "@/auth";
 export { ac } from "@/auth/acl";
@@ -71,6 +74,7 @@ const RPCLayer = AllRPCs.pipe(
       MemberRPCLive,
       OrganisationRPCLive,
       NotificationRPCLive,
+      RealtimeActivityRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -161,6 +165,8 @@ const LayersLive = Layer.mergeAll(
   BunFileSystem.layer,
   RateLimiter.layer.pipe(Layer.provide(RateLimiterRedisLayer)),
   RedisClientService.Default,
+  RealtimeActivityService.Default.pipe(Layer.provide(RedisClientService.Default)),
+  RealtimeActivityAccessCache.Default.pipe(Layer.provide(LivePrismaLayer)),
   RedisKeyValueStoreLayer.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   BackgroundJobs.Default,

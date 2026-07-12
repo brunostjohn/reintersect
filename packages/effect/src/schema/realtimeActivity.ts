@@ -1,0 +1,120 @@
+import { Schema } from "effect";
+
+export const OBSERVED_ACTIVITY_POSTS_CAP = 30;
+export const WATCHED_ACTIVITY_TYPING_SCOPES_CAP = 30;
+
+/**
+ * Realtime activity scopes.
+ *
+ * A scope identifies where a typing/viewing signal belongs. Scopes are sent by
+ * clients as command payloads and echoed back inside snapshots.
+ */
+
+export const MessageTypingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("message"),
+  /** The other member in the DM conversation (not the actor). */
+  memberId: Schema.String,
+});
+
+export const PostTypingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("post"),
+  postId: Schema.String,
+});
+
+export const ReplyTypingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("reply"),
+  postId: Schema.String,
+  /** Top-level comment the thread reply belongs to. */
+  commentId: Schema.String,
+});
+
+export const TypingScopeSchema = Schema.Union(
+  MessageTypingScopeSchema,
+  PostTypingScopeSchema,
+  ReplyTypingScopeSchema,
+);
+
+export type TypingScope = Schema.Schema.Type<typeof TypingScopeSchema>;
+
+export const ViewingScopeSchema = Schema.Struct({
+  kind: Schema.Literal("postViewing"),
+  postId: Schema.String,
+});
+
+export type ViewingScope = Schema.Schema.Type<typeof ViewingScopeSchema>;
+
+export const ActivityScopeSchema = Schema.Union(TypingScopeSchema, ViewingScopeSchema);
+
+export type ActivityScope = Schema.Schema.Type<typeof ActivityScopeSchema>;
+
+/** Stream control event emitted after the listener is registered and initialized. */
+export const ActivityReadySchema = Schema.Struct({
+  kind: Schema.Literal("activityReady"),
+});
+
+export type ActivityReady = Schema.Schema.Type<typeof ActivityReadySchema>;
+
+/**
+ * Presence snapshots streamed to clients. No actor-level "started/stopped"
+ * events are ever exposed.
+ */
+
+export const TypingSnapshotSchema = Schema.Struct({
+  kind: Schema.Literal("typingSnapshot"),
+  scope: TypingScopeSchema,
+  /** Distinct member ids currently typing in the scope, excluding the receiver. */
+  memberIds: Schema.Array(Schema.String),
+});
+
+export type TypingSnapshot = Schema.Schema.Type<typeof TypingSnapshotSchema>;
+
+export const ViewingSnapshotSchema = Schema.Struct({
+  kind: Schema.Literal("viewingSnapshot"),
+  postId: Schema.String,
+  /** Distinct member ids currently viewing the post, excluding the receiver. */
+  memberIds: Schema.Array(Schema.String),
+});
+
+export type ViewingSnapshot = Schema.Schema.Type<typeof ViewingSnapshotSchema>;
+
+export const ActivitySnapshotSchema = Schema.Union(TypingSnapshotSchema, ViewingSnapshotSchema);
+
+export type ActivitySnapshot = Schema.Schema.Type<typeof ActivitySnapshotSchema>;
+
+export const ActivityStreamEventSchema = Schema.Union(ActivityReadySchema, ActivitySnapshotSchema);
+
+export type ActivityStreamEvent = Schema.Schema.Type<typeof ActivityStreamEventSchema>;
+
+export const ActivityStateSchema = Schema.Struct({
+  observedPostIds: Schema.Array(Schema.String).pipe(Schema.maxItems(OBSERVED_ACTIVITY_POSTS_CAP)),
+  watchedTypingScopes: Schema.Array(TypingScopeSchema).pipe(
+    Schema.maxItems(WATCHED_ACTIVITY_TYPING_SCOPES_CAP),
+  ),
+  viewingPostId: Schema.NullOr(Schema.String),
+});
+
+export type ActivityState = Schema.Schema.Type<typeof ActivityStateSchema>;
+
+/** Canonical DM pair ordering used in scope keys and Redis keys. */
+export const canonicalDmPair = (memberIdA: string, memberIdB: string): [string, string] =>
+  memberIdA < memberIdB ? [memberIdA, memberIdB] : [memberIdB, memberIdA];
+
+/**
+ * Canonical scope key, used as the org-channel invalidation payload and for
+ * client-side snapshot indexing. DM scopes are conversation-scoped, so the key
+ * is canonicalized over both members regardless of direction.
+ */
+export const activityScopeKey = (scope: ActivityScope, selfMemberId: string): string => {
+  switch (scope.kind) {
+    case "message": {
+      const [low, high] = canonicalDmPair(scope.memberId, selfMemberId);
+      return `messages:dm:${low}:${high}:typing`;
+    }
+    case "post":
+      return `post:${scope.postId}:typing`;
+    case "reply":
+      return `post:${scope.postId}:comment:${scope.commentId}:typing`;
+    case "postViewing":
+      return `post:${scope.postId}:viewing`;
+  }
+};

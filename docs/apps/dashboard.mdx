@@ -13,6 +13,7 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `src/routes/(app)/+layout.svelte` | Authenticated app shell. |
 | `src/lib/components/zero` | Zero initialization, provider, query, mutation, and virtualizer bindings. |
 | `src/lib/hooks` | Frontend hooks like prefetch, typing, unread comments, subscriptions, Tippy, desktop detection, virtualizer helpers. |
+| `src/lib/realtimeActivity` | Dashboard realtime activity connection and desired-state store. |
 | `src/lib/stores/appShell.svelte.ts` | App-shell context that controls mobile topbar padding for the main scroll area. |
 | `src/lib/sentry.ts` | Sentry SvelteKit/browser setup and backend tunnel. |
 | `vite.config.ts` | SvelteKit, Sentry, Partytown, aliases, optimizeDeps. |
@@ -64,6 +65,21 @@ Current event groups:
 | Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
 
 Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details.
+
+## Realtime activity
+
+`src/lib/realtimeActivity` maintains the dashboard's desired typing and viewing state and sends it to backend `RealtimeActivityRPC` over `/wsrpc/activity`. It tracks observed posts, the post currently being viewed, watched typing scopes, and active typing pulses. The connection becomes command-ready only after the backend emits `activityReady`; typing pulses attempted during connection setup remain pending and are sent after that acknowledgement if the user is still typing.
+
+The store is provided through Svelte context: `setRealtimeActivityContext()` runs in the `(app)` layout, owns the store and its WebSocket runtime, and disposes both in `onDestroy`. Components resolve it with `useRealtimeActivity()`.
+
+Use the hooks in `src/lib/hooks` instead of calling the store directly:
+
+| Hook | Use |
+| --- | --- |
+| `useTyping` | Register a typing scope and expose `startTyping` / `stopTyping`. |
+| `usePostPresence` | Register observed post ids and the currently viewed post for viewing snapshots. |
+
+Typing UI is split into a query adapter and a presentational component. `TypersWrapper.svelte` queries member rows for the typing member ids and normalizes them. `TypingIndicator.svelte` owns rendering, copy, avatars, and animation.
 
 ## FeatureBase integration
 

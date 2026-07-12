@@ -9,7 +9,7 @@ export const AuthMiddlewareImpl = (auth: BetterAuth) =>
     function* ({ headers }: { headers?: EffectHeaders.Headers } = {}) {
       const { session, user } = yield* auth.session.get(headers);
 
-      yield* Effect.logTrace("Session and user found", { session, user });
+      //yield* Effect.logTrace("Session and user found", { session, user });
 
       const result = yield* Schema.decodeUnknown(SessionAndUser)({
         session,

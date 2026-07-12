@@ -8,7 +8,6 @@
   import { mutators, queries } from "@reintersect/zero";
   import { useDebounce } from "runed";
   import { onMount, tick } from "svelte";
-  import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import {
     BottomAccessories,
@@ -34,8 +33,7 @@
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: toMemberId }));
   useNotificationRead(() => NotificationKeys.conversation(toMemberId));
 
-  const typers = useTyping();
-  const activeTypers = $derived(typers.getTypers().filter((typer) => typer !== auth.memberId));
+  const typing = useTyping(() => ({ kind: "message", memberId: toMemberId }));
 
   const handleSendMessage = async () => {
     if (editor?.isContentEmpty()) return;
@@ -61,6 +59,7 @@
     }
     message.server.catch(standardErrorHandlerFactory("Failed to send message"));
 
+    typing.stopTyping();
     editor?.clearContent();
     display?.scrollToBottom();
   };
@@ -73,6 +72,16 @@
     const { ready } = getContentStatus(editor.getContent() as JSONContent);
     readyToSend = ready;
   }, 100);
+  const handleContentChange = () => {
+    updateReadyToSend();
+    if (!editorFocused) return;
+    if (!editor) return;
+
+    typing.startTyping();
+  };
+  const handleFocusChange = (focus: boolean) => {
+    editorFocused = focus;
+  };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
@@ -87,27 +96,6 @@
         e.stopPropagation();
         editDrafts.start(messageEditKey(lastOwn.id), lastOwn.content as JSONContent);
       }
-    }
-  };
-
-  const untype = useDebounce(() => {
-    if (hasSentTyping) {
-      //socket?.send({ type: "endTyping" });
-      hasSentTyping = false;
-    }
-  }, 3000);
-
-  let hasSentTyping = $state(false);
-
-  const onKeyPress = () => {
-    if (editorFocused && !hasSentTyping) {
-      //socket?.send({ type: "typing" });
-      hasSentTyping = true;
-    }
-  };
-  const onKeyUp = () => {
-    if (hasSentTyping) {
-      untype();
     }
   };
 
@@ -172,20 +160,14 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class={cn(
-        "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[env(safe-area-inset-bottom)]"
+        "align-center relative z-10 mb-0 w-full shrink-0 overflow-x-hidden px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[env(safe-area-inset-bottom)]",
       )}
       onkeydown={handleKeyDown}
-      onkeypress={onKeyPress}
-      onkeyup={onKeyUp}
     >
-      {#if activeTypers.length > 0}
-        <div
-          class="mx-auto w-[98%] rounded-t-lg border-l border-r border-t border-muted-foreground/10 bg-muted/30 p-2"
-          transition:fly={{ y: 100 }}
-        >
-          <TypersWrapper typers={activeTypers} />
-        </div>
-      {/if}
+      <TypersWrapper
+        typers={typing.activeTypers}
+        containerClass="mx-auto w-[98%] rounded-lg rounded-b-none border border-b-0 border-muted-foreground/10 bg-muted/30 p-2"
+      />
       <div
         class={cn(
           "flex w-full flex-col items-center justify-center rounded-2xl border border-muted-foreground/15 shadow-lg shadow-black/20 sm:rounded-t-lg",
@@ -202,8 +184,8 @@
               placeholder="Type a message"
               disableDefaultExtensions
               fuckYourPadding
-              onFocusChange={(focus) => (editorFocused = focus)}
-              onContentChange={updateReadyToSend}
+              onFocusChange={handleFocusChange}
+              onContentChange={handleContentChange}
               class="p-3"
               type="messages"
               saveKey={`${auth.orgId}::${auth.memberId}::dms::${toMemberId}`}

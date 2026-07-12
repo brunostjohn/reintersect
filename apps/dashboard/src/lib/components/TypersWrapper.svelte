@@ -1,32 +1,38 @@
 <script lang="ts">
-  import { Typers } from "@reintersect/ui";
+  import type { TypingIndicatorMember } from "./TypingIndicator.svelte";
   import { queries } from "@reintersect/zero";
-  import { Array, pipe } from "effect";
   import { useZeroQuery } from "$lib/components/zero";
   import { wrapApollo } from "$lib/utils";
+  import TypingIndicator from "./TypingIndicator.svelte";
 
   interface Props {
     typers?: string[];
     class?: string;
+    containerClass?: string;
   }
 
-  const { typers = [], class: className }: Props = $props();
+  const { typers = [], class: className, containerClass }: Props = $props();
 
   const membersQuery = useZeroQuery(() => queries.people.typersMembers({ typers }));
+
+  const members: TypingIndicatorMember[] = $derived(
+    (membersQuery.current ?? [])
+      .filter(({ id }) => typers.includes(id))
+      .flatMap(({ id, user }) => {
+        if (!user) return [];
+        const { firstName, image, lastName } = user;
+        return [
+          {
+            fullName: `${firstName ?? ""} ${lastName ?? ""}`.trim(),
+            firstName: firstName ?? "",
+            id,
+            image: wrapApollo(image),
+            initials: `${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`,
+            lastName: lastName ?? "",
+          },
+        ];
+      }),
+  );
 </script>
 
-{#if membersQuery.current}
-  <Typers
-    members={pipe(
-      membersQuery.current,
-      Array.filter(({ user }) => !!user),
-      Array.map(({ user: { image, firstName, lastName } = {}, id }) => ({
-        firstName,
-        lastName,
-        id,
-        image: wrapApollo(image),
-      }))
-    )}
-    class={className}
-  />
-{/if}
+<TypingIndicator {members} class={className} {containerClass} />

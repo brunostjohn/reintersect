@@ -12,6 +12,7 @@ export * from "./useIsDesktop.svelte";
 export * from "./useNotificationRead.svelte";
 export * from "./useOfflineOrUnpaid.svelte";
 export * from "./useOrgPermissions.svelte";
+export * from "./usePostPresence.svelte";
 export * from "./usePostSubscription.svelte";
 export * from "./usePrefetch.svelte";
 export * from "./useQueryMultiToggleState.svelte";

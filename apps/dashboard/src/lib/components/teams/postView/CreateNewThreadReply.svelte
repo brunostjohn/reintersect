@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
+  import type { useTyping } from "$lib/hooks";
   import { createId } from "@paralleldrive/cuid2";
   import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
   import { cn } from "@reintersect/ui/utils";
@@ -16,10 +17,11 @@
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     reply: NonNullable<QueryResultType<typeof queries.replies.replies>>[number];
+    typing: ReturnType<typeof useTyping>;
     class?: string;
   }
 
-  const { reply, class: className, ...rest }: Props = $props();
+  const { reply, typing, class: className, ...rest }: Props = $props();
 
   let editorRef: TiptapHandle | null = $state.raw(null);
   let isFocused = $state(false);
@@ -54,7 +56,20 @@
       }),
     );
 
+    typing.stopTyping();
     editorRef?.clearContent();
+  };
+
+  const handleContentChange = () => {
+    updateReadyToSend();
+    if (!isFocused) return;
+    if (!editorRef) return;
+
+    typing.startTyping();
+  };
+
+  const handleFocusChange = (focus: boolean) => {
+    isFocused = focus;
   };
 
   const sendHotkey = createHotkeyAttachment("Mod+Enter", handleSend, { ignoreInputs: false });
@@ -75,30 +90,33 @@
 
 <div
   {...rest}
-  class={cn("mb-2 mt-2 flex items-center gap-1 overflow-x-hidden px-2 [flex:initial] sm:mb-4 sm:px-4", className)}
+  class={cn(
+    "mb-2 mt-2 flex flex-col gap-2 overflow-x-hidden px-2 [flex:initial] sm:mb-4 sm:px-4",
+    className,
+  )}
 >
-  <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
-  <div
-    {@attach sendHotkey}
-    class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"
-  >
-    <Tiptap
-      type="comments"
-      class="ml-1 w-full min-w-0 flex-1 [flex-basis:max-content] sm:ml-0"
-      fuckYourPadding
-      placeholder="Leave a reply..."
-      onFocusChange={(focus) => {
-        isFocused = focus;
-      }}
-      onContentChange={updateReadyToSend}
-      autofocus
-      bind:this={editorRef}
-    />
-    <CreateNewThreadReplyActions
-      onSend={handleSend}
-      onAttachFile={attachFile}
-      onInsertEmoji={insertEmoji}
-      {readyToSend}
-    />
+  <div class="flex items-center gap-1">
+    <UserAvatar class="mb-auto mr-1 size-6" placeholderClass="text-[0.6rem]" />
+    <div
+      {@attach sendHotkey}
+      class="flex w-[calc(100%-2rem)] items-end justify-end gap-2 [-webkit-box-pack:end] [flex-flow:wrap]"
+    >
+      <Tiptap
+        type="comments"
+        class="ml-1 w-full min-w-0 flex-1 [flex-basis:max-content] sm:ml-0"
+        fuckYourPadding
+        placeholder="Leave a reply..."
+        onFocusChange={handleFocusChange}
+        onContentChange={handleContentChange}
+        autofocus
+        bind:this={editorRef}
+      />
+      <CreateNewThreadReplyActions
+        onSend={handleSend}
+        onAttachFile={attachFile}
+        onInsertEmoji={insertEmoji}
+        {readyToSend}
+      />
+    </div>
   </div>
 </div>

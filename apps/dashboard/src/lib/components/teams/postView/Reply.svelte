@@ -6,6 +6,7 @@
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewThreadReply from "$lib/components/teams/postView/CreateNewThreadReply.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
@@ -15,7 +16,7 @@
   import Subreplies from "$lib/components/teams/postView/Subreplies.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
-  import { useCommentReadObserver, useHover } from "$lib/hooks";
+  import { useCommentReadObserver, useHover, useTyping } from "$lib/hooks";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -27,6 +28,11 @@
 
   const hover = useHover();
   const auth = useAuthContext();
+  const typing = useTyping(() => ({
+    kind: "reply",
+    postId: reply.postId,
+    commentId: reply.id,
+  }));
   let openWriteThread = $state(false);
   let replyEditorRef: CreateNewThreadReply | null = $state.raw(null);
 
@@ -141,8 +147,15 @@
 
     {#if openWriteThread}
       <Separator />
+    {/if}
 
-      <CreateNewThreadReply class="pt-2" {reply} bind:this={replyEditorRef} />
+    <TypersWrapper
+      typers={typing.activeTypers}
+      containerClass={cn("px-2 sm:px-4", openWriteThread ? "pt-3 sm:pt-4" : "pb-3 sm:pb-4")}
+    />
+
+    {#if openWriteThread}
+      <CreateNewThreadReply class="pt-2" {reply} {typing} bind:this={replyEditorRef} />
     {/if}
   </div>
 </div>

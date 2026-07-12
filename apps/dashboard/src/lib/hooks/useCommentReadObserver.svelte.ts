@@ -15,8 +15,6 @@ type UseCommentReadObserverOptions =
   | { subreply: SubreplyType; reply?: undefined };
 
 class CommentReadObserverStore {
-  #getOptions: () => UseCommentReadObserverOptions;
-
   #z = useZero();
   #isSubscribed;
   #inViewport: IsInViewport | null = null;
@@ -35,24 +33,26 @@ class CommentReadObserverStore {
   #loaded = $state(false);
   #markedAsRead = $state(false);
 
-  #comment;
-  #isSubreply;
+  #comment: ReplyType | SubreplyType;
+  #isSubreply: boolean;
 
   constructor(getOptions: () => UseCommentReadObserverOptions) {
-    this.#getOptions = getOptions;
-    this.#comment = $derived(this.#getOptions().subreply ?? this.#getOptions().reply);
-    this.#isSubreply = $derived(!!this.#getOptions().subreply);
-
     const opts = getOptions();
     if (opts.subreply) {
+      this.#comment = opts.subreply;
+      this.#isSubreply = true;
+
+      const { repliesToId } = opts.subreply;
+      invariant(repliesToId, "Subreply must have a repliesToId");
       this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribedToComment({
-          commentId: this.#getOptions().subreply!.repliesToId!,
-        }),
+        queries.posts.isSubscribedToComment({ commentId: repliesToId }),
       );
     } else {
+      this.#comment = opts.reply;
+      this.#isSubreply = false;
+
       this.#isSubscribed = useZeroQuery(() =>
-        queries.posts.isSubscribed({ postId: this.#getOptions().reply!.postId }),
+        queries.posts.isSubscribed({ postId: opts.reply.postId }),
       );
     }
     this.#lastSeenTime = $derived(
@@ -71,7 +71,7 @@ class CommentReadObserverStore {
       this.#loaded = true;
 
       // Initialize hasSeenReply only on page load
-      this.hasSeenReply = this.#comment!.createdAt <= (this.#lastSeenTime ?? 0);
+      this.hasSeenReply = this.#comment.createdAt <= (this.#lastSeenTime ?? 0);
     });
 
     $effect(() => {
@@ -112,7 +112,7 @@ class CommentReadObserverStore {
     if (this.#markedAsRead) return;
     this.#markedAsRead = true;
 
-    invariant(this.#comment?.id, "Comment ID is required");
+    invariant(this.#comment.id, "Comment ID is required");
     this.#z.mutate(mutators.comment.markAsRead({ commentId: this.#comment.id }));
   }
 }

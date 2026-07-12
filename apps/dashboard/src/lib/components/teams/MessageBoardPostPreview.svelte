@@ -2,19 +2,19 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
-  import { cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
+  import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
-  import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
+  import { HereIndicator } from "$lib/components/teams";
   import HighCommenters from "$lib/components/teams/HighCommenters.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { usePrefetch } from "$lib/hooks";
+  import { usePostPresence, usePrefetch } from "$lib/hooks";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -25,7 +25,7 @@
 
   const { post, teamSlug, fetchNextPage = () => {}, expandComments = false }: Props = $props();
 
-  const auth = useAuthContext();
+  const presence = usePostPresence(() => post.id);
 
   const _postPrefetch = usePrefetch(() => ({
     queries: queries.posts.thisPost({ postId: post.id }),
@@ -119,10 +119,19 @@
           class="relative flex flex-wrap items-center gap-0 px-4 sm:px-6"
           class:mb-6={!expandComments}
         >
-          {#if post?.commentCount > 0}
-            <HighCommenters {post} />
+          <div class="flex items-center gap-2">
+            {#if post.commentCount > 0}
+              <HighCommenters {post} />
+            {/if}
+            {#if presence.viewerCount > 0}
+              <HereIndicator count={presence.viewerCount} />
+            {/if}
+          </div>
+          {#if post.reactions.length > 0 && (post.commentCount > 0 || presence.viewerCount > 0)}
+            <Separator orientation="vertical" class="mx-2 h-4" />
           {/if}
-          {#if post?.reactions?.length > 0}
+
+          {#if post.reactions.length > 0}
             <PostReactionList {post} />
           {/if}
           <MessageBoardPostActions {post} {teamSlug} hideReply />

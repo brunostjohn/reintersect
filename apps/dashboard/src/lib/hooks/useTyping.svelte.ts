@@ -1,45 +1,49 @@
-class TypingStore {
-  typers = $state<Record<string, number>>({});
-  timeoutIds: Record<string, ReturnType<typeof setTimeout>> = {};
-  TYPING_TIMEOUT = 15_000; // max timeout for typing indication without activity
+import type { TypingScope } from "@reintersect/effect/schema";
+import { useAuthContext } from "$lib/components/authGuard/context";
+import { useRealtimeActivity } from "$lib/realtimeActivity";
 
-  update({ userId, type }: { userId: string; type: "typing" | "endTyping" }) {
-    if (type === "endTyping") {
-      this.#clearUser(userId);
-      return;
-    }
+type MaybeTypingScope = TypingScope | null | undefined;
 
-    clearTimeout(this.timeoutIds[userId]);
+const isTypingScope = (scope: MaybeTypingScope): scope is TypingScope => scope != null;
 
-    this.typers[userId] = Date.now();
+class TypingHook {
+  #auth = useAuthContext();
+  #getScope: () => MaybeTypingScope;
+  #store = useRealtimeActivity();
 
-    this.timeoutIds[userId] = setTimeout(() => {
-      this.#clearUser(userId);
-    }, this.TYPING_TIMEOUT);
-  }
+  scope: MaybeTypingScope;
+  activeTypers: string[];
 
-  #clearUser(userId: string) {
-    clearTimeout(this.timeoutIds[userId]);
-    delete this.timeoutIds[userId];
-    delete this.typers[userId];
-  }
+  constructor(getScope: () => MaybeTypingScope) {
+    this.#getScope = getScope;
+    this.scope = $derived(this.#getScope());
+    // Self is already excluded server-side and again in the store's snapshot handler.
+    this.activeTypers = $derived(
+      isTypingScope(this.scope) ? this.#store.getTypers(this.scope, this.#auth.memberId) : [],
+    );
 
-  getTypers() {
-    return Object.keys(this.typers);
-  }
+    $effect(() => {
+      const { scope } = this;
+      if (!isTypingScope(scope)) return;
 
-  isTyping(userId: string): boolean {
-    return userId in this.typers;
-  }
+      const unregisterTypingScope = this.#store.registerTypingScope(scope, this.#auth.memberId);
 
-  clear() {
-    Object.keys(this.timeoutIds).forEach((userId) => {
-      clearTimeout(this.timeoutIds[userId]);
-      delete this.timeoutIds[userId];
+      return () => {
+        this.#store.stopTyping(scope, this.#auth.memberId);
+        unregisterTypingScope();
+      };
     });
+  }
 
-    this.typers = {};
+  startTyping() {
+    if (!isTypingScope(this.scope)) return;
+    this.#store.pulseTyping(this.scope, this.#auth.memberId);
+  }
+
+  stopTyping() {
+    if (!isTypingScope(this.scope)) return;
+    this.#store.stopTyping(this.scope, this.#auth.memberId);
   }
 }
 
-export const useTyping = () => new TypingStore();
+export const useTyping = (getScope: () => MaybeTypingScope) => new TypingHook(getScope);

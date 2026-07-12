@@ -1,0 +1,199 @@
+import type { TypingScope } from "@reintersect/effect/schema";
+import type { ActivitySession } from "@/services/realtimeActivityAccess";
+import { activityScopeKey } from "@reintersect/effect/schema";
+import { Clock, Duration, Effect } from "effect";
+import { RealtimeActivityAccessPolicy } from "@/services/realtimeActivityAccess";
+
+const AUTH_CACHE_TTL = Duration.seconds(30);
+
+export interface CachedActivitySession extends ActivitySession {
+  connectionId: string;
+}
+
+export interface PruneConnectionAccessOptions {
+  postIds: ReadonlySet<string>;
+  typingScopeKeys: ReadonlySet<string>;
+}
+
+interface ConnectionAccessCache {
+  postAccessExpiresAt: Map<string, number>;
+  typingScopeAccessExpiresAt: Map<string, number>;
+}
+
+const hasFreshAccess = (cache: Map<string, number>, key: string, now: number) => {
+  const expiresAt = cache.get(key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt <= now) {
+    cache.delete(key);
+    return false;
+  }
+  return true;
+};
+
+const rememberAccess = (cache: Map<string, number>, key: string, now: number) => {
+  cache.set(key, now + Duration.toMillis(AUTH_CACHE_TTL));
+};
+
+const pruneAccessCache = (cache: Map<string, number>, keep: ReadonlySet<string>, now: number) => {
+  for (const [key, expiresAt] of cache) {
+    if (expiresAt <= now || !keep.has(key)) cache.delete(key);
+  }
+};
+
+export class RealtimeActivityAccessCache extends Effect.Service<RealtimeActivityAccessCache>()(
+  "@reintersect/backend/services/RealtimeActivityAccessCache",
+  {
+    dependencies: [RealtimeActivityAccessPolicy.Default],
+
+    effect: Effect.gen(function* () {
+      const policy = yield* RealtimeActivityAccessPolicy;
+      const connections = new Map<string, ConnectionAccessCache>();
+
+      const cacheFor = (session: CachedActivitySession) => {
+        let cache = connections.get(session.connectionId);
+        if (!cache) {
+          cache = { postAccessExpiresAt: new Map(), typingScopeAccessExpiresAt: new Map() };
+          connections.set(session.connectionId, cache);
+        }
+        return cache;
+      };
+
+      const accessiblePostIds = Effect.fn("realtimeActivityAccessCache.accessiblePostIds")(
+        function* (postIds: readonly string[], session: CachedActivitySession) {
+          const cache = cacheFor(session);
+          const now = yield* Clock.currentTimeMillis;
+          const requested = [...new Set(postIds)];
+          const accessible = new Set<string>();
+          const misses: string[] = [];
+
+          for (const postId of requested) {
+            if (hasFreshAccess(cache.postAccessExpiresAt, postId, now)) {
+              accessible.add(postId);
+            } else {
+              misses.push(postId);
+            }
+          }
+
+          if (misses.length === 0) return accessible;
+
+          const fresh = yield* policy.accessiblePostIds(misses, session);
+          for (const postId of misses) {
+            if (fresh.has(postId)) {
+              rememberAccess(cache.postAccessExpiresAt, postId, now);
+              accessible.add(postId);
+            } else {
+              cache.postAccessExpiresAt.delete(postId);
+            }
+          }
+
+          return accessible;
+        },
+      );
+
+      const isPostAccessible = Effect.fn("realtimeActivityAccessCache.isPostAccessible")(function* (
+        postId: string,
+        session: CachedActivitySession,
+      ) {
+        const accessible = yield* accessiblePostIds([postId], session);
+        return accessible.has(postId);
+      });
+
+      /**
+       * The subset of scope keys the member may type in. Cache misses are
+       * batched per scope kind: one query for posts, one for comments, one
+       * for DM partners — never a query per scope.
+       */
+      const allowedTypingScopes = Effect.fn("realtimeActivityAccessCache.allowedTypingScopes")(
+        function* (scopes: ReadonlyMap<string, TypingScope>, session: CachedActivitySession) {
+          const cache = cacheFor(session);
+          const now = yield* Clock.currentTimeMillis;
+          const allowed = new Set<string>();
+          const misses = new Map<string, TypingScope>();
+
+          for (const [scopeKey, scope] of scopes) {
+            if (hasFreshAccess(cache.typingScopeAccessExpiresAt, scopeKey, now)) {
+              allowed.add(scopeKey);
+            } else {
+              misses.set(scopeKey, scope);
+            }
+          }
+          if (misses.size === 0) return allowed;
+
+          const missed = [...misses.values()];
+          const postIds = missed.flatMap((scope) => (scope.kind === "post" ? [scope.postId] : []));
+          const comments = missed.flatMap((scope) => (scope.kind === "reply" ? [scope] : []));
+          const partnerIds = missed.flatMap((scope) =>
+            scope.kind === "message" ? [scope.memberId] : [],
+          );
+
+          const [accessiblePosts, allowedComments, allowedPartners] = yield* Effect.all(
+            [
+              accessiblePostIds(postIds, session),
+              policy.allowedCommentTyping(comments, session),
+              policy.allowedDmPartners(partnerIds, session),
+            ],
+            { concurrency: "unbounded" },
+          );
+
+          const isAllowed = (scope: TypingScope) => {
+            switch (scope.kind) {
+              case "message":
+                return allowedPartners.has(scope.memberId);
+              case "post":
+                return accessiblePosts.has(scope.postId);
+              case "reply":
+                return allowedComments.has(scope.commentId);
+            }
+          };
+
+          for (const [scopeKey, scope] of misses) {
+            if (isAllowed(scope)) {
+              rememberAccess(cache.typingScopeAccessExpiresAt, scopeKey, now);
+              allowed.add(scopeKey);
+            } else {
+              cache.typingScopeAccessExpiresAt.delete(scopeKey);
+            }
+          }
+          return allowed;
+        },
+      );
+
+      const isTypingScopeAllowed = Effect.fn("realtimeActivityAccessCache.isTypingScopeAllowed")(
+        function* (scope: TypingScope, session: CachedActivitySession) {
+          const scopeKey = activityScopeKey(scope, session.memberId);
+          const allowed = yield* allowedTypingScopes(new Map([[scopeKey, scope]]), session);
+          return allowed.has(scopeKey);
+        },
+      );
+
+      const pruneConnectionAccess = Effect.fn("realtimeActivityAccessCache.pruneConnectionAccess")(
+        function* (
+          session: CachedActivitySession,
+          { postIds, typingScopeKeys }: PruneConnectionAccessOptions,
+        ) {
+          const cache = cacheFor(session);
+          const now = yield* Clock.currentTimeMillis;
+          pruneAccessCache(cache.postAccessExpiresAt, postIds, now);
+          pruneAccessCache(cache.typingScopeAccessExpiresAt, typingScopeKeys, now);
+          if (cache.postAccessExpiresAt.size === 0 && cache.typingScopeAccessExpiresAt.size === 0) {
+            connections.delete(session.connectionId);
+          }
+        },
+      );
+
+      const clearConnectionAccess = Effect.fn("realtimeActivityAccessCache.clearConnectionAccess")(
+        (session: CachedActivitySession) =>
+          Effect.sync(() => connections.delete(session.connectionId)),
+      );
+
+      return {
+        accessiblePostIds,
+        allowedTypingScopes,
+        clearConnectionAccess,
+        isPostAccessible,
+        isTypingScopeAllowed,
+        pruneConnectionAccess,
+      };
+    }),
+  },
+) {}

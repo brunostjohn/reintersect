@@ -8,6 +8,7 @@
   import { mutators, queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
+  import { HereIndicator } from "$lib/components/teams";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
@@ -20,6 +21,7 @@
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useZero, ZeroVirtualizer } from "$lib/components/zero";
+  import { usePostPresence } from "$lib/hooks";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -41,6 +43,7 @@
   const contentEditKey = $derived(postContentEditKey(post.id));
   const isEditing = $derived(editDrafts.has(contentEditKey));
   const isOwnPost = $derived(post.author?.user?.id === auth.userId);
+  const presence = usePostPresence(() => post.id, { viewing: true });
 
   const handleEdit = () => {
     editDrafts.start(titleEditKey, post.title as unknown as JSONContent);
@@ -137,6 +140,10 @@
     <p class="text-lg font-semibold">Activity</p>
 
     <ReplyCounter {post} />
+
+    {#if presence.viewerCount > 0}
+      <HereIndicator count={presence.viewerCount} />
+    {/if}
 
     <Button
       variant="ghost"

@@ -1,5 +1,6 @@
 export { CircleAddMembersDialog } from "./addMembersDialog";
 export { openAddMembersDialog } from "./addMembersDialogState.svelte";
+export { default as HereIndicator } from "./HereIndicator.svelte";
 export { default as MessageBoardEmptyState } from "./MessageBoardEmptyState.svelte";
 export { default as MessageBoardPostPreview } from "./MessageBoardPostPreview.svelte";
 export { default as NewPost } from "./NewPost.svelte";

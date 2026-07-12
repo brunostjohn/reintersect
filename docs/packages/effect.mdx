@@ -22,6 +22,21 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 `NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, `reply::<replyId>`, and `conversation::<memberId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
 
+Realtime activity code uses the same package for the dashboard/backend protocol contract:
+
+| Export | Use |
+| --- | --- |
+| `TypingScopeSchema` | Validates typing scopes for posts, replies, and direct messages. |
+| `ActivityStateSchema` | Validates the dashboard's desired realtime state: observed posts, watched typing scopes, and current viewing post. |
+| `ActivitySnapshotSchema` | Validates streamed backend snapshots for typing members and viewing members. |
+| `ActivityReadySchema` | Validates the stream control event sent after the backend registers and initializes a listener. |
+| `ActivityStreamEventSchema` | Validates the complete activity stream protocol: readiness plus presence snapshots. |
+| `OBSERVED_ACTIVITY_POSTS_CAP` | Caps observed post ids sent by the dashboard. |
+| `WATCHED_ACTIVITY_TYPING_SCOPES_CAP` | Caps watched typing scopes sent by the dashboard. |
+| `activityScopeKey(scope, selfMemberId)` | Builds the Redis/broker key for an activity scope. Message scopes canonicalize the sender and recipient pair so both sides share one key. |
+
+Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rpc.ts` and the dashboard realtime store in `apps/dashboard/src/lib/realtimeActivity`. Changes here are cross-app protocol changes.
+
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.

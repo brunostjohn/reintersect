@@ -28,7 +28,7 @@ flowchart TD
 | Zero sync | Offline-friendly query and mutation data. |
 | Backend HTTP | Command-style APIs and proxy endpoints. |
 | HTTP RPC | `/rpc/workspace`, `/rpc/invite`, `/rpc/member`, and `/rpc/organisation`. |
-| WebSocket RPC | `/wsrpc/notifications` for streamed notification delivery. |
+| WebSocket RPC | `/wsrpc/notifications` for streamed notification delivery and `/wsrpc/activity` for typing/viewing activity. |
 | NDJSON or stream endpoints | Long-running or incremental server responses. |
 | Rivet actors | Stateful actor workflows and coordination. |
 | Background jobs | Delayed or fanout work that should survive requests. |
@@ -40,4 +40,4 @@ flowchart TD
 - Prefer background jobs for expensive or retryable fanout.
 - Prefer actors for stateful coordination that should not live in one request.
 
-`apps/backend/src/rpc.ts` owns RPC routing. Notification streaming uses Redis pub/sub and `NotificationRPCLive` in `apps/backend/src/routes/notifications.ts`.
+`apps/backend/src/rpc.ts` owns RPC routing. Notification streaming uses Redis pub/sub and `NotificationRPCLive` in `apps/backend/src/routes/notifications.ts`. Realtime activity streaming uses `RealtimeActivityRPC` in `apps/backend/src/routes/realtimeActivity` and the shared `@reintersect/effect/schema` activity schemas. The activity stream includes an explicit `activityReady` acknowledgement after server-side listener registration and initial state reconciliation; clients must wait for it before sending commands.

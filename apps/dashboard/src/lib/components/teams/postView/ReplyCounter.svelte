@@ -12,7 +12,7 @@
 </script>
 
 <div
-  class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-1.5 border-muted-foreground/20"
+  class="flex max-h-9 min-h-9 w-fit shrink-0 basis-auto items-center gap-1.5 border-muted-foreground/20 pl-1"
 >
   <div class="flex items-center -space-x-2">
     {#each post.topCommenters as commenter (commenter.memberId)}

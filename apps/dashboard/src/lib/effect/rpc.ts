@@ -6,101 +6,78 @@ import {
   MemberRPC,
   NotificationsRPC,
   OrganisationRPC,
+  RealtimeActivityRPC,
   WorkspaceRPC,
 } from "@reintersect/backend/client";
 import { AtomRpc } from "@reintersect/effect-atom-svelte";
 import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
 
-const WorkspaceRPCProtocol = RpcClient.layerProtocolHttp({
-  url: `${API_URL}/rpc/workspace`,
-}).pipe(
-  Layer.provide([
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-    ),
-    RpcSerialization.layerNdjson,
-  ]),
-);
+/** NDJSON-over-HTTP protocol with credentials, for request/response RPC groups. */
+const httpProtocol = (path: string) =>
+  RpcClient.layerProtocolHttp({ url: `${API_URL}${path}` }).pipe(
+    Layer.provide([
+      FetchHttpClient.layer.pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
+      ),
+      RpcSerialization.layerNdjson,
+    ]),
+  );
+
+/** NDJSON-over-WebSocket protocol, for streaming RPC groups. */
+const socketProtocol = (path: string) =>
+  RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+    Layer.provide([
+      BrowserSocket.layerWebSocket(`${API_URL}${path}`),
+      RpcSerialization.layerNdjson,
+    ]),
+  );
 
 export class WorkspaceRPCClient extends Effect.Service<WorkspaceRPCClient>()(
   "@reintersect/backend/client/WorkspaceRPCClient",
   {
     scoped: RpcClient.make(WorkspaceRPC),
-    dependencies: [WorkspaceRPCProtocol],
+    dependencies: [httpProtocol("/rpc/workspace")],
   },
 ) {}
-
-const InviteRPCProtocol = RpcClient.layerProtocolHttp({
-  url: `${API_URL}/rpc/invite`,
-}).pipe(
-  Layer.provide([
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-    ),
-    RpcSerialization.layerNdjson,
-  ]),
-);
 
 export class InviteRPCClient extends Effect.Service<InviteRPCClient>()(
   "@reintersect/backend/client/InviteRPCClient",
   {
     scoped: RpcClient.make(InviteRPC),
-    dependencies: [InviteRPCProtocol],
+    dependencies: [httpProtocol("/rpc/invite")],
   },
 ) {}
-
-const MemberRPCProtocol = RpcClient.layerProtocolHttp({
-  url: `${API_URL}/rpc/member`,
-}).pipe(
-  Layer.provide([
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-    ),
-    RpcSerialization.layerNdjson,
-  ]),
-);
 
 export class MemberRPCClient extends Effect.Service<MemberRPCClient>()(
   "@reintersect/backend/client/MemberRPCClient",
   {
     scoped: RpcClient.make(MemberRPC),
-    dependencies: [MemberRPCProtocol],
+    dependencies: [httpProtocol("/rpc/member")],
   },
 ) {}
-
-const OrganisationRPCProtocol = RpcClient.layerProtocolHttp({
-  url: `${API_URL}/rpc/organisation`,
-}).pipe(
-  Layer.provide([
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { credentials: "include" })),
-    ),
-    RpcSerialization.layerNdjson,
-  ]),
-);
 
 export class OrganisationRPCClient extends Effect.Service<OrganisationRPCClient>()(
   "@reintersect/backend/client/OrganisationRPCClient",
   {
     scoped: RpcClient.make(OrganisationRPC),
-    dependencies: [OrganisationRPCProtocol],
+    dependencies: [httpProtocol("/rpc/organisation")],
   },
 ) {}
 
-const NotificationsRPCProtocol = RpcClient.layerProtocolSocket({
-  retryTransientErrors: true,
-}).pipe(
-  Layer.provide([
-    BrowserSocket.layerWebSocket(`${API_URL}/wsrpc/notifications`),
-    RpcSerialization.layerNdjson,
-  ]),
-);
 export class NotificationsRPCClient extends AtomRpc.Tag<NotificationsRPCClient>()(
   "@reintersect/dashboard/effect/rpc/NotificationsRPCClient",
   {
     group: NotificationsRPC,
-    protocol: NotificationsRPCProtocol,
+    protocol: socketProtocol("/wsrpc/notifications"),
+  },
+) {}
+
+export class RealtimeActivityRPCClient extends AtomRpc.Tag<RealtimeActivityRPCClient>()(
+  "@reintersect/dashboard/effect/rpc/RealtimeActivityRPCClient",
+  {
+    group: RealtimeActivityRPC,
+    protocol: socketProtocol("/wsrpc/activity"),
   },
 ) {}
 

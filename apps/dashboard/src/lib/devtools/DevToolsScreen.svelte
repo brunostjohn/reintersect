@@ -72,7 +72,7 @@
     const newHeight = originalHeight - (e.pageY - originalMouseY);
 
     if (newHeight > 20) {
-      containerRef.style.height = newHeight + "px";
+      containerRef.style.height = `${newHeight}px`;
     }
   };
 

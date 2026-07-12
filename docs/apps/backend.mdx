@@ -14,6 +14,7 @@ description: "Reference for apps/backend: API, auth, routes, Zero, RPC, runtime,
 | `src/routes` | HTTP route implementations. |
 | `src/auth/better-auth.ts` | Better Auth configuration and plugins. |
 | `src/middleware` | Auth, org, and paid middleware. |
+| `src/services` | Shared backend services, including Redis-backed realtime activity and access policy services. |
 | `src/effects.ts` | Main Effect runtime layer composition. |
 | `src/rpc.ts` | Effect RPC groups and layers. |
 | `src/zero` | Zero schema, builder, query/mutator wrappers, permissions. |
@@ -41,6 +42,23 @@ Use package scripts so Infisical and test env are applied correctly:
 ```sh
 pnpm --filter @reintersect/backend test
 ```
+
+## Realtime activity RPC
+
+`src/rpc.ts` exposes `RealtimeActivityRPC` over `/wsrpc/activity`. The dashboard uses this WebSocket RPC for ephemeral typing and post-viewing presence. The protocol uses shared schemas from `@reintersect/effect/schema` for desired state and streamed snapshots.
+
+| Command | Purpose |
+| --- | --- |
+| `ListenActivity` | Opens the activity stream and emits `activityReady` after the RPC client id is registered and its initial state is reconciled. |
+| `SetActivityState` | Sends observed post ids, watched typing scopes, and the currently viewed post. |
+| `PulseTyping` | Refreshes the member's active typing signal for one typing scope. |
+| `StopTyping` | Removes the member's active typing signal for a scope. |
+
+`src/routes/realtimeActivity` owns the RPC route runtime. It keeps a per-client connection registry, attaches live listeners to the process-local broker, and reconciles desired state against Redis-backed `RealtimeActivityService` signals.
+
+Authorization is centralized in `RealtimeActivityAccessPolicy` and cached for each connection by `RealtimeActivityAccessCache`. The session identity includes the workspace member id, workspace id, and auth user id. Keep post, comment, and direct-message access checks in that policy rather than inlining Prisma predicates in the route.
+
+State reconciliation must stay atomic from the route's perspective: validate the desired state, reconcile Redis side effects, commit local connection state, then reindex the broker. Cleanup is best-effort per Redis signal but must always delete the local registry entry and clear the access cache.
 
 ## Deployment
 
