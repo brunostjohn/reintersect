@@ -1,13 +1,16 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import type { UploadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import { FileText, LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { getAbortSignal, untrack } from "svelte";
+  import { getAbortSignal, getContext, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import {
+    UPLOAD_PROVIDER_CONTEXT_KEY,
+    type UploadProviderContext,
+  } from "@/svelte/nodes/file/uploadProviderContext";
   import { invariant } from "@/svelte/utils";
   import ActionButton from "./ActionButton.svelte";
 
@@ -20,13 +23,9 @@
     size: number;
   };
 
-  // svelte-ignore state_referenced_locally
-  const fileHandlerExt = editor.extensionManager.extensions.find((e) => e.name === "fileHandler");
-  const mutationOptions = fileHandlerExt?.options?.uploadMutationOptions as
-    | UploadMutationOptions
-    | undefined;
-  invariant(mutationOptions, "Upload mutation options not found");
-  const uploadMutation = createMutation(() => mutationOptions);
+  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
+  invariant(uploadProvider, "Upload provider context not found");
+  const uploadMutation = createMutation(() => uploadProvider.uploadMutationOptions);
 
   const getFile = () => editor.storage.fileHandler?.pendingFiles.get(id);
 

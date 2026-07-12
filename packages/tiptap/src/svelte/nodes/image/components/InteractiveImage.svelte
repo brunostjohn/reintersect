@@ -1,9 +1,12 @@
 <script lang="ts">
-  import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import Info from "@lucide/svelte/icons/info";
   import { createMutation } from "@tanstack/svelte-query";
-  import { getAllContexts } from "svelte";
+  import { getContext } from "svelte";
   import Zoom from "svelte-medium-image-zoom";
+  import {
+    UPLOAD_PROVIDER_CONTEXT_KEY,
+    type UploadProviderContext,
+  } from "@/svelte/nodes/file/uploadProviderContext";
   import "svelte-medium-image-zoom/dist/styles.css";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import {
@@ -45,12 +48,9 @@
 
   let imageStatus = $state<ImageStatus>("loading");
 
-  const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
-    | DownloadMutationOptions
-    | undefined;
-  invariant(downloadMutationOptions, "Download mutation options not found");
-  const downloadMutation = createMutation(() => downloadMutationOptions);
+  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
+  invariant(uploadProvider, "Upload provider context not found");
+  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
 
   const onImageLoad = (ev: Event) => {
     const img = ev.target as HTMLImageElement;

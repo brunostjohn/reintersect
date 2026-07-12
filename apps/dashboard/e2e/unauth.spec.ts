@@ -16,4 +16,10 @@ test.describe("unauthenticated", () => {
     await expect(page.getByLabel("Your first name")).not.toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
   });
+
+  test("download links should redirect to the auth page", async ({ page }) => {
+    await page.goto("/download/some-share-id/example.pdf");
+
+    await expect(page).toHaveURL("/auth");
+  });
 });

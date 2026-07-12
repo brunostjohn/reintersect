@@ -29,7 +29,7 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 ## Svelte exports
 
-`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, the mention adapter contract, and editor/node option types.
+`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `getContentStatus`, `trimJsonContent`, the mention adapter contract, the upload provider contract, and editor/node option types.
 
 Mention consumers provide one application adapter containing search and a details component. Tiptap owns the editor mechanics and suggestion UI; the dashboard-owned details component owns Zero queries and navigation:
 
@@ -50,6 +50,8 @@ The adapter must be set above the editor so `Tiptap.svelte` can forward its Svel
 Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings.
 
 Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
+
+File node views and their host share the typed `UploadProviderContext` through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts.
 
 The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
 

@@ -303,6 +303,46 @@ export const FileApi = HttpApiGroup.make("Files")
       .addError(RateLimitError)
       .middleware(OrgMiddleware)
       .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("createDownloadLink", "/files/link/:id")
+      .setPath(Schema.Struct({ id: Schema.String }))
+      .addSuccess(
+        Schema.Struct({
+          shareId: Schema.String,
+          fileName: Schema.String,
+          mimeType: Schema.String,
+        }),
+      )
+      .addError(BetterAuthError)
+      .addError(DbError)
+      .addError(GenericError)
+      .addError(NotFoundError)
+      .addError(NotAllowedError)
+      .addError(RateLimitError)
+      .addError(RedisError)
+      .middleware(OrgMiddleware)
+      .middleware(PaidMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.post("resolveDownloadLink", "/files/link/:shareId/resolve")
+      .setPath(Schema.Struct({ shareId: Schema.String }))
+      .addSuccess(
+        Schema.Struct({
+          url: Schema.String,
+          fileName: Schema.String,
+          mimeType: Schema.String,
+        }),
+      )
+      .addError(BetterAuthError)
+      .addError(DbError)
+      .addError(GenericError)
+      .addError(NotFoundError)
+      .addError(RateLimitError)
+      .addError(RedisError)
+      .addError(S3Error)
+      .addError(UnauthorizedError)
+      .middleware(AuthMiddleware),
   );
 
 export const ZeroApi = HttpApiGroup.make("Zero")

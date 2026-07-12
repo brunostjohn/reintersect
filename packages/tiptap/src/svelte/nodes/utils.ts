@@ -1,11 +1,12 @@
 import { DEV } from "esm-env";
 
+const deploymentEnvironment = import.meta.env.APP_DEPLOYMENT_ENV as string | undefined;
+
 const resolveRootSubdomain = (resource: "api" | "dashboard" | "panopticon" | "sherlock") => {
-  const subdomain = import.meta.env.APP_DEPLOYMENT_ENV as string | undefined;
-  if (subdomain === "production") {
+  if (deploymentEnvironment === "production") {
     return `https://${resource === "dashboard" ? "app" : resource}.reintersect.com`;
   }
-  return `https://${subdomain}.${resource}-internal.corp.reintersect.com`;
+  return `https://${deploymentEnvironment}.${resource}-internal.corp.reintersect.com`;
 };
 
 const resolveDevHost = () => {
@@ -14,8 +15,9 @@ const resolveDevHost = () => {
 };
 
 const devHost = resolveDevHost();
+const isLocal = DEV || import.meta.env.VITE_PLAYWRIGHT || deploymentEnvironment === "undeployed";
 
-export const API_URL = DEV
+export const API_URL = isLocal
   ? `http://${devHost}:${import.meta.env.VITE_PLAYWRIGHT ? "3007" : "3000"}`
   : resolveRootSubdomain("api");
 

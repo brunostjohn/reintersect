@@ -52,9 +52,6 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     contexts,
   } = config;
 
-  const uploadProvider = contexts.get("uploadProvider");
-  const { uploadMutationOptions, downloadMutationOptions } = uploadProvider ?? {};
-
   return [
     EditorIdExtension.configure({
       editorId,
@@ -85,8 +82,6 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     Mention.configure({ contexts }),
     FileHandler.configure({
       allowedMimeTypes: [],
-      uploadMutationOptions,
-      downloadMutationOptions,
       onDrop: HandleFileInsertion,
       onPaste: HandleFilePaste,
       onValidationError: (errors) => {

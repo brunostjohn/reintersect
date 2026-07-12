@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import Info from "@lucide/svelte/icons/info";
   import Trash from "@lucide/svelte/icons/trash";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
-  import { getAllContexts } from "svelte";
+  import { getContext } from "svelte";
   import NodeViewWrapper from "@/lib/svelte/NodeViewWrapper.svelte";
+  import {
+    UPLOAD_PROVIDER_CONTEXT_KEY,
+    type UploadProviderContext,
+  } from "@/svelte/nodes/file/uploadProviderContext";
   import { getAssetUrl } from "@/svelte/nodes/utils";
   import { invariant } from "@/svelte/utils";
   import { ActionButton, ActionWrapper, ImageActions } from "./components";
@@ -66,12 +69,9 @@
 
   const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
 
-  const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
-    | DownloadMutationOptions
-    | undefined;
-  invariant(downloadMutationOptions, "Download mutation options not found");
-  const downloadMutation = createMutation(() => downloadMutationOptions);
+  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
+  invariant(uploadProvider, "Upload provider context not found");
+  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
 
   const onDownload = async () => {
     const data = await downloadMutation.mutateAsync(initialSrc);

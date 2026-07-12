@@ -153,6 +153,20 @@ export const getTestUser = async (browser: Browser) => {
   return { page: await loginAs(browser, user.email), ...user };
 };
 
+/**
+ * Lists the download-link share ids currently minted in Redis. Diff before/after an
+ * action to find the id it created — headless Chromium clipboard read-back is
+ * too unreliable to recover the copied URL from the page itself.
+ */
+export const getDownloadLinkShareIds = async () =>
+  Effect.gen(function* () {
+    const redis = yield* RedisClientService;
+    const keys = yield* Effect.promise(() =>
+      redis.getConnection.keys("reintersect::{downloadLink}::*"),
+    );
+    return keys.map((key) => key.split("::").at(-1) ?? "");
+  }).pipe(TestRuntime.runPromise);
+
 export const setUserWorkspaceTrialDaysRemaining = async (email: string, days: number) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;

@@ -47,7 +47,12 @@ test.describe("File uploads in posts", () => {
 
     await expect(adminPage).toHaveURL(new RegExp(`.+/circles/${circle}/conversation/.+`));
 
-    await expect(adminPage.getByRole("img", { name: "gooseProfile.png" })).toBeVisible();
+    const uploadedImage = adminPage.getByRole("img", { name: "gooseProfile.png" });
+    await expect(uploadedImage).toBeVisible();
+    await expect
+      .poll(() => uploadedImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect(adminPage.getByText("Failed to load image")).not.toBeVisible();
   });
 
   test("admin can upload image with non-ASCII macOS filename", async ({ adminPage }) => {

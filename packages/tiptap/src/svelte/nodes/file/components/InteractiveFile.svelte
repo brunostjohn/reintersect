@@ -1,11 +1,14 @@
 <script lang="ts">
-  import type { DownloadMutationOptions } from "@/svelte/nodes/file/fileHandler";
   import { Download, FileText, Link2 } from "@lucide/svelte/icons";
   import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
-  import { getAllContexts } from "svelte";
+  import { getContext } from "svelte";
   import { toast } from "svelte-sonner";
+  import {
+    UPLOAD_PROVIDER_CONTEXT_KEY,
+    type UploadProviderContext,
+  } from "@/svelte/nodes/file/uploadProviderContext";
   import { formatFileSize } from "@/svelte/nodes/file/utils";
   import { invariant } from "@/svelte/utils";
   import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
@@ -21,12 +24,19 @@
 
   const { id, title = "New File", size = 0, type, file, selected = false }: Props = $props();
 
-  const uploadProvider = getAllContexts().get("uploadProvider");
-  const downloadMutationOptions = uploadProvider?.downloadMutationOptions as
-    | DownloadMutationOptions
-    | undefined;
-  invariant(downloadMutationOptions, "Download mutation options not found");
-  const downloadMutation = createMutation(() => downloadMutationOptions);
+  const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
+  invariant(uploadProvider, "Upload provider context not found");
+  const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
+  const copyLinkMutation = createMutation(() => uploadProvider.copyLinkMutationOptions);
+  let reusableShareUrl: string | undefined;
+
+  const getShareUrl = async (fileId: string) => {
+    if (reusableShareUrl) return reusableShareUrl;
+
+    const data = await copyLinkMutation.mutateAsync(fileId);
+    reusableShareUrl = data.shareUrl;
+    return data.shareUrl;
+  };
 
   const fileSize = $derived(formatFileSize(size ?? 0));
 
@@ -48,16 +58,22 @@
 
   const onCopyLink = async () => {
     if (!id) return;
-    await downloadMutation.mutateAsync(id, {
-      onSuccess: (data) => {
-        navigator.clipboard.writeText(data.url);
-      },
-      onError: (error) => {
-        toast.error("Failed to copy link", {
-          description: DEV ? error.message : "Failed to copy link",
-        });
-      },
-    });
+    try {
+      // Safari only permits clipboard writes that start synchronously inside the
+      // user gesture; a promise-backed ClipboardItem defers just the payload, so
+      // the write survives the network round-trip that mints the link.
+      if (typeof ClipboardItem !== "undefined") {
+        const shareUrl = getShareUrl(id).then((url) => new Blob([url], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": shareUrl })]);
+      } else {
+        await navigator.clipboard.writeText(await getShareUrl(id));
+      }
+    } catch (error) {
+      toast.error("Failed to copy link", {
+        description: DEV && error instanceof Error ? error.message : "Failed to copy link",
+      });
+      throw error;
+    }
   };
 
   const downloadFromUrl = async () => {
@@ -135,12 +151,12 @@
     </div>
 
     <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
-      <AsyncActionButton feedback={downloadFeedback} run={onDownload}>
+      <AsyncActionButton feedback={downloadFeedback} run={onDownload} aria-label="Download file">
         <Download class="size-4" />
       </AsyncActionButton>
 
       {#if !!id}
-        <AsyncActionButton feedback={copyLinkFeedback} run={onCopyLink}>
+        <AsyncActionButton feedback={copyLinkFeedback} run={onCopyLink} aria-label="Copy file link">
           <Link2 class="size-4" />
         </AsyncActionButton>
       {/if}

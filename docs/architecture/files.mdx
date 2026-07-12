@@ -10,13 +10,21 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | API | Route | Detail |
 | --- | --- | --- |
 | `FileApi` | `POST /files/upload` | Requires `PaidMiddleware`, uploads to the `aphrodite` bucket under `${org.id}/files/${fileId}`, and records `fileUpload` metadata. |
-| `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a download URL. |
+| `FileApi` | `GET /files/download/:id` | Requires `PaidMiddleware`, verifies access with `hasAccessToFile`, and returns a presigned download URL (powers the in-place Download button on file and image blocks). |
+| `FileApi` | `POST /files/link/:id` | Requires `PaidMiddleware`, verifies access with `prepareFileDownload`, mints an opaque share ID in Redis, and returns `{ shareId, fileName, mimeType }` (powers Copy link). |
+| `FileApi` | `POST /files/link/:shareId/resolve` | Requires `AuthMiddleware`, resolves the share ID, checks the file's workspace has a billable subscription, authorizes the requester as an active member of that workspace, charges their bandwidth policy, and returns a fresh five-minute presigned URL. Sensitive failures use the same `NotFoundError`. |
 | `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. |
 | `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. |
 
-Upload and download routes enforce a `2GB/hour/member` rate limit. Signed URLs expire after `7` days.
+Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days.
 
-Both routes are paid-gated. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the org and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
+Upload, download, and link creation are paid-gated; link resolution independently asserts a billable subscription on the file's workspace. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the workspace and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
+
+## Download links
+
+`POST /files/link/:id` creates a shareable URL: `https://app.reintersect.com/download/[shareId]/[encoded-fileName]`. The opaque ID maps to `reintersect::{downloadLink}::${shareId}` in Redis, storing only `{ fileId }` with a `6`-day TTL (`DOWNLOAD_LINK_EXPIRY` in `apps/backend/src/utils/downloadLinks.ts`) — the link lifetime. Workspace ownership is always derived from the canonical file record during resolution instead of being duplicated in Redis. The real filename remains a separate readable path segment instead of being altered to carry link entropy. Presigned URLs are never stored; `POST /files/link/:shareId/resolve` mints them fresh with a `5`-minute expiry (`DOWNLOAD_URL_EXPIRY`), so a link can never outlive its signature.
+
+Links are shareable across the workspace: `POST /files/link/:shareId/resolve` authorizes the *requester* by finding their own non-deactivated member in the file's workspace. Circle membership and chat participation are intentionally not reapplied when resolving an explicitly shared link. The request still charges the requester's bandwidth bucket. Misses, pruned files, unpaid workspaces, and access denials all return the same not-found state so links can't be probed for file existence. The dashboard page at `(app)/download/[shareId]/[fileName]` starts in a checking state, resolves the link, and only shows success after it receives the fresh signed URL and starts the download. Only Copy link mints link entries — the Download button uses the plain `GET /files/download/:id` JSON path, so downloads never create share IDs as a side effect.
 
 ## Buckets and access
 

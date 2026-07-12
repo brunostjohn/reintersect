@@ -43,9 +43,6 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     contexts,
   } = config;
 
-  const uploadProvider = contexts.get("uploadProvider");
-  const { uploadMutationOptions, downloadMutationOptions } = uploadProvider ?? {};
-
   return [
     EditorIdExtension.configure({
       editorId,
@@ -77,8 +74,6 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     Mention.configure({ contexts }),
     FileHandler.configure({
       allowedMimeTypes: [],
-      uploadMutationOptions,
-      downloadMutationOptions,
       onDrop: HandleFileInsertion,
       onPaste: HandleFilePaste,
       onValidationError: (errors) => {

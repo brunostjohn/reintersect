@@ -12,6 +12,14 @@ export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/exten
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
 export {
+  type CopyLinkMutationOptions,
+  type DownloadMutationOptions,
+  UPLOAD_PROVIDER_CONTEXT_KEY,
+  type UploadMutationOptions,
+  type UploadProviderContext,
+  type UploadVariables,
+} from "./nodes/file/uploadProviderContext";
+export {
   type MentionAdapter,
   type MentionDetailsProps,
   type MentionSearchFn,

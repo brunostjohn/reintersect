@@ -11,7 +11,7 @@ import {
 } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
 import { Api } from "@/api";
-import { assertCurrentBillableSubscriptionRow } from "@/billing/subscriptions";
+import { assertCurrentBillableSubscriptionRow } from "@/billing/currentBillableSubscription";
 import { DbError, InviteError, UnauthorizedError } from "@/errors";
 import { scheduleActivation, scheduleInviteAcceptedMarketing } from "@/marketing/scheduling";
 import { InviteRPC } from "@/rpc";

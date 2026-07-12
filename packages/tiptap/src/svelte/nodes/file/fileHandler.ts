@@ -1,4 +1,3 @@
-import type { MutationOptions } from "@tanstack/query-core";
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { type FileError, type FileValidationOptions, filterFiles } from "../image/utils";
@@ -9,23 +8,7 @@ type FileHandlePluginOptions = {
   onPaste?: (editor: Editor, files: File[], pasteContent?: string) => void;
   onDrop?: (editor: Editor, files: File[], pos: number) => void;
   onValidationError?: (errors: FileError[]) => void;
-  uploadMutationOptions?: UploadMutationOptions;
-  downloadMutationOptions?: DownloadMutationOptions;
 } & FileValidationOptions;
-
-export type UploadMutationOptions = MutationOptions<
-  { id: string },
-  Error,
-  { file: File; abortSignal?: AbortSignal },
-  unknown
->;
-
-export type DownloadMutationOptions = MutationOptions<
-  { url: string; fileName: string; mimeType: string },
-  Error,
-  string,
-  unknown
->;
 
 type AttachFileOptions = {
   multiple?: boolean;

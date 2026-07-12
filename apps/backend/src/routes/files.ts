@@ -2,21 +2,28 @@ import { RateLimiter } from "@effect/experimental";
 import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { GenericError, NotFoundError, RateLimitError } from "@reintersect/effect/errors";
+import { GenericError, RateLimitError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
 import { Api } from "@/api";
 import { DbError } from "@/errors";
 import {
+  AuthMiddlewareLive,
   CurrentOrgAndMember,
   CurrentPaid,
+  CurrentSessionAndUser,
   OrgMiddlewareLive,
   PaidMiddlewareLive,
 } from "@/middleware";
-import { hasAccessToFile } from "@/utils/fileUploadAccess";
+import {
+  createDownloadShareId,
+  DOWNLOAD_URL_EXPIRY,
+  resolveDownloadLink,
+  storeDownloadLink,
+} from "@/utils/downloadLinks";
+import { prepareFileDownload } from "@/utils/fileDownload";
 
 const FILE_UPLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
-const FILE_DOWNLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers
@@ -109,47 +116,52 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
       "download",
       Effect.fn("files.download")(function* ({ path: { id } }) {
         const { member } = yield* CurrentOrgAndMember;
-        const db = yield* PrismaService;
         const { getFile } = yield* S3Service;
-        const ratelimiter = yield* RateLimiter.RateLimiter;
 
-        const file = yield* db.fileUpload
-          .findUnique({
-            where: { id, status: "Uploaded" },
-          })
-          .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
-
-        if (!file) {
-          return yield* Effect.fail(new NotFoundError({ message: "File not found" }));
-        }
-
-        yield* Effect.annotateCurrentSpan({
-          fileId: file.id,
-          fileName: file.fileName,
-          fileSize: file.fileSize,
-          mimeType: file.mimeType,
-        });
-
-        yield* ratelimiter
-          .consume({
-            key: `files::download::${member.id}`,
-            limit: FILE_DOWNLOAD_RATE_LIMIT,
-            window: Duration.hours(1),
-            tokens: file.fileSize,
-            onExceeded: "fail",
-            algorithm: "token-bucket",
-          })
-          .pipe(Effect.mapError((error) => new RateLimitError({ message: error.message })));
-
-        yield* hasAccessToFile({ fileId: file.id, memberId: member.id });
+        const file = yield* prepareFileDownload({ fileId: id, memberId: member.id });
 
         const url = yield* getFile({
           key: file.objectUrl,
-          cdn: "aphrodite",
+          cdn: file.bucket,
           fileName: file.fileName,
         });
 
         return yield* Effect.succeed({ url, fileName: file.fileName, mimeType: file.mimeType });
       }),
+    )
+    .handle(
+      "createDownloadLink",
+      Effect.fn("files.createDownloadLink")(function* ({ path: { id } }) {
+        const { member } = yield* CurrentOrgAndMember;
+
+        const file = yield* prepareFileDownload({ fileId: id, memberId: member.id });
+
+        const shareId = createDownloadShareId();
+
+        yield* Effect.annotateCurrentSpan({ shareId });
+
+        yield* storeDownloadLink(shareId, {
+          fileId: file.id,
+        });
+
+        return { shareId, fileName: file.fileName, mimeType: file.mimeType };
+      }),
+    )
+    .handle(
+      "resolveDownloadLink",
+      Effect.fn("files.resolveDownloadLink.handler")(function* ({ path: { shareId } }) {
+        const { user } = yield* CurrentSessionAndUser;
+        const { getFile } = yield* S3Service;
+        const file = yield* resolveDownloadLink({ shareId, userId: user.id });
+
+        const url = yield* getFile({
+          key: file.objectUrl,
+          cdn: file.bucket,
+          fileName: file.fileName,
+          expireIn: Duration.toSeconds(DOWNLOAD_URL_EXPIRY),
+        });
+
+        return { url, fileName: file.fileName, mimeType: file.mimeType };
+      }),
     ),
-).pipe(Layer.provide(Layer.mergeAll(OrgMiddlewareLive, PaidMiddlewareLive)));
+).pipe(Layer.provide(Layer.mergeAll(AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive)));
