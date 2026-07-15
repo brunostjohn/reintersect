@@ -18,6 +18,7 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 | `apps/dashboard/src/lib/components/DesktopUpdater.svelte` | Restart prompt when a wrapper update downloads. |
 | `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge, native notifications, attention requests. |
 | `apps/dashboard/src/lib/authClient.ts` | Clears the badge count on sign-out. |
+| `apps/dashboard/src/lib/desktopApplicationMenu.ts` | Native application menu, including History navigation actions. |
 | `apps/dashboard/src/lib/utils.ts` | `leaveAppForUrl()` for external navigation. |
 | `apps/dashboard/src/lib/components/DesktopTitlebarDragStrip.svelte` | The single active window drag region. |
 | `config/tailwind-config/index.js` | `desktop:` variants and `.drag`/`.no-drag` utilities. |
@@ -44,6 +45,7 @@ Because the titlebar strip is currently the sole drag region, no `no-drag` carve
 - Use `leaveAppForUrl(url)` from `$lib/utils` instead of assigning `window.location.href` for external http(s) destinations. On desktop it opens the system browser via `platform.os.openURL`; on web it falls back to same-frame navigation.
 - HTML5 `Notification` is converted to a native notification by ToDesktop without a permission grant, so the permission guard and prompt are bypassed on desktop (`Notifier.svelte`, `NotificationsList.svelte`).
 - The unread badge uses `app.setBadgeCount(unread.total)` in `Notifier.svelte` and is reset to `0` on unmount and on sign-out in `authClient.ts`.
+- The native application menu has a custom History submenu between View and Window. Its Back and Forward actions use the browser history stack; add future visited-page entries to this submenu.
 - The root layout (`src/routes/+layout.svelte`) cancels window-level `dragover`/`drop` events so a dropped file never navigates the window away from the app.
 
 ## Required ToDesktop Builder configuration
