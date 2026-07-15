@@ -17,8 +17,13 @@ describe("MentionSuggestionState", () => {
     const state = new MentionSuggestionState();
     state.resetResults([person]);
     const select = vi.fn();
+    const event = {
+      key: "Enter",
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as KeyboardEvent;
 
-    expect(state.handleKeyDown({ key: "Enter" } as KeyboardEvent, [null], select)).toBe(true);
+    expect(state.handleKeyDown(event, [null], select)).toBe(true);
     expect(select).toHaveBeenCalledWith({
       id: person.id,
       text: person.text,
@@ -26,6 +31,8 @@ describe("MentionSuggestionState", () => {
       emoji: undefined,
       contextLabel: undefined,
     });
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(event.stopPropagation).toHaveBeenCalledOnce();
     expect(state.handleKeyDown({ key: "Escape" } as KeyboardEvent, [null], select)).toBe(false);
   });
 

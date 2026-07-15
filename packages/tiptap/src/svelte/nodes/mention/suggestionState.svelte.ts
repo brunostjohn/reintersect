@@ -130,6 +130,8 @@ export class MentionSuggestionState {
         });
       }
     } else return false;
+    event.preventDefault();
+    event.stopPropagation();
     return true;
   }
 }

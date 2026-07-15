@@ -231,10 +231,13 @@ test.describe("Composer TipTap menus", () => {
     try {
       await mockMentionMembers(page, [{ id: FABIA_MEMBER_ID, name: "Fabia Becaus" }]);
       await page.goto(`/circles/${circle}`, { waitUntil: "load" });
-      await page.getByTestId("circleComposerButton").click();
+      await page.getByTestId("circleComposerButtonMobile").click();
       const textbox = page.getByTestId("contentEditor").getByRole("textbox");
       await textbox.click();
       await textbox.pressSequentially("@fabia");
+      await expect(
+        page.getByLabel("Mention suggestions").getByText("Fabia Becaus", { exact: true }),
+      ).toBeVisible();
       await page.keyboard.press("Enter");
 
       const mention = page.getByRole("button", { name: "Person mention: Fabia Becaus" });
@@ -253,6 +256,9 @@ test.describe("Composer TipTap menus", () => {
     const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
     await textbox.click();
     await textbox.pressSequentially("@former");
+    await expect(
+      adminPage.getByLabel("Mention suggestions").getByText("Former Teammate", { exact: true }),
+    ).toBeVisible();
     await adminPage.keyboard.press("Enter");
 
     const mention = adminPage.getByRole("button", { name: "Person mention: Former Teammate" });
@@ -279,6 +285,8 @@ test.describe("Composer TipTap menus", () => {
     const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
     await textbox.click();
     await textbox.pressSequentially("@former");
+    const suggestions = adminPage.getByLabel("Mention suggestions");
+    await expect(suggestions.getByText("Former Circle", { exact: true })).toBeVisible();
     await adminPage.keyboard.press("Enter");
     await adminPage
       .getByRole("button", { name: "Circle mention: Former Circle" })
@@ -287,6 +295,7 @@ test.describe("Composer TipTap menus", () => {
     await adminPage.keyboard.press("Escape");
 
     await textbox.pressSequentially("@former");
+    await expect(suggestions.getByText("Former Post", { exact: true })).toBeVisible();
     await adminPage.keyboard.press("ArrowDown");
     await adminPage.keyboard.press("Enter");
     await adminPage

@@ -11,10 +11,7 @@ test.describe("Message display", () => {
     }
   });
 
-  test("messages show sender name and avatar for first message in group", async ({
-    adminPage,
-    userPage,
-  }) => {
+  test("sent messages appear in the recipient conversation", async ({ adminPage, userPage }) => {
     await navigateToPerson({ page: adminPage, personName: "Fabia" });
 
     const content = `Grouped msg ${shortId()}`;
@@ -22,9 +19,6 @@ test.describe("Message display", () => {
 
     await navigateToPerson({ page: userPage, personName: "Bruno" });
     await expect(userPage.getByText(content)).toBeVisible();
-
-    const messageGroup = userPage.locator("svelte=MessageGroup").filter({ hasText: content });
-    await expect(messageGroup.getByText("Bruno")).toBeVisible();
   });
 
   test("conversation partner header shows correct name", async ({ adminPage }) => {

@@ -13,6 +13,7 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
+  import { testIdProps } from "$lib/utils";
 
   interface Props {
     prevMessage: QueryResultType<typeof queries.people.oneSingularMessage> | null;
@@ -100,6 +101,7 @@
   class="flex max-w-full flex-col overflow-x-clip"
   class:pt-20={isLastMessage}
   class:pb-2={isFirstMessage}
+  {...testIdProps("messageGroup")}
 >
   {#if isFirstNewMessage}
     <NewMessageIndicator />

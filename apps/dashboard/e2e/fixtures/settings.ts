@@ -39,7 +39,7 @@ export const setProfileNames = async (page: Page, firstName: string, lastName: s
 
 export const setProfileImage = async (page: Page, image: string) => {
   const userAvatar = page.locator("[data-sidebar='footer'] img[data-avatar-image]");
-  const startingSrc = await userAvatar.getAttribute("src").catch(() => null);
+  const startingSrc = (await userAvatar.count()) > 0 ? await userAvatar.getAttribute("src") : null;
 
   const { closeSettings } = await openSettings(page, "Profile");
   const fileInput = page.locator('input[type="file"][accept="image/*"]');
