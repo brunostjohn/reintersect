@@ -12,6 +12,9 @@ const dirname =
 const isCI = !!process.env.GITHUB_ACTIONS;
 export default defineConfig({
   plugins: [sveltekit()],
+  resolve: {
+    conditions: ["browser"],
+  },
   test: {
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI

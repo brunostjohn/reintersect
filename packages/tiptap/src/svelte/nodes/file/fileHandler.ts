@@ -45,8 +45,15 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
     key: key || new PluginKey("fileHandler"),
 
     props: {
-      handleDrop(view, event) {
+      handleDrop(view, event, _slice, moved) {
         const { dataTransfer } = event;
+
+        // Some browsers expose the contents of an internally dragged image as
+        // a File. Let ProseMirror handle node moves instead of treating that
+        // File as a new upload.
+        if (moved) {
+          return false;
+        }
 
         if (!dataTransfer?.files.length) {
           return false;

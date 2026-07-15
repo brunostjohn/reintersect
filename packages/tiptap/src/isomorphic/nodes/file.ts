@@ -31,6 +31,7 @@ declare module "@tiptap/core" {
 export const File = Node.create<FileOptions>({
   name: "file",
   atom: true,
+  draggable: true,
   group: () => "block",
   addOptions() {
     return {
