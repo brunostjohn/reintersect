@@ -3,6 +3,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
+  import NotificationsPrefetch from "$lib/prefetches/NotificationsPrefetch.svelte";
   import PendingInvitationsPrefetch from "$lib/prefetches/PendingInvitationsPrefetch.svelte";
   import PersonPrefetches from "$lib/prefetches/PersonPrefetches.svelte";
 
@@ -11,6 +12,8 @@
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 </script>
+
+<NotificationsPrefetch />
 
 {#if isAdminOrOwner}
   <PendingInvitationsPrefetch />

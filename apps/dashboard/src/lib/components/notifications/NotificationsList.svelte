@@ -12,6 +12,10 @@
   import NotificationItemSkeleton from "$lib/components/notifications/NotificationItemSkeleton.svelte";
   import NotificationsEmptyState from "$lib/components/notifications/NotificationsEmptyState.svelte";
   import NotificationsEmptyStateWithFilters from "$lib/components/notifications/NotificationsEmptyStateWithFilters.svelte";
+  import {
+    getNotificationPageQuery,
+    NOTIFICATIONS_INITIAL_PAGE_SIZE,
+  } from "$lib/components/notifications/notificationQuery";
   import { ZeroVirtualizer } from "$lib/components/zero";
   import { useIsDesktop } from "$lib/hooks";
 
@@ -70,16 +74,16 @@
   getSingleQuery={(id) => queries.notifications.byId({ id })}
   toStartRow={(notification) => notification}
   getPageQuery={(limit, start, dir) =>
-    queries.notifications.paginated({
-      isRead: !unreadStore.current,
-      isArchived: archivedStore.current,
+    getNotificationPageQuery({
+      archived: archivedStore.current,
+      unread: unreadStore.current,
       limit,
       start,
       dir,
     })}
   getRowKey={(notification) => notification.id}
   scrollRef="mainContent"
-  basePageSize={100}
+  basePageSize={NOTIFICATIONS_INITIAL_PAGE_SIZE}
   itemSize={84}
 >
   {#snippet children(notification, _index, previousNotification, nextNotification)}
