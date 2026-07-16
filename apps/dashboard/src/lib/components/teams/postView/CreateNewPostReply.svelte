@@ -7,6 +7,7 @@
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { useZero } from "$lib/components/zero";
@@ -19,6 +20,8 @@
   }
 
   let { post, ref = $bindable() }: Props = $props();
+
+  const auth = useAuthContext();
 
   let isFocused = $state(false);
   let isEmpty = $state(true);
@@ -101,6 +104,7 @@
       class="ml-1 sm:ml-0"
       fuckYourPadding
       placeholder="Leave a reply..."
+      saveKey={`${auth.orgId}::${auth.memberId}::postReply::${post.id}`}
       onFocusChange={handleFocusChange}
       onContentChange={handleContentChange}
       bind:this={editorRef}

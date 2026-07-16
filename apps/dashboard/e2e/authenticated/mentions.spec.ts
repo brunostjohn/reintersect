@@ -128,6 +128,55 @@ test.describe("mentions", () => {
     await expect(commentComposer.getByRole("textbox")).toContainText(trailingText.trim());
   });
 
+  test("keeps reply drafts scoped to the post when navigating through a mention", async ({
+    adminPage,
+  }) => {
+    await adminPage.goto("/", { waitUntil: "load" });
+    await adminPage.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("drafts::")) {
+          localStorage.removeItem(key);
+        }
+      }
+    });
+
+    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-customer-notes", {
+      waitUntil: "load",
+    });
+
+    const sourceComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const sourceTextbox = sourceComposer.getByRole("textbox");
+    const draft = `Source post draft ${shortId()}`;
+    await sourceTextbox.click();
+    await sourceTextbox.pressSequentially(`${draft} @launch`);
+    await expect(
+      adminPage
+        .getByLabel("Mention suggestions")
+        .getByText("Launch retro: what we should keep for the next release", {
+          exact: true,
+        }),
+    ).toBeVisible();
+    await adminPage.keyboard.press("Enter");
+
+    const postMention = adminPage.getByRole("button", {
+      name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
+    });
+    await postMention.focus();
+    await adminPage.keyboard.press("Enter");
+    await adminPage.getByRole("link", { name: "Open post" }).click();
+
+    await expect(adminPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
+    );
+    await expect(adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox")).toBeEmpty();
+
+    await adminPage.goBack();
+    await expect(adminPage).toHaveURL(
+      "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
+    );
+    await expect(sourceComposer.getByRole("textbox")).toContainText(draft);
+  });
+
   test("persists comment and direct-message mentions", async ({ adminPage }) => {
     await mockFabiaMention(adminPage);
     await adminPage.goto(`/circles/${circleSlug}`, { waitUntil: "load" });

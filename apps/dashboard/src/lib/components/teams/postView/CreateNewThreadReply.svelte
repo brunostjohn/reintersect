@@ -10,6 +10,7 @@
   import { mutators } from "@reintersect/zero";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
   import { useZero } from "$lib/components/zero";
@@ -22,6 +23,8 @@
   }
 
   const { reply, typing, class: className, ...rest }: Props = $props();
+
+  const auth = useAuthContext();
 
   let editorRef: TiptapHandle | null = $state.raw(null);
   let isFocused = $state(false);
@@ -106,6 +109,7 @@
         class="ml-1 w-full min-w-0 flex-1 [flex-basis:max-content] sm:ml-0"
         fuckYourPadding
         placeholder="Leave a reply..."
+        saveKey={`${auth.orgId}::${auth.memberId}::threadReply::${reply.id}`}
         onFocusChange={handleFocusChange}
         onContentChange={handleContentChange}
         autofocus
