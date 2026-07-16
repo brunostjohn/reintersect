@@ -13,6 +13,7 @@
   import { Composer, composerState } from "$lib/components/composer";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
+  import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import TipTapContextProvider from "$lib/components/TipTapContextProvider.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
   import { CircleAddMembersDialog } from "$lib/components/teams";
@@ -93,6 +94,7 @@
   let lastScrollTop = $state(0);
   let shouldAutoHideTopbar = $state(false);
   const appShell = setAppShellContext();
+  setNotificationReadContext();
   setRealtimeActivityContext();
   const isTabletOrBelow = new IsTabletOrBelow();
 

@@ -1,30 +1,6 @@
-<script lang="ts" module>
-  import type { Notification as NotificationType } from "@reintersect/effect/schema";
-  import { Effect, Stream } from "effect";
-  import { NotificationsRPCClient } from "$lib/effect/rpc";
-
-  const notificationSubscriptionAtom = NotificationsRPCClient.runtime.fn(() =>
-    Effect.gen(function* () {
-      const client = yield* NotificationsRPCClient;
-
-      return client("ListenNotifications", void 0);
-    }).pipe(
-      Effect.map((stream) =>
-        stream.pipe(
-          // Cap event accumulation at 100 to prevent memory growth in long sessions
-          Stream.scan([] as NotificationType[], (acc, event) => {
-            const updated = [...acc, event];
-            return updated.length > 100 ? updated.slice(-100) : updated;
-          }),
-        ),
-      ),
-      Stream.unwrap,
-    ),
-  );
-</script>
-
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { Notification as NotificationType } from "@reintersect/effect/schema";
   import { Result, useAtom } from "@reintersect/effect-atom-svelte";
   import { mutators, type queries } from "@reintersect/zero";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
@@ -33,10 +9,14 @@
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
+  import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
+  import { notificationSubscriptionAtom } from "$lib/components/notifications/subscription";
   import { useZero } from "$lib/components/zero";
   import { useIsDesktop, useUnreadCounts, useWindowFocus } from "$lib/hooks";
+  import { toAppPath } from "./notificationNavigation";
 
   const isDesktop = useIsDesktop();
+  const notificationReadContext = useNotificationReadContext();
   const unread = useUnreadCounts();
 
   $effect(() => {
@@ -69,18 +49,6 @@
     });
   };
 
-  // redirectUrl is built from the backend's app URL, which can diverge from the
-  // origin we're running on (dev, preview) — resolve it down to an SPA path.
-  const toAppPath = (url: string | null | undefined) => {
-    if (!url) return "/";
-    try {
-      const parsed = new URL(url, window.location.origin);
-      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    } catch {
-      return "/";
-    }
-  };
-
   const sendSystemNotification = (notification: NotificationType) => {
     if (!("Notification" in window)) return;
     // ToDesktop delivers HTML5 notifications natively without a permission grant,
@@ -98,7 +66,7 @@
       // Raise the window first — otherwise the navigation happens invisibly
       // behind whatever app the user is currently in.
       if (isDesktop.current) void app.focus({ steal: true });
-      goto(toAppPath(notification.redirectUrl));
+      goto(toAppPath(notification.redirectUrl, window.location.origin));
     };
   };
 
@@ -119,7 +87,12 @@
       return;
     }
 
-    if (window.location.pathname !== "/") sendLocalNotification(notification);
+    if (
+      window.location.pathname !== "/" &&
+      !notificationReadContext.isReading(notification.readKeys)
+    ) {
+      sendLocalNotification(notification);
+    }
   };
 
   const [events, startSubscription] = useAtom(notificationSubscriptionAtom);
@@ -127,17 +100,9 @@
   onMount(() => {
     startSubscription();
 
-    const off = events.subscribe((event) => {
-      const [res] = Result.getOrElse(event, () => null) ?? [];
-      if (!res) return;
-
-      weDoneGotANotification(res as NotificationType);
-
-      return event;
+    return events.subscribe((event) => {
+      const notification = Result.getOrElse(event, () => undefined);
+      if (notification) weDoneGotANotification(notification);
     });
-
-    return () => {
-      off();
-    };
   });
 </script>

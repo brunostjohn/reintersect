@@ -1,5 +1,6 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
+import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
 import { useZero, useZeroQuery } from "$lib/components/zero";
 
 const UNREAD_NOTIFICATION_LIMIT = 100;
@@ -27,6 +28,7 @@ export const shouldMarkReadByReadKey = ({
 };
 
 export const useNotificationRead = (readKey: () => NotificationKey | undefined) => {
+  const notificationReadContext = useNotificationReadContext();
   const z = useZero();
   const unreadQuery = useZeroQuery(() =>
     queries.notifications.paginated({
@@ -39,10 +41,10 @@ export const useNotificationRead = (readKey: () => NotificationKey | undefined) 
 
   $effect(() => {
     const currentReadKey = readKey();
-
-    if (!currentReadKey) return;
+    notificationReadContext.setActiveReadKey(currentReadKey);
 
     if (
+      currentReadKey &&
       shouldMarkReadByReadKey({
         readKey: currentReadKey,
         unreadNotifications: unreadQuery.current,
@@ -50,5 +52,7 @@ export const useNotificationRead = (readKey: () => NotificationKey | undefined) 
     ) {
       z.mutate(mutators.notifications.markReadByReadKey({ readKey: currentReadKey }));
     }
+
+    return () => notificationReadContext.clearActiveReadKey(currentReadKey);
   });
 };
