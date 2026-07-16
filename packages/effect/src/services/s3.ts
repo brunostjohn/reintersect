@@ -59,6 +59,7 @@ export interface GetFileOptions<K> {
   cdn?: string;
   expireIn?: number;
   fileName?: string;
+  cacheControl?: string;
 }
 
 export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
@@ -119,6 +120,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       cdn = "apollo",
       expireIn = 60 * 60 * 24 * 6,
       fileName,
+      cacheControl,
     }: GetFileOptions<string>) {
       if (!key)
         return yield* Effect.fail(
@@ -154,6 +156,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
             new GetObjectCommand({
               Bucket: aphroditeBucket,
               Key: key,
+              ResponseCacheControl: cacheControl,
               ResponseContentDisposition: responseContentDisposition,
             }),
             { expiresIn: expireIn },

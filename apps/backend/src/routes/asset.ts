@@ -10,6 +10,7 @@ import { hasAccessToFile } from "@/utils/fileUploadAccess";
 
 const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
 const ASSET_CACHE_MAX_AGE = Duration.subtract(ASSET_SIGNED_URL_EXPIRY, Duration.hours(1));
+const ASSET_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`;
 
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
   function* (memberId: string, assetId: string) {
@@ -55,12 +56,13 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           key,
           cdn: "aphrodite",
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
+          cacheControl: ASSET_CACHE_CONTROL,
         });
 
         return HttpServerResponse.redirect(file, {
           status: 302,
           headers: {
-            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`,
+            "Cache-Control": ASSET_CACHE_CONTROL,
           },
         });
       }),
@@ -106,12 +108,13 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
           cdn: imageUpload.bucket,
           fileName: imageUpload.fileName,
           expireIn: Duration.toSeconds(ASSET_SIGNED_URL_EXPIRY),
+          cacheControl: ASSET_CACHE_CONTROL,
         });
 
         return HttpServerResponse.redirect(file, {
           status: 302,
           headers: {
-            "Cache-Control": `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`,
+            "Cache-Control": ASSET_CACHE_CONTROL,
           },
         });
       }),

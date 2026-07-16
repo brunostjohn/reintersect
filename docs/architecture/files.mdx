@@ -16,7 +16,7 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed or CDN URL. |
 | `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed or CDN URL. |
 
-Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days.
+Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days. Asset redirects and their private object responses carry the same browser cache policy, expiring one hour before the signature, so remounting a rendered image can reuse the cached object without revalidation.
 
 Upload, download, and link creation are paid-gated; link resolution independently asserts a billable subscription on the file's workspace. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the workspace and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
 
