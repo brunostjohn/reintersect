@@ -85,10 +85,10 @@ Typing UI is split into a query adapter and a presentational component. `TypersW
 
 `src/lib/components/FeatureBase.svelte` initializes the Featurebase SDK through the `featurebase-js` npm package (no third-party `<script>` tag). It runs inside the authenticated `(app)` layout and:
 
-- bootstraps the SDK with `PUBLIC_FEATUREBASE_APP_ID` and the signed-in user's Featurebase JWT
+- bootstraps the SDK once with `PUBLIC_FEATUREBASE_APP_ID` and the signed-in user's Featurebase JWT; the JWT already contains the user's profile and companies, so widgets inherit the identity without a second `update(...)` call
+- reinitializes only when the signed JWT changes, allowing refreshed company-membership claims to reach Featurebase without re-identifying on ordinary active-workspace switches
 - mounts a bottom-right changelog card and the changelog popup
-- calls `update(...)` with member details (org, email, name, user id, JWT, user hash, profile picture, companies) once Zero hydrates the current user and orgs
-- tears the changelog down on unmount via `destroyChangelog()`
+- destroys the changelog, shuts down the SDK, and clears widget identity on unmount so a later login boots with a clean identity
 
 `UserFooter.svelte` exposes two related entry points in the account menu:
 
