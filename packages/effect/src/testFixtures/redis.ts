@@ -16,6 +16,14 @@ export interface PublishedMessage {
 type SubscriberQueue = Queue.Queue<string>;
 type Deliver = (channel: string, message: string) => number;
 
+interface MakeConnectionOptions {
+  pipelineStore: Map<string, StoredValue>;
+  zsets: Map<string, Map<string, number>>;
+  lists: Map<string, string[]>;
+  expirations: Map<string, number>;
+  deliver: Deliver;
+}
+
 export class RedisTest extends Context.Tag("@reintersect/effect/testFixtures/redis")<
   RedisTest,
   {
@@ -23,6 +31,8 @@ export class RedisTest extends Context.Tag("@reintersect/effect/testFixtures/red
     getStore: Effect.Effect<Map<string, StoredValue>>;
     /** Sorted sets written through the raw connection (zadd/zrem/zrange), keyed by redis key. */
     getZsets: Effect.Effect<Map<string, Map<string, number>>>;
+    /** Lists written through raw Redis pipelines, keyed by redis key. */
+    getLists: Effect.Effect<Map<string, string[]>>;
     /** Messages published via MULTI publish or pub/sub channels, in order. */
     getPublished: Effect.Effect<Array<PublishedMessage>>;
     /** TTL seconds recorded through raw Redis `expire` calls, keyed by redis key. */
@@ -35,12 +45,14 @@ const RedisTestLive = Layer.effect(
   Effect.sync(() => {
     const store = new Map<string, StoredValue>();
     const zsets = new Map<string, Map<string, number>>();
+    const lists = new Map<string, string[]>();
     const published: Array<PublishedMessage> = [];
     const expirations = new Map<string, number>();
 
     return {
       getStore: Effect.succeed(store),
       getZsets: Effect.succeed(zsets),
+      getLists: Effect.succeed(lists),
       getPublished: Effect.succeed(published),
       getExpirations: Effect.succeed(expirations),
     };
@@ -51,11 +63,13 @@ const RedisTestLive = Layer.effect(
  * In-memory ioredis connection covering the sorted-set surface (used by
  * realtime activity). Any other command fails loudly via the proxy.
  */
-const makeConnection = (
-  zsets: Map<string, Map<string, number>>,
-  expirations: Map<string, number>,
-  deliver: Deliver,
-) => {
+const makeConnection = ({
+  pipelineStore,
+  zsets,
+  lists,
+  expirations,
+  deliver,
+}: MakeConnectionOptions) => {
   const getZset = (key: string) => {
     let zset = zsets.get(key);
     if (!zset) {
@@ -118,8 +132,52 @@ const makeConnection = (
     return multi;
   };
 
+  const createPipeline = () => {
+    const commands: Array<() => readonly [Error | null, unknown]> = [];
+    const pipeline = {
+      set: (key: string, value: string | number, mode?: string) => {
+        commands.push(() => {
+          if (mode !== undefined && mode !== "NX") {
+            return [new Error(`Unsupported Redis SET mode in test fixture: ${mode}`), null];
+          }
+          if (mode === "NX" && pipelineStore.has(key)) return [null, null];
+          pipelineStore.set(key, { value: String(value) });
+          return [null, "OK"];
+        });
+        return pipeline;
+      },
+      del: (key: string) => {
+        commands.push(() => {
+          const deleted = pipelineStore.delete(key) || lists.delete(key);
+          return [null, deleted ? 1 : 0];
+        });
+        return pipeline;
+      },
+      lpush: (key: string, ...values: string[]) => {
+        commands.push(() => {
+          const list = lists.get(key) ?? [];
+          list.unshift(...[...values].reverse());
+          lists.set(key, list);
+          return [null, list.length];
+        });
+        return pipeline;
+      },
+      lrange: (key: string, start: number, stop: number) => {
+        commands.push(() => [null, sliceByRedisRange(lists.get(key) ?? [], start, stop)]);
+        return pipeline;
+      },
+      publish: (channel: string, message: string) => {
+        commands.push(() => [null, deliver(channel, message)]);
+        return pipeline;
+      },
+      exec: () => Promise.resolve(commands.map((command) => command())),
+    };
+    return pipeline;
+  };
+
   const implemented = {
     multi: createMulti,
+    pipeline: createPipeline,
     zadd: (key: string, score: number, member: string) => {
       getZset(key).set(member, score);
       return Promise.resolve(1);
@@ -168,7 +226,9 @@ const RedisTestService = Layer.effect(
   RedisClientService,
   Effect.gen(function* () {
     const redis = yield* RedisTest;
+    const pipelineStore = yield* redis.getStore;
     const zsets = yield* redis.getZsets;
+    const lists = yield* redis.getLists;
     const published = yield* redis.getPublished;
     const expirations = yield* redis.getExpirations;
     const subscribers = new Map<string, Set<SubscriberQueue>>();
@@ -181,7 +241,7 @@ const RedisTestService = Layer.effect(
       }
       return channelSubscribers.size;
     };
-    const connection = makeConnection(zsets, expirations, deliver);
+    const connection = makeConnection({ pipelineStore, zsets, lists, expirations, deliver });
 
     const has = (key: string) =>
       Effect.gen(function* () {

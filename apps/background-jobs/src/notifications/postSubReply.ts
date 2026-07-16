@@ -3,7 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
-import { Array, Effect, pipe, Schema } from "effect";
+import { Array, Duration, Effect, pipe, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
 import { generateHeading } from "@/notifications/postReply.utils";
 import { summarizeSubReplies } from "@/notifications/postSubReply.utils";
@@ -15,11 +15,7 @@ export const PostSubReplyNotification = createNotification({
     replyId: Schema.String,
     repliesToId: Schema.String,
   }),
-  digest: {
-    key: "post-subreply",
-    amount: 5,
-    unit: "minutes",
-  },
+  digest: Duration.minutes(5),
   membersToNotify: Effect.fn("PostSubReplyNotification.membersToNotify")(function* (
     { replyId, repliesToId },
     { actorId },

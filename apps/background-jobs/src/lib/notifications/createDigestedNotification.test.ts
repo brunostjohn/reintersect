@@ -1,0 +1,137 @@
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { RedisClientService } from "@reintersect/effect/services";
+import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
+import { Duration, Effect, Exit, Layer, Schema } from "effect";
+import { createDigestedNotification } from "./createDigestedNotification";
+import { digestArrayKey, digestClaimKey, makeDigestScope } from "./digestCoordinator";
+import { tryPipeline } from "./util";
+
+class CreateDigestTestError extends Schema.TaggedError<CreateDigestTestError>(
+  "CreateDigestTestError",
+)("CreateDigestTestError", {
+  message: Schema.String,
+}) {}
+
+const notification = {
+  subject: "Digest notification",
+  body: "Digest body",
+  tags: ["replies"],
+  deleteKeys: [],
+  readKeys: [],
+  data: {},
+};
+
+const makePrismaLayer = () => {
+  const notifications: unknown[] = [];
+
+  const layer = Layer.succeed(PrismaService, {
+    notification: {
+      createManyAndReturn: ({ data }: { data: Record<string, unknown>[] }) =>
+        Effect.sync(() =>
+          data.map((insert, index) => {
+            const now = new Date("2026-07-15T00:00:00.000Z");
+            const created = {
+              ...insert,
+              id: `notification-${index + 1}`,
+              isRead: false,
+              isArchived: false,
+              isSnoozed: false,
+              snoozedUntil: null,
+              deliveredAt: [],
+              createdAt: now,
+              updatedAt: now,
+              readAt: null,
+              firstSeenAt: null,
+              archivedAt: null,
+            };
+            notifications.push(created);
+            return created;
+          }),
+        ),
+    },
+  } as never);
+
+  return { layer, notifications };
+};
+
+describe("createDigestedNotification", () => {
+  it.effect("keeps digest state after failure and deletes it after a successful retry", () => {
+    const prisma = makePrismaLayer();
+    const seenEventIds: string[][] = [];
+    let attempts = 0;
+
+    const digestNotification = createDigestedNotification<
+      "retry-safe-digest",
+      { eventId: typeof Schema.String },
+      never,
+      never,
+      never,
+      never,
+      CreateDigestTestError,
+      never,
+      never,
+      never,
+      never,
+      never
+    >({
+      id: "retry-safe-digest",
+      payload: Schema.Struct({ eventId: Schema.String }),
+      membersToNotify: () => Effect.succeed([]),
+      digest: Duration.minutes(5),
+      createFirst: () => Effect.succeed(notification),
+      createDigested: (_payload, eventIds) =>
+        Effect.gen(function* () {
+          attempts += 1;
+          seenEventIds.push([...eventIds]);
+          if (attempts === 1) {
+            return yield* Effect.fail(
+              new CreateDigestTestError({ message: "transient digest failure" }),
+            );
+          }
+          return notification;
+        }),
+      extractGroupId: () => Effect.succeed("group-1"),
+      extractId: ({ eventId }) => Effect.succeed(eventId),
+    });
+
+    const scope = makeDigestScope("retry-safe-digest", "group-1");
+    const memberId = "member-1";
+    const eventsKey = digestArrayKey(scope, memberId);
+    const claimKey = digestClaimKey(scope, memberId);
+    const payload = { memberId, groupId: "group-1", payload: { eventId: "event-1" } };
+    const runDigest = (input: typeof payload) =>
+      digestNotification.digested.run(input) as Effect.Effect<
+        void,
+        unknown,
+        PrismaService | RedisClientService
+      >;
+
+    return Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const redisTest = yield* RedisTest;
+      const pipeline = redis.getConnection.pipeline();
+      pipeline.set(claimKey, Date.now(), "NX");
+      pipeline.lpush(eventsKey, "event-2", "event-3");
+      yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+
+      const firstAttempt = yield* runDigest(payload).pipe(Effect.exit);
+
+      expect(Exit.isFailure(firstAttempt)).toBe(true);
+      expect((yield* redisTest.getStore).has(claimKey)).toBe(true);
+      expect((yield* redisTest.getLists).get(eventsKey)).toEqual(["event-3", "event-2"]);
+      expect(prisma.notifications).toHaveLength(0);
+
+      yield* runDigest(payload);
+
+      expect(seenEventIds).toEqual([
+        ["event-3", "event-2"],
+        ["event-3", "event-2"],
+      ]);
+      expect((yield* redisTest.getStore).has(claimKey)).toBe(false);
+      expect((yield* redisTest.getLists).has(eventsKey)).toBe(false);
+      expect(prisma.notifications).toHaveLength(1);
+      expect(yield* redisTest.getPublished).toHaveLength(1);
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, prisma.layer)));
+  });
+});

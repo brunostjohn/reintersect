@@ -76,10 +76,34 @@ Post and reply mention notifications use their existing team, post, and reply ke
 mention notifications use the other participant's conversation key as their read destination; they
 do not need a message-level key because opening the conversation is the read boundary.
 
+## Digest concurrency
+
+Digest state is scoped by notification type, recipient member, and the group returned by
+`extractGroupId`. The worker atomically claims each recipient/group digest with Redis `SET NX`, so
+concurrent first events cannot both start the same digest. The delayed BullMQ job uses the same
+three-part scope for de-duplication; conversations for the same recipient must never share a
+de-duplication ID. One canonical `DigestScope` encoder produces both identities; do not construct
+Redis keys or BullMQ IDs independently.
+
+The immediate notification is the primary delivery guarantee. If delayed-job scheduling fails,
+keep and publish that notification, report the scheduling error, and release the digest claim. A
+later event can then start a fresh digest window; never delete the immediate notification merely to
+restore digest bookkeeping.
+
+The delayed worker reads the collected event IDs without deleting them. It removes the event list
+and claim only after the digested notification has been successfully created, so BullMQ retries see
+the same events after a transient digest or persistence failure. Empty and intentionally filtered
+digests still clean up their state immediately.
+
+When rolling out a digest-scope or payload change, allow the previous digest window to drain and
+remove legacy markers older than that window before deploying the new worker.
+
 ## Implementation rules
 
 - Use the notification skill patterns when adding notification types.
 - Keep notification creation inside the same transactional boundary as the product event when correctness depends on it.
+- Keep Redis digest keys and BullMQ de-duplication IDs aligned to the same notification,
+  recipient, and group scope.
 - Keep `readKeys` narrower than `deleteKeys` when cascade deletion is broader than the destination. Opening a circle should not mark post notifications read.
 - Add tests for recipient selection and visibility.
 - Update `/recipes/add-notification` when the workflow changes.

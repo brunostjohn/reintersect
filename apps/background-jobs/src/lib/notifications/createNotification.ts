@@ -3,7 +3,7 @@ import type { LayersProvidedByMainLive } from "@/layers";
 import type {
   CreateDigestedNotificationJobOptions,
   CreateNotificationJobOptions,
-  DigestOptions,
+  DigestDuration,
 } from "./types";
 import { createDigestedNotification } from "@/lib/notifications/createDigestedNotification";
 import { createUndigestedNotification } from "@/lib/notifications/createUndigestedNotification";
@@ -23,7 +23,7 @@ export const createNotification = <
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
-  Digest extends DigestOptions | undefined = undefined,
+  Digest extends DigestDuration | undefined,
 >(
   opts: CreateNotificationJobOptions<
     Id,
@@ -43,7 +43,7 @@ export const createNotification = <
     Digest
   >,
 ) => {
-  if (opts.digest) {
+  if (opts.digest !== undefined) {
     return createDigestedNotification<
       Id,
       Fields,
@@ -56,8 +56,7 @@ export const createNotification = <
       ExtractGroupIdErrors,
       ExtractGroupIdDependencies,
       ExtractIdErrors,
-      ExtractIdDependencies,
-      NonNullable<Digest>
+      ExtractIdDependencies
     >(
       opts as CreateDigestedNotificationJobOptions<
         Id,
@@ -71,8 +70,7 @@ export const createNotification = <
         ExtractGroupIdErrors,
         ExtractGroupIdDependencies,
         ExtractIdErrors,
-        ExtractIdDependencies,
-        NonNullable<Digest>
+        ExtractIdDependencies
       >,
     );
   }

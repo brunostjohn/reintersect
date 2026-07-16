@@ -1,26 +1,68 @@
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-
 import type { LayersProvidedByMainLive } from "@/layers";
-import type {
-  CreateDigestedNotificationJobOptions,
-  CreateNotificationContext,
-  DigestOptions,
-} from "./types";
+import type { CreateDigestedNotificationJobOptions, CreateNotificationContext } from "./types";
+import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import { RedisClientService } from "@reintersect/effect/services";
 import { captureException } from "@sentry/bun";
-import { Array, Effect, Option, pipe, Schema } from "effect";
-import { log } from "@/log";
+import { Effect, Schema } from "effect";
 import {
-  checkIfHasDigestKey,
-  createDigestKeys,
-  createNotifications,
-  DigestPayloadSchema,
+  coordinateDigestEvent,
   digestArrayKey,
-  digestDateTimeKey,
-  saveEventIdxToAllMembers,
-  scheduleFollowingJobs,
-  tryPipeline,
-} from "./util";
+  digestClaimKey,
+  makeDigestScope,
+} from "./digestCoordinator";
+import { createNotifications, DigestPayloadSchema, tryPipeline } from "./util";
+
+const digestRedisError = (message: string, originalError?: unknown) =>
+  new RedisError({
+    cause: new RedisGenericCause({ message, originalError }),
+  });
+
+const readDigestEventIds = Effect.fn("notifications.readDigestEventIds")(function* (
+  scope: ReturnType<typeof makeDigestScope>,
+  memberId: string,
+) {
+  const redis = yield* RedisClientService;
+  const pipeline = redis.getConnection.pipeline();
+  pipeline.lrange(digestArrayKey(scope, memberId), 0, -1);
+
+  const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+  if (!results || results.length !== 1) {
+    return yield* Effect.fail(digestRedisError("Redis returned an invalid digest events result"));
+  }
+
+  const [commandError, eventIds] = results[0] ?? [];
+  if (commandError) {
+    captureException(commandError);
+    return yield* Effect.fail(digestRedisError("Failed to read digest events", commandError));
+  }
+  if (!(Array.isArray(eventIds) && eventIds.every((eventId) => typeof eventId === "string"))) {
+    return yield* Effect.fail(digestRedisError("Redis returned invalid digest event IDs"));
+  }
+
+  return eventIds;
+});
+
+const deleteDigestState = Effect.fn("notifications.deleteDigestState")(function* (
+  scope: ReturnType<typeof makeDigestScope>,
+  memberId: string,
+) {
+  const redis = yield* RedisClientService;
+  const pipeline = redis.getConnection.pipeline();
+  pipeline.del(digestArrayKey(scope, memberId));
+  pipeline.del(digestClaimKey(scope, memberId));
+
+  const results = yield* tryPipeline(async () => await pipeline.exec(), pipeline);
+  if (!results || results.length !== 2) {
+    return yield* Effect.fail(digestRedisError("Redis returned an invalid digest cleanup result"));
+  }
+
+  const failedResult = results.find(([commandError]) => commandError !== null);
+  if (failedResult) {
+    const [commandError] = failedResult;
+    captureException(commandError);
+    return yield* Effect.fail(digestRedisError("Failed to delete digest state", commandError));
+  }
+});
 
 export const createDigestedNotification = <
   Id extends string,
@@ -35,10 +77,9 @@ export const createDigestedNotification = <
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
-  Digest extends DigestOptions,
 >({
   id,
-  payload,
+  payload: payloadSchema,
   membersToNotify,
   digest,
   createFirst,
@@ -58,88 +99,46 @@ export const createDigestedNotification = <
   ExtractGroupIdErrors,
   ExtractGroupIdDependencies,
   ExtractIdErrors,
-  ExtractIdDependencies,
-  Digest
+  ExtractIdDependencies
 >) =>
   ({
     id,
-    payload,
+    payload: payloadSchema,
     isDigested: true,
     first: {
       isJob: (jobId: string) => jobId.startsWith(id) && !jobId.startsWith(`${id}-digested`),
       parsePayload: (payloadUnknown: unknown) =>
-        Schema.decodeUnknown(payload)(payloadUnknown).pipe(
+        Schema.decodeUnknown(payloadSchema)(payloadUnknown).pipe(
           Effect.withSpan(`notifications.${id}.parsePayload`),
         ),
       run: Effect.fn(`notifications.${id}.first.run`)(function* (
         payload: Schema.Schema.Type<Schema.Struct<Fields>>,
         context: CreateNotificationContext,
       ) {
-        const redis = yield* RedisClientService;
-
         const members = yield* membersToNotify(payload, context);
         const groupId = yield* extractGroupId(payload);
         const eventId = yield* extractId(payload);
 
-        const groupedKey = `${digest.key}-${groupId}`;
-        const hasDigestKey = yield* checkIfHasDigestKey(groupedKey, members);
-
-        const membersToNotifyWithoutDigestKey = pipe(
-          hasDigestKey,
-          Array.filter(({ hasDigestKey }) => !hasDigestKey),
-          Array.map(({ memberId }) => memberId),
-        );
-        const membersToNotifyWithDigestKey = pipe(
-          hasDigestKey,
-          Array.filter(({ hasDigestKey }) => hasDigestKey),
-          Array.map(({ memberId }) => memberId),
-        );
+        const scope = makeDigestScope(id, groupId);
+        const { membersStartingDigest, membersJoiningDigest } = yield* coordinateDigestEvent({
+          memberIds: members,
+          scope,
+          eventId,
+          digest,
+          payload,
+          createFirst: createFirst(payload),
+        });
 
         yield* Effect.log(
           {
             members,
             groupId,
             eventId,
-            groupedKey,
-            membersToNotifyWithoutDigestKey,
-            membersToNotifyWithDigestKey,
+            scope,
+            membersStartingDigest,
+            membersJoiningDigest,
           },
           "First notification",
-        );
-
-        const txn = redis.getConnection.pipeline();
-
-        if (membersToNotifyWithoutDigestKey.length > 0) {
-          const firstNotification = yield* createFirst(payload);
-          createDigestKeys(membersToNotifyWithoutDigestKey, groupedKey, txn);
-          yield* createNotifications(
-            membersToNotifyWithoutDigestKey,
-            { ...firstNotification, notificationType: id },
-            txn,
-          );
-
-          yield* scheduleFollowingJobs(
-            membersToNotifyWithoutDigestKey,
-            `${id}-digested`,
-            digest,
-            payload,
-          );
-        }
-
-        if (membersToNotifyWithDigestKey.length > 0) {
-          saveEventIdxToAllMembers(eventId, membersToNotifyWithDigestKey, groupedKey, txn);
-        }
-
-        yield* tryPipeline(async () => await txn.exec(), txn).pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.andThen(
-            Array.forEach(([err]) => {
-              if (err) {
-                captureException(err);
-                log.error("Failed to handle digests", { err });
-              }
-            }),
-          ),
         );
       }),
     },
@@ -155,58 +154,22 @@ export const createDigestedNotification = <
         ),
       run: Effect.fn(`notifications.${id}.digested.run`)(function* ({
         memberId,
-        digestKey,
+        groupId,
         payload,
       }: Schema.Schema.Type<typeof DigestPayloadSchema>) {
-        const redis = yield* RedisClientService;
+        const scope = makeDigestScope(id, groupId);
 
-        const groupId = yield* extractGroupId(payload);
-        const groupedKey = `${digestKey}-${groupId}`;
+        yield* Effect.log({ memberId, payload, scope }, "Digested notification");
 
-        yield* Effect.log({ memberId, digestKey, payload, groupedKey }, "Digested notification");
-
-        const txn = redis.getConnection.pipeline();
-
-        txn.lrange(digestArrayKey(memberId, groupedKey), 0, -1);
-        txn.del(digestArrayKey(memberId, groupedKey));
-        txn.del(digestDateTimeKey(memberId, groupedKey));
-
-        const results = yield* tryPipeline(async () => await txn.exec(), txn).pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.map(
-            Array.map(([err, ...res]) => {
-              if (err) {
-                captureException(err);
-                log.error("Failed to handle digests", { err });
-              }
-
-              return [err, ...res];
-            }),
-          ),
-        );
-
-        yield* Effect.log({ results }, "Digested notification results");
-
-        const [err, collectedEventIdx] = results?.[0] ?? [null, null];
-        results?.forEach(([err]) => {
-          if (err) {
-            captureException(err);
-            log.error("Failed to get collected event idx", { err });
-          }
-        });
-
-        if (err || !collectedEventIdx) {
-          yield* Effect.logError({ err }, "Failed to get collected event idx");
-          return;
-        }
-
-        const eventIdx = collectedEventIdx as string[];
+        const eventIdx = yield* readDigestEventIds(scope, memberId);
+        yield* Effect.log({ eventIdx }, "Digested notification events");
 
         if (eventIdx.length === 0) {
           yield* Effect.annotateCurrentSpan({
             skipped: true,
             skippedReason: "Empty Digest Events List",
           });
+          yield* deleteDigestState(scope, memberId);
           return;
         }
 
@@ -217,6 +180,7 @@ export const createDigestedNotification = <
               skipped: true,
               skippedReason: "Recipient filtered out",
             });
+            yield* deleteDigestState(scope, memberId);
             return;
           }
         }
@@ -224,6 +188,7 @@ export const createDigestedNotification = <
         const notification = yield* createDigested(payload, eventIdx);
 
         yield* createNotifications([memberId], { ...notification, notificationType: id });
+        yield* deleteDigestState(scope, memberId);
       }),
     },
   }) as const;

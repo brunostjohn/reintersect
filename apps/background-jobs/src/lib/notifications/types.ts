@@ -1,5 +1,5 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
-import type { Effect, Schema } from "effect";
+import type { Duration, Effect, Schema } from "effect";
 import type { ParseError } from "effect/ParseResult";
 import type { LayersProvidedByMainLive } from "@/layers";
 
@@ -26,11 +26,7 @@ export interface Notification {
   avatar?: string;
 }
 
-export interface DigestOptions {
-  key: string;
-  amount: number;
-  unit: "minutes" | "hours" | "days" | "seconds" | "weeks" | "months";
-}
+export type DigestDuration = Duration.Duration;
 
 export interface CreateNotificationContext {
   actorId?: string;
@@ -69,7 +65,6 @@ export interface CreateDigestedNotificationJobOptions<
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
-  Digest extends DigestOptions,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -77,7 +72,7 @@ export interface CreateDigestedNotificationJobOptions<
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,
   ) => Effect.Effect<string[], MembersErrors, MembersDependencies>;
-  digest: Digest;
+  digest: DigestDuration;
   createFirst: (
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
   ) => Effect.Effect<Notification, CreateFirstErrors, CreateFirstDependencies>;
@@ -112,8 +107,8 @@ export type CreateNotificationJobOptions<
   ExtractGroupIdDependencies extends LayersProvidedByMainLive,
   ExtractIdErrors,
   ExtractIdDependencies extends LayersProvidedByMainLive,
-  Digest extends DigestOptions | undefined = undefined,
-> = Digest extends DigestOptions
+  Digest extends DigestDuration | undefined,
+> = Digest extends DigestDuration
   ? CreateDigestedNotificationJobOptions<
       Id,
       Fields,
@@ -126,8 +121,7 @@ export type CreateNotificationJobOptions<
       ExtractGroupIdErrors,
       ExtractGroupIdDependencies,
       ExtractIdErrors,
-      ExtractIdDependencies,
-      Digest
+      ExtractIdDependencies
     >
   : CreateUndigestedNotificationJobOptions<
       Id,

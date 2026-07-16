@@ -16,7 +16,9 @@ Notifications must be correct about recipients and durable enough for both realt
     Fan out only to authorized recipients.
   </Step>
   <Step title="Handle digest behavior">
-    Decide whether the notification is digested, undigested, or both.
+    Decide whether the notification is digested, undigested, or both. For digested notifications,
+    set the window with an Effect duration such as `digest: Duration.minutes(5)`, and make
+    `extractGroupId` identify the exact conversation or thread that owns one digest window.
   </Step>
   <Step title="Test recipient rules">
     Test author exclusion, membership checks, deactivated members, and cross-workspace isolation.
@@ -56,6 +58,7 @@ Do not copy every `deleteKey` into `readKeys`. `deleteKeys` are cascade semantic
 - Notification type is named consistently.
 - Recipient query is authorization-safe.
 - Digest rendering has enough context.
+- Digest grouping isolates independent conversations for the same recipient.
 - `readKeys` is explicit. Use `[]` only when no destination should auto-read it.
 - UI can render the notification state.
 - Tests cover at least one non-recipient.

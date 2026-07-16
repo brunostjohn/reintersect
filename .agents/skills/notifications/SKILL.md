@@ -92,7 +92,7 @@ Collects multiple events over a time window, then sends a summarized notificatio
 
 ```typescript
 // apps/background-jobs/src/notifications/postReply.ts
-import { Effect, Schema } from "effect";
+import { Duration, Effect, Schema } from "effect";
 import { createNotification } from "@/lib/notifications";
 
 export const PostReplyNotification = createNotification({
@@ -101,11 +101,7 @@ export const PostReplyNotification = createNotification({
     replyId: Schema.String,
   }),
   // Digest configuration
-  digest: {
-    key: "post-reply",    // Redis key prefix
-    amount: 5,            // Time window amount
-    unit: "minutes",      // seconds | minutes | hours | days | weeks | months
-  },
+  digest: Duration.minutes(5),
   // Who should receive this notification?
   membersToNotify: Effect.fn("postReply.membersToNotify")(
     function* ({ replyId }, { actorId }) {
@@ -245,6 +241,14 @@ Digest job runs:
   4. Send summarized notification
   5. Clean up Redis keys
 ```
+
+The first notification is the primary delivery guarantee. If scheduling the delayed digest job
+fails, keep the first notification and release the digest claim so a later event can start a new
+window.
+
+The delayed worker must retain the event list and claim until the digested notification is created
+successfully. This lets BullMQ retries process the same event IDs after transient failures. Clean up
+immediately only when the list is empty or the recipient is intentionally filtered out.
 
 ## Registering Notifications
 

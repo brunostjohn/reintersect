@@ -196,13 +196,13 @@ describe("registered notification jobs", () => {
     await expect(
       Effect.runPromise(
         notification.digested.parsePayload({
-          digestKey: "post-reply",
+          groupId: "post-1",
           memberId: "member-1",
           payload: { replyId: "reply-1" },
         }),
       ),
     ).resolves.toEqual({
-      digestKey: "post-reply",
+      groupId: "post-1",
       memberId: "member-1",
       payload: { replyId: "reply-1" },
     });
@@ -225,13 +225,13 @@ describe("registered notification jobs", () => {
     await expect(
       Effect.runPromise(
         notification.digested.parsePayload({
-          digestKey: "post-subreply",
+          groupId: "post-1-parent-reply-1",
           memberId: "member-1",
           payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
         }),
       ),
     ).resolves.toEqual({
-      digestKey: "post-subreply",
+      groupId: "post-1-parent-reply-1",
       memberId: "member-1",
       payload: { repliesToId: "parent-reply-1", replyId: "reply-1" },
     });

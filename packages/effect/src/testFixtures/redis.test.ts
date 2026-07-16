@@ -13,9 +13,19 @@ interface RedisMulti {
 interface RedisConnection {
   expire: (key: string, seconds: number) => Promise<number>;
   multi: () => RedisMulti;
+  pipeline: () => RedisPipeline;
   zadd: (key: string, score: number, member: string) => Promise<number>;
   zrange: (key: string, start: number, stop: number) => Promise<string[]>;
   zremrangebyscore: (key: string, min: string | number, max: string | number) => Promise<number>;
+}
+
+interface RedisPipeline {
+  del: (key: string) => RedisPipeline;
+  exec: () => Promise<ReadonlyArray<readonly [Error | null, unknown]>>;
+  lpush: (key: string, ...values: string[]) => RedisPipeline;
+  lrange: (key: string, start: number, stop: number) => RedisPipeline;
+  publish: (channel: string, message: string) => RedisPipeline;
+  set: (key: string, value: string | number, mode?: string) => RedisPipeline;
 }
 
 const redisFixtureTest = <A, E>(
@@ -87,6 +97,57 @@ describe("RedisTestLayer pub/sub", () => {
 });
 
 describe("RedisTestLayer raw connection", () => {
+  it.effect("supports pipelined SET NX claims and DEL releases", () =>
+    redisFixtureTest(
+      Effect.fn(function* () {
+        const redis = yield* RedisClientService;
+        const redisTest = yield* RedisTest;
+        const connection = redis.getConnection as RedisConnection;
+
+        const firstClaim = yield* Effect.promise(() =>
+          connection.pipeline().set("digest-key", "first", "NX").exec(),
+        );
+        const secondClaim = yield* Effect.promise(() =>
+          connection.pipeline().set("digest-key", "second", "NX").exec(),
+        );
+        const release = yield* Effect.promise(() => connection.pipeline().del("digest-key").exec());
+
+        expect(firstClaim).toStrictEqual([[null, "OK"]]);
+        expect(secondClaim).toStrictEqual([[null, null]]);
+        expect(release).toStrictEqual([[null, 1]]);
+        expect((yield* redisTest.getStore).has("digest-key")).toBe(false);
+      })(),
+    ),
+  );
+
+  it.effect("supports pipelined list and publish operations", () =>
+    redisFixtureTest(
+      Effect.fn(function* () {
+        const redis = yield* RedisClientService;
+        const redisTest = yield* RedisTest;
+        const connection = redis.getConnection as RedisConnection;
+
+        const pipeline = connection.pipeline();
+        pipeline.lpush("events", "one");
+        pipeline.lpush("events", "two");
+        pipeline.lrange("events", 0, -1);
+        pipeline.publish("notifications", "payload");
+        const results = yield* Effect.promise(() => pipeline.exec());
+
+        expect(results).toStrictEqual([
+          [null, 1],
+          [null, 2],
+          [null, ["two", "one"]],
+          [null, 0],
+        ]);
+        expect(yield* redisTest.getLists).toStrictEqual(new Map([["events", ["two", "one"]]]));
+        expect(yield* redisTest.getPublished).toStrictEqual([
+          { channel: "notifications", message: "payload" },
+        ]);
+      })(),
+    ),
+  );
+
   it.effect("records direct and MULTI expire TTL seconds", () =>
     redisFixtureTest(
       Effect.fn(function* () {
