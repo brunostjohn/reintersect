@@ -11,35 +11,12 @@
     TeamsSkeleton,
   } from "$lib/components/ui/sidebar/teams";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useOrgPermissions } from "$lib/hooks";
+  import { useOrgPermissions, useUnreadCounts } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
 
   const teamsQuery = useZeroQuery(() => queries.circles.myCircles());
-  const notificationsQuery = useZeroQuery(() =>
-    queries.notifications.paginated({
-      isRead: false,
-      isArchived: false,
-      dir: "backward",
-      limit: 100,
-    }),
-  );
-
-  const counts = $derived(
-    notificationsQuery.current
-      ?.filter(({ isRead }) => !isRead)
-      // @ts-expect-error - these attrs are just generic json, we ball
-      .filter(({ data: { tags } = { tags: [] } }) => (tags as string[])?.includes("circles"))
-      .reduce(
-        // @ts-expect-error - these attrs are just generic json, we ball
-        (acc, { data: { circleId } = { circleId: undefined } }) => {
-          if (circleId) {
-            acc[circleId as string] = (acc[circleId as string] || 0) + 1;
-          }
-          return acc;
-        },
-        {} as Record<string, number>,
-      ) ?? {},
-  );
+  const unread = useUnreadCounts();
+  const counts = $derived(unread.circleCounts);
 
   const orgPermissions = useOrgPermissions();
 

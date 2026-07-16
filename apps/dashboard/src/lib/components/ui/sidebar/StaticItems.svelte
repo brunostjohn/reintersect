@@ -2,21 +2,13 @@
   import House from "@lucide/svelte/icons/house";
   import Settings from "@lucide/svelte/icons/settings";
   import { Sidebar } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { useZeroQuery } from "$lib/components/zero";
+  import { useUnreadCounts } from "$lib/hooks";
 
-  const notificationsQuery = useZeroQuery(() =>
-    queries.notifications.paginated({
-      isRead: false,
-      isArchived: false,
-      dir: "backward",
-      limit: 100,
-    }),
-  );
-  const unreadCount = $derived(notificationsQuery.current?.length ?? 0);
+  const unread = useUnreadCounts();
+  const unreadCount = $derived(unread.notifications);
   const unreadCountLabel = $derived(unreadCount >= 100 ? "99+" : String(unreadCount));
   const sidebar = Sidebar.useSidebar();
 
