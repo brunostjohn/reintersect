@@ -95,6 +95,12 @@ and claim only after the digested notification has been successfully created, so
 the same events after a transient digest or persistence failure. Empty and intentionally filtered
 digests still clean up their state immediately.
 
+Every failed notification-job attempt is reported to Sentry before its original Effect cause is
+returned to BullMQ. Events include the configured attempt count, current attempt number, terminal
+status, and stable notification type; digested jobs also include their group ID. Successful retries
+do not emit another error event. Keep per-recipient and idempotency-bearing BullMQ job names in event
+context rather than tags or fingerprints so Sentry's default stack-based grouping remains useful.
+
 When rolling out a digest-scope or payload change, allow the previous digest window to drain and
 remove legacy markers older than that window before deploying the new worker.
 

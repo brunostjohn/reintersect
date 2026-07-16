@@ -63,13 +63,14 @@ type QueuedNotificationJob = Job<NotificationQueueData>;
 
 interface CreateQueuedNotificationJobOptions {
   attemptsMade?: number;
+  notificationId?: string;
   opts?: QueuedNotificationJob["opts"];
 }
 
 const createQueuedNotificationJob = (
   name: string,
   payload: Record<string, unknown> = {},
-  { attemptsMade = 0, opts = {} }: CreateQueuedNotificationJobOptions = {},
+  { attemptsMade = 0, notificationId = name, opts = {} }: CreateQueuedNotificationJobOptions = {},
 ) =>
   ({
     id: `${name}-bullmq-id`,
@@ -80,7 +81,7 @@ const createQueuedNotificationJob = (
       id: `${name}-data-id`,
       jobId: name,
       actorId: "actor-1",
-      notificationId: name,
+      notificationId,
       timestamp: Date.now(),
       payload,
     },
@@ -287,6 +288,7 @@ describe("createNotificationProcessor", () => {
     await expect(processor(createQueuedNotificationJob("added-to-circle-test"))).resolves.toBe(
       undefined,
     );
+    expect(sentryMock.captureException).not.toHaveBeenCalled();
   });
 
   test("captures jobs without attempts on their first failure", async () => {
@@ -301,39 +303,125 @@ describe("createNotificationProcessor", () => {
     expect(sentryMock.captureException).toHaveBeenCalledTimes(1);
   });
 
-  test("captures only on the final configured attempt", async () => {
+  test("captures first, intermediate, and terminal configured attempts", async () => {
     const failure = new Error("eventually terminal");
     const runtime = await Effect.runPromise(Effect.runtime<never>());
     const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
 
+    for (const attemptsMade of [0, 1, 2]) {
+      await expect(
+        processor(
+          createQueuedNotificationJob(
+            "added-to-circle-test",
+            {},
+            { attemptsMade, opts: { attempts: 3 } },
+          ),
+        ),
+      ).rejects.toThrow("eventually terminal");
+    }
+
+    expect(sentryMock.captureException).toHaveBeenCalledTimes(3);
+    expect(sentryMock.scope.setContext.mock.calls).toEqual([
+      [
+        "notification_job",
+        expect.objectContaining({
+          attemptNumber: 1,
+          maxAttempts: 3,
+          isTerminalAttempt: false,
+          willRetry: true,
+        }),
+      ],
+      [
+        "notification_job",
+        expect.objectContaining({
+          attemptNumber: 2,
+          maxAttempts: 3,
+          isTerminalAttempt: false,
+          willRetry: true,
+        }),
+      ],
+      [
+        "notification_job",
+        expect.objectContaining({
+          attemptNumber: 3,
+          maxAttempts: 3,
+          isTerminalAttempt: true,
+          willRetry: false,
+        }),
+      ],
+    ]);
+  });
+
+  test("does not capture a successful retry after a failed attempt", async () => {
+    const failure = new Error("retry once");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const failingProcessor = createNotificationProcessor(runtime, () => Effect.fail(failure));
+    const successfulProcessor = createNotificationProcessor(runtime, () => Effect.void);
+
     await expect(
-      processor(
+      failingProcessor(
         createQueuedNotificationJob(
           "added-to-circle-test",
           {},
           { attemptsMade: 0, opts: { attempts: 3 } },
         ),
       ),
-    ).rejects.toThrow("eventually terminal");
-    expect(sentryMock.captureException).not.toHaveBeenCalled();
+    ).rejects.toThrow("retry once");
+    await expect(
+      successfulProcessor(
+        createQueuedNotificationJob(
+          "added-to-circle-test",
+          {},
+          { attemptsMade: 1, opts: { attempts: 3 } },
+        ),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(sentryMock.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  test("preserves the original job failure when Sentry capture throws", async () => {
+    const failure = new Error("original job failure");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
+    sentryMock.captureException.mockImplementationOnce(() => {
+      throw new Error("Sentry unavailable");
+    });
+
+    await expect(processor(createQueuedNotificationJob("added-to-circle-test"))).rejects.toThrow(
+      "original job failure",
+    );
+  });
+
+  test("adds stable notification and digest context without tagging the instance job name", async () => {
+    const failure = new Error("digest failed");
+    const runtime = await Effect.runPromise(Effect.runtime<never>());
+    const processor = createNotificationProcessor(runtime, () => Effect.fail(failure));
 
     await expect(
       processor(
         createQueuedNotificationJob(
-          "added-to-circle-test",
-          {},
-          { attemptsMade: 2, opts: { attempts: 3 } },
+          "new-post-reply-digested-member-1",
+          { groupId: "post-1", memberId: "member-1" },
+          { notificationId: "new-post-reply-digested" },
         ),
       ),
-    ).rejects.toThrow("eventually terminal");
+    ).rejects.toThrow("digest failed");
 
-    expect(sentryMock.captureException).toHaveBeenCalledTimes(1);
+    expect(sentryMock.scope.setTag).toHaveBeenCalledWith(
+      "notification.type",
+      "new-post-reply-digested",
+    );
+    expect(sentryMock.scope.setTag).not.toHaveBeenCalledWith(
+      "notification.type",
+      "new-post-reply-digested-member-1",
+    );
     expect(sentryMock.scope.setContext).toHaveBeenCalledWith(
       "notification_job",
       expect.objectContaining({
-        attemptNumber: 3,
-        previousAttemptsMade: 2,
-        maxAttempts: 3,
+        digestGroupId: "post-1",
+        name: "new-post-reply-digested-member-1",
+        notificationId: "new-post-reply-digested",
       }),
     );
   });

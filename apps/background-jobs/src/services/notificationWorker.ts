@@ -47,7 +47,7 @@ export const createNotificationProcessor =
               processJob(job).pipe(
                 Effect.catchAllCause((cause) =>
                   Effect.gen(function* () {
-                    yield* reportTerminalNotificationJobFailure(job, cause);
+                    yield* reportNotificationJobFailure(job, cause);
                     return yield* Effect.failCause(cause);
                   }),
                 ),
@@ -90,45 +90,71 @@ export const makeNotificationWorker = <R>(
     yield* Effect.addFinalizer(() => Effect.promise(() => worker.close()));
   });
 
-const reportTerminalNotificationJobFailure = (
-  job: QueuedNotificationJob,
-  cause: Cause.Cause<unknown>,
-) =>
+const NOTIFICATION_QUEUE = "background-jobs-notifications";
+
+const reportNotificationJobFailure = (job: QueuedNotificationJob, cause: Cause.Cause<unknown>) =>
   Effect.gen(function* () {
     yield* Effect.logError(`notification job ${job.name} failed`, { cause });
-
-    if (!isTerminalAttempt(job)) {
-      return;
-    }
-
     yield* captureNotificationJobFailure(job, Cause.squash(cause));
   });
 
-const isTerminalAttempt = (job: QueuedNotificationJob) => {
-  const attempts = job.opts?.attempts ?? 1;
+const getAttemptContext = (job: QueuedNotificationJob) => {
+  const maxAttempts = job.opts?.attempts ?? 1;
+  const attemptNumber = job.attemptsMade + 1;
+  const isTerminalAttempt = attemptNumber >= maxAttempts;
 
-  return job.attemptsMade + 1 >= attempts;
+  return {
+    attemptNumber,
+    previousAttemptsMade: job.attemptsMade,
+    maxAttempts,
+    isTerminalAttempt,
+    willRetry: !isTerminalAttempt,
+  };
+};
+
+const getDigestGroupId = (payload: unknown) => {
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    "groupId" in payload &&
+    typeof payload.groupId === "string"
+  ) {
+    return payload.groupId;
+  }
+
+  return undefined;
 };
 
 const captureNotificationJobFailure = (job: QueuedNotificationJob, error: unknown) =>
   Effect.sync(() => {
+    const attemptContext = getAttemptContext(job);
+    const digestGroupId = getDigestGroupId(job.data.payload);
+
     Sentry.withScope((scope) => {
-      scope.setTag("worker.queue", "background-jobs-notifications");
+      scope.setTag("worker.queue", NOTIFICATION_QUEUE);
       scope.setTag("worker.kind", "notification");
+      scope.setTag("notification.type", job.data.notificationId);
+      scope.setTag("notification.terminal_attempt", attemptContext.isTerminalAttempt);
       scope.setContext("notification_job", {
         bullmqJobId: job.id,
+        dataId: job.data.id,
+        jobId: job.data.jobId,
         name: job.name,
         notificationId: job.data.notificationId,
-        attemptNumber: job.attemptsMade + 1,
-        previousAttemptsMade: job.attemptsMade,
-        maxAttempts: job.opts?.attempts ?? 1,
+        queue: NOTIFICATION_QUEUE,
+        ...attemptContext,
+        ...(digestGroupId === undefined ? {} : { digestGroupId }),
       });
+
+      // Preserve Sentry's stack-based default grouping. BullMQ job names contain
+      // recipient/idempotency identifiers, so using them as a fingerprint would split
+      // occurrences of the same defect into separate issues.
       Sentry.captureException(error);
     });
   }).pipe(
     Effect.asVoid,
     Effect.catchAllCause((captureCause) =>
-      Effect.logError("failed to capture terminal notification job failure", {
+      Effect.logError("failed to capture notification job failure", {
         cause: captureCause,
       }),
     ),
