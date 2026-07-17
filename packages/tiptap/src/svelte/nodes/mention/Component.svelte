@@ -17,6 +17,6 @@
     itemType={attrs.itemType}
     emoji={attrs.emoji}
     contextLabel={attrs.contextLabel}
-    class={cn("select-none", selected && "ring-ring/70 ring-2 ring-offset-1")}
+    class={cn("select-none", selected && "mention-chip-node-selected")}
   />
 </NodeViewWrapper>

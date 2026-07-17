@@ -51,11 +51,6 @@ export interface MentionOptions<
    */
   HTMLAttributes: Record<string, any>;
   /**
-   * Whether to delete the trigger character with backspace.
-   * @default false
-   */
-  deleteTriggerWithBackspace: boolean;
-  /**
    * Svelte contexts forwarded from the editor (set per-preset via
    * `Mention.configure({ contexts })`). Carries the mention adapter context.
    */

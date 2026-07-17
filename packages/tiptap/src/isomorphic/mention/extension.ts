@@ -1,10 +1,11 @@
 import type { MentionNodeAttrs, MentionOptions } from "./types";
 import { createInlineMarkdownSpec, mergeAttributes } from "@tiptap/core";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
-import { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { PluginKey } from "@tiptap/pm/state";
+import { NodeSelection, PluginKey } from "@tiptap/pm/state";
 import { Suggestion } from "@tiptap/suggestion";
 import { createNodeBase } from "@/lib/node";
+
+const MENTION_TRIGGER = "@";
 
 const mentionRawText = (attrs: Partial<MentionNodeAttrs>): string => {
   const display = attrs.text ?? attrs.id ?? "";
@@ -23,7 +24,6 @@ export const Mention = createNodeBase<MentionOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
-      deleteTriggerWithBackspace: true,
       renderSuggestion: undefined,
     };
   },
@@ -139,38 +139,23 @@ export const Mention = createNodeBase<MentionOptions>({
     return {
       Backspace: () =>
         this.editor.commands.command(({ tr, state }) => {
-          let isMention = false;
           const { selection } = state;
-          const { empty, anchor } = selection;
 
-          if (!empty) {
+          if (selection instanceof NodeSelection && selection.node.type.name === this.name) {
+            tr.delete(selection.from, selection.to);
+            return true;
+          }
+
+          if (!selection.empty) {
             return false;
           }
 
-          // Store node and position for later use
-          let mentionNode = new ProseMirrorNode();
-          let mentionPos = 0;
+          const mention = selection.$anchor.nodeBefore;
+          if (mention?.type.name !== this.name) return false;
 
-          state.doc.nodesBetween(anchor - 1, anchor, (node, pos) => {
-            if (node.type.name === this.name) {
-              isMention = true;
-              mentionNode = node;
-              mentionPos = pos;
-              return false;
-            }
-          });
-
-          if (isMention) {
-            tr.insertText(
-              this.options.deleteTriggerWithBackspace
-                ? ""
-                : mentionNode.attrs.mentionSuggestionChar,
-              mentionPos,
-              mentionPos + mentionNode.nodeSize,
-            );
-          }
-
-          return isMention;
+          const mentionPos = selection.$anchor.pos - mention.nodeSize;
+          tr.setSelection(NodeSelection.create(state.doc, mentionPos));
+          return true;
         }),
     };
   },
@@ -182,7 +167,7 @@ export const Mention = createNodeBase<MentionOptions>({
 
     const suggestionPlugin = Suggestion({
       editor: this.editor,
-      char: "@",
+      char: MENTION_TRIGGER,
       pluginKey,
       // A mention query is a single token. This also keeps ordinary prose such
       // as "@fabia can you…" from holding the suggestion popup open.

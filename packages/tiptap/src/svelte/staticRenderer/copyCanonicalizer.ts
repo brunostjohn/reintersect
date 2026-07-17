@@ -1,6 +1,8 @@
 // Import the isomorphic barrel, not a deep path: tsdown bundles dist/isomorphic
 // into a single index.js, so deep imports don't exist in the published dist.
 import { REI_CLIPBOARD_ORIGIN_ATTRIBUTE, REI_CLIPBOARD_ORIGIN_VALUE } from "@/isomorphic";
+import { isElementNode, isTextNode } from "./dom";
+import { normalizeMentionRange } from "./selectionNormalizer";
 
 /**
  * Canonical clipboard flavors for copies made from read-only rendered content.
@@ -23,17 +25,78 @@ interface BuildClipboardPayloadOptions {
   plainText: string;
 }
 
+const MENTION_CLIPBOARD_ATTRIBUTES = [
+  "data-type",
+  "data-id",
+  "data-text",
+  "data-mention-type",
+  "data-mention-id",
+  "data-mention-emoji",
+  "data-mention-context",
+] as const;
+
+const BLOCK_ELEMENTS = new Set([
+  "ADDRESS",
+  "ARTICLE",
+  "ASIDE",
+  "BLOCKQUOTE",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "OL",
+  "P",
+  "PRE",
+  "SECTION",
+  "UL",
+]);
+
+const canonicalizeMentions = (root: HTMLElement): boolean => {
+  const mentions = Array.from(root.querySelectorAll<HTMLElement>('[data-type="mention"]'));
+  for (const mention of mentions) {
+    const canonical = root.ownerDocument.createElement("span");
+    for (const attribute of MENTION_CLIPBOARD_ATTRIBUTES) {
+      const value = mention.getAttribute(attribute);
+      if (value !== null) canonical.setAttribute(attribute, value);
+    }
+    canonical.textContent = `@${mention.getAttribute("data-text") ?? mention.textContent ?? ""}`;
+    mention.replaceWith(canonical);
+  }
+  return mentions.length > 0;
+};
+
+const serializeCanonicalText = (root: HTMLElement): string => {
+  const serialize = (node: Node): string => {
+    if (isTextNode(node)) return node.data;
+    if (!isElementNode(node)) return "";
+    if (node.tagName === "BR") return "\n";
+    if (node.tagName === "FILE") return node.getAttribute("data-title") ?? "";
+
+    let text = Array.from(node.childNodes, serialize).join("");
+    if (BLOCK_ELEMENTS.has(node.tagName) && !text.endsWith("\n")) {
+      text += "\n";
+    }
+    return text;
+  };
+
+  return serialize(root).replace(/\n+$/, "");
+};
+
 const resolveFirstSelectedListItem = (list: Element, range: Range): Element | null => {
   const startNode = range.startContainer;
   // Range starting at the list boundary: startOffset indexes the list's childNodes.
   if (startNode === list) {
     for (let index = range.startOffset; index < list.childNodes.length; index++) {
       const child = list.childNodes[index];
-      if (child instanceof Element && child.tagName === "LI") return child;
+      if (isElementNode(child) && child.tagName === "LI") return child;
     }
     return null;
   }
-  const startElement = startNode instanceof Element ? startNode : startNode.parentElement;
+  const startElement = isElementNode(startNode) ? startNode : startNode.parentElement;
   const item = startElement?.closest("li");
   return item?.parentElement === list ? item : null;
 };
@@ -65,14 +128,13 @@ const stampOrderedListStart = (wrapper: Element, list: Element, range: Range) =>
 const wrapInSemanticAncestors = (range: Range, container: HTMLElement): Node => {
   let fragment: Node = range.cloneContents();
   const { commonAncestorContainer } = range;
-  let ancestor =
-    commonAncestorContainer instanceof Element
-      ? commonAncestorContainer
-      : commonAncestorContainer.parentElement;
+  let ancestor = isElementNode(commonAncestorContainer)
+    ? commonAncestorContainer
+    : commonAncestorContainer.parentElement;
   while (ancestor && ancestor !== container) {
     if (ancestor.tagName !== "DIV") {
       const wrapper = ancestor.cloneNode(false);
-      if (wrapper instanceof Element && ancestor.tagName === "OL") {
+      if (isElementNode(wrapper) && ancestor.tagName === "OL") {
         stampOrderedListStart(wrapper, ancestor, range);
       }
       wrapper.appendChild(fragment);
@@ -94,7 +156,9 @@ export const buildClipboardPayload = ({
   container,
   plainText,
 }: BuildClipboardPayloadOptions): ClipboardPayload | null => {
-  const selectedRanges = ranges.filter((range) => !range.collapsed);
+  const selectedRanges = ranges
+    .filter((range) => !range.collapsed)
+    .map((range) => normalizeMentionRange(range, container));
   if (selectedRanges.length === 0) return null;
   for (const range of selectedRanges) {
     if (!container.contains(range.commonAncestorContainer)) return null;
@@ -108,6 +172,12 @@ export const buildClipboardPayload = ({
     root.appendChild(wrapInSemanticAncestors(range, container));
   }
 
+  // Mentions are atomic content even though their read-only DOM contains avatars,
+  // icons, and labels. Replace any selected live subtree with the same minimal
+  // markup emitted by the editor extension so partial selections cannot leak UI
+  // chrome or paste as an image plus unstructured text.
+  const hasMentions = canonicalizeMentions(root);
+
   // cloneContents ignores user-select/pointer-events, so interactive-node UI
   // chrome must be scrubbed explicitly: buttons, aria-hidden decorations, and
   // anything opting out via data-rei-copy-ignore (code-block toolbars, file
@@ -120,7 +190,7 @@ export const buildClipboardPayload = ({
 
   return {
     html: root.outerHTML,
-    text: plainText || (root.textContent ?? ""),
+    text: hasMentions ? serializeCanonicalText(root) : plainText || (root.textContent ?? ""),
   };
 };
 

@@ -14,7 +14,7 @@ const setup = () => {
 };
 
 const rangeOverNodeContents = (node: Node) => {
-  const range = document.createRange();
+  const range = node.ownerDocument?.createRange() ?? document.createRange();
   range.selectNodeContents(node);
   return range;
 };
@@ -130,6 +130,70 @@ describe("buildClipboardPayload", () => {
     expect(payload?.html).not.toContain("JavaScript");
   });
 
+  it("promotes a partial mention selection to canonical mention markup", () => {
+    const { container, editor } = setup();
+    editor.insertAdjacentHTML(
+      "beforeend",
+      '<p>before <span class="mention-chip inline-flex" role="button" tabindex="0" aria-label="Person mention: Ada" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></span> after</p>',
+    );
+    const labelText = editor.querySelector(".label")?.firstChild;
+    if (!labelText) throw new Error("mention label not found");
+    const range = document.createRange();
+    range.setStart(labelText, 1);
+    range.setEnd(labelText, 3);
+
+    const payload = buildClipboardPayload({ ranges: [range], container, plainText: "da" });
+
+    expect(payload?.html).toContain(
+      '<span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person">@Ada</span>',
+    );
+    expect(payload?.html).not.toContain("mention-chip");
+    expect(payload?.html).not.toContain("role=");
+    expect(payload?.html).not.toContain("<img");
+    expect(payload?.text).toBe("@Ada");
+  });
+
+  it("preserves empty paragraphs when canonicalizing mention text", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p>before <span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person">Ada</span></p><p></p><p>after</p>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "before Ada\n\nafter",
+    });
+
+    expect(payload?.text).toBe("before @Ada\n\nafter");
+  });
+
+  it("removes mention visuals when a drag starts on the avatar", () => {
+    const { container, editor } = setup();
+    editor.insertAdjacentHTML(
+      "beforeend",
+      '<p><span class="mention-chip inline-flex" role="button" data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar"><img alt="Ada profile" src="avatar.png"></span><span class="label">Ada</span></span> trailing</p>',
+    );
+    const avatar = editor.querySelector(".avatar");
+    const paragraphs = editor.querySelectorAll("p");
+    const trailing = paragraphs.item(paragraphs.length - 1).lastChild;
+    if (!(avatar && trailing instanceof Text)) throw new Error("mention fixture not found");
+    const range = document.createRange();
+    range.setStartBefore(avatar);
+    range.setEnd(trailing, 5);
+
+    const payload = buildClipboardPayload({
+      ranges: [range],
+      container,
+      plainText: "Ada trai",
+    });
+
+    expect(payload?.html).toContain('data-type="mention"');
+    expect(payload?.html).not.toContain("<img");
+    expect(payload?.html).not.toContain("Ada profile");
+    expect(payload?.text).toContain("@Ada");
+    expect(payload?.text).toContain("trai");
+  });
+
   it("keeps hidden canonical file elements while scrubbing the visible card", () => {
     const { container, editor } = setup();
     editor.insertAdjacentHTML(
@@ -145,6 +209,45 @@ describe("buildClipboardPayload", () => {
 
     expect(payload?.html).toContain('<file hidden="" data-id="f1" data-title="report.pdf"');
     expect(payload?.html).not.toContain("1 KB");
+  });
+
+  it("preserves canonical file text when the selection also contains a mention", () => {
+    const { container, editor } = setup();
+    editor.insertAdjacentHTML(
+      "beforeend",
+      '<section id="mixed-copy"><p><span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="avatar">A</span><span class="label">Ada</span></span></p><div><file hidden data-id="f1" data-title="report.pdf" data-size="1024"></file><div data-rei-copy-ignore>report.pdf 1 KB</div></div></section>',
+    );
+    const mixedCopy = editor.querySelector("#mixed-copy");
+    if (!mixedCopy) throw new Error("mixed copy fixture not found");
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(mixedCopy)],
+      container,
+      plainText: "AAda\nreport.pdf 1 KB",
+    });
+
+    expect(payload?.html).toContain('data-type="mention"');
+    expect(payload?.html).toContain('data-title="report.pdf"');
+    expect(payload?.text).toBe("@Ada\nreport.pdf");
+  });
+
+  it("serializes mention text from another document realm", () => {
+    const iframe = document.createElement("iframe");
+    document.body.append(iframe);
+    const foreignDocument = iframe.contentDocument;
+    if (!foreignDocument) throw new Error("iframe document not found");
+    foreignDocument.body.innerHTML =
+      '<div id="container"><p><span data-type="mention" data-id="u1" data-text="Ada" data-mention-type="person"><span class="label">Ada</span></span></p></div>';
+    const container = foreignDocument.querySelector<HTMLElement>("#container");
+    const labelText = foreignDocument.querySelector(".label")?.firstChild;
+    if (!(container && labelText)) throw new Error("foreign document fixture not found");
+    const range = foreignDocument.createRange();
+    range.selectNodeContents(labelText);
+
+    const payload = buildClipboardPayload({ ranges: [range], container, plainText: "Ada" });
+
+    expect(payload?.text).toBe("@Ada");
+    iframe.remove();
   });
 
   it("stamps start on partially-copied ordered lists", () => {

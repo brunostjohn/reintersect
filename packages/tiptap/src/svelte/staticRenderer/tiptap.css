@@ -6,6 +6,30 @@
   display: none;
 }
 
+/*
+ * Native read-only selection either skips a mention or paints only its text, leaving
+ * the avatar and icons detached. The read-only observer marks intersected mentions;
+ * live editors use ProseMirror's node-view selection state for the same paint.
+ */
+.tiptapEditor .mention-chip[data-rei-selected],
+.tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected {
+  color: HighlightText;
+  background-color: Highlight;
+  border-color: Highlight;
+}
+
+.tiptapEditor .mention-chip[data-rei-selected]::selection,
+.tiptapEditor .mention-chip[data-rei-selected] *::selection,
+.tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected::selection,
+.tiptapEditor .ProseMirror-focused .mention-chip.mention-chip-node-selected *::selection {
+  color: HighlightText;
+  background-color: transparent;
+}
+
+.tiptapEditor .node-mention.ProseMirror-selectednode {
+  outline: none;
+}
+
 .empty-p-line-breaks p:empty::before {
   content: "\200B";
   display: block;

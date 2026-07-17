@@ -105,7 +105,7 @@ Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tipta
 
 Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the editor, the interactive Svelte renderer, or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
 
-- **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses the browser's clipboard re-serialization (WebKit inlines computed styles into spans, which destroys semantic markup) and stamps the HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts`). UI chrome inside rendered content opts out of copies with `data-rei-copy-ignore` (code-block toolbars, file cards — `InteractiveFile` contributes a hidden canonical `<file>` element instead so attachments paste as real nodes). Partially-copied ordered lists get a `start` attribute so numbering survives. Selections that reach outside a single content container fall through to native copy.
+- **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts`). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
 - **Paste** — the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts`, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin — third-party TipTap apps (e.g. Granola) stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s — stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
 ## Application integration
@@ -198,7 +198,9 @@ onDestroy(() => {
 | --- | --- |
 | `Mod-K` | Create or edit a link on the current selection. |
 | `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
+| `Backspace` | When immediately after a mention, selects the mention first; a second press deletes it without restoring `@`. |
 | `Enter` / `Mod-Enter` | Owned by the surface when `ignoreEnter` / `ignoreCmdEnter` are enabled. |
+
 ## Image sizing helpers
 
 `@reintersect/tiptap/isomorphic` includes shared image sizing constants and helpers used by the Svelte image node view:

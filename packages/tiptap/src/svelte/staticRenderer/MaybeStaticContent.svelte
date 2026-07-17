@@ -8,6 +8,10 @@
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
   import StaticContent from "./StaticContent.svelte";
+  import {
+    registerReadOnlyMentionSelection,
+    selectTripleClickedBlock,
+  } from "./selectionNormalizer";
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     class?: string;
@@ -32,6 +36,10 @@
     if (editable) return "tiptap";
     return isInteractive ? "interactive" : "static";
   });
+  const observeReadOnlySelection = (container: HTMLElement) => {
+    if (editable) return;
+    return registerReadOnlyMentionSelection(container);
+  };
 
   // Read-only branches render plain DOM, so copies would otherwise be serialized
   // by the browser (WebKit inlines computed styles into spans, which mangles
@@ -40,9 +48,20 @@
     if (editable) return;
     handleCanonicalCopy(event, event.currentTarget);
   };
+
+  const onmouseup = (event: MouseEvent & { currentTarget: EventTarget & HTMLDivElement }) => {
+    if (editable || event.detail < 3) return;
+    const selection = event.currentTarget.ownerDocument.getSelection();
+    if (!selection) return;
+    selectTripleClickedBlock({
+      container: event.currentTarget,
+      selection,
+      target: event.target,
+    });
+  };
 </script>
 
-<div {...rest} class={className} {oncopy}>
+<div {@attach observeReadOnlySelection} {...rest} class={className} {oncopy} {onmouseup}>
   {#if renderer === "tiptap"}
     <Tiptap
       {type}
