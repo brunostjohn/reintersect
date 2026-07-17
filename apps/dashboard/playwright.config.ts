@@ -1,6 +1,10 @@
 import { createRequire } from "node:module";
 import { defineConfig, devices } from "@playwright/test";
 
+// Infisical injects developer secrets into the Playwright process. E2E servers
+// use LoopsTestServiceLayer and must never inherit a live Loops credential.
+delete process.env.LOOPS_API_KEY;
+
 const PIPE_STDIO = true;
 
 const require = createRequire(import.meta.url);
@@ -158,10 +162,10 @@ export default defineConfig({
         timeout: 120_000,
       },
       env: {
-        IN_PLAYWRIGHT: "true",
         ...process.env,
         ...COMMON_BACKEND_ENV,
         AXIOM_DATASET: "dev-reintersect-backend",
+        IN_PLAYWRIGHT: "true",
       },
     },
     {
@@ -179,11 +183,11 @@ export default defineConfig({
         timeout: 120_000,
       },
       env: {
-        IN_PLAYWRIGHT: "true",
         ...process.env,
         ...COMMON_BACKEND_ENV,
-        REINTERSECT_WORKER: "1",
         AXIOM_DATASET: "dev-reintersect-backend",
+        IN_PLAYWRIGHT: "true",
+        REINTERSECT_WORKER: "1",
       },
     },
     {

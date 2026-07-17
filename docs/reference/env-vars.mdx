@@ -14,6 +14,7 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `GOOGLE_CLIENT_ID` | Google OAuth client id. |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. |
 | `RESEND_API_KEY` | Resend email provider key. |
+| `LOOPS_API_KEY` | Loops API key used by the live marketing and lifecycle integration. Playwright removes it from E2E server environments. |
 | `SENTRY_DSN` | Server-side Sentry project DSN. |
 | `POSTHOG_API_TOKEN` | PostHog server token. |
 | `R2_ACCESS_KEY_ID` | Object storage access key id. |
@@ -40,8 +41,8 @@ This page documents names and purpose only. Secret values live in Infisical or p
 | `SENTRY_PROJECT_ID` | Sentry project id metadata for PostHog/Sentry integration. |
 | `MEILISEARCH_URL` | Meilisearch endpoint. |
 | `OPENAI_API_KEY` | Meilisearch embedder setup key. |
-| `IN_PLAYWRIGHT` | Test runtime flag that disables or changes instrumentation and ports. |
-| `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. |
+| `IN_PLAYWRIGHT` | Test runtime flag that selects the Loops test layer and changes instrumentation and ports. |
+| `VITEST` | Unit-test runtime flag that disables Sentry/OTel setup. Tests isolate Loops through `LoopsTestLayer`. |
 
 ## Dashboard
 

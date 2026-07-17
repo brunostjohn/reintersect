@@ -22,6 +22,7 @@ import {
   Stripe,
   WaitTokens,
 } from "@reintersect/effect/services";
+import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
@@ -138,6 +139,12 @@ const devAllowedOrigin = (origin: string) => {
 const productionAllowedOrigin = (origin: string) =>
   /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
 
+const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
+const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
+  Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
+);
+
 const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer).pipe(
   Layer.provide(
     HttpLayerRouter.cors({
@@ -158,7 +165,7 @@ const LayersLive = Layer.mergeAll(
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
   dev ? Logger.pretty : LoggerLayer,
-  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  PrismaLayer,
   MeilisearchService.Default,
   S3Service.Default,
   Stripe.Default,
@@ -177,9 +184,9 @@ const LayersLive = Layer.mergeAll(
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
-  Loops.Default,
+  LoopsLayer,
   AttioService.Default,
-  MarketingService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  MarketingLayer,
 );
 
 const MainRunnable = HttpLayerRouter.serve(AllRoutes).pipe(Layer.provide(LayersLive));

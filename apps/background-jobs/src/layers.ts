@@ -24,12 +24,18 @@ import {
   Stripe,
   WaitTokens,
 } from "@reintersect/effect/services";
+import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
 import { type ConfigError, Layer, Logger, type Scope } from "effect";
 import { env } from "@/env";
 import { effectOpenTelemetry, SentryLayer } from "@/instrument";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN);
+const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
+const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
+  Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
+);
 
 export const MainLive: Layer.Layer<
   | Resource.Resource
@@ -55,7 +61,7 @@ export const MainLive: Layer.Layer<
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
     : Layer.empty,
   dev ? Logger.pretty : getLoggerLayer(log),
-  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  PrismaLayer,
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
@@ -67,8 +73,8 @@ export const MainLive: Layer.Layer<
   Resend.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
   SentryLayer,
-  MarketingService.Default.pipe(Layer.provide(LivePrismaLayer)),
-  Loops.Default,
+  MarketingLayer,
+  LoopsLayer,
   AttioService.Default,
 );
 

@@ -41,6 +41,18 @@ You cannot trigger a workflow on the *absence* of an action. "Hasn't posted" is 
 
 Each signal is emitted from a background job (`apps/background-jobs/src/jobs/`) scheduled from the relevant trigger site, with retry + timeout + error logging; scheduling never blocks the request.
 
+## Test isolation
+
+The production `Loops` service is live-only. Playwright sets `IN_PLAYWRIGHT=true`, and the backend and
+worker composition roots replace `Loops.Default` with `LoopsTestServiceLayer`. The Playwright config
+also removes `LOOPS_API_KEY` from the inherited environment, so E2E processes never receive a live
+credential.
+
+`LoopsTestServiceLayer` implements the complete service without network access. It returns neutral
+responses so marketing jobs exercise their normal control flow without creating contacts, changing
+mailing lists, or firing workflows. Unit tests should provide `LoopsTestLayer` (or the shared
+`TestLayer`), which adds in-memory contact and event recording for assertions.
+
 ## Signal taxonomy
 
 | Moment | Event | Property | Source job → trigger |

@@ -1,10 +1,22 @@
+import type { LoopsClient } from "loops";
 import { Context, Effect, Layer } from "effect";
 import { Loops } from "@/services";
 
+type LoopsContact = Awaited<ReturnType<LoopsClient["findContact"]>>[number];
+type LoopsContactProperty = string | number | boolean | null;
+type LoopsService = Parameters<typeof Loops.make>[0];
+
 export type LoopsContactSeed = {
+  id?: string;
   userId?: string | null;
   email?: string;
-} & Record<string, string | number | boolean | null>;
+  firstName?: string | null;
+  lastName?: string | null;
+  source?: string;
+  subscribed?: boolean;
+  userGroup?: string;
+  optInStatus?: "pending" | "accepted" | "rejected" | null;
+} & Record<string, LoopsContactProperty>;
 
 export interface RecordedContactUpdate {
   userId?: string;
@@ -20,11 +32,40 @@ export interface RecordedEvent {
   eventProperties?: Record<string, string | number | boolean>;
 }
 
-interface LoopsTestInternal {
-  _updatedContacts: RecordedContactUpdate[];
-  _sentEvents: RecordedEvent[];
-  _contacts: () => LoopsContactSeed[];
-}
+const TEST_CONTACT_ID = "loops-test-contact";
+const TEST_CONTACT_EMAIL = "loops-test@reintersect.invalid";
+const TEST_REMOVAL_QUOTA = { limit: 0, remaining: 0 };
+
+const makeLoopsContact = (seed: LoopsContactSeed, index: number): LoopsContact => {
+  const {
+    id = `${TEST_CONTACT_ID}-${index + 1}`,
+    email = TEST_CONTACT_EMAIL,
+    firstName = null,
+    lastName = null,
+    source = "test",
+    subscribed = true,
+    userGroup = "test",
+    userId = null,
+    optInStatus = null,
+    ...properties
+  } = seed;
+
+  // The SDK's Contact type gives mailingLists an object type while also
+  // intersecting every property with a scalar index signature.
+  return {
+    ...properties,
+    id,
+    email,
+    firstName,
+    lastName,
+    source,
+    subscribed,
+    userGroup,
+    userId,
+    mailingLists: {},
+    optInStatus,
+  } as LoopsContact;
+};
 
 export class LoopsTest extends Context.Tag("@reintersect/effect/testFixtures/loops")<
   LoopsTest,
@@ -35,72 +76,129 @@ export class LoopsTest extends Context.Tag("@reintersect/effect/testFixtures/loo
   }
 >() {}
 
-const LoopsTestLive = Layer.effect(
-  LoopsTest,
-  Effect.sync(() => {
-    const updatedContacts: RecordedContactUpdate[] = [];
-    const sentEvents: RecordedEvent[] = [];
-    let contacts: LoopsContactSeed[] = [];
+interface LoopsTestStateService {
+  fixture: Context.Tag.Service<LoopsTest>;
+  updatedContacts: RecordedContactUpdate[];
+  sentEvents: RecordedEvent[];
+  contacts: () => LoopsContact[];
+}
 
-    return {
+class LoopsTestState extends Context.Tag("@reintersect/effect/testFixtures/LoopsTestState")<
+  LoopsTestState,
+  LoopsTestStateService
+>() {}
+
+const makeLoopsTestState = Effect.sync(() => {
+  const updatedContacts: RecordedContactUpdate[] = [];
+  const sentEvents: RecordedEvent[] = [];
+  let contacts: LoopsContact[] = [];
+
+  return {
+    fixture: {
       getUpdatedContacts: Effect.succeed(updatedContacts),
       getSentEvents: Effect.succeed(sentEvents),
       setContacts: (next: LoopsContactSeed[]) =>
         Effect.sync(() => {
-          contacts = next;
+          contacts = next.map(makeLoopsContact);
         }),
-      _updatedContacts: updatedContacts,
-      _sentEvents: sentEvents,
-      _contacts: () => contacts,
-    };
+    },
+    updatedContacts,
+    sentEvents,
+    contacts: () => contacts,
+  } satisfies LoopsTestStateService;
+});
+
+const LoopsTestStateLive = Layer.effect(LoopsTestState, makeLoopsTestState);
+
+const LoopsTestLive = Layer.effect(
+  LoopsTest,
+  Effect.gen(function* () {
+    const state = yield* LoopsTestState;
+    return state.fixture;
   }),
 );
 
 const LoopsTestService = Layer.effect(
   Loops,
   Effect.gen(function* () {
-    const test = yield* LoopsTest;
-    const internal = test as typeof test & LoopsTestInternal;
+    const state = yield* LoopsTestState;
 
     const service = {
-      updateContact: (params: RecordedContactUpdate) =>
+      testApiKey: Effect.succeed({ success: true as const, teamName: "test" }),
+      createContact: () => Effect.succeed({ success: true as const, id: TEST_CONTACT_ID }),
+      updateContact: (params) =>
         Effect.sync(() => {
-          internal._updatedContacts.push(params);
-          return { success: true, id: "test-contact" };
+          state.updatedContacts.push(params);
+          return { success: true as const, id: TEST_CONTACT_ID };
         }),
-      updateContactIfPresent: (params: RecordedContactUpdate) => {
+      updateContactIfPresent: (params) => {
         const hasContent =
           Object.keys(params.properties ?? {}).length > 0 ||
           Object.keys(params.mailingLists ?? {}).length > 0;
         return hasContent
           ? Effect.sync(() => {
-              internal._updatedContacts.push(params);
-              return { success: true, id: "test-contact" };
+              state.updatedContacts.push(params);
+              return { success: true as const, id: TEST_CONTACT_ID };
             })
           : Effect.void;
       },
-      findContact: (params: { userId?: string | null; email?: string }) =>
+      findContact: (params) =>
         Effect.sync(() =>
-          internal
-            ._contacts()
+          state
+            .contacts()
             .filter(
               (contact) =>
                 (params.userId != null && contact.userId === params.userId) ||
                 (params.email != null && contact.email === params.email),
             ),
         ),
-      sendEvent: (params: RecordedEvent) =>
+      deleteContact: () =>
+        Effect.succeed({ success: true as const, message: "Contact deleted." as const }),
+      checkContactSuppression: ({ email = TEST_CONTACT_EMAIL, userId }) =>
+        Effect.succeed({
+          contact: {
+            id: TEST_CONTACT_ID,
+            email,
+            userId: userId ?? null,
+          },
+          isSuppressed: false,
+          removalQuota: TEST_REMOVAL_QUOTA,
+        }),
+      removeContactSuppression: () =>
+        Effect.succeed({
+          success: true as const,
+          message: "Loops test layer",
+          removalQuota: TEST_REMOVAL_QUOTA,
+        }),
+      createContactProperty: () => Effect.succeed({ success: true }),
+      getCustomProperties: () => Effect.succeed([]),
+      getMailingLists: Effect.succeed([]),
+      sendEvent: (params) =>
         Effect.sync(() => {
-          internal._sentEvents.push(params);
+          state.sentEvents.push(params);
           return { success: true };
         }),
-    };
+      sendTransactionalEmail: () => Effect.succeed({ success: true as const }),
+      getTransactionalEmails: (params) =>
+        Effect.succeed({
+          pagination: {
+            totalResults: 0,
+            returnedResults: 0,
+            perPage: params?.perPage ?? 20,
+            totalPages: 0,
+            nextCursor: null,
+            nextPage: null,
+          },
+          data: [],
+        }),
+    } satisfies LoopsService;
 
-    return service as unknown as Loops;
+    return Loops.make(service);
   }),
 );
 
-export const LoopsTestLayer = Layer.mergeAll(
-  LoopsTestLive,
-  LoopsTestService.pipe(Layer.provide(LoopsTestLive)),
+export const LoopsTestServiceLayer = LoopsTestService.pipe(Layer.provide(LoopsTestStateLive));
+
+export const LoopsTestLayer = Layer.mergeAll(LoopsTestLive, LoopsTestService).pipe(
+  Layer.provide(LoopsTestStateLive),
 );
