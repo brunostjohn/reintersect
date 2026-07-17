@@ -60,6 +60,8 @@ Dashboard uses the backend Sentry tunnel to reduce ad blocker interference.
 
 `packages/effect/src/utils/effectSentry.ts` exposes an integration that unwraps Effect `FiberFailure` errors via `Cause.squash`, so Sentry shows the domain error instead of the fiber wrapper.
 
+Long-running realtime-activity fibers must not inherit the request span that created them. Each invalidation, broker flush, self-heal, and viewing refresh starts an independent root span, which is exported normally to both Sentry and Axiom and ends with that unit of work. This prevents completed background spans from accumulating beneath a long-lived WebSocket or broker parent.
+
 ## MCP instrumentation
 
 `apps/mcp/src/lib/sentryMcpMiddleware.ts` wraps MCP tool/resource/prompt calls in spans and annotates method, tool, resource, prompt, session, request args, result error state, and result content counts.

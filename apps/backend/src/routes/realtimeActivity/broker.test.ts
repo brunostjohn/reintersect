@@ -1,6 +1,8 @@
 import type { ActivityStreamEvent, TypingScope } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
+import { NodeSdk } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { activityScopeKey } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
@@ -16,6 +18,14 @@ const FLUSH_INTERVAL = Duration.millis(100);
 const SELF_HEAL_INTERVAL = Duration.seconds(15);
 
 const BrokerTestLayer = RealtimeActivityService.Default.pipe(Layer.provideMerge(RedisTestLayer));
+const makeBrokerOtelTestLayer = (spanExporter: InMemorySpanExporter) =>
+  Layer.merge(
+    BrokerTestLayer,
+    NodeSdk.layer(() => ({
+      resource: { serviceName: "realtime-activity-broker-test" },
+      spanProcessor: new SimpleSpanProcessor(spanExporter),
+    })),
+  );
 
 const postScope = { kind: "post", postId: POST_ID } as const;
 const otherPostScope = { kind: "post", postId: OTHER_POST_ID } as const;
@@ -82,6 +92,55 @@ const publishInvalidation = Effect.fn("realtimeActivity.brokerTest.publishInvali
 });
 
 describe("realtime activity broker", () => {
+  it.effect("does not poll idle org brokers", () => {
+    const spanExporter = new InMemorySpanExporter();
+    return Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const alice = yield* makeConnection({ connectionId: "conn-alice", memberId: "alice" });
+      yield* broker.attach(alice);
+      spanExporter.reset();
+
+      yield* TestClock.adjust(Duration.seconds(1));
+      yield* Effect.yieldNow();
+
+      const idleFlushSpans = spanExporter
+        .getFinishedSpans()
+        .filter((span) => span.name === "realtimeActivity.broker.flushPending");
+      yield* broker.detach(alice);
+
+      expect(idleFlushSpans).toStrictEqual([]);
+    }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
+  });
+
+  it.effect("flushes one invalidation burst and returns to idle", () => {
+    const spanExporter = new InMemorySpanExporter();
+    return Effect.gen(function* () {
+      const broker = yield* makeActivityBroker;
+      const alice = yield* makeConnection({
+        connectionId: "conn-alice",
+        memberId: "alice",
+        watchedTypingScopes: [postScope],
+      });
+      yield* broker.attach(alice);
+      spanExporter.reset();
+
+      const payload = JSON.stringify({ scopeKey: activityScopeKey(postScope, alice.memberId) });
+      yield* publishInvalidation(payload);
+      yield* publishInvalidation(payload);
+      yield* flushBroker();
+      yield* TestClock.adjust(Duration.seconds(1));
+      yield* Effect.yieldNow();
+
+      const flushSpans = spanExporter
+        .getFinishedSpans()
+        .filter((span) => span.name === "realtimeActivity.broker.flushPending");
+      yield* broker.detach(alice);
+
+      expect(flushSpans).toHaveLength(1);
+      expect(flushSpans[0]?.parentSpanContext).toBeUndefined();
+    }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
+  });
+
   it.effect("attaches and detaches a connection without delivering unrelated snapshots", () =>
     Effect.gen(function* () {
       const broker = yield* makeActivityBroker;
@@ -289,8 +348,9 @@ describe("realtime activity broker", () => {
     }).pipe(Effect.provide(BrokerTestLayer)),
   );
 
-  it.effect("self-heals watched scopes without a new invalidation", () =>
-    Effect.gen(function* () {
+  it.effect("self-heals watched scopes without a new invalidation", () => {
+    const spanExporter = new InMemorySpanExporter();
+    return Effect.gen(function* () {
       const broker = yield* makeActivityBroker;
       const activity = yield* RealtimeActivityService;
       const alice = yield* makeConnection({
@@ -301,6 +361,7 @@ describe("realtime activity broker", () => {
       const bob = yield* makeConnection({ connectionId: "conn-bob", memberId: "bob" });
 
       yield* broker.attach(alice);
+      spanExporter.reset();
       yield* activity.pulseTyping({
         scope: postScope,
         actor: actorFor(bob),
@@ -315,6 +376,11 @@ describe("realtime activity broker", () => {
         memberIds: ["bob"],
         scope: postScope,
       });
-    }).pipe(Effect.provide(BrokerTestLayer)),
-  );
+      const selfHealSpans = spanExporter
+        .getFinishedSpans()
+        .filter((span) => span.name === "realtimeActivity.broker.selfHealOrg");
+      expect(selfHealSpans).toHaveLength(1);
+      expect(selfHealSpans[0]?.parentSpanContext).toBeUndefined();
+    }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
+  });
 });

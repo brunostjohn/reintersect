@@ -44,7 +44,7 @@ export const RealtimeActivityRPCLive = RealtimeActivityRPC.toLayer(
       yield* use(state.value);
     });
 
-    const refreshViewing = Effect.fn("realtimeActivity.refreshViewing")(function* (
+    const refreshViewing = Effect.fn("realtimeActivity.refreshViewing", { root: true })(function* (
       state: ConnectionState,
     ) {
       if (!state.viewingPostId) return;

@@ -36,6 +36,8 @@ interface OrgBroker {
   readonly scopeKeysByConnection: Map<ConnectionState, Set<string>>;
   /** Scope keys invalidated since the last flush. */
   readonly pendingScopeKeys: Set<string>;
+  /** Whether a coalesced flush is waiting or running. */
+  flushScheduled: boolean;
 }
 
 interface TypingWatcher {
@@ -207,7 +209,7 @@ export const makeActivityBroker = Effect.gen(function* () {
     });
   });
 
-  const flushPending = Effect.fn("realtimeActivity.broker.flushPending")(
+  const flushPending = Effect.fn("realtimeActivity.broker.flushPending", { root: true })(
     function* (org: OrgBroker) {
       if (org.pendingScopeKeys.size === 0) return;
       const batch = [...org.pendingScopeKeys];
@@ -238,8 +240,34 @@ export const makeActivityBroker = Effect.gen(function* () {
     ),
   );
 
+  /** Schedule one coalesced flush only when an invalidation has arrived. */
+  const scheduleFlush = (org: OrgBroker): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (org.flushScheduled) return Effect.void;
+      org.flushScheduled = true;
+
+      return Effect.sleep(FLUSH_INTERVAL).pipe(
+        Effect.zipRight(flushPending(org)),
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            org.flushScheduled = false;
+          }).pipe(
+            Effect.zipRight(
+              Effect.suspend(() =>
+                !Exit.isInterrupted(exit) && org.pendingScopeKeys.size > 0
+                  ? scheduleFlush(org)
+                  : Effect.void,
+              ),
+            ),
+          ),
+        ),
+        Effect.forkIn(org.scope),
+        Effect.asVoid,
+      );
+    });
+
   /** Refresh every scope watched by at least one connection, once per scope. */
-  const selfHealOrg = Effect.fn("realtimeActivity.broker.selfHealOrg")(
+  const selfHealOrg = Effect.fn("realtimeActivity.broker.selfHealOrg", { root: true })(
     function* (org: OrgBroker) {
       const scopeKeys = [...org.connectionsByScopeKey.keys()];
       yield* Effect.annotateCurrentSpan({
@@ -266,16 +294,16 @@ export const makeActivityBroker = Effect.gen(function* () {
     Effect.catchAll((cause) => Effect.logError("Realtime activity self-heal failed", { cause })),
   );
 
-  const handleInvalidation = Effect.fn("realtimeActivity.broker.handleInvalidation")(function* (
-    org: OrgBroker,
-    payload: string,
-  ) {
+  const handleInvalidation = Effect.fn("realtimeActivity.broker.handleInvalidation", {
+    root: true,
+  })(function* (org: OrgBroker, payload: string) {
     const invalidation = yield* decodeInvalidation(payload).pipe(Effect.option);
     if (Option.isNone(invalidation)) {
       yield* Effect.logDebug("Ignoring malformed activity invalidation", { payload });
       return;
     }
     org.pendingScopeKeys.add(invalidation.value.scopeKey);
+    yield* scheduleFlush(org);
   });
 
   const startOrgBrokerResources = Effect.fn("realtimeActivity.broker.startOrgBrokerResources")(
@@ -289,11 +317,6 @@ export const makeActivityBroker = Effect.gen(function* () {
         Effect.catchAll((cause) =>
           Effect.logError("Realtime activity invalidation stream failed", { cause }),
         ),
-        Effect.forkIn(org.scope),
-      );
-
-      yield* flushPending(org).pipe(
-        Effect.repeat(Schedule.spaced(FLUSH_INTERVAL)),
         Effect.forkIn(org.scope),
       );
 
@@ -313,6 +336,7 @@ export const makeActivityBroker = Effect.gen(function* () {
       scope,
       connections: new Set(),
       connectionsByScopeKey: new Map(),
+      flushScheduled: false,
       scopeKeysByConnection: new Map(),
       pendingScopeKeys: new Set(),
     };
