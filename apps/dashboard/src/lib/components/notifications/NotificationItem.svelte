@@ -89,12 +89,15 @@
       {#snippet child({ props })}
         <div
           {...props}
-          class={cn("flex items-center gap-3 py-3 align-middle", {
-            "opacity-50":
-              notification.isRead && !notification.isArchived && !notification.isSnoozed,
-            "pt-6": isFirstNotificationOfDay,
-            "pb-8": isLastNotificationOfDay,
-          })}
+          class={cn(
+            "-mx-3 flex items-center gap-3 rounded-xl px-3 py-3 align-middle transition-colors hover:bg-muted",
+            {
+              "opacity-50":
+                notification.isRead && !notification.isArchived && !notification.isSnoozed,
+              "mt-3": isFirstNotificationOfDay,
+              "mb-5": isLastNotificationOfDay,
+            },
+          )}
         >
           <div class="relative">
             {#if notification.avatar || (isReplyNotification && replyNotificationAuthors.length === 1)}
