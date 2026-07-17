@@ -13,6 +13,7 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
+  import { getInitialPostReplyPageQuery } from "$lib/components/teams/postView/postReplyQuery";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPresence, usePrefetch } from "$lib/hooks";
 
@@ -32,7 +33,7 @@
   }));
 
   const _commentsPrefetch = usePrefetch(() => ({
-    queries: queries.replies.replies({ postId: post.id, limit: 20, dir: "backward" }),
+    queries: getInitialPostReplyPageQuery(post.id),
   }));
 
   let contentContainer = $state<HTMLDivElement | null>(null);
