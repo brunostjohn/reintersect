@@ -16,6 +16,7 @@ The desktop app is the hosted dashboard wrapped with [ToDesktop](https://www.tod
 | --- | --- |
 | `apps/dashboard/src/lib/hooks/useIsDesktop.svelte.ts` | Synchronous desktop detection store — the single detection API. |
 | `apps/dashboard/src/lib/components/DesktopUpdater.svelte` | Restart prompt when a wrapper update downloads. |
+| `apps/dashboard/src/lib/components/DesktopHistoryNavigation.svelte` | Back/forward controls and desktop history input handling. |
 | `apps/dashboard/src/lib/components/ui/Notifier.svelte` | Dock/taskbar badge, native notifications, attention requests. |
 | `apps/dashboard/src/lib/authClient.ts` | Clears the badge count on sign-out. |
 | `apps/dashboard/src/lib/desktopApplicationMenu.ts` | Native application menu, including History navigation actions. |
@@ -36,7 +37,7 @@ The `.drag` and `.no-drag` utilities set `app-region: drag` / `no-drag`. The win
 
 `DesktopTitlebarDragStrip.svelte` is the only active drag region in the app. It is mounted once from the root layout (`apps/dashboard/src/routes/+layout.svelte`), uses a full-width `h-7` (28px) invisible strip that matches the hidden-titlebar height, and applies to every route (app, auth, onboarding). The strip does not need a macOS traffic-light offset because the native controls paint over the webview and stay clickable. Blocking clicks in the top strip is intentional.
 
-Because the titlebar strip is currently the sole drag region, no `no-drag` carve-outs are needed anywhere else today. Keep `.no-drag` available for future buttons, inputs, or links that must sit inside a drag region, but do not scatter `desktop:drag`/`desktop:no-drag` across normal app surfaces. A `no-drag` element on its own compositing layer can punch a hole in the strip where they overlap.
+The history controls overlap the strip in the app sidebar titlebar. Their outer positioning layer passes pointer events through to the drag strip, while the button cluster uses `no-drag` and accepts pointer events. Keep `DesktopTitlebarDragStrip.svelte` as the only active drag region; use this same carve-out pattern for any future interactive titlebar controls instead of adding more `drag` surfaces.
 
 ## Code conventions
 

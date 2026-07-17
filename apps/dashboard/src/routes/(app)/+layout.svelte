@@ -11,6 +11,7 @@
   import { page } from "$app/state";
   import { AuthGuard } from "$lib/components";
   import { Composer, composerState } from "$lib/components/composer";
+  import DesktopHistoryNavigation from "$lib/components/DesktopHistoryNavigation.svelte";
   import FeatureBase from "$lib/components/FeatureBase.svelte";
   import Intercom from "$lib/components/Intercom.svelte";
   import { setNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
@@ -51,39 +52,6 @@
       enabled: isDesktop.current,
     }),
   );
-
-  createHotkey(
-    "Mod+[",
-    () => {
-      history.back();
-    },
-    () => ({
-      enabled: isDesktop.current,
-    }),
-  );
-
-  createHotkey(
-    "Mod+]",
-    () => {
-      history.forward();
-    },
-    () => ({
-      enabled: isDesktop.current,
-    }),
-  );
-
-  // Mouse back/forward buttons aren't wired up by Electron either.
-  const handleMouseNavButtons = (event: MouseEvent) => {
-    if (!isDesktop.current) return;
-
-    if (event.button === 3) {
-      event.preventDefault();
-      history.back();
-    } else if (event.button === 4) {
-      event.preventDefault();
-      history.forward();
-    }
-  };
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
   const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
@@ -176,8 +144,6 @@
   };
 </script>
 
-<svelte:window onmouseup={handleMouseNavButtons} />
-
 <AuthGuard>
   <ZeroInit>
     <TipTapContextProvider>
@@ -194,6 +160,9 @@
         style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
         class="h-dvh min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
       >
+        {#if isDesktop.current}
+          <DesktopHistoryNavigation />
+        {/if}
         <Composer />
         <CircleAddMembersDialog />
         {#if isSettingsRoute && !isTabletOrBelow.current}
