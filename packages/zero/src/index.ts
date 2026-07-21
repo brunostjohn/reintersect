@@ -38,4 +38,9 @@ export type Mutators = typeof clientMutators;
 
 export type { ClientMutatorsUntouched } from "@/mutations";
 export { clientMutators as mutators } from "@/mutations";
-export { queries } from "@/queries";
+export {
+  getInitialPostReplyPageQuery,
+  getPostReplyPageQuery,
+  POST_REPLIES_INITIAL_PAGE_SIZE,
+  queries,
+} from "@/queries";

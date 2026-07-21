@@ -7,6 +7,7 @@ const FABIA_MEMBER_ID = "g3fqi8eda9sbsg1jd437idum";
 interface MockMemberHit {
   id: string;
   name: string;
+  avatar?: string;
   subtitle?: string;
 }
 
@@ -144,10 +145,17 @@ test.describe("Composer TipTap menus", () => {
     await expect(rocketSuggestion).not.toBeVisible();
   });
 
-  test("mentions support keyboard, click, and self filtering", async ({ adminPage }) => {
+  test("mentions show delayed hover details, navigate on click, and filter self", async ({
+    adminPage,
+  }) => {
     await mockMentionMembers(adminPage, [
       { id: BRUNO_MEMBER_ID, name: "Bruno St John", subtitle: "CTO / Co-founder" },
-      { id: FABIA_MEMBER_ID, name: "Fabia Becaus", subtitle: "CEO / Co-founder" },
+      {
+        id: FABIA_MEMBER_ID,
+        name: "Fabia Becaus",
+        avatar: "fabiaprofile.jpg",
+        subtitle: "CEO / Co-founder",
+      },
     ]);
     await adminPage.getByTestId("circleComposerButton").click();
     const textbox = adminPage.getByTestId("contentEditor").getByRole("textbox");
@@ -156,25 +164,32 @@ test.describe("Composer TipTap menus", () => {
 
     const suggestions = adminPage.getByLabel("Mention suggestions");
     await expect(suggestions.locator(`[data-mention-id="${BRUNO_MEMBER_ID}"]`)).toHaveCount(0);
-    await expect(suggestions.getByText("Fabia Becaus", { exact: true })).toBeVisible();
+    const fabiaSuggestion = suggestions.locator(`[data-mention-id="${FABIA_MEMBER_ID}"]`);
+    await expect(fabiaSuggestion.getByText("Fabia Becaus", { exact: true })).toBeVisible();
+    await expect(fabiaSuggestion.locator('img[alt="Fabia Becaus"]')).toHaveAttribute(
+      "src",
+      "https://local-dev.apollo.cdn-internal.corp.reintersect.com/fabiaprofile.jpg",
+    );
     await adminPage.keyboard.press("Enter");
 
     const mention = adminPage.getByRole("button", { name: "Person mention: Fabia Becaus" });
     await expect(mention).toBeVisible();
-    await mention.focus();
-    await adminPage.keyboard.press("Enter");
-    await expect(
-      adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" }),
-    ).toBeVisible();
-    await adminPage.keyboard.press("Escape");
-    await expect(
-      adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" }),
-    ).not.toBeVisible();
-
-    await adminPage
-      .getByRole("button", { name: "Person mention: Fabia Becaus" })
-      .dispatchEvent("click");
-    await expect(adminPage.getByRole("link", { name: "Message" })).toBeVisible();
+    const clockStart = new Date("2030-01-01T00:00:00Z");
+    await adminPage.clock.install({ time: clockStart });
+    await adminPage.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
+    await mention.hover();
+    const details = adminPage.getByRole("dialog", { name: "Fabia Becaus mention details" });
+    await adminPage.clock.fastForward(699);
+    await expect(details).not.toBeVisible();
+    await adminPage.clock.fastForward(1);
+    await expect(details).toBeVisible();
+    await expect(details.locator('img[alt="Fabia Becaus"]')).toHaveAttribute(
+      "src",
+      "https://local-dev.apollo.cdn-internal.corp.reintersect.com/fabiaprofile.jpg",
+    );
+    await adminPage.clock.resume();
+    await mention.click();
+    await expect(adminPage).toHaveURL(`/people/${FABIA_MEMBER_ID}`);
   });
 
   test("mention keyboard navigation scrolls and Tab cycles filters", async ({ adminPage }) => {
@@ -219,7 +234,7 @@ test.describe("Composer TipTap menus", () => {
     await expect(list).toBeVisible();
   });
 
-  test("mention hover cards open from touch", async ({ browser }) => {
+  test("mention clicks navigate from touch", async ({ browser }) => {
     const context = await browser.newContext({
       baseURL: "http://localhost:5177",
       hasTouch: true,
@@ -244,7 +259,7 @@ test.describe("Composer TipTap menus", () => {
       const box = await mention.boundingBox();
       if (!box) throw new Error("Mention chip has no touch target");
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(page.getByRole("link", { name: "Message" })).toBeVisible();
+      await expect(page).toHaveURL(`/people/${FABIA_MEMBER_ID}`);
     } finally {
       await context.close();
     }
@@ -261,10 +276,20 @@ test.describe("Composer TipTap menus", () => {
     ).toBeVisible();
     await adminPage.keyboard.press("Enter");
 
-    const mention = adminPage.getByRole("button", { name: "Person mention: Former Teammate" });
+    const mention = adminPage.getByLabel("Person mention: Former Teammate", { exact: true });
+    await expect(mention).not.toHaveAttribute("role", "button");
+    await expect(mention.getByLabel("Person mention unavailable")).toBeVisible();
+    const currentUrl = adminPage.url();
     await mention.click();
-    await expect(adminPage.getByText("Person unavailable", { exact: true })).toBeVisible();
-    await expect(adminPage.getByRole("link", { name: "Message" })).toHaveCount(0);
+    await adminPage.mouse.move(0, 0);
+    await expect(adminPage).toHaveURL(currentUrl);
+    await expect(adminPage.getByText("Person unavailable", { exact: true })).not.toBeVisible();
+    await mention.hover();
+    const details = adminPage.getByRole("dialog", {
+      name: "Former Teammate mention details",
+    });
+    await expect(details.getByText("Person unavailable", { exact: true })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Message" })).toHaveCount(0);
   });
 
   test("missing circle and post mentions show unavailable states", async ({ adminPage }) => {
@@ -288,20 +313,37 @@ test.describe("Composer TipTap menus", () => {
     const suggestions = adminPage.getByLabel("Mention suggestions");
     await expect(suggestions.getByText("Former Circle", { exact: true })).toBeVisible();
     await adminPage.keyboard.press("Enter");
-    await adminPage
-      .getByRole("button", { name: "Circle mention: Former Circle" })
-      .dispatchEvent("click");
+    const circleMention = adminPage.getByLabel("Circle mention: Former Circle", { exact: true });
+    await expect(circleMention).not.toHaveAttribute("role", "button");
+    await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();
+    const currentUrl = adminPage.url();
+    await circleMention.click();
+    await adminPage.mouse.move(0, 0);
+    await expect(adminPage).toHaveURL(currentUrl);
+    await expect(adminPage.getByText("Circle unavailable", { exact: true })).not.toBeVisible();
+    await circleMention.hover();
     await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
-    await adminPage.keyboard.press("Escape");
+    await expect(
+      adminPage.getByText("This circle may have been deleted or isn’t available to you.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await adminPage.mouse.move(0, 0);
+    await expect(adminPage.getByText("Circle unavailable", { exact: true })).not.toBeVisible();
 
     await textbox.pressSequentially("@former");
     await expect(suggestions.getByText("Former Post", { exact: true })).toBeVisible();
     await adminPage.keyboard.press("ArrowDown");
     await adminPage.keyboard.press("Enter");
-    await adminPage
-      .getByRole("button", { name: "Post mention: Former Post" })
-      .dispatchEvent("click");
-    await expect(adminPage.getByText("Post unavailable or you don’t have access")).toBeVisible();
+    const postMention = adminPage.getByLabel("Post mention: Former Post", { exact: true });
+    await expect(postMention).not.toHaveAttribute("role", "button");
+    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
+    await postMention.click();
+    await adminPage.mouse.move(0, 0);
+    await expect(adminPage).toHaveURL(currentUrl);
+    await expect(adminPage.getByText("This post isn’t available to you")).not.toBeVisible();
+    await postMention.hover();
+    await expect(adminPage.getByText("This post isn’t available to you")).toBeVisible();
   });
 
   test("mention suggestions expose loading and empty states", async ({ adminPage }) => {

@@ -11,7 +11,7 @@ Server mutators stay in `apps/backend/src/mutations/server`, along with `defineS
 
 | Entrypoint | Contents |
 | --- | --- |
-| `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
+| `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
 | `@reintersect/zero/mutations` | `clientMutators` and the individual client mutator groups (`postClientMutators`, ...); used by backend server mutators. Mutation `*.utils` modules are internal-only |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |

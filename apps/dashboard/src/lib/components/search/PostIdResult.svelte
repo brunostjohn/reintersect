@@ -2,12 +2,12 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { contentToPlainText } from "@reintersect/tiptap/svelte";
   import { Command } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { convertToMarkdown } from "$lib/markdownConvert";
 
   interface Props {
     item: NonNullable<QueryResultType<typeof queries.searches>>[number];
@@ -16,14 +16,14 @@
   const { item }: Props = $props();
 
   const handleSelect = () => {
-    goto(
-      resolve(`/circles/${item.selectedPost!.team!.slug}/conversation/${item.selectedPost!.id}`),
-    );
+    const post = item.selectedPost;
+    if (!post?.team?.slug) return;
+    void goto(resolve(`/circles/${post.team.slug}/conversation/${post.id}`));
   };
 
   const renderedTitle = $derived(
     item.selectedPost?.title
-      ? removeMarkdown(convertToMarkdown(item.selectedPost?.title as JSONContent, "title"))
+      ? removeMarkdown(contentToPlainText(item.selectedPost?.title as JSONContent, "title"))
       : "",
   );
 </script>

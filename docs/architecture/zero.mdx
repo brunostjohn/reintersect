@@ -116,10 +116,10 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 - `PersonPrefetches.svelte` — DM-related queries per person.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
 
-Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current docs, equivalent to the older `ttl: 0` behavior), so data is discarded as soon as the component that owns the preload handle unmounts. Use `usePrefetch(...)` instead of calling `preload(...)` directly in dashboard code. It applies a `"10m"` default TTL (exported as `DEFAULT_PREFETCH_TTL`) when callers omit one, which keeps prefetched rows warm across route transitions and matches the longest TTL currently documented for Zero 1.5.
+Zero's raw `preload(...)` API defaults to no caching (`ttl: "none"` in current docs, equivalent to the older `ttl: 0` behavior), so data is discarded as soon as the component that owns the preload handle unmounts. Use `usePrefetch(...)` from `@reintersect/zero-svelte` instead of calling `preload(...)` directly in Svelte code. It applies a `"10m"` default TTL (exported as `DEFAULT_PREFETCH_TTL`) when callers omit one, which keeps prefetched rows warm across route transitions and matches the longest TTL currently documented for Zero 1.5.
 
 ```ts
-import { usePrefetch } from "$lib/hooks/usePrefetch.svelte";
+import { usePrefetch } from "@reintersect/zero-svelte";
 
 // Uses the 10m default TTL — rows stay warm after this component unmounts.
 usePrefetch(() => ({

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { queries } from "@reintersect/zero";
-  import { usePrefetch } from "$lib/hooks";
+  import { usePrefetch } from "@reintersect/zero-svelte";
 
   interface Props {
     id: string;

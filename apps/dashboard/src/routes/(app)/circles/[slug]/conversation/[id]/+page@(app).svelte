@@ -3,11 +3,11 @@
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import { contentToPlainText } from "@reintersect/tiptap/svelte";
   import { queries } from "@reintersect/zero";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
   import { useNotificationRead, useTitle } from "$lib/hooks";
-  import { convertToMarkdown } from "$lib/markdownConvert";
 
   const { data }: PageProps = $props();
   const { postId, teamSlug } = $derived(data);
@@ -19,7 +19,7 @@
   useTitle((titleStore) => {
     if (thisPostQuery.current?.title) {
       try {
-        const title = convertToMarkdown(thisPostQuery.current?.title as JSONContent, "title");
+        const title = contentToPlainText(thisPostQuery.current?.title as JSONContent, "title");
 
         titleStore.title = `${title} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;
       } catch {

@@ -1,46 +1,36 @@
 <script lang="ts">
-  import type { Mentionable } from "@/isomorphic";
-  import { cn } from "@reintersect/ui";
-  import { getMentionAdapter } from "./searchContext";
+  import { FacehashAvatar } from "@reintersect/ui";
+  import { normalizeMentionType } from "./mentionType";
+  import { useMentionAdapter } from "./searchContext";
 
   interface Props {
     id: string;
-    itemType: Mentionable;
+    itemType: string;
     text: string;
     imageUrl?: string | null;
     emoji?: string | null;
-    size: "chip" | "suggestion";
   }
 
-  const { id, itemType, text, imageUrl, emoji, size }: Props = $props();
-  const isChip = $derived(size === "chip");
-  const ApplicationVisual = getMentionAdapter()?.visual;
+  const { id, itemType, text, imageUrl, emoji }: Props = $props();
+  const type = $derived(normalizeMentionType(itemType));
+  const { imageResolver } = useMentionAdapter();
 </script>
 
-{#if ApplicationVisual}
-  <ApplicationVisual {id} label={text} type={itemType} {imageUrl} {emoji} {size} />
-{:else if itemType === "circle"}
+{#if type === "person"}
+  <FacehashAvatar {id} name={text} imageUrl={imageResolver(imageUrl)} class="size-6 shrink-0" />
+{:else if type === "circle"}
   <span
-    class={cn(
-      "bg-muted flex shrink-0 select-none items-center justify-center rounded-md",
-      isChip ? "size-3.5 bg-transparent text-[0.9em] leading-none" : "size-6 text-sm",
-    )}
+    class="bg-muted flex size-6 shrink-0 select-none items-center justify-center rounded-md text-sm"
     >{emoji ?? "#"}</span
   >
-{:else if itemType === "post"}
+{:else if type === "post"}
   <span
-    class={cn(
-      "bg-muted flex shrink-0 select-none items-center justify-center rounded-md",
-      isChip ? "size-3.5 bg-transparent text-[0.9em] leading-none" : "size-6 text-sm",
-    )}
+    class="bg-muted flex size-6 shrink-0 select-none items-center justify-center rounded-md text-sm"
     >{emoji ?? "#"}</span
   >
 {:else}
   <span
-    class={cn(
-      "bg-muted flex shrink-0 select-none items-center justify-center rounded-full font-semibold uppercase",
-      isChip ? "size-3.5 text-[0.6em]" : "size-6 text-xs",
-    )}
-    >{text.slice(0, 1)}</span
+    class="bg-muted text-muted-foreground flex size-6 shrink-0 select-none items-center justify-center rounded-md text-xs font-semibold"
+    >?</span
   >
 {/if}

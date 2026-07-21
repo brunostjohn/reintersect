@@ -18,12 +18,13 @@ export interface MentionNodeAttrs {
   text?: string | null;
   /**
    * The type of item that was mentioned, stored as a `data-item-type` attribute.
-   * @default "person"
+   * Every valid mention carries this discriminant. Missing or null values are malformed mention
+   * data and must not be interpreted as a person mention.
    * @example "person"
    * @example "circle"
    * @example "post"
    */
-  itemType?: Mentionable | null;
+  itemType: Mentionable;
   /** Optional emoji persisted for circle-style mention visuals. */
   emoji?: string | null;
   /** Optional parent label persisted for hierarchical mention visuals. */

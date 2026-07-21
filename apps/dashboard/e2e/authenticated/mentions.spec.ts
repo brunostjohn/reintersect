@@ -428,9 +428,27 @@ test.describe("mentions", () => {
     const postMention = adminPage.getByRole("button", {
       name: "Post mention: All Hands, Launch retro: what we should keep for the next release",
     });
+    await postMention.hover();
+    const postDetails = adminPage.getByRole("dialog", {
+      name: "All Hands, Launch retro: what we should keep for the next release mention details",
+    });
+    await expect(postDetails).toBeVisible();
+    const postDetailsBox = await postDetails.boundingBox();
+    if (!postDetailsBox) throw new Error("Post mention details are not visible");
+    expect(postDetailsBox.width).toBeGreaterThan(384);
+    expect(postDetailsBox.width).toBeLessThanOrEqual(480);
+    const authorName = postDetails.getByText("Fabia Becaus", { exact: true });
+    const circleLabel = postDetails.getByText(/All Hands/);
+    await expect(circleLabel).toHaveCSS("white-space", "nowrap");
+    const authorBox = await authorName.boundingBox();
+    const circleBox = await circleLabel.boundingBox();
+    if (!(authorBox && circleBox)) throw new Error("Post mention header is not visible");
+    expect(circleBox.x - (authorBox.x + authorBox.width)).toBeLessThanOrEqual(12);
+    await adminPage.mouse.move(0, 0);
+    await expect(postDetails).not.toBeVisible();
+
     await postMention.focus();
     await adminPage.keyboard.press("Enter");
-    await adminPage.getByRole("link", { name: "Open post" }).click();
 
     await expect(adminPage).toHaveURL(
       "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
@@ -442,6 +460,37 @@ test.describe("mentions", () => {
       "/circles/all-hands/conversation/mentions-all-hands-customer-notes",
     );
     await expect(sourceComposer.getByRole("textbox")).toContainText(draft);
+  });
+
+  test("shows unavailable visuals for seeded private circle and post mentions", async ({
+    adminPage,
+  }) => {
+    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-launch-retro", {
+      waitUntil: "load",
+    });
+
+    const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
+    const postMention = adminPage.getByLabel(
+      "Post mention: Fabia Only, Private launch brief for the next customer cohort",
+      { exact: true },
+    );
+
+    await expect(circleMention).not.toHaveAttribute("role", "button");
+    await expect(postMention).not.toHaveAttribute("role", "button");
+    await expect(circleMention.getByLabel("Circle mention unavailable")).toBeVisible();
+    await expect(postMention.getByLabel("Post mention unavailable")).toBeVisible();
+
+    await circleMention.hover();
+    await expect(adminPage.getByText("Circle unavailable", { exact: true })).toBeVisible();
+    await expect(
+      adminPage.getByText("This circle may have been deleted or isn’t available to you.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await adminPage.mouse.move(0, 0);
+
+    await postMention.hover();
+    await expect(adminPage.getByText("This post isn’t available to you")).toBeVisible();
   });
 
   test("persists comment and direct-message mentions", async ({ adminPage }) => {

@@ -5,7 +5,7 @@
   import { Command, cn } from "@reintersect/ui";
   import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
   import MentionVisual from "./MentionVisual.svelte";
-  import { getMentionAdapter } from "./searchContext";
+  import { useMentionAdapter } from "./searchContext";
   import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
 
   // SelectedItem is the node-attrs shape: the base `command` spreads it straight
@@ -13,7 +13,7 @@
   const { query, command, editor }: SuggestionProps<MentionSuggestionItem, MentionNodeAttrs> =
     $props();
 
-  const search = getMentionAdapter()?.search;
+  const { search } = useMentionAdapter();
   const suggestionState = useSuggestionState();
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
@@ -124,7 +124,6 @@
               text={item.text}
               imageUrl={item.imageUrl}
               emoji={item.emoji}
-              size="suggestion"
             />
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium leading-tight">

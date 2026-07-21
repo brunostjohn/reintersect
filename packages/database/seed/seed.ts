@@ -32,6 +32,9 @@ export const AUSTIN_FORMATTED_POST_ID = "x9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_TYPOGRAPHY_POST_ID = "a9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_FAKE_FILE_ID = "y9u6f0a1b2c3d4e5f6g7h8i9";
 export const AUSTIN_PLACEHOLDER_IMAGE_ID = "z9u6f0a1b2c3d4e5f6g7h8i9";
+export const ALL_HANDS_LAUNCH_RETRO_POST_ID = "mentions-all-hands-launch-retro";
+export const FABIA_ONLY_MENTION_VISUAL_POST_ID = "mentions-fabia-only-launch-brief";
+export const ALL_HANDS_MENTION_VISUAL_COMMENT_ID = "m3nt10nvisualreference01";
 
 export const testPostId = (number: number) => `cmdofvr28000rslkayemretc8-${number}`;
 
@@ -305,7 +308,7 @@ export const seed = async (db: PrismaClient) => {
   await db.teamMessageBoardPost.createMany({
     data: [
       {
-        id: "mentions-all-hands-launch-retro",
+        id: ALL_HANDS_LAUNCH_RETRO_POST_ID,
         title: textDocument(["Launch retro: what we should keep for the next release"]),
         content: textDocument([
           "Yesterday's launch was our smoothest so far, especially the staged rollout and the shared incident channel.",
@@ -316,6 +319,7 @@ export const seed = async (db: PrismaClient) => {
         aiGeneratedTitle: "Launch retro: what we should keep for the next release",
         teamId: ALL_HANDS_TEAM_ID,
         authorId: fabiaMember.id,
+        commentCount: 1,
         createdAt: new Date("2026-06-18T16:20:00.000Z"),
       },
       {
@@ -345,6 +349,19 @@ export const seed = async (db: PrismaClient) => {
         teamId: ALL_HANDS_TEAM_ID,
         authorId: austinMember.id,
         createdAt: new Date("2026-06-23T09:15:00.000Z"),
+      },
+      {
+        id: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+        title: textDocument(["Private launch brief for the next customer cohort"]),
+        content: textDocument([
+          "This private fixture exists so mention cards can be checked from an account without access to the referenced post.",
+        ]),
+        aiGeneratedSummary:
+          "A private launch brief used to verify inaccessible post mention visuals.",
+        aiGeneratedTitle: "Private launch brief for the next customer cohort",
+        teamId: FABIA_TEAM_ID,
+        authorId: fabiaMember.id,
+        createdAt: new Date("2026-06-17T14:00:00.000Z"),
       },
       {
         id: "mentions-austin-only-search-ranking",
@@ -389,6 +406,48 @@ export const seed = async (db: PrismaClient) => {
         createdAt: new Date("2026-06-24T14:10:00.000Z"),
       },
     ],
+  });
+
+  await db.teamMessageBoardPostComment.create({
+    data: {
+      id: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      authorId: fabiaMember.id,
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Mention visual reference: " },
+              {
+                type: "mention",
+                attrs: {
+                  id: FABIA_TEAM_ID,
+                  text: "Fabia Only",
+                  itemType: "circle",
+                  emoji: "👩‍💻",
+                },
+              },
+              { type: "text", text: " and " },
+              {
+                type: "mention",
+                attrs: {
+                  id: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+                  text: "Private launch brief for the next customer cohort",
+                  itemType: "post",
+                  emoji: "👩‍💻",
+                  contextLabel: "Fabia Only",
+                },
+              },
+              { type: "text", text: " should both render as unavailable to Austin." },
+            ],
+          },
+        ],
+      },
+      createdAt: new Date("2026-06-25T15:00:00.000Z"),
+      updatedAt: new Date("2026-06-25T15:00:00.000Z"),
+    },
   });
 
   await db.teamMessageBoardPost.create({

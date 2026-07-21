@@ -7,7 +7,12 @@
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
   import { createId } from "@paralleldrive/cuid2";
-  import { getContentStatus, Tiptap, type TiptapHandle } from "@reintersect/tiptap/svelte";
+  import {
+    contentToPlainText,
+    getContentStatus,
+    Tiptap,
+    type TiptapHandle,
+  } from "@reintersect/tiptap/svelte";
   import { Button, Dialog, IsPhone, Popover, ScrollArea } from "@reintersect/ui";
   import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { mutators, queries } from "@reintersect/zero";
@@ -24,7 +29,6 @@
   import { composerState, composerTeam } from "$lib/components/composer/composerState.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
-  import { convertToMarkdown } from "$lib/markdownConvert";
   import { dev, testIdProps } from "$lib/utils";
 
   let open = $state(false);
@@ -225,7 +229,7 @@
     }
 
     const postTitle = slugify(
-      removeMarkdown(convertToMarkdown(trimmedTitle as JSONContent, "title")),
+      removeMarkdown(contentToPlainText(trimmedTitle as JSONContent, "title")),
       {
         lower: true,
         strict: true,

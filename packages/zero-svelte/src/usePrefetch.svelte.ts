@@ -8,7 +8,7 @@ import type {
 } from "@reintersect/database/zero";
 import type { MaybeGetter } from "runed";
 import { extract } from "runed";
-import { useZeroGeneric } from "$lib/components/zero";
+import { useZero } from "./query.svelte";
 
 export const DEFAULT_PREFETCH_TTL: TTL = "10m";
 
@@ -50,15 +50,14 @@ export class PrefetchStore<
     options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>,
   ) {
     this.#options = $derived(extract(options));
-    const z = useZeroGeneric<TSchema, undefined>();
+    const z = useZero<TSchema, undefined, TContext>();
 
     $effect(() => {
       if (!z.current) return;
 
-      // @ts-expect-error - this is an issue with type resolution that doesnt need fixing for now
-      const { cleanup, complete } = z.current?.preload(this.#options.queries, {
+      const { cleanup, complete } = z.current.preload(this.#options.queries, {
         ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
-      }) ?? { cleanup: () => {}, complete: Promise.resolve() };
+      });
 
       let effectDone = false;
 

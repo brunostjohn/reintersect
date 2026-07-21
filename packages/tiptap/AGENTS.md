@@ -15,7 +15,7 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 
 - `isomorphic` must not import Svelte, browser-only modules, `@reintersect/ui`, or server-only APIs.
 - `server` may import server rendering/conversion libraries, but must not import Svelte components.
-- `svelte` may depend on `@reintersect/ui` during the migration, but this should be treated as a temporary bridge.
+- `svelte` may depend on `@reintersect/ui`, `@reintersect/zero`, and `@reintersect/zero-svelte` for editor-owned interactive surfaces. Keep those imports inside the Svelte entrypoint.
 - `@reintersect/effect` must not depend on `@reintersect/tiptap`. Shared validation belongs here, not in `@reintersect/effect`.
 - Avoid introducing `@reintersect/ui -> @reintersect/tiptap -> @reintersect/ui` cycles. If UI needs Tiptap behavior, prefer UI re-exporting from this package after ownership has moved.
 
@@ -28,10 +28,11 @@ This package owns Tiptap-specific code. Keep package boundaries explicit so back
 - Svelte editor components and node views: `src/svelte/*` or `src/lib/svelte/*`.
 - Temporary compatibility re-exports: keep them obvious, usually in `src/svelte/legacy.ts`, and remove them as callers migrate.
 
-## Data Access (no Zero in this package)
+## Data Access
 
-- This package must NOT depend on `@reintersect/zero` or `@reintersect/zero-svelte` from any entry. Components that need app data receive it via injected adapters instead.
-- Mentions use this pattern: the app calls `setMentionAdapter({ search, details })` (see `src/svelte/nodes/mention/searchContext.ts`). `search` resolves suggestion items; `details` is a Svelte component (`{ id, label, type }` props) rendered in the mention hover card. The dashboard's implementation (Zero queries, href resolution, image proxying) lives in `apps/dashboard/src/lib/components/mentions/`.
+- The Svelte entrypoint may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive UI. Do not leak those imports into `isomorphic`, `server`, or React Native entrypoints.
+- Mention visuals and hover cards live in `src/svelte/nodes/mention/`. Separate person, circle, and post components each own their one live Zero query, availability state, and navigation from the already-resolved target; post mentions also own reply preloading. Keep cards as data-only renderers instead of starting parallel queries inside them.
+- The app must call `setMentionAdapter({ search, imageResolver })` (see `src/svelte/nodes/mention/searchContext.ts`). `useMentionAdapter()` deliberately throws when that integration is missing. Search credentials and CDN image policy remain application-owned behavior; target resolution, navigation, visuals, and cards live with the mention blocks in this package.
 - Editor-owned Svelte contexts are forwarded into node views and the suggestion popup via `Mention.configure({ contexts })` — the isomorphic `MentionOptions.contexts` map is passed to `renderSuggestion(contexts)` and into `SvelteRenderer`. Adapters set above the editor are captured by the preset's `getAllContexts()` snapshot.
 - Do not route mutations that already flow through `uploadProvider` (upload/download) into Zero; keep those flows as-is.
 

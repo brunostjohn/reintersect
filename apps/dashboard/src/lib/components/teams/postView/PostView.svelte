@@ -5,7 +5,12 @@
   import { createId } from "@paralleldrive/cuid2";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { Button, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { mutators, queries } from "@reintersect/zero";
+  import {
+    getPostReplyPageQuery,
+    mutators,
+    POST_REPLIES_INITIAL_PAGE_SIZE,
+    queries,
+  } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -16,10 +21,6 @@
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import Header from "$lib/components/teams/postView/Header.svelte";
-  import {
-    getPostReplyPageQuery,
-    POST_REPLIES_INITIAL_PAGE_SIZE,
-  } from "$lib/components/teams/postView/postReplyQuery";
   import Reply from "$lib/components/teams/postView/Reply.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";

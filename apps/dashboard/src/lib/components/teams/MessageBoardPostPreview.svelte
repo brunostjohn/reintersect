@@ -3,7 +3,8 @@
   import type { JSONContent } from "@tiptap/core";
   import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
   import { cn, DropdownContextMenu, Separator, Timestamp } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
+  import { getInitialPostReplyPageQuery, queries } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
   import { useResizeObserver } from "runed";
   import { resolve } from "$app/paths";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
@@ -13,9 +14,8 @@
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
-  import { getInitialPostReplyPageQuery } from "$lib/components/teams/postView/postReplyQuery";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { usePostPresence, usePrefetch } from "$lib/hooks";
+  import { usePostPresence } from "$lib/hooks";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];

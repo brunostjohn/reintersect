@@ -8,12 +8,11 @@
   import { Effect, Fiber } from "effect";
   import { setContext } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import MentionDetails from "$lib/components/mentions/MentionDetails.svelte";
-  import MentionVisual from "$lib/components/mentions/MentionVisual.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
   import { APIClient, eq } from "$lib/effect";
   import { createMentionSearch } from "$lib/mentions/searchMentions";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
+  import { wrapApollo } from "$lib/utils";
 
   interface Props {
     children: Snippet;
@@ -76,11 +75,7 @@
   const authContext = useAuthContext();
   setMentionAdapter({
     search: createMentionSearch(authContext),
-    details: MentionDetails,
-    visual: MentionVisual,
-    get highlightedPersonId() {
-      return authContext.memberId;
-    },
+    imageResolver: wrapApollo,
   });
 </script>
 

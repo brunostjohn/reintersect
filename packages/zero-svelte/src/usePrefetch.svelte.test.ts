@@ -1,19 +1,17 @@
 import { flushSync } from "svelte";
 import { afterEach, expect, type Mock, test, vi } from "vitest";
+import { DEFAULT_PREFETCH_TTL, usePrefetch } from "./usePrefetch.svelte";
 
 const zeroContext = vi.hoisted(() => ({
   value: undefined as { current: { preload: Mock } } | undefined,
 }));
 
-vi.mock("$lib/components/zero", () => ({
-  useZeroGeneric: () => {
+vi.mock("./query.svelte", () => ({
+  useZero: () => {
     if (!zeroContext.value) throw new Error("Missing mocked Zero context");
     return zeroContext.value;
   },
 }));
-
-import { DEFAULT_PREFETCH_TTL, usePrefetch } from "./usePrefetch.svelte";
-
 afterEach(() => {
   vi.resetAllMocks();
   zeroContext.value = undefined;

@@ -73,6 +73,9 @@
   "packageManager": "pnpm@10.30.0",
   "peerDependencies": {
     "@reintersect/ui": "workspace:*",
+    "@reintersect/zero": "workspace:*",
+    "@reintersect/zero-svelte": "workspace:*",
+    "@sveltejs/kit": "catalog:",
     "@tanstack/svelte-hotkeys": "catalog:",
     "@tiptap/core": "catalog:",
     "@tiptap/extension-collaboration": "catalog:",
@@ -99,6 +102,8 @@
     "@reintersect/typescript-config": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/ui": "workspace:*",
+    "@reintersect/zero": "workspace:*",
+    "@reintersect/zero-svelte": "workspace:*",
     "@storybook/addon-a11y": "catalog:react-native",
     "@storybook/addon-docs": "catalog:react-native",
     "@storybook/addon-ondevice-actions": "catalog:react-native",

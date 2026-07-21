@@ -8,6 +8,7 @@ export type { FilePlaceholderOptions } from "./nodes/file/filePlaceholderNode";
 export type { CustomImageOptions } from "./nodes/image/extension";
 export type { ImagePlaceholderOptions } from "./nodes/image/imagePlaceholderNode";
 export { getContentStatus, trimJsonContent } from "@/isomorphic";
+export { contentToPlainText } from "./contentToPlainText";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
@@ -21,10 +22,10 @@ export {
 } from "./nodes/file/uploadProviderContext";
 export {
   type MentionAdapter,
-  type MentionDetailsProps,
+  type MentionImageResolver,
   type MentionSearchFn,
   type MentionSearchOptions,
-  type MentionVisualProps,
   setMentionAdapter,
+  useMentionAdapter,
 } from "./nodes/mention";
 export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";
