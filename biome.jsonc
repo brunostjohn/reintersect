@@ -10,7 +10,9 @@
     "./lints/enforce-zero-camel-case.grit",
     "./lints/enforce-actor-camel-case.grit",
     "./lints/no-export-let.grit",
-    "./lints/no-inline-object-types.grit"
+    "./lints/no-inline-object-types.grit",
+    "./lints/no-let.grit",
+    "./lints/no-unbounded-effect-retry.grit"
   ],
   "javascript": {
     "globals": ["Bun"]

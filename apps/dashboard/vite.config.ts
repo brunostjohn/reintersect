@@ -51,6 +51,11 @@ export default defineConfig({
           clearMocks: true,
           include: ["src/**/*.svelte.{test,spec}.{js,ts}"],
           setupFiles: ["./vitest-setup-client.ts"],
+          server: {
+            deps: {
+              inline: true,
+            },
+          },
         },
       },
       {

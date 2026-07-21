@@ -1,169 +1,136 @@
 import { KeyValueStore } from "@effect/platform";
 import { SystemError } from "@effect/platform/Error";
-import { Effect, Layer, Option } from "effect";
+import { Array, Effect, Layer, Match, Option, Predicate } from "effect";
 import { RedisClientService } from "@/services/redis";
+import {
+  makeRedisKeyValueStoreKey,
+  REDIS_KEY_VALUE_STORE_KEY_PATTERN,
+} from "@/services/redisKeyValueStore/keys";
+
+export { makeRedisKeyValueStoreKey } from "@/services/redisKeyValueStore/keys";
+
+const redisKeyValueStoreError = (method: string, cause: unknown) =>
+  new SystemError({
+    cause,
+    method,
+    module: "KeyValueStore",
+    reason: "Unknown",
+  });
+
+const makeRedisKeyValueStore = Effect.gen(function* () {
+  const redisClient = yield* RedisClientService;
+
+  const get = Effect.fn("redisKeyValueStore.get")((key: string) =>
+    redisClient.get(key).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.catchTag("RedisError", (error) => Effect.fail(redisKeyValueStoreError("get", error))),
+    ),
+  );
+  const getUint8Array = Effect.fn("redisKeyValueStore.getUint8Array")((key: string) =>
+    redisClient.getBytes(key).pipe(
+      Effect.map(Option.fromNullable),
+      Effect.catchTag("RedisError", (error) =>
+        Effect.fail(redisKeyValueStoreError("getUint8Array", error)),
+      ),
+    ),
+  );
+  const set = Effect.fn("redisKeyValueStore.set")((key: string, value: string | Uint8Array) =>
+    Match.value(value).pipe(
+      Match.when(Predicate.isString, (stringValue) =>
+        redisClient.set(key, stringValue).pipe(
+          Effect.asVoid,
+          Effect.catchTag("RedisError", (error) =>
+            Effect.fail(redisKeyValueStoreError("set", error)),
+          ),
+        ),
+      ),
+      Match.orElse((bytes) =>
+        redisClient
+          .setBytes(key, bytes)
+          .pipe(
+            Effect.catchTag("RedisError", (error) =>
+              Effect.fail(redisKeyValueStoreError("set", error)),
+            ),
+          ),
+      ),
+    ),
+  );
+  const remove = Effect.fn("redisKeyValueStore.remove")((key: string) =>
+    redisClient.delete(key).pipe(
+      Effect.asVoid,
+      Effect.catchTag("RedisError", (error) =>
+        Effect.fail(redisKeyValueStoreError("remove", error)),
+      ),
+    ),
+  );
+  const has = Effect.fn("redisKeyValueStore.has")((key: string) =>
+    redisClient
+      .has(key)
+      .pipe(
+        Effect.catchTag("RedisError", (error) =>
+          Effect.fail(redisKeyValueStoreError("has", error)),
+        ),
+      ),
+  );
+  const scan = Effect.fn("redisKeyValueStore.scan")((cursor: string) =>
+    redisClient
+      .scan({
+        count: 100,
+        cursor,
+        match: REDIS_KEY_VALUE_STORE_KEY_PATTERN,
+      })
+      .pipe(
+        Effect.catchTag("RedisError", (error) =>
+          Effect.fail(redisKeyValueStoreError("scan", error)),
+        ),
+      ),
+  );
+  const allKeys = scan("0").pipe(
+    Effect.flatMap(([initialCursor, initialKeys]) =>
+      Effect.iterate(
+        { cursor: initialCursor, keys: initialKeys },
+        {
+          while: (state) => state.cursor !== "0",
+          body: (state) =>
+            scan(state.cursor).pipe(
+              Effect.map(([nextCursor, nextKeys]) => ({
+                cursor: nextCursor,
+                keys: Array.appendAll(state.keys, nextKeys),
+              })),
+            ),
+        },
+      ),
+    ),
+    Effect.map((state) => state.keys),
+  );
+
+  return KeyValueStore.make({
+    clear: allKeys.pipe(
+      Effect.flatMap((storedKeys) =>
+        Effect.forEach(
+          Array.chunksOf(storedKeys, 100),
+          (batch) =>
+            redisClient
+              .unlink(batch)
+              .pipe(
+                Effect.catchTag("RedisError", (error) =>
+                  Effect.fail(redisKeyValueStoreError("clear", error)),
+                ),
+              ),
+          { discard: true },
+        ),
+      ),
+    ),
+    get: (key) => get(makeRedisKeyValueStoreKey(key)),
+    getUint8Array: (key) => getUint8Array(makeRedisKeyValueStoreKey(key)),
+    has: (key) => has(makeRedisKeyValueStoreKey(key)),
+    remove: (key) => remove(makeRedisKeyValueStoreKey(key)),
+    set: (key, value) => set(makeRedisKeyValueStoreKey(key), value),
+    size: allKeys.pipe(Effect.map(Array.length)),
+  });
+});
 
 export const RedisKeyValueStoreLayer = Layer.effect(
   KeyValueStore.KeyValueStore,
-  Effect.gen(function* () {
-    const redisClient = yield* RedisClientService;
-
-    return KeyValueStore.make({
-      get: Effect.fn("redisKeyValueStore.get")(function* (key) {
-        const value = yield* redisClient.get(key).pipe(
-          Effect.mapError(
-            (error) =>
-              new SystemError({
-                reason: "Unknown",
-                module: "KeyValueStore",
-                method: "get",
-                cause: error,
-              }),
-          ),
-          Effect.map(Option.fromNullable),
-        );
-
-        return value;
-      }),
-      getUint8Array: Effect.fn("redisKeyValueStore.getUint8Array")(function* (key) {
-        const connection = redisClient.getBunConnection;
-        const value = yield* Effect.tryPromise({
-          try: async () => await connection.getBuffer(key),
-          catch: (error) =>
-            new SystemError({
-              reason: "Unknown",
-              module: "KeyValueStore",
-              method: "getUint8Array",
-              cause: error,
-            }),
-        }).pipe(
-          Effect.map(Option.fromNullable),
-          Effect.map(Option.map((value) => new Uint8Array(value.buffer))),
-        );
-
-        return value;
-      }),
-      set: Effect.fn("redisKeyValueStore.set")(function* (key, value) {
-        if (typeof value === "string") {
-          return yield* redisClient.set(key, value).pipe(
-            Effect.mapError(
-              (error) =>
-                new SystemError({
-                  reason: "Unknown",
-                  module: "KeyValueStore",
-                  method: "set",
-                  cause: error,
-                }),
-            ),
-          );
-        }
-
-        return yield* redisClient.set(key, Buffer.from(value), { get: true }).pipe(
-          Effect.mapError(
-            (error) =>
-              new SystemError({
-                reason: "Unknown",
-                module: "KeyValueStore",
-                method: "set",
-                cause: error,
-              }),
-          ),
-        );
-      }),
-      remove: Effect.fn("redisKeyValueStore.remove")(function* (key) {
-        const connection = redisClient.getBunConnection;
-        yield* Effect.tryPromise({
-          try: async () => await connection.del(key),
-          catch: (error) =>
-            new SystemError({
-              reason: "Unknown",
-              module: "KeyValueStore",
-              method: "remove",
-              cause: error,
-            }),
-        });
-      }),
-      has: Effect.fn("redisKeyValueStore.has")(function* (key) {
-        return yield* redisClient.has(key).pipe(
-          Effect.mapError(
-            (error) =>
-              new SystemError({
-                reason: "Unknown",
-                module: "KeyValueStore",
-                method: "has",
-                cause: error,
-              }),
-          ),
-        );
-      }),
-      modify: Effect.fn("redisKeyValueStore.modify")(function* (key, modify) {
-        const connection = redisClient.getBunConnection;
-        const value = yield* Effect.tryPromise({
-          try: async () => await connection.get(key),
-          catch: (error) =>
-            new SystemError({
-              reason: "Unknown",
-              module: "KeyValueStore",
-              method: "modify",
-              cause: error,
-            }),
-        }).pipe(
-          Effect.andThen(Option.fromNullable),
-          Effect.mapError(
-            (error) =>
-              new SystemError({
-                reason: "Unknown",
-                module: "KeyValueStore",
-                method: "modify",
-                cause: error,
-              }),
-          ),
-        );
-        const modifiedValue = modify(value);
-
-        const v = yield* redisClient.set(key, modifiedValue, { get: true }).pipe(
-          Effect.mapError(
-            (error) =>
-              new SystemError({
-                reason: "Unknown",
-                module: "KeyValueStore",
-                method: "modify",
-                cause: error,
-              }),
-          ),
-          Effect.map((value) => value?.toString()),
-          Effect.map(Option.fromNullable),
-        );
-
-        return v;
-      }),
-      clear: Effect.gen(function* () {
-        const connection = redisClient.getConnection;
-        yield* Effect.tryPromise({
-          try: async () => await connection.flushall(),
-          catch: (error) =>
-            new SystemError({
-              reason: "Unknown",
-              module: "KeyValueStore",
-              method: "clear",
-              cause: error,
-            }),
-        });
-      }).pipe(Effect.withSpan("redisKeyValueStore.clear")),
-      size: Effect.gen(function* () {
-        const connection = redisClient.getConnection;
-
-        return yield* Effect.tryPromise({
-          try: async () => await connection.dbsize(),
-          catch: (error) =>
-            new SystemError({
-              reason: "Unknown",
-              module: "KeyValueStore",
-              method: "size",
-              cause: error,
-            }),
-        });
-      }).pipe(Effect.withSpan("redisKeyValueStore.size")),
-    });
-  }).pipe(Effect.withSpan("redisKeyValueStore.KeyValueStore")),
+  makeRedisKeyValueStore.pipe(Effect.withSpan("redisKeyValueStore.KeyValueStore")),
 );

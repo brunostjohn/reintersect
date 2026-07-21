@@ -208,6 +208,7 @@ catalog:
   embla-carousel-svelte: 8.1.6
   emoji-mart: ^5.6.0
   emoji-picker-element: ^1.26.1
+  emoji-regex: 10.6.0
   esm-env: 1.2.2
   expo-server-sdk: 6.0.0
   formsnap: 2.0.0
@@ -461,3 +462,32 @@ patchedDependencies:
 publicHoistPattern:
   - '*prisma*'
   - '*@babel/*'
+
+allowBuilds:
+  '@infisical/cli': true
+  '@modelcontextprotocol/ext-apps': true
+  '@parcel/watcher': false
+  '@prisma/engines': false
+  '@scarf/scarf': false
+  '@sentry-internal/node-cpu-profiler': false
+  '@sentry/cli': false
+  '@swc/core': false
+  aws-sdk: false
+  bun: true
+  cbor-extract: false
+  core-js: false
+  core-js-pure: false
+  dprint: false
+  dtrace-provider: false
+  electron: false
+  electron-winstaller: false
+  esbuild: false
+  fs-xattr: false
+  macos-alias: false
+  msgpackr-extract: false
+  prisma: false
+  protobufjs: false
+  sharp: false
+  workerd: false
+  '@rocicorp/zero-sqlite3': true
+  better-sqlite3: true

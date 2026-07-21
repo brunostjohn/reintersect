@@ -1,0 +1,141 @@
+import type {
+  ReintersectApiPrincipal,
+  ReintersectDocument,
+  ReintersectJsonObject,
+  ReintersectMimeType,
+} from "@reintersect/api";
+import type { PrismaService } from "@reintersect/database";
+import type { Redacted } from "effect";
+import type { BetterAuth } from "@/services";
+
+export type ReintersectApiRequiredAccess = "read" | "readWrite";
+
+export interface AuthenticateApiKeyOptions {
+  readonly auth: BetterAuth;
+  readonly db: PrismaService;
+  readonly requiredAccess: ReintersectApiRequiredAccess;
+  readonly token: Redacted.Redacted;
+}
+
+export interface AuthorRow {
+  readonly id: string;
+  readonly user: {
+    readonly image: string | null;
+    readonly name: string;
+  };
+}
+
+export interface CircleRow {
+  readonly emoji: string;
+  readonly id: string;
+  readonly image: string | null;
+  readonly name: string;
+  readonly slug: string;
+}
+
+export interface ConversationRow {
+  readonly author: AuthorRow | null;
+  readonly commentCount: number;
+  readonly content: unknown;
+  readonly createdAt: Date;
+  readonly id: string;
+  readonly teamId: string;
+  readonly title: unknown;
+  readonly updatedAt: Date;
+}
+
+export interface ReplyRow {
+  readonly author: AuthorRow | null;
+  readonly authorId: string;
+  readonly content: unknown;
+  readonly createdAt: Date;
+  readonly id: string;
+  readonly postId: string;
+  readonly repliesToId: string | null;
+  readonly updatedAt: Date;
+}
+
+export interface IdMentionOccurrence {
+  readonly id: string;
+  readonly path: ReadonlyArray<string | number>;
+  readonly reference: "id";
+  readonly type: "person" | "circle" | "conversation";
+}
+
+export interface CircleSlugMentionOccurrence {
+  readonly path: ReadonlyArray<string | number>;
+  readonly reference: "slug";
+  readonly slug: string;
+  readonly type: "circle";
+}
+
+export type MentionOccurrence = IdMentionOccurrence | CircleSlugMentionOccurrence;
+
+export interface DocumentNodeOccurrence {
+  readonly node: Readonly<Record<string, unknown>>;
+  readonly path: ReadonlyArray<string | number>;
+}
+
+export interface DocumentAssetOccurrence {
+  readonly id: string;
+  readonly kind: "file" | "image";
+  readonly path: ReadonlyArray<string | number>;
+}
+
+export interface PrepareReplyDocumentOptions {
+  readonly existingReplyId?: string;
+  readonly principal: ReintersectApiPrincipal;
+}
+
+export interface ResolvedMention {
+  readonly contextLabel: string | null;
+  readonly emoji: string | null;
+  readonly id: string;
+  readonly text: string;
+  readonly type: "person" | "circle" | "conversation";
+}
+
+export interface PreparedReplyDocument {
+  readonly assetIds: ReadonlyArray<string>;
+  readonly document: ReintersectDocument;
+}
+
+export interface DocumentEmojiTextState {
+  readonly cursor: number;
+  readonly nodes: ReadonlyArray<ReintersectJsonObject>;
+}
+
+export interface NormalizedDocumentEmojiMatch {
+  readonly character: string;
+  readonly index: number;
+  readonly name: string;
+}
+
+export interface UploadFileOptions {
+  readonly fileId: string;
+  readonly mimeType: ReintersectMimeType;
+  readonly name: string;
+  readonly path: string;
+  readonly principal: ReintersectApiPrincipal;
+  readonly size: number;
+}
+
+export interface ConsumeFileBandwidthOptions {
+  readonly bytes: number;
+  readonly operation: "download" | "upload";
+  readonly principal: ReintersectApiPrincipal;
+}
+
+export interface FileRow {
+  readonly bucket: string;
+  readonly fileName: string;
+  readonly fileSize: number;
+  readonly id: string;
+  readonly locationId: string | null;
+  readonly member: { readonly organizationId: string };
+  readonly memberId: string;
+  readonly mimeType: string;
+  readonly objectUrl: string;
+  readonly status: string;
+  readonly uploadLocation: "Comment" | "Message" | "Post" | null;
+}

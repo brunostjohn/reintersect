@@ -18,4 +18,16 @@ export default defineConfig([
     codeSplitting: false,
     dts: { enabled: true, resolver: "tsc", sourcemap: true },
   },
+  {
+    entry: ["src/server/index.ts"],
+    clean: false,
+    outDir: "dist/server",
+    outExtensions: () => ({ js: ".js", dts: ".d.ts" }),
+    tsconfig: "./tsconfig.build.json",
+    platform: "node",
+    format: "esm",
+    sourcemap: true,
+    codeSplitting: false,
+    dts: { enabled: true, resolver: "tsc", sourcemap: true },
+  },
 ]);

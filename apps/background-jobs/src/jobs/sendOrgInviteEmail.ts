@@ -39,7 +39,7 @@ export const SendOrgInviteEmail = createJob({
         }),
       })
       .pipe(
-        withExternalServiceResilience(`Failed to send org invite email to ${email}`, { email }),
+        withExternalServiceResilience("Failed to send org invite email", { invitationId: id }),
         Effect.tap(() =>
           Effect.log(`Org invite email sent to ${email}`, {
             email,

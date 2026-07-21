@@ -1,0 +1,38 @@
+---
+title: "Document JSX package"
+description: "Internal ownership and build boundaries for the document JSX implementation bundled by the SDK."
+---
+
+`packages/jsx` owns Reintersect's editor-agnostic document authoring AST, automatic JSX runtimes,
+component types, generated catalogs, semantic renderer, and direct document errors.
+
+The package is workspace-private. Customers install `@reintersect/sdk`, configure
+`jsxImportSource` as `@reintersect/sdk`, and import document components from the SDK's async or
+Effect entrypoint. The SDK build bundles this package's runtime and declarations so published files
+do not reference `@reintersect/jsx`.
+
+## Ownership
+
+- JSX components create opaque `ReintersectElement` authoring values.
+- The renderer validates hierarchy, attributes, links, mentions, assets, emoji, and code languages.
+- Default rendering infers paragraphs; strict rendering requires explicit document structure.
+- Generated language, emoji, and MIME catalogs remain deterministic and are shared with the public
+  API contract through their generation workflow.
+- Circle mentions may use an ID or an exact slug during submission; resolved documents contain the
+  canonical circle ID.
+
+## Workspace entrypoints
+
+The private package retains root, automatic-runtime, development-runtime, and `internal`
+entrypoints for workspace consumers and SDK compilation. These are not customer package
+entrypoints and must never escape into the packed SDK's runtime, declarations, manifest, README, or
+shipped skills.
+
+## Validation
+
+Run the JSX package tests, both typechecks, and build when authoring behavior changes. Run the SDK
+build and publication-shape checks afterward to verify that component JSDoc, images, opaque types,
+and renderer errors survive bundling.
+
+Customer-facing examples and the complete component reference live in `packages/sdk/README.md` so
+the independently published surface has one source of truth.

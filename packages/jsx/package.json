@@ -1,0 +1,72 @@
+{
+  "name": "@reintersect/jsx",
+  "version": "0.1.0",
+  "description": "Author validated Reintersect documents with automatic JSX.",
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.mts",
+      "import": "./dist/jsx-runtime.mjs"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx-dev-runtime.d.mts",
+      "import": "./dist/jsx-dev-runtime.mjs"
+    },
+    "./internal": {
+      "types": "./dist/internal/index.d.mts",
+      "import": "./dist/internal/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "test": "node scripts/verifyTsconfig.mjs && vitest run",
+    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
+  },
+  "keywords": [
+    "reintersect",
+    "documents",
+    "jsx",
+    "typescript"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/reintersect/reintersect.git",
+    "directory": "packages/jsx"
+  },
+  "homepage": "https://github.com/reintersect/reintersect/tree/dev/packages/jsx",
+  "bugs": {
+    "url": "https://github.com/reintersect/reintersect/issues"
+  },
+  "dependencies": {
+    "emoji-regex": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/language-service": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "effect": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

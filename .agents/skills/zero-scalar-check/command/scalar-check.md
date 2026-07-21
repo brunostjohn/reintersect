@@ -3,52 +3,34 @@ description: Audit and fix scalar usage in a Zero query
 agent: build
 ---
 
-Audit the Zero query specified by the argument and fix any incorrect `{ scalar: true }` usage.
+Audit the Zero query identified by `$ARGUMENTS` and fix incorrect `{ scalar: true }` options.
 
-**Query to audit:** `$ARGUMENTS`
+## Locate the query
 
-## Instructions
+- Resolve `module.queryName` under `packages/zero/src/queries`.
+- Treat an explicit file path as authoritative when it is inside `packages/zero/src`.
+- For a bare query name, search `packages/zero/src/queries` and report ambiguity instead of
+  guessing.
 
-1. **Parse the query name:**
-   - If format is `module.queryName` (e.g., `circles.myCircles`), find it in `apps/backend/src/queries/{module}.ts`
-   - If format is a file path with query name (e.g., `apps/backend/src/queries/circles.ts:myCircles`), use that directly
-   - If just a query name, search all query files in `apps/backend/src/queries/`
+## Prove each scalar claim
 
-2. **Find and read the query definition**
+Read `.agents/skills/zero-scalar-check/SKILL.md` first. For every `whereExists` or `exists` call:
 
-3. **For each `whereExists` or `exists` call in the query, determine if `{ scalar: true }` should be used:**
+1. Record fields supplied by the generated relationship in
+   `packages/database/generatedZero/schema.ts`.
+2. Record equality predicates supplied by the callback and any helper in
+   `packages/zero/src/helpers`.
+3. Match the combined fields to a primary key, `@unique`, or `@@unique` declaration under
+   `packages/database/prisma`.
+4. Treat every nested scalar option as a separate proof.
 
-   **MUST use `{ scalar: true }` when:**
-   - Filtering by primary key (`id`): `.where("id", "=", someId)`
-   - Using helpers that constrain by unique fields:
-     - `isMember(ctx)` - constrains by `id = ctx.memberId`
-     - `isUser(ctx)` - constrains by `id = ctx.userId`
-     - `isTeamMember(ctx)` - constrains by `memberId` (unique per team)
-     - `isAdminOrOwner(ctx)` - constrains by `id = ctx.memberId`
-     - `isActiveMemberByUserId(ctx)` - constrains by `userId + orgId` (unique)
-     - `hasAccess(ctx)` - uses `isTeamMember` internally
-     - `bySlug(ctx, slug)` - constrains by `slug + orgId` (unique)
-     - `inAccessibleTeam(ctx)` - uses `hasAccess` internally
-     - `inAccessiblePost(ctx)` - uses `inAccessibleTeam` internally
-   - One-to-one relationships (post->team, comment->post, member->user)
+Do not infer scalar safety from helper names, authenticated context, relationship names, seed data,
+or the mere presence of an ID-like field. A generated many-relation can be scalar for one callback
+when relation correlation plus explicit filters cover a unique key; a status or search predicate is
+not unique by itself.
 
-   **MUST NOT use `{ scalar: true }` when:**
-   - Using low-level helpers without unique constraints:
-     - `hasName` - only checks firstName/lastName != null
-     - `isActive` - only checks deactivated = false
-   - ILIKE/pattern searches (can match multiple rows)
-   - Inside `.related()` callbacks iterating over multiple rows
-   - Many-to-many relationships without pinning a unique ID
+## Report and fix
 
-4. **Report findings** in this format:
-   ```
-   ## Query: {module}.{queryName}
-   
-   | Line | Call | Has scalar? | Should have? | Action |
-   |------|------|-------------|--------------|--------|
-   | ... | ... | ... | ... | ... |
-   ```
-
-5. **Apply fixes** - For each call that needs `{ scalar: true }` added or removed, make the edit.
-
-6. **Verify** - After fixes, show the updated query code.
+Report the relation-supplied fields, callback-supplied fields, matching database constraint, current
+option, and required action for every candidate. Apply only mechanically proven additions or
+removals, then run the focused Zero test and typecheck for the changed query/helper.

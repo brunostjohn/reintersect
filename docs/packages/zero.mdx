@@ -29,7 +29,7 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `orgs`, `people`, `posts`, `replies`, `searches`, `notifications`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `developer`, `orgs`, `people`, `posts`, `replies`, `searches`, `notifications`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`) |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -41,6 +41,15 @@ The root entrypoint also carries the `declare module "@reintersect/database/zero
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
 - `@reintersect/tiptap` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` only inside its `svelte` entry (see the tiptap package page).
+
+### API-key settings data
+
+`developer.apiKeys` reads Better Auth's existing `apikey` table through Zero and scopes rows by the
+authenticated user. The dashboard strictly decodes member/access metadata, filters the active
+member, and copies only display fields into its table model; raw rows also contain stored key and
+rate-limit fields and must not be spread into components, logs, or telemetry. Create and revoke
+actions still use Better Auth, while the dashboard observes changes through Zero without manual
+refetch or cache invalidation.
 
 ## Build and typecheck
 

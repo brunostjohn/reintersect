@@ -1,0 +1,104 @@
+---
+title: "Reintersect SDK"
+description: "Use the customer API through an ergonomic async client or an optional Effect entrypoint."
+---
+
+`@reintersect/sdk` combines document JSX with typed customer API clients. It renders JSX locally,
+uploads embedded assets, removes untrusted resolved metadata, and submits a validated semantic
+document to Reintersect.
+
+## Install
+
+Most applications only install the self-contained async SDK:
+
+```sh
+pnpm add @reintersect/sdk
+```
+
+Applications using `@reintersect/sdk/effect` also install its optional peers:
+
+```sh
+pnpm add @reintersect/sdk @effect/platform effect
+```
+
+The document JSX implementation is bundled into the SDK and is not published as a separate
+customer package. Configure the automatic JSX transform with `jsxImportSource` set to
+`@reintersect/sdk`.
+
+## Async client
+
+The default entrypoint exposes `createReintersectClient`. The returned client owns one managed
+runtime, uses the configured or global Fetch implementation, and returns expected failures through
+a discriminated result.
+
+```tsx
+/** @jsxImportSource @reintersect/sdk */
+
+import { Bold, createReintersectClient } from "@reintersect/sdk";
+
+await using reintersect = createReintersectClient();
+
+const { data, error } = await reintersect.replies.create({
+  conversationId,
+  content: <>Hello <Bold>world</Bold>.</>,
+});
+```
+
+Success returns `{ data, error: null }`; modeled document, SDK, network, and API failures return
+`{ data: null, error }`. Caller cancellation and unexpected defects reject. Pass an `AbortSignal`
+in the second argument and call `close()` when `await using` is unavailable.
+
+## Effect client
+
+The Effect-native surface lives at `@reintersect/sdk/effect`. Its runtime externalizes `effect` and
+`@effect/platform` so applications use their own Effect instance.
+
+```ts
+import { Reintersect, ReintersectClient } from "@reintersect/sdk/effect";
+import { Effect } from "effect";
+
+const program = Effect.gen(function* () {
+  const reintersect = yield* Reintersect;
+
+  return yield* reintersect.circles.list({ limit: 50 });
+});
+
+const circles = await program.pipe(
+  Effect.provide(ReintersectClient.layerConfig()),
+  Effect.runPromise,
+);
+```
+
+Effect callers receive ordinary typed effects and use normal layers, schedules, tracing, error
+operators, and fiber interruption. `layer()` accepts plain configuration while `layerConfig()`
+keeps configuration in Effect.
+
+## Replies and documents
+
+Both clients expose the same resource namespaces. Reply create and update accept JSX or a typed
+semantic document. JSX supports inferred paragraphs by default; pass `{ strict: true }` as the
+second argument to require an explicit root and block structure. The async option lives beside
+`signal`; the Effect option contains only document controls.
+
+Source-backed `Image` and `File` elements are uploaded before the reply request. Existing
+`{ assetId }` elements are submitted without another upload. Circle mentions may use either a
+canonical ID or an exact slug; the backend resolves slug references and responses contain the
+canonical ID.
+
+## Pagination and errors
+
+List operations accept `{ cursor, limit }` and return `{ items, nextCursor }`. A cursor is the final
+row's database ID and belongs to the exact authorized collection that produced it.
+
+All modeled failures are direct semantic tagged errors. Async users switch on `error._tag`; Effect
+users recover specific failures with `Effect.catchTag`. Reads may use bounded automatic retries.
+Create, update, and upload make one request attempt.
+
+## Entrypoints
+
+| Entrypoint | Purpose |
+| --- | --- |
+| `@reintersect/sdk` | Self-contained async client, JSX, schemas, types, and semantic errors. |
+| `@reintersect/sdk/effect` | Effect-native client and shared public surface; uses optional Effect peers. |
+| `@reintersect/sdk/jsx-runtime` | Production automatic JSX runtime. |
+| `@reintersect/sdk/jsx-dev-runtime` | Development automatic JSX runtime. |

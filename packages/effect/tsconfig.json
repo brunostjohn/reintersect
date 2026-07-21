@@ -6,6 +6,11 @@
     "declarationMap": true,
     "rootDir": "src",
     "outDir": "dist",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
     "paths": {
       "@/*": ["./src/*"]
     }

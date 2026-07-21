@@ -1,0 +1,12 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Prefer immutable bindings in JavaScript and TypeScript. Svelte source files are exempt because
+// runes, state, and bindables may require reassignment.
+// Suppress per-line with: // biome-ignore plugin/no-let: <reason>
+
+JsVariableDeclaration() as $declaration where {
+  $filename <: not r".*\.svelte(?:\.ts)?$",
+  $declaration <: r"^let\s.*",
+  register_diagnostic(span=$declaration, message="Prefer const and immutable transformations. Use let only in Svelte state or bindable code.", severity="warn")
+}

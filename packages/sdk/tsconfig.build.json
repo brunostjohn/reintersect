@@ -1,0 +1,43 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "declarationMap": false,
+    "paths": {
+      "@/*": ["../jsx/src/*"],
+      "@api/*": ["../api/src/*"],
+      "@reintersect/api": ["../api/src/index.ts"],
+      "@reintersect/jsx": ["../jsx/src/index.ts"],
+      "@reintersect/jsx/internal": ["../jsx/src/internal/index.ts"],
+      "@reintersect/jsx/jsx-dev-runtime": ["../jsx/src/jsx-dev-runtime.ts"],
+      "@reintersect/jsx/jsx-runtime": ["../jsx/src/jsx-runtime.ts"],
+      "@reintersect/sdk": ["./src/index.ts"],
+      "@reintersect/sdk/effect": ["./src/effect.ts"],
+      "@reintersect/sdk/effect/jsx-dev-runtime": ["./src/effect-jsx-dev-runtime.ts"],
+      "@reintersect/sdk/effect/jsx-runtime": ["./src/effect-jsx-runtime.ts"],
+      "@reintersect/sdk/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],
+      "@reintersect/sdk/jsx-runtime": ["./src/jsx-runtime.ts"]
+    },
+    "rootDir": "..",
+    "sourceMap": false
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "../api/src/**/*.ts",
+    "../jsx/src/**/*.ts",
+    "../jsx/src/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".turbo",
+    "build",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "../api/src/**/*.test.ts",
+    "../jsx/src/**/*.test.ts",
+    "../jsx/src/**/*.test.tsx"
+  ],
+  "references": []
+}

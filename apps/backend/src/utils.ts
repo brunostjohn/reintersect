@@ -1,7 +1,7 @@
 import type { PersistedFile } from "@effect/platform/Multipart";
 import type { TenantTokenGeneratorOptions } from "meilisearch";
 import { createHmac } from "node:crypto";
-import { FileSystem } from "@effect/platform";
+import { type Headers as EffectHeaders, FileSystem, HttpServerRequest } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { type PrismaConnectionError, PrismaService } from "@reintersect/database";
 import {
@@ -147,4 +147,37 @@ export const generateMeilisearchToken = Effect.fn("utils.generateMeilisearchToke
         }),
       }),
   });
+});
+
+const effectHeadersToNormalHeaders = (headers: EffectHeaders.Headers | Headers) => {
+  if (headers instanceof Headers) {
+    return headers;
+  }
+
+  const record = headers as Record<string, string>;
+  const normalHeaders = new Headers(record);
+  return normalHeaders;
+};
+
+export const extractHeaders = Effect.fn("utils.extractHeaders")(function* (
+  headersMaybe?: EffectHeaders.Headers,
+) {
+  const req = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
+    Effect.andThen((r) =>
+      r.pipe(
+        Option.map(({ headers }) => ({ headers })),
+        Option.getOrElse(() => ({
+          headers: headersMaybe ? effectHeadersToNormalHeaders(headersMaybe) : null,
+        })),
+      ),
+    ),
+  );
+
+  const { headers } = req;
+
+  if (!headers) {
+    return yield* Effect.fail(new GenericError({ message: "Failed to get headers" }));
+  }
+
+  return effectHeadersToNormalHeaders(headers);
 });

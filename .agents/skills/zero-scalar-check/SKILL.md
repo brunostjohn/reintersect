@@ -1,226 +1,113 @@
 ---
 name: zero-scalar-check
-description: Audit Zero queries for correct scalar subquery usage. Use when reviewing queries, adding new whereExists/exists calls, or optimizing query performance. Checks that { scalar: true } is used where appropriate and not used where it would be incorrect.
-version: 1.0.0
+description: Audit Reintersect Zero scalar subqueries. Use when adding or reviewing scalar true on whereExists or exists, changing Prisma uniqueness, changing generated relationships, or investigating incorrect scalar query results.
 ---
 
-# Zero Scalar Subquery Audit
+# Zero Scalar Safety
 
-This skill audits Zero queries to ensure `{ scalar: true }` is used correctly on `whereExists` and `exists` calls.
+`{ scalar: true }` tells Zero that a correlated subquery can match at most one row. It is a performance claim, not an access-control feature. Prove the claim from relationship correlation and database uniqueness before adding it.
 
-## What Are Scalar Subqueries?
+## Sources of truth
 
-Scalar subqueries are a Zero performance optimization. Instead of a join at query time, Zero pre-resolves the subquery and rewrites it as a simple equality check. Add `{ scalar: true }` to `whereExists` or `exists` calls when the subquery is guaranteed to return **at most one row**.
+Inspect all of these for the relation under review:
 
-## When to Use This Skill
+1. The query or helper in `packages/zero/src/queries` or `packages/zero/src/helpers`.
+2. The generated `one(...)`/`many(...)` relationship in `packages/database/generatedZero/schema.ts`.
+3. Primary keys, `@unique`, and `@@unique` declarations in `packages/database/prisma/*.prisma`.
 
-- Reviewing new or existing Zero queries
-- Adding `whereExists` or `exists` calls to queries
-- Optimizing query performance
-- Auditing helpers in `apps/backend/src/zero/helpers/`
-- Auditing queries in `apps/backend/src/queries/`
+Do not infer uniqueness from naming, session context, expected seed data, or current production cardinality.
 
-## Rules for Scalar Subqueries
+## Proof procedure
 
-### MUST use `{ scalar: true }` when:
+For each scalar subquery:
 
-1. **Filtering by primary key (`id`):**
-   ```typescript
-   .whereExists("member", (q) => q.where("id", "=", memberId), { scalar: true })
-   ```
+1. Record the outer table and relationship.
+2. Record equality predicates contributed implicitly by the generated relationship.
+3. Add equality predicates applied by the helper or inline callback.
+4. Match the combined fields to a primary or unique key on the destination table.
+5. Confirm nullable fields or non-equality predicates do not weaken the proof.
+6. Repeat the proof independently for every nested `{ scalar: true }`.
 
-2. **Using helpers that constrain by unique fields:**
-   ```typescript
-   // isMember constrains by id = ctx.memberId (unique)
-   .whereExists("member", isMember(ctx), { scalar: true })
-   
-   // isUser constrains by id = ctx.userId (unique)
-   .whereExists("user", isUser(ctx), { scalar: true })
-   
-   // isTeamMember constrains by memberId (unique per team)
-   .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
-   ```
+A generated `one` relationship targeting a primary/unique key is scalar by construction. A generated `many` relationship may still be scalar for a particular callback when the correlation plus explicit filters cover a unique key.
 
-3. **Filtering by unique field combinations:**
-   ```typescript
-   // slug + orgId is unique for teams
-   .whereExists("team", bySlug(ctx, slug), { scalar: true })
-   
-   // userId + orgId is unique for members
-   .whereExists("member", isActiveMemberByUserId(ctx), { scalar: true })
-   ```
+## Safe many-relation example
 
-4. **One-to-one relationships:**
-   ```typescript
-   // A comment has exactly one post
-   .whereExists("post", inAccessibleTeam(ctx), { scalar: true })
-   
-   // A post has exactly one team
-   .whereExists("team", hasAccess(ctx), { scalar: true })
-   ```
+`Team.teamMembers` is generated as a `many` relationship correlated by `Team.id = TeamMember.teamId`. `isTeamMember(ctx)` adds `TeamMember.memberId = ctx.memberId`. Prisma declares `@@unique([teamId, memberId])`, so the combined predicate can match at most one row:
 
-### MUST NOT use `{ scalar: true }` when:
-
-1. **Low-level helpers without unique constraints:**
-   ```typescript
-   // hasName only checks firstName/lastName != null - many users match
-   .whereExists("user", hasName)  // NO scalar
-   
-   // isActive only checks deactivated = false - many members match
-   .whereExists("member", isActive)  // NO scalar
-   ```
-
-2. **ILIKE/pattern searches:**
-   ```typescript
-   // Search can match multiple rows
-   .whereExists("user", (q) => q.where("email", "ILIKE", `%${search}%`))  // NO scalar
-   ```
-
-3. **Inside `.related()` callbacks iterating over multiple rows:**
-   ```typescript
-   .related("teamMembers", (q) =>
-     q.whereExists("member", (mq) => mq.where("deactivated", "=", false))  // NO scalar - iterating
-   )
-   ```
-
-4. **Many-to-many relationships without pinning an ID:**
-   ```typescript
-   // A team can have many members
-   .whereExists("teamMembers", (q) => q.where("disabled", "=", false))  // NO scalar
-   ```
-
-## Audit Workflow
-
-### Step 1: Find all whereExists/exists calls
-
-Search the target files for `whereExists` and `exists` calls:
-
-```bash
-rg "whereExists|\.exists\(" apps/backend/src/zero/helpers apps/backend/src/queries --type ts
+```ts
+builder.team.whereExists("teamMembers", isTeamMember(ctx), { scalar: true });
 ```
 
-### Step 2: For each call, determine if scalar is appropriate
+The scalar proof is the composite unique key, not the fact that `memberId` came from authenticated context.
 
-Ask these questions:
+## Unsafe examples
 
-1. **Does the subquery filter by a unique field?**
-   - Primary key (`id`)
-   - Unique combination (`slug + orgId`, `userId + orgId`)
-   - If YES and subquery returns at most one row -> use `{ scalar: true }`
+This can match many rows because `teamId` plus `disabled` is not unique:
 
-2. **Is this a one-to-one relationship?**
-   - Post -> Team (a post has one team)
-   - Comment -> Post (a comment has one post)
-   - Member -> User (a member has one user)
-   - If YES -> use `{ scalar: true }`
-
-3. **Is this inside a `.related()` callback?**
-   - If iterating over unknown rows -> NO scalar
-
-4. **Does the helper use only non-unique constraints?**
-   - `hasName`: firstName/lastName != null
-   - `isActive`: deactivated = false
-   - These can match multiple rows -> NO scalar
-
-### Step 3: Create a report
-
-For each file, list:
-- Line number
-- The `whereExists`/`exists` call
-- Whether `{ scalar: true }` is present
-- Whether it SHOULD be present
-- Recommendation (add/remove/keep)
-
-### Step 4: Apply fixes
-
-For calls that need `{ scalar: true }` added:
-```typescript
-// Before
-.whereExists("member", isMember(ctx))
-
-// After
-.whereExists("member", isMember(ctx), { scalar: true })
+```ts
+builder.team.whereExists(
+  "teamMembers",
+  (query) => query.where("disabled", "=", false),
+  { scalar: true },
+);
 ```
 
-## Helper Reference
+Search, range, membership, and status predicates do not establish uniqueness by themselves:
 
-### Helpers that ALWAYS qualify for scalar (when used with whereExists):
-
-| Helper | Why |
-|--------|-----|
-| `isMember(ctx)` | Constrains by `id = ctx.memberId` |
-| `isUser(ctx)` | Constrains by `id = ctx.userId` |
-| `isTeamMember(ctx)` | Constrains by `memberId = ctx.memberId` |
-| `isAdminOrOwner(ctx)` | Constrains by `id = ctx.memberId` |
-| `isActiveMemberByUserId(ctx)` | Constrains by `userId + orgId` (unique) |
-| `hasAccess(ctx)` | Uses `isTeamMember` internally |
-| `bySlug(ctx, slug)` | Constrains by `slug + orgId` (unique) |
-| `inAccessibleTeam(ctx)` | Uses `hasAccess` internally |
-| `inAccessiblePost(ctx)` | Uses `inAccessibleTeam` internally |
-
-### Helpers that NEVER qualify for scalar:
-
-| Helper | Why |
-|--------|-----|
-| `hasName` | Only checks `firstName/lastName != null` |
-| `isActive` | Only checks `deactivated = false` |
-| `postReactions` | Used with `.related()`, not `whereExists` |
-| `commentReactions` | Used with `.related()`, not `whereExists` |
-
-### Helpers where it depends on usage:
-
-| Helper | Scalar when... |
-|--------|---------------|
-| `myPostSub(ctx)` | The internal `whereExists` uses scalar, but `myPostSub` itself is for `.related()` |
-| `myCommentSub(ctx)` | Same as above |
-
-## Example Audit Output
-
-```
-## apps/backend/src/zero/helpers/teamMember.ts
-
-| Line | Call | Has scalar? | Should have? | Action |
-|------|------|-------------|--------------|--------|
-| 31 | `.whereExists("member", isMember(ctx), { scalar: true })` | YES | YES | Keep |
-| 57 | `.whereExists("member", isActiveMemberByUserId(ctx))` | NO | YES | Add scalar |
-
-## apps/backend/src/queries/people.ts
-
-| Line | Call | Has scalar? | Should have? | Action |
-|------|------|-------------|--------------|--------|
-| 33 | `.whereExists("fromMember", isActive)` | NO | NO | Keep (isActive has no unique constraint) |
-| 109 | `.whereExists("user", isUser(ctx), { scalar: true })` | YES | YES | Keep |
+```ts
+query.whereExists("members", (member) => member.where("name", "ILIKE", `%${search}%`), {
+  scalar: true,
+});
 ```
 
-## Common Mistakes
+Remove `scalar: true` unless another equality predicate plus the relation correlation covers a declared unique key.
 
-1. **Forgetting scalar on helpers that use unique constraints:**
-   ```typescript
-   // WRONG
-   .whereExists("member", isMember(ctx))
-   
-   // CORRECT
-   .whereExists("member", isMember(ctx), { scalar: true })
-   ```
+## Nested queries
 
-2. **Adding scalar to low-level helpers:**
-   ```typescript
-   // WRONG - isActive doesn't constrain by unique field
-   .whereExists("member", isActive, { scalar: true })
-   
-   // CORRECT
-   .whereExists("member", isActive)
-   ```
+Scalar safety does not propagate inward or outward. Prove each option separately:
 
-3. **Adding scalar inside `.related()` iteration:**
-   ```typescript
-   // WRONG - we're iterating over multiple team members
-   .related("teamMembers", (q) =>
-     q.whereExists("member", (mq) => mq.where("deactivated", "=", false), { scalar: true })
-   )
-   
-   // CORRECT
-   .related("teamMembers", (q) =>
-     q.whereExists("member", (mq) => mq.where("deactivated", "=", false))
-   )
-   ```
+```ts
+builder.team.whereExists(
+  "teamMembers",
+  (teamMember) =>
+    teamMember
+      .where("memberId", "=", ctx.memberId)
+      .whereExists("member", (member) => member.where("id", "=", ctx.memberId), {
+        scalar: true,
+      }),
+  { scalar: true },
+);
+```
+
+- Inner proof: `Member.id` is the primary key.
+- Outer proof: relationship-supplied `teamId` plus filtered `memberId` matches `TeamMember`'s composite unique key.
+
+The same rules apply to `exists(...)` inside expression builders.
+
+## Audit workflow
+
+Find every declaration and inspect its callback, including helpers:
+
+```sh
+rg -n 'scalar:\s*true' packages/zero/src
+rg -n 'whereExists\(|exists\(' packages/zero/src/queries packages/zero/src/helpers
+rg -n '@@unique|@unique|@id' packages/database/prisma
+rg -n 'relationships\(|one\(|many\(' packages/database/generatedZero/schema.ts
+```
+
+For each hit, record a short proof such as:
+
+```text
+team.teamMembers -> relation supplies teamId; helper supplies memberId;
+TeamMember @@unique([teamId, memberId]); scalar safe.
+```
+
+If the proof depends on a helper, inspect the helper implementation rather than its name. If the proof depends on a schema change not yet generated, regenerate the Zero schema before accepting the optimization.
+
+## Tests and completion
+
+- Add a helper/query test with multiple destination rows so accidental first-row behavior cannot hide an unsafe claim.
+- Cover the matching identity and at least one non-matching identity.
+- Run `pnpm --filter @reintersect/zero test` and `pnpm --filter @reintersect/zero typecheck`.
+- Re-run the scalar search after changing relationships or unique constraints.
+- When uniqueness cannot be demonstrated mechanically, omit `{ scalar: true }`.

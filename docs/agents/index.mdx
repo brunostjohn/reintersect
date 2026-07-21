@@ -1,55 +1,59 @@
 ---
 title: "Agent-driven development"
-description: "How to use opencode, subagents, MCP servers, skills, and repository instructions safely in Reintersect."
+description: "How agents use repository instructions, skills, and independent review in Reintersect."
 ---
 
-Use agents to accelerate exploration, implementation, review, and operations. Agents are most useful when they preserve the repository's standards: small correct changes, verified behavior, current docs, and no undocumented architectural drift.
-
-The source of truth is still the codebase and the nearest `AGENTS.md`. Agent output is context, not authority. Verify before changing production paths.
+Agents accelerate exploration, implementation, review, and operations when they follow the same
+engineering constraints as a human contributor. The current codebase, the nearest `AGENTS.md`, and
+the matching project skill are the sources of truth.
 
 ## Default loop
 
 <Steps>
-  <Step title="Recall and read instructions">
-    Recall project memory, then read the relevant `AGENTS.md` files before touching code or docs.
+  <Step title="Read the instructions">
+    Read the root and nearest `AGENTS.md`, then load the skill matching the work before editing.
   </Step>
-  <Step title="Explore before editing">
-    Use targeted reads, `Grep`, `Glob`, and subagents before assuming names, routes, schemas, or package exports.
+  <Step title="Inspect current code">
+    Use targeted searches and reads to confirm paths, symbols, schemas, exports, and nearby patterns.
   </Step>
-  <Step title="Load the right skill">
-    Use repository skills for specialized work: Zero, Svelte, Effect, background jobs, notifications, MCP apps, Playwright, RivetKit, Graphite, Turborepo, Better Auth, Mintlify, and Expo.
-  </Step>
-  <Step title="Make the smallest correct change">
-    Prefer narrow edits over broad rewrites. Keep user changes intact, avoid compatibility code without a concrete need, and update docs in the same change when onboarding-relevant behavior changes.
+  <Step title="Make one coherent change">
+    Preserve unrelated work, avoid speculative compatibility, and keep production modules small and
+    composable.
   </Step>
   <Step title="Validate narrowly">
-    Run the smallest command that proves the change, then widen only when needed.
+    Start with the smallest relevant test, typecheck, build, or docs check, then widen for risk.
+  </Step>
+  <Step title="Review cross-cutting work">
+    Use an independent adversarial reviewer for a new package, service, public API, or change crossing
+    at least three architectural modules.
   </Step>
 </Steps>
 
-## When to use agents
+## Route work to skills
 
-| Situation | Use |
+| Area | Skills |
 | --- | --- |
-| You need to map an unfamiliar area | `Task` with the `explore` subagent |
-| You need current third-party docs | Context7 MCP, Expo MCP, Mintlify docs MCP, or Sentry docs MCP |
-| You need production data | Axiom MCP, Sentry MCP, Expo MCP, or Reintersect MCP |
-| You are editing Svelte | `svelte-code-writer` and `svelte5-best-practices` |
-| You are editing Zero code | `zero-queries`, `zero-mutations`, `zero-frontend`, or `zero-scalar-check` |
-| You are editing MCP server code | `mcp-apps-builder` before changing tools, resources, prompts, or widgets |
+| Effect | `effect-best-practices` |
+| Public API, document JSX, SDK, and customer handlers | `reintersect-api-sdk` |
+| Zero | `zero-queries`, `zero-mutations`, `zero-frontend`, `zero-scalar-check` |
+| Svelte | `svelte-code-writer`, `svelte5-best-practices` |
+| Background jobs | `background-jobs` |
+| Authentication | `better-auth-best-practices` and the relevant focused auth skill |
+| Testing | `running-tests`, `playwright-best-practices` |
+| Documentation | `mintlify` |
 
 ## Non-negotiables
 
-- Do not bypass `AGENTS.md` rules because an agent suggested otherwise.
-- Do not use shell tools for file reads, searches, or edits when specialized tools exist.
-- Do not overwrite user changes or revert unrelated work.
-- Do not add new patterns when an existing repo pattern fits.
-- Do not leave implementation details only in chat when they belong in `docs/`.
+- Preserve user changes and do not revert unrelated work.
+- Prefer Effect-native control flow, services, collections, schedules, and resource scopes.
+- Do not add compatibility behavior without evidence that a shipped consumer or stored value needs it.
+- Keep public errors semantic and safe rather than hiding them behind generic wrappers.
+- Update documentation when a change affects exports, architecture, workflows, validation, or onboarding.
+- Report the exact validation performed and any unresolved limitation.
 
 ## Related pages
 
-- `/agents/workflow`
-- `/agents/tools`
-- `/agents/code-attitudes`
-- `/agents/memory-and-agents-md`
-- `/reference/skills`
+- [Agent workflow](/agents/workflow)
+- [Agent tools](/agents/tools)
+- [Code attitudes](/agents/code-attitudes)
+- [Agent skills](/reference/skills)

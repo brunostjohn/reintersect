@@ -224,6 +224,7 @@ model SsoProvider {
 
 model Apikey {
   id                  String    @id @default(cuid())
+  configId            String    @default("default")
   name                String?
   start               String?
   prefix              String?
@@ -246,6 +247,7 @@ model Apikey {
   permissions         String?
   metadata            String?
 
+  @@index([configId])
   @@index([userId])
   @@index([key])
   @@map("apikey")

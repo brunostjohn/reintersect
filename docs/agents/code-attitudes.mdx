@@ -1,58 +1,77 @@
 ---
 title: "Code attitudes"
-description: "How agents should make code changes in this repository."
+description: "How agents should structure TypeScript, Effect, Svelte, Zero, and public API changes."
 ---
 
-The best agent change is usually the smallest correct change that matches the existing codebase.
+The best change is a small, complete one that reads like it belongs in the surrounding codebase.
 
-## General stance
+## Structure and TypeScript
 
-- Build context before editing.
-- Prefer existing helpers, services, components, and package entrypoints.
-- Keep changes focused on the user's goal.
-- Preserve user changes in the worktree.
-- Avoid compatibility shims unless persisted data, shipped behavior, external consumers, or explicit requirements justify them.
-
-## TypeScript
-
-- Named exports only, except approved config and route exceptions.
-- No enums. Use unions or `as const` objects.
-- Prefer `interface` for object shapes and `type` for unions, mapped types, intersections, primitives, and utility-composed types.
-- No inferrable type annotations.
-- No nested ternaries.
-- Use `node:` protocol for Node built-ins.
-- Await or return promises.
+- Use `const`; reserve `let` in Svelte for state and bindables that require reassignment.
+- Prefer immutable transforms and Effect collections over mutable accumulators and chained native
+  sorting and mapping.
+- Put reusable and service types in the nearest `types.ts`. A function-specific `Options` type may
+  live immediately above a non-service function.
+- Use a named options object for functions with three or more inputs.
+- Let TypeScript infer return types unless inference fails or a deliberate public boundary requires
+  one. Restructure before reaching for a cast.
+- Keep production files near 200 lines and decompose files above 250 lines. Generated files and tests
+  are exempt. Backend route modules may exceed the numeric gate when one static resource group stays
+  co-located and its handlers compose smaller operations instead of accumulating inline domain logic.
+- Prefer static, searchable definitions over dynamic registration when both express the same design.
+- Use named exports, unions instead of enums, `node:` built-ins, and no floating Promises.
+- A relative import may contain exactly one segment after `./`, such as `./types.ts` or a directory
+  index like `./errors`. Never use `../anything` or `./directory/file`; use a package export or
+  configured alias instead.
 
 ## Effect
 
-- Use `Effect.fn` with generator functions for Effectful code.
-- Define services with `Effect.Service` and compose dependencies through layers.
-- Use `Schema.TaggedError` for structured errors.
-- Use `Effect.tryPromise` or `Effect.try` around fallible external calls.
-- Use `Option.fromNullable` for null handling.
-- Add spans and span annotations when behavior is operationally important.
+- Model zero-argument workflows as `Effect.gen` values and parameterized operations as named
+  `Effect.fn` values.
+- Keep every `Effect.Service` options object inline at the class declaration; extract helpers, not
+  the service-construction Effect itself.
+- Yield services first inside the owning `Effect.gen` whenever possible, then inside a parameterized
+  `Effect.fn`. Service arguments are reserved for proven adapter contracts such as middleware.
+- Acquire services together, add a blank line, then yield operation effects.
+- Use Effect Platform services for filesystem, time, configuration, network, and persistence IO.
+- Scope acquired resources with `Effect.acquireRelease` or another scoped primitive.
+- Catch expected failures by exact tag. Avoid broad `catchAll` and `mapError` when cases have
+  different semantics.
+- Use `Option.fromNullable` for nullable database results and handle absence through tagged Effect
+  operators.
+- Use `Effect.if`, `Match`, `Array`, `Order`, `HashMap`, `HashSet`, and `pipe` instead of mutation and
+  nested imperative branching.
+- Retry with `Effect.retry` and a bounded, jittered `Schedule`; never implement retries manually.
+- Keep Promise code at genuine adapters and the public async client wrapper.
 
-## Svelte
+## Errors and public boundaries
 
-- Use Svelte 5 runes: `$state`, `$derived`, `$effect`, `$props`, and `$bindable`.
-- Prefer `$derived` over `$effect` for computed state.
-- Use `onclick`, not deprecated `on:click`.
-- Declare `interface Props` and destructure `$props()`.
-- Use snippets rather than slots for new composition.
-- Key every `{#each}` block.
-- Move complex state to class-based `.svelte.ts` stores when state grows.
+- Public and domain failures are direct semantic `Schema.TaggedError` values.
+- Runtime category schemas group leaf errors without wrapping them in a generic attribute or request
+  error.
+- Integration services may wrap a closed union of operation-specific infrastructure causes.
+- Public payloads contain only safe serializable fields, never private causes, secrets, binary data,
+  validators, or database details.
+- Unexpected defects remain defects.
 
-## Zero
+For `@reintersect/api`, `@reintersect/jsx`, and `@reintersect/sdk`, keep terminology
+editor-agnostic, use one static `HttpApiBuilder.group` per resource file, and keep the MVP free of
+idempotency headers or replay machinery. Automatic SDK retries apply only to reads.
 
-- Define backend queries with `defineQuery` and Effect Schema args.
-- Prefer helper callbacks from `apps/backend/src/zero/helpers` over repeated auth chains.
-- Use `{ scalar: true }` only when the subquery is guaranteed to return at most one row.
-- Register new query groups in `apps/backend/src/queries/index.ts`.
-- For mutators, keep client and server behavior aligned and schedule post-commit effects through the established deferred job pattern.
+## Svelte and Zero
 
-## Docs
+- Use Svelte 5 runes, snippets, event properties, keyed each blocks, and the required Svelte tooling.
+- Prefer `$derived` for computed state and `$effect` only for external synchronization.
+- Route dashboard reads through Zero instead of parallel HTTP fetching or manual cache invalidation.
+- Define Zero queries and mutators in `packages/zero`, bindings in `packages/zero-svelte`, and server
+  mutator implementations in the backend.
+- Do not accept caller identity or workspace scope in query args; Zero injects context.
+- Mark a subquery scalar only when schema and relation constraints prove at-most-one-row cardinality.
 
-- Update package pages when package exports change.
-- Update workflow and onboarding docs when commands, ports, validation, or release behavior changes.
-- Use "workspace" for user-visible organizations and "circle" for user-facing teams.
-- Use "team" only when documenting backend/database/package identifiers that use that name.
+## Compatibility and docs
+
+- Do not add aliases, legacy decoders, migrations, or fallbacks for unshipped behavior.
+- Compatibility needs evidence, an owner, a removal condition, and tests for canonical and legacy
+  paths.
+- Update docs and package references in the same change when architecture, public exports, workflows,
+  validation, or onboarding behavior changes.

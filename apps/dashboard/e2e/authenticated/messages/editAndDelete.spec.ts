@@ -14,11 +14,16 @@ test.describe("Editing messages", () => {
     await testUserPage.getByRole("button", { name: "Edit message" }).click();
     await expect(testUserPage.getByText(editHint)).toBeVisible();
 
-    await testUserPage.keyboard.press("ControlOrMeta+a");
+    const editor = testUserPage.locator("svelte=EditMessageEditor").getByRole("textbox");
+    await expect(editor).toBeVisible();
+    await editor.click();
+    await expect(editor).toBeFocused();
+    await editor.press("ControlOrMeta+a");
     const edited = `Edited msg ${shortId()}`;
-    await testUserPage.keyboard.press("Backspace");
-    await testUserPage.keyboard.type(edited);
-    await testUserPage.keyboard.press("Enter");
+    await editor.press("Backspace");
+    await editor.pressSequentially(edited);
+    await expect(editor).toContainText(edited);
+    await editor.press("Enter");
 
     await expect(testUserPage.getByText(edited)).toBeVisible();
     await expect(testUserPage.getByText("(edited)")).toBeVisible();
@@ -34,7 +39,11 @@ test.describe("Editing messages", () => {
     await testUserPage.getByRole("button", { name: "Edit message" }).click();
     await expect(testUserPage.getByText(editHint)).toBeVisible();
 
-    await testUserPage.keyboard.press("Escape");
+    const editor = testUserPage.locator("svelte=EditMessageEditor").getByRole("textbox");
+    await expect(editor).toBeVisible();
+    await editor.click();
+    await expect(editor).toBeFocused();
+    await editor.press("Escape");
 
     await expect(testUserPage.getByText(editHint)).not.toBeVisible();
     await expect(testUserPage.getByText(content)).toBeVisible();

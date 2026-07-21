@@ -1,341 +1,162 @@
 ---
 name: background-jobs
-description: Background job patterns for Reintersect using BullMQ and Effect-TS. Use when creating, modifying, or debugging background jobs, job scheduling, or the job worker system.
-version: 1.0.0
+description: Reintersect patterns for defining, registering, scheduling, running, retrying, and testing BullMQ jobs with Effect. Use for any change to apps/background-jobs or backend job scheduling.
 ---
 
-# Background Jobs Skill
+# Background Jobs
 
-This skill covers the background job system in Reintersect, built on BullMQ with Effect-TS integration.
+The worker lives in `apps/background-jobs`. It uses BullMQ only at the queue adapter and keeps job
+definitions, dependencies, retry policy, resource lifecycle, and tests Effect-native.
 
-## Architecture Overview
+## Read these sources first
 
-```
-apps/background-jobs/
-├── src/
-│   ├── index.ts                 # Main entry point, starts all workers
-│   ├── jobsList.ts              # Registry of all jobs
-│   ├── layers.ts                # MainLive layer with shared services
-│   ├── runtime.ts               # Effect ManagedRuntime
-│   │
-│   ├── jobs/                    # Job implementations
-│   │   ├── index.ts             # Re-exports all jobs
-│   │   ├── utils.ts             # Shared utilities
-│   │   └── *.ts                 # Individual job files
-│   │
-│   ├── lib/jobs/                # Job infrastructure
-│   │   ├── createJob.ts         # Core job factory
-│   │   └── types.ts             # TypeScript interfaces
-│   │
-│   └── exports/                 # Public API for backend
-│       └── services/
-│           └── backgroundJobs.ts # BackgroundJobs service
-```
+- `src/lib/jobs/createJob.ts` — job factory, worker stream, resource lifecycle, and defaults.
+- `src/lib/jobs/types.ts` — definition, payload, and scheduling types.
+- `src/lib/jobs/externalServiceResilience.ts` — shared external-service resilience policy.
+- `src/jobsList.ts` — complete registered job set.
+- `src/exports/services/backgroundJobs.ts` — backend scheduling capability.
+- `src/testFixtures/backgroundJobs.ts` — scheduling fixture and test layer.
 
-## Creating a Job
+Do not rely on an inventory copied into this skill when the source can answer the question.
 
-Jobs are defined using the `createJob` factory function.
+## Define and register a job
 
-### Basic Job Definition
-
-```typescript
-// apps/background-jobs/src/jobs/myJob.ts
+```ts
+import { PrismaService } from "@reintersect/database";
+import { MarketingService } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
-import { createJob } from "@/lib/jobs";
+import { createJob, withExternalServiceResilience } from "@/lib/jobs";
 
-export const MyJob = createJob({
-  id: "my-job",  // Unique identifier, kebab-case
-  payload: Schema.Struct({
-    userId: Schema.String,
-    action: Schema.String,
-  }),
-  run: Effect.fn("MyJob.run")(function* ({ userId, action }) {
-    // Access services
+export const RecordUserSignupInMarketing = createJob({
+  id: "record-user-signup-in-marketing",
+  payload: Schema.Struct({ userId: Schema.String }),
+  run: Effect.fn("RecordUserSignupInMarketingJob.run")(function* ({ userId }) {
     const db = yield* PrismaService;
-    
-    // Add observability
-    yield* Effect.annotateCurrentSpan({ userId, action });
-    yield* Effect.log(`Processing job for user ${userId}`);
-    
-    // Business logic
-    yield* db.user.update({
-      where: { id: userId },
-      data: { lastAction: action },
-    });
+    const marketing = yield* MarketingService;
+
+    const user = yield* db.user.findUniqueOrThrow({ where: { id: userId } });
+    yield* marketing.onboardUser({ user }).pipe(
+      withExternalServiceResilience("Failed to record user signup", { userId }),
+    );
   }),
 });
 ```
 
-### Job with Retry Logic
+Then export the definition from `src/jobs/index.ts` and add it to `src/jobsList.ts`. An unregistered
+job has no worker or typed scheduling route.
 
-```typescript
-import { Duration, Effect, Schedule, Schema } from "effect";
-import { Resend } from "@reintersect/effect/services";
-import { createJob } from "@/lib/jobs";
+Rules:
 
-export const SendVerificationOTP = createJob({
-  id: "send-verification-otp",
-  payload: Schema.Struct({
-    email: Schema.String,
-    otp: Schema.String,
-  }),
-  run: Effect.fn("SendVerificationOTPJob.run")(function* ({ email, otp }) {
-    const resend = yield* Resend;
+- Job IDs are stable kebab-case literals; exports are PascalCase and files are camelCase.
+- Payloads are strict, minimal `Schema.Struct` values containing identifiers and required input,
+  not entire ORM records or arbitrary objects.
+- Put types in the nearest `types.ts` unless an `Options` type belongs directly above one
+  non-service function.
+- Define `run` with a named `Effect.fn`; use a generator only when sequencing Effects.
+- Acquire services first, leave a blank line, then run the job workflow.
+- Use `Effect.forEach`, `Effect.all`, Effect collections, `Match`, and `Option`; avoid mutable
+  accumulators and nested Promise loops.
+- Never include credentials, one-time codes, document bodies, signed URLs, or binary data in logs,
+  span attributes, or job names.
 
-    yield* Effect.annotateCurrentSpan({ email, otp });
-    yield* Effect.log(`Sending verification OTP to ${email}`, { email, otp });
+## Failure and retry semantics
 
-    yield* resend.emails
-      .send({
-        from: "Reintersect <hello@reintersect.com>",
-        to: email,
-        subject: `Your login code for Reintersect is ${otp}.`,
-        react: createLoginCodeEmail({ validationCode: otp }),
-      })
-      .pipe(
-        Effect.retry(Schedule.exponential(1000)),  // Exponential backoff
-        Effect.timeout(Duration.seconds(20)),       // 20 second timeout
-        Effect.onError((error) =>
-          Effect.logError(`Failed to send OTP to ${email}`, { cause: error }),
-        ),
-      );
-  }),
-});
-```
+A failed job Effect must escape the worker processor so BullMQ records the attempt and applies its
+configured retry policy. Logging is observation, not recovery:
 
-### Job with Mutation ID (Zero Integration)
-
-Jobs can receive a `mutationId` from Zero transactions for coordination:
-
-```typescript
-export const CreateAISummaryAndNotify = createJob({
-  id: "create-ai-summary-and-notify",
-  payload: Schema.Struct({
-    teamId: Schema.String,
-    postId: Schema.String,
-    userId: Schema.String,
-    orgId: Schema.String,
-  }),
-  run: Effect.fn("CreateAISummaryAndNotify.run")(function* (
-    { teamId, postId, userId, orgId },
-    mutationId,  // Optional mutation ID from Zero
-  ) {
-    // Wait for the mutation to be visible if mutationId provided
-    if (Option.isSome(mutationId)) {
-      yield* awaitMutation(mutationId.value);
-    }
-    
-    // Process the job
-    // ...
-  }),
-});
-```
-
-## Registering Jobs
-
-Add new jobs to `apps/background-jobs/src/jobsList.ts`:
-
-```typescript
-import {
-  AddCommentToMeilisearch,
-  CreateAISummaryAndNotify,
-  MyNewJob,  // Add import
-  SendVerificationOTP,
-} from "./jobs";
-
-export const jobs = [
-  AddCommentToMeilisearch,
-  CreateAISummaryAndNotify,
-  MyNewJob,  // Add to array
-  SendVerificationOTP,
-] as const;
-
-export type Jobs = (typeof jobs)[number];
-export type JobLayers = Jobs["layer"];
-export type JobIds = Jobs["id"];
-```
-
-## Scheduling Jobs (from Backend)
-
-Use the `BackgroundJobs` service to schedule jobs from the backend:
-
-```typescript
-// In a server mutator or API handler
-import { BackgroundJobs } from "@reintersect/background-jobs";
-
-const createPost = defineServerEffectMutator(
-  Schema.Struct({ id: Schema.String, teamId: Schema.String }),
-  Effect.fn("post.create.server")(function* ({ args, ctx }) {
-    const schedule = yield* BackgroundJobs;
-    
-    // Create the post first
-    const tx = yield* TransactionService;
-    yield* tx.mutate.post.insert({ /* ... */ });
-    
-    // Schedule background job
-    yield* schedule("create-ai-summary-and-notify", {
-      payload: {
-        teamId: args.teamId,
-        postId: args.id,
-        userId: ctx.userId,
-        orgId: ctx.orgId,
-      },
-      idempotencyKey: args.id,  // Prevents duplicate jobs
-    });
-  }),
+```ts
+yield* run(payload, mutationId).pipe(
+  Effect.tapError((error) => Effect.logError("Job failed", { cause: error, jobId: job.id })),
+  Effect.withSpan(`worker.${definitionId}.run`),
 );
 ```
 
-### Schedule Options
+Do not end a worker-wide `catchAll` with `Effect.void` for a failure BullMQ must see. A deliberately
+best-effort side effect needs a narrowly named log-and-ignore helper at that side-effect boundary,
+not a catch around the whole job.
 
-```typescript
-yield* schedule("job-id", {
-  payload: { /* job-specific data */ },
-  idempotencyKey: uniqueId,  // Optional: prevents duplicates
-  delay: 5000,               // Optional: delay in ms
-  priority: 1,               // Optional: job priority
+Use `withExternalServiceResilience` for supported external integrations instead of rebuilding
+retry loops in each job. The shared policy must remain:
+
+- limited to classified transient failures;
+- explicitly bounded by attempts or elapsed time;
+- jittered;
+- interruptible;
+- observable without logging sensitive payloads;
+- failure-preserving after the final attempt.
+
+Do not stack an internal service schedule and BullMQ attempts without an explicit total-attempt
+budget. Customer API create, update, and upload requests remain single-attempt by default; queue
+retry behavior does not change that public contract.
+
+## Worker lifecycle and concurrency
+
+`createJob.ts` owns `Worker` construction through an Effect stream and `Effect.acquireRelease`.
+Keep acquisition, close, tracing callbacks, and interruption in that adapter. A raw Promise is
+appropriate only where BullMQ or tracing requires one; do not move job logic out of Effect.
+
+The current worker default is `concurrency: 10` in `createJob.ts`. Override it on a definition only
+with evidence from service limits, resource pressure, ordering, or measurements. Preserve semantic
+ordering before parallelizing nested work.
+
+BullMQ `jobId` can suppress a duplicate while that identifier remains represented in the queue. It
+does not provide exactly-once execution: delivery may repeat after crashes or retries. Handlers
+must tolerate at-least-once delivery through natural database constraints, transactional state
+transitions, or operation-specific checks.
+
+## Schedule from backend code
+
+Acquire `BackgroundJobs` and schedule a registered literal ID with its inferred payload:
+
+```ts
+const backgroundJobs = yield* BackgroundJobs;
+
+yield* backgroundJobs("record-user-signup-in-marketing", {
+  payload: { userId },
 });
 ```
 
-## Job Payload Schema Patterns
+- Schedule after the required durable state exists, or use the established Zero mutation bridge
+  when visibility depends on the current transaction.
+- Preserve causality: do not run dependent side effects concurrently merely because they are slow.
+- Use stable job IDs for queue deduplication only when the operation defines a stable logical key.
+- Do not claim queue deduplication makes the underlying side effect exactly once.
 
-### Required Fields
+## Test jobs and scheduling
 
-```typescript
-payload: Schema.Struct({
-  userId: Schema.String,
-  email: Schema.String,
-})
-```
+Use `@effect/vitest`. For backend scheduling tests, provide `BackgroundJobsTestLayer`, acquire
+`BackgroundJobsTest`, and inspect `getScheduledJobs`:
 
-### Optional Fields
+```ts
+it.effect("schedules the refresh", () =>
+  Effect.gen(function* () {
+    const scheduled = yield* BackgroundJobsTest;
 
-```typescript
-payload: Schema.Struct({
-  userId: Schema.String,
-  metadata: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
-})
-```
+    yield* changeThatSchedulesTheJob;
+    const jobs = yield* scheduled.getScheduledJobs;
 
-### Union Types
-
-```typescript
-payload: Schema.Struct({
-  action: Schema.Union(
-    Schema.Literal("create"),
-    Schema.Literal("update"),
-    Schema.Literal("delete"),
-  ),
-  resourceId: Schema.String,
-})
-```
-
-## Available Services in Jobs
-
-Jobs have access to services from `MainLive`:
-
-| Service | Import | Usage |
-|---------|--------|-------|
-| `PrismaService` | `@reintersect/database` | Database operations |
-| `RedisClientService` | `@reintersect/effect` | Redis operations |
-| `Resend` | `@reintersect/effect/services` | Email sending |
-| `S3` | `@reintersect/effect/services` | File storage |
-| `Meilisearch` | `@reintersect/effect/services` | Search indexing |
-| `Stripe` | `@reintersect/effect/services` | Payment processing |
-
-## Utilities
-
-### awaitMutation
-
-Wait for a Zero mutation to be visible before processing:
-
-```typescript
-import { awaitMutation } from "@/jobs/utils";
-
-// In a job's run function
-if (Option.isSome(mutationId)) {
-  yield* awaitMutation(mutationId.value);
-}
-```
-
-## BullMQ Configuration
-
-Jobs use these default BullMQ settings:
-
-```typescript
-{
-  connection: redisClient.getConnection,
-  removeOnComplete: { count: 1000 },  // Keep last 1000 completed
-  removeOnFail: { count: 5000 },      // Keep last 5000 failed
-  concurrency: 50,                     // 50 concurrent jobs per worker
-}
-```
-
-## Job Data Envelope
-
-Jobs receive data wrapped in a `WorkerData` envelope:
-
-```typescript
-interface WorkerData<Fields> {
-  payload: Schema.Schema.Type<Schema.Struct<Fields>>;
-  id: string;              // Unique job instance ID
-  timestamp: number;       // Enqueue timestamp
-  sentryTrace: string;     // Distributed tracing
-  sentryBaggage: string;   // Tracing baggage
-  jobId: string;           // Job definition ID
-  mutationId?: string;     // Optional Zero mutation ID
-}
-```
-
-## Testing Jobs
-
-Use the test layer from `@reintersect/background-jobs/test`:
-
-```typescript
-import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
-
-describe("post creation", () => {
-  it.effect("schedules AI summary job", Effect.fn(function* () {
-    const scheduledJobs: ScheduledJob[] = [];
-    
-    // Run mutation with test layer
-    yield* createPost({ /* args */ }).pipe(
-      Effect.provide(BackgroundJobsTest.layer({
-        getScheduledJobs: Effect.sync(() => scheduledJobs),
-      })),
-    );
-    
-    // Assert job was scheduled
-    expect(scheduledJobs).toContainEqual(
+    expect(jobs).toContainEqual(
       expect.objectContaining({
-        jobId: "create-ai-summary-and-notify",
-        payload: expect.objectContaining({ postId: "..." }),
+        jobId: "record-user-signup-in-marketing",
+        payload: { userId },
       }),
     );
-  }));
-});
+  }).pipe(Effect.provide(BackgroundJobsTestLayer)),
+);
 ```
 
-## Naming Conventions
+For worker behavior, test payload decode failures, modeled run failures, final failure propagation,
+retry bounds, interruption, cleanup, and successful completion. Use fixture layers for external
+services; never call real email, storage, search, billing, or analytics systems in unit tests.
 
-| Entity | Convention | Example |
-|--------|------------|---------|
-| Job ID | `kebab-case` | `"send-verification-otp"` |
-| Job export | `PascalCase` | `SendVerificationOTP` |
-| Effect span | `PascalCase` + `.run` | `"SendVerificationOTPJob.run"` |
-| File name | `camelCase.ts` | `sendVerificationOTP.ts` |
-| Queue name | Auto-generated | `"background-jobs#job-{send-verification-otp}"` |
+## Completion checklist
 
-## File Locations
-
-| Purpose | Path |
-|---------|------|
-| Job definitions | `apps/background-jobs/src/jobs/*.ts` |
-| Job factory | `apps/background-jobs/src/lib/jobs/createJob.ts` |
-| Job registry | `apps/background-jobs/src/jobsList.ts` |
-| BackgroundJobs service | `apps/background-jobs/src/exports/services/backgroundJobs.ts` |
-| Test fixtures | `apps/background-jobs/src/testFixtures/backgroundJobs.ts` |
-| Main layers | `apps/background-jobs/src/layers.ts` |
-| Entry point | `apps/background-jobs/src/index.ts` |
+- Definition exported and registered exactly once.
+- Payload is strict and minimal.
+- Effect remains intact until the BullMQ callback.
+- Resources are scoped and worker close is guaranteed.
+- Final failures escape to BullMQ.
+- Retry policy is centralized, transient-only, bounded, and jittered.
+- Logs and spans contain safe identifiers only.
+- Concurrency preserves semantics and external limits.
+- Scheduling and worker failure behavior have focused tests.

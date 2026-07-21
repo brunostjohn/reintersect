@@ -1,5 +1,6 @@
 import type { Component } from "svelte";
 import CreditCard from "@lucide/svelte/icons/credit-card";
+import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
 import Settings from "@lucide/svelte/icons/settings";
 import User from "@lucide/svelte/icons/user";
@@ -87,6 +88,18 @@ export const getSettingsNavigation = ({
             },
           ]
         : []),
+    ],
+  },
+  {
+    id: "developer",
+    name: "Developer",
+    subsections: [
+      {
+        id: "api-keys",
+        name: "API Keys",
+        icon: Key,
+        href: "/settings/developer/api-keys",
+      },
     ],
   },
 ];

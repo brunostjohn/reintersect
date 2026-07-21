@@ -1,0 +1,25 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "dist",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
+    "rootDir": "src",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@api/*": ["./src/*"],
+      "@reintersect/api": ["./src/index.ts"],
+      "@reintersect/api/errors": ["./src/errors.ts"],
+      "@reintersect/api/schemas": ["./src/schemas/index.ts"],
+      "@reintersect/api/server": ["./src/server.ts"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
+}

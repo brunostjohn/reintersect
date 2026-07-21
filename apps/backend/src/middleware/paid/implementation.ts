@@ -1,7 +1,12 @@
 import type { Headers as EffectHeaders } from "@effect/platform";
 import { KeyValueStore } from "@effect/platform";
 import { and, desc, eq, gt, inArray, or, Subscription, sql } from "@reintersect/database/drizzle";
-import { Drizzle, type DrizzleService, RedisClientService } from "@reintersect/effect/services";
+import {
+  Drizzle,
+  type DrizzleService,
+  makeRedisKeyValueStoreKey,
+  RedisClientService,
+} from "@reintersect/effect/services";
 import { Duration, Effect, Layer, Option, Schema } from "effect";
 import { DbError, UnauthorizedError, UnpaidError } from "@/errors";
 import { AuthMiddlewareImpl } from "@/middleware/auth/implementation";
@@ -82,7 +87,11 @@ export const PaidMiddlewareImpl = (
           Option.match({
             onNone: () => Effect.void,
             onSome: (expire) =>
-              redis.set(paidCacheKey(org.id), JSON.stringify({ paid: true }), { expire }),
+              redis.set(
+                makeRedisKeyValueStoreKey(paidCacheKey(org.id)),
+                JSON.stringify({ paid: true }),
+                { expire },
+              ),
           }),
         );
       }

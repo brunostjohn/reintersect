@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
 import { builder } from "@/builder";
 import { defineEffectMutator } from "@/effect/client";
 import { AlreadyExistsException } from "@/effect/errors";
@@ -11,6 +11,7 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
   orgId: string,
 ) {
   const tx = yield* TransactionService;
+  const now = yield* Clock.currentTimeMillis;
 
   const activeOrgMembers = yield* tx.run(
     builder.member.where("organizationId", "=", orgId).where("deactivated", "=", false),
@@ -18,27 +19,31 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
 
   const existingTeamMembers = yield* tx.run(builder.teamMember.where("teamId", "=", teamId));
 
-  const existingByMemberId = new Map(existingTeamMembers.map((tm) => [tm.memberId, tm]));
+  const existingByMemberId = pipe(
+    existingTeamMembers,
+    Array.map((teamMember) => [teamMember.memberId, teamMember] as const),
+    HashMap.fromIterable,
+  );
 
   const toReactivate = pipe(
     activeOrgMembers,
-    Array.filterMap((m) => {
-      const existing = existingByMemberId.get(m.id);
-      if (existing?.disabled) {
-        return Option.some({
-          id: existing.id,
+    Array.filterMap((m) =>
+      pipe(
+        HashMap.get(existingByMemberId, m.id),
+        Option.filter(({ disabled }) => disabled),
+        Option.map(({ id }) => ({
+          id,
           disabled: false,
           subscribed: true,
-          updatedAt: Date.now(),
-        });
-      }
-      return Option.none();
-    }),
+          updatedAt: now,
+        })),
+      ),
+    ),
   );
 
   const toInsert = pipe(
     activeOrgMembers,
-    Array.filter((m) => !existingByMemberId.has(m.id)),
+    Array.filter((m) => !HashMap.has(existingByMemberId, m.id)),
     Array.map((m) => ({
       id: createId(),
       memberId: m.id,
@@ -46,18 +51,17 @@ const provisionTeamMembersForEveryone = Effect.fn("provisionTeamMembersForEveryo
       disabled: false,
       role: "member" as const,
       subscribed: true,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
     })),
   );
 
-  if (toReactivate.length > 0) {
-    yield* tx.mutate.teamMember.updateMany(toReactivate);
-  }
-
-  if (toInsert.length > 0) {
-    yield* tx.mutate.teamMember.insertMany(toInsert);
-  }
+  yield* tx.mutate.teamMember
+    .updateMany(toReactivate)
+    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(toReactivate)));
+  yield* tx.mutate.teamMember
+    .insertMany(toInsert)
+    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(toInsert)));
 });
 
 export const teamClientMutators = {
@@ -79,18 +83,17 @@ export const teamClientMutators = {
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
       const existingTeam = yield* tx
         .run(builder.team.where("slug", "=", slug).where("orgId", "=", orgId).one())
         .pipe(Effect.map(Option.fromNullable));
 
-      if (existingTeam.pipe(Option.isSome)) {
-        return yield* Effect.fail(
-          new AlreadyExistsException({
-            message: "Team with this slug already exists",
-            entityName: "team",
-          }),
-        );
-      }
+      yield* Effect.fail(
+        new AlreadyExistsException({
+          message: "Team with this slug already exists",
+          entityName: "team",
+        }),
+      ).pipe(Effect.when(() => Option.isSome(existingTeam)));
 
       yield* tx.mutate.team.insert({
         id: teamId,
@@ -108,13 +111,13 @@ export const teamClientMutators = {
         role: "owner",
         disabled: false,
         subscribed: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+        createdAt: now,
+        updatedAt: now,
       });
 
-      if (visibility === "public") {
-        yield* provisionTeamMembersForEveryone(teamId, orgId);
-      }
+      yield* provisionTeamMembersForEveryone(teamId, orgId).pipe(
+        Effect.when(() => visibility === "public"),
+      );
     }),
   ),
   delete: defineEffectMutator(
@@ -152,6 +155,7 @@ export const teamClientMutators = {
       ctx: { memberId },
     }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx
         .run(
@@ -183,7 +187,7 @@ export const teamClientMutators = {
             id,
             disabled: true,
             subscribed: false,
-            updatedAt: Date.now(),
+            updatedAt: now,
           })),
         ),
       );
@@ -203,6 +207,7 @@ export const teamClientMutators = {
       ctx: { memberId, orgId },
     }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       yield* tx
         .run(

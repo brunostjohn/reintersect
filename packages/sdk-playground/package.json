@@ -1,0 +1,37 @@
+{
+  "name": "@reintersect/sdk-playground",
+  "version": "0.0.0",
+  "description": "Private playground for exercising the Reintersect SDK clients.",
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "codegen": "pnpm run typecheck:ci",
+    "effect": "bun run src/effect.tsx",
+    "effect:watch": "bun --watch run src/effect.tsx",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "promise": "bun run src/promise.tsx",
+    "promise:watch": "bun --watch run src/promise.tsx",
+    "test": "vitest run --config vitest.config.ts",
+    "test:ci": "vitest run --config vitest.config.ts",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@effect/platform": "catalog:",
+    "@reintersect/sdk": "workspace:*",
+    "effect": "catalog:",
+    "@effect/platform-bun": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/language-service": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
+    "bun-types": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

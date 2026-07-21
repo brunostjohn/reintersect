@@ -1,67 +1,33 @@
 import type {
   DefaultContext,
   DefaultWrappedTransaction,
-  MutatorDefinition,
   ReadonlyJSONValue,
 } from "@reintersect/database/zero";
-import type { MutatorDefinitionEffect } from "@reintersect/zero/effect/client";
-import type { Failure } from "effect/Exit";
+import type { RunServerMutatorOptions, ServerZeroMutator } from "@reintersect/zero/server";
+import { ServerZero } from "@reintersect/zero/server";
 import { Effect } from "effect";
-import { assert } from "vitest";
-import { ZeroPgLiteTestService } from "./db";
 
 export const runMutator = Effect.fn("runMutator")(function* <
-  TContext = DefaultContext,
-  TInput extends ReadonlyJSONValue | undefined = undefined,
-  TOutput extends ReadonlyJSONValue | undefined = TInput,
-  TWrappedTransaction = DefaultWrappedTransaction,
+  Context = DefaultContext,
+  Input extends ReadonlyJSONValue | undefined = undefined,
+  Output extends ReadonlyJSONValue | undefined = Input,
+  WrappedTransaction = DefaultWrappedTransaction,
   Success = void,
-  Errors = never,
+  Error = never,
   Requirements = void,
 >(
-  mutator: MutatorDefinition<TInput, TOutput, TContext, TWrappedTransaction> & {
-    effect: MutatorDefinitionEffect<TOutput, TContext, Success, Errors, Requirements>;
-  },
-  { args, ctx }: { args: TOutput; ctx: TContext },
+  mutator: ServerZeroMutator<
+    Context,
+    Input,
+    Output,
+    WrappedTransaction,
+    Success,
+    Error,
+    Requirements
+  >,
+  options: RunServerMutatorOptions<Output, Context>,
 ) {
-  const { db } = yield* ZeroPgLiteTestService;
-  const context = yield* Effect.context<any>();
+  const zero = yield* ServerZero;
 
-  yield* Effect.tryPromise({
-    catch: (error) => {
-      assert(error instanceof Error, "Error is not an instance of Error");
-      assert(error.cause, "Error has no cause");
-
-      const causeMaybe = error.cause as unknown;
-      assert(
-        typeof causeMaybe === "object" &&
-          causeMaybe !== null &&
-          "_tag" in causeMaybe &&
-          causeMaybe._tag === "Failure",
-        "Cause is not a Failure - Implement your error's type here for this to work",
-      );
-
-      const cause = causeMaybe as Failure<undefined, Errors>;
-      const causeFailure =
-        typeof cause.cause === "object" &&
-        cause.cause !== null &&
-        "_tag" in cause.cause &&
-        cause.cause._tag === "Fail";
-      if (!causeFailure)
-        console.log("CAUSE IS NOT A FAILURE, TEST BROKEN", error, JSON.stringify(cause, null, 2));
-
-      assert(
-        typeof cause.cause === "object" &&
-          cause.cause !== null &&
-          "_tag" in cause.cause &&
-          cause.cause._tag === "Fail",
-        "Cause is not a Failure",
-      );
-
-      return cause.cause.error as Errors;
-    },
-    try: async () =>
-      // @ts-expect-error - this is valid even if it doesn't look like it
-      await db.transaction(async (tx) => await mutator.fn({ args, ctx, tx }, context)),
-  });
+  return yield* zero.runMutator(mutator, options);
 });

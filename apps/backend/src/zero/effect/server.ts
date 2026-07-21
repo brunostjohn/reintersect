@@ -13,12 +13,12 @@ import type {
   MutatorDefinitionFunction,
   MutatorDefinitionTypes,
 } from "@reintersect/database/zero/internals";
+import type { ServerZeroMutatorRuntime } from "@reintersect/zero/server";
 import {
   createTransactionLayer,
   type TransactionService,
 } from "@reintersect/effect/clientServices";
-import { type Context, Effect, Schema as EffectSchema, Layer } from "effect";
-import { MockConfigProvider } from "@/__test__";
+import { Effect, Schema as EffectSchema, Layer } from "effect";
 import { type LayersProvidedByMainLive, ReintersectRuntime } from "@/effects";
 
 export type ServerMutatorDefinitionEffect<
@@ -28,14 +28,11 @@ export type ServerMutatorDefinitionEffect<
   Success,
   Errors,
   Requirements,
-> = (
-  // biome-ignore lint/plugin/no-inline-object-types: public mutator callback options shape
-  options: {
-    args: TOutput;
-    /** this is an ugly fix and needs to go */
-    ctx: DefaultContext;
-  },
-) => Effect.Effect<Success, Errors, Requirements>;
+> = (options: {
+  args: TOutput;
+  /** this is an ugly fix and needs to go */
+  ctx: DefaultContext;
+}) => Effect.Effect<Success, Errors, Requirements>;
 
 export const defineServerEffectMutator = <
   TInput extends ReadonlyJSONValue | undefined = undefined,
@@ -65,7 +62,7 @@ export const defineServerEffectMutator = <
     // Transaction<TSchema, TWrappedTransaction>,
     Success,
     Errors,
-    Requirements
+    Exclude<Requirements, TransactionService>
   >;
 } => {
   const decode = EffectSchema.decodeUnknown(validator);
@@ -81,13 +78,13 @@ export const defineServerEffectMutator = <
       ctx: TContext;
       tx: Transaction<TSchema, TWrappedTransaction>;
     },
-    context?: Context.Context<unknown>,
+    runtime?: ServerZeroMutatorRuntime<unknown>,
   ) => {
-    const altRunnable = context
+    const altRunnable = runtime?.context
       ? decode(options.args).pipe(
           Effect.flatMap((args) => mutator({ args, ctx: options.ctx as DefaultContext })),
           Effect.provide(createTransactionLayer(options.tx as unknown as Transaction<LiveSchema>)),
-          Effect.provide(context),
+          Effect.provide(runtime.context),
           Effect.scoped,
           Effect.annotateLogs({
             mutationID: options.tx.mutationID,
@@ -108,7 +105,6 @@ export const defineServerEffectMutator = <
               ...options.ctx,
             }),
           ),
-          Effect.withConfigProvider(MockConfigProvider),
         )
       : undefined;
     const runnable = decode(options.args).pipe(
@@ -138,20 +134,19 @@ export const defineServerEffectMutator = <
       ),
     );
 
-    const altWrapped = altRunnable
-      ? Effect.withConfigProvider(MockConfigProvider)(altRunnable)
-      : undefined;
-
-    const finalRunnable =
-      altRunnable && altWrapped ? altWrapped : (runnable as Effect.Effect<Success, Errors, never>);
-    const finalRuntime = altRunnable && altWrapped ? Effect : ReintersectRuntime;
+    const finalRunnable = altRunnable ?? (runnable as Effect.Effect<Success, Errors, never>);
+    const finalRuntime = altRunnable ? Effect : ReintersectRuntime;
     const result = await finalRuntime.runPromiseExit(
       Effect.gen(function* () {
         yield* Effect.logDebug(
-          `running server mutator ${mutator.name} with altRunnable ${altRunnable ? "true" : "false"} and altWrapped ${altWrapped ? "true" : "false"}`,
+          `running server mutator ${mutator.name} with caller runtime ${altRunnable ? "true" : "false"}`,
         );
         return yield* finalRunnable;
-      }),
+      }).pipe(
+        runtime
+          ? (effect) => Effect.withConfigProvider(effect, runtime.configProvider)
+          : (effect) => effect,
+      ),
     );
 
     if (result._op === "Failure") {
@@ -166,7 +161,7 @@ export const defineServerEffectMutator = <
       // Transaction<TSchema, TWrappedTransaction>,
       Success,
       Errors,
-      Requirements
+      Exclude<Requirements, TransactionService>
     >;
   } = {
     fn: runMutator as MutatorDefinitionFunction<TOutput, TContext, AnyTransaction>,
@@ -177,7 +172,12 @@ export const defineServerEffectMutator = <
       TContext,
       TWrappedTransaction
     >,
-    effect: mutator,
+    effect: mutator as ServerMutatorDefinitionEffect<
+      TOutput,
+      Success,
+      Errors,
+      Exclude<Requirements, TransactionService>
+    >,
   };
 
   return mutatorDefinition;

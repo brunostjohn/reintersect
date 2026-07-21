@@ -1,289 +1,144 @@
 ---
 name: zero-frontend
-description: Zero frontend query patterns for the Reintersect dashboard. Use when creating, modifying, or debugging Zero queries in Svelte components with useZeroQuery, ZeroVirtualizer, mutations, and dev tools.
-version: 1.0.0
+description: Reintersect Svelte Zero conventions. Use when reading synchronized data, invoking Zero mutations, building reactive query state, or using the dashboard ZeroVirtualizer with packages/zero-svelte.
 ---
 
-# Zero Frontend Queries Skill
+# Zero in Svelte
 
-This skill covers Zero query patterns for the Reintersect dashboard (SvelteKit frontend).
+`@reintersect/zero-svelte` owns the Svelte client, provider, reactive query wrapper, and mutation wrapper. The dashboard barrel at `$lib/components/zero` reexports those bindings and adds the app-owned `ZeroVirtualizer`.
 
-## Core Concepts
+## Imports and context
 
-Zero provides offline-first, real-time data synchronization. The frontend uses:
-- `useZeroQuery` hook for reactive queries
-- `ZeroVirtualizer` component for infinite scroll
-- `z.mutate(mutators.xxx)` for mutations
-- Dev tools (`Z`) for debugging
-
-## useZeroQuery Hook
-
-**Location**: `apps/dashboard/src/lib/components/zero/useQuery.svelte.ts`
-
-### Basic Usage
-
-The query takes a function that receives the session context (`ctx`) containing `memberId`, `orgId`, and `userId`:
-
-```svelte
-<script lang="ts">
-  import { useZeroQuery } from "$lib/components/zero";
-  import { queries } from "@reintersect/backend/zero";
-
-  const q = useZeroQuery((ctx) =>
-    queries.circles.postsInCircle({ memberId: ctx.memberId, circleSlug: data.slug })
-  );
-</script>
-
-{#if q.loading}
-  <div>Loading...</div>
-{/if}
-
-{#if q.notFound}
-  <div>Not found</div>
-{/if}
-
-{#if q.current}
-  {#if q.incompleteWithData}
-    <div>Loading more data...</div>
-  {/if}
-
-  {#each q.current as item}
-    <div>{item.title}</div>
-  {/each}
-{/if}
-
-{#if q.error}
-  <div>Error</div>
-{/if}
+```ts
+import { mutators, queries } from "@reintersect/zero";
+import { useZero, useZeroQuery } from "$lib/components/zero";
 ```
 
-### Query Properties
+`ZeroProvider` constructs the `Z` wrapper with a context containing `memberId`, `orgId`, and `userId`. Query definitions receive that context on the server. Browser calls pass only resource arguments:
 
-The `Query` class exposes these reactive properties:
+```ts
+const circle = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+```
 
-| Property | Type | Description |
-|----------|------|-------------|
-| `current` | `T \| T[] \| undefined` | The current query result data |
-| `details` | `QueryResultDetails` | Raw details object from Zero |
-| `complete` | `boolean` | Has the query completed loading? |
-| `incomplete` | `boolean` | Is the query still loading? (could have client data) |
-| `loading` | `boolean` | Is the query loading with no data yet? |
-| `incompleteWithData` | `boolean` | Is the query loading but has some client data? |
-| `notFound` | `boolean` | Has the query completed with no results? |
-| `error` | `Error \| undefined` | The error if the query errored |
+Never pass session identity as query arguments. Returning `undefined` from the getter disables a conditional query:
 
-### Methods
-
-| Method | Description |
-|--------|-------------|
-| `refetch()` | Force the query to refetch |
-
-### Conditional Queries
-
-Return `undefined` from the query function to disable it:
-
-```typescript
-const postQuery = useZeroQuery((ctx) =>
-  postId ? queries.posts.singlePost({ postId, memberId: ctx.memberId }) : undefined
+```ts
+const conversation = useZeroQuery(() =>
+  conversationId ? queries.posts.thisPost({ postId: conversationId }) : undefined,
 );
 ```
 
-## Query Definition (Backend)
+Use the callback's `ctx` only when choosing a query locally genuinely depends on client context; it is not an argument forwarding mechanism.
 
-Queries are defined in `apps/backend/src/queries/` and called with args that include the context fields.
+## Reactive query state
 
-### Query Structure
+`useZeroQuery` returns a reactive `Query` with:
 
-```typescript
-// apps/backend/src/queries/posts.ts
-import { Schema } from "effect";
-import { builder } from "@/zero/builder";
-import { defineQuery } from "@/zero/effect/query";
-import { bySlug, inAccessibleTeamBySession, myPostSub, postReactions, WithPagination, paginateOptional } from "@/zero/helpers";
+| Member | Meaning |
+| --- | --- |
+| `current` | Current singular row, array, or `undefined` |
+| `details` | Raw Zero result details |
+| `complete` | Server-confirmed result is complete |
+| `incomplete` | Result is still unknown and may already have local rows |
+| `loading` | Incomplete with no data |
+| `incompleteWithData` | Incomplete with cached or optimistic data |
+| `notFound` | Complete singular absence or empty collection |
+| `error` | Query error details when the result type is `error` |
+| `refetch()` | Explicitly rematerialize the query |
 
-export const postsInCircle = defineQuery(
-  Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
-  ({ args: { circleSlug, limit, dir, start }, ctx }) =>
-    paginateOptional(
-      builder.teamMessageBoardPost
-        .whereExists("team", bySlug(ctx, circleSlug), { scalar: true })
-        .whereExists("team", inAccessibleTeamBySession(ctx))
-        .related("author", (q) => q.related("user").one())
-        .related("reactions", postReactions)
-        .related("subscribers", myPostSub(ctx)),
-      { limit, dir, start },
-    ),
-);
-```
-
-### Exporting Query Types
-
-```typescript
-import type { QueryResultType } from "@reintersect/database/zero";
-
-export type PostsInCircleResult = QueryResultType<typeof postsInCircle>;
-```
-
-## ZeroVirtualizer Component
-
-**Location**: `apps/dashboard/src/lib/components/zero/ZeroVirtualizer.svelte`
-
-Handles infinite scroll with virtualization for large lists.
-
-### Basic Usage
+Render from these states instead of maintaining a duplicate request cache. Mutations flow into active Zero views automatically; do not refetch after every write.
 
 ```svelte
-<script lang="ts">
-  import { ZeroVirtualizer } from "$lib/components/zero";
-  import { queries } from "@reintersect/database/zero";
-  
-  const { circleSlug } = $props();
-</script>
+{#if circle.loading}
+  <CircleSkeleton />
+{:else if circle.error}
+  <ErrorState error={circle.error} onRetry={() => circle.refetch()} />
+{:else if circle.notFound}
+  <NotFound />
+{:else if circle.current}
+  <CircleView circle={circle.current} refreshing={circle.incompleteWithData} />
+{/if}
+```
 
+## Mutations
+
+Use `useZero()` and registered `mutators`. The returned client and server promises resolve to a discriminated result; they may also reject at the adapter boundary.
+
+```ts
+const z = useZero();
+
+const { client, server } = z.mutate(mutators.comment.edit({ id: commentId, content }));
+const optimistic = await client.catch((error) => ({ type: "error" as const, error }));
+
+if (optimistic.type === "error") {
+  showError(optimistic.error);
+  return;
+}
+
+const authoritative = await server.catch((error) => ({ type: "error" as const, error }));
+if (authoritative.type === "error") showError(authoritative.error);
+```
+
+- Await `client` when local optimistic acceptance gates the next UI action.
+- Await `server` when navigation, destructive confirmation, or success messaging requires authoritative acceptance.
+- Always inspect `result.type`; a settled result is not necessarily successful.
+- Preserve editable input until the relevant result succeeds.
+- Do not build retry loops or cache invalidation around mutations.
+- `useZeroMutation` is available when TanStack mutation state callbacks are useful; direct `z.mutate(...)` remains the normal lightweight path.
+
+## Virtualized lists
+
+`ZeroVirtualizer` is dashboard-owned. Its current query API is four explicit functions, not a generic query-plus-args object:
+
+```svelte
 <ZeroVirtualizer
-  query={queries.posts.postsInCircle}
-  args={{ circleSlug, limit: 20, dir: "desc" }}
-  estimateSize={120}
-  overscan={5}
+  scrollRef="mainContent"
+  getSingleQuery={(id) => queries.circles.postById({ circleSlug: data.slug, id })}
+  getPageQuery={(limit, start, dir) =>
+    queries.circles.postsInCircle({ circleSlug: data.slug, limit, start, dir })}
+  toStartRow={(row) => row}
+  getRowKey={({ id }) => id}
+  itemSize={240}
 >
-  {#snippet children(post)}
-    <PostCard {post} />
+  {#snippet children(item)}
+    <MessageBoardPostPreview post={item} teamSlug={data.slug} />
   {/snippet}
-  
+
   {#snippet skeleton()}
-    <PostSkeleton />
+    <PostPreviewSkeleton />
   {/snippet}
-  
+
   {#snippet empty()}
-    <p>No posts yet</p>
+    <MessageBoardEmptyState />
   {/snippet}
-  
-  {#snippet error(err)}
-    <p>Error: {err.message}</p>
-  {/snippet}
-  
-  {#snippet loadingMoreItems()}
-    <LoadingSpinner />
+
+  {#snippet error(error)}
+    <ErrorState {error} />
   {/snippet}
 </ZeroVirtualizer>
 ```
 
-### Props
+Required behavior:
 
-| Prop | Type | Description |
-|------|------|-------------|
-| `query` | `Query` | Zero query definition |
-| `args` | `object` | Query arguments (must include pagination: `limit`, `dir`, `start?`) |
-| `estimateSize` | `number` | Estimated item height in pixels |
-| `overscan` | `number` | Extra items to render outside viewport |
-| `horizontal` | `boolean` | Horizontal scrolling mode |
-| `class` | `string` | CSS class for container |
+- `getPageQuery(limit, start, dir)` returns the registered paginated query.
+- `getSingleQuery(id)` supports permalink and anchor resolution.
+- `toStartRow(row)` supplies the cursor shape accepted by the page query.
+- `getRowKey(row)` returns a stable unique ID.
+- Use keyed snippets/blocks for nested collections and supply loading, empty, and error states.
 
-### Snippets
+## API-key settings data
 
-| Snippet | Parameters | Description |
-|---------|------------|-------------|
-| `children` | `(item)` | Renders each item |
-| `skeleton` | none | Loading skeleton (initial load) |
-| `empty` | none | Empty state |
-| `error` | `(error)` | Error state |
-| `loadingMoreItems` | none | Loading indicator while fetching more |
+Dashboard API-key screens subscribe to `queries.developer.apiKeys({})`, which reads Better Auth's
+existing `apikey` table scoped by injected `userId`. Strictly decode `{ access, memberId }` from
+each metadata string, filter the active member, and explicitly construct the display model. Never
+spread raw synchronized rows into component props or forward their stored key/hash, permissions,
+or rate-limit fields. Zero owns synchronization after create and revoke operations; do not add a
+manual cache or refetch loop.
 
-## Mutations
+## Completion
 
-Mutations go through the Zero client and return promises for both client-side and server-side resolution.
-
-### Basic Mutation
-
-```typescript
-import { z } from "$lib/components/zero/z.svelte";
-import { mutators } from "@reintersect/database/zero";
-
-async function createPost() {
-  const { client, server } = z.mutate(mutators.post.create({
-    id: createId(),
-    title: "My Post",
-    content: "Post content",
-    teamId: circleId,
-  }));
-  
-  // client resolves immediately (optimistic)
-  await client;
-  
-  // server resolves when persisted to server
-  await server;
-}
-```
-
-### Mutation Patterns
-
-```typescript
-// Fire and forget (optimistic only)
-z.mutate(mutators.comment.create({ ... }));
-
-// Wait for server confirmation
-const { server } = z.mutate(mutators.post.delete({ id: postId }));
-await server;
-
-// Handle errors
-try {
-  const { server } = z.mutate(mutators.team.update({ ... }));
-  await server;
-} catch (error) {
-  toast.error("Failed to update");
-}
-```
-
-## Dev Tools (Z)
-
-**Location**: `apps/dashboard/src/lib/components/zero/Z.svelte.ts`
-
-The `Z` object provides debugging utilities.
-
-### Accessing Internal State
-
-```typescript
-import { Z } from "$lib/components/zero/Z.svelte";
-
-// In browser console or component
-Z.__views;        // Map of all active views
-Z.__mutationMap;  // Map of pending mutations
-```
-
-### View Override Methods
-
-For testing loading/error states during development:
-
-```typescript
-// Get a specific view
-const view = Z.__views.get("posts-list");
-
-// Override states
-view?.overrideLoading();      // Force loading state
-view?.overrideError();        // Force error state
-view?.overrideEmpty();        // Force empty state
-view?.overrideIncomplete();   // Force incomplete state
-view?.clearOverride();        // Clear override
-```
-
-## File Locations
-
-| Purpose | Path |
-|---------|------|
-| useZeroQuery hook | `apps/dashboard/src/lib/components/zero/useQuery.svelte.ts` |
-| Query class | `apps/dashboard/src/lib/components/zero/query.svelte.ts` |
-| ZeroVirtualizer | `apps/dashboard/src/lib/components/zero/ZeroVirtualizer.svelte` |
-| Z dev tools | `apps/dashboard/src/lib/components/zero/Z.svelte.ts` |
-| Zero client init | `apps/dashboard/src/lib/components/zero/z.svelte.ts` |
-| Query definitions | `apps/backend/src/queries/*.ts` |
-| Query exports | `apps/backend/src/queries/index.ts` |
-| Mutator definitions | `apps/backend/src/mutations/client/*.ts` |
-
-## Naming Conventions
-
-| Entity | Convention | Example |
-|--------|------------|---------|
-| Query variables | `camelCase` | `postsQuery`, `memberData` |
-| Query definitions | `camelCase` | `postsInCircle`, `singlePost` |
-| Mutator calls | `mutators.<entity>.<action>` | `mutators.post.create`, `mutators.comment.delete` |
-| Result types | `PascalCase` + `Result` | `PostsInCircleResult`, `SinglePostResult` |
+- Confirm the component is under `ZeroProvider` and imports registered contracts from `@reintersect/zero`.
+- Test loading, incomplete-with-data, complete, not-found, and error states where relevant.
+- Test both client and server mutation failure paths for consequential writes.
+- Run `pnpm --filter @reintersect/zero-svelte test` and `pnpm --filter @reintersect/zero-svelte typecheck`.
+- For dashboard components, follow the `svelte-code-writer` and `svelte5-best-practices` skills and run the dashboard checks.

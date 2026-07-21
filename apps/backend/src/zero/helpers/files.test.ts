@@ -78,6 +78,30 @@ describe("associateUploads", () => {
   );
 
   it.effect(
+    "should associate an upload referenced more than once",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const file = yield* createFileUpload();
+        const postId = `test-post-${createId()}`;
+        const content = createContentWithFile(file.id).content ?? [];
+
+        yield* runTransaction(
+          associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
+            type: "doc",
+            content: [...content, ...content],
+          }),
+        );
+
+        const updated = yield* db.fileUpload.findUnique({ where: { id: file.id } });
+        expect(updated?.uploadLocation).toBe("Post");
+        expect(updated?.locationId).toBe(postId);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
     "should fail with BadRequestError when content references nonexistent file IDs",
     Effect.fn(
       function* () {

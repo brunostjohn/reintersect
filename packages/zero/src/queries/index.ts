@@ -1,5 +1,6 @@
 import { defineQueries } from "@reintersect/database/zero";
 import { circleQueries } from "@/queries/circles";
+import { developerQueries } from "@/queries/developer";
 import { mySearches } from "@/queries/mySearches";
 import { notificationQueries } from "@/queries/notifications";
 import { orgQueries } from "@/queries/orgs";
@@ -15,6 +16,7 @@ export const queries = defineQueries({
   searches: mySearches,
   notifications: notificationQueries,
   replies: repliesQueries,
+  developer: developerQueries,
 });
 
 export const POST_REPLIES_INITIAL_PAGE_SIZE = 20;

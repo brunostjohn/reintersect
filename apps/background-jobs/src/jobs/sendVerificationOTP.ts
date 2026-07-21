@@ -27,7 +27,7 @@ export const SendVerificationOTP = createJob({
         react: createLoginCodeEmail({ validationCode: otp }),
       })
       .pipe(
-        withExternalServiceResilience(`Failed to send verification OTP to ${email}`, { email }),
+        withExternalServiceResilience("Failed to send verification OTP", {}),
         Effect.tap(() => Effect.log(`Verification OTP sent to ${email}`, { email, otp })),
       );
   }),

@@ -1,79 +1,95 @@
-import type { UploadFileOptions } from "@/services/s3";
-import { Context, Effect, Layer } from "effect";
+import type { PutObjectCommandOutput } from "@aws-sdk/client-s3";
+import type { GetFileOptions, UploadFileOptions } from "@/services/s3";
+import type { DeletedS3File, S3TestService, SignedS3File, StoredS3File } from "./types";
+import { Array, Context, Effect, Layer, Option, Ref } from "effect";
 import { GetFileCause, S3Error } from "@/errors/s3";
 import { S3Service } from "@/services";
 
-interface StoredFile {
-  key: string;
-  file: UploadFileOptions["file"];
-  bucket: "apollo" | "aphrodite";
-}
-
-interface DeletedFile {
-  key: string;
-  bucket: "apollo" | "aphrodite";
-}
-
-interface GetFileOptions {
-  key?: string | null;
-  cdn?: string;
-  expireIn?: number;
-}
-
 export class S3Test extends Context.Tag("@reintersect/effect/testFixtures/s3")<
   S3Test,
-  {
-    getUploadedFiles: Effect.Effect<StoredFile[]>;
-    getDeletedFiles: Effect.Effect<DeletedFile[]>;
-  }
+  S3TestService
 >() {}
+
+const appendToRef = Effect.fn("s3.test.appendToRef")(function* <A>(
+  ref: Ref.Ref<ReadonlyArray<A>>,
+  value: A,
+): Effect.fn.Return<void> {
+  yield* Ref.update(ref, Array.append(value));
+});
+
+const getTestFile = Effect.fn("s3.getFile.test")(function* (
+  test: S3TestService,
+  { key, cdn = "apollo" }: GetFileOptions<string>,
+) {
+  const resolvedKey = yield* Effect.succeed(key).pipe(
+    Effect.andThen(Option.fromNullable),
+    Effect.filterOrFail(
+      (candidate) => candidate.length > 0,
+      () => new S3Error({ cause: new GetFileCause({ message: "Key is required" }) }),
+    ),
+    Effect.catchTag("NoSuchElementException", () =>
+      Effect.fail(new S3Error({ cause: new GetFileCause({ message: "Key is required" }) })),
+    ),
+  );
+
+  yield* test.recordSignedFile({ cdn, key: resolvedKey });
+
+  return `https://${cdn}.cdn.reintersect.com/${resolvedKey}`;
+});
 
 const S3TestLive = Layer.effect(
   S3Test,
-  Effect.sync(() => {
-    const uploadedFiles = [] as StoredFile[];
-    const deletedFiles = [] as DeletedFile[];
+  Effect.gen(function* () {
+    const deletedFiles = yield* Ref.make<ReadonlyArray<DeletedS3File>>(Array.empty());
+    const signedFiles = yield* Ref.make<ReadonlyArray<SignedS3File>>(Array.empty());
+    const uploadedFiles = yield* Ref.make<ReadonlyArray<StoredS3File>>(Array.empty());
 
     return {
-      getUploadedFiles: Effect.succeed(uploadedFiles),
-      getDeletedFiles: Effect.succeed(deletedFiles),
-    };
+      getDeletedFiles: Ref.get(deletedFiles),
+      getSignedFiles: Ref.get(signedFiles),
+      getUploadedFiles: Ref.get(uploadedFiles),
+      recordDeletedFile: (file) => appendToRef(deletedFiles, file),
+      recordSignedFile: (file) => appendToRef(signedFiles, file),
+      recordUploadedFile: (file) => appendToRef(uploadedFiles, file),
+    } satisfies S3TestService;
   }),
 );
 
-const S3TestService = Layer.effect(
+const S3ServiceTestLayer = Layer.effect(
   S3Service,
   Effect.gen(function* () {
-    const s3 = yield* S3Test;
-    const getFile = ({ key, cdn = "apollo" }: GetFileOptions) => {
-      if (!key) {
-        return Effect.fail(
-          new S3Error({ cause: new GetFileCause({ message: "Key is required" }) }),
-        );
-      }
-      return Effect.succeed(`https://${cdn}.cdn.reintersect.com/${key}`);
-    };
+    const test = yield* S3Test;
 
     return {
       _tag: "@reintersect/backend/s3/S3Service" as const,
-      uploadFile: Effect.fn("s3.uploadFile.test")(function* ({
-        key,
-        file,
-        bucket = "apollo",
-      }: UploadFileOptions) {
-        const files = yield* s3.getUploadedFiles;
-        files.push({ key, file, bucket });
-        return { $metadata: {} } as any;
-      }),
-      getFile,
-      getFileIfKey: (options: GetFileOptions) =>
-        options.key ? getFile(options) : Effect.succeed(undefined),
       deleteFile: Effect.fn("s3.deleteFile.test")(function* (
         key: string,
         bucket: "apollo" | "aphrodite" = "aphrodite",
       ) {
-        const files = yield* s3.getDeletedFiles;
-        files.push({ key, bucket });
+        yield* test.recordDeletedFile({ bucket, key });
+      }),
+      getFile: (options) => getTestFile(test, options),
+      getFileIfKey: (options) =>
+        Effect.if(options.key === undefined || options.key === null, {
+          onFalse: () => getTestFile(test, options),
+          onTrue: () => Effect.succeed(undefined),
+        }),
+      uploadFile: Effect.fn("s3.uploadFile.test")(function* ({
+        key,
+        file,
+        bucket = "apollo",
+        contentLength,
+        contentType,
+      }: UploadFileOptions) {
+        yield* test.recordUploadedFile({
+          bucket,
+          contentLength,
+          contentType,
+          file,
+          key,
+        });
+
+        return { $metadata: {} } satisfies PutObjectCommandOutput;
       }),
     };
   }),
@@ -81,5 +97,5 @@ const S3TestService = Layer.effect(
 
 export const S3TestLayer = Layer.mergeAll(
   S3TestLive,
-  S3TestService.pipe(Layer.provide(S3TestLive)),
+  S3ServiceTestLayer.pipe(Layer.provide(S3TestLive)),
 );

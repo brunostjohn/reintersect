@@ -1,51 +1,71 @@
 ---
 title: "Agent workflow"
-description: "The practical opencode workflow for Reintersect tasks."
+description: "The practical workflow for implementing and validating Reintersect changes."
 ---
 
-Use this workflow for non-trivial tasks. Skip ceremony for one-line answers or single obvious edits.
+Use this workflow for non-trivial changes. A one-line answer or obvious local edit does not need
+ceremony.
 
 ## 1. Establish context
 
-- Recall project memory at session start and before answering project questions.
-- Read the nearest `AGENTS.md` files and the docs page for the area you are changing.
-- Use `Glob` and `Grep` for fast code discovery.
-- Use `Task` with `subagent_type: explore` when the surface area is broad.
+- Read the root and nearest `AGENTS.md`.
+- Load each project skill whose trigger matches the task.
+- Inspect the current implementation and package scripts before relying on remembered paths or APIs.
+- Check the working tree and preserve unrelated changes.
+- Use parallel read-only exploration when independent questions can be answered concurrently.
 
-## 2. Plan only when useful
+## 2. Define a coherent change
 
-Use `TodoWrite` when there are at least three meaningful steps, multiple files, or requested validation. Keep one item `in_progress` at a time.
+- Keep the implementation scoped to the requested outcome.
+- Prefer an established helper, service, component, or package boundary over a new abstraction.
+- Treat 200 lines as the production-file target and 250 as the decomposition gate. Generated files
+  and tests are exempt. Backend route modules may be longer to co-locate one static HTTP resource
+  group, but each handler must read linearly and compose smaller domain operations.
+- Require evidence of deployed consumers or persisted data before adding compatibility behavior.
+- Update the relevant Mintlify page when exports, architecture, workflows, tests, or onboarding
+  behavior changes.
 
-Do not stop at a plan unless the user explicitly asked for one. If the request implies implementation, execute.
+## 3. Implement Effect-first
 
-## 3. Edit minimally
+- Keep domain and infrastructure workflows in Effect.
+- Use `Effect.gen` values for zero-input workflows and named `Effect.fn` operations for parameterized
+  workflows. Acquire services inside the operation, recover exact tags, use immutable Effect
+  collections and platform services, and scope resources.
+- Use bounded, jittered `Schedule` values with `Effect.retry`; do not write retry loops.
+- Restrict SDK automatic retries to reads. Create, update, and upload execute once unless an Effect
+  caller explicitly composes retry behavior.
+- Keep raw Promises at proven third-party adapter or public async-wrapper boundaries.
 
-- Use `apply_patch` for manual edits.
-- Preserve existing design language and code structure.
-- Prefer helpers already present in the repo over new abstractions.
-- Update Mintlify docs when changing public entrypoints, package exports, app architecture, workflows, test flows, or onboarding-relevant patterns.
+## 4. Validate from narrow to broad
 
-## 4. Validate
-
-Run narrow validation first:
-
-| Change type | First validation |
+| Change | Start with |
 | --- | --- |
-| Backend Effect code | Targeted Vitest through the package script |
-| Svelte code | `pnpm --filter @reintersect/dashboard typecheck` or the relevant app typecheck |
-| E2E behavior | Targeted Playwright spec or project |
-| Docs | `mint validate` and `mint broken-links` from `docs/` under Node `20.20.0` |
-| Formatting/lint | `pnpm exec biome check --write <paths>` or root `pnpm lint` when appropriate |
+| Effect or backend module | Co-located Vitest file and package typecheck |
+| Svelte module | Required Svelte analyzer, then the owning app typecheck |
+| Zero query or mutation | Owning Zero test and `@reintersect/zero` typecheck |
+| Public package | Package tests, typecheck, build, and publication-shape checks |
+| Documentation | `mint validate` and `mint broken-links` from `docs/` when available |
+| Formatting or lint | `pnpm exec biome check <changed-paths>` |
 
-Mintlify commands must run with the LTS Node version accepted by the CLI:
+Use repository package scripts and the runtime selected by the workspace. Do not hard-code a
+machine-specific Node installation or install unpinned tools to make validation pass.
 
-```sh
-source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint validate
-source "$HOME/.nvm/nvm.sh" && nvm use 20.20.0 && mint broken-links
-```
+## 5. Review cross-cutting changes
 
-## 5. Finish cleanly
+An independent reviewer must inspect a new package, service, public API, or a change crossing three
+or more architectural modules. Ask the reviewer to inspect the actual diff for:
 
-- Report what changed and what validation ran.
-- If validation was skipped or failed, say why.
-- Ask whether to remember non-obvious discoveries; only store memory when the user approves or explicitly requested it.
+- correctness and authorization boundaries;
+- Effect-native alternatives to Promise or imperative code;
+- mutable state and manual collection processing;
+- error semantics and unexpected-defect handling;
+- file size, ownership, and static discoverability;
+- speculative compatibility and missing tests.
+
+Resolve material findings before handoff.
+
+## 6. Finish cleanly
+
+- Run `git diff --check` and inspect the final diff.
+- State what changed, which checks passed, and which checks were unavailable or failed.
+- Do not stage, commit, push, or open a PR unless requested.

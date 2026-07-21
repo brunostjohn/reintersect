@@ -6,6 +6,7 @@
 /// <reference types="better-auth/plugins" />
 
 import { randomInt } from "node:crypto";
+import { apiKey } from "@better-auth/api-key";
 import { electron } from "@better-auth/electron";
 import { expo } from "@better-auth/expo";
 import {
@@ -33,9 +34,9 @@ import { customSession, emailOTP, mcp, organization } from "better-auth/plugins"
 import { Duration, Effect } from "effect";
 import { parse, stringify } from "superjson";
 import { ac, adminRole, memberRole, ownerRole } from "@/auth/acl";
+import { ReintersectAuthBeforeHook } from "@/auth/apiKeyHooks";
 import { secondaryStorage } from "@/auth/redisStorage";
 import { waitlistPlugin } from "@/auth/waitlist";
-import { countActiveOrganizationMembers } from "@/billing/subscriptions";
 import { bunRedis, drizzle, prisma } from "@/db";
 import { ReintersectRuntime } from "@/effects";
 import { env } from "@/env";
@@ -48,8 +49,6 @@ import {
 } from "@/marketing/scheduling";
 import { AUTO_TRIAL_DAYS } from "@/schema";
 import { stripe } from "@/stripe";
-
-export type Auth = typeof auth;
 
 const STATIC_CODE_USERS = [
   "a.mitchell.demo@outlook.com",
@@ -108,6 +107,26 @@ export const auth = betterAuth({
   secondaryStorage,
   plugins: [
     expo(),
+    apiKey({
+      defaultKeyLength: 64,
+      defaultPrefix: "rei_",
+      enableMetadata: true,
+      keyExpiration: {
+        defaultExpiresIn: null,
+        disableCustomExpiresTime: false,
+      },
+      rateLimit: {
+        enabled: false,
+      },
+      requireName: true,
+      schema: {
+        apikey: {
+          fields: {
+            referenceId: "userId",
+          },
+        },
+      },
+    }),
     mcp({
       loginPage: `${appUrl}/auth/mcp`,
       oidcConfig: {
@@ -663,21 +682,7 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    before: createAuthMiddleware(async (ctx) => {
-      if (
-        ctx.path !== "/subscription/upgrade" ||
-        !ctx.body ||
-        typeof ctx.body !== "object" ||
-        !("customerType" in ctx.body) ||
-        ctx.body.customerType !== "organization" ||
-        !("referenceId" in ctx.body) ||
-        typeof ctx.body.referenceId !== "string"
-      ) {
-        return;
-      }
-
-      ctx.body.seats = await countActiveOrganizationMembers(ctx.body.referenceId);
-    }),
+    before: ReintersectAuthBeforeHook,
     after: createAuthMiddleware((ctx) =>
       startSpan({ op: "auth.middleware", name: "provideImage" }, async (span) => {
         span.setAttribute("http.request.method", ctx.request?.method);

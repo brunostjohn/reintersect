@@ -51,7 +51,6 @@ export const RecordUserCreatedWorkspaceInMarketing = createJob({
       withExternalServiceResilience("Failed to record workspace creation in marketing", {
         userId,
         organizationId,
-        organizationName,
       }),
     );
   }),

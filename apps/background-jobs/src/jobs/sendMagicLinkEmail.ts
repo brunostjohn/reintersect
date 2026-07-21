@@ -24,7 +24,7 @@ export const SendMagicLinkEmail = createJob({
         react: createMagicLinkEmail({ url }),
       })
       .pipe(
-        withExternalServiceResilience(`Failed to send magic link to ${email}`, { email }),
+        withExternalServiceResilience("Failed to send magic link", {}),
         Effect.tap(() => Effect.log(`Magic link sent to ${email}`, { email, url })),
       );
   }),

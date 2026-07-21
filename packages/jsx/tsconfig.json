@@ -1,0 +1,26 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@reintersect/jsx",
+    "outDir": "dist",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
+    "rootDir": "src",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@reintersect/jsx": ["./src/index.ts"],
+      "@reintersect/jsx/internal": ["./src/internal/index.ts"],
+      "@reintersect/jsx/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"],
+      "@reintersect/jsx/jsx-runtime": ["./src/jsx-runtime.ts"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build"]
+}

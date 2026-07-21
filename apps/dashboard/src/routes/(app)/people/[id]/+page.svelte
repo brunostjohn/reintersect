@@ -170,7 +170,7 @@
       />
       <div
         class={cn(
-          "flex w-full flex-col items-center justify-center rounded-2xl border border-muted-foreground/15 shadow-lg shadow-black/20 sm:rounded-t-lg",
+          "flex w-full flex-col items-center justify-center border-t border-l border-r border-muted-foreground/15 shadow-lg shadow-black/20 sm:rounded-t-lg",
           "bg-muted/30 backdrop-blur-lg backdrop-brightness-100 backdrop-saturate-150 transition-all",
           {
             "border-muted-foreground/30": editorFocused,

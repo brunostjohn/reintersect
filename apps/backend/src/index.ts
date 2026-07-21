@@ -3,6 +3,7 @@ import "@/sentry";
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime } from "@effect/platform-bun";
+import { ReintersectApi } from "@reintersect/api";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database/effect";
 import {
@@ -24,11 +25,17 @@ import {
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev } from "@reintersect/effect/utils";
+import { ServerZero } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "@/api";
+import { CorsMiddleware } from "@/cors";
 import { LoggerLayer } from "@/log";
 import { AuthRpcMiddlewareLive, OrgRpcMiddlewareLive, PaidRpcMiddlewareLive } from "@/middleware";
+import {
+  ReintersectApiDecodeMiddlewareLive,
+  ReintersectApiRequestMiddlewareLive,
+} from "@/public/request";
 import {
   AssetApiLive,
   AuthOAuthAuthorizationServer,
@@ -48,6 +55,7 @@ import {
   OrganisationRPCLive,
   PosthogProxy,
   RealtimeActivityRPCLive,
+  ReintersectApiHandlersLive,
   Rivet,
   RivetRoot,
   SentryProxy,
@@ -122,22 +130,14 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   SentryProxy,
 ]);
 
-const devAllowedOrigin = (origin: string) => {
-  try {
-    const url = new URL(origin);
-    if (url.protocol !== "http:") return false;
-    if (url.hostname === "localhost") return ["5173", "5177", "4000"].includes(url.port);
+const InternalRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer);
 
-    return /^(10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+)$/.test(
-      url.hostname,
-    );
-  } catch {
-    return false;
-  }
-};
-
-const productionAllowedOrigin = (origin: string) =>
-  /(.*\.reintersect\.com$)|(app:\/\/.*)/.test(origin);
+const ReintersectApiRoutes = HttpLayerRouter.addHttpApi(ReintersectApi).pipe(
+  Layer.provide(ReintersectApiHandlersLive),
+  Layer.provide(ReintersectApiDecodeMiddlewareLive),
+  Layer.provide(ReintersectApiRequestMiddlewareLive),
+  Layer.fresh,
+);
 
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
@@ -145,15 +145,8 @@ const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
 );
 
-const AllRoutes = Layer.mergeAll(HttpApiRoutes, DocsRoute, AdditionalRoutes, RPCLayer).pipe(
-  Layer.provide(
-    HttpLayerRouter.cors({
-      allowedOrigins: dev ? devAllowedOrigin : productionAllowedOrigin,
-      allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "SUBSCRIBE", "CALL"],
-      credentials: true,
-      maxAge: 7200,
-    }),
-  ),
+const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
+  Layer.provide(CorsMiddleware),
 );
 
 const LayersLive = Layer.mergeAll(
@@ -166,6 +159,7 @@ const LayersLive = Layer.mergeAll(
     : Layer.empty,
   dev ? Logger.pretty : LoggerLayer,
   PrismaLayer,
+  ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
   MeilisearchService.Default,
   S3Service.Default,
   Stripe.Default,

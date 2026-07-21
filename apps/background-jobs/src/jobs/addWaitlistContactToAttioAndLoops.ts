@@ -12,8 +12,6 @@ export const AddWaitlistContactToAttioAndLoops = createJob({
 
     yield* marketing
       .addToWaitlist(email)
-      .pipe(
-        withExternalServiceResilience("Failed to add waitlist contact to marketing", { email }),
-      );
+      .pipe(withExternalServiceResilience("Failed to add waitlist contact to marketing", {}));
   }),
 });

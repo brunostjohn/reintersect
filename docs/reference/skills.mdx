@@ -1,43 +1,62 @@
 ---
 title: "Agent skills"
-description: "Specialized skills available for common Reintersect work."
+description: "Repository skills for specialized Reintersect engineering work."
 ---
 
-Use skills when work matches a specialized domain. They contain repository-specific patterns that should not be reconstructed from memory.
+Project skills live under `.agents/skills`. Load a skill when its description matches the task;
+do not reconstruct its repository-specific rules from memory.
+
+## Core engineering
 
 | Skill | Use |
 | --- | --- |
-| `background-jobs` | BullMQ jobs and worker patterns. |
+| `effect-best-practices` | Effect services, layers, errors, schedules, resources, and tests. |
+| `reintersect-api-sdk` | Public API contracts, document JSX, SDK clients, customer handlers, and API keys. |
+| `background-jobs` | BullMQ jobs, workers, schedules, resilience, and testing. |
 | `notifications` | Notification delivery, digest windows, and fanout. |
-| `zero-queries` | Backend Zero query definitions. |
-| `zero-mutations` | Client and server Zero mutators. |
-| `zero-frontend` | Dashboard Zero usage in Svelte. |
-| `zero-scalar-check` | Auditing scalar subqueries. |
-| `effect-best-practices` | Effect services, errors, layers, and testing. |
-| `svelte5-best-practices` | Svelte 5 runes, snippets, and component patterns. |
-| `svelte-code-writer` | Required for editing or analyzing Svelte files. |
-| `playwright-best-practices` | E2E and Playwright test work. |
-| `mcp-apps-builder` | Required for MCP server, tool, prompt, resource, or widget work. |
-| `retool-rpc` | Retool RPC work. |
-| `rivetkit` | Rivet actor backend work. |
-| `rivetkit-client-javascript` | Rivet JavaScript client work. |
-| `turborepo` | Turbo pipeline and monorepo build work. |
-| `knip` | Unused code and dependency cleanup. |
-| `graphite` | Stacked PR workflow. |
-| `better-auth-best-practices` | Better Auth server/client setup, adapters, sessions, and plugins. |
-| `better-auth-security-best-practices` | Better Auth hardening, rate limits, secrets, CSRF, sessions, cookies, and audit logging. |
-| `email-and-password-best-practices` | Better Auth credential login, email verification, password reset, and password policy work. |
-| `organization-best-practices` | Better Auth organization, team, member, invitation, role, and RBAC work. |
-| `two-factor-authentication-best-practices` | Better Auth MFA/TOTP/OTP/backup-code work. |
-| `create-auth-skill` | Scaffold and implement Better Auth in TypeScript/JavaScript apps. |
-| `chat-sdk` | Multi-platform chat bot and adapter work. |
-| `context7-mcp` | Current third-party library/framework/API docs lookup. |
-| `customize-opencode` | opencode configuration, agents, skills, plugins, MCP servers, and permission rules. |
-| `find-skills` | Discover and install additional skills. |
-| `mintlify` | Mintlify docs pages, navigation, components, and site setup. |
-| `mintlify-api` | Mintlify REST API, deployments, builds, and metadata. |
-| `tsdown` | Library bundling and declaration generation. |
-| `chatgpt-app-builder` | Deprecated; use `mcp-apps-builder` when available. |
-| `mcp-builder` | Deprecated; use `mcp-apps-builder` when available. |
+| `zero-queries` | Zero queries and shared query helpers. |
+| `zero-mutations` | Optimistic mutations and backend server implementations. |
+| `zero-frontend` | Zero consumption through Svelte bindings. |
+| `zero-scalar-check` | Scalar-subquery correctness audits. |
+| `thermo-nuclear-code-quality-review` | Strict, review-only maintainability and architecture audits. |
+| `running-tests` | Safe, targeted Reintersect test and recovery workflows. |
 
-See `/agents/tools` for when to use MCP servers and subagents alongside these skills.
+## Frontend and testing
+
+| Skill | Use |
+| --- | --- |
+| `svelte-code-writer` | Required Svelte documentation lookup and source analysis. |
+| `svelte5-best-practices` | Svelte 5 runes, snippets, state, and component patterns. |
+| `playwright-best-practices` | Playwright design, debugging, and flake prevention. |
+| `design-taste-frontend` | Product interface design and implementation. |
+| `image-to-code` | Visually driven interface implementation. |
+
+## Platform and integrations
+
+| Skill | Use |
+| --- | --- |
+| `better-auth-best-practices` | Reintersect Better Auth and API-key lifecycle work. |
+| `email-and-password-best-practices` | Verification, reset, and credential policies. |
+| `organization-best-practices` | Workspace membership, roles, invitations, and access. |
+| `two-factor-authentication-best-practices` | TOTP, OTP, backup-code, and trusted-device work. |
+| `mcp-apps-builder` | Required MCP tool, resource, prompt, or widget work. |
+| `retool-rpc` | Internal Retool RPC operations. |
+| `rivetkit`, `rivetkit-client-javascript` | Rivet actors and JavaScript clients. |
+| `chat-sdk` | Multi-platform chat integrations. |
+| `checkly` | Synthetic monitoring and Checkly CLI workflows. |
+
+## Repository and documentation
+
+| Skill | Use |
+| --- | --- |
+| `mintlify` | Mintlify content, navigation, components, and validation. |
+| `mintlify-api` | Mintlify deployment API operations. |
+| `tsdown` | Library bundling and declaration generation. |
+| `turborepo` | Turbo task graphs and caching. |
+| `knip` | Unused code, files, exports, and dependencies. |
+| `graphite` | Stacked branch and PR workflows. |
+
+Deprecated MCP builder skills remain only as compatibility pointers to `mcp-apps-builder`; do not use
+them for new work.
+
+See [Agent tools](/agents/tools) for discovery, subagent, and validation guidance.

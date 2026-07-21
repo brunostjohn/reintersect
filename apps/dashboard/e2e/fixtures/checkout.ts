@@ -25,12 +25,16 @@ export const completeStripeCheckout = async ({
 }: CompleteStripeCheckoutInfo) => {
   await page.waitForURL(/checkout\.stripe\.com/);
 
-  // Select the Card payment method (not always open by default)
+  const cardNumberField = page.getByRole("textbox", { name: "Card number" });
   const cardRadio = page.getByRole("radio", { name: "Card" });
-  await cardRadio.click({ force: true });
+
+  // Stripe may render Card already expanded or behind a payment-method selector.
+  await expect(cardNumberField.or(cardRadio).first()).toBeVisible({ timeout: 10_000 });
+  if (await cardRadio.isVisible()) {
+    await cardRadio.click({ force: true });
+  }
 
   // Wait for card fields to render (Stripe hosted checkout uses inline fields, not iframes)
-  const cardNumberField = page.getByRole("textbox", { name: "Card number" });
   await expect(cardNumberField).toBeVisible({ timeout: 10_000 });
 
   // Card number
@@ -47,10 +51,12 @@ export const completeStripeCheckout = async ({
   await expect(cardholderNameField).toBeVisible();
   await cardholderNameField.fill(cardholderName);
 
-  // ZIP code
-  const zipField = page.getByRole("textbox", { name: "ZIP" });
-  await expect(zipField).toBeVisible();
-  await zipField.fill(zip);
+  // Postal code is omitted for countries where Stripe does not require one.
+  const postalCodeField = page.getByRole("textbox", { name: /ZIP|Postal code/i });
+  if ((await postalCodeField.count()) > 0) {
+    await expect(postalCodeField).toBeVisible();
+    await postalCodeField.fill(zip);
+  }
 
   // Uncheck "Save my information" to skip the phone number requirement
   const saveInfoCheckbox = page.getByRole("checkbox", {

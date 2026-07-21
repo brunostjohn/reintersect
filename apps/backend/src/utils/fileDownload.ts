@@ -4,9 +4,10 @@ import { NotFoundError, RateLimitError } from "@reintersect/effect/errors";
 import { Duration, Effect, Option } from "effect";
 import { assertCurrentBillableSubscriptionRow } from "@/billing/currentBillableSubscription";
 import { DbError } from "@/errors";
+import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "@/utils/fileBandwidth";
 import { hasAccessToFile } from "@/utils/fileUploadAccess";
 
-export const FILE_DOWNLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
+export { FILE_BANDWIDTH_LIMIT as FILE_DOWNLOAD_RATE_LIMIT } from "@/utils/fileBandwidth";
 
 interface PrepareFileDownloadOptions {
   fileId: string;
@@ -73,8 +74,8 @@ const applyFileDownloadPolicy = Effect.fn("files.applyFileDownloadPolicy")(funct
 
   yield* ratelimiter
     .consume({
-      key: `files::download::${memberId}`,
-      limit: FILE_DOWNLOAD_RATE_LIMIT,
+      key: fileBandwidthKey("download", memberId),
+      limit: FILE_BANDWIDTH_LIMIT,
       window: Duration.hours(1),
       tokens: file.fileSize,
       onExceeded: "fail",

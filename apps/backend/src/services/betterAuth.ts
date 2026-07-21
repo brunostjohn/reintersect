@@ -1,6 +1,6 @@
 import type { Subscription } from "@better-auth/stripe";
-import { type Headers as EffectHeaders, HttpServerRequest } from "@effect/platform";
-import { Effect, Option } from "effect";
+import type { Headers as EffectHeaders } from "@effect/platform";
+import { Effect } from "effect";
 import { auth } from "@/auth";
 import {
   BetterAuthError,
@@ -8,35 +8,15 @@ import {
   UserAlreadyInvitedToThisOrganisationError,
   UserIsAlreadyAMemberOfThisOrganisationError,
 } from "@/errors";
+import { extractHeaders as extractHeadersUtils } from "@/utils";
 
-const effectHeadersToNormalHeaders = (headers: EffectHeaders.Headers) => {
-  const record = headers as Record<string, string>;
-  const normalHeaders = new Headers(record);
-  return normalHeaders;
-};
-
-const extractHeaders = Effect.fn("betterAuth.extractHeaders")(function* (
-  headersMaybe?: EffectHeaders.Headers,
-) {
-  const req = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest).pipe(
-    Effect.andThen((r) =>
-      r.pipe(
-        Option.map(({ headers }) => ({ headers })),
-        Option.getOrElse(() => ({
-          headers: headersMaybe ? effectHeadersToNormalHeaders(headersMaybe) : null,
-        })),
-      ),
+const extractHeaders = (headersMaybe?: EffectHeaders.Headers) =>
+  extractHeadersUtils(headersMaybe).pipe(
+    Effect.mapError(
+      (error) =>
+        new BetterAuthError({ message: "Failed to extract headers", originalError: error }),
     ),
   );
-
-  const { headers } = req;
-
-  if (!headers) {
-    return yield* Effect.fail(new BetterAuthError({ message: "Failed to get headers" }));
-  }
-
-  return headers;
-});
 
 const validateBetterAuthError = (error: unknown, code: string) =>
   error instanceof Error &&
@@ -74,6 +54,75 @@ export class BetterAuth extends Effect.Service<BetterAuth>()(
       yield* Effect.logDebug("Initializing BetterAuth");
 
       return {
+        apiKey: {
+          create: Effect.fn("betterAuth.apiKey.create")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.createApiKey>[0]>["body"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const apiKey = yield* Effect.tryPromise({
+              try: async () => await auth.api.createApiKey({ headers, body: opts }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to create api key", originalError: error }),
+            });
+
+            return apiKey;
+          }),
+          verify: Effect.fn("betterAuth.apiKey.verify")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.verifyApiKey>[0]>["body"],
+          ) {
+            const apiKey = yield* Effect.tryPromise({
+              try: async () => await auth.api.verifyApiKey({ body: opts }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to verify api key", originalError: error }),
+            });
+
+            return apiKey;
+          }),
+          get: Effect.fn("betterAuth.apiKey.get")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.getApiKey>[0]>["query"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const apiKey = yield* Effect.tryPromise({
+              try: async () => await auth.api.getApiKey({ headers, query: opts }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to get api key", originalError: error }),
+            });
+
+            return apiKey;
+          }),
+          update: Effect.fn("betterAuth.apiKey.update")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.updateApiKey>[0]>["body"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const apiKey = yield* Effect.tryPromise({
+              try: async () => await auth.api.updateApiKey({ headers, body: opts }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to update api key", originalError: error }),
+            });
+
+            return apiKey;
+          }),
+          delete: Effect.fn("betterAuth.apiKey.delete")(function* (
+            opts: NonNullable<Parameters<typeof auth.api.deleteApiKey>[0]>["body"],
+            headersMaybe?: EffectHeaders.Headers,
+          ) {
+            const headers = yield* extractHeaders(headersMaybe);
+
+            const apiKey = yield* Effect.tryPromise({
+              try: async () => await auth.api.deleteApiKey({ headers, body: opts }),
+              catch: (error) =>
+                new BetterAuthError({ message: "Failed to delete api key", originalError: error }),
+            });
+
+            return apiKey;
+          }),
+        },
         subscription: {
           list: Effect.fn("betterAuth.subscription.list")(function* (
             opts: NonNullable<Parameters<typeof auth.api.listActiveSubscriptions>[0]>["query"],

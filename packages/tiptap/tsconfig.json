@@ -34,6 +34,12 @@
   "exclude": ["node_modules", "dist", ".turbo", "build"],
   "references": [
     {
+      "path": "../api"
+    },
+    {
+      "path": "../jsx"
+    },
+    {
       "path": "../ui-react-native"
     },
     {

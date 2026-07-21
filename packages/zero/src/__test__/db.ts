@@ -3,6 +3,7 @@ import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
 import { schema } from "@reintersect/database/zero";
 import { AnalyticsTestLayer, type PosthogTest } from "@reintersect/effect/test";
+import { ServerZero } from "@reintersect/zero/server";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { inject } from "vitest";
@@ -41,26 +42,16 @@ export const createTestPgliteLayer = (seed: boolean) =>
   Layer.scoped(
     PgliteTestService,
     Effect.gen(function* () {
-      let pglite: PGlite;
+      const pglite = seed
+        ? new PGlite({ loadDataDir: new Blob([inject("pgliteSnapshot")]) })
+        : new PGlite();
 
-      if (seed) {
-        const snapshot = inject("pgliteSnapshot");
-        pglite = new PGlite({ loadDataDir: new Blob([snapshot]) });
-        yield* Effect.promise(() => pglite.waitReady);
-      } else {
-        pglite = new PGlite();
-        yield* Effect.tryPromise({
-          try: async () => {
-            await pglite.exec(getSchemaSql());
-          },
-          catch: (error) => {
-            console.error(error);
-            throw error;
-          },
-        });
-      }
+      yield* Effect.if(seed, {
+        onTrue: () => Effect.promise(() => pglite.waitReady),
+        onFalse: () => Effect.promise(() => pglite.exec(getSchemaSql())),
+      });
 
-      yield* Effect.addFinalizer(() => Effect.promise(async () => await pglite.close()));
+      yield* Effect.addFinalizer(() => Effect.promise(() => pglite.close()));
       return { pglite };
     }),
   );
@@ -108,11 +99,13 @@ export const ZeroPgLiteTestLayer = Layer.effect(
   ZeroPgLiteTestService,
   Effect.gen(function* () {
     const pglite = yield* PgliteTestService;
-    const db = zeroPglite(
-      { ...schema, enableLegacyQueries: false, enableLegacyMutators: false },
-      pglite.pglite,
-    );
-    return { db };
+
+    return {
+      db: zeroPglite(
+        { ...schema, enableLegacyQueries: false, enableLegacyMutators: false },
+        pglite.pglite,
+      ),
+    };
   }),
 );
 
@@ -134,12 +127,14 @@ export const createAllDbsLayer = ({ seed }: CreateAllDbsLayerProps) => {
   const pgliteLayer = createTestPgliteLayer(seed);
   const prismaLayer = createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(pgliteLayer));
   const pgliteTestLayer = ZeroPgLiteTestLayer.pipe(Layer.provideMerge(pgliteLayer));
+  const serverZeroLayer = ServerZero.Default.pipe(Layer.provideMerge(prismaLayer));
   const prismaQueryLayer = Layer.provide(PrismaService.Default, prismaLayer);
 
   return Layer.mergeAll(
     pgliteLayer,
     prismaLayer,
     pgliteTestLayer,
+    serverZeroLayer,
     prismaQueryLayer,
     analyticsTestLayer,
   );

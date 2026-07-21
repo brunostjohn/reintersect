@@ -1,0 +1,99 @@
+import type { RedisError } from "@/errors";
+import type { RedisConnections, RedisSetOptions } from "@/services/redis/types";
+import { Duration, Effect, Match, Option, Predicate } from "effect";
+import { redisDeleteError, redisSetError } from "@/services/redis/errors";
+
+const serializeRedisValue = Effect.fn("RedisClientService.serializeValue")(function* (
+  value: object,
+) {
+  const serialized = yield* Effect.try({
+    try: () => JSON.stringify(value),
+    catch: (error) => redisSetError("Failed to serialize a Redis value.", error),
+  });
+
+  return yield* Option.fromNullable(serialized).pipe(
+    Option.match({
+      onNone: () =>
+        Effect.fail(
+          redisSetError("Failed to serialize a Redis value.", "JSON.stringify returned undefined."),
+        ),
+      onSome: Effect.succeed,
+    }),
+  );
+});
+
+const resolveRedisValue = Effect.fn("RedisClientService.resolveValue")((value: string | object) =>
+  Match.value(value).pipe(
+    Match.when(Predicate.isString, (stringValue) => Effect.succeed(stringValue)),
+    Match.orElse(serializeRedisValue),
+  ),
+);
+
+export const makeRedisWriteCommands = (
+  { bun, io }: RedisConnections,
+  get: (key: string) => Effect.Effect<string | null, RedisError>,
+) => {
+  const set = Effect.fn("RedisClientService.set")(function* (
+    key: string,
+    value: string | object,
+    options?: RedisSetOptions,
+  ) {
+    const { expire, get: shouldGet } = options ?? {};
+    const resolvedValue = yield* resolveRedisValue(value);
+    const expiration = Option.fromNullable(expire);
+
+    yield* Option.match(bun, {
+      onNone: () =>
+        Effect.tryPromise({
+          try: () =>
+            Option.match(expiration, {
+              onNone: () => io.set(key, resolvedValue),
+              onSome: (duration) => io.set(key, resolvedValue, "EX", Duration.toSeconds(duration)),
+            }),
+          catch: (error) => redisSetError("Failed to set a Redis value.", error),
+        }),
+      onSome: (redis) =>
+        Effect.tryPromise({
+          try: () =>
+            Option.match(expiration, {
+              onNone: () => redis.set(key, resolvedValue),
+              onSome: (duration) =>
+                redis.set(key, resolvedValue, "EX", Duration.toSeconds(duration)),
+            }),
+          catch: (error) => redisSetError("Failed to set a Redis value.", error),
+        }),
+    });
+
+    return yield* Effect.if(shouldGet === true, {
+      onFalse: () => Effect.succeed(true as const),
+      onTrue: () => get(key),
+    });
+  });
+
+  const setBytes = Effect.fn("RedisClientService.setBytes")(function* (
+    key: string,
+    value: Uint8Array,
+  ) {
+    yield* Effect.tryPromise({
+      try: () => io.set(key, Buffer.from(value.buffer, value.byteOffset, value.byteLength)),
+      catch: (error) => redisSetError("Failed to set a binary Redis value.", error),
+    });
+  });
+
+  const deleteValue = Effect.fn("RedisClientService.delete")(function* (key: string) {
+    return yield* Option.match(bun, {
+      onNone: () =>
+        Effect.tryPromise({
+          try: () => io.del(key),
+          catch: (error) => redisDeleteError("Failed to delete a Redis value.", error),
+        }),
+      onSome: (redis) =>
+        Effect.tryPromise({
+          try: () => redis.del(key),
+          catch: (error) => redisDeleteError("Failed to delete a Redis value.", error),
+        }),
+    });
+  });
+
+  return { delete: deleteValue, set, setBytes };
+};

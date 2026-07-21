@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect } from "effect";
-import { S3Service } from "@/services/s3";
+import { createPutObjectCommand, S3Service } from "@/services/s3";
 
 const TestConfigProvider = ConfigProvider.fromMap(
   new Map([
@@ -14,6 +14,25 @@ const TestConfigProvider = ConfigProvider.fromMap(
 );
 
 describe("S3Service.getFile", () => {
+  it.effect("sets the validated content type on upload commands", () =>
+    Effect.gen(function* () {
+      const command = yield* createPutObjectCommand({
+        bucket: "private-bucket",
+        contentLength: 3,
+        contentType: "image/png",
+        file: new Uint8Array([1, 2, 3]),
+        key: "workspace/files/file-id",
+      });
+
+      expect(command.input).toMatchObject({
+        Bucket: "private-bucket",
+        ContentLength: 3,
+        ContentType: "image/png",
+        Key: "workspace/files/file-id",
+      });
+    }),
+  );
+
   it.effect(
     "includes a cache policy in private presigned URLs when requested",
     Effect.fn(

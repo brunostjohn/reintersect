@@ -1,0 +1,69 @@
+---
+title: "API contract package"
+description: "The private Effect HTTP contract shared by the Reintersect backend and SDK build."
+---
+
+`@reintersect/api` is the private, editor-agnostic contract for the customer API. It owns the Effect
+HTTP API definition, strict request and response schemas, semantic document wire schemas, Bearer
+middleware tags, and every modeled `ReintersectApi…Error`.
+
+The package is consumed by the backend and bundled into `@reintersect/sdk`. Customers should install
+the SDK instead of depending on this package directly.
+
+## Entrypoints
+
+| Entrypoint | Purpose |
+| --- | --- |
+| `@reintersect/api` | Complete API, schemas, errors, security, and inferred types. |
+| `@reintersect/api/schemas` | Document, DTO, request, pagination, and primitive schemas. |
+| `@reintersect/api/errors` | Direct semantic errors and runtime category unions. |
+| `@reintersect/api/server` | Bearer security, middleware tags, and the narrow authenticated principal. |
+
+## Contract rules
+
+- All `/v0` endpoints are declared once in `ReintersectApi` and implemented through
+  `HttpApiBuilder` in the backend.
+- Wire objects are strict and reject excess properties. Timestamps decode from ISO UTC strings to
+  JavaScript `Date` values.
+- Submission documents contain only customer-controlled references. Resolved documents add trusted
+  display and asset metadata.
+- Supported, emoji-presented Unicode in text is normalized to semantic emoji nodes after submitted
+  references are inspected. Public reads normalize older stored documents without writing them
+  back; unsupported sequences and code blocks remain verbatim.
+- Circle mention submissions may identify a circle by canonical ID or by an exact, case-sensitive
+  slug. Slugs are resolved inside the authenticated workspace and replaced with canonical IDs;
+  resolved responses never contain the temporary slug reference. Person and conversation mentions
+  remain ID-only.
+- Every modeled failure is a direct tagged error with `message`, `requestId`, and `path`. Category
+  schemas group errors without changing their top-level tag.
+- Authentication middleware exposes only API-key, user, member, workspace, and access identifiers.
+
+Framework decoding failures are sanitized into `ReintersectApiInvalidRequestError` at the backend
+boundary. Unexpected defects become a safe internal error and never expose private causes.
+Valid but missing or inaccessible circle slugs return
+`ReintersectApiCircleMentionUnavailableError` with the submitted slug and exact document path.
+
+## Version 0 endpoints
+
+| Method | Path | Contract operation |
+| --- | --- | --- |
+| `GET` | `/v0/identity/whoami` | `identity.whoami` |
+| `GET` | `/v0/circles` | `circles.list` |
+| `GET` | `/v0/circles/:slug` | `circles.get` |
+| `GET` | `/v0/circles/:slug/conversations` | `conversations.list` |
+| `GET` | `/v0/conversations/:conversationId` | `conversations.get` |
+| `GET` | `/v0/conversations/:conversationId/replies` | `replies.list` |
+| `GET` | `/v0/replies/:replyId/subreplies` | `replies.listSubreplies` |
+| `GET` | `/v0/replies/:replyId` | `replies.get` |
+| `POST` | `/v0/conversations/:conversationId/replies` | `replies.create` |
+| `PATCH` | `/v0/replies/:replyId` | `replies.update` |
+| `POST` | `/v0/files/upload` | `files.upload` |
+| `GET` | `/v0/files/:fileId` | `files.get` |
+
+List responses use `{ items, nextCursor }`; `nextCursor` is the final row's database ID. Send it
+back only to the same list operation and parent resource. The backend resolves that row inside the
+authenticated collection before continuing, so missing, inaccessible, or misplaced cursor rows all
+return the same invalid-cursor error.
+
+Create, update, and upload make one request attempt in version 0. The customer contract does not
+promise automatic mutation replay.

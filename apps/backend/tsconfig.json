@@ -9,6 +9,11 @@
     "composite": true,
     "outDir": "dist",
     "rootDir": "src",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -16,6 +21,9 @@
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", ".turbo", "build", "app-dist", ".sst", ".swc", ".workflows"],
   "references": [
+    {
+      "path": "../../packages/api"
+    },
     {
       "path": "../../packages/database"
     },
@@ -36,11 +44,6 @@
     },
     {
       "path": "../../packages/tiptap"
-    }
-  ],
-  "plugins": [
-    {
-      "name": "@effect/language-service"
     }
   ]
 }

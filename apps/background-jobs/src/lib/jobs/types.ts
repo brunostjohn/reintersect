@@ -1,4 +1,5 @@
-import type { Effect, Option, Schema } from "effect";
+import type { Job, WorkerOptions } from "bullmq";
+import type { Effect, Option, Runtime, Schema } from "effect";
 import type { Notifications } from "@/exports/services/notifications";
 import type { LayersProvidedByMainLive } from "@/layers";
 
@@ -24,4 +25,31 @@ export interface WorkerData<Fields extends Schema.Struct.Fields> {
   sentryBaggage: string;
   jobId: string;
   mutationId?: string;
+}
+
+export type QueuedJob<Fields extends Schema.Struct.Fields> = Job<WorkerData<Fields>>;
+
+export type MakeJobWorkerOptions<
+  Id extends string,
+  Fields extends Schema.Struct.Fields,
+  Errors,
+  Dependencies extends LayersProvidedByMainLive | Notifications,
+> = MakeOptions<Id, Fields, Errors, Dependencies> & Omit<WorkerOptions, "connection" | "telemetry">;
+
+export interface ProcessQueuedJobOptions<
+  Id extends string,
+  Fields extends Schema.Struct.Fields,
+  Errors,
+  Dependencies extends LayersProvidedByMainLive | Notifications,
+> {
+  readonly definitionId: Id;
+  readonly job: QueuedJob<Fields>;
+  readonly payloadSchema: Schema.Struct<Fields>;
+  readonly run: MakeOptions<Id, Fields, Errors, Dependencies>["run"];
+}
+
+export interface CreateJobProcessorOptions<Fields extends Schema.Struct.Fields, Requirements> {
+  readonly definitionId: string;
+  readonly processJob: (job: QueuedJob<Fields>) => Effect.Effect<void, unknown, Requirements>;
+  readonly runtime: Runtime.Runtime<Requirements>;
 }

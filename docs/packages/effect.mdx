@@ -20,6 +20,22 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 
 `@reintersect/effect/schema` exports shared schemas and pure helpers used across apps. Notification code should use `NotificationKeys` and `NotificationKeySchema` from this package instead of defining app-local key strings.
 
+### API key metadata
+
+API key access and workspace scope are stored under the shared `{ access: "read" | "readWrite", memberId: string }` metadata contract. `memberId` is a validated CUID2 identifying the member record for the workspace that owns the key. Use `ApiKeyMetadataSchema` and `decodeApiKeyMetadata` at Better Auth boundaries. The decoder rejects missing or unknown fields so callers cannot create unscoped keys or smuggle unsupported authorization data into metadata.
+
+Prisma and Zero expose the same metadata as a nullable JSON string. Use `ApiKeyMetadataStorageSchema` or `decodeApiKeyMetadataStorage` for that representation; do not pass the storage codec to Better Auth or JSON will be encoded twice. Server ownership checks may use `getApiKeyMemberId(metadata)`, which returns `null` unless the complete stored contract is valid. The dashboard queries the existing `apikey` table through Zero, strictly decodes the same metadata contract, and copies only display fields into its table model.
+
+```ts
+import {
+  decodeApiKeyMetadata,
+  getApiKeyMemberId,
+} from "@reintersect/effect/schema";
+
+const metadata = yield* decodeApiKeyMetadata(requestMetadata);
+const memberId = getApiKeyMemberId(apiKey.metadata);
+```
+
 `NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, `reply::<replyId>`, and `conversation::<memberId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
 
 Realtime activity code uses the same package for the dashboard/backend protocol contract:
@@ -39,9 +55,51 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch, PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
+`src/services/index.ts` exports services for Analytics, Drizzle, Expo, logging, Meilisearch,
+PostHog, Prisma, Redis, Redis KV, Resend, S3, Stripe, and WaitTokens.
 
 Services should expose Effect-returning methods and be provided through layers in apps.
+
+Use `Effect.gen` values for operations without arguments and named `Effect.fn` values for
+parameterized operations. Yield services inside the owning operation whenever possible; passing a
+service as a parameter is reserved for adapter contracts. Keep every `Effect.Service` construction
+program and option inline in the class declaration, and let TypeScript infer return types unless a
+specific boundary or inference failure requires one.
+
+### Redis schema pub/sub
+
+String Redis pub/sub channels expose `forSchema`, which creates a typed view backed by
+`Schema.parseJson`. Publishing accepts decoded schema values and encodes them to JSON; subscribing
+returns a stream of decoded values.
+
+```ts
+import { RedisClientService } from "@reintersect/effect/services";
+import { Effect, Schema, Stream } from "effect";
+
+const EventSchema = Schema.Struct({
+  id: Schema.String,
+  occurredAt: Schema.Date,
+});
+
+const listen = Effect.gen(function* () {
+  const redis = yield* RedisClientService;
+
+  const raw = yield* redis.subscribe("events");
+  const events = raw.forSchema(EventSchema);
+
+  const stream = yield* events.subscribe;
+  yield* events.publish({ id: "event-id", occurredAt: new Date() });
+
+  return yield* Stream.runForEach(stream, (event) =>
+    Effect.logInfo("Event received", { eventId: event.id }),
+  );
+}).pipe(Effect.scoped);
+```
+
+Schema encoding and decoding failures remain `ParseResult.ParseError`; Redis transport failures
+remain `RedisError`. `publishAll` validates and encodes every value before sending the first
+message. A malformed inbound message fails the stream so callers can choose their own recovery or
+restart policy. Buffer pub/sub remains raw and does not expose `forSchema`.
 
 ### Analytics service
 

@@ -1,0 +1,229 @@
+import type {
+  ReintersectApiPrincipal,
+  ReintersectDocument,
+  ReintersectJsonObject,
+} from "@reintersect/api";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { Array, Effect, pipe } from "effect";
+import { createServerTestLayer } from "@/__test__";
+import { prepareReplyDocument } from "@/public/documents";
+
+const principal = {
+  access: "readWrite",
+  apiKeyId: "test-api-key",
+  memberId: BRUNO_MEMBER_ID,
+  userId: BRUNO_USER_ID,
+  workspaceId: REINTERSECT_ORG_ID,
+} satisfies ReintersectApiPrincipal;
+
+const mentionDocument = (...attributes: ReadonlyArray<ReintersectJsonObject>) =>
+  ({
+    content: [
+      {
+        content: pipe(
+          attributes,
+          Array.map((attrs) => ({ attrs, type: "mention" })),
+        ),
+        type: "paragraph",
+      },
+    ],
+    type: "doc",
+  }) satisfies ReintersectDocument;
+
+const TestLayer = createServerTestLayer({ seed: true });
+
+describe("public reply document preparation", () => {
+  it.effect("normalizes supported emoji before persistence", () =>
+    Effect.gen(function* () {
+      const document: ReintersectDocument = {
+        content: [
+          {
+            content: [{ marks: [{ type: "bold" }], text: "Shipped 😂 ❤️", type: "text" }],
+            type: "paragraph",
+          },
+          {
+            attrs: { language: "typescript" },
+            content: [{ text: 'const face = "😂";', type: "text" }],
+            type: "codeBlock",
+          },
+        ],
+        type: "doc",
+      };
+
+      const prepared = yield* prepareReplyDocument(document, { principal });
+
+      expect(prepared).toEqual({
+        assetIds: [],
+        document: {
+          content: [
+            {
+              content: [
+                { marks: [{ type: "bold" }], text: "Shipped ", type: "text" },
+                { attrs: { name: "joy" }, marks: [{ type: "bold" }], type: "emoji" },
+                { marks: [{ type: "bold" }], text: " ", type: "text" },
+                { attrs: { name: "heart" }, marks: [{ type: "bold" }], type: "emoji" },
+              ],
+              type: "paragraph",
+            },
+            {
+              attrs: { language: "typescript" },
+              content: [{ text: 'const face = "😂";', type: "text" }],
+              type: "codeBlock",
+            },
+          ],
+          type: "doc",
+        },
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("normalizes verbatim emoji after reference paths are inspected", () =>
+    Effect.gen(function* () {
+      const text: ReintersectJsonObject = { text: "Hello 😂 ", type: "text" };
+      const mention: ReintersectJsonObject = {
+        attrs: { itemType: "circle", slug: "missing-circle" },
+        type: "mention",
+      };
+      const paragraph: ReintersectJsonObject = {
+        content: [text, mention],
+        type: "paragraph",
+      };
+      const document: ReintersectDocument = {
+        content: [paragraph],
+        type: "doc",
+      };
+
+      const error = yield* prepareReplyDocument(document, { principal }).pipe(
+        Effect.withSpan("reintersectApi.request"),
+        Effect.flip,
+      );
+
+      expect(error).toMatchObject({
+        _tag: "ReintersectApiCircleMentionUnavailableError",
+        path: ["content", "content", 0, "content", 1, "attrs", "slug"],
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("resolves slug and ID references to canonical trusted circle mentions", () =>
+    Effect.gen(function* () {
+      const document = mentionDocument(
+        {
+          contextLabel: "forged context",
+          emoji: "forged emoji",
+          itemType: "circle",
+          slug: "all-hands",
+          text: "forged text",
+          unknown: "removed",
+        },
+        {
+          contextLabel: "forged context",
+          emoji: "forged emoji",
+          id: ALL_HANDS_TEAM_ID,
+          itemType: "circle",
+          text: "forged text",
+        },
+      );
+
+      const prepared = yield* prepareReplyDocument(document, { principal });
+
+      expect(prepared).toEqual({
+        assetIds: [],
+        document: {
+          content: [
+            {
+              content: [
+                {
+                  attrs: {
+                    contextLabel: null,
+                    emoji: "👩‍💻",
+                    id: ALL_HANDS_TEAM_ID,
+                    itemType: "circle",
+                    text: "All Hands",
+                  },
+                  type: "mention",
+                },
+                {
+                  attrs: {
+                    contextLabel: null,
+                    emoji: "👩‍💻",
+                    id: ALL_HANDS_TEAM_ID,
+                    itemType: "circle",
+                    text: "All Hands",
+                  },
+                  type: "mention",
+                },
+              ],
+              type: "paragraph",
+            },
+          ],
+          type: "doc",
+        },
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("conceals missing and inaccessible circle slugs with the slug path", () =>
+    Effect.gen(function* () {
+      const errors = yield* Effect.forEach(["missing-circle", "austin-only"], (slug) =>
+        prepareReplyDocument(mentionDocument({ itemType: "circle", slug }), { principal }).pipe(
+          Effect.withSpan("reintersectApi.request"),
+          Effect.flip,
+        ),
+      );
+
+      expect(errors).toEqual([
+        expect.objectContaining({
+          _tag: "ReintersectApiCircleMentionUnavailableError",
+          path: ["content", "content", 0, "content", 0, "attrs", "slug"],
+          slug: "missing-circle",
+        }),
+        expect.objectContaining({
+          _tag: "ReintersectApiCircleMentionUnavailableError",
+          path: ["content", "content", 0, "content", 0, "attrs", "slug"],
+          slug: "austin-only",
+        }),
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects prototype-named circle slug ambiguity instead of choosing a row", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* Effect.forEach(
+        ["First Prototype Circle", "Second Prototype Circle"],
+        (name) =>
+          db.team.create({
+            data: {
+              emoji: "🧪",
+              id: createId(),
+              name,
+              orgId: REINTERSECT_ORG_ID,
+              slug: "__proto__",
+              teamMembers: {
+                create: { memberId: BRUNO_MEMBER_ID, role: "member" },
+              },
+              visibility: "private",
+            },
+          }),
+        { discard: true },
+      );
+
+      const error = yield* prepareReplyDocument(
+        mentionDocument({ itemType: "circle", slug: "__proto__" }),
+        { principal },
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "ReintersectApiInternalServerError" });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+});

@@ -1,96 +1,99 @@
 ---
 title: "Engineering standards"
-description: "Code style, naming, Effect, Svelte, Zero, testing, and package standards for Reintersect."
+description: "Repository-wide TypeScript, Effect, Svelte, Zero, API, testing, and lint standards."
 ---
 
 ## Formatter and linting
 
-Biome is the formatter and linter. Indentation is two spaces, line width is 100, semicolons are always used, and line endings are LF.
+Biome formats and lints the workspace with two-space indentation, 100-character lines, semicolons,
+and LF endings. Do not introduce ESLint or Prettier.
 
-Do not introduce ESLint or Prettier.
+Custom GritQL plugins live under `lints/` and are registered in `biome.jsonc`.
 
-## Custom lint rules
-
-Custom GritQL plugins live under `lints/` and are wired from `biome.jsonc`.
-
-| Rule | Enforces |
+| Rule | Enforcement |
 | --- | --- |
-| `use-absolute-imports` | Use `@/` absolute imports instead of relative imports where configured. |
+| `use-absolute-imports` | Prefer configured absolute aliases over unnecessary relative imports. |
 | `enforce-pascal-case-types` | Type aliases, interfaces, and classes use PascalCase. |
-| `enforce-screaming-snake-constants` | Exported primitive constants use `SCREAMING_SNAKE_CASE`. |
-| `enforce-camel-case` | Function names and `let`/`var` names use camelCase. |
-| `enforce-effect-pascal-case` | Effect layers, groups, schemas, RPCs, jobs, and notifications use PascalCase values. |
-| `no-data-tagged-error` | Prefer `Schema.TaggedError` over `Data.TaggedError`. |
+| `enforce-screaming-snake-constants` | Exported primitive and Effect `Duration` constants use `SCREAMING_SNAKE_CASE`. |
+| `enforce-camel-case` | Function and mutable-binding names use camelCase. |
+| `enforce-effect-pascal-case` | Effect layers, schemas, APIs, jobs, and notifications use PascalCase values. |
+| `no-data-tagged-error` | Use `Schema.TaggedError` instead of `Data.TaggedError`. |
 | `enforce-zero-camel-case` | Zero query and mutator members use camelCase. |
 | `enforce-actor-camel-case` | Rivet actor names use camelCase. |
 | `no-export-let` | Ban legacy Svelte `export let`. |
-| `no-inline-object-types` | Warn on function parameter inline object types with three or more props. |
-| `no-svelte-hooks-in-derived` | Ban hooks inside `$derived`. |
-| `no-svelte-hooks-in-effect` | Ban hooks inside `$effect`. |
-| `no-svelte-hooks-in-blocks` | Ban hooks inside blocks. |
-| `no-svelte-hooks-in-ternary` | Ban hooks inside ternaries. |
-| `no-svelte-hooks-in-non-svelte-ts` | Ban Svelte hooks in non-Svelte TypeScript. |
-| `no-svelte-hooks-outside-constructor` | Keep hooks in valid component/store construction context. |
+| `no-inline-object-types` | Warn on inline function-parameter object types with at least three fields. |
+| `no-let` | Warn on `let` outside `.svelte` and `.svelte.ts` state modules. |
+| `no-unbounded-effect-retry` | Warn on direct unbounded exponential Effect retry schedules. |
+| Svelte hook rules | Keep runes out of derived/effect callbacks, blocks, ternaries, and invalid modules. |
 | `dont-fucking-async-in-onmount` | Ban async `onMount` callbacks. |
 
-## Imports
+The `no-let` and retry rules are warnings so existing code can migrate incrementally. New code should
+not introduce either pattern.
 
-Biome enforces strict import grouping:
+## TypeScript and module structure
 
-1. Type imports.
-2. Node built-ins with `node:`.
-3. External packages.
-4. Svelte framework imports.
-5. Effect framework imports.
-6. Workspace packages.
-7. SvelteKit aliases.
-8. `@/` path aliases.
-9. Relative imports.
-
-## Exports
-
-- Use named exports.
-- Default exports are banned except where tooling requires them.
-- Barrel files should use `export * from "./module"`.
-- Package export changes must update docs under `/packages`.
-
-## TypeScript
-
-- Prefer interfaces for object shapes.
-- Use type aliases for unions, intersections, primitives, mapped types, and utility-composed types.
-- Do not use enums; use unions or `as const` objects.
-- Avoid inferrable annotations.
-- Avoid nested ternaries.
-- Destructure object/array access where it improves clarity.
-- Await or return all promises.
+- Use named exports and strict TypeScript.
+- Relative imports may contain exactly one segment after `./`, such as `./types.ts` or a directory
+  index like `./errors`. Never use `../anything` or `./directory/file`; use a package export or
+  configured alias instead.
+- Use interfaces for object shapes and type aliases for unions, intersections, mapped types,
+  primitives, and utility-composed types.
+- Use unions or `as const` objects instead of enums.
+- Use `const`; use `let` only for Svelte state and bindables that require reassignment.
+- Put reusable and service types in a neighboring `types.ts`. A function-local `Options` type may sit
+  immediately above a non-service function.
+- Use a named options object for three or more function inputs.
+- Let TypeScript infer return types unless inference fails or a deliberate public boundary requires
+  an annotation. Prefer restructuring over casts.
+- Target 200 lines per production file. More than 250 lines requires decomposition; generated files
+  and tests are exempt from the numeric gate. Backend route modules may exceed it to keep one static
+  HTTP resource group together when their handlers remain linear and compose smaller domain
+  operations. A long readable query is acceptable; unrelated logic and nested orchestration are not.
+- Await or return Promises and use `node:` imports for Node built-ins.
 
 ## Effect
 
-- Use `Effect.fn` with generator functions for effectful logic.
-- Define reusable dependencies with `Effect.Service` and layers.
-- Wrap fallible async work with `Effect.tryPromise`.
-- Wrap fallible sync work with `Effect.try`.
-- Use tagged errors and serializable causes.
-- Add spans around IO boundaries and important domain operations.
+- Use an `Effect.gen` value for zero-argument workflows and a named `Effect.fn` for parameterized
+  operations.
+- Keep `Effect.Service` options inline in the class declaration. Extract small implementation
+  helpers, but do not hide service construction behind a detached `make…Service()` Effect.
+- Prefer yielding services first inside the owning `Effect.gen`, then inside a parameterized
+  `Effect.fn`. Pass a service as an argument only at a proven adapter boundary such as middleware.
+- Prefer immutable Effect collections and combinators over mutation and native chained transforms.
+- Acquire services together, leave a blank line, then yield operation effects.
+- Use Effect Platform services for filesystem, clock, configuration, networking, and persistence IO.
+- Use scoped resource primitives for cleanup.
+- Catch expected failures by exact tag and preserve unexpected defects.
+- Public and domain failures are direct semantic `Schema.TaggedError` values. Integration services may
+  wrap a closed union of operation-specific causes.
+- Use `Effect.retry` with explicit bounds and jitter. Automatic SDK retries apply only to reads.
 
-## Svelte
+## Public API and packages
 
-- Use Svelte 5 runes.
-- Prefer `$derived` over `$effect` for computed state.
-- Use `onclick`, not `on:click`.
-- Use `interface Props` and `$props()`.
-- Use snippets instead of slots.
-- Key every `{#each}` block.
+- Keep API, JSX, SDK, and public docs editor-agnostic.
+- Keep one static `HttpApiBuilder.group` per public resource file.
+- Use raw final-row database IDs as list cursors and resolve them in the same authorized collection.
+- The MVP public API does not expose idempotency headers, replay records, leases, request
+  fingerprints, or automatic mutation retries.
+- Keep the private API package out of the packed SDK's runtime, declarations, and manifest.
 
-## Zero
+## Svelte and Zero
 
-- Define queries with `defineQuery` and Effect Schema args.
-- Prefer helpers from `apps/backend/src/zero/helpers`.
-- Use scalar subqueries only when uniqueness is guaranteed.
-- Keep client mutators optimistic and server mutators authoritative.
+- Use Svelte 5 runes, snippets, event properties, keyed each blocks, and `interface Props`.
+- Prefer `$derived` for computation and `$effect` for external synchronization only.
+- Route dashboard reads through Zero.
+- Keep Zero definitions and helpers in `packages/zero`, Svelte bindings in `packages/zero-svelte`, and
+  backend server mutator implementations in `apps/backend`.
+- Use scalar subqueries only when schema and relation constraints guarantee at-most-one-row results.
 
-## Documentation
+## Compatibility, review, and documentation
 
-Update docs when changes affect exports, architecture, workflows, tests, public entrypoints, or onboarding context. If a discovery would help the next engineer avoid a bug or bad assumption, write it down.
+- Compatibility requires evidence of a shipped consumer or stored data, an owner, a removal
+  condition, and coverage for canonical and compatibility paths.
+- A new package, service, public API, or change across at least three architectural modules requires
+  independent adversarial review.
+- Update documentation when exports, architecture, workflows, tests, public entrypoints, or
+  onboarding behavior changes.
 
-Use `/agents/code-attitudes` for agent-specific code review and implementation expectations.
+See [Code attitudes](/agents/code-attitudes) and [Agent workflow](/agents/workflow) for implementation
+and review expectations.

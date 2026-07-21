@@ -75,9 +75,13 @@
               "packages/overview",
               "packages/database",
               "packages/effect",
+              "packages/api-contract",
               "packages/zero",
               "packages/zero-svelte",
               "packages/ui",
+              "packages/jsx",
+              "packages/sdk",
+              "packages/sdk-playground",
               "packages/tiptap",
               "packages/effect-atom-svelte",
               "packages/emails",
@@ -102,13 +106,7 @@
           {
             "group": "Agent-driven development",
             "icon": "bot",
-            "pages": [
-              "agents/index",
-              "agents/workflow",
-              "agents/tools",
-              "agents/code-attitudes",
-              "agents/memory-and-agents-md"
-            ]
+            "pages": ["agents/index", "agents/workflow", "agents/tools", "agents/code-attitudes"]
           }
         ]
       },

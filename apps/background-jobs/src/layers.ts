@@ -1,7 +1,14 @@
 import type { Resource } from "@effect/opentelemetry";
 import type { FileSystem, KeyValueStore } from "@effect/platform";
 import type { SqlError } from "@effect/sql";
-import type { AttioError, LoopsError, ResendError, StripeError } from "@reintersect/effect/errors";
+import type {
+  AttioError,
+  LoopsError,
+  RedisError,
+  ResendError,
+  S3Error,
+  StripeError,
+} from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
@@ -53,7 +60,14 @@ export const MainLive: Layer.Layer<
   | Loops
   | AttioService
   | MarketingService,
-  ConfigError.ConfigError | StripeError | ResendError | SqlError.SqlError | LoopsError | AttioError,
+  | ConfigError.ConfigError
+  | StripeError
+  | ResendError
+  | SqlError.SqlError
+  | LoopsError
+  | AttioError
+  | RedisError
+  | S3Error,
   Scope.Scope
 > = Layer.mergeAll(
   effectOpenTelemetry,

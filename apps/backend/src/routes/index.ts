@@ -7,6 +7,7 @@ export * from "./notifications";
 export * from "./onboarding";
 export * from "./organisations";
 export * from "./proxies";
+export * from "./public";
 export * from "./realtimeActivity";
 export * from "./team";
 export * from "./user";

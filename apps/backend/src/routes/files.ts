@@ -21,9 +21,8 @@ import {
   resolveDownloadLink,
   storeDownloadLink,
 } from "@/utils/downloadLinks";
+import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "@/utils/fileBandwidth";
 import { prepareFileDownload } from "@/utils/fileDownload";
-
-const FILE_UPLOAD_RATE_LIMIT = 2 * 1024 * 1024 * 1000; // 2GB per hour
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers
@@ -58,8 +57,8 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
 
         yield* ratelimiter
           .consume({
-            key: `files::upload::${member.id}`,
-            limit: FILE_UPLOAD_RATE_LIMIT,
+            key: fileBandwidthKey("upload", member.id),
+            limit: FILE_BANDWIDTH_LIMIT,
             window: Duration.hours(1),
             tokens: fileSize,
             onExceeded: "fail",

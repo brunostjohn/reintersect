@@ -142,6 +142,7 @@ describe("PaidMiddlewareImpl", () => {
       ) as ReturnType<typeof OrgMiddlewareImpl>;
 
       const paidMiddleware = PaidMiddlewareImpl(db, redis, kv, orgMiddleware);
+      const cacheKey = `reintersect::{key-value-store}::reintersect::{paid}::${org.id}`;
 
       const first = yield* paidMiddleware();
       currentSession = secondSession;
@@ -149,7 +150,8 @@ describe("PaidMiddlewareImpl", () => {
       currentMember = secondMember;
       const second = yield* paidMiddleware();
       const redisStore = yield* redisTest.getStore;
-      const cached = JSON.parse(redisStore.get(`reintersect::{paid}::${org.id}`)?.value ?? "{}");
+      const cachedValue = redisStore.get(cacheKey)?.value;
+      const cached = typeof cachedValue === "string" ? JSON.parse(cachedValue) : null;
 
       expect(first.org.id).toBe(org.id);
       expect(first.user.id).toBe(user.id);
@@ -158,8 +160,10 @@ describe("PaidMiddlewareImpl", () => {
       expect(second.user.id).toBe(secondUser.id);
       expect(second.member.id).toBe(secondMember.id);
       expect(executeSubscriptionLookup).toHaveBeenCalledTimes(1);
-      expect(redisStore.has(`reintersect::{paid}::${org.id}`)).toBe(true);
+      expect(redisStore.has(cacheKey)).toBe(true);
+      expect(redisStore.has(`reintersect::{paid}::${org.id}`)).toBe(false);
       expect(redisStore.has(`reintersect::paid::${org.id}`)).toBe(false);
+      expect(typeof cachedValue).toBe("string");
       expect(cached).toStrictEqual({ paid: true });
     }, Effect.provide(TestLayer)),
   );

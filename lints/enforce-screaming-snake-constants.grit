@@ -1,6 +1,6 @@
-// Enforce SCREAMING_SNAKE_CASE for exported const primitive literals.
-// Only applies to exported const declarations initialized with inline primitive values
-// (strings, numbers, booleans), not function calls, object literals, etc.
+// Enforce SCREAMING_SNAKE_CASE for exported const primitive literals and Duration values.
+// Applies to inline primitive values (strings, numbers, booleans) and values initialized from the
+// Effect Duration namespace, but not arbitrary function calls or object literals.
 // Excludes SvelteKit +*.ts files and drizzle-prisma-generator where export names are framework-defined.
 // Suppress per-line with: // biome-ignore plugin/enforce-screaming-snake-constants: <reason>
 or {
@@ -30,5 +30,19 @@ or {
     },
     $name <: not r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$",
     register_diagnostic(span=$name, message="Exported const primitive literals must be SCREAMING_SNAKE_CASE", severity="error")
+  },
+  // export const NAME = Duration.seconds(30)
+  `export const $name = Duration.$method($args)` where {
+    $filename <: not r".*\+.*\.ts$",
+    $filename <: not includes "drizzle-prisma-generator",
+    $name <: not r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$",
+    register_diagnostic(span=$name, message="Exported Duration constants must be SCREAMING_SNAKE_CASE", severity="error")
+  },
+  // export const NAME: Duration.Duration = Duration.seconds(30)
+  `export const $name: $type = Duration.$method($args)` where {
+    $filename <: not r".*\+.*\.ts$",
+    $filename <: not includes "drizzle-prisma-generator",
+    $name <: not r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$",
+    register_diagnostic(span=$name, message="Exported Duration constants must be SCREAMING_SNAKE_CASE", severity="error")
   }
 }

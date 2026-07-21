@@ -31,6 +31,31 @@ const DEFAULT_TRIAL_DAYS = 30;
 
 const TestRuntime = ManagedRuntime.make(TestLayer);
 
+const deleteTestUser = Effect.fn("deleteTestUser")(function* (userId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.$transaction(
+    Effect.gen(function* () {
+      yield* db.notification.deleteMany({ where: { member: { userId } } });
+      yield* db.memberFavourite.deleteMany({ where: { owner: { userId } } });
+      yield* db.memberChatMessageReaction.deleteMany({ where: { member: { userId } } });
+      yield* db.memberChatConversation.deleteMany({
+        where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
+      });
+      yield* db.memberChatMessage.deleteMany({
+        where: { OR: [{ fromMember: { userId } }, { toMember: { userId } }] },
+      });
+      yield* db.user.delete({ where: { id: userId } });
+    }),
+  );
+});
+
+const deleteTestWorkspace = Effect.fn("deleteTestWorkspace")(function* (organizationId: string) {
+  const db = yield* PrismaService;
+
+  yield* db.organization.delete({ where: { id: organizationId } });
+});
+
 const createTestUserDirect = Effect.fn("createTestUser")(function* ({
   email,
   firstName,
@@ -51,7 +76,10 @@ const createTestUserDirect = Effect.fn("createTestUser")(function* ({
         },
       });
 
-      return { user, deleteUser: () => db.user.delete({ where: { id: user.id } }) };
+      return {
+        user,
+        deleteUser: () => deleteTestUser(user.id).pipe(TestRuntime.runPromise),
+      };
     }),
   );
 });
@@ -114,7 +142,7 @@ export const createTestWorkspace = async ({
       id: org.id,
       name: org.name,
       slug: org.slug,
-      deleteWorkspace: () => db.organization.delete({ where: { id: org.id } }),
+      deleteWorkspace: () => deleteTestWorkspace(org.id).pipe(TestRuntime.runPromise),
     };
   }).pipe(TestRuntime.runPromise);
 

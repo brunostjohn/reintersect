@@ -1,11 +1,32 @@
-`import $_ from $location` where {
-  $filename <: not includes "stories",
-  $filename <: not includes "apps/mcp",
-  $filename <: not includes "viewFactory.svelte.test.ts",
-  $location <: not r"\"./.*types\"",
-  $location <: r"^['\"]\.\./.+",
-  $location <: not `"./ErrorBoundary.svelte"`,
-  $location <: not `"./scripts/generateEmojiColourMaps"`,
-  $location <: not includes `"./e2e"`,
-  register_diagnostic(span=$location, message="Use absolute imports, never relative imports", severity="error")
+// Relative module specifiers may contain exactly one segment after `./`.
+// Allow `./types.ts` and directory indexes such as `./errors`; warn on every other specifier that
+// starts with `.`. Existing violations are warnings so this guidance change does not force a broad
+// source migration.
+
+or {
+  `import $_ from $location` where {
+    $location <: r".*['\"\x60]\..*['\"\x60].*",
+    $location <: not r".*['\"\x60]\./[^/'\"\x60]+['\"\x60].*",
+    register_diagnostic(span=$location, message="Relative imports must contain exactly one segment after ./; use a package export or configured alias otherwise", severity="warn")
+  },
+  JsExport() as $export where {
+    $export <: r"^export[\s\S]*from[\s\S]*['\"\x60]\.[\s\S]*$",
+    $export <: not r"^export[\s\S]*from[\s\S]*['\"\x60]\./[^/'\"\x60]+['\"\x60][\s\S]*$",
+    register_diagnostic(span=$export, message="Relative imports must contain exactly one segment after ./; use a package export or configured alias otherwise", severity="warn")
+  },
+  `import $location` where {
+    $location <: r".*['\"\x60]\..*['\"\x60].*",
+    $location <: not r".*['\"\x60]\./[^/'\"\x60]+['\"\x60].*",
+    register_diagnostic(span=$location, message="Relative imports must contain exactly one segment after ./; use a package export or configured alias otherwise", severity="warn")
+  },
+  `import($location)` where {
+    $location <: r".*['\"\x60]\..*['\"\x60].*",
+    $location <: not r".*['\"\x60]\./[^/'\"\x60]+['\"\x60].*",
+    register_diagnostic(span=$location, message="Relative imports must contain exactly one segment after ./; use a package export or configured alias otherwise", severity="warn")
+  },
+  `require($location)` where {
+    $location <: r".*['\"\x60]\..*['\"\x60].*",
+    $location <: not r".*['\"\x60]\./[^/'\"\x60]+['\"\x60].*",
+    register_diagnostic(span=$location, message="Relative imports must contain exactly one segment after ./; use a package export or configured alias otherwise", severity="warn")
+  }
 }

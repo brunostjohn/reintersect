@@ -62,36 +62,51 @@ export default defineConfig({
     {
       name: "authenticated chromium",
       testDir: "./e2e/authenticated",
+      testIgnore: "**/settings/apiKeys.spec.ts",
       use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
       dependencies: ["auth setup"],
     },
     {
       name: "authenticated firefox",
       testDir: "./e2e/authenticated",
+      testIgnore: "**/settings/apiKeys.spec.ts",
       use: { ...devices["Desktop Firefox"] },
       dependencies: ["auth setup"],
     },
     {
       name: "authenticated webkit",
       testDir: "./e2e/authenticated",
+      testIgnore: "**/settings/apiKeys.spec.ts",
       use: { ...devices["Desktop Safari"] },
       dependencies: ["auth setup"],
     },
     {
+      name: "public API",
+      testDir: "./e2e/public-api",
+      dependencies: ["auth setup"],
+    },
+    {
+      name: "public API browser",
+      testDir: "./e2e/authenticated/settings",
+      testMatch: "apiKeys.spec.ts",
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
+      dependencies: ["auth setup"],
+    },
+    {
       name: "chromium",
-      testIgnore: "**/authenticated/**",
+      testIgnore: ["**/authenticated/**", "**/public-api/**"],
       use: { ...devices["Desktop Chrome"] },
     },
 
     {
       name: "firefox",
-      testIgnore: "**/authenticated/**",
+      testIgnore: ["**/authenticated/**", "**/public-api/**"],
       use: { ...devices["Desktop Firefox"] },
     },
 
     {
       name: "webkit",
-      testIgnore: "**/authenticated/**",
+      testIgnore: ["**/authenticated/**", "**/public-api/**"],
       use: { ...devices["Desktop Safari"] },
     },
 

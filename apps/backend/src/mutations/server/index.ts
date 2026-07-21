@@ -1,3 +1,4 @@
+import type { Mutators } from "@reintersect/zero";
 import { defineMutators } from "@reintersect/database/zero";
 import { clientMutators } from "@reintersect/zero/mutations";
 import { commentServerMutators } from "@/mutations/server/comment";
@@ -28,5 +29,5 @@ const __serverOverrides = {
   teamMember: teamMemberServerMutators,
 };
 
-export const serverMutators = defineMutators(clientMutators, __serverOverrides);
+export const serverMutators: Mutators = defineMutators(clientMutators, __serverOverrides);
 export type ServerMutatorsUntouched = typeof __serverOverrides;

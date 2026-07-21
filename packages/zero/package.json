@@ -33,6 +33,10 @@
       "types": "./dist/effect/errors.d.ts",
       "import": "./dist/effect/errors.js"
     },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js"
+    },
     "./test": {
       "types": "./src/__test__/index.ts",
       "import": "./src/__test__/index.ts"

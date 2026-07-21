@@ -309,13 +309,17 @@ export const makeActivityBroker = Effect.gen(function* () {
   const startOrgBrokerResources = Effect.fn("realtimeActivity.broker.startOrgBrokerResources")(
     function* (org: OrgBroker) {
       yield* Effect.logInfo("Realtime activity org broker started", { orgId: org.orgId });
-      const { subscribe } = yield* redis.subscribe<string>(orgActivityChannel(org.orgId));
-      const queue = yield* subscribe.pipe(Scope.extend(org.scope));
+      const { subscribe } = yield* redis.subscribe(orgActivityChannel(org.orgId));
+      const stream = yield* subscribe.pipe(Scope.extend(org.scope));
 
-      yield* Stream.fromQueue(queue).pipe(
+      yield* stream.pipe(
         Stream.runForEach((payload) => handleInvalidation(org, payload)),
-        Effect.catchAll((cause) =>
-          Effect.logError("Realtime activity invalidation stream failed", { cause }),
+        Effect.catchTag("RedisError", () =>
+          Effect.logError("Realtime activity invalidation stream failed", {
+            operation: "realtime-activity-invalidation",
+            orgId: org.orgId,
+            status: "failed",
+          }),
         ),
         Effect.forkIn(org.scope),
       );

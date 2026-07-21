@@ -17,6 +17,7 @@ export interface AnalyticsProperties {
 }
 
 export interface AnalyticsSpecialProperties {
+  $insert_id?: string;
   $set?: Record<string, AnalyticsPropertyValue>;
   $set_once?: Record<string, AnalyticsPropertyValue>;
 }

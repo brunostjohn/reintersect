@@ -1,0 +1,21 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// Warn when an exponential Effect retry is constructed inline without an explicit retry or time
+// bound, or without jitter. Complex schedules remain a code-review concern.
+// Suppress per-line with: // biome-ignore plugin/no-unbounded-effect-retry: <reason>
+
+or {
+  `Effect.retry($arguments)` as $retry where {
+    $retry <: contains `Schedule.exponential($delay)`,
+    $retry <: not contains `Schedule.recurs($count)`,
+    $retry <: not contains `Schedule.upTo($duration)`,
+    register_diagnostic(span=$retry, message="Bound exponential retries with Schedule.recurs or Schedule.upTo, then add jitter.", severity="warn")
+  },
+  `Effect.retry($arguments)` as $retry where {
+    $retry <: contains `Schedule.exponential($delay)`,
+    $retry <: not contains `Schedule.jittered`,
+    $retry <: not contains `Schedule.jitteredWith($options)`,
+    register_diagnostic(span=$retry, message="Add Schedule.jittered or Schedule.jitteredWith to exponential retries.", severity="warn")
+  }
+}

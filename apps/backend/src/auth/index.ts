@@ -1,2 +1,3 @@
+export type { Auth } from "./types";
 export * from "./acl";
-export * from "./better-auth";
+export { auth } from "./better-auth";

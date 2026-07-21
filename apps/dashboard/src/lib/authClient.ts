@@ -9,6 +9,7 @@
 import type { Auth } from "@reintersect/backend/auth";
 import type { Z } from "@reintersect/zero-svelte";
 import type { QueryClient } from "@tanstack/svelte-query";
+import { apiKeyClient } from "@better-auth/api-key/client";
 import { stripeClient } from "@better-auth/stripe/client";
 import { ac, adminRole, memberRole, ownerRole } from "@reintersect/backend/acl";
 import { waitlistClient } from "@reintersect/backend/auth/clientPlugins";
@@ -31,6 +32,7 @@ export const auth = createAuthClient({
   baseURL: `${API_URL}/auth`,
   plugins: [
     emailOTPClient(),
+    apiKeyClient(),
     organizationClient({
       ac,
       roles: {

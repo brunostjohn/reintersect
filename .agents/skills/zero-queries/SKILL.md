@@ -1,351 +1,142 @@
 ---
 name: zero-queries
-description: Zero query patterns for the Reintersect codebase. Use when creating, modifying, or debugging Zero queries with defineQuery, ZQL helpers, pagination, and scalar subqueries.
-version: 1.0.0
+description: Reintersect Zero query conventions. Use when creating, changing, reviewing, or debugging queries, query helpers, pagination, result types, access filters, or query registration in packages/zero.
 ---
 
 # Zero Queries
 
-This skill covers patterns for creating Zero queries in the Reintersect backend. Queries live in `apps/backend/src/queries/` and use the `@rocicorp/zero` query builder wrapped with Effect Schema validation.
+Zero is the dashboard read path. Define shared queries in `packages/zero`; do not add an HTTP read merely to feed a dashboard component, and do not add manual cache invalidation around data already synchronized by Zero.
 
-## Quick Reference
+## Ownership
 
-| Pattern | Usage |
-|---------|-------|
-| `defineQuery` | Wrap all queries with Effect Schema validation |
-| `args` | Explicitly passed parameters (what you're looking for) |
-| `ctx` | Session context: `{ memberId, userId, orgId }` (who is asking) |
-| `{ scalar: true }` | Performance optimization for unique subqueries |
-| ZQL helpers | Reusable auth/filter callbacks from `@/zero/helpers` |
+| Concern | Current source |
+| --- | --- |
+| Schema, builder, session context | `packages/zero/src` |
+| Query definitions | `packages/zero/src/queries` |
+| Reusable ZQL filters | `packages/zero/src/helpers` |
+| Effect Schema adapter | `@reintersect/zero/effect/query` |
+| Query registration | `packages/zero/src/queries/index.ts` |
+| Consumer contract | `queries` from `@reintersect/zero` |
 
-## Defining a Query
+Use `@/…` aliases inside `packages/zero`. Consumers must use package exports instead of reaching into source files.
 
-Every query uses `defineQuery` from `@/zero/effect/query`:
+## Define a query
 
-```typescript
+`defineQuery` converts an Effect Schema to Standard Schema for Zero. The schema validates only caller-supplied `args`; Zero injects `ctx` separately.
+
+```ts
 import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
-import { builder } from "@/zero/builder";
-import { defineQuery } from "@/zero/effect/query";
+import { builder } from "@/builder";
+import { defineQuery } from "@/effect/query";
+import { bySlug, isTeamMember } from "@/helpers";
 
-export const myQueries = {
+export const articleQueries = {
   byId: defineQuery(
-    Schema.Struct({
-      entityId: Schema.String,
-    }),
-    ({ args: { entityId }, ctx }) =>
-      builder.entity
-        .where("id", "=", entityId)
-        .where("orgId", "=", ctx.orgId)
+    Schema.Struct({ circleSlug: Schema.String, articleId: Schema.String }),
+    ({ args: { articleId, circleSlug }, ctx }) =>
+      builder.teamMessageBoardPost
+        .where("id", "=", articleId)
+        .whereExists(
+          "team",
+          (query) =>
+            bySlug(ctx, circleSlug)(query).whereExists("teamMembers", isTeamMember(ctx), {
+              scalar: true,
+            }),
+          { scalar: true },
+        )
         .one(),
   ),
 };
 
-export type ByIdResult = QueryResultType<typeof myQueries.byId>;
+export type ArticleByIdResult = QueryResultType<typeof articleQueries.byId>;
 ```
 
-**Key points:**
-- First argument: Effect `Schema.Struct(...)` that validates `args`
-- Second argument: Function receiving `{ args, ctx }` returning a Zero query
-- `args` — explicitly passed parameters
-- `ctx` — session context (`{ memberId, userId, orgId }`) always available
-- Export result types using `QueryResultType<typeof query>`
+Rules:
 
-## Query Methods
+- Put resource identifiers, filters, and pagination in `args`.
+- Read `memberId`, `orgId`, and `userId` only from injected `ctx`; never accept them as caller arguments.
+- Scope the query in ZQL. Client-side filtering is presentation logic, never authorization.
+- Reuse helpers from `@/helpers` for established access chains.
+- Use `.one()` only when the intended result is singular; its result includes `undefined`.
+- Export `QueryResultType<typeof query>` when a consumer needs the inferred result.
+- Keep related data explicit with `.related(...)`; do not widen every query for one screen.
 
-| Method | Description |
-|--------|-------------|
-| `.where("field", "=", value)` | Equality filter. Also supports `"!="`, `"IN"`, `"IS"`, `"ILIKE"` |
-| `.where(({ or, and, cmp, not, exists }) => ...)` | Expression factory for complex conditions |
-| `.whereExists("rel", cb, opts?)` | Filter by existence of related rows |
-| `.related("rel", cb?)` | Include related data in result. Nestable |
-| `.one()` | Return single row or `undefined` instead of array |
-| `.orderBy("field", "asc" \| "desc")` | Sort results |
-| `.limit(n)` | Cap returned rows |
-| `.start({ id }, opts?)` | Cursor-based pagination |
+## Register and consume
 
-## ZQL Helpers
+Add the resource object to `packages/zero/src/queries/index.ts`:
 
-Shared helpers live in `@/zero/helpers`. Import what you need:
-
-```typescript
-import {
-  bySlug,
-  hasAccess,
-  hasName,
-  isActive,
-  isMember,
-  isTeamMember,
-  myPostSub,
-  paginate,
-  paginateOptional,
-  postReactions,
-  WithPagination,
-} from "@/zero/helpers";
-```
-
-### Helper Types
-
-**Low-level helpers** — plain callbacks, no context:
-```typescript
-.whereExists("user", hasName)
-.whereExists("member", isActive)
-.related("reactions", postReactions)
-```
-
-**HOC-style helpers** — parameterized by context:
-```typescript
-// Auth validation (scalar-safe on one-to-one relationships)
-.whereExists("user", isUser(ctx), { scalar: true })
-.whereExists("member", isMember(ctx), { scalar: true })
-
-// Team access (NOT scalar on teamMembers — use without { scalar: true })
-.whereExists("teamMembers", isTeamMember(ctx))
-.whereExists("team", hasAccess(ctx))
-
-// Team by slug (scalar-safe — slug+orgId is unique)
-.whereExists("team", bySlug(ctx, circleSlug), { scalar: true })
-```
-
-### Composing Helpers
-
-```typescript
-.whereExists(
-  "team",
-  (q) => bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx)),
-  { scalar: true },
-)
-```
-
-## Scalar Subqueries
-
-Scalar subqueries are a **performance optimization**. Instead of a join at query time, Zero pre-resolves the subquery and rewrites it as a simple equality check.
-
-### Rules for Scalar Subqueries
-
-1. The subquery **must return at most one row** — constrain by `id` (primary key) or another unique field combination
-2. Best for **stable lookup data** (user IDs, org IDs, team identity)
-3. For `team` lookups, `slug + orgId` is unique, so qualifies
-4. `id` alone always qualifies (it's the primary key)
-
-### Making a Query Scalar
-
-Add the relevant `id` constraint:
-
-```typescript
-// NOT scalar — no unique constraint:
-.whereExists("member", (q) => q.where("deactivated", "=", false))
-
-// SCALAR — added id constraint:
-.whereExists(
-  "member",
-  (q) => q.where("id", "=", memberId).where("deactivated", "=", false),
-  { scalar: true },
-)
-```
-
-### Nested Scalar Chains
-
-Apply `{ scalar: true }` at each level when the constraint holds:
-
-```typescript
-.whereExists(
-  "organization",
-  (q) => q.where("id", "=", orgId).whereExists(
-    "members",
-    (q) => q.where("id", "=", memberId).where("deactivated", "=", false).whereExists(
-      "user",
-      (q) => q.where("id", "=", userId),
-      { scalar: true },
-    ),
-    { scalar: true },
-  ),
-  { scalar: true },
-)
-```
-
-### When NOT to Use Scalar
-
-- ILIKE search queries (multiple rows can match)
-- `whereExists` on a many-relationship where you don't have the id
-- Inside `.related()` callbacks iterating unknown rows
-- `exists()` in expression builders matching multiple rows
-
-## Pagination
-
-Use the pagination helpers from `@/zero/helpers/pagination`:
-
-```typescript
-import { WithPagination, paginate, paginateOptional } from "@/zero/helpers";
-
-// Required pagination
-export const paginatedQuery = defineQuery(
-  Schema.Struct({ teamId: Schema.String }).pipe(WithPagination()),
-  ({ args: { teamId, limit, dir, start }, ctx }) =>
-    paginate(
-      builder.post.where("teamId", "=", teamId),
-      { limit, dir, start },
-    ),
-);
-
-// Optional pagination (all fields optional)
-export const optionalPaginatedQuery = defineQuery(
-  Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
-  ({ args: { circleSlug, limit, dir, start }, ctx }) =>
-    paginateOptional(
-      builder.post.whereExists("team", bySlug(ctx, circleSlug), { scalar: true }),
-      { limit, dir, start },
-    ),
-);
-```
-
-| Helper | Description |
-|--------|-------------|
-| `WithPagination()` | Pipeable combinator adding required `limit`, `dir`, `start` fields |
-| `WithPagination({ optional: true })` | Pipeable combinator adding optional pagination fields |
-| `paginate(query, args)` | Applies ordering, limit, and cursor (required pagination) |
-| `paginateOptional(query, args)` | Applies if provided; defaults to `desc` order |
-
-## Registering Queries
-
-Add new query modules to `apps/backend/src/queries/index.ts`:
-
-```typescript
+```ts
 import { defineQueries } from "@reintersect/database/zero";
-import { myQueries } from "@/queries/myModule";
+import { articleQueries } from "@/queries/articles";
 
 export const queries = defineQueries({
-  // ... existing queries
-  myModule: myQueries,
+  articles: articleQueries,
 });
 ```
 
-## Complete Example
+Consumers then import the registered contract:
 
-```typescript
-import type { QueryResultType } from "@reintersect/database/zero";
-import { Schema } from "effect";
-import { builder } from "@/zero/builder";
-import { defineQuery } from "@/zero/effect/query";
-import {
-  bySlug,
-  hasAccess,
-  isTeamMember,
-  myPostSub,
-  paginateOptional,
-  postReactions,
-  WithPagination,
-} from "@/zero/helpers";
+```ts
+import { queries } from "@reintersect/zero";
 
-export const circleQueries = {
-  // Simple query with one()
-  byId: defineQuery(
-    Schema.Struct({ circleId: Schema.String }),
-    ({ args: { circleId }, ctx }) =>
-      builder.team
-        .where("id", "=", circleId)
-        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
-        .one(),
-  ),
+queries.articles.byId({ articleId, circleSlug });
+```
 
-  // Query with related data
-  thisCircle: defineQuery(
-    Schema.Struct({ circleSlug: Schema.String }),
-    ({ args: { circleSlug }, ctx }) =>
-      builder.team
-        .where("slug", "=", circleSlug)
-        .where("orgId", "=", ctx.orgId)
-        .whereExists("teamMembers", isTeamMember(ctx), { scalar: true })
-        .related("teamMembers", (q) =>
-          q
-            .where("disabled", "=", false)
-            .whereExists("member", (q) => q.where("deactivated", "=", false))
-            .related("member", (q) => q.related("user").one())
-            .where("memberId", "!=", ctx.memberId)
-            .orderBy("createdAt", "desc"),
-        )
-        .one(),
-  ),
+Do not pass session fields from the browser. Registration and the package-level type augmentation preserve the injected context type.
 
-  // Paginated query with helpers
-  postsInCircle: defineQuery(
-    Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
-    ({ args: { circleSlug, limit, start, dir }, ctx }) =>
-      paginateOptional(
-        builder.teamMessageBoardPost
-          .whereExists(
-            "team",
-            (q) =>
-              bySlug(ctx, circleSlug)(q).whereExists("teamMembers", isTeamMember(ctx), {
-                scalar: true,
-              }),
-            { scalar: true },
-          )
-          .related("reactions", postReactions)
-          .related("author", (q) => q.related("user").one())
-          .related("subscribers", myPostSub(ctx)),
-        { limit, dir, start },
-      ),
-  ),
+## Pagination
 
-  // Search query with ILIKE (NOT scalar)
-  searchMembers: defineQuery(
-    Schema.Struct({
-      circleSlug: Schema.String,
-      searchValue: Schema.optional(Schema.String),
-    }),
-    ({ args: { circleSlug, searchValue }, ctx }) =>
-      builder.member
-        .where("deactivated", "=", false)
-        .whereExists("user", (q) =>
-          (searchValue?.trim()?.length ?? 0) > 0
-            ? q.where(({ or, cmp }) =>
-                or(
-                  cmp("firstName", "ILIKE", `%${searchValue}%`),
-                  cmp("lastName", "ILIKE", `%${searchValue}%`),
-                  cmp("email", "ILIKE", `%${searchValue}%`),
-                ),
-              )
-            : q,
-        )
-        .related("user")
-        .orderBy("createdAt", "desc"),
+Use `WithPagination`, `paginate`, or `paginateOptional` from `@reintersect/zero/helpers`. The current cursor is a raw row ID wrapped as `{ id }`.
+
+```ts
+import { paginateOptional, WithPagination } from "@/helpers";
+
+export const list = defineQuery(
+  Schema.Struct({ circleSlug: Schema.String }).pipe(WithPagination({ optional: true })),
+  ({ args: { circleSlug, dir, limit, start }, ctx }) =>
+    paginateOptional(
+      builder.teamMessageBoardPost.whereExists("team", bySlug(ctx, circleSlug), {
+        scalar: true,
+      }),
+      { dir, limit, start },
+    ),
+);
+```
+
+- Required pagination uses `WithPagination()` and `paginate`.
+- Optional pagination uses `WithPagination({ optional: true })` and `paginateOptional`.
+- Pass `orderBy` only when the resource does not use the default `createdAt` ordering.
+- Resolve and authorize any externally supplied cursor within the same collection before using it.
+- Use the final returned row ID for the next page. Do not invent signed or opaque cursor formats.
+
+## Scalar subqueries
+
+`{ scalar: true }` is valid only when the relation correlation plus explicit filters can match at most one row. Verify the generated relationship and Prisma uniqueness; a `many` relationship is not automatically non-scalar or scalar. Follow the `zero-scalar-check` skill for the proof and audit workflow.
+
+## API-key settings
+
+API-key settings query Better Auth's existing `apikey` table through Zero. Do not add a second
+Prisma model, trigger, or projection table. Scope the synchronized query by the injected user:
+
+```ts
+export const developerQueries = {
+  apiKeys: defineQuery(Schema.Struct({}), ({ ctx }) =>
+    builder.apikey.where("userId", "=", ctx.userId).orderBy("createdAt", "desc"),
   ),
 };
-
-// Export result types
-export type CircleByIdResult = QueryResultType<typeof circleQueries.byId>;
-export type ThisCircleResult = QueryResultType<typeof circleQueries.thisCircle>;
-export type PostsInCircleResult = QueryResultType<typeof circleQueries.postsInCircle>;
-export type SearchMembersResult = QueryResultType<typeof circleQueries.searchMembers>;
 ```
 
-## Anti-Patterns
+`memberId` and `access` live in the strict metadata JSON string, so the dashboard decodes that
+contract and filters the active member after the user-scoped query. Explicitly copy the display
+fields into a separate UI type. Never spread a raw `apikey` row into component props, logs, or
+telemetry because the synchronized row also contains the stored key/hash, permissions, and
+rate-limit state.
 
-```typescript
-// WRONG - Using ctx fields without validation
-builder.post.where("authorId", "=", ctx.memberId) // Missing access check
+## Tests and completion
 
-// CORRECT - Always verify access
-builder.post
-  .whereExists("team", hasAccess(ctx), { scalar: true })
-  .where("authorId", "=", ctx.memberId)
-
-// WRONG - scalar: true on many-relationship without id constraint
-.whereExists("teamMembers", (q) => q.where("disabled", "=", false), { scalar: true })
-
-// CORRECT - Either add id constraint or remove scalar
-.whereExists("teamMembers", (q) => q.where("memberId", "=", ctx.memberId), { scalar: true })
-// OR
-.whereExists("teamMembers", (q) => q.where("disabled", "=", false)) // No scalar
-
-// WRONG - Inline complex auth logic
-.whereExists("team", (q) =>
-  q.where("orgId", "=", ctx.orgId).whereExists("teamMembers", (q) =>
-    q.where("memberId", "=", ctx.memberId).where("disabled", "=", false)
-  )
-)
-
-// CORRECT - Use helpers
-.whereExists("team", hasAccess(ctx), { scalar: true })
-```
+- Test helpers and access-sensitive queries with `runZQL` and `createAllDbsLayer({ seed: true })` from `@reintersect/zero/test`.
+- Cover the allowed identity, a different member, a different workspace, deactivated membership, pagination boundaries, and singular absence where applicable.
+- Run `pnpm --filter @reintersect/zero test` and `pnpm --filter @reintersect/zero typecheck`.
+- Confirm the query is registered and consumed through `@reintersect/zero`.
+- Confirm no caller-controlled session identifier participates in authorization.

@@ -1,0 +1,122 @@
+import type { AuthorRow, CircleRow, ConversationRow, ReplyRow } from "./types";
+import {
+  ReintersectCircleSchema,
+  ReintersectConversationSummarySchema,
+  ReintersectDocumentSchema,
+  ReintersectPublicAuthorSchema,
+  ReintersectReplySchema,
+} from "@reintersect/api";
+import { S3Service } from "@reintersect/effect/services";
+import { Effect, Option, Schema } from "effect";
+import { normalizeDocumentEmojis } from "@/public/documentEmoji";
+import { internalError } from "./errors";
+
+const validateResponse = <A, I>(schema: Schema.Schema<A, I>, value: I) =>
+  Schema.decodeUnknown(schema)(value).pipe(
+    Effect.catchTag("ParseError", () => Effect.fail(internalError("The response is malformed."))),
+  );
+
+const storedDocument = (value: unknown) =>
+  Schema.decodeUnknown(ReintersectDocumentSchema)(value).pipe(
+    Effect.map(normalizeDocumentEmojis),
+    Effect.catchTag("ParseError", () =>
+      Effect.fail(internalError("A stored document is malformed.")),
+    ),
+  );
+
+export const publicDisplayName = (name: string) => name.trim() || "Unknown member";
+
+export const toReintersectAuthor = Effect.fn("reintersectApi.dto.author")(function* (
+  row: AuthorRow | null,
+) {
+  const s3 = yield* S3Service;
+
+  const author = yield* Effect.succeed(row).pipe(
+    Effect.andThen(Option.fromNullable),
+    Effect.catchTag("NoSuchElementException", () =>
+      Effect.fail(internalError("The response author is unavailable.")),
+    ),
+  );
+  const avatarUrl = yield* s3
+    .getFileIfKey({ cdn: "apollo", key: author.user.image })
+    .pipe(
+      Effect.catchTag("S3Error", () =>
+        Effect.fail(internalError("Failed to resolve an author image.")),
+      ),
+    );
+
+  return yield* validateResponse(ReintersectPublicAuthorSchema, {
+    id: author.id,
+    displayName: publicDisplayName(author.user.name),
+    avatarUrl: avatarUrl ?? null,
+  });
+});
+
+export const toReintersectCircle = Effect.fn("reintersectApi.dto.circle")(function* (
+  row: CircleRow,
+) {
+  const s3 = yield* S3Service;
+
+  const imageUrl = yield* s3
+    .getFileIfKey({ cdn: "apollo", key: row.image })
+    .pipe(
+      Effect.catchTag("S3Error", () =>
+        Effect.fail(internalError("Failed to resolve a circle image.")),
+      ),
+    );
+
+  return yield* validateResponse(ReintersectCircleSchema, {
+    id: row.id,
+    name: row.name,
+    emoji: row.emoji,
+    slug: row.slug,
+    imageUrl: imageUrl ?? null,
+  });
+});
+
+export const toReintersectConversationSummary = Effect.fn("reintersectApi.dto.conversationSummary")(
+  function* (row: ConversationRow) {
+    const [author, title] = yield* Effect.all(
+      [toReintersectAuthor(row.author), storedDocument(row.title)],
+      { concurrency: 2 },
+    );
+
+    return yield* validateResponse(ReintersectConversationSummarySchema, {
+      id: row.id,
+      circleId: row.teamId,
+      title,
+      author,
+      replyCount: row.commentCount,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    });
+  },
+);
+
+export const toReintersectConversation = Effect.fn("reintersectApi.dto.conversation")(function* (
+  row: ConversationRow,
+) {
+  const [summary, content] = yield* Effect.all(
+    [toReintersectConversationSummary(row), storedDocument(row.content)],
+    { concurrency: 2 },
+  );
+
+  return { ...summary, content };
+});
+
+export const toReintersectReply = Effect.fn("reintersectApi.dto.reply")(function* (row: ReplyRow) {
+  const [author, content] = yield* Effect.all(
+    [toReintersectAuthor(row.author), storedDocument(row.content)],
+    { concurrency: 2 },
+  );
+
+  return yield* validateResponse(ReintersectReplySchema, {
+    id: row.id,
+    conversationId: row.postId,
+    parentReplyId: row.repliesToId,
+    content,
+    author,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  });
+});

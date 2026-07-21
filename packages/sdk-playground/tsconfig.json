@@ -1,0 +1,25 @@
+{
+  "extends": ["../../tsconfig.json", "@reintersect/typescript-config/base.json"],
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@reintersect/sdk",
+    "outDir": "dist",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
+    "rootDir": "src",
+    "types": ["bun-types", "effect"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", ".turbo", "build"],
+  "references": [
+    {
+      "path": "../sdk"
+    }
+  ]
+}

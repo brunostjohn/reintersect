@@ -11,7 +11,7 @@
     "e2e": "infisical run --env=dev -- playwright test",
     "e2e:ci": "PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test",
     "e2e:ci:sharded": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
-    "e2e:ci:sharded:chromium": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project=chromium --project='authenticated chromium' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
+    "e2e:ci:sharded:chromium": "infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- playwright test --project=chromium --project='authenticated chromium' --project='public API' --project='public API browser' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}",
     "e2e:report": "playwright show-report",
     "e2e:ui": "infisical run --env=dev -- playwright test --ui",
     "e2e:chrome": "infisical run --env=dev -- playwright test --project='authenticated chromium'",
@@ -26,6 +26,7 @@
     "test:ci": "vitest run --passWithNoTests",
     "typecheck": "svelte-kit sync && svelte-fast-check --incremental --project ./tsconfig.json",
     "typecheck:ci": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
     "generate-pwa-assets": "pwa-assets-generator"
   },
   "dependencies": {
@@ -75,6 +76,7 @@
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/rivetkit-svelte": "workspace:*",
+    "@reintersect/sdk": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",
@@ -135,7 +137,7 @@
     "elysia": "catalog:",
     "emoji-mart": "catalog:",
     "emoji-picker-element": "catalog:",
-    "emoji-regex": "^10.6.0",
+    "emoji-regex": "catalog:",
     "fast-blurhash": "^1.1.4",
     "fast-json-stable-hash": "^1.0.3",
     "featurebase-js": "^1.0.3",

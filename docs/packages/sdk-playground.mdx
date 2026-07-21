@@ -1,0 +1,39 @@
+---
+title: "SDK playground"
+description: "Run the Effect and Promise Reintersect SDK clients against a local or remote backend."
+---
+
+`@reintersect/sdk-playground` is a private workspace package for exercising the customer SDK without
+adding temporary code to an application.
+
+## Configure the playground
+
+Copy the environment template from the repository root:
+
+```sh
+cp packages/sdk-playground/.env.example packages/sdk-playground/.env
+```
+
+Replace `REINTERSECT_API_KEY` with a development key. The default base URL is
+`http://localhost:3000`; override `REINTERSECT_BASE_URL` to target another deployment.
+
+## Run a client
+
+Run the Effect client:
+
+```sh
+pnpm --filter @reintersect/sdk-playground effect
+```
+
+Run the Promise result client:
+
+```sh
+pnpm --filter @reintersect/sdk-playground promise
+```
+
+The corresponding `effect:watch` and `promise:watch` scripts rerun after source changes. Both
+entrypoints start with read-only identity and circle-list calls. Edit the entrypoint to call another
+operation; `src/content.tsx` provides document JSX for reply experiments.
+
+Build `@reintersect/sdk` after changing SDK source so the playground resolves its latest package
+output.

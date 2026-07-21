@@ -1,0 +1,54 @@
+{
+  "name": "@reintersect/api",
+  "version": "0.1.0",
+  "description": "Private Reintersect public API contract.",
+  "license": "ISC",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./schemas": {
+      "types": "./dist/schemas/index.d.mts",
+      "import": "./dist/schemas/index.mjs"
+    },
+    "./errors": {
+      "types": "./dist/errors.d.mts",
+      "import": "./dist/errors.mjs"
+    },
+    "./server": {
+      "types": "./dist/server.d.mts",
+      "import": "./dist/server.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "codegen": "pnpm run build",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "test": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",
+    "test:ci": "node scripts/verifyTsconfig.mjs && vitest run --config vitest.config.ts",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@effect/platform": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/language-service": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@typescript/native-preview": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

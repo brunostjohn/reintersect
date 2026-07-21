@@ -1,0 +1,257 @@
+import type { CreatePutObjectCommandOptions, GetFileOptions, UploadFileOptions } from "./types";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { Config, Effect, Option, Redacted } from "effect";
+import {
+  BufferConvertCause,
+  CommandCreateCause,
+  GenericS3ErrorCause,
+  GetFileCause,
+  S3DeleteCause,
+  S3Error,
+  S3UploadCause,
+  SignedUrlCause,
+} from "@/errors/s3";
+
+/**
+ * Build an RFC 6266 `Content-Disposition` value for an attachment download,
+ * safe against filenames containing quotes, control chars, or non-ASCII.
+ *
+ * - The quoted `filename=` form is sanitized to printable ASCII with `\` and `"`
+ *   escaped per RFC 7230. Non-ASCII bytes are stripped — they belong in the
+ *   extended form below.
+ * - The `filename*=UTF-8''…` form (RFC 5987) carries the original filename
+ *   percent-encoded so modern clients render it correctly. It must be listed
+ *   *after* `filename=` so legacy clients that don't understand `filename*` fall
+ *   back gracefully.
+ */
+const buildContentDisposition = (fileName: string): string => {
+  // Strip control chars (incl. CR/LF — header-injection vector) and replace
+  // any unsafe quoted-string chars in the ASCII fallback.
+  const ascii = fileName
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control bytes is the point
+    .replace(/[\x00-\x1f\x7f]+/g, "")
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/[^\x20-\x7e]+/g, "_");
+  // encodeURIComponent leaves a few RFC 5987-disallowed chars (' ( ) *)
+  // unescaped, so finish the job by hand.
+  const extended = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${extended}`;
+};
+
+export const createPutObjectCommand = Effect.fn("s3.createPutObjectCommand")(function* ({
+  bucket,
+  contentLength,
+  contentType,
+  file,
+  key,
+}: CreatePutObjectCommandOptions) {
+  const body = yield* Effect.try({
+    try: () => (file instanceof ArrayBuffer ? Buffer.from(file) : file),
+    catch: (error) =>
+      new S3Error({
+        cause: new BufferConvertCause({ originalError: Option.some(error) }),
+      }),
+  });
+
+  return yield* Effect.try({
+    try: () =>
+      new PutObjectCommand({
+        Body: body,
+        Bucket: bucket,
+        ContentLength: contentLength,
+        ContentType: contentType,
+        Key: key,
+      }),
+    catch: (error) =>
+      new S3Error({
+        cause: new CommandCreateCause({ originalError: Option.some(error) }),
+      }),
+  });
+});
+
+const directDownloadUrl = (resolvedKey: string, cdnUrl: string, cdn: string) => {
+  if (resolvedKey.startsWith(cdnUrl)) return Option.some(resolvedKey);
+  if (cdn === "apollo") return Option.some(`${cdnUrl}${resolvedKey}`);
+  return Option.none<string>();
+};
+
+export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend/s3/S3Service", {
+  scoped: Effect.gen(function* () {
+    const accessKeyId = yield* Config.string("R2_ACCESS_KEY_ID");
+    const secretAccessKey = yield* Config.redacted("R2_SECRET_ACCESS_KEY");
+    const endpoint = yield* Config.string("R2_ENDPOINT");
+    const aphroditeBucket = yield* Config.string("APHRODITE_BUCKET_NAME");
+    const apolloBucket = yield* Config.string("APOLLO_BUCKET_NAME");
+    const appStage = yield* Config.string("APP_STAGE").pipe(
+      Effect.mapError(
+        () =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.none(),
+              message: "Failed to load the application stage",
+              method: "S3Service",
+            }),
+          }),
+      ),
+    );
+    const s3Client = yield* Effect.try({
+      try: () =>
+        new S3Client({
+          region: "auto",
+          credentials: {
+            accessKeyId,
+            secretAccessKey: Redacted.value(secretAccessKey),
+          },
+          endpoint,
+        }),
+      catch: (error) =>
+        new S3Error({
+          cause: new GenericS3ErrorCause({
+            originalError: Option.some(error),
+            message: "Failed to create the S3 client",
+            method: "S3Service",
+          }),
+        }),
+    });
+
+    yield* Effect.addFinalizer(() =>
+      Effect.try({
+        try: () => s3Client.destroy(),
+        catch: (error) =>
+          new S3Error({
+            cause: new GenericS3ErrorCause({
+              originalError: Option.some(error),
+              message: "Failed to destroy the S3 client",
+              method: "S3Service",
+            }),
+          }),
+      }).pipe(Effect.ignore),
+    );
+
+    const uploadFile = Effect.fn("s3.uploadFile")(function* ({
+      key,
+      file,
+      bucket = "apollo",
+      contentLength,
+      contentType,
+    }: UploadFileOptions) {
+      const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+      const command = yield* createPutObjectCommand({
+        bucket: bucketName,
+        contentLength,
+        contentType,
+        file,
+        key,
+      });
+
+      const response = yield* Effect.tryPromise({
+        try: async () => await s3Client.send(command),
+        catch: (e) =>
+          new S3Error({ cause: new S3UploadCause({ originalError: Option.fromNullable(e) }) }),
+      });
+
+      return response;
+    });
+
+    const getFile = Effect.fn("s3.getFile")(function* ({
+      key,
+      cdn = "apollo",
+      expireIn = 60 * 60 * 24 * 6,
+      fileName,
+      cacheControl,
+    }: GetFileOptions<string>) {
+      const resolvedKey = yield* Effect.succeed(key).pipe(
+        Effect.andThen(Option.fromNullable),
+        Effect.filterOrFail(
+          (candidate) => candidate.length > 0,
+          () => new S3Error({ cause: new GetFileCause({ message: "Key is required" }) }),
+        ),
+        Effect.catchTag("NoSuchElementException", () =>
+          Effect.fail(new S3Error({ cause: new GetFileCause({ message: "Key is required" }) })),
+        ),
+      );
+      const cdnUrl =
+        appStage === "production"
+          ? `https://${cdn}.cdn.reintersect.com/`
+          : `https://${appStage}.${cdn}.cdn-internal.corp.reintersect.com/`;
+      return yield* Option.match(directDownloadUrl(resolvedKey, cdnUrl, cdn), {
+        onNone: () =>
+          Effect.try({
+            try: () =>
+              new GetObjectCommand({
+                Bucket: aphroditeBucket,
+                Key: resolvedKey,
+                ResponseCacheControl: cacheControl,
+                ResponseContentDisposition: fileName
+                  ? buildContentDisposition(fileName)
+                  : undefined,
+              }),
+            catch: (error) =>
+              new S3Error({
+                cause: new CommandCreateCause({ originalError: Option.some(error) }),
+              }),
+          }).pipe(
+            Effect.flatMap((command) =>
+              Effect.tryPromise({
+                try: async () => await getSignedUrl(s3Client, command, { expiresIn: expireIn }),
+                catch: (error) =>
+                  new S3Error({
+                    cause: new SignedUrlCause({ originalError: Option.some(error) }),
+                  }),
+              }),
+            ),
+          ),
+        onSome: Effect.succeed,
+      });
+    });
+
+    /**
+     * Like `getFile`, but succeeds with `undefined` when `key` is missing
+     * instead of failing. Use for optional keys, e.g. a user's profile image
+     * that may not be set.
+     */
+    const getFileIfKey = Effect.fn("s3.getFileIfKey")(function* (options: GetFileOptions<string>) {
+      return yield* Effect.if(options.key === undefined || options.key === null, {
+        onTrue: () => Effect.succeed(undefined),
+        onFalse: () => getFile(options),
+      });
+    });
+
+    const deleteFile = Effect.fn("s3.deleteFile")(function* (
+      key: string,
+      bucket: "apollo" | "aphrodite" = "aphrodite",
+    ) {
+      const bucketName = bucket === "aphrodite" ? aphroditeBucket : apolloBucket;
+      const command = yield* Effect.try({
+        try: () => new DeleteObjectCommand({ Bucket: bucketName, Key: key }),
+        catch: (error) =>
+          new S3Error({
+            cause: new CommandCreateCause({ originalError: Option.some(error) }),
+          }),
+      });
+
+      yield* Effect.tryPromise({
+        try: () => s3Client.send(command),
+        catch: (e) =>
+          new S3Error({ cause: new S3DeleteCause({ originalError: Option.fromNullable(e) }) }),
+      });
+    });
+
+    return {
+      uploadFile,
+      getFile,
+      getFileIfKey,
+      deleteFile,
+    };
+  }),
+}) {}

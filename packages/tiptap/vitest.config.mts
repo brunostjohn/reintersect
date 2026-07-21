@@ -33,7 +33,7 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.{ts,tsx}"],
         },
       },
       {

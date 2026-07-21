@@ -17,17 +17,18 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
   locationId: string,
   uploadIds: string[],
 ) {
-  if (uploadIds.length === 0) return;
+  const uniqueUploadIds = [...new Set(uploadIds)];
+  if (uniqueUploadIds.length === 0) return;
 
   const tx = yield* TransactionService;
 
-  yield* Effect.annotateCurrentSpan({ uploads: uploadIds });
+  yield* Effect.annotateCurrentSpan({ uploads: uniqueUploadIds });
 
-  const uploads = yield* tx.run(builder.fileUpload.where("id", "IN", uploadIds));
+  const uploads = yield* tx.run(builder.fileUpload.where("id", "IN", uniqueUploadIds));
 
-  if (uploads.length !== uploadIds.length) {
+  if (uploads.length !== uniqueUploadIds.length) {
     const foundIds = new Set(uploads.map((u) => u.id));
-    const missing = uploadIds.filter((id) => !foundIds.has(id));
+    const missing = uniqueUploadIds.filter((id) => !foundIds.has(id));
     yield* Effect.annotateCurrentSpan({ missingUploadIds: missing });
 
     return yield* Effect.fail(new BadRequestError({ message: "File uploads not found" }));
@@ -63,7 +64,7 @@ const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploa
   );
 
   yield* pipe(
-    uploadIds,
+    uniqueUploadIds,
     Array.map((id) => tx.mutate.fileUpload.update({ id, uploadLocation: location, locationId })),
     Effect.all,
   );

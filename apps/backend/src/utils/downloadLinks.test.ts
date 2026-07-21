@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { RedisTest, RedisTestLayer } from "@reintersect/effect/test";
-import { Duration, Effect, Option } from "effect";
+import { Clock, Duration, Effect, Option } from "effect";
 import {
   createDownloadShareId,
   DOWNLOAD_LINK_EXPIRY,
@@ -52,7 +52,7 @@ describe("storeDownloadLink / loadDownloadLink", () => {
     "should set the link expiry on the redis key",
     Effect.fn(function* () {
       const shareId = createDownloadShareId();
-      const before = Date.now();
+      const before = yield* Clock.currentTimeMillis;
 
       yield* storeDownloadLink(shareId, entry);
 
@@ -65,7 +65,7 @@ describe("storeDownloadLink / loadDownloadLink", () => {
         before + Duration.toMillis(DOWNLOAD_LINK_EXPIRY),
       );
       expect(stored?.expireAt).toBeLessThanOrEqual(
-        Date.now() + Duration.toMillis(DOWNLOAD_LINK_EXPIRY),
+        (yield* Clock.currentTimeMillis) + Duration.toMillis(DOWNLOAD_LINK_EXPIRY),
       );
     }, Effect.provide(TestLayer)),
   );

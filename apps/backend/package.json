@@ -24,6 +24,7 @@
   "dependencies": {
     "@better-auth/core": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@reintersect/api": "workspace:*",
     "@reintersect/zero": "workspace:*",
     "better-auth": "catalog:",
     "better-call": "catalog:",
@@ -133,7 +134,7 @@
     "bun-types": "catalog:",
     "cross-env": "catalog:",
     "effect": "catalog:",
-    "emoji-regex": "^10.5.0",
+    "emoji-regex": "catalog:",
     "expo-server-sdk": "catalog:",
     "exsolve": "^1.0.8",
     "import-in-the-middle": "^1.14.2",

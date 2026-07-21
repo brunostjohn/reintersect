@@ -9,6 +9,11 @@
     "composite": true,
     "outDir": "dist",
     "rootDir": "src",
+    "plugins": [
+      {
+        "name": "@effect/language-service"
+      }
+    ],
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -30,11 +35,6 @@
     },
     {
       "path": "../../packages/emails"
-    }
-  ],
-  "plugins": [
-    {
-      "name": "@effect/language-service"
     }
   ]
 }
