@@ -1,17 +1,20 @@
 <script lang="ts">
   import type { TypingIndicatorMember } from "./TypingIndicator.svelte";
+  import { Separator } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
-  import { wrapApollo } from "$lib/utils";
+  import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
+  import { dev, wrapApollo } from "$lib/utils";
   import TypingIndicator from "./TypingIndicator.svelte";
 
   interface Props {
     typers?: string[];
     class?: string;
     containerClass?: string;
+    separatorAfter?: boolean;
   }
 
-  const { typers = [], class: className, containerClass }: Props = $props();
+  const { typers = [], class: className, containerClass, separatorAfter = false }: Props = $props();
 
   const membersQuery = useZeroQuery(() => queries.people.typersMembers({ typers }));
 
@@ -33,6 +36,13 @@
         ];
       }),
   );
+
+  const effectiveMembers: TypingIndicatorMember[] = $derived(
+    members.length > 0 || !dev ? members : typingIndicatorDevTools.forcedMembers,
+  );
 </script>
 
-<TypingIndicator {members} class={className} {containerClass} />
+<TypingIndicator members={effectiveMembers} class={className} {containerClass} />
+{#if separatorAfter && effectiveMembers.length > 0}
+  <Separator />
+{/if}

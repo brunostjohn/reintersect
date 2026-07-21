@@ -8,6 +8,7 @@
   import { devToolsStore } from "$lib/devtools/devToolsStore.svelte";
   import MessagesDevToolsPanel from "$lib/devtools/MessagesDevToolsPanel.svelte";
   import TanstackDevToolsPanel from "$lib/devtools/TanstackDevToolsPanel.svelte";
+  import TypingIndicatorsDevToolsPanel from "$lib/devtools/TypingIndicatorsDevToolsPanel.svelte";
   import ZeroDevTools from "$lib/devtools/ZeroDevTools.svelte";
 
   const TOOLS_OPTIONS = {
@@ -20,6 +21,12 @@
       component: MessagesDevToolsPanel,
       condition: () => page.route.id?.startsWith("/(app)/people/[id]") ?? false,
       conditionFailedMessage: "This tool is only available on the people page",
+    },
+    typingIndicators: {
+      label: "Typing indicators",
+      component: TypingIndicatorsDevToolsPanel,
+      condition: () => page.route.id?.startsWith("/(app)") ?? false,
+      conditionFailedMessage: "This tool is only available on the app group",
     },
     zero: {
       label: "Zero",

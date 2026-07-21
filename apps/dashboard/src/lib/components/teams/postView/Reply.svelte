@@ -151,7 +151,11 @@
 
     <TypersWrapper
       typers={typing.activeTypers}
-      containerClass={cn("px-2 sm:px-4", openWriteThread ? "pt-3 sm:pt-4" : "pb-3 sm:pb-4")}
+      containerClass={cn(
+        "px-2 pb-3 sm:px-4 sm:pb-4",
+        openWriteThread && "pt-3 sm:pt-4",
+      )}
+      separatorAfter={openWriteThread}
     />
 
     {#if openWriteThread}

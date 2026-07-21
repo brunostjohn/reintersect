@@ -13,15 +13,27 @@
   import { Facehash } from "@reintersect/facehash";
   import { Avatar, cn } from "@reintersect/ui";
   import { flip } from "svelte/animate";
-  import { cubicOut } from "svelte/easing";
+  import { cubicInOut, cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
-  import { fly } from "svelte/transition";
+  import { scale } from "svelte/transition";
 
   interface Props {
     members?: TypingIndicatorMember[];
     class?: string;
     containerClass?: string;
   }
+
+  type AnimationItem =
+    | {
+        id: string;
+        index: number;
+        kind: "avatar";
+        member: TypingIndicatorMember;
+      }
+    | {
+        id: "typing-text";
+        kind: "text";
+      };
 
   const { members = [], class: className, containerClass }: Props = $props();
 
@@ -50,33 +62,33 @@
     return names;
   });
   const typingText = $derived(`${subjectText} ${displayText}...`);
+  const animationItems = $derived<AnimationItem[]>([
+    ...avatarsToShow.map((member, index) => ({
+      id: member.id,
+      index,
+      kind: "avatar" as const,
+      member,
+    })),
+    { id: "typing-text", kind: "text" },
+  ]);
 
-  const avatarEnter = () => ({
-    x: prefersReducedMotion.current ? 0 : -8,
-    y: prefersReducedMotion.current ? 0 : 4,
-    duration: prefersReducedMotion.current ? 0 : 140,
+  const itemEnter = (kind: AnimationItem["kind"]) => ({
+    duration: kind === "avatar" && !prefersReducedMotion.current ? 160 : 0,
     easing: cubicOut,
-    opacity: 0,
+    opacity: kind === "avatar" ? 0 : 1,
+    start: kind === "avatar" ? 0.92 : 1,
   });
 
-  const avatarExit = () => ({
-    x: prefersReducedMotion.current ? 0 : -8,
-    y: prefersReducedMotion.current ? 0 : -2,
-    duration: prefersReducedMotion.current ? 0 : 110,
+  const itemExit = (kind: AnimationItem["kind"]) => ({
+    duration: kind === "avatar" && !prefersReducedMotion.current ? 120 : 0,
     easing: cubicOut,
-    opacity: 0,
+    opacity: kind === "avatar" ? 0 : 1,
+    start: kind === "avatar" ? 0.92 : 1,
   });
 
-  const textChange = () => ({
-    y: prefersReducedMotion.current ? 0 : 4,
-    duration: prefersReducedMotion.current ? 0 : 120,
-    easing: cubicOut,
-    opacity: 0,
-  });
-
-  const avatarFlip = () => ({
-    duration: prefersReducedMotion.current ? 0 : 140,
-    easing: cubicOut,
+  const layoutMove = () => ({
+    duration: prefersReducedMotion.current ? 0 : 180,
+    easing: cubicInOut,
   });
 
   const panelReveal = (node: Element) => {
@@ -104,53 +116,55 @@
 
 {#if memberCount > 0}
   <div class={cn("typing-panel", containerClass)} transition:panelReveal>
-    <div class={cn("flex items-center gap-2 text-xs text-muted-foreground", className)}>
-      <div class="flex -space-x-1.5" aria-hidden="true">
-        {#each avatarsToShow as member, index (member.id)}
-          <span
-            class="relative inline-flex"
-            style:z-index={avatarsToShow.length - index}
-            in:fly={avatarEnter()}
-            out:fly={avatarExit()}
-            animate:flip={avatarFlip()}
-          >
+    <div class={cn("flex items-center text-xs text-muted-foreground", className)}>
+      {#each animationItems as item (item.id)}
+        <span
+          class={cn(
+            "typing-item",
+            item.kind === "avatar" && "relative inline-flex",
+            item.kind === "avatar" && item.index > 0 && "-ml-1.5",
+            item.kind === "text" && "typing-shimmer ml-2",
+          )}
+          style:z-index={item.kind === "avatar" ? avatarsToShow.length - item.index : undefined}
+          data-text={item.kind === "text" ? typingText : undefined}
+          aria-hidden={item.kind === "avatar" ? "true" : undefined}
+          aria-live={item.kind === "text" ? "polite" : undefined}
+          aria-atomic={item.kind === "text" ? "true" : undefined}
+          in:scale={itemEnter(item.kind)}
+          out:scale={itemExit(item.kind)}
+          animate:flip={layoutMove()}
+        >
+          {#if item.kind === "avatar"}
             <Avatar.Root class="size-6 overflow-hidden bg-transparent">
               <Avatar.Image
-                src={member.image}
-                alt={member.fullName}
+                src={item.member.image}
+                alt={item.member.fullName}
                 class="size-full object-cover"
               />
               <Avatar.Fallback class="bg-transparent text-[0.6rem]">
                 <Facehash
-                  id={member.id}
-                  initials={member.initials}
+                  id={item.member.id}
+                  initials={item.member.initials}
                   intensity3d="medium"
                   size="100%"
                 />
               </Avatar.Fallback>
             </Avatar.Root>
-          </span>
-        {/each}
-      </div>
-
-      {#key typingText}
-        <span
-          class="typing-shimmer"
-          data-text={typingText}
-          aria-live="polite"
-          aria-atomic="true"
-          in:fly={textChange()}
-          out:fly={textChange()}
-        >
-          {typingText}
+          {:else}
+            {typingText}
+          {/if}
         </span>
-      {/key}
+      {/each}
     </div>
   </div>
 {/if}
 
 <style>
   .typing-panel {
+    will-change: transform, opacity;
+  }
+
+  .typing-item {
     will-change: transform, opacity;
   }
 
