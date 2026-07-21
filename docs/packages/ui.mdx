@@ -25,6 +25,68 @@ The root exports `components`, `hooks`, and `utils`.
 
 `FacehashAvatar` is the presentational avatar shared by feature packages and the dashboard. Pass `id`, `name`, and an optional browser-loadable `imageUrl`; it renders the image when available and otherwise falls back to a deterministic Facehash. It tracks image load status internally (a failed image falls back to the Facehash), shows a skeleton while `loading` is true, and only applies its ring once the image has loaded or the Facehash is shown. Data fetching and storage-key URL resolution stay in the consuming application (see the dashboard's `AvatarWrapper`, which wraps it with a Zero query by `memberId`).
 
+### Context-aware dropdown context menus
+
+`DropdownContextMenu.Root` provides a per-instance invocation snapshot to its descendants.
+`DropdownContextMenu.Area` records the invoked element, trigger boundary, and any non-collapsed
+text selection contained by that boundary and intersected by a right-click or touch/pen long-press.
+Its selection snapshot retains cloned ranges so semantic clipboard actions can build HTML after
+focus moves into the menu. The snapshot is cleared when the context menu closes.
+
+Use `DropdownContextMenu.useContextMenuInvocation()` from a descendant component and read its
+reactive `current` property. Prefer wrapping an entire contextual section in
+`DropdownContextMenu.ContextOnly` instead of adding mode flags to each row. The per-row
+`onlyDropdown` and `onlyContextMenu` props remain supported for compatibility with existing menus.
+
+```svelte
+<script lang="ts">
+  import { DropdownContextMenu } from "@reintersect/ui";
+
+  const invocation = DropdownContextMenu.useContextMenuInvocation();
+</script>
+
+{#if invocation.current?.selection}
+  <DropdownContextMenu.ContextOnly>
+    <DropdownContextMenu.Group>
+      <DropdownContextMenu.Item>Copy selected text</DropdownContextMenu.Item>
+    </DropdownContextMenu.Group>
+    <DropdownContextMenu.Separator />
+  </DropdownContextMenu.ContextOnly>
+{/if}
+```
+
+Use `DropdownContextMenu.ContextRoot` when an entity has only a right-click menu. It renders one
+context-menu tree instead of also creating an unused dropdown branch. `Area.shouldOpen` gates both
+right-click and long-press invocations and can reject a target without preventing the browser's
+native menu—for example, while image copying is delegated to the browser.
+
+```svelte
+<DropdownContextMenu.ContextRoot>
+  <DropdownContextMenu.Area
+    shouldOpen={(event) => !(event.target instanceof HTMLImageElement) && hasCustomActions}
+  >
+    {@render content()}
+  </DropdownContextMenu.Area>
+
+  <DropdownContextMenu.Content>
+    <DropdownContextMenu.Item onSelect={copyText}>Copy text</DropdownContextMenu.Item>
+  </DropdownContextMenu.Content>
+</DropdownContextMenu.ContextRoot>
+```
+
+The hook must be called in a component rendered below `DropdownContextMenu.Root` or
+`DropdownContextMenu.ContextRoot`, not in the same component that creates the root.
+
+Both menu branches apply compact styling in the `DropdownContextMenu` adapters: a rounded grey
+surface with a subtle border, saturated backdrop blur, `text-xs` rows, and muted highlights. The
+lower-level dropdown and context-menu primitives keep their default appearance. Use
+`contextMenuClass` or `dropdownClass` when one invocation mode needs an independent override. Pass
+`destructive` to `DropdownContextMenu.Item` for the shared high-contrast destructive treatment; it
+adapts its red foreground and highlight colors for light and dark flyouts.
+
+The root package exports `COMPACT_MENU_CONTENT_CLASS` so non-menu flyout surfaces, including TipTap
+suggestions, can share the same appearance without exposing adapter-specific item variants.
+
 ### Hooks
 
 `src/lib/hooks/index.ts` exports `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.

@@ -2,16 +2,22 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
-  import { MaybeStaticContent } from "@reintersect/tiptap/svelte";
-  import { Timestamp } from "@reintersect/ui";
+  import {
+    contentToClipboardPayload,
+    getRichContentActionRegistry,
+    MaybeStaticContent,
+  } from "@reintersect/tiptap/svelte";
+  import { DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMessageDialog from "$lib/components/dms/DeleteMessageDialog.svelte";
   import EditMessageEditor from "$lib/components/dms/EditMessageEditor.svelte";
+  import MessageDropdownContents from "$lib/components/dms/MessageDropdownContents.svelte";
   import MessageGroupActions from "$lib/components/dms/MessageGroupActions.svelte";
   import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
+  import { shouldOpenMessageContextMenu } from "$lib/richContentContextMenu";
   import { editDrafts, messageEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -52,6 +58,16 @@
   const isOwnMessage = $derived(message.fromMemberId === auth.memberId);
   const editKey = $derived(messageEditKey(message?.id));
   const isEditing = $derived(editDrafts.has(editKey));
+  const richContentActions = getRichContentActionRegistry();
+
+  const shouldOpenContextMenu = (event: MouseEvent) =>
+    shouldOpenMessageContextMenu(event, {
+      hasEntityActions:
+        isOwnMessage ||
+        contentToClipboardPayload(message.content as JSONContent, "messages").text.trim().length >
+          0,
+      richContentActions,
+    });
 
   let mouseInActions = $state(false);
   let mouseInContent = $state(false);
@@ -106,54 +122,78 @@
   {#if isFirstNewMessage}
     <NewMessageIndicator />
   {/if}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="relative flex max-w-full gap-2 overflow-x-clip bg-opacity-30 px-4 transition-colors"
-    class:bg-muted={showActions}
-    class:pt-2={isFullMessage}
-    class:pb-2={isNextFullMessage}
-    onmouseenter={() => { mouseInContent = true; }}
-    onmouseleave={() => { mouseInContent = false; }}
-  >
-    {#if showActions}
+  <DropdownContextMenu.ContextRoot>
+    <DropdownContextMenu.Area
+      disabled={isEditing}
+      shouldOpen={shouldOpenContextMenu}
+      class="contents"
+    >
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
-        class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
-        onmouseenter={() => { mouseInActions = true; }}
-        onmouseleave={() => { mouseInActions = false; }}
+        class="relative flex max-w-full gap-2 overflow-x-clip bg-opacity-30 px-4 transition-colors"
+        class:bg-muted={showActions}
+        class:pt-2={isFullMessage}
+        class:pb-2={isNextFullMessage}
+        onmouseenter={() => {
+          mouseInContent = true;
+        }}
+        onmouseleave={() => {
+          mouseInContent = false;
+        }}
       >
-        <MessageGroupActions
-          messageId={message?.id}
-          bind:open={emojiPickerOpen}
-          {createReaction}
-          {isOwnMessage}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-        />
-      </div>
-    {/if}
-    {#if isFullMessage}
-      <AvatarWrapper memberId={message?.fromMemberId} />
-      <div class="max-w-full overflow-x-clip">
-        <div class="mb-2 flex items-center gap-2">
-          <p class="font-semibold leading-none">
-            {message?.fromMember?.user?.firstName}
-            {message?.fromMember?.user?.lastName}
-          </p>
-          <div class="flex items-center gap-1">
-            <Timestamp size="xs" time={message?.createdAt} />
-            {#if message?.editedAt}
-              <EditedTimestamp editedAt={message.editedAt} />
-            {/if}
+        {#if showActions}
+          <div
+            class="absolute right-2 top-0 z-10 -translate-y-1/2 rounded-md border bg-popover p-1 shadow-sm"
+            onmouseenter={() => {
+              mouseInActions = true;
+            }}
+            onmouseleave={() => {
+              mouseInActions = false;
+            }}
+          >
+            <MessageGroupActions
+              messageId={message?.id}
+              bind:open={emojiPickerOpen}
+              {createReaction}
+              {isOwnMessage}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+            />
           </div>
-        </div>
-        <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
+        {/if}
+        {#if isFullMessage}
+          <AvatarWrapper memberId={message?.fromMemberId} />
+          <div class="max-w-full overflow-x-clip">
+            <div class="mb-2 flex items-center gap-2">
+              <p class="font-semibold leading-none">
+                {message?.fromMember?.user?.firstName}
+                {message?.fromMember?.user?.lastName}
+              </p>
+              <div class="flex items-center gap-1">
+                <Timestamp size="xs" time={message?.createdAt} />
+                {#if message?.editedAt}
+                  <EditedTimestamp editedAt={message.editedAt} />
+                {/if}
+              </div>
+            </div>
+            <div class="overflow-wrap-anywhere pr-2 break-words">{@render messageContent()}</div>
+          </div>
+        {:else}
+          <div class="max-w-full min-w-0 overflow-x-clip pl-12">
+            <div class="overflow-wrap-anywhere max-w-none break-words">
+              {@render messageContent()}
+            </div>
+          </div>
+        {/if}
       </div>
-    {:else}
-      <div class="max-w-full min-w-0 overflow-x-clip pl-12">
-        <div class="overflow-wrap-anywhere max-w-none break-words">{@render messageContent()}</div>
-      </div>
-    {/if}
-  </div>
+    </DropdownContextMenu.Area>
+    <MessageDropdownContents
+      content={message.content as JSONContent}
+      {isOwnMessage}
+      onEdit={handleEdit}
+      onDelete={handleDelete}
+    />
+  </DropdownContextMenu.ContextRoot>
 </div>
 
 <DeleteMessageDialog messageId={message?.id} bind:open={deleteDialogOpen} />

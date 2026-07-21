@@ -9,6 +9,8 @@ export type { CustomImageOptions } from "./nodes/image/extension";
 export type { ImagePlaceholderOptions } from "./nodes/image/imagePlaceholderNode";
 export { getContentStatus, trimJsonContent } from "@/isomorphic";
 export { contentToPlainText } from "./contentToPlainText";
+export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
+export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { getSvelteExtensions, type SvelteExtensionOptions } from "./editor/extensions";
 export { default as Tiptap } from "./editor/Tiptap.svelte";
 export { default as LinkEditBlock } from "./editor/ui/linkMenu/LinkEditBlock.svelte";
@@ -28,4 +30,13 @@ export {
   setMentionAdapter,
   useMentionAdapter,
 } from "./nodes/mention";
+export {
+  getRichContentActionRegistry,
+  type RichContentAction,
+  type RichContentActionFactory,
+  RichContentActionRegistry,
+  setRichContentActionRegistry,
+  useRichContentActions,
+} from "./richContentActions";
+export { buildClipboardPayload } from "./staticRenderer/copyCanonicalizer";
 export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";

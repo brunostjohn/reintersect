@@ -16,6 +16,7 @@
   } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
   import { onMount } from "svelte";
+  import { useRichContentActions } from "@/svelte/richContentActions";
   import LanguageSelect from "./LanguageSelect.svelte";
   import { CODE_BLOCK_COLLAPSE_LINES, formatLanguageLabel } from "./languages";
 
@@ -102,6 +103,16 @@
     }
   };
 
+  const contextActions = useRichContentActions(() => [
+    {
+      id: "code-block.copy-contents",
+      label: "Copy contents",
+      icon: ClipboardCopy,
+      enabled: copyText().length > 0 && !copyFeedback.running,
+      execute: () => copyFeedback.run(copyCode),
+    },
+  ]);
+
   const toggleWrapped = () => {
     const nextWrapped = !wrapped;
     wrapped = nextWrapped;
@@ -126,6 +137,7 @@
     wrapped && "code-block-wrapped",
   )}
   role="presentation"
+  {@attach contextActions}
   onmouseenter={() => (isHovering = true)}
   onmouseleave={() => (isHovering = false)}
 >

@@ -1,4 +1,4 @@
-import { generateHTML } from "@tiptap/html/server";
+import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vitest";
 import { File } from "./file";
@@ -30,7 +30,7 @@ describe("file node HTML serialization", () => {
       tag: "image-placeholder",
       type: "imagePlaceholder",
     },
-  ])("serializes the leaf $type node without a content hole", ({ attrs, tag, type }) => {
+  ])("round-trips the leaf $type node without a content hole", ({ attrs, tag, type }) => {
     const html = generateHTML(
       {
         content: [{ attrs, type }],
@@ -40,5 +40,6 @@ describe("file node HTML serialization", () => {
     );
 
     expect(html).toContain(`<${tag}`);
+    expect(generateJSON(html, extensions).content?.[0]?.attrs?.size).toBe(1024);
   });
 });

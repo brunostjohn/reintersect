@@ -1,3 +1,4 @@
+import type { ClipboardPayload } from "@/svelte/clipboard";
 // Import the isomorphic barrel, not a deep path: tsdown bundles dist/isomorphic
 // into a single index.js, so deep imports don't exist in the published dist.
 import { REI_CLIPBOARD_ORIGIN_ATTRIBUTE, REI_CLIPBOARD_ORIGIN_VALUE } from "@/isomorphic";
@@ -14,13 +15,8 @@ import { normalizeMentionRange } from "./selectionNormalizer";
  * markup canonical, and the origin marker lets the paste pipeline skip external
  * cleanup entirely (see isomorphic/clipboardOrigin.ts).
  */
-export interface ClipboardPayload {
-  html: string;
-  text: string;
-}
-
 interface BuildClipboardPayloadOptions {
-  ranges: Range[];
+  ranges: readonly Range[];
   container: HTMLElement;
   plainText: string;
 }

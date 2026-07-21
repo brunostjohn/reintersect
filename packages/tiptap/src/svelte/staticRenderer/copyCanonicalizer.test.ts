@@ -115,7 +115,7 @@ describe("buildClipboardPayload", () => {
     const { container, editor } = setup();
     editor.insertAdjacentHTML(
       "beforeend",
-      '<pre><code>const x = 1;</code><button>copy</button><span aria-hidden="true">chrome</span><span data-rei-copy-ignore>JavaScript</span></pre>',
+      '<div><pre><code>const x = 1;</code><button>copy</button><span aria-hidden="true">chrome</span><span data-rei-copy-ignore>JavaScript</span></pre></div>',
     );
 
     const payload = buildClipboardPayload({

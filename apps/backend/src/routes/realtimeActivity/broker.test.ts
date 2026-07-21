@@ -361,6 +361,7 @@ describe("realtime activity broker", () => {
       const bob = yield* makeConnection({ connectionId: "conn-bob", memberId: "bob" });
 
       yield* broker.attach(alice);
+      yield* Effect.yieldNow();
       spanExporter.reset();
       yield* activity.pulseTyping({
         scope: postScope,

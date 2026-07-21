@@ -27,6 +27,7 @@
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useZero, ZeroVirtualizer } from "$lib/components/zero";
   import { usePostPresence } from "$lib/hooks";
+  import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
@@ -83,7 +84,7 @@
   class="mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
 >
   <DropdownContextMenu.Root exclusive>
-    <DropdownContextMenu.Area>
+    <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
       <div class="flex flex-col gap-6">
         <div class="flex items-center justify-between">
           <Author {post} />

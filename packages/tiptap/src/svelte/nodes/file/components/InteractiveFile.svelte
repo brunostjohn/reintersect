@@ -10,6 +10,7 @@
     type UploadProviderContext,
   } from "@/svelte/nodes/file/uploadProviderContext";
   import { formatFileSize } from "@/svelte/nodes/file/utils";
+  import { useRichContentActions } from "@/svelte/richContentActions";
   import { invariant } from "@/svelte/utils";
   import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
 
@@ -76,6 +77,30 @@
     }
   };
 
+  const contextActions = useRichContentActions(() => {
+    const actions = [
+      {
+        id: "file.download",
+        label: "Download file",
+        icon: Download,
+        enabled: Boolean(file || id) && !downloadFeedback.running,
+        execute: () => downloadFeedback.run(onDownload),
+      },
+    ];
+
+    if (id) {
+      actions.push({
+        id: "file.copy-share-link",
+        label: "Copy share link",
+        icon: Link2,
+        enabled: !copyLinkFeedback.running,
+        execute: () => copyLinkFeedback.run(onCopyLink),
+      });
+    }
+
+    return actions;
+  });
+
   const downloadFromUrl = async () => {
     if (!id) return;
     await downloadMutation.mutateAsync(id, {
@@ -122,7 +147,7 @@
   };
 </script>
 
-<div class="relative w-full max-w-md p-2 leading-none">
+<div class="relative w-full max-w-md p-2 leading-none" {@attach contextActions}>
   <!-- Hidden canonical form for the copy interceptor: the visible card is scrubbed
        from clipboard payloads (data-rei-copy-ignore) and this element, matching the
        File extension's parseHTML, makes copied attachments paste as real file nodes. -->

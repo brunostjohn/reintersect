@@ -44,7 +44,7 @@ export const makeComment = async ({
     await expect(ellipsis).toBeVisible();
     await ellipsis.click();
 
-    await page.getByRole("menuitem", { name: /^Delete$/ }).click();
+    await page.getByRole("menuitem", { name: "Delete reply" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete my reply" }).click();
 
     await expect(target).not.toBeVisible();
@@ -99,7 +99,7 @@ export const makeThreadReply = async ({
     await expect(ellipsis).toBeVisible();
     await ellipsis.click();
 
-    await page.getByRole("menuitem", { name: /^Delete$/ }).click();
+    await page.getByRole("menuitem", { name: "Delete reply" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete my reply" }).click();
 
     await expect(target).not.toBeVisible();

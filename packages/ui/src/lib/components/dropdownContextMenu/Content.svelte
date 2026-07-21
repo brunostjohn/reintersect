@@ -7,6 +7,8 @@
   } from "$lib/components/dropdownContextMenu/utils/contextKeys";
   import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
   import { ContextMenu, Dropdown } from "$lib/components/ui";
+  import { COMPACT_MENU_CONTENT_CLASS } from "$lib/components/ui/menuAppearance";
+  import { cn } from "$lib/utils";
 
   type Side = "top" | "bottom" | "left" | "right";
   type Align = "start" | "center" | "end";
@@ -232,7 +234,7 @@
     sideOffset={dropdownSideOffset}
     align={dropdownAlign}
     arrowPadding={dropdownArrowPadding ?? arrowPadding}
-    class={dropdownClassName ?? className}
+    class={cn(COMPACT_MENU_CONTENT_CLASS, dropdownClassName ?? className)}
     avoidCollisions={dropdownAvoidCollisions ?? avoidCollisions}
     collisionBoundary={dropdownCollisionBoundary ?? collisionBoundary}
     collisionPadding={dropdownCollisionPadding ?? collisionPadding}
@@ -270,7 +272,7 @@
     bind:ref={contextMenuRef}
     alignOffset={contextMenuAlignOffset ?? alignOffset}
     arrowPadding={contextMenuArrowPadding ?? arrowPadding}
-    class={contextMenuClassName ?? className}
+    class={cn(COMPACT_MENU_CONTENT_CLASS, contextMenuClassName ?? className)}
     avoidCollisions={contextMenuAvoidCollisions ?? avoidCollisions}
     collisionBoundary={contextMenuCollisionBoundary ?? collisionBoundary}
     collisionPadding={contextMenuCollisionPadding ?? collisionPadding}

@@ -2,6 +2,13 @@
   import type { Snippet } from "svelte";
   import { whichOne } from "$lib/components/dropdownContextMenu/utils/validateContext";
   import { ContextMenu, Dropdown } from "$lib/components/ui";
+  import { cn } from "$lib/utils";
+
+  const COMPACT_ITEM_CLASS =
+    "relative flex cursor-default select-none items-center gap-0 rounded-lg px-2 py-1.5 text-xs font-normal leading-5 text-primary outline-none transition-colors data-[disabled]:pointer-events-none data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary data-[disabled]:opacity-50 max-md:min-h-10 max-md:px-3 max-md:py-2.5 max-md:text-base [&_svg]:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0 max-md:[&_svg]:size-5";
+
+  const DESTRUCTIVE_ITEM_CLASS =
+    "text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive dark:text-destructive-foreground dark:data-[highlighted]:text-destructive-foreground";
 
   const contextOrDropdown = whichOne();
 
@@ -26,13 +33,14 @@
     dropdownRef?: HTMLDivElement | null;
     onlyDropdown?: boolean;
     onlyContextMenu?: boolean;
+    destructive?: boolean;
   }
 
   let {
     children,
     disabled = false,
-    contextMenuDisabled = false,
-    dropdownDisabled = false,
+    contextMenuDisabled,
+    dropdownDisabled,
     textValue = undefined,
     contextMenuTextValue = undefined,
     dropdownTextValue = undefined,
@@ -43,12 +51,13 @@
     contextMenuOnSelect = undefined,
     dropdownOnSelect = undefined,
     closeOnSelect = true,
-    contextMenuCloseOnSelect = true,
-    dropdownCloseOnSelect = true,
+    contextMenuCloseOnSelect,
+    dropdownCloseOnSelect,
     contextMenuRef = $bindable(null),
     dropdownRef = $bindable(null),
     onlyDropdown = false,
     onlyContextMenu = false,
+    destructive = false,
   }: Props = $props();
 </script>
 
@@ -59,7 +68,11 @@
     onSelect={contextMenuOnSelect ?? onSelect}
     closeOnSelect={contextMenuCloseOnSelect ?? closeOnSelect}
     bind:ref={contextMenuRef}
-    class={contextMenuClass ?? className}
+    class={cn(
+      COMPACT_ITEM_CLASS,
+      destructive && DESTRUCTIVE_ITEM_CLASS,
+      contextMenuClass ?? className,
+    )}
   >
     {@render children?.()}
   </ContextMenu.Item>
@@ -70,7 +83,11 @@
     onSelect={dropdownOnSelect ?? onSelect}
     closeOnSelect={dropdownCloseOnSelect ?? closeOnSelect}
     bind:ref={dropdownRef}
-    class={dropdownClass ?? className}
+    class={cn(
+      COMPACT_ITEM_CLASS,
+      destructive && DESTRUCTIVE_ITEM_CLASS,
+      dropdownClass ?? className,
+    )}
   >
     {@render children?.()}
   </Dropdown.Item>

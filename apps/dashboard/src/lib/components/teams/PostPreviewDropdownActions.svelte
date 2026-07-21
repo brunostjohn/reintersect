@@ -10,6 +10,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { useZero } from "$lib/components/zero";
   import { usePostSubscription } from "$lib/hooks";
 
@@ -80,10 +81,8 @@
   </AlertDialog.Content>
 </AlertDialog.Root>
 
-<DropdownContextMenu.Content
-  onCloseAutoFocus={(e) => e.preventDefault()}
-  class="bg-opacity-30 backdrop-blur-lg backdrop-brightness-50 backdrop-saturate-150"
->
+<DropdownContextMenu.Content onCloseAutoFocus={(e) => e.preventDefault()}>
+  <RichContentContextMenuItems />
   {#if isAuthor && onEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
@@ -92,7 +91,7 @@
   {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
-    Copy link
+    Copy post link
   </DropdownContextMenu.Item>
   <DropdownContextMenu.Item closeOnSelect onSelect={handleToggleSubscription}>
     {#if subscription.isSubscribed}
@@ -104,13 +103,10 @@
     {/if}
   </DropdownContextMenu.Item>
   {#if isAuthor}
-    <DropdownContextMenu.Item
-      closeOnSelect
-      onSelect={() => (openDeleteDialog = true)}
-      class="text-destructive-foreground"
-    >
+    <DropdownContextMenu.Separator />
+    <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => (openDeleteDialog = true)}>
       <Trash class="mr-2 size-4" />
-      Delete
+      Delete post
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

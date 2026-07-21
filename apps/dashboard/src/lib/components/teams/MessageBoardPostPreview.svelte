@@ -16,6 +16,7 @@
   import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPresence } from "$lib/hooks";
+  import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.circles.postsInCircle>>[number];
@@ -59,7 +60,7 @@
 
 <a href={resolve(`/circles/${teamSlug}/conversation/${post.id}`)} class="contents">
   <DropdownContextMenu.Root exclusive>
-    <DropdownContextMenu.Area>
+    <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu}>
       <div
         class="my-4 overflow-hidden rounded-xl border border-muted-foreground border-opacity-[20%] transition-all hover:border-opacity-30"
         class:border-muted-foreground={!expandComments}

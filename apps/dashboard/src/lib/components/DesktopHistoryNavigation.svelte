@@ -35,7 +35,7 @@
 <svelte:window onmouseup={handleMouseNavigation} />
 
 <div
-  class="pointer-events-none fixed left-0 top-0 z-40 flex h-8 w-[var(--sidebar-width)] items-center justify-end px-2 not-selectable"
+  class="pointer-events-none fixed left-0 top-[0.125rem] z-40 flex h-8 w-[var(--sidebar-width)] items-center justify-end px-2 not-selectable"
 >
   <div class="pointer-events-auto flex items-center gap-0.5 desktop:no-drag">
     <Tooltip.Root delayDuration={500}>

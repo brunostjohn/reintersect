@@ -77,6 +77,20 @@ export const leaveAppForUrl = async (url: string) => {
   window.location.href = url;
 };
 
+/**
+ * Open an external http(s) destination without replacing the dashboard. Context-menu
+ * actions use this for searches and links, where losing the current conversation would
+ * be surprising.
+ */
+export const openUrlInNewContext = (url: string) => {
+  if (useIsDesktop().current) {
+    void platform.os.openURL(url);
+    return;
+  }
+
+  window.open(url, "_blank", "noopener,noreferrer");
+};
+
 export const getUrl = (href: string | null | undefined, base?: string) => {
   if (!href) return null;
 

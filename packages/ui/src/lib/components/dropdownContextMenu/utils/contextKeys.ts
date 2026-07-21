@@ -7,3 +7,5 @@ export const triggerDropdownContextKey = Symbol("triggerDropdownContextKey");
 export const dropdownOrContextMenuContextKey = Symbol("dropdownOrContextMenuContextKey");
 
 export const onInteractOutsideContextKey = Symbol("onInteractOutsideContextKey");
+
+export const contextMenuInvocationContextKey = Symbol("contextMenuInvocationContextKey");

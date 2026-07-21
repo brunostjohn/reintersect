@@ -17,6 +17,7 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useCommentReadObserver, useHover, useTyping } from "$lib/hooks";
+  import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -68,7 +69,11 @@
     bind:this={commentReadObserver.target}
   >
     <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-      <DropdownContextMenu.Area class={cn("pt-3 sm:pt-4", isEditing ? "pb-2" : "pb-3 sm:pb-4")}>
+      <DropdownContextMenu.Area
+        disabled={isEditing}
+        shouldOpen={shouldOpenRichContentContextMenu}
+        class={cn("pt-3 sm:pt-4", isEditing ? "pb-2" : "pb-3 sm:pb-4")}
+      >
         <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
           <div class="relative flex items-center gap-1.5 px-3 sm:px-4">
             <AvatarWrapper memberId={reply.authorId} class="size-6" />

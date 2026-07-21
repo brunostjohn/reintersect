@@ -29,7 +29,7 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, edi
 
 ## Svelte exports
 
-`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `getContentStatus`, `trimJsonContent`, the mention adapter contract, the upload provider contract, and editor/node option types.
+`@reintersect/tiptap/svelte` exports `Tiptap`, `MaybeStaticContent`, `LinkEditBlock`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, and editor/node option types.
 
 Mention consumers provide one application adapter containing search and image URL resolution. Tiptap owns the editor mechanics, suggestion UI, visuals, hover cards, live Zero queries, target resolution, and navigation; the dashboard owns search credentials and CDN policy:
 
@@ -106,9 +106,21 @@ Read-only content is rendered by different serializers than the live editor (`Ma
 - **Copy** — `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts`). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
 - **Paste** — the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts`, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin — third-party TipTap apps (e.g. Granola) stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s — stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
+Use `contentToClipboardPayload(content, type)` with `writeClipboardPayload(payload)` when copied content must round-trip through a TipTap editor. The payload includes both `text/plain` and canonical `text/html`; mention attributes and other supported nodes are preserved in the HTML flavor.
+
+Complete-document clipboard serialization uses the UI-free `getBaseExtensions({ type })` schema.
+Keep canonical node parsing and rendering there so serializers do not need editor contexts, Svelte
+node views, suggestion UI, or mocked production presets.
+
+For a contextual copy of selected rendered content, pass the cloned selection ranges, their trigger boundary, and the plain selection text to `buildClipboardPayload(...)`, then write the result with `writeClipboardPayload(...)`.
+
+Interactive nodes register action descriptor factories through `useRichContentActions(...)`. Each descriptor supplies an id, label, icon, enabled state, and an execute callback that starts synchronously and may finish asynchronously. `RichContentActionRegistry` stores factories against node-root elements in a `WeakMap`; the dashboard resolves the nearest registered ancestor inside the post, reply, or message that received the right click and renders the resulting list generically. File and code-block callbacks return their existing action-feedback promises directly. The generic menu absorbs their already-reported rejection after starting the callback, so share-link caching, Safari clipboard activation, feedback, and error reporting remain node-owned without per-node fire-and-forget wrappers or action names in copied DOM.
+
+Image elements intentionally keep the browser's native context menu. A displayed cross-origin image does not guarantee that JavaScript can read its bytes, and replacing the native menu with a fetch-backed action would regress the browser's reliable **Copy Image** command.
+
 ## Application integration
 
-The Svelte entrypoint uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. Other entrypoints remain free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. The adapter and Zero contexts reach node views because `Tiptap.svelte` captures ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into mounted node views.
+The Svelte entrypoint uses `@reintersect/zero` and `@reintersect/zero-svelte` for mention visuals, hover-card data, target availability, self-highlighting, and SvelteKit navigation. Interactive mention rendering must sit beneath a Zero provider. Other entrypoints remain free of Svelte and Zero frontend dependencies. Search credentials and image URL resolution stay in the application adapter. Application context—including the rich-content action registry—and Zero contexts reach node views because `Tiptap.svelte` captures ancestor contexts with `getAllContexts()` and `SvelteNodeViewRenderer` forwards them into mounted node views. Static interactive renderers inherit the same registry normally.
 
 ## Bubble menu
 

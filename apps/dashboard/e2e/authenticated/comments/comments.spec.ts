@@ -159,8 +159,8 @@ test.describe
       await expect(ellipsis).toBeVisible();
       await ellipsis.click();
 
-      await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
-      await expect(userPage.getByRole("menuitem", { name: /^Delete$/ })).not.toBeVisible();
+      await expect(userPage.getByRole("menuitem", { name: "Copy reply link" })).toBeVisible();
+      await expect(userPage.getByRole("menuitem", { name: "Delete reply" })).not.toBeVisible();
 
       await userPage.keyboard.press("Escape");
 

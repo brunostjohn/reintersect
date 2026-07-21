@@ -2,7 +2,7 @@
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { Component } from "svelte";
-  import { cn } from "@reintersect/ui";
+  import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
 
   interface SlashMenuItem {
@@ -107,11 +107,7 @@
   };
 </script>
 
-<div
-  class="group w-56 overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
-  role="menu"
-  aria-label="Block commands"
->
+<div class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")} role="menu" aria-label="Block commands">
   {#if items.length === 0}
     <button
       type="button"

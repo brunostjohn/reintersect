@@ -113,7 +113,6 @@
     {#if imageStatus === "loaded"}
       <ImageActions
         shouldMerge={imageLayout.shouldMergeActions}
-        isLink={false}
         onView={() => onZoomChange(true)}
         {onDownload}
       />

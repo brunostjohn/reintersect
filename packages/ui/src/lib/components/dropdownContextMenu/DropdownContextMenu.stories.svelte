@@ -25,3 +25,19 @@
     </DropdownContextMenu.Content>
   </DropdownContextMenu.Root>
 </Story>
+
+<Story name="Context only" asChild>
+  <DropdownContextMenu.ContextRoot>
+    <DropdownContextMenu.Area
+      class="flex h-[150px] w-[300px] items-center justify-center rounded-md border border-dashed text-sm"
+      shouldOpen={(event) => !(event.target instanceof HTMLImageElement)}
+    >
+      Right-click me
+    </DropdownContextMenu.Area>
+
+    <DropdownContextMenu.Content>
+      <DropdownContextMenu.Item>Copy text</DropdownContextMenu.Item>
+      <DropdownContextMenu.Item destructive>Delete message</DropdownContextMenu.Item>
+    </DropdownContextMenu.Content>
+  </DropdownContextMenu.ContextRoot>
+</Story>

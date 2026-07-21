@@ -119,8 +119,8 @@ test.describe("Creating & deleting posts", () => {
 
     await userPage.locator("svelte=PostActionsDropdown").click();
 
-    await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
-    await expect(userPage.getByRole("menuitem", { name: /delete/i })).not.toBeVisible();
+    await expect(userPage.getByRole("menuitem", { name: "Copy post link" })).toBeVisible();
+    await expect(userPage.getByRole("menuitem", { name: "Delete post" })).not.toBeVisible();
 
     await userPage.keyboard.press("Escape");
 

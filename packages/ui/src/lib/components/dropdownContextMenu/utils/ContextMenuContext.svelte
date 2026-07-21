@@ -5,13 +5,13 @@
 
   interface Props {
     children?: Snippet;
-    triggerDropdown: () => void;
+    triggerDropdown?: () => void;
   }
 
   const { children, triggerDropdown }: Props = $props();
 
   setContext(contextMenuContextKey, true);
-  setContext(triggerDropdownContextKey, triggerDropdown);
+  setContext(triggerDropdownContextKey, () => triggerDropdown?.());
 </script>
 
 {@render children?.()}

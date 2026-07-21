@@ -3,9 +3,11 @@
   import { setContext } from "svelte";
   import ContextMenuContext from "$lib/components/dropdownContextMenu/utils/ContextMenuContext.svelte";
   import {
+    contextMenuInvocationContextKey,
     dropdownOrContextMenuContextKey,
     onInteractOutsideContextKey,
   } from "$lib/components/dropdownContextMenu/utils/contextKeys";
+  import { createContextMenuInvocationState } from "$lib/components/dropdownContextMenu/utils/contextMenuInvocationState.svelte";
   import DropdownMenuContext from "$lib/components/dropdownContextMenu/utils/DropdownMenuContext.svelte";
   import { ContextMenu, Dropdown } from "$lib/components/ui";
 
@@ -33,7 +35,10 @@
     triggerElement: null,
   });
 
+  const contextMenuInvocation = createContextMenuInvocationState();
+
   setContext(dropdownOrContextMenuContextKey, dropdownOrContextMenu);
+  setContext(contextMenuInvocationContextKey, contextMenuInvocation);
 
   const onInteractOutside = (e: MouseEvent) => {
     e.preventDefault();
@@ -47,6 +52,12 @@
   };
 
   setContext(onInteractOutsideContextKey, onInteractOutside);
+
+  $effect(() => {
+    if (!contextMenuOpen) {
+      contextMenuInvocation.clear();
+    }
+  });
 </script>
 
 <Dropdown.Root

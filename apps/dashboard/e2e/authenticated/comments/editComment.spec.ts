@@ -193,7 +193,7 @@ test.describe("Editing comments", () => {
     await expect(ellipsis).toBeVisible();
     await ellipsis.click();
 
-    await expect(userPage.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    await expect(userPage.getByRole("menuitem", { name: "Copy reply link" })).toBeVisible();
     await expect(userPage.getByRole("menuitem", { name: "Edit" })).not.toBeVisible();
 
     await userPage.keyboard.press("Escape");

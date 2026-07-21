@@ -12,6 +12,7 @@
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useCommentReadObserver, useHover } from "$lib/hooks";
+  import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
@@ -48,7 +49,7 @@
 </script>
 
 <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
-  <DropdownContextMenu.Area>
+  <DropdownContextMenu.Area disabled={isEditing} shouldOpen={shouldOpenRichContentContextMenu}>
     <div
       bind:this={commentReadObserver.target}
       class="flex flex-col gap-2 pb-3 pt-3 sm:pb-4 sm:pt-4"

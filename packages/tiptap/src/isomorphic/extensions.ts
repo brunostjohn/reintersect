@@ -1,8 +1,65 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
+import { Emoji } from "@tiptap/extension-emoji";
+import { StarterKit } from "@tiptap/starter-kit";
+import { Mention } from "./mention";
+import { File, FilePlaceholder, Image, ImagePlaceholder } from "./nodes";
 
 export interface BaseExtensionOptions {
   type: TiptapContentType;
 }
 
-export const getBaseExtensions = (_options: BaseExtensionOptions): Extensions => [];
+const getStarterKit = ({ type }: BaseExtensionOptions) => {
+  if (type === "title") {
+    return StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      blockquote: false,
+      horizontalRule: false,
+      bulletList: false,
+      orderedList: false,
+      listItem: false,
+      bold: false,
+      link: false,
+      italic: false,
+      underline: false,
+      strike: false,
+      code: false,
+    });
+  }
+
+  return StarterKit.configure({
+    heading: {
+      levels: [1, 2, 3],
+      HTMLAttributes: {
+        class: "tiptap-heading",
+      },
+    },
+    link: {
+      enableClickSelection: true,
+      openOnClick: false,
+    },
+    codeBlock: {
+      defaultLanguage: "typescript",
+    },
+  });
+};
+
+/** UI-free extensions that define the canonical schema for each editor content type. */
+export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => {
+  const starterKit = getStarterKit(options);
+
+  if (options.type === "title") {
+    return [starterKit, Emoji.configure()];
+  }
+
+  return [
+    starterKit,
+    File,
+    FilePlaceholder,
+    ImagePlaceholder,
+    Image,
+    Mention().baseNodeCreate(),
+    Emoji.configure(),
+  ];
+};

@@ -1,6 +1,5 @@
 <script lang="ts" module>
   import Download from "@lucide/svelte/icons/download";
-  import Link2 from "@lucide/svelte/icons/link-2";
   import Scaling from "@lucide/svelte/icons/scaling";
 
   const ACTIONS = [
@@ -14,19 +13,7 @@
       icon: Download,
       tooltip: "Download image",
     },
-    {
-      key: "onCopyLink",
-      icon: Link2,
-      tooltip: "Copy image link",
-      isLink: true,
-    },
-  ] as Array<{
-    key: "onView" | "onDownload" | "onCopy" | "onCopyLink";
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    icon: any;
-    tooltip: string;
-    isLink?: boolean;
-  }>;
+  ] as const;
 </script>
 
 <script lang="ts">
@@ -37,14 +24,11 @@
 
   interface ImageActionsProps {
     shouldMerge?: boolean;
-    isLink?: boolean;
     onView?: () => void;
     onDownload?: () => void;
-    onCopy?: () => void;
-    onCopyLink?: () => void;
   }
 
-  const { shouldMerge, isLink, ...actions }: ImageActionsProps = $props();
+  const { shouldMerge, ...actions }: ImageActionsProps = $props();
 
   let isOpen = $state(false);
 
@@ -54,9 +38,7 @@
     action?.();
   };
 
-  const filteredActions = $derived(
-    ACTIONS.filter((item) => actions[item.key] && (isLink || !item.isLink)),
-  );
+  const filteredActions = $derived(ACTIONS.filter((item) => actions[item.key]));
 </script>
 
 <ActionWrapper class={cn({ "opacity-100": isOpen })}>

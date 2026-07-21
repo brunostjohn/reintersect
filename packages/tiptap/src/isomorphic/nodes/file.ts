@@ -42,7 +42,7 @@ export const File = Node.create<FileOptions>({
   addAttributes: () => ({
     size: {
       default: 0,
-      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-size"),
+      parseHTML: (el: HTMLDivElement) => Number(el.getAttribute("data-size") ?? 0),
       renderHTML: (attrs: Record<string, unknown>) => ({ "data-size": attrs.size }),
     },
     type: {

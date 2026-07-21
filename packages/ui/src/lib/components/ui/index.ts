@@ -47,6 +47,7 @@ export { default as FacehashAvatar } from "$lib/components/ui/FacehashAvatar.sve
 export { getFileFromUrl } from "$lib/components/ui/image-cropper/utils";
 export { Input } from "$lib/components/ui/input";
 export { Label } from "$lib/components/ui/label";
+export { COMPACT_MENU_CONTENT_CLASS } from "$lib/components/ui/menuAppearance";
 export { Progress } from "$lib/components/ui/progress";
 export { Separator } from "$lib/components/ui/separator";
 export { Skeleton, SkeletonContext } from "$lib/components/ui/skeleton";

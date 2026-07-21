@@ -2,7 +2,7 @@
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import type { Mentionable, MentionNodeAttrs, MentionSuggestionItem } from "@/isomorphic";
   import SearchX from "@lucide/svelte/icons/search-x";
-  import { Command, cn } from "@reintersect/ui";
+  import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
   import { useSuggestionState } from "@/svelte/editor/editorExtensions/suggestionState.svelte";
   import MentionVisual from "./MentionVisual.svelte";
   import { useMentionAdapter } from "./searchContext";
@@ -40,7 +40,7 @@
 </script>
 
 <div
-  class="group w-[min(22rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-[min(22rem,calc(100vw-1rem))]")}
   aria-label="Mention suggestions"
 >
   <div class="flex items-center gap-1 px-1 py-1.5">

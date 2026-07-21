@@ -67,8 +67,6 @@
       : MAX_IMAGE_WIDTH,
   );
 
-  const isLink = $derived(initialSrc ? isUrl(initialSrc) : false);
-
   const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   invariant(uploadProvider, "Upload provider context not found");
   const downloadMutation = createMutation(() => uploadProvider.downloadMutationOptions);
@@ -81,10 +79,6 @@
     a.click();
   };
 
-  // Uploaded images store a bare file id in node.attrs.src — copying needs the
-  // resolved asset URL the <img> actually renders, not the raw id.
-  const onCopy = () => imageSrc && editor.commands.copyImage({ src: imageSrc });
-  const onCopyLink = () => imageSrc && editor.commands.copyLink({ src: imageSrc });
   const onRemoveImg = () =>
     editor.commands.command(({ tr, dispatch }) => {
       const { selection } = tr;
@@ -184,10 +178,7 @@
           {#if imageStatus === "loaded"}
             <ImageActions
               shouldMerge={renderedImageWidth <= IMAGE_ACTIONS_MERGE_WIDTH}
-              {isLink}
               {onDownload}
-              {onCopy}
-              {onCopyLink}
             />
           {/if}
         </div>

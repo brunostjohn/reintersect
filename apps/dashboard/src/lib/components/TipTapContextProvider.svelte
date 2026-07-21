@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import {
     setMentionAdapter,
+    setRichContentActionRegistry,
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
   } from "@reintersect/tiptap/svelte";
@@ -69,6 +70,10 @@
     downloadMutationOptions,
     copyLinkMutationOptions,
   });
+
+  // One stable registry serves normal descendants and the out-of-tree node views
+  // that Tiptap mounts with its snapshot of this provider's Svelte contexts.
+  setRichContentActionRegistry();
 
   // Editors snapshot all Svelte contexts so their out-of-tree node views and
   // suggestion popups can use the same application adapters.

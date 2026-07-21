@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { EmojiItem } from "@tiptap/extension-emoji";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
-  import { Command } from "@reintersect/ui";
+  import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
   import { emojiFrecency } from "./suggestion";
 
@@ -77,7 +77,7 @@
 
 <Command.Root
   shouldFilter={false}
-  class="group w-56 overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+  class={cn(COMPACT_MENU_CONTENT_CLASS, "group w-56")}
   value={selectedValue}
 >
   <Command.List class="h-fit max-h-none max-w-96 overflow-visible">
