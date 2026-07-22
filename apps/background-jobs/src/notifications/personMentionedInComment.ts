@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToText } from "@reintersect/tiptap/utils";
@@ -55,7 +56,7 @@ export const PersonMentionedInCommentNotification = createNotification({
       where: { comments: { some: { id: commentId, authorId: actorId } } },
       include: {
         team: true,
-        comments: { where: { id: commentId }, select: { content: true } },
+        comments: { where: { id: commentId }, select: { content: true, repliesToId: true } },
       },
     });
     const [comment] = post.comments;
@@ -69,7 +70,12 @@ export const PersonMentionedInCommentNotification = createNotification({
       postTitle,
       team: post.team,
     });
-    const redirectUrl = `${appUrl}/circles/${post.team.slug}/conversation/${post.id}#${commentId}`;
+    const redirectUrl = `${appUrl}/circles/${post.team.slug}/conversation/${post.id}${formatReplyPermalinkHash(
+      {
+        parentReplyId: comment.repliesToId,
+        replyId: commentId,
+      },
+    )}`;
     return {
       tags: ["circles", "posts", "mentions"],
       deleteKeys: [

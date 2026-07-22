@@ -46,6 +46,13 @@ const textDocument = (paragraphs: string[]) => ({
   })),
 });
 
+const requiredSeedValue = <T>(value: T | null | undefined, label: string): T => {
+  if (value === null || value === undefined) {
+    throw new Error(`Missing required seed fixture: ${label}`);
+  }
+  return value;
+};
+
 export const seed = async (db: PrismaClient) => {
   const reintersect = await db.organization.create({
     data: {
@@ -942,6 +949,114 @@ export const seed = async (db: PrismaClient) => {
       updatedAt: notifTime,
     });
   }
+
+  const chungusTopLevelReplies = commentData.filter(({ repliesToId }) => !repliesToId);
+  const chungusReplyById = new Map(commentData.map((comment) => [comment.id, comment]));
+  const chungusDirectSubReplies = commentData.filter(({ repliesToId }) => {
+    if (!repliesToId) return false;
+    return !chungusReplyById.get(repliesToId)?.repliesToId;
+  });
+  const earlyChungusReply = requiredSeedValue(chungusTopLevelReplies[2], "early Chungus reply");
+  const middleChungusReply = requiredSeedValue(
+    chungusTopLevelReplies[Math.floor(chungusTopLevelReplies.length / 2)],
+    "middle Chungus reply",
+  );
+  const lateChungusReply = requiredSeedValue(chungusTopLevelReplies.at(-2), "late Chungus reply");
+  const deepChungusSubReply = requiredSeedValue(
+    chungusDirectSubReplies[Math.floor(chungusDirectSubReplies.length * 0.75)],
+    "deep Chungus subreply",
+  );
+  const lastChungusSubReply = requiredSeedValue(
+    chungusDirectSubReplies.at(-1),
+    "last Chungus subreply",
+  );
+  const permalinkNotificationTime = Date.now();
+  const permalinkNotificationTargets = [
+    {
+      body: "A reply in the launch retrospective outside the Chungus thread.",
+      commentId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      subject: "Fabia mentioned you in the launch retrospective.",
+    },
+    {
+      body: "An early parent reply in the Chungus discussion.",
+      commentId: earlyChungusReply.id,
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      subject: "Fabia replied near the start of Chungus Discussion Thread.",
+    },
+    {
+      body: "A parent reply around the middle of the Chungus discussion.",
+      commentId: middleChungusReply.id,
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      subject: "Fabia replied midway through Chungus Discussion Thread.",
+    },
+    {
+      body: "A parent reply near the end of the Chungus discussion.",
+      commentId: lateChungusReply.id,
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      subject: "Fabia replied deep in Chungus Discussion Thread.",
+    },
+    {
+      body: "A nested reply deep in the Chungus discussion.",
+      commentId: deepChungusSubReply.id,
+      parentCommentId: requiredSeedValue(
+        deepChungusSubReply.repliesToId,
+        "deep Chungus subreply parent",
+      ),
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      subject: "Fabia replied to a comment deep in Chungus Discussion Thread.",
+    },
+    {
+      body: "The last directly nested reply in the Chungus discussion.",
+      commentId: lastChungusSubReply.id,
+      parentCommentId: requiredSeedValue(
+        lastChungusSubReply.repliesToId,
+        "last Chungus subreply parent",
+      ),
+      postId: ALL_HANDS_DISCUSSION_POST_ID,
+      subject: "Fabia replied near the bottom of Chungus Discussion Thread.",
+    },
+  ];
+
+  notificationData.push(
+    ...permalinkNotificationTargets.map(
+      ({ body, commentId, parentCommentId, postId, subject }, index) => {
+        const createdAt = new Date(permalinkNotificationTime - index * 60_000);
+        const hash = parentCommentId
+          ? `#reply-${parentCommentId}-subreply-${commentId}`
+          : `#reply-${commentId}`;
+        const notificationType = parentCommentId ? "new-post-subreply" : "new-post-reply";
+
+        return {
+          id: createId(),
+          memberId: AUSTIN_MEMBER_ID,
+          subject,
+          body,
+          isRead: false,
+          readAt: null,
+          tags: ["circles", "posts"],
+          deleteKeys: [
+            `team::${ALL_HANDS_TEAM_ID}`,
+            `post::${postId}`,
+            ...(parentCommentId ? [`reply::${parentCommentId}`] : []),
+            `reply::${commentId}`,
+          ],
+          readKeys: [`post::${postId}`],
+          data: {
+            circleId: ALL_HANDS_TEAM_ID,
+            workflow: notificationType,
+            workflowVariant: "single",
+            tags: ["circles", "posts"],
+            postId,
+          },
+          redirectUrl: `/circles/all-hands/conversation/${postId}${hash}`,
+          notificationType,
+          createdAt,
+          updatedAt: createdAt,
+        };
+      },
+    ),
+  );
 
   await db.notification.createMany({ data: notificationData });
 };

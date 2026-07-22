@@ -38,6 +38,8 @@ const memberId = getApiKeyMemberId(apiKey.metadata);
 
 `NotificationKeys` generates scoped notification keys such as `team::<teamId>`, `team::<teamId>::member::<memberId>`, `post::<postId>`, `reply::<replyId>`, and `conversation::<memberId>`. `NotificationKeySchema` validates those canonical formats for mutator inputs and realtime payloads.
 
+Reply links use `formatReplyPermalinkHash` and `parseReplyPermalinkHash` so notification jobs and the dashboard share the canonical `#reply-<id>` and `#reply-<parent>-subreply-<child>` formats.
+
 Realtime activity code uses the same package for the dashboard/backend protocol contract:
 
 | Export | Use |

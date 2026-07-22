@@ -24,7 +24,7 @@ interface PrefetchOptions<
     readonly userId: string;
   } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 > {
-  queries: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>;
+  queries?: QueryOrQueryRequest<TTable, TInput, TOutput, TSchema, TReturn, TContext>;
   ttl?: TTL;
 }
 
@@ -53,9 +53,15 @@ export class PrefetchStore<
     const z = useZero<TSchema, undefined, TContext>();
 
     $effect(() => {
-      if (!z.current) return;
+      const zero = z.current;
+      const { queries } = this.#options;
+      if (!queries) {
+        this.#completeResolved = undefined;
+        return;
+      }
+      if (!zero) return;
 
-      const { cleanup, complete } = z.current.preload(this.#options.queries, {
+      const { cleanup, complete } = zero.preload(queries, {
         ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
       });
 

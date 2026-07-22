@@ -131,6 +131,11 @@ usePrefetch(() => ({
   queries: queries.searches.typeahead({ q: searchValue }),
   ttl: "none",
 }));
+
+// Returning an undefined query disables the preload and cleans up the active subscription.
+usePrefetch(() => ({
+  queries: postId ? queries.posts.thisPost({ postId }) : undefined,
+}));
 ```
 
 Prefetches are subscriptions with a TTL (typically `"10m"`). Their source rows stay cached after the TTL expires. For ephemeral queries like typeahead search, prefer `ttl: "none"` while input is changing, then debounce to a longer-lived query if the final result should stay warm.

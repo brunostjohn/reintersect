@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl, assert, objectIf } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToText } from "@reintersect/tiptap/utils";
@@ -129,7 +130,12 @@ export const PostSubReplyNotification = createNotification({
       subject: `${reply.author.user.firstName} replied to your comment on "${postTitleUnmarked}".`,
       body: replyContentUnmarked,
       avatar: yield* getFileIfKey({ key: reply.author.user.image }),
-      redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}#${replyId}`,
+      redirectUrl: `${appUrl}/circles/${reply.post.team.slug}/conversation/${reply.post.id}${formatReplyPermalinkHash(
+        {
+          parentReplyId: reply.repliesToId,
+          replyId,
+        },
+      )}`,
       tags: ["circles", "posts"],
       deleteKeys: [
         NotificationKeys.team(reply.post.team.id),

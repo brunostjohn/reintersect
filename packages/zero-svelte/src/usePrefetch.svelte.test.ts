@@ -53,3 +53,26 @@ test("usePrefetch preserves explicit ttl", () => {
 
   cleanup();
 });
+
+test("usePrefetch disables and cleans up an active preload when queries become undefined", () => {
+  const { cleanup: cleanupPreload, preload } = setupZeroContext();
+  const query = { name: "test-query" } as never;
+
+  const cleanup = $effect.root(() => {
+    let enabled = $state(false);
+    usePrefetch(() => ({ queries: enabled ? query : undefined }));
+    flushSync();
+
+    expect(preload).not.toHaveBeenCalled();
+
+    enabled = true;
+    flushSync();
+    expect(preload).toHaveBeenCalledExactlyOnceWith(query, { ttl: DEFAULT_PREFETCH_TTL });
+
+    enabled = false;
+    flushSync();
+    expect(cleanupPreload).toHaveBeenCalledOnce();
+  });
+
+  cleanup();
+});

@@ -18,6 +18,7 @@
   import { mutators, type queries } from "@reintersect/zero";
   import { getNotificationDayKey } from "$lib/components/notifications/dateGrouping";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
+  import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
 
@@ -73,6 +74,7 @@
   ) as { id: string; avatar: string }[];
 
   const z = useZero();
+  useNotificationTargetPrefetch(() => notification.redirectUrl);
 </script>
 
 {#snippet contents()}

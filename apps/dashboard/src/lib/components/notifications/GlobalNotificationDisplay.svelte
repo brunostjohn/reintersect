@@ -6,6 +6,7 @@
   import { Debounced } from "runed";
   import { createEventDispatcher } from "svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
+  import { useNotificationTargetPrefetch } from "$lib/components/notifications/useNotificationTargetPrefetch.svelte";
   import { DASHBOARD_URL } from "$lib/constants";
 
   const dispatch = createEventDispatcher();
@@ -18,6 +19,8 @@
   }
 
   const { notification }: Props = $props();
+
+  useNotificationTargetPrefetch(() => notification.redirectUrl);
 
   const Icon = $derived(
     workflowIdToIconMap[(notification?.data as Record<string, string>)?.workflow ?? ""],

@@ -6,6 +6,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
+  import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
   import { AlertDialog, DropdownContextMenu } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -67,8 +68,13 @@
   const subscription = useCommentSubscription(() => ({ commentId: commentIdToSubscribe }));
 
   const handleCopyLink = () => {
+    const hash = formatReplyPermalinkHash({
+      parentReplyId: isSubReply ? subreply.repliesToId : undefined,
+      replyId: maybeReply.id,
+    });
+
     navigator.clipboard.writeText(
-      `${window.location.origin}/circles/${teamSlug}/conversation/${reply.postId}#reply-${isSubReply ? subreply.repliesToId : reply.id}${isSubReply ? `-subreply-${subreply.id}` : ""}`,
+      `${window.location.origin}/circles/${teamSlug}/conversation/${reply.postId}${hash}`,
     );
   };
 
