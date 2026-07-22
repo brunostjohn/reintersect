@@ -1,7 +1,7 @@
 <script lang="ts">
+  import Globe from "@lucide/svelte/icons/globe";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
-  import Users from "@lucide/svelte/icons/users";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "$lib/components/zero";
@@ -32,10 +32,10 @@
   };
 
   const applyVisibilityChange = async (newVisibility: string) => {
-    isUpdating = true;
-
     const teamId = thisCircleQuery.current?.id;
     if (!teamId) return;
+
+    isUpdating = true;
 
     const mutator =
       newVisibility === "public"
@@ -43,16 +43,14 @@
         : mutators.team.transitionToPrivate({ id: teamId });
 
     const { client, server } = z.mutate(mutator);
+    server.catch(standardErrorHandlerFactory("Failed to update visibility"));
 
     try {
       await client;
     } catch (error) {
       standardErrorHandler("Failed to update visibility", error);
-    } finally {
-      isUpdating = false;
     }
-
-    server.catch(standardErrorHandlerFactory("Failed to update visibility"));
+    isUpdating = false;
   };
 
   const confirmTransitionToPrivate = async () => {
@@ -61,48 +59,44 @@
   };
 </script>
 
-<div class="flex flex-col gap-2">
-  <p class="text-sm font-medium">Visibility</p>
+<div class="shrink-0">
   <Select.Root
     onValueChange={handleValueChange}
     disabled={isUpdating}
     value={visibility}
     type="single"
   >
-    <Select.Trigger class="w-full max-w-48 justify-between overflow-hidden !text-primary">
+    <Select.Trigger
+      aria-label="Circle visibility"
+      class="h-9 w-auto max-w-none gap-2 overflow-hidden border-0 bg-secondary px-2.5 py-0 text-[13px] font-medium text-secondary-foreground shadow-none transition-colors hover:bg-secondary/80 focus:ring-2 focus:ring-ring focus:ring-offset-0"
+    >
       <div class="flex items-center gap-2 overflow-hidden">
         {#if visibility === "public"}
-          <Users class="size-4" />
+          <Globe class="size-3.5 text-muted-foreground" strokeWidth={1.75} />
         {:else}
-          <Lock class="size-4" />
+          <Lock class="size-3.5 text-muted-foreground" strokeWidth={1.75} />
         {/if}
-        <span>{visibility}</span>
+        <span class="capitalize">{visibility}</span>
         <LoaderCircle
-          class={cn("ml-auto size-4 animate-spin transition-opacity", {
+          class={cn("size-3.5 animate-spin transition-opacity", {
             "opacity-0": !isUpdating,
           })}
         />
       </div>
     </Select.Trigger>
-    <Select.Content class="backdrop-blur-xl backdrop-saturate-150">
-      <Select.Item value="public">
+    <Select.Content class="w-72 rounded-[10px] p-0 shadow-lg">
+      <Select.Item value="public" class="rounded-md py-2 pl-8 pr-2.5">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="flex items-center gap-1 text-primary">
-            <Users class="size-4" />
-            Public
-          </span>
+          <span class="text-[13px] font-medium text-foreground">Public</span>
           <p class="text-xs text-muted-foreground">
-            Everyone in your workspace can see this circle.
+            Everyone in the workspace can find and read it
           </p>
         </div>
       </Select.Item>
-      <Select.Item value="private">
+      <Select.Item value="private" class="rounded-md py-2 pl-8 pr-2.5">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="flex items-center gap-1 text-primary">
-            <Lock class="size-4" />
-            Private
-          </span>
-          <p class="text-xs text-muted-foreground">Only invited members can see this circle.</p>
+          <span class="text-[13px] font-medium text-foreground">Private</span>
+          <p class="text-xs text-muted-foreground">Only invited members can access it</p>
         </div>
       </Select.Item>
     </Select.Content>

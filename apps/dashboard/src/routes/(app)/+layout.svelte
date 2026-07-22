@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import { cn, IsTabletOrBelow, Sidebar } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { useQueryClient } from "@tanstack/svelte-query";
@@ -20,6 +19,7 @@
   import { CircleAddMembersDialog } from "$lib/components/teams";
   import NewPostTopbarButton from "$lib/components/teams/NewPostTopbarButton.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
+  import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import { DevToolsScreen } from "$lib/devtools";
@@ -54,7 +54,6 @@
   );
 
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
-  const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
 
   let mainContentRef = $state<HTMLElement | null>(null);
   let activeScrollSource = $state<HTMLElement | null>(null);
@@ -131,17 +130,6 @@
       document.getElementById("main-content")?.scrollTo(0, 0);
     }
   });
-
-  const navigateBackFromSettings = () => {
-    if (isSettingsIndexRoute) {
-      void (page.state.settingsReturnMeToUrl
-        ? goto(page.state.settingsReturnMeToUrl)
-        : goto(resolve("/")));
-      return;
-    }
-
-    void goto(resolve("/settings"));
-  };
 </script>
 
 <AuthGuard>
@@ -186,15 +174,7 @@
             >
               <div class="flex h-14 items-center px-3">
                 {#if isSettingsRoute}
-                  <button
-                    type="button"
-                    onclick={navigateBackFromSettings}
-                    class="inline-flex h-10 items-center gap-1 rounded-full px-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={isSettingsIndexRoute ? "Back to app" : "Back to settings"}
-                  >
-                    <ChevronLeft class="size-4" />
-                    <span>{isSettingsIndexRoute ? "Back" : "Settings"}</span>
-                  </button>
+                  <SettingsMobileHeader />
                 {:else}
                   <Sidebar.Trigger
                     class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"

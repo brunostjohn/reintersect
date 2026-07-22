@@ -31,34 +31,31 @@
         role: role as TeamRole,
       }),
     );
+    server.catch(standardErrorHandlerFactory("Failed to update role"));
 
     try {
       await client;
     } catch (error) {
       standardErrorHandler("Failed to update role", error);
     }
-
-    server.catch(standardErrorHandlerFactory("Failed to update role"));
   };
 
   const handleRemoveMember = async () => {
     if (!pendingRemoveMemberId || isRemoving) return;
     isRemoving = true;
 
-    const { client, server } = z.mutate(
-      mutators.teamMember.remove({ teamSlug: slug, memberId: pendingRemoveMemberId }),
-    );
-
     try {
+      const { client, server } = z.mutate(
+        mutators.teamMember.remove({ teamSlug: slug, memberId: pendingRemoveMemberId }),
+      );
+      server.catch(standardErrorHandlerFactory("Failed to remove member"));
       await client;
     } catch (error) {
       standardErrorHandler("Failed to remove member", error);
     } finally {
       isRemoving = false;
+      pendingRemoveMemberId = null;
     }
-
-    server.catch(standardErrorHandlerFactory("Failed to remove member"));
-    pendingRemoveMemberId = null;
   };
 </script>
 

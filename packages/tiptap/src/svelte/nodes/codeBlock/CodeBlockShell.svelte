@@ -9,6 +9,7 @@
     AsyncActionButton,
     Button,
     cn,
+    copyTextToClipboard,
     IsPhone,
     ProgressiveBlur,
     Tooltip,
@@ -96,7 +97,7 @@
     if (!text) return;
 
     try {
-      await navigator.clipboard.writeText(text);
+      await copyTextToClipboard(text);
     } catch (error) {
       captureException(error);
       throw error;

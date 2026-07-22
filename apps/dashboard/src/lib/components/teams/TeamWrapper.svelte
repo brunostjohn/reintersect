@@ -1,19 +1,21 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { Snippet } from "svelte";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { Separator } from "@reintersect/ui";
+  import { Button, Separator, Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
-  import EditModal from "$lib/components/teams/EditModal.svelte";
   import InviteTrigger from "$lib/components/teams/InviteTrigger.svelte";
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
   import TeamSubscribeToggle from "$lib/components/teams/TeamSubscribeToggle.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
-  import { getRedirectUrl } from "$lib/utils";
+  import { getRedirectUrl, testIdProps } from "$lib/utils";
 
   interface Props {
     teamSlug: string;
@@ -36,6 +38,12 @@
   );
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
+
+  const openCircleSettings = () => {
+    void goto(`/settings/circle/${slug}`, {
+      state: { settingsReturnMeToUrl: page.url.pathname },
+    });
+  };
 </script>
 
 {#if thisCircleQuery.current}
@@ -61,7 +69,22 @@
             </div>
           {/if}
           <div class="hidden md:block">
-            <EditModal {name} {slug} imageUrl={bannerUrl} />
+            <Tooltip.Root delayDuration={700}>
+              <Tooltip.Trigger>
+                {#snippet child({ props: tooltipProps })}
+                  <Button
+                    {...tooltipProps}
+                    {...testIdProps("circleEditSettingsTrigger")}
+                    variant="outline"
+                    onclick={openCircleSettings}
+                    aria-label={`${name} Settings`}
+                  >
+                    <Pencil />
+                  </Button>
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content><p>{name} Settings</p></Tooltip.Content>
+            </Tooltip.Root>
           </div>
         {/if}
 

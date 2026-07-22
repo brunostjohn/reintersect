@@ -115,7 +115,7 @@
         <input
           bind:this={inputRef}
           type="text"
-          class="min-w-[120px] flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+          class="min-w-[120px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
           placeholder={selectedMembers.size === 0 ? "Search for a teammate..." : ""}
           bind:value={search}
           onkeydown={handleKeyDown}

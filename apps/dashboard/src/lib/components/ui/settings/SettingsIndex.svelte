@@ -2,9 +2,12 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { Badge } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
+  import {
+    getSettingsNavigation,
+    navigateWithinSettings,
+  } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useOrgPermissions } from "$lib/hooks";
+  import { useManagedCircles, useOrgPermissions } from "$lib/hooks";
 
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -12,10 +15,17 @@
   const pendingInvitationsQuery = useZeroQuery(() =>
     isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
   );
+  const managedCircles = useManagedCircles();
 
   const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
 
-  const settingsGroups = $derived(getSettingsNavigation({ isAdminOrOwner, pendingInvitesCount }));
+  const settingsGroups = $derived(
+    getSettingsNavigation({
+      isAdminOrOwner,
+      managedCircles: managedCircles.current,
+      pendingInvitesCount,
+    }),
+  );
 </script>
 
 <section class="mx-auto flex h-full max-w-screen-lg flex-col gap-8 px-4 py-6 sm:px-8 lg:hidden">
@@ -35,9 +45,17 @@
             {#each group.subsections as subsection, index (subsection.id)}
               <a
                 href={subsection.mobileHref ?? subsection.href}
+                onclick={(event) =>
+                  navigateWithinSettings(event, subsection.mobileHref ?? subsection.href)}
                 class="flex min-h-14 items-center gap-3 px-4 text-sm font-medium transition-colors [-webkit-tap-highlight-color:transparent] hover:text-foreground focus-visible:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
-                <subsection.icon class="size-4 text-muted-foreground" />
+                {#if subsection.icon}
+                  <subsection.icon class="size-4 text-muted-foreground" />
+                {:else}
+                  <span class="flex size-4 items-center justify-center text-sm" aria-hidden="true">
+                    {subsection.emoji}
+                  </span>
+                {/if}
                 <span>{subsection.name}</span>
                 {#if subsection.badge}
                   <Badge variant="secondary" class="ml-auto">{subsection.badge}</Badge>

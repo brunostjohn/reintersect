@@ -8,13 +8,14 @@
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
+    class?: string;
     value: TeamRole;
     id: string;
     slug: string;
     myRole: TeamRole;
   }
 
-  const { value, id, slug, myRole }: Props = $props();
+  const { class: className, value, id, slug, myRole }: Props = $props();
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
@@ -47,16 +48,14 @@
         role: newRole as TeamRole,
       }),
     );
+    server.catch(standardErrorHandlerFactory("Failed to update role"));
 
     try {
       await client;
     } catch (error) {
       standardErrorHandler("Failed to update role", error);
-    } finally {
-      isUpdating = false;
     }
-
-    server.catch(standardErrorHandlerFactory("Failed to update role"));
+    isUpdating = false;
   };
 
   const confirmTransfer = async () => {
@@ -74,20 +73,23 @@
   type="single"
 >
   <Select.Trigger
-    class="w-full max-w-48 justify-between overflow-hidden !text-primary transition-all"
+    class={cn(
+      "h-8 w-full max-w-36 justify-between overflow-hidden border-0 bg-secondary px-2.5 py-0 text-[13px] text-secondary-foreground shadow-none transition-colors hover:bg-secondary/80 focus:ring-2 focus:ring-ring focus:ring-offset-0",
+      className,
+    )}
   >
     <div class="flex items-center justify-between overflow-hidden">
-      <p class="w-32 max-w-32 overflow-hidden text-ellipsis whitespace-nowrap text-left">
+      <p class="w-24 max-w-24 overflow-hidden text-ellipsis whitespace-nowrap text-left">
         {value.charAt(0).toUpperCase() + value.slice(1)}
       </p>
       <LoaderCircle
-        class={cn("ml-2 size-4 animate-spin transition-opacity", {
+        class={cn("ml-2 size-3.5 animate-spin transition-opacity", {
           "opacity-0": !isUpdating,
         })}
       />
     </div>
   </Select.Trigger>
-  <Select.Content class="bg-opacity-0 backdrop-blur-xl backdrop-saturate-150">
+  <Select.Content class="w-64 rounded-[10px] shadow-lg">
     {#if iAmOwner}
       <Select.Item value="owner">
         <div class="flex flex-col justify-start gap-1 text-left">
@@ -99,13 +101,13 @@
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Admin</span>
-        <p class="text-xs text-muted-foreground">Can manage your workspace</p>
+        <p class="text-xs text-muted-foreground">Can manage this circle</p>
       </div>
     </Select.Item>
     <Select.Item value="member">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">Member</span>
-        <p class="text-xs text-muted-foreground">Can view your workspace</p>
+        <p class="text-xs text-muted-foreground">Can participate in this circle</p>
       </div>
     </Select.Item>
   </Select.Content>

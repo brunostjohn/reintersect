@@ -7,7 +7,7 @@
   import { Dropdown, Tooltip } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
@@ -69,7 +69,12 @@
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipProps })}
         <div {...tooltipProps}>
-          <Dropdown.Item onSelect={() => goto(resolve(`/circles/${slug}?edit=true`))}>
+          <Dropdown.Item
+            onSelect={() =>
+              goto(`/settings/circle/${slug}`, {
+                state: { settingsReturnMeToUrl: page.url.pathname },
+              })}
+          >
             <Settings class="mr-2 size-4" />
             <span>Settings</span>
           </Dropdown.Item>

@@ -92,6 +92,7 @@
 
     const { client, server } = z.mutate(mutators.teamMember.batchAdd({ slug, members }));
     server.catch(standardErrorHandlerFactory("Failed to add members"));
+
     try {
       await client;
     } catch (error) {
@@ -116,7 +117,7 @@
 </script>
 
 {#if isPhone.current}
-  <Drawer.Root open={!!slug && open} onOpenChange={handleOpenChange}>
+  <Drawer.Root open={!!slug && open} onOpenChange={handleOpenChange} fixed repositionInputs={false}>
     <Drawer.Content class="max-h-[90dvh] overflow-hidden">
       <Drawer.Header class="text-left">
         <Drawer.Title class="pb-3 text-2xl font-bold"

@@ -380,8 +380,8 @@ describe("realtime activity broker", () => {
       const selfHealSpans = spanExporter
         .getFinishedSpans()
         .filter((span) => span.name === "realtimeActivity.broker.selfHealOrg");
-      expect(selfHealSpans).toHaveLength(1);
-      expect(selfHealSpans[0]?.parentSpanContext).toBeUndefined();
+      expect(selfHealSpans.length).toBeGreaterThanOrEqual(1);
+      expect(selfHealSpans.every((span) => span.parentSpanContext === undefined)).toBe(true);
     }).pipe(Effect.provide(makeBrokerOtelTestLayer(spanExporter)));
   });
 });

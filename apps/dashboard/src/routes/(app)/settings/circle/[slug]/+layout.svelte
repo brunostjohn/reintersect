@@ -1,0 +1,79 @@
+<script lang="ts">
+  import type { LayoutProps } from "./$types";
+  import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { queries } from "@reintersect/zero";
+  import { goto } from "$app/navigation";
+  import { resolve } from "$app/paths";
+  import { page } from "$app/state";
+  import { CircleSettingsSkeleton } from "$lib/components/ui/settings/parts/circle";
+  import { useZeroQuery } from "$lib/components/zero";
+  import { useCirclePermissions } from "$lib/hooks";
+
+  const { data, children }: LayoutProps = $props();
+
+  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+  const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
+  const memberQuery = circlePermissions.query;
+  const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]));
+  const settingsState = $derived.by(() => {
+    if (circleQuery.error || memberQuery.error) return "error";
+    if (circleQuery.notFound) return "not-found";
+
+    if (circleQuery.complete && circleQuery.current && memberQuery.complete) {
+      return canManage ? "complete" : "unauthorized";
+    }
+
+    return "loading";
+  });
+  const skeletonVariant = $derived.by(() => {
+    const routeId = page.route.id;
+
+    if (routeId?.endsWith("/general")) return "general";
+    if (routeId?.endsWith("/access")) return "access";
+    if (routeId?.endsWith("/members")) return "members";
+
+    return "overview";
+  });
+  const redirectDestination = $derived.by(() => {
+    if (settingsState === "not-found") return resolve("/settings");
+    if (settingsState === "unauthorized") return `/circles/${data.slug}`;
+
+    return undefined;
+  });
+
+  $effect(() => {
+    if (!redirectDestination) return;
+
+    void goto(redirectDestination, {
+      replaceState: true,
+      state: { ...page.state },
+    });
+  });
+</script>
+
+{#if settingsState === "complete"}
+  {@render children()}
+{:else if settingsState === "error"}
+  <section
+    class="mx-auto flex min-h-80 w-full max-w-[704px] flex-col items-center justify-center gap-3 px-4 text-center sm:px-10"
+    aria-labelledby="circle-settings-error-title"
+  >
+    <CircleAlert class="size-7 text-destructive" />
+    <div class="space-y-1">
+      <h1 id="circle-settings-error-title" class="text-base font-semibold">
+        Couldn’t load circle settings
+      </h1>
+      <p class="text-sm text-muted-foreground">These settings are unavailable right now.</p>
+    </div>
+  </section>
+{:else if settingsState === "not-found"}
+  <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
+    Circle not found. Returning to settings…
+  </p>
+{:else if settingsState === "unauthorized"}
+  <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
+    You don’t have access to these settings. Returning to the circle…
+  </p>
+{:else}
+  <CircleSettingsSkeleton variant={skeletonVariant} />
+{/if}

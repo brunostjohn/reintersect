@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TeamVisibility } from "@reintersect/database/zero";
+  import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { Button, cn, Dropdown } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -7,27 +7,29 @@
 
   interface Props {
     id: string;
+    memberRole: TeamRole;
     slug: string;
     visibility: TeamVisibility;
   }
 
-  const { id, slug, visibility }: Props = $props();
+  const { id, memberRole, slug, visibility }: Props = $props();
 
   let openDeleteAlert = $state(false);
 
   const auth = useAuthContext();
   const isMe = $derived(auth.memberId === id);
+  const isOwner = $derived(memberRole === "owner");
 </script>
 
 <Dropdown.Root bind:open={openDeleteAlert}>
   <Dropdown.Trigger>
-    {#snippet child({ props })}
+    {#snippet child({ props: _triggerProps })}
       <Button
-        {...props}
+        {..._triggerProps}
         variant="ghost"
         size="icon"
-        class={cn("relative size-8 p-0", { "opacity-0": isMe })}
-        disabled={isMe || visibility === "public"}
+        class={cn("relative size-8 p-0", { "opacity-0": isMe || isOwner })}
+        disabled={isMe || isOwner || visibility === "public"}
       >
         <span class="sr-only">Open menu</span>
         <Ellipsis />
@@ -35,7 +37,7 @@
     {/snippet}
   </Dropdown.Trigger>
   <Dropdown.Content>
-    {#if visibility !== "public"}
+    {#if visibility !== "public" && !isOwner}
       <DeleteMemberDialog
         {id}
         {slug}

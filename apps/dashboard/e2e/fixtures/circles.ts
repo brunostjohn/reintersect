@@ -104,9 +104,15 @@ export const makeCircle = async ({
 
   await expect(page.getByRole("button", { name: /^Create$/ })).toBeEnabled();
 
+  const previousUrl = page.url();
   await page.getByRole("button", { name: /^Create$/ }).click();
 
-  await expect(page).toHaveURL(/\/circles\/[a-z0-9-]+/);
+  if (explicitSlug) {
+    await expect(page).toHaveURL(`/circles/${explicitSlug}`);
+  } else {
+    await expect(page).not.toHaveURL(previousUrl);
+    await expect(page).toHaveURL(/\/circles\/[a-z0-9-]+/);
+  }
 
   const slug = page.url().split("/circles/")[1]?.split("?")[0];
 
@@ -138,20 +144,18 @@ interface DeleteCircleOptions {
 }
 
 export const deleteCircle = async ({ page, name, slug }: DeleteCircleOptions) => {
-  if (page.url() === `/circles/${slug}`) {
-    await page.getByTestId("circleEditSettingsTrigger").click();
-  } else {
-    await page.goto(`/circles/${slug}?edit=true`, { waitUntil: "load" });
-  }
+  await page.goto(`/settings/circle/${slug}`, { waitUntil: "load" });
+  await expect(page).toHaveURL(`/settings/circle/${slug}`);
 
-  await expect(page.getByRole("dialog", { name: `${name} Settings` })).toBeVisible();
-
-  const deleteCircleButton = page.getByRole("button", { name: /^Delete Circle$/ });
+  const deleteCircleButton = page.getByRole("button", { name: "Delete circle…" });
   await expect(deleteCircleButton).toBeVisible();
   await deleteCircleButton.click();
 
   const deleteCircleConfirmButton = page.getByRole("button", { name: `Delete ${name}` });
   await expect(deleteCircleConfirmButton).toBeVisible();
+  await expect(deleteCircleConfirmButton).toBeDisabled();
+  await page.getByLabel("Circle name").fill(name);
+  await expect(deleteCircleConfirmButton).toBeEnabled();
   await deleteCircleConfirmButton.click();
 
   await expect(page).toHaveURL("/");
@@ -165,22 +169,24 @@ interface UploadCircleBannerFromSettingsOptions {
 
 export const uploadCircleBannerFromSettings = async ({
   page,
-  name,
   slug,
 }: UploadCircleBannerFromSettingsOptions) => {
-  await page.goto(`/circles/${slug}?edit=true&editPage=general`, { waitUntil: "load" });
-  const settingsDialog = page.getByRole("dialog", { name: `${name} Settings` });
-  await expect(settingsDialog).toBeVisible();
+  await page.goto(`/settings/circle/${slug}/general`, { waitUntil: "load" });
+  await expect(page).toHaveURL(`/settings/circle/${slug}/general`);
 
-  const fileInput = settingsDialog.locator('input[type="file"][accept="image/*"]');
-  await fileInput.setInputFiles(resolve("e2e/assets/gooseProfile.png"));
+  const bannerUpload = page.getByRole("button", { name: "Upload a new banner image" });
+  await expect(bannerUpload).toBeVisible();
+
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await bannerUpload.click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles(resolve("e2e/assets/gooseProfile.png"));
 
   const cropButton = page.getByRole("button", { name: "Crop" });
   await expect(cropButton).toBeVisible();
   await cropButton.click();
-
-  await page.keyboard.press("Escape");
-  await expect(settingsDialog).not.toBeVisible();
+  await expect(page.getByText("Banner updated")).toBeVisible();
+  await expect(page).toHaveURL(`/settings/circle/${slug}/general`);
 };
 
 interface ExpectCircleMemberRoleOptions {
@@ -198,20 +204,11 @@ export const expectCircleMemberRole = async ({
 }: ExpectCircleMemberRoleOptions) => {
   const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
 
-  if (page.url().includes(`/circles/${circleSlug}`)) {
-    await page.getByTestId("circleEditSettingsTrigger").click();
-    await page.getByRole("button", { name: "Members", exact: true }).click();
-  } else {
-    await page.goto(`/circles/${circleSlug}?edit=true&editPage=members`, { waitUntil: "load" });
-  }
+  await page.goto(`/settings/circle/${circleSlug}/members`, { waitUntil: "load" });
+  await expect(page).toHaveURL(`/settings/circle/${circleSlug}/members`);
 
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const row = dialog.getByRole("row").filter({ hasText: memberEmail });
+  const row = page.getByRole("row").filter({ hasText: memberEmail });
   await expect(row.getByRole("cell").nth(2).locator("button").first()).toContainText(displayRole);
-
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(dialog).not.toBeVisible();
 };
 
 interface SubscribeToCircleOptions {

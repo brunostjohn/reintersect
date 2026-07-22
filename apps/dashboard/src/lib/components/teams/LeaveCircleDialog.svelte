@@ -30,9 +30,8 @@
       const { client, server } = z.mutate(
         mutators.teamMember.leave({ teamId: thisCircleQuery.current.id }),
       );
-
-      await client;
       server.catch(standardErrorHandlerFactory("Failed to leave circle"));
+      await client;
 
       open = false;
       await goto(resolve("/"));

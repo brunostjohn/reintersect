@@ -113,11 +113,9 @@ test.describe("Batch add members to circle", () => {
     // Close dialog and verify via settings
     await dialog.getByRole("button", { name: "Close" }).click();
 
-    await adminPage.goto(`/circles/${slug}?edit=true&editPage=members`, { waitUntil: "load" });
-    const membersTable = adminPage.getByRole("dialog").getByRole("table");
+    await adminPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+    const membersTable = adminPage.getByRole("table");
     await expect(membersTable.getByText("fabia@reintersect.com")).not.toBeVisible();
-
-    await adminPage.getByRole("button", { name: "Close" }).click();
     await deleteCircle();
   });
 });

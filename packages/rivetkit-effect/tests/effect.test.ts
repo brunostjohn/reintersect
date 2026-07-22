@@ -1,6 +1,6 @@
 import { registry } from "@fixtures/registry";
 import { setupTest } from "rivetkit/test";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 describe("Effect-wrapped actors", () => {
   describe("simple actor without Effect", () => {
@@ -58,17 +58,13 @@ describe("Effect-wrapped actors", () => {
         events.push(count);
       });
 
-      // Wait for connection to be established
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await conn.increment(10);
+      await conn.increment(5);
 
-      await counter.increment(10);
-      await counter.increment(5);
-
-      // Give time for events to propagate
-      await new Promise((resolve) => setTimeout(resolve, 100));
-
-      expect(events).toContain(10);
-      expect(events).toContain(15);
+      await vi.waitFor(() => {
+        expect(events).toContain(10);
+        expect(events).toContain(15);
+      });
     });
   });
 });

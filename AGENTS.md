@@ -14,6 +14,7 @@ Effect; web applications use Svelte 5 and SvelteKit; Biome formats and lints the
 - Prefer the smallest coherent change that solves the requested problem.
 - Use `rg` and `rg --files` for discovery and `apply_patch` for manual edits.
 - Run narrow validation first, then widen it in proportion to risk.
+- Never use `--ignore-scripts` for package-manager installs or related commands.
 
 ## Repository map
 

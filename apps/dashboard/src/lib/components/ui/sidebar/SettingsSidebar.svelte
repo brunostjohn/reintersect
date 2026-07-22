@@ -5,9 +5,12 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { getSettingsNavigation } from "$lib/components/ui/settings/settingsNavigation";
+  import {
+    getSettingsNavigation,
+    navigateWithinSettings,
+  } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useOrgPermissions } from "$lib/hooks";
+  import { useManagedCircles, useOrgPermissions } from "$lib/hooks";
 
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
@@ -15,10 +18,17 @@
   const pendingInvitationsQuery = useZeroQuery(() =>
     isAdminOrOwner ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
   );
+  const managedCircles = useManagedCircles();
 
   const pendingInvitesCount = $derived(pendingInvitationsQuery.current?.length ?? 0);
 
-  const settingsGroups = $derived(getSettingsNavigation({ isAdminOrOwner, pendingInvitesCount }));
+  const settingsGroups = $derived(
+    getSettingsNavigation({
+      isAdminOrOwner,
+      managedCircles: managedCircles.current,
+      pendingInvitesCount,
+    }),
+  );
 
   const isSubsectionActive = (
     href: string,
@@ -28,7 +38,9 @@
     const paths = mobileHref ? [href, mobileHref] : [href];
 
     if (mustExactMatch) return paths.includes(page.url.pathname);
-    return paths.some((path) => page.url.pathname.startsWith(path));
+    return paths.some(
+      (path) => page.url.pathname === path || page.url.pathname.startsWith(`${path}/`),
+    );
   };
 </script>
 
@@ -66,8 +78,21 @@
                   class="desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
                 >
                   {#snippet child({ props })}
-                    <a href={subsection.href} {...props}>
-                      <subsection.icon />
+                    <a
+                      href={subsection.href}
+                      onclick={(event) => navigateWithinSettings(event, subsection.href)}
+                      {...props}
+                    >
+                      {#if subsection.icon}
+                        <subsection.icon />
+                      {:else}
+                        <span
+                          class="flex size-4 items-center justify-center text-sm"
+                          aria-hidden="true"
+                        >
+                          {subsection.emoji}
+                        </span>
+                      {/if}
                       <span>{subsection.name}</span>
                       {#if "badge" in subsection && subsection.badge}
                         <Sidebar.MenuBadge>{subsection.badge}</Sidebar.MenuBadge>

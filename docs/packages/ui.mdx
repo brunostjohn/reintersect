@@ -17,7 +17,7 @@ description: "Reference for @reintersect/ui and @reintersect/effect-atom-svelte 
 
 ### Root exports
 
-The root exports `components`, `hooks`, and `utils`.
+The root exports `components`, `hooks`, `utils`, and `copyTextToClipboard`.
 
 ### Component groups
 
@@ -157,6 +157,13 @@ Instantiate these helpers inside Svelte components or Svelte modules and read `.
 ### Utilities
 
 `cn(...inputs)` combines `clsx` and `tailwind-merge`. `mergeProps` is re-exported from bits-ui.
+
+`copyTextToClipboard(text)` uses the Async Clipboard API when it is available in a secure context.
+On insecure origins such as an iOS device loading a local development server over HTTP, when the
+API is unavailable, or when an async write is rejected, it falls back to a temporary readonly
+textarea and the browser's selection-based copy command. The function resolves only after a copy
+mechanism reports success and rejects when neither mechanism succeeds. Call it directly from a
+user gesture such as a button click so browsers can authorize the write.
 
 ## `@reintersect/effect-atom-svelte`
 

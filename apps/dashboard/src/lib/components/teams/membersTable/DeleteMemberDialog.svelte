@@ -1,6 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
+  import { AlertDialog, Button, buttonVariants, Dropdown } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "$lib/components/zero";
   import { standardErrorHandler, standardErrorHandlerFactory } from "$lib/utils";
@@ -10,9 +10,16 @@
     slug: string;
     open?: boolean;
     onSuccess?: () => void;
+    triggerVariant?: "button" | "dropdown";
   }
 
-  let { id, slug, open = $bindable(false), onSuccess }: Props = $props();
+  let {
+    id,
+    slug,
+    open = $bindable(false),
+    onSuccess,
+    triggerVariant = "dropdown",
+  }: Props = $props();
 
   let openDeleteDialog = $state(false);
   let isDeleting = $state(false);
@@ -30,16 +37,15 @@
         memberId: id,
       }),
     );
+    server.catch(standardErrorHandlerFactory("Failed to remove member"));
 
     try {
       await client;
     } catch (error) {
       standardErrorHandler("Failed to remove member", error);
-    } finally {
-      isDeleting = false;
     }
+    isDeleting = false;
 
-    server.catch(standardErrorHandlerFactory("Failed to remove member"));
     openDeleteDialog = false;
     onSuccess?.();
   };
@@ -47,10 +53,20 @@
 
 <AlertDialog.Root bind:open={openDeleteDialog}>
   <AlertDialog.Trigger>
-    {#snippet child({ props })}
-      <Dropdown.Item {...props} closeOnSelect={!open} class="text-red-400"
-        >Remove member</Dropdown.Item
-      >
+    {#snippet child({ props: _triggerProps })}
+      {#if triggerVariant === "button"}
+        <Button
+          {..._triggerProps}
+          variant="outline"
+          class="h-11 w-full border-red-500/80 bg-transparent text-red-400 shadow-none hover:border-red-400 hover:bg-red-500/10 hover:text-red-300"
+        >
+          Remove from circle…
+        </Button>
+      {:else}
+        <Dropdown.Item {..._triggerProps} closeOnSelect={!open} class="text-red-400">
+          Remove member
+        </Dropdown.Item>
+      {/if}
     {/snippet}
   </AlertDialog.Trigger>
   <AlertDialog.Content>

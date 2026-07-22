@@ -3,6 +3,7 @@ import type { queries } from "@reintersect/zero";
 import type { ColumnDef } from "@tanstack/table-core";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";
+import EmailCell from "$lib/components/teams/membersTable/EmailCell.svelte";
 import RoleSelect from "$lib/components/teams/membersTable/RoleSelect.svelte";
 import UserRow from "$lib/components/ui/settings/parts/organisation/membersTable/userRow.svelte";
 
@@ -24,7 +25,10 @@ export const membersTableColumns = (
   {
     accessorKey: "email",
     header: "Email",
-    cell: ({ row }) => row?.original?.member?.user?.email,
+    cell: ({ row }) =>
+      renderComponent(EmailCell, {
+        email: row?.original?.member?.user?.email ?? "",
+      }),
   },
   {
     accessorKey: "role",
@@ -42,6 +46,7 @@ export const membersTableColumns = (
     cell: ({ row }) =>
       renderComponent(DataTableActions, {
         id: row.original?.member?.id ?? "",
+        memberRole: row.original.role,
         slug,
         visibility,
       }),

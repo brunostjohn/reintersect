@@ -29,8 +29,6 @@ test.describe("Circle roles", () => {
       ],
     });
 
-    const settingsDialogName = `${name} Settings`;
-
     await testUserPage.goto(`/circles/${slug}`, { waitUntil: "load" });
     await expect(testUserPage).toHaveURL(`/circles/${slug}`);
 
@@ -40,8 +38,8 @@ test.describe("Circle roles", () => {
     await expect(team.getByRole("button", { name: /Add members/i })).toHaveCount(0);
     await expect(team.getByTestId("circleEditSettingsTrigger")).toHaveCount(0);
 
-    await testUserPage.goto(`/circles/${slug}?edit=true&editPage=members`, { waitUntil: "load" });
-    await expect(testUserPage.getByRole("dialog", { name: settingsDialogName })).toHaveCount(0);
+    await testUserPage.goto(`/settings/circle/${slug}/members`, { waitUntil: "load" });
+    await expect(testUserPage).toHaveURL(`/circles/${slug}`);
     await expect(testUserPage.getByRole("button", { name: /Add members/i })).toHaveCount(0);
     await expect(testUserPage.getByRole("button", { name: /^Delete Circle$/ })).toHaveCount(0);
 
@@ -79,11 +77,9 @@ test.describe("Circle roles", () => {
     const editCircleButton = team.getByTestId("circleEditSettingsTrigger");
     await expect(editCircleButton).toBeVisible();
     await editCircleButton.click();
-
-    const settingsDialogName = `${name} Settings`;
-    await expect(testUserPage.getByRole("dialog", { name: settingsDialogName })).toBeVisible();
-    await testUserPage.keyboard.press("Escape");
-    await expect(testUserPage.getByRole("dialog", { name: settingsDialogName })).not.toBeVisible();
+    await expect(testUserPage).toHaveURL(`/settings/circle/${slug}`);
+    await expect(testUserPage.getByRole("link", { name: "General" })).toBeVisible();
+    await expect(testUserPage.getByRole("link", { name: /Members/ })).toBeVisible();
 
     await deleteCircle();
   });
@@ -151,12 +147,9 @@ test.describe("Circle roles", () => {
       memberEmail: testUser.email,
     });
 
-    await testUserPage.goto(`/circles/${slug}`, { waitUntil: "load" });
-    await expect(testUserPage).toHaveURL(`/circles/${slug}`);
-
-    const team = testUserPage.locator("#team-wrapper");
-    await expect(team.getByText(name, { exact: true })).toBeVisible();
-    await expect(team.getByRole("button", { name: /Add members/i })).toBeVisible();
+    await testUserPage.goto(`/settings/circle/${slug}`, { waitUntil: "load" });
+    await expect(testUserPage).toHaveURL(`/settings/circle/${slug}`);
+    await expect(testUserPage.getByText(name, { exact: true }).first()).toBeVisible();
 
     await setCircleMemberRole({
       page: adminPage,
@@ -165,9 +158,9 @@ test.describe("Circle roles", () => {
       memberEmail: testUser.email,
     });
 
-    await testUserPage.reload({ waitUntil: "load" });
     await expect(testUserPage).toHaveURL(`/circles/${slug}`);
 
+    const team = testUserPage.locator("#team-wrapper");
     await expect(team.getByText(name, { exact: true })).toBeVisible();
     await expect(team.getByRole("button", { name: /Add members/i })).toHaveCount(0);
     await expect(team.getByTestId("circleEditSettingsTrigger")).toHaveCount(0);
@@ -252,14 +245,17 @@ test.describe("Circle roles", () => {
     await expect(editButton).toBeVisible();
 
     // Clean up — new owner deletes the circle
-    await testUserPage.goto(`/circles/${slug}?edit=true`, { waitUntil: "load" });
-    const deleteCircleButton = testUserPage.getByRole("button", { name: /^Delete Circle$/ });
+    await testUserPage.goto(`/settings/circle/${slug}`, { waitUntil: "load" });
+    const deleteCircleButton = testUserPage.getByRole("button", { name: "Delete circle…" });
     await expect(deleteCircleButton).toBeVisible();
     await deleteCircleButton.click();
     const confirmButton = testUserPage.getByRole("button", {
       name: `Delete ${name}`,
     });
     await expect(confirmButton).toBeVisible();
+    await expect(confirmButton).toBeDisabled();
+    await testUserPage.getByLabel("Circle name").fill(name);
+    await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
     await expect(testUserPage).toHaveURL("/");
   });

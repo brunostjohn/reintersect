@@ -5,16 +5,20 @@ import Mail from "@lucide/svelte/icons/mail";
 import Settings from "@lucide/svelte/icons/settings";
 import User from "@lucide/svelte/icons/user";
 import Users from "@lucide/svelte/icons/users";
+import { goto } from "$app/navigation";
+import { page } from "$app/state";
 
-export interface SettingsNavigationItem {
+interface SettingsNavigationItemBase {
   id: string;
   name: string;
-  icon: Component;
   href: string;
   mobileHref?: string;
   mustExactMatch?: boolean;
   badge?: number;
 }
+
+type SettingsNavigationItem = SettingsNavigationItemBase &
+  ({ icon: Component; emoji?: never } | { emoji: string; icon?: never });
 
 export interface SettingsNavigationGroup {
   id: string;
@@ -24,11 +28,27 @@ export interface SettingsNavigationGroup {
 
 interface GetSettingsNavigationOptions {
   isAdminOrOwner: boolean;
+  managedCircles?: ManagedCircleNavigationItem[];
   pendingInvitesCount: number;
 }
 
+export interface ManagedCircleNavigationItem {
+  emoji: string;
+  name: string;
+  slug: string;
+}
+
+export const navigateWithinSettings = (event: MouseEvent, href: string) => {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+
+  event.preventDefault();
+  void goto(href, { state: { ...page.state } });
+};
+
 export const getSettingsNavigation = ({
   isAdminOrOwner,
+  managedCircles = [],
   pendingInvitesCount,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -90,6 +110,20 @@ export const getSettingsNavigation = ({
         : []),
     ],
   },
+  ...(managedCircles.length > 0
+    ? [
+        {
+          id: "circles",
+          name: "Your circles",
+          subsections: managedCircles.map(({ emoji, name, slug }) => ({
+            id: `circle-${slug}`,
+            name,
+            emoji,
+            href: `/settings/circle/${slug}`,
+          })),
+        },
+      ]
+    : []),
   {
     id: "developer",
     name: "Developer",
