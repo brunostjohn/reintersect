@@ -1,9 +1,21 @@
+import type { Resource } from "@effect/opentelemetry";
+import type { FileSystem, KeyValueStore } from "@effect/platform";
+import type { SqlError } from "@effect/sql";
+import type {
+  AttioError,
+  LoopsError,
+  RedisError,
+  ResendError,
+  S3Error,
+  StripeError,
+} from "@reintersect/effect/errors";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { BunFileSystem } from "@effect/platform-bun";
 import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   AttioService,
+  type Drizzle,
   DrizzleClientLive,
   DrizzleLive,
   LivePrismaLayer,
@@ -20,13 +32,38 @@ import {
 } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
-import { Cause, Channel, type Effect, Layer, Logger, ManagedRuntime, Sink, Stream } from "effect";
+import { type ConfigError, Layer, Logger, ManagedRuntime, type Scope } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "@/log";
 import { effectOpenTelemetry, SentryLayer } from "@/sentry";
 
-export const MainLive = Layer.mergeAll(
+export const MainLive: Layer.Layer<
+  | Resource.Resource
+  | PrismaService
+  | MeilisearchService
+  | PosthogService
+  | S3Service
+  | Stripe
+  | FileSystem.FileSystem
+  | RedisClientService
+  | KeyValueStore.KeyValueStore
+  | WaitTokens
+  | Resend
+  | Drizzle
+  | Loops
+  | AttioService
+  | MarketingService,
+  | ConfigError.ConfigError
+  | S3Error
+  | StripeError
+  | RedisError
+  | ResendError
+  | SqlError.SqlError
+  | LoopsError
+  | AttioError,
+  Scope.Scope
+> = Layer.mergeAll(
   effectOpenTelemetry,
   dev && !process.env.IN_PLAYWRIGHT
     ? DevTools.layer().pipe(Layer.provide(effectOpenTelemetry))
