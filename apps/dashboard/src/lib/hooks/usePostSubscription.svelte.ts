@@ -1,16 +1,25 @@
+import type { MutatorResultDetails } from "@reintersect/database/zero";
 import { createId } from "@paralleldrive/cuid2";
-import { mutators, queries } from "@reintersect/zero";
+import { mutators, queries, type Schema } from "@reintersect/zero";
 import { toast } from "svelte-sonner";
-import { useZero, useZeroQuery } from "$lib/components/zero";
+import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
 import { dev, invariant } from "$lib/utils";
 
 interface UsePostSubscriptionOptions {
   postId: string;
 }
 
+interface SubscriptionMutationResults {
+  client: Promise<MutatorResultDetails>;
+  server: Promise<MutatorResultDetails>;
+}
+
+type SubscriptionAction = "subscribing to" | "unsubscribing from";
+
 class PostSubscriptionStore {
   #postId;
-  #z;
+  #hasBeenSubscribed = $state(false);
+  #z: Z<Schema>;
   #subscriptionQuery;
 
   constructor(options: () => UsePostSubscriptionOptions) {
@@ -21,10 +30,46 @@ class PostSubscriptionStore {
     this.#subscriptionQuery = useZeroQuery(() =>
       queries.posts.isSubscribed({ postId: this.#postId }),
     );
+    this.#hasBeenSubscribed = this.isSubscribed;
+
+    $effect(() => {
+      if (this.isSubscribed) this.#hasBeenSubscribed = true;
+    });
   }
 
   get isSubscribed() {
     return this.#subscriptionQuery.current?.receiveNotifications ?? false;
+  }
+
+  get hasBeenSubscribed() {
+    return this.#hasBeenSubscribed;
+  }
+
+  #handleMutationResults(
+    { client, server }: SubscriptionMutationResults,
+    action: SubscriptionAction,
+  ) {
+    let hasReportedError = false;
+
+    const reportError = (error: unknown) => {
+      if (hasReportedError) return;
+
+      hasReportedError = true;
+      if (dev) console.error(error);
+      toast.error(`Something went wrong while ${action} this conversation.`, {
+        description: "Please try again.",
+      });
+    };
+
+    const handleResult = (result: MutatorResultDetails) => {
+      if (result.type === "error") reportError(result.error);
+      return result;
+    };
+
+    return {
+      client: client.then(handleResult).catch(reportError),
+      server: server.then(handleResult).catch(reportError),
+    };
   }
 
   subscribe = () => {
@@ -38,14 +83,7 @@ class PostSubscriptionStore {
       }),
     );
 
-    const newServer = server.catch((e) => {
-      if (dev) console.error(e);
-      toast.error("Something went wrong while subscribing to this conversation.", {
-        description: "Please try again.",
-      });
-    });
-
-    return { client, server: newServer };
+    return this.#handleMutationResults({ client, server }, "subscribing to");
   };
 
   unsubscribe = () => {
@@ -59,14 +97,7 @@ class PostSubscriptionStore {
       }),
     );
 
-    const newServer = server.catch((e) => {
-      if (dev) console.error(e);
-      toast.error("Something went wrong while unsubscribing from this conversation.", {
-        description: "Please try again.",
-      });
-    });
-
-    return { client, server: newServer };
+    return this.#handleMutationResults({ client, server }, "unsubscribing from");
   };
 
   toggle = () => {

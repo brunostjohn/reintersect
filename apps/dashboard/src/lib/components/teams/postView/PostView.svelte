@@ -16,6 +16,7 @@
   import { HereIndicator } from "$lib/components/teams";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
+  import PostPreviewSubscriptionIndicator from "$lib/components/teams/PostPreviewSubscriptionIndicator.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
   import Author from "$lib/components/teams/postView/Author.svelte";
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
@@ -93,6 +94,7 @@
             {#if post.editedAt}
               <EditedTimestamp editedAt={post.editedAt} />
             {/if}
+            <PostPreviewSubscriptionIndicator postId={post.id} />
             <PostActionsDropdown {...testIdProps("postActions")} postId={post.id} {teamSlug} />
           </div>
         </div>
