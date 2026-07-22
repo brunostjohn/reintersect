@@ -4,6 +4,11 @@ packages:
   - packages/*
 
 minimumReleaseAge: 10080
+
+# Electron Forge 7 resolves @electron/node-gyp from Electron's GitHub tarball.
+# Remove this after upgrading to Forge 8, which uses a registry version instead.
+blockExoticSubdeps: false
+
 catalog:
   attio-js: 0.1.1
   loops: 6.3.0
@@ -123,7 +128,7 @@ catalog:
   '@rivetkit/react': 2.1.6
   '@rocicorp/logger': 5.4.0
   '@rocicorp/resolver': 1.0.2
-  '@rocicorp/zero': 1.7.0
+  '@rocicorp/zero': 1.8.0
   '@sentry/bun': 10.46.0
   '@sentry/bundler-plugin-core': 4.6.1
   '@sentry/core': 10.46.0
@@ -456,7 +461,7 @@ patchedDependencies:
   '@effect/experimental': patches/@effect__experimental.patch
   '@egoist/tipc': patches/@egoist__tipc.patch
   '@rivetkit/framework-base': patches/@rivetkit__framework-base.patch
-  '@rocicorp/zero@1.7.0': patches/@rocicorp__zero@1.7.0.patch
+  '@rocicorp/zero@1.8.0': patches/@rocicorp__zero@1.8.0.patch
   ai: patches/ai.patch
   better-auth: patches/better-auth.patch
   bits-ui: patches/bits-ui.patch
