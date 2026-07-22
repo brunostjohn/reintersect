@@ -12,10 +12,13 @@ Dependency policy is defined in `pnpm-workspace.yaml`.
 | `workspace:*` | Local packages in this monorepo. |
 | `catalog:` | Shared external dependency versions. |
 | `minimumReleaseAge: 10080` | Delay newly published packages by `10080` minutes, or `7` days, before installation. |
+| `engineStrict: true` | Reject dependencies that do not support the active Node.js version. |
+| `allowBuilds` | Explicitly allow or deny dependency lifecycle scripts during installation. |
 
 ## Guidelines
 
 - Add shared dependency versions to the catalog instead of duplicating versions across packages.
 - Keep app-only dependencies scoped to that app.
+- Review and explicitly approve new dependency build scripts in `allowBuilds`.
 - Run targeted typecheck and tests after dependency upgrades.
 - Use `/engineering/workflows` for release and PR process guidance.

@@ -15,7 +15,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@10.30.0",
+  "packageManager": "pnpm@11.15.1",
   "exports": {
     ".": {
       "import": "./dist/index.mjs",

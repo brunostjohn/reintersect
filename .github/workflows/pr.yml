@@ -87,7 +87,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -196,7 +196,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -267,7 +267,7 @@ jobs:
   #     - name: Install Node 🌍
   #       uses: actions/setup-node@v6
   #       with:
-  #         node-version: "24.2.0"
+  #         node-version: "24.18.0"
   #         cache: "pnpm"
   #     - uses: oven-sh/setup-bun@v2
   #       name: Install Bun 🍯
@@ -363,7 +363,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -447,7 +447,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -551,7 +551,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
@@ -608,7 +608,7 @@ jobs:
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
-          node-version: "24.2.0"
+          node-version: "24.18.0"
       - name: Enable Corepack 🧳
         run: |
           npm install -g corepack
