@@ -30,6 +30,7 @@
   }));
   const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId: id }));
   const post = $derived(postQuery.current);
+  const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const authorName = $derived(
     [post?.author?.user?.firstName, post?.author?.user?.lastName]
@@ -65,6 +66,10 @@
   onActivate={activate}
 >
   {#snippet chip()}
+    <span
+      class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"
+      >{circleEmoji}</span
+    >
     {#if contextLabel}
       <span class="max-w-40 shrink truncate no-underline decoration-transparent"
         >{contextLabel}</span
