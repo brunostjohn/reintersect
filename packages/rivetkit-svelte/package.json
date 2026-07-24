@@ -41,7 +41,7 @@
   "devDependencies": {
     "@reintersect/typescript-config": "workspace:*",
     "@rivetkit/framework-base": "catalog:",
-    "@sveltejs/adapter-auto": "catalog:",
+    "@sveltejs/adapter-static": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",

@@ -143,9 +143,6 @@ catalog:
   '@sentry/sveltekit': 10.46.0
   '@sinclair/typebox': 0.34.41
   '@standard-schema/spec': 1.0.0
-  '@sveltejs/adapter-auto': 7.0.1
-  '@sveltejs/adapter-cloudflare': 7.2.8
-  '@sveltejs/adapter-node': 5.5.4
   '@sveltejs/adapter-static': 3.0.10
   '@sveltejs/adapter-vercel': 6.3.3
   '@sveltejs/enhanced-img': 0.10.4

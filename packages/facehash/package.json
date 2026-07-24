@@ -76,7 +76,7 @@
   },
   "devDependencies": {
     "@reintersect/typescript-config": "workspace:*",
-    "@sveltejs/adapter-auto": "catalog:",
+    "@sveltejs/adapter-static": "catalog:",
     "@sveltejs/kit": "catalog:",
     "@sveltejs/package": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
