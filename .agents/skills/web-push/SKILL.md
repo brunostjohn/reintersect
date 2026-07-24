@@ -39,10 +39,11 @@ state, the shared browser-notification constructor, and `service-worker.js`.
   `$env/static/public`, regenerate provisioned keys, remove required env imports, expose the private
   key, or add a duplicate public-key endpoint incidentally.
 - `/rpc/push` owns authenticated subscription lifecycle and push-click mark-read. It is not a
-  public-key discovery endpoint. `RegisterWebPushSubscription` accepts only `WebPushEndpointSchema`
-  endpoints — HTTPS URLs on the real browser push-service hosts (Chromium/FCM, Edge/WNS,
-  Safari/APNs, Firefox/autopush) — so the delivery worker can never be steered at an arbitrary
-  host.
+  public-key discovery endpoint. `RegisterWebPushSubscription` validates the endpoint in its
+  handler body and fails with `PushEndpointUnsupportedError` unless it is a portless HTTPS URL on
+  a real browser push-service host (Google FCM/GCM, Microsoft WNS, Apple, Mozilla autopush
+  including its staging/dev hosts) — so the delivery worker can never be steered at an arbitrary
+  host. The host allowlist lives next to the handler in `apps/backend/src/routes/push.ts`.
 - Do not alter deployment configuration, environment topology, Zero publication, VAPID
   provisioning, or PWA registration to resolve an unrelated test or display problem.
 

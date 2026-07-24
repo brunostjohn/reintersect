@@ -13,10 +13,16 @@ import {
   ActivityStreamEventSchema,
   NotificationStreamEventSchema,
   TypingScopeSchema,
-  WebPushEndpointSchema,
 } from "@reintersect/effect/schema";
 import { Layer, Schema } from "effect";
-import { BetterAuthError, DbError, HashError, InviteError, UnauthorizedError } from "@/errors";
+import {
+  BetterAuthError,
+  DbError,
+  HashError,
+  InviteError,
+  PushEndpointUnsupportedError,
+  UnauthorizedError,
+} from "@/errors";
 import { AuthRpcMiddleware, OrgRpcMiddleware, PaidRpcMiddleware } from "@/middleware/definitions";
 import { InviteSchema, SubscriptionSchema } from "@/schema";
 
@@ -253,7 +259,7 @@ export class PushRPC extends RpcGroup.make(
   }),
   Rpc.make("RegisterWebPushSubscription", {
     payload: {
-      endpoint: WebPushEndpointSchema,
+      endpoint: Schema.String,
       expirationTime: Schema.optional(Schema.NullOr(Schema.Number)),
       keys: Schema.Struct({
         p256dh: Schema.String,
@@ -263,7 +269,7 @@ export class PushRPC extends RpcGroup.make(
     success: Schema.Struct({
       registered: Schema.Boolean,
     }),
-    error: DbError,
+    error: Schema.Union(DbError, PushEndpointUnsupportedError),
   }),
   Rpc.make("UnregisterWebPushSubscription", {
     payload: {

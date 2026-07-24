@@ -11,7 +11,7 @@ import {
 } from "@reintersect/database";
 import { Effect, Layer } from "effect";
 import { createServerTestLayer } from "@/__test__";
-import { DbError } from "@/errors";
+import { DbError, PushEndpointUnsupportedError } from "@/errors";
 import { CurrentSessionAndUser, SessionAndUser } from "@/middleware/auth/definition";
 import { PushRPCLive } from "@/routes/push";
 import { PushRPC } from "@/rpc";
@@ -99,6 +99,46 @@ describe("web push subscriptions", () => {
         keysAuth: "replacement-auth-key",
         keysP256dh: "replacement-p256dh-key",
       });
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "accepts push-service hosts and rejects everything else",
+    Effect.fn(function* () {
+      const register = yield* registerHandler.pipe(
+        Effect.provideService(CurrentSessionAndUser, sessionFor(BRUNO_USER_ID)),
+      );
+
+      const wnsResult = yield* register(
+        { endpoint: "https://wns2-par02p.notify.windows.com/w/?token=abc", keys: TEST_KEYS },
+        EMPTY_HEADERS,
+      );
+      const appleResult = yield* register(
+        { endpoint: "https://web.push.apple.com/QOtxfmVstlIC", keys: TEST_KEYS },
+        EMPTY_HEADERS,
+      );
+
+      const errors = yield* Effect.forEach(
+        [
+          "https://attacker.example/collect",
+          "http://fcm.googleapis.com/fcm/send/abc",
+          "https://fcm.googleapis.com:8443/fcm/send/abc",
+          "https://fcm.googleapis.com.attacker.example/fcm/send/abc",
+          "https://xnotify.windows.com/w/?token=abc",
+          "not a url",
+        ],
+        (endpoint) => register({ endpoint, keys: TEST_KEYS }, EMPTY_HEADERS).pipe(Effect.flip),
+      );
+
+      expect(wnsResult).toStrictEqual({ registered: true });
+      expect(appleResult).toStrictEqual({ registered: true });
+      for (const error of errors) {
+        expect(error).toStrictEqual(
+          new PushEndpointUnsupportedError({
+            message: "The push endpoint is not a supported browser push service",
+          }),
+        );
+      }
     }, Effect.provide(TestLayer)),
   );
 

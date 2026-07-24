@@ -40,9 +40,8 @@ const memberId = getApiKeyMemberId(apiKey.metadata);
 
 `WebPushPayloadSchema` validates the complete SuperJSON-decoded Web Push envelope. Its only variant
 is `newNotification`, carrying `NotificationSchema` in `data` plus an optional
-`dismissedNotificationIds` array piggybacked for dismissal cleanup. `WebPushEndpointSchema`
-restricts registered subscription endpoints to the HTTPS hosts real browser push services use
-(Chromium/FCM, Edge/WNS, Safari/APNs, Firefox/autopush).
+`dismissedNotificationIds` array piggybacked for dismissal cleanup. Push endpoint validation is
+owned by the backend registration handler, not this package.
 
 Reply links use `formatReplyPermalinkHash` and `parseReplyPermalinkHash` so notification jobs and the dashboard share the canonical `#reply-<id>` and `#reply-<parent>-subreply-<child>` formats.
 

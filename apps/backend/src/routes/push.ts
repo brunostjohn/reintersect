@@ -1,9 +1,36 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect } from "effect";
-import { DbError } from "@/errors";
+import { DbError, PushEndpointUnsupportedError } from "@/errors";
 import { CurrentSessionAndUser } from "@/middleware/auth/definition";
 import { PushRPC } from "@/rpc";
+
+// Only real browser push services may become delivery targets; an arbitrary
+// endpoint would let an authenticated user steer the delivery worker's
+// HTTPS POSTs at any host.
+const SUPPORTED_PUSH_ENDPOINT_HOSTS = new Set([
+  "android.googleapis.com",
+  "fcm.googleapis.com",
+  "jmt17.google.com",
+  "updates.push.services.mozilla.com",
+  "updates-autopush.stage.mozaws.net",
+  "updates-autopush.dev.mozaws.net",
+]);
+const SUPPORTED_PUSH_ENDPOINT_HOST_SUFFIXES = [".notify.windows.com", ".push.apple.com"];
+
+const isSupportedPushEndpoint = (endpoint: string) => {
+  try {
+    const { protocol, port, hostname } = new URL(endpoint);
+    return (
+      protocol === "https:" &&
+      port === "" &&
+      (SUPPORTED_PUSH_ENDPOINT_HOSTS.has(hostname) ||
+        SUPPORTED_PUSH_ENDPOINT_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix)))
+    );
+  } catch {
+    return false;
+  }
+};
 
 export const PushRPCLive = PushRPC.toLayer(
   Effect.gen(function* () {
@@ -80,6 +107,14 @@ export const PushRPCLive = PushRPC.toLayer(
       }) {
         const db = yield* PrismaService;
         const { user } = yield* CurrentSessionAndUser;
+
+        if (!isSupportedPushEndpoint(endpoint)) {
+          return yield* Effect.fail(
+            new PushEndpointUnsupportedError({
+              message: "The push endpoint is not a supported browser push service",
+            }),
+          );
+        }
 
         const expiresAt =
           expirationTime === undefined || expirationTime === null ? null : new Date(expirationTime);
