@@ -4,8 +4,9 @@
   import { dev } from "$app/environment";
   import { updated } from "$app/state";
 
+  const UPDATE_CHECK_INTERVAL_MS = 60 * 1000;
+
   let serviceWorkerRegistration = $state<ServiceWorkerRegistration>();
-  let updateCheckStarted = $state(false);
   let updateCheckFailed = $state(false);
 
   const debugServiceWorker = (message: string, details?: unknown) => {
@@ -41,16 +42,38 @@
     $needRefresh || (updated.current && (!serviceWorkerRegistration || updateCheckFailed)),
   );
 
+  const checkForServiceWorkerUpdate = (registration: ServiceWorkerRegistration) => {
+    void registration
+      .update()
+      .then(() => {
+        updateCheckFailed = false;
+      })
+      .catch((error) => {
+        updateCheckFailed = true;
+        // biome-ignore lint/suspicious/noConsole: update failures need to be visible
+        console.error("Failed to check for a service worker update", error);
+      });
+  };
+
+  // Checking once per page is not enough: updated.current flips only once,
+  // so a waiting worker found by an early check can be older than the latest
+  // deploy and the banner would apply a stale build. Re-check on an interval
+  // so the waiting worker (and the banner) always track the newest build.
   $effect(() => {
-    if (!(updated.current && serviceWorkerRegistration) || updateCheckStarted) return;
+    if (!(updated.current && serviceWorkerRegistration)) return;
 
-    updateCheckStarted = true;
+    checkForServiceWorkerUpdate(serviceWorkerRegistration);
+  });
 
-    void serviceWorkerRegistration.update().catch((error) => {
-      updateCheckFailed = true;
-      // biome-ignore lint/suspicious/noConsole: update failures need to be visible
-      console.error("Failed to check for a service worker update", error);
-    });
+  $effect(() => {
+    const registration = serviceWorkerRegistration;
+    if (!registration) return;
+
+    const interval = setInterval(
+      () => checkForServiceWorkerUpdate(registration),
+      UPDATE_CHECK_INTERVAL_MS,
+    );
+    return () => clearInterval(interval);
   });
 
   $effect(() => {
