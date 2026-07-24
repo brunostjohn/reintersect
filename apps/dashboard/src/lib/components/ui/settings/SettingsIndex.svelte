@@ -7,8 +7,9 @@
     navigateWithinSettings,
   } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useManagedCircles, useOrgPermissions } from "$lib/hooks";
+  import { useIsDesktop, useManagedCircles, useOrgPermissions } from "$lib/hooks";
 
+  const isDesktop = useIsDesktop();
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
 
@@ -22,6 +23,7 @@
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
+      isDesktop: isDesktop.current,
       managedCircles: managedCircles.current,
       pendingInvitesCount,
     }),

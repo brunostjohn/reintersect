@@ -29,6 +29,7 @@ export interface SettingsNavigationGroup {
 
 interface GetSettingsNavigationOptions {
   isAdminOrOwner: boolean;
+  isDesktop: boolean;
   managedCircles?: ManagedCircleNavigationItem[];
   pendingInvitesCount: number;
 }
@@ -49,6 +50,7 @@ export const navigateWithinSettings = (event: MouseEvent, href: string) => {
 
 export const getSettingsNavigation = ({
   isAdminOrOwner,
+  isDesktop,
   managedCircles = [],
   pendingInvitesCount,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
@@ -64,12 +66,18 @@ export const getSettingsNavigation = ({
         mobileHref: "/settings/profile",
         mustExactMatch: true,
       },
-      {
-        id: "notifications",
-        name: "Notifications",
-        icon: Bell,
-        href: "/settings/notifications",
-      },
+      // The desktop app delivers notifications natively, so the web push
+      // settings page only applies to browsers.
+      ...(isDesktop
+        ? []
+        : [
+            {
+              id: "notifications",
+              name: "Notifications",
+              icon: Bell,
+              href: "/settings/notifications",
+            },
+          ]),
     ],
   },
   {
